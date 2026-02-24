@@ -12,12 +12,7 @@ import math
 
 import pytest
 
-try:
-    from fluctara.biometrics.engine import BiometricsEngine, ClosedLoopEngine
-
-    HAS_RUST = True
-except RuntimeError:
-    HAS_RUST = False
+from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine, ClosedLoopEngine
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
