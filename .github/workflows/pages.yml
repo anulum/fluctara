@@ -2,7 +2,7 @@ name: Deploy Site
 on:
   push:
     branches: [main]
-    paths: ['docs/site/**']
+    paths: ['docs/site/**', '.github/workflows/pages.yml']
 permissions:
   contents: read
   pages: write
