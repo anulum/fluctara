@@ -1,0 +1,79 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST routes for the SCPN live bridge (UPDE + SEC + L16)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter
+
+from fluctara.scpn.bridge import HAS_RUST, SCPNBridge
+
+router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
+
+_bridge: SCPNBridge | None = None
+
+
+def _get_bridge() -> SCPNBridge:
+    global _bridge
+    if _bridge is None:
+        _bridge = SCPNBridge()
+    return _bridge
+
+
+@router.post("/init")
+async def scpn_init(
+    dt: float = 0.01,
+    field_pressure: float = 0.1,
+    noise_amplitude: float = 0.05,
+):
+    global _bridge
+    _bridge = SCPNBridge(
+        dt=dt,
+        field_pressure=field_pressure,
+        noise_amplitude=noise_amplitude,
+    )
+    return {"status": "initialized", "has_rust": HAS_RUST}
+
+
+@router.post("/step")
+async def scpn_step(n_steps: int = 1):
+    b = _get_bridge()
+    snap = b.step(n_steps)
+    return {"snapshot": asdict(snap), "audio_mapping": b.audio_mapping()}
+
+
+@router.get("/state")
+async def scpn_state():
+    b = _get_bridge()
+    return {
+        "theta": b.theta,
+        "r_global": b.r_global,
+        "step_count": b.step_count,
+    }
+
+
+@router.get("/audio")
+async def scpn_audio():
+    b = _get_bridge()
+    return b.audio_mapping()
+
+
+@router.get("/sec")
+async def scpn_sec(dt: float = 0.01):
+    b = _get_bridge()
+    sec = b.evaluate_sec(dt)
+    return asdict(sec)
+
+
+@router.post("/reset")
+async def scpn_reset():
+    global _bridge
+    if _bridge is not None:
+        _bridge.reset()
+    return {"status": "reset"}
