@@ -1,16 +1,17 @@
-// SCPN physics — UPDE Kuramoto integrator, L16 closure, SEC functional.
-// Ported from backfire-physics during Fluctara migration.
+// ─────────────────────────────────────────────────────────────────────
+// Fluctara Engine — SCPN Physics Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// License: GNU AGPL v3 | Commercial licensing available
+// ─────────────────────────────────────────────────────────────────────
+//! SCPN physics: UPDE Kuramoto integrator, L16 cybernetic closure,
+//! and SEC Lyapunov functional for the 16-layer hierarchy.
 
-pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
-}
+pub mod l16_closure;
+pub mod params;
+pub mod sec_functional;
+pub mod upde;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn version_is_set() {
-        assert!(!version().is_empty());
-    }
-}
+pub use l16_closure::{L16Controller, L16ControllerState, PIState};
+pub use params::{LAYER_NAMES, N_LAYERS, OMEGA_N, build_knm_matrix};
+pub use sec_functional::{SECFunctional, SECResult};
+pub use upde::{SimpleRng, UPDEState, UPDEStepper};

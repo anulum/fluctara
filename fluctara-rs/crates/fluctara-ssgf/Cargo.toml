@@ -9,7 +9,7 @@ description = "SSGF geometry engine — decoder, micro-cycle, spectral, costs, a
 fluctara-types = { workspace = true }
 fluctara-physics = { workspace = true }
 fluctara-consciousness = { workspace = true }
-ndarray = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

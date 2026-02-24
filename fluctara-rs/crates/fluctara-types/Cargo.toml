@@ -7,4 +7,6 @@ description = "Shared types, errors, and configuration for Fluctara"
 
 [dependencies]
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
+log = "0.4"

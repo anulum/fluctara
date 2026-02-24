@@ -7,7 +7,10 @@ import sys
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="fluctara", description="Fluctara audio entrainment engine")
+    parser = argparse.ArgumentParser(
+        prog="fluctara",
+        description="Fluctara audio entrainment engine",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {_version()}")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("serve", help="Start the API server")
@@ -30,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _serve() -> None:
     import uvicorn
+
     from fluctara.server import create_app
 
     app = create_app()

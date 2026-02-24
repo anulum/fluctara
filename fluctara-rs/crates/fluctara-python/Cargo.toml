@@ -11,11 +11,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 fluctara-types = { workspace = true }
-fluctara-audio = { workspace = true }
 fluctara-physics = { workspace = true }
 fluctara-consciousness = { workspace = true }
+fluctara-core = { path = "../fluctara-core" }
 fluctara-ssgf = { workspace = true }
-fluctara-signal = { workspace = true }
-fluctara-entrainment = { workspace = true }
-fluctara-closedloop = { workspace = true }
 pyo3 = { workspace = true }

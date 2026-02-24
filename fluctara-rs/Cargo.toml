@@ -5,6 +5,7 @@ members = [
     "crates/fluctara-audio",
     "crates/fluctara-physics",
     "crates/fluctara-consciousness",
+    "crates/fluctara-core",
     "crates/fluctara-ssgf",
     "crates/fluctara-signal",
     "crates/fluctara-entrainment",
@@ -27,6 +28,7 @@ fluctara-consciousness = { path = "crates/fluctara-consciousness" }
 fluctara-ssgf = { path = "crates/fluctara-ssgf" }
 fluctara-signal = { path = "crates/fluctara-signal" }
 fluctara-entrainment = { path = "crates/fluctara-entrainment" }
+fluctara-core = { path = "crates/fluctara-core" }
 fluctara-closedloop = { path = "crates/fluctara-closedloop" }
 
 ndarray = "0.16"

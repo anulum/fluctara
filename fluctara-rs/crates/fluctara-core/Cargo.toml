@@ -1,0 +1,18 @@
+[package]
+name = "fluctara-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Scoring engine, token gating, safety kernel"
+
+[dependencies]
+fluctara-types = { workspace = true }
+log = "0.4"
+parking_lot = "0.12"
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "core_bench"
+harness = false

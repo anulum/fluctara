@@ -7,5 +7,5 @@ description = "Consciousness gate — TCBO observer, PGBO engine"
 
 [dependencies]
 fluctara-types = { workspace = true }
-fluctara-physics = { workspace = true }
-ndarray = { workspace = true }
+serde = { workspace = true }
+log = "0.4"

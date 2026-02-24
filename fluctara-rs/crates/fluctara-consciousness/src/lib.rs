@@ -1,6 +1,15 @@
-// Consciousness gate — TCBO observer, PGBO engine.
-// Ported from backfire-consciousness during Fluctara migration.
+// ─────────────────────────────────────────────────────────────────────
+// Fluctara Engine — Consciousness Gate
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// License: GNU AGPL v3 | Commercial licensing available
+// ─────────────────────────────────────────────────────────────────────
+//! Consciousness gate: TCBO observer and PGBO engine.
+//!
+//! - TCBO: persistent-homology–based consciousness boundary observable
+//! - PGBO: phase→geometry bridge operator (symmetric rank-2 tensor)
 
-pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
-}
+pub mod pgbo;
+pub mod tcbo;
+
+pub use pgbo::{PGBOConfig, PGBOEngine};
+pub use tcbo::{TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver};
