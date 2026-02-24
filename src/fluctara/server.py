@@ -11,6 +11,7 @@ from fluctara.api.v1.biometrics import router as biometrics_router
 from fluctara.api.v1.entrainment import router as entrainment_router
 from fluctara.api.v1.evs import router as evs_router
 from fluctara.api.v1.scpn import router as scpn_router
+from fluctara.api.v1.sessions import router as sessions_router
 from fluctara.api.v1.ssgf import router as ssgf_router
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.ws.entrainment import router as ws_entrainment_router
@@ -49,6 +50,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(entrainment_router)
     app.include_router(evs_router)
     app.include_router(scpn_router)
+    app.include_router(sessions_router)
     app.include_router(ssgf_router)
     app.include_router(ws_evs_router)
     app.include_router(ws_entrainment_router)

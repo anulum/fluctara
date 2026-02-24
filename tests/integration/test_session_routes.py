@@ -1,0 +1,92 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.sessions import set_store
+from fluctara.db.sessions import SessionStore
+from fluctara.server import create_app
+
+
+@pytest.fixture(autouse=True)
+def _fresh_store():
+    set_store(SessionStore())
+    yield
+
+
+client = TestClient(create_app())
+
+
+def test_create_session():
+    resp = client.post("/api/v1/sessions", json={"protocol_id": "instant_calm"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["protocol_id"] == "instant_calm"
+    assert "id" in data
+
+
+def test_get_session():
+    created = client.post("/api/v1/sessions", json={}).json()
+    resp = client.get(f"/api/v1/sessions/{created['id']}")
+    assert resp.status_code == 200
+    assert resp.json()["id"] == created["id"]
+
+
+def test_get_session_not_found():
+    resp = client.get("/api/v1/sessions/nonexistent")
+    assert resp.status_code == 404
+
+
+def test_list_sessions():
+    for _ in range(3):
+        client.post("/api/v1/sessions", json={})
+    resp = client.get("/api/v1/sessions")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 3
+
+
+def test_update_session():
+    created = client.post("/api/v1/sessions", json={"protocol_id": "deep_focus"}).json()
+    resp = client.patch(
+        f"/api/v1/sessions/{created['id']}",
+        json={"duration_s": 600.0, "evs_grade": "A", "evs_avg": 85.0},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["duration_s"] == 600.0
+    assert data["evs_grade"] == "A"
+
+
+def test_update_session_not_found():
+    resp = client.patch("/api/v1/sessions/nonexistent", json={"duration_s": 1.0})
+    assert resp.status_code == 404
+
+
+def test_delete_session():
+    created = client.post("/api/v1/sessions", json={}).json()
+    resp = client.delete(f"/api/v1/sessions/{created['id']}")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "deleted"
+    assert client.get(f"/api/v1/sessions/{created['id']}").status_code == 404
+
+
+def test_delete_session_not_found():
+    resp = client.delete("/api/v1/sessions/nonexistent")
+    assert resp.status_code == 404
+
+
+def test_create_with_state():
+    resp = client.post(
+        "/api/v1/sessions",
+        json={"state": {"phase": "baseline", "step": 0}},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["state"]["phase"] == "baseline"
