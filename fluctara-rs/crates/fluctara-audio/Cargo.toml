@@ -6,9 +6,7 @@ license.workspace = true
 description = "Audio synthesis engine — binaural, isochronic, carriers, spatial mixing"
 
 [dependencies]
-fluctara-types = { workspace = true }
-ndarray = { workspace = true }
-num-complex = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

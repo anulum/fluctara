@@ -3,21 +3,9 @@
 // Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
 // License: GNU AGPL v3 | Commercial licensing available
 // ─────────────────────────────────────────────────────────────────────
-//! Python-callable wrappers around the Rust Fluctara Engine.
+//! PyO3 bindings for the Fluctara Engine.
 //!
-//! Exposes `RustSafetyKernel`, `RustStreamingKernel`, `RustCoherenceScorer`,
-//! and supporting types to Python via PyO3.
-//!
-//! Install: `cd backfire-kernel && pip install -e crates/backfire-ffi`
-//! (requires maturin).
-//!
-//! Usage from Python:
-//! ```python
-//! from backfire_kernel import RustSafetyKernel, RustStreamingKernel
-//!
-//! kernel = RustSafetyKernel(hard_limit=0.5)
-//! result = kernel.stream_output(["Hello ", "world"], lambda t: 0.8)
-//! ```
+//! Exposes safety gate, physics, consciousness, SSGF, and audio synthesis to Python.
 
 use std::sync::Arc;
 
@@ -31,6 +19,11 @@ use fluctara_core::{CoherenceScorer, InMemoryKnowledge, SafetyKernel, StreamingK
 use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
+use fluctara_audio::{
+    BinauralGenerator, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
+    Position3D, SpatialProcessor,
+    mixer::{CarrierConfig, MixerConfig},
+};
 use fluctara_consciousness::{
     PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
 };
@@ -962,17 +955,269 @@ impl PySSGFEngine {
     }
 }
 
+// ─── Audio: PyBinauralGenerator ──────────────────────────────────────
+
+#[pyclass(name = "RustBinauralGenerator")]
+struct PyBinauralGenerator {
+    inner: BinauralGenerator,
+}
+
+#[pymethods]
+impl PyBinauralGenerator {
+    #[new]
+    #[pyo3(signature = (sample_rate = 44100))]
+    fn new(sample_rate: u32) -> Self {
+        Self {
+            inner: BinauralGenerator::new(sample_rate),
+        }
+    }
+
+    /// Generate stereo binaural beat. Returns (left, right) as lists of f32.
+    #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, num_samples))]
+    fn generate(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        self.inner
+            .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
+    }
+
+    #[getter]
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+}
+
+// ─── Audio: PyIsochronicGenerator ───────────────────────────────────
+
+#[pyclass(name = "RustIsochronicGenerator")]
+struct PyIsochronicGenerator {
+    inner: IsochronicGenerator,
+}
+
+#[pymethods]
+impl PyIsochronicGenerator {
+    #[new]
+    #[pyo3(signature = (sample_rate = 44100))]
+    fn new(sample_rate: u32) -> Self {
+        Self {
+            inner: IsochronicGenerator::new(sample_rate),
+        }
+    }
+
+    /// Generate mono isochronic tone. Returns list of f32.
+    #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, num_samples))]
+    fn generate(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        self.inner.generate(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            edge_samples,
+            num_samples,
+        )
+    }
+
+    #[getter]
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+}
+
+// ─── Audio: PyNoiseGenerator ────────────────────────────────────────
+
+#[pyclass(name = "RustNoiseGenerator")]
+struct PyNoiseGenerator {
+    inner: NoiseGenerator,
+}
+
+#[pymethods]
+impl PyNoiseGenerator {
+    #[new]
+    #[pyo3(signature = (seed = 42))]
+    fn new(seed: u64) -> Self {
+        Self {
+            inner: NoiseGenerator::new(seed),
+        }
+    }
+
+    /// Generate colored noise. `color` is one of: "white", "pink", "brown", "blue", "violet".
+    #[pyo3(signature = (color, amplitude, num_samples))]
+    fn generate(&mut self, color: &str, amplitude: f32, num_samples: usize) -> PyResult<Vec<f32>> {
+        let nc = parse_noise_color(color)?;
+        Ok(self.inner.generate(nc, amplitude, num_samples))
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+fn parse_noise_color(s: &str) -> PyResult<NoiseColor> {
+    match s.to_lowercase().as_str() {
+        "white" => Ok(NoiseColor::White),
+        "pink" => Ok(NoiseColor::Pink),
+        "brown" => Ok(NoiseColor::Brown),
+        "blue" => Ok(NoiseColor::Blue),
+        "violet" => Ok(NoiseColor::Violet),
+        _ => Err(PyValueError::new_err(format!(
+            "unknown noise color '{}': expected white|pink|brown|blue|violet",
+            s
+        ))),
+    }
+}
+
+// ─── Audio: PySpatialProcessor ──────────────────────────────────────
+
+#[pyclass(name = "RustSpatialProcessor")]
+struct PySpatialProcessor {
+    inner: SpatialProcessor,
+}
+
+#[pymethods]
+impl PySpatialProcessor {
+    #[new]
+    #[pyo3(signature = (sample_rate = 44100))]
+    fn new(sample_rate: u32) -> Self {
+        Self {
+            inner: SpatialProcessor::new(sample_rate),
+        }
+    }
+
+    /// Spatialize mono signal. Returns (left, right) as lists of f32.
+    ///
+    /// Args:
+    ///     mono: mono audio samples
+    ///     azimuth: degrees, 0=front, positive=right [-180, 180]
+    ///     elevation: degrees, 0=level, positive=up [-90, 90]
+    ///     distance: meters from listener
+    ///     frequency_hz: dominant frequency for ILD calculation
+    #[pyo3(signature = (mono, azimuth, elevation, distance, frequency_hz))]
+    fn spatialize(
+        &self,
+        mono: Vec<f32>,
+        azimuth: f64,
+        elevation: f64,
+        distance: f64,
+        frequency_hz: f64,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let pos = Position3D {
+            azimuth,
+            elevation,
+            distance,
+        };
+        self.inner.spatialize(&mono, &pos, frequency_hz)
+    }
+
+    fn itd(&self, azimuth_deg: f64) -> f64 {
+        self.inner.itd(azimuth_deg)
+    }
+
+    fn ild(&self, azimuth_deg: f64, frequency_hz: f64) -> (f64, f64) {
+        self.inner.ild(azimuth_deg, frequency_hz)
+    }
+
+    fn distance_gain(&self, distance: f64) -> f64 {
+        self.inner.distance_gain(distance)
+    }
+}
+
+// ─── Audio: PyMultiCarrierMixer ─────────────────────────────────────
+
+#[pyclass(name = "RustMultiCarrierMixer")]
+struct PyMultiCarrierMixer {
+    inner: MultiCarrierMixer,
+}
+
+#[pymethods]
+impl PyMultiCarrierMixer {
+    /// Create mixer from a list of carrier dicts and optional config.
+    ///
+    /// Each carrier dict: {"type": "binaural"|"isochronic", "carrier_hz": f64,
+    ///                      "beat_hz": f64, "amplitude": f32,
+    ///                      "duty_cycle": f64 (optional), "edge_samples": int (optional)}
+    #[new]
+    #[pyo3(signature = (carriers, sample_rate = 44100, master_amplitude = 0.85, ramp_seconds = 2.0))]
+    fn new(
+        carriers: Vec<Bound<'_, PyDict>>,
+        sample_rate: u32,
+        master_amplitude: f32,
+        ramp_seconds: f64,
+    ) -> PyResult<Self> {
+        let mut configs = Vec::with_capacity(carriers.len());
+        for d in &carriers {
+            let ctype: String = d
+                .get_item("type")?
+                .ok_or_else(|| PyValueError::new_err("carrier missing 'type'"))?
+                .extract()?;
+            let carrier_hz: f64 = d
+                .get_item("carrier_hz")?
+                .ok_or_else(|| PyValueError::new_err("carrier missing 'carrier_hz'"))?
+                .extract()?;
+            let beat_hz: f64 = d
+                .get_item("beat_hz")?
+                .ok_or_else(|| PyValueError::new_err("carrier missing 'beat_hz'"))?
+                .extract()?;
+            let amplitude: f32 = d
+                .get_item("amplitude")?
+                .ok_or_else(|| PyValueError::new_err("carrier missing 'amplitude'"))?
+                .extract()?;
+
+            let cfg = match ctype.as_str() {
+                "binaural" => CarrierConfig::binaural(carrier_hz, beat_hz, amplitude),
+                "isochronic" => {
+                    let mut c = CarrierConfig::isochronic(carrier_hz, beat_hz, amplitude);
+                    if let Some(dc) = d.get_item("duty_cycle")? {
+                        c.duty_cycle = dc.extract()?;
+                    }
+                    if let Some(es) = d.get_item("edge_samples")? {
+                        c.edge_samples = es.extract()?;
+                    }
+                    c
+                }
+                other => {
+                    return Err(PyValueError::new_err(format!(
+                        "unknown carrier type '{}': expected binaural|isochronic",
+                        other
+                    )));
+                }
+            };
+            configs.push(cfg);
+        }
+
+        let mix_cfg = MixerConfig {
+            carriers: configs,
+            sample_rate,
+            master_amplitude,
+            ramp_seconds,
+        };
+
+        Ok(Self {
+            inner: MultiCarrierMixer::new(mix_cfg),
+        })
+    }
+
+    /// Generate mixed stereo output. Returns (left, right).
+    fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
+        self.inner.generate(num_samples)
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
-/// Fluctara Engine — Rust-accelerated safety gate for Director-Class AI.
-///
-/// This module exposes the entire hot-path safety gate to Python:
-/// - `FluctaraConfig` — configuration
-/// - `RustSafetyKernel` — basic per-token hard limit
-/// - `RustStreamingKernel` — sliding window + trend detection
-/// - `RustCoherenceScorer` — dual-entropy coherence scoring
-/// - `CoherenceScore` — score result
-/// - `StreamSession` — streaming session trace
+/// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
 #[pymodule]
 fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Core safety gate
@@ -992,5 +1237,11 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPGBOEngine>()?;
     // SSGF geometry engine
     m.add_class::<PySSGFEngine>()?;
+    // Audio synthesis engine
+    m.add_class::<PyBinauralGenerator>()?;
+    m.add_class::<PyIsochronicGenerator>()?;
+    m.add_class::<PyNoiseGenerator>()?;
+    m.add_class::<PySpatialProcessor>()?;
+    m.add_class::<PyMultiCarrierMixer>()?;
     Ok(())
 }

@@ -183,9 +183,7 @@ name = "fluctara-audio"
 version = "0.1.0"
 dependencies = [
  "criterion",
- "fluctara-types",
- "ndarray",
- "num-complex",
+ "serde",
 ]
 
 [[package]]
@@ -239,6 +237,7 @@ dependencies = [
 name = "fluctara-python"
 version = "0.1.0"
 dependencies = [
+ "fluctara-audio",
  "fluctara-consciousness",
  "fluctara-core",
  "fluctara-physics",

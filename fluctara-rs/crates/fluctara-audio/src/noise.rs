@@ -1,0 +1,278 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! Colored noise generators.
+//!
+//! - White: flat spectrum
+//! - Pink (1/f): Paul Kellet 3-tap IIR filter
+//! - Brown (1/f^2): integrated white noise
+//! - Blue (f): first difference of white noise
+//! - Violet (f^2): second difference of white noise
+
+use serde::{Deserialize, Serialize};
+
+/// Noise color / spectral slope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoiseColor {
+    White,
+    Pink,
+    Brown,
+    Blue,
+    Violet,
+}
+
+/// Xorshift64 RNG for noise generation.
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Self {
+            state: if seed == 0 {
+                0xDEAD_BEEF_CAFE_BABE
+            } else {
+                seed
+            },
+        }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.state = x;
+        x
+    }
+
+    /// Uniform in [-1, 1).
+    fn next_f64(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    }
+}
+
+pub struct NoiseGenerator {
+    rng: Rng,
+    // Pink noise state (Paul Kellet 3-tap IIR)
+    pink_b0: f64,
+    pink_b1: f64,
+    pink_b2: f64,
+    // Brown noise state
+    brown_acc: f64,
+    // Blue/violet state
+    prev_white: f64,
+    prev_blue: f64,
+}
+
+impl NoiseGenerator {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            rng: Rng::new(seed),
+            pink_b0: 0.0,
+            pink_b1: 0.0,
+            pink_b2: 0.0,
+            brown_acc: 0.0,
+            prev_white: 0.0,
+            prev_blue: 0.0,
+        }
+    }
+
+    /// Create with time-based seed.
+    pub fn from_clock() -> Self {
+        use std::time::SystemTime;
+        let seed = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        Self::new(seed)
+    }
+
+    /// Reset filter state (call between unrelated generations).
+    pub fn reset(&mut self) {
+        self.pink_b0 = 0.0;
+        self.pink_b1 = 0.0;
+        self.pink_b2 = 0.0;
+        self.brown_acc = 0.0;
+        self.prev_white = 0.0;
+        self.prev_blue = 0.0;
+    }
+
+    /// Generate colored noise into pre-allocated buffer.
+    /// Output is normalized to approximately [-1, 1].
+    pub fn generate_into(&mut self, color: NoiseColor, amplitude: f32, out: &mut [f32]) {
+        let amp = amplitude as f64;
+        match color {
+            NoiseColor::White => self.gen_white(amp, out),
+            NoiseColor::Pink => self.gen_pink(amp, out),
+            NoiseColor::Brown => self.gen_brown(amp, out),
+            NoiseColor::Blue => self.gen_blue(amp, out),
+            NoiseColor::Violet => self.gen_violet(amp, out),
+        }
+    }
+
+    /// Generate colored noise, returning a new buffer.
+    pub fn generate(&mut self, color: NoiseColor, amplitude: f32, num_samples: usize) -> Vec<f32> {
+        let mut out = vec![0.0f32; num_samples];
+        self.generate_into(color, amplitude, &mut out);
+        out
+    }
+
+    fn gen_white(&mut self, amp: f64, out: &mut [f32]) {
+        for s in out.iter_mut() {
+            *s = (amp * self.rng.next_f64()) as f32;
+        }
+    }
+
+    // Paul Kellet pink noise filter.
+    // Coefficients from musicdsp.org (widely used in audio DSP).
+    fn gen_pink(&mut self, amp: f64, out: &mut [f32]) {
+        for s in out.iter_mut() {
+            let white = self.rng.next_f64();
+            self.pink_b0 = 0.99765 * self.pink_b0 + white * 0.0990460;
+            self.pink_b1 = 0.96300 * self.pink_b1 + white * 0.2965164;
+            self.pink_b2 = 0.57000 * self.pink_b2 + white * 1.0526913;
+            let pink = self.pink_b0 + self.pink_b1 + self.pink_b2 + white * 0.1848;
+            *s = (amp * pink * 0.11) as f32;
+        }
+    }
+
+    fn gen_brown(&mut self, amp: f64, out: &mut [f32]) {
+        for s in out.iter_mut() {
+            let white = self.rng.next_f64();
+            self.brown_acc += white * 0.02;
+            self.brown_acc = self.brown_acc.clamp(-1.0, 1.0);
+            *s = (amp * self.brown_acc) as f32;
+        }
+    }
+
+    fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
+        for s in out.iter_mut() {
+            let white = self.rng.next_f64();
+            let blue = white - self.prev_white;
+            self.prev_white = white;
+            *s = (amp * blue * 0.5) as f32;
+        }
+    }
+
+    fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
+        for s in out.iter_mut() {
+            let white = self.rng.next_f64();
+            let blue = white - self.prev_white;
+            let violet = blue - self.prev_blue;
+            self.prev_white = white;
+            self.prev_blue = blue;
+            *s = (amp * violet * 0.25) as f32;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_length() {
+        let mut ng = NoiseGenerator::new(42);
+        for color in [
+            NoiseColor::White,
+            NoiseColor::Pink,
+            NoiseColor::Brown,
+            NoiseColor::Blue,
+            NoiseColor::Violet,
+        ] {
+            ng.reset();
+            let buf = ng.generate(color, 1.0, 10000);
+            assert_eq!(buf.len(), 10000, "{color:?}");
+        }
+    }
+
+    #[test]
+    fn white_noise_has_variance() {
+        let mut ng = NoiseGenerator::new(42);
+        let buf = ng.generate(NoiseColor::White, 1.0, 10000);
+        let mean: f64 = buf.iter().map(|&s| s as f64).sum::<f64>() / buf.len() as f64;
+        let var: f64 = buf
+            .iter()
+            .map(|&s| ((s as f64) - mean).powi(2))
+            .sum::<f64>()
+            / buf.len() as f64;
+        assert!(var > 0.1, "white noise variance={var:.4}, expected >0.1");
+    }
+
+    #[test]
+    fn white_noise_mean_near_zero() {
+        let mut ng = NoiseGenerator::new(42);
+        let buf = ng.generate(NoiseColor::White, 1.0, 100_000);
+        let mean: f64 = buf.iter().map(|&s| s as f64).sum::<f64>() / buf.len() as f64;
+        assert!(mean.abs() < 0.02, "white noise mean={mean:.4}, expected ~0");
+    }
+
+    #[test]
+    fn pink_noise_bounded() {
+        let mut ng = NoiseGenerator::new(42);
+        let buf = ng.generate(NoiseColor::Pink, 1.0, 44100);
+        let max = buf.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        assert!(max < 2.0, "pink noise max={max:.3}, expected <2.0");
+    }
+
+    #[test]
+    fn brown_noise_bounded() {
+        let mut ng = NoiseGenerator::new(42);
+        let buf = ng.generate(NoiseColor::Brown, 1.0, 44100);
+        assert!(buf.iter().all(|&s| s.abs() <= 1.0 + 1e-6));
+    }
+
+    #[test]
+    fn amplitude_scaling() {
+        let mut ng = NoiseGenerator::new(42);
+        let buf_full = ng.generate(NoiseColor::White, 1.0, 10000);
+        ng = NoiseGenerator::new(42);
+        let buf_half = ng.generate(NoiseColor::White, 0.5, 10000);
+        for (a, b) in buf_full.iter().zip(buf_half.iter()) {
+            assert!((a * 0.5 - b).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn deterministic_with_same_seed() {
+        let mut g1 = NoiseGenerator::new(123);
+        let mut g2 = NoiseGenerator::new(123);
+        let b1 = g1.generate(NoiseColor::Pink, 0.8, 1000);
+        let b2 = g2.generate(NoiseColor::Pink, 0.8, 1000);
+        assert_eq!(b1, b2);
+    }
+
+    #[test]
+    fn different_seeds_differ() {
+        let mut g1 = NoiseGenerator::new(111);
+        let mut g2 = NoiseGenerator::new(222);
+        let b1 = g1.generate(NoiseColor::White, 1.0, 100);
+        let b2 = g2.generate(NoiseColor::White, 1.0, 100);
+        assert_ne!(b1, b2);
+    }
+
+    #[test]
+    fn brown_is_smoother_than_white() {
+        let mut ng = NoiseGenerator::new(42);
+        let white = ng.generate(NoiseColor::White, 1.0, 10000);
+        ng.reset();
+        let brown = ng.generate(NoiseColor::Brown, 1.0, 10000);
+        let avg_jump = |buf: &[f32]| -> f64 {
+            buf.windows(2)
+                .map(|w| (w[1] - w[0]).abs() as f64)
+                .sum::<f64>()
+                / (buf.len() - 1) as f64
+        };
+        assert!(
+            avg_jump(&brown) < avg_jump(&white),
+            "brown avg_jump={:.4} should be < white avg_jump={:.4}",
+            avg_jump(&brown),
+            avg_jump(&white)
+        );
+    }
+}

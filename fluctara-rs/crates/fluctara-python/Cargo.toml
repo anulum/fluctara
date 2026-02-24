@@ -15,4 +15,5 @@ fluctara-physics = { workspace = true }
 fluctara-consciousness = { workspace = true }
 fluctara-core = { path = "../fluctara-core" }
 fluctara-ssgf = { workspace = true }
+fluctara-audio = { workspace = true }
 pyo3 = { workspace = true }

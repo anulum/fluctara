@@ -1,0 +1,315 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! Multi-carrier mixer with golden-ratio phase offsets.
+//!
+//! Combines multiple binaural/isochronic carriers into a stereo mix.
+//! Applies per-carrier amplitude weighting and session envelope (ramp in/out).
+
+use std::f64::consts::TAU;
+
+use serde::{Deserialize, Serialize};
+
+use crate::DEFAULT_SAMPLE_RATE;
+use crate::binaural::BinauralGenerator;
+use crate::isochronic::IsochronicGenerator;
+
+/// Golden ratio for phase offset calculation.
+const PHI: f64 = 1.618_033_988_749_895;
+
+/// Carrier modulation type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarrierType {
+    Binaural,
+    Isochronic,
+}
+
+/// Single carrier configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CarrierConfig {
+    pub carrier_hz: f64,
+    pub beat_hz: f64,
+    pub amplitude: f32,
+    pub carrier_type: CarrierType,
+    /// Duty cycle for isochronic mode, in [0, 1].
+    pub duty_cycle: f64,
+    /// Edge smoothing samples for isochronic mode.
+    pub edge_samples: usize,
+}
+
+impl CarrierConfig {
+    pub fn binaural(carrier_hz: f64, beat_hz: f64, amplitude: f32) -> Self {
+        Self {
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            carrier_type: CarrierType::Binaural,
+            duty_cycle: 0.5,
+            edge_samples: 220,
+        }
+    }
+
+    pub fn isochronic(carrier_hz: f64, pulse_hz: f64, amplitude: f32) -> Self {
+        Self {
+            carrier_hz,
+            beat_hz: pulse_hz,
+            amplitude,
+            carrier_type: CarrierType::Isochronic,
+            duty_cycle: 0.5,
+            edge_samples: 220,
+        }
+    }
+}
+
+/// Mixer configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MixerConfig {
+    pub carriers: Vec<CarrierConfig>,
+    pub sample_rate: u32,
+    /// Master amplitude cap (headroom). Default 0.85.
+    pub master_amplitude: f32,
+    /// Ramp duration at session start/end (seconds). Default 2.0.
+    pub ramp_seconds: f64,
+}
+
+impl Default for MixerConfig {
+    fn default() -> Self {
+        Self {
+            carriers: Vec::new(),
+            sample_rate: DEFAULT_SAMPLE_RATE,
+            master_amplitude: 0.85,
+            ramp_seconds: 2.0,
+        }
+    }
+}
+
+/// Multi-carrier stereo mixer.
+pub struct MultiCarrierMixer {
+    config: MixerConfig,
+    binaural: BinauralGenerator,
+    isochronic: IsochronicGenerator,
+}
+
+impl MultiCarrierMixer {
+    pub fn new(config: MixerConfig) -> Self {
+        let sr = config.sample_rate;
+        Self {
+            config,
+            binaural: BinauralGenerator::new(sr),
+            isochronic: IsochronicGenerator::new(sr),
+        }
+    }
+
+    pub fn config(&self) -> &MixerConfig {
+        &self.config
+    }
+
+    /// Compute golden-ratio phase offsets for N carriers.
+    fn golden_phase_offsets(n: usize) -> Vec<f64> {
+        let golden_angle = TAU * (1.0 - 1.0 / PHI);
+        (0..n).map(|i| (golden_angle * i as f64) % TAU).collect()
+    }
+
+    /// Generate mixed stereo output for `num_samples` samples.
+    /// Returns (left, right).
+    pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
+        let mut left = vec![0.0f32; num_samples];
+        let mut right = vec![0.0f32; num_samples];
+
+        if self.config.carriers.is_empty() {
+            return (left, right);
+        }
+
+        let n = self.config.carriers.len();
+        let phase_offsets = Self::golden_phase_offsets(n);
+        // Equal amplitude weighting, scaled by master amplitude
+        let weight = self.config.master_amplitude / (n as f32).sqrt();
+
+        let mut carrier_l = vec![0.0f32; num_samples];
+        let mut carrier_r = vec![0.0f32; num_samples];
+
+        for (i, cfg) in self.config.carriers.iter().enumerate() {
+            let amp = cfg.amplitude * weight;
+            let offset = phase_offsets[i];
+
+            match cfg.carrier_type {
+                CarrierType::Binaural => {
+                    self.binaural.generate_into(
+                        cfg.carrier_hz,
+                        cfg.beat_hz,
+                        amp,
+                        offset,
+                        &mut carrier_l,
+                        &mut carrier_r,
+                    );
+                    for j in 0..num_samples {
+                        left[j] += carrier_l[j];
+                        right[j] += carrier_r[j];
+                    }
+                }
+                CarrierType::Isochronic => {
+                    self.isochronic.generate_into(
+                        cfg.carrier_hz,
+                        cfg.beat_hz,
+                        amp,
+                        cfg.duty_cycle,
+                        cfg.edge_samples,
+                        &mut carrier_l,
+                    );
+                    // Isochronic is mono — duplicate to both channels
+                    for j in 0..num_samples {
+                        left[j] += carrier_l[j];
+                        right[j] += carrier_l[j];
+                    }
+                }
+            }
+        }
+
+        // Apply session ramp envelope
+        self.apply_ramp(&mut left, &mut right);
+
+        (left, right)
+    }
+
+    /// Apply raised-cosine ramp at start and end of buffers.
+    fn apply_ramp(&self, left: &mut [f32], right: &mut [f32]) {
+        let ramp_samples = (self.config.ramp_seconds * self.config.sample_rate as f64) as usize;
+        let ramp_samples = ramp_samples.min(left.len() / 2);
+        if ramp_samples == 0 {
+            return;
+        }
+        let n = left.len();
+        for i in 0..ramp_samples {
+            let env = (0.5 * (1.0 - (std::f64::consts::PI * i as f64 / ramp_samples as f64).cos()))
+                as f32;
+            left[i] *= env;
+            right[i] *= env;
+            left[n - 1 - i] *= env;
+            right[n - 1 - i] *= env;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config() -> MixerConfig {
+        MixerConfig {
+            carriers: vec![
+                CarrierConfig::binaural(400.0, 10.0, 0.8),
+                CarrierConfig::binaural(200.0, 4.0, 0.6),
+            ],
+            sample_rate: 44100,
+            master_amplitude: 0.85,
+            ramp_seconds: 0.1,
+        }
+    }
+
+    #[test]
+    fn output_length() {
+        let mixer = MultiCarrierMixer::new(test_config());
+        let (l, r) = mixer.generate(44100);
+        assert_eq!(l.len(), 44100);
+        assert_eq!(r.len(), 44100);
+    }
+
+    #[test]
+    fn empty_carriers_is_silent() {
+        let mixer = MultiCarrierMixer::new(MixerConfig::default());
+        let (l, r) = mixer.generate(1000);
+        assert!(l.iter().all(|&s| s == 0.0));
+        assert!(r.iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn ramp_applied_at_edges() {
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![CarrierConfig::binaural(400.0, 10.0, 1.0)],
+            ramp_seconds: 0.5,
+            ..MixerConfig::default()
+        });
+        let (l, _) = mixer.generate(44100);
+        // First sample should be near zero (ramp start)
+        assert!(l[0].abs() < 0.01, "first sample={}, expected ~0", l[0]);
+        // Last sample should be near zero (ramp end)
+        assert!(
+            l[44099].abs() < 0.01,
+            "last sample={}, expected ~0",
+            l[44099]
+        );
+    }
+
+    #[test]
+    fn master_amplitude_limits_output() {
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![CarrierConfig::binaural(400.0, 10.0, 1.0)],
+            master_amplitude: 0.5,
+            ramp_seconds: 0.0,
+            ..MixerConfig::default()
+        });
+        let (l, r) = mixer.generate(44100);
+        let max_l = l.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        let max_r = r.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+        assert!(max_l <= 0.6, "max_l={max_l:.3}");
+        assert!(max_r <= 0.6, "max_r={max_r:.3}");
+    }
+
+    #[test]
+    fn golden_phase_offsets_unique() {
+        let offsets = MultiCarrierMixer::golden_phase_offsets(5);
+        assert_eq!(offsets.len(), 5);
+        assert!((offsets[0]).abs() < 1e-10); // first offset is 0
+        // All distinct
+        for i in 0..offsets.len() {
+            for j in (i + 1)..offsets.len() {
+                assert!(
+                    (offsets[i] - offsets[j]).abs() > 0.1,
+                    "offsets[{i}]={:.3} too close to offsets[{j}]={:.3}",
+                    offsets[i],
+                    offsets[j]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mixed_carrier_types() {
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![
+                CarrierConfig::binaural(400.0, 10.0, 0.7),
+                CarrierConfig::isochronic(200.0, 40.0, 0.5),
+            ],
+            ramp_seconds: 0.0,
+            ..MixerConfig::default()
+        });
+        let (l, r) = mixer.generate(44100);
+        let rms_l = (l.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l.len() as f64).sqrt();
+        let rms_r = (r.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / r.len() as f64).sqrt();
+        assert!(
+            rms_l > 0.05,
+            "mixed output should have energy, rms_l={rms_l:.4}"
+        );
+        assert!(
+            rms_r > 0.05,
+            "mixed output should have energy, rms_r={rms_r:.4}"
+        );
+    }
+
+    #[test]
+    fn single_carrier_no_overflow() {
+        let mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: vec![CarrierConfig::binaural(400.0, 10.0, 1.0)],
+            master_amplitude: 1.0,
+            ramp_seconds: 0.0,
+            ..MixerConfig::default()
+        });
+        let (l, r) = mixer.generate(44100);
+        assert!(l.iter().all(|&s| s.abs() <= 1.01));
+        assert!(r.iter().all(|&s| s.abs() <= 1.01));
+    }
+}
