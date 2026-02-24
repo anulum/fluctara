@@ -1,0 +1,11 @@
+[package]
+name = "fluctara-entrainment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Protocol engine — adaptive frequency, cross-modal sync, preset evaluation"
+
+[dependencies]
+fluctara-types = { workspace = true }
+fluctara-audio = { workspace = true }
+fluctara-signal = { workspace = true }

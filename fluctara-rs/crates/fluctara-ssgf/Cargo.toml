@@ -1,0 +1,19 @@
+[package]
+name = "fluctara-ssgf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SSGF geometry engine — decoder, micro-cycle, spectral, costs, audio mapping"
+
+[dependencies]
+fluctara-types = { workspace = true }
+fluctara-physics = { workspace = true }
+fluctara-consciousness = { workspace = true }
+ndarray = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "ssgf_bench"
+harness = false

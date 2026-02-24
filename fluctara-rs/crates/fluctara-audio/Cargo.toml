@@ -1,0 +1,18 @@
+[package]
+name = "fluctara-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Audio synthesis engine — binaural, isochronic, carriers, spatial mixing"
+
+[dependencies]
+fluctara-types = { workspace = true }
+ndarray = { workspace = true }
+num-complex = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "audio_bench"
+harness = false

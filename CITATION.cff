@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Fluctara in your research, please cite it as below."
+type: software
+title: "Fluctara"
+abstract: "Consciousness-grade audio entrainment engine based on SCPN physics"
+authors:
+  - family-names: "Sotek"
+    given-names: "Miroslav"
+    affiliation: "Anulum Institute"
+version: "0.1.0"
+date-released: "2026-02-24"
+license: "AGPL-3.0-or-later"
+url: "https://fluctara.com"
+repository-code: "https://github.com/anulum/fluctara"
+keywords:
+  - audio entrainment
+  - binaural beats
+  - consciousness
+  - SCPN
+  - neuroscience

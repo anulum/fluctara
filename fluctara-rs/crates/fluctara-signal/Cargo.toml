@@ -1,0 +1,11 @@
+[package]
+name = "fluctara-signal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Signal processing — HRV analysis, EEG FFT, coherence, filters"
+
+[dependencies]
+fluctara-types = { workspace = true }
+ndarray = { workspace = true }
+num-complex = { workspace = true }
