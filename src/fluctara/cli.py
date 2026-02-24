@@ -42,6 +42,7 @@ def _serve() -> None:
 
 def _version() -> str:
     from fluctara import __version__
+
     return __version__
 
 

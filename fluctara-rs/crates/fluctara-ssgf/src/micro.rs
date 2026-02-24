@@ -191,8 +191,8 @@ mod tests {
         let mut theta = vec![0.0, 1.0, 2.0, 3.0];
         // W with non-zero off-diagonal
         let mut w = vec![0.0; n * n];
-        w[0 * n + 1] = 1.0;
-        w[1 * n + 0] = 1.0;
+        w[1] = 1.0;
+        w[n] = 1.0;
         let theta_before = theta.clone();
         engine.run_microcycle(&mut theta, &w, 10, None);
         // Phases should have changed due to geometry coupling

@@ -254,7 +254,7 @@ mod tests {
             state
                 .theta
                 .iter()
-                .all(|&th| th >= 0.0 && th < std::f64::consts::TAU)
+                .all(|&th| (0.0..std::f64::consts::TAU).contains(&th))
         );
     }
 
@@ -277,7 +277,7 @@ mod tests {
             new_state
                 .theta
                 .iter()
-                .all(|&th| th >= 0.0 && th < std::f64::consts::TAU)
+                .all(|&th| (0.0..std::f64::consts::TAU).contains(&th))
         );
     }
 
@@ -304,9 +304,9 @@ mod tests {
     fn test_synchronisation_tendency() {
         // With high coupling, R should increase (tend toward sync)
         let mut knm = build_knm_matrix();
-        for n in 0..N_LAYERS {
-            for m in 0..N_LAYERS {
-                knm[n][m] *= 10.0; // Boost coupling
+        for row in knm.iter_mut() {
+            for val in row.iter_mut() {
+                *val *= 10.0;
             }
         }
         // Use identical frequencies to guarantee sync

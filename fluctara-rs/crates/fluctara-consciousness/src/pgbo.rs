@@ -312,7 +312,7 @@ mod tests {
 
         // h = kappa * u outer u is rank-1 PSD. Check x^T h x >= 0 for random x.
         let d = 4;
-        let x = vec![1.0, -0.5, 0.3, 0.7];
+        let x = [1.0, -0.5, 0.3, 0.7];
         let mut xhx = 0.0;
         for i in 0..d {
             for j in 0..d {
@@ -324,8 +324,10 @@ mod tests {
 
     #[test]
     fn test_pgbo_traceless_mode() {
-        let mut config = PGBOConfig::default();
-        config.traceless = true;
+        let config = PGBOConfig {
+            traceless: true,
+            ..Default::default()
+        };
         let mut engine = PGBOEngine::new(4, config);
         let theta1 = vec![0.1, 0.2, 0.3, 0.4];
         engine.compute(&theta1, 0.01);
@@ -342,8 +344,10 @@ mod tests {
 
     #[test]
     fn test_pgbo_saturation() {
-        let mut config = PGBOConfig::default();
-        config.u_cap = 1.0;
+        let config = PGBOConfig {
+            u_cap: 1.0,
+            ..Default::default()
+        };
         let mut engine = PGBOEngine::new(4, config);
         let theta1 = vec![0.0, 0.0, 0.0, 0.0];
         engine.compute(&theta1, 0.01);

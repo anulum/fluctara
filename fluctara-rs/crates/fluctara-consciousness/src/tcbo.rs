@@ -514,7 +514,7 @@ mod tests {
             obs.push(&theta);
         }
         let p = obs.compute(true);
-        assert!(p >= 0.0 && p <= 1.0, "p_h1 should be in [0,1], got {p}");
+        assert!((0.0..=1.0).contains(&p), "p_h1 should be in [0,1], got {p}");
     }
 
     #[test]

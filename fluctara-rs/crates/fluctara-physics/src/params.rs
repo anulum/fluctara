@@ -121,6 +121,7 @@ pub fn load_omega_n() -> Vec<f64> {
 }
 
 #[cfg(test)]
+#[allow(clippy::needless_range_loop)]
 mod tests {
     use super::*;
 

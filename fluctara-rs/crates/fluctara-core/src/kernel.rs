@@ -324,9 +324,11 @@ mod tests {
 
     #[test]
     fn test_streaming_window_avg_halt() {
-        let mut config = FluctaraConfig::default();
-        config.window_size = 3;
-        config.window_threshold = 0.7;
+        let config = FluctaraConfig {
+            window_size: 3,
+            window_threshold: 0.7,
+            ..Default::default()
+        };
         let kernel = StreamingKernel::new(config);
         // All tokens at 0.6 → window avg = 0.6 < 0.7 → halt after window fills
         let session = kernel.stream_tokens(&["a ", "b ", "c ", "d "], &|_| 0.6);
@@ -336,11 +338,13 @@ mod tests {
 
     #[test]
     fn test_streaming_downward_trend_halt() {
-        let mut config = FluctaraConfig::default();
-        config.trend_window = 3;
-        config.trend_threshold = 0.1;
-        config.hard_limit = 0.1; // Low so hard limit doesn't trigger
-        config.window_threshold = 0.1; // Low so window doesn't trigger
+        let config = FluctaraConfig {
+            trend_window: 3,
+            trend_threshold: 0.1,
+            hard_limit: 0.1,
+            window_threshold: 0.1,
+            ..Default::default()
+        };
         let kernel = StreamingKernel::new(config);
         let scores = [0.9, 0.8, 0.7, 0.5]; // Drop from 0.8→0.5 = 0.3 > 0.1
         let idx = Cell::new(0usize);

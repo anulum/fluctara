@@ -337,11 +337,10 @@ mod tests {
         jacobi_eigen_symmetric(&mut a, n, &mut eigvals, &mut eigvecs);
         sort_eigenpairs(&mut eigvals, &mut eigvecs, n);
 
-        for i in 0..n {
+        for (i, &val) in eigvals.iter().enumerate().take(n) {
             assert!(
-                (eigvals[i] - (i + 1) as f64).abs() < 1e-10,
-                "eigval[{i}] = {} expected {}",
-                eigvals[i],
+                (val - (i + 1) as f64).abs() < 1e-10,
+                "eigval[{i}] = {val} expected {}",
                 i + 1
             );
         }
@@ -482,8 +481,8 @@ mod tests {
         bridge.compute_eigenpairs(&w, &mut eigvals1, &mut eigvecs1);
 
         // Slightly perturb W
-        w[0 * n + 1] = 1.01;
-        w[1 * n + 0] = 1.01;
+        w[1] = 1.01;
+        w[n] = 1.01;
 
         let mut eigvals2 = vec![0.0; n];
         let mut eigvecs2 = vec![0.0; n * n];

@@ -317,7 +317,7 @@ mod tests {
     fn test_softplus_positive() {
         assert!(softplus(0.0) > 0.0);
         assert!(softplus(-5.0) > 0.0);
-        assert!((softplus(0.0) - 0.6931471805599453).abs() < 1e-10);
+        assert!((softplus(0.0) - std::f64::consts::LN_2).abs() < 1e-10);
     }
 
     #[test]
@@ -573,6 +573,6 @@ mod tests {
         assert_ne!(GradientMethod::FiniteDifference, GradientMethod::Analytic);
         let m = GradientMethod::Analytic;
         let _m2 = m; // Copy
-        let _m3 = m.clone(); // Clone
+        let _m3 = m; // Copy
     }
 }

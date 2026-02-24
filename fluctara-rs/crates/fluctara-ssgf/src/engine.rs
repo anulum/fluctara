@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn test_cost_decreasing_tendency() {
         let mut engine = SSGFEngine::new(
-            &OMEGA_N.to_vec(),
+            OMEGA_N.as_ref(),
             &build_knm_matrix()
                 .iter()
                 .flat_map(|r| r.iter().copied())
