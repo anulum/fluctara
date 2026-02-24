@@ -1,5 +1,16 @@
-// Protocol engine — adaptive frequency, cross-modal sync, preset evaluation.
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
 
-pub fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
-}
+pub mod phase;
+pub mod protocol;
+pub mod runner;
+pub mod target;
+
+pub use phase::{PhaseKind, ProtocolPhase, TransitionStyle};
+pub use protocol::{Protocol, ProtocolCategory, all_protocols};
+pub use runner::{PhaseSnapshot, ProtocolRunner, RunnerState};
+pub use target::{BrainwaveBand, FrequencyTarget};

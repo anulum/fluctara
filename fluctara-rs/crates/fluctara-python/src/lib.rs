@@ -27,6 +27,7 @@ use fluctara_audio::{
 use fluctara_consciousness::{
     PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
 };
+use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState, all_protocols};
 use fluctara_physics::{
     L16Controller, SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs,
     params::N_LAYERS,
@@ -1495,6 +1496,207 @@ impl PyAdaptationEngine {
     }
 }
 
+// ─── Entrainment: PyProtocolRunner ───────────────────────────────────
+
+fn find_protocol(id: &str) -> PyResult<Protocol> {
+    all_protocols()
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| {
+            let ids: Vec<&str> = all_protocols().iter().map(|p| p.id).collect();
+            PyValueError::new_err(format!("unknown protocol '{}'. available: {:?}", id, ids))
+        })
+}
+
+#[pyclass(name = "RustProtocolRunner")]
+struct PyProtocolRunner {
+    inner: ProtocolRunner,
+    protocol_name: String,
+    category: String,
+    phase_count: usize,
+    total_duration_s: f64,
+}
+
+#[pymethods]
+impl PyProtocolRunner {
+    #[new]
+    fn new(protocol_id: &str) -> PyResult<Self> {
+        let protocol = find_protocol(protocol_id)?;
+        let name = protocol.name.to_string();
+        let cat = protocol.category.name().to_string();
+        let pc = protocol.phase_count();
+        let dur = protocol.total_duration_s();
+        Ok(Self {
+            inner: ProtocolRunner::new(protocol),
+            protocol_name: name,
+            category: cat,
+            phase_count: pc,
+            total_duration_s: dur,
+        })
+    }
+
+    fn start(&mut self) {
+        self.inner.start();
+    }
+
+    fn pause(&mut self) {
+        self.inner.pause();
+    }
+
+    fn resume(&mut self) {
+        self.inner.resume();
+    }
+
+    fn stop(&mut self) {
+        self.inner.stop();
+    }
+
+    fn tick(&mut self, dt_s: f64) {
+        self.inner.tick(dt_s);
+    }
+
+    #[getter]
+    fn state(&self) -> &'static str {
+        match self.inner.state() {
+            RunnerState::Idle => "idle",
+            RunnerState::Running => "running",
+            RunnerState::Paused => "paused",
+            RunnerState::Completed => "completed",
+        }
+    }
+
+    #[getter]
+    fn progress(&self) -> f64 {
+        self.inner.progress_fraction()
+    }
+
+    #[getter]
+    fn protocol_id(&self) -> &str {
+        self.inner.protocol_id()
+    }
+
+    #[getter]
+    fn name(&self) -> &str {
+        &self.protocol_name
+    }
+
+    #[getter]
+    fn category(&self) -> &str {
+        &self.category
+    }
+
+    #[getter]
+    fn phases(&self) -> usize {
+        self.phase_count
+    }
+
+    #[getter]
+    fn duration_s(&self) -> f64 {
+        self.total_duration_s
+    }
+
+    fn current_phase_name(&self) -> Option<String> {
+        self.inner.current_phase_name().map(|s| s.to_string())
+    }
+
+    fn current_target(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        match self.inner.current_target() {
+            None => Ok(None),
+            Some(ft) => {
+                let dict = PyDict::new(py);
+                dict.set_item("band", ft.band.name())?;
+                dict.set_item("exact_hz", ft.exact_hz)?;
+                dict.set_item("carrier_hz", ft.carrier_hz)?;
+                let (lo, hi) = ft.band.range_hz();
+                dict.set_item("band_lo_hz", lo)?;
+                dict.set_item("band_hi_hz", hi)?;
+                Ok(Some(dict.into()))
+            }
+        }
+    }
+
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        match self.inner.snapshot() {
+            None => Ok(None),
+            Some(s) => {
+                let dict = PyDict::new(py);
+                dict.set_item("phase_index", s.phase_index)?;
+                dict.set_item("beat_hz", s.beat_hz)?;
+                dict.set_item("carrier_hz", s.carrier_hz)?;
+                dict.set_item("volume", s.volume)?;
+                dict.set_item("phase_elapsed_s", s.phase_elapsed_s)?;
+                dict.set_item("phase_remaining_s", s.phase_remaining_s)?;
+                dict.set_item("session_elapsed_s", s.session_elapsed_s)?;
+                Ok(Some(dict.into()))
+            }
+        }
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ProtocolRunner(id='{}', state={}, progress={:.1}%)",
+            self.inner.protocol_id(),
+            self.state(),
+            self.inner.progress_fraction() * 100.0
+        )
+    }
+}
+
+fn list_protocols_impl(py: Python<'_>) -> PyResult<PyObject> {
+    let list = pyo3::types::PyList::empty(py);
+    for p in &all_protocols() {
+        let dict = PyDict::new(py);
+        dict.set_item("id", p.id)?;
+        dict.set_item("name", p.name)?;
+        dict.set_item("category", p.category.name())?;
+        dict.set_item("phases", p.phase_count())?;
+        dict.set_item("duration_s", p.total_duration_s())?;
+        list.append(dict)?;
+    }
+    Ok(list.into())
+}
+
+fn brainwave_bands_impl(py: Python<'_>) -> PyResult<PyObject> {
+    let bands = [
+        BrainwaveBand::Delta,
+        BrainwaveBand::Theta,
+        BrainwaveBand::Alpha,
+        BrainwaveBand::Smr,
+        BrainwaveBand::Beta,
+        BrainwaveBand::Gamma,
+    ];
+    let list = pyo3::types::PyList::empty(py);
+    for b in &bands {
+        let dict = PyDict::new(py);
+        let (lo, hi) = b.range_hz();
+        dict.set_item("name", b.name())?;
+        dict.set_item("lo_hz", lo)?;
+        dict.set_item("hi_hz", hi)?;
+        dict.set_item("center_hz", b.center_hz())?;
+        list.append(dict)?;
+    }
+    Ok(list.into())
+}
+
+fn classify_frequency_impl(hz: f64) -> Option<String> {
+    BrainwaveBand::from_frequency(hz).map(|b| b.name().to_string())
+}
+
+#[pyfunction]
+fn py_list_protocols(py: Python<'_>) -> PyResult<PyObject> {
+    list_protocols_impl(py)
+}
+
+#[pyfunction]
+fn py_brainwave_bands(py: Python<'_>) -> PyResult<PyObject> {
+    brainwave_bands_impl(py)
+}
+
+#[pyfunction]
+fn py_classify_frequency(hz: f64) -> Option<String> {
+    classify_frequency_impl(hz)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -1532,5 +1734,10 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPidController>()?;
     m.add_class::<PySessionStateMachine>()?;
     m.add_class::<PyAdaptationEngine>()?;
+    // Entrainment protocol engine
+    m.add_class::<PyProtocolRunner>()?;
+    m.add_function(wrap_pyfunction!(py_list_protocols, m)?)?;
+    m.add_function(wrap_pyfunction!(py_brainwave_bands, m)?)?;
+    m.add_function(wrap_pyfunction!(py_classify_frequency, m)?)?;
     Ok(())
 }

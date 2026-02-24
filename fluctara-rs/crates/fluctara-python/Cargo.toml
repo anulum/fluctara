@@ -18,4 +18,5 @@ fluctara-ssgf = { workspace = true }
 fluctara-audio = { workspace = true }
 fluctara-signal = { workspace = true }
 fluctara-closedloop = { workspace = true }
+fluctara-entrainment = { workspace = true }
 pyo3 = { workspace = true }

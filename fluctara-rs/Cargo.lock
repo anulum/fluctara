@@ -215,11 +215,6 @@ dependencies = [
 [[package]]
 name = "fluctara-entrainment"
 version = "0.1.0"
-dependencies = [
- "fluctara-audio",
- "fluctara-signal",
- "fluctara-types",
-]
 
 [[package]]
 name = "fluctara-physics"
@@ -239,6 +234,7 @@ dependencies = [
  "fluctara-closedloop",
  "fluctara-consciousness",
  "fluctara-core",
+ "fluctara-entrainment",
  "fluctara-physics",
  "fluctara-signal",
  "fluctara-ssgf",
