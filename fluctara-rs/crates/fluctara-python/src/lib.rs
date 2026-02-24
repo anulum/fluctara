@@ -1772,6 +1772,15 @@ impl PyEVSEngine {
         }
     }
 
+    fn add_samples(&mut self, voltages: Vec<f64>, py: Python<'_>) -> PyResult<PyObject> {
+        let snaps = self.inner.add_samples(&voltages);
+        let list = pyo3::types::PyList::empty(py);
+        for snap in &snaps {
+            list.append(evs_snapshot_to_dict(py, snap)?)?;
+        }
+        Ok(list.into())
+    }
+
     fn latest_snapshot(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
         match self.inner.latest_snapshot() {
             None => Ok(None),

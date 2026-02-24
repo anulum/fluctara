@@ -57,6 +57,9 @@ class EVSEngine:
     def add_sample(self, voltage: float) -> dict | None:
         return self._engine.add_sample(voltage)
 
+    def add_samples(self, voltages: list[float]) -> list[dict]:
+        return self._engine.add_samples(voltages)
+
     def latest_snapshot(self) -> dict | None:
         return self._engine.latest_snapshot()
 

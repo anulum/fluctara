@@ -142,6 +142,17 @@ impl EVSEngine {
         self.compute_evs(target_hz, target_band)
     }
 
+    /// Process a batch of voltages, returning all snapshots generated.
+    pub fn add_samples(&mut self, voltages: &[f64]) -> Vec<EVSSnapshot> {
+        let mut out = Vec::new();
+        for &v in voltages {
+            if let Some(snap) = self.add_sample(v) {
+                out.push(snap);
+            }
+        }
+        out
+    }
+
     // -- Core EVS computation --
 
     fn compute_evs(&mut self, target_hz: f64, target_band: BrainwaveBand) -> Option<EVSSnapshot> {
@@ -598,6 +609,25 @@ mod tests {
         // During baseline, add_sample should forward to baseline and return None
         let result = eng.add_sample(1.0);
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn batch_add_samples() {
+        let cfg = make_config();
+        let mut eng = EVSEngine::new(cfg);
+
+        eng.start_baseline();
+        let baseline = alpha_signal(256, 256.0, 5.0);
+        for &s in &baseline {
+            eng.add_baseline_sample(s);
+        }
+        eng.finalize_baseline();
+        eng.set_target(10.0);
+
+        let signal = alpha_signal(2048, 256.0, 50.0);
+        let snaps = eng.add_samples(&signal);
+        assert!(!snaps.is_empty());
+        assert_eq!(eng.snapshot_count(), snaps.len());
     }
 
     #[test]
