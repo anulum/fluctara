@@ -28,6 +28,7 @@ class FluctaraConfig:
     db_path: str = ":memory:"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
+    auth_secret: str | None = None
 
 
 def load_config() -> FluctaraConfig:
@@ -42,4 +43,5 @@ def load_config() -> FluctaraConfig:
         db_path=os.environ.get("FLUCTARA_DB_PATH", ":memory:"),
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
         cors_origins=origins or list(DEFAULT_CORS_ORIGINS),
+        auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
     )

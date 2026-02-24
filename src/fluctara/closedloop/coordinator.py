@@ -1,0 +1,159 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Closed-loop coordinator — bridges EVS, biometrics, and entrainment engines."""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass
+
+
+@dataclass
+class AdaptationEvent:
+    timestamp: float
+    evs_score: float | None
+    metrics: list[float]
+    outcomes: list[dict]
+    action: str
+
+
+class ClosedLoopCoordinator:
+    """Polls EVS + biometrics on each data arrival, applies adaptation rules."""
+
+    MAX_HISTORY = 200
+
+    def __init__(self):
+        self._evs = None
+        self._bio = None
+        self._loop = None
+        self._entrainment = None
+        self._running = False
+        self._start_time: float | None = None
+        self._history: list[dict] = []
+        self._lock = threading.Lock()
+
+    def configure(self, evs=None, bio=None, loop_engine=None, entrainment=None) -> None:
+        with self._lock:
+            if evs is not None:
+                self._evs = evs
+            if bio is not None:
+                self._bio = bio
+            if loop_engine is not None:
+                self._loop = loop_engine
+            if entrainment is not None:
+                self._entrainment = entrainment
+
+    def start(self) -> None:
+        with self._lock:
+            self._running = True
+            self._start_time = time.monotonic()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._running = False
+            self._start_time = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def on_data(self, device_data: dict) -> dict | None:
+        with self._lock:
+            if not self._running:
+                return None
+            evs = self._evs
+            bio = self._bio
+            loop = self._loop
+            elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
+
+        evs_score = None
+        snapshot = None
+        eeg = device_data.get("eeg_channels")
+
+        if eeg and evs is not None:
+            for voltage in eeg[0]:
+                result = evs.add_sample(voltage)
+                if result is not None:
+                    snapshot = result
+            if snapshot is not None:
+                evs_score = snapshot.get("evs_score", snapshot.get("score"))
+
+        bands = {}
+        hrv = None
+        if bio is not None:
+            if eeg:
+                for ch_data in eeg:
+                    if len(ch_data) >= 256:
+                        bands = bio.eeg_band_powers(ch_data[:256])
+                        break
+            hr_rr = device_data.get("hr_rr_ms")
+            if hr_rr is not None:
+                bio.add_rr_interval(hr_rr)
+            hrv = bio.analyze_hrv()
+
+        metrics = self._build_metrics(evs_score, bands, hrv)
+        outcomes = []
+        if loop is not None:
+            outcomes = loop.evaluate_rules(metrics, elapsed)
+
+        if not outcomes:
+            return None
+
+        action = self._interpret_outcomes(outcomes)
+        event = {
+            "timestamp": time.time(),
+            "evs_score": evs_score,
+            "metrics": metrics,
+            "outcomes": outcomes,
+            "action": action,
+        }
+
+        with self._lock:
+            self._history.append(event)
+            if len(self._history) > self.MAX_HISTORY:
+                self._history = self._history[-self.MAX_HISTORY :]
+
+        return event
+
+    def status(self) -> dict:
+        with self._lock:
+            return {
+                "running": self._running,
+                "has_evs": self._evs is not None,
+                "has_bio": self._bio is not None,
+                "has_loop": self._loop is not None,
+                "has_entrainment": self._entrainment is not None,
+                "adaptation_count": len(self._history),
+            }
+
+    def history(self, n: int = 20) -> list[dict]:
+        with self._lock:
+            return list(self._history[-n:])
+
+    @staticmethod
+    def _build_metrics(evs_score, bands, hrv) -> list[float]:
+        m = [evs_score or 0.0]
+        m.append(bands.get("alpha", 0.0))
+        m.append(bands.get("theta", 0.0))
+        m.append(bands.get("beta", 0.0))
+        m.append(bands.get("delta", 0.0))
+        m.append(bands.get("gamma", 0.0))
+        if hrv is not None:
+            m.append(hrv.get("rmssd", 0.0))
+            m.append(hrv.get("sdnn", 0.0))
+        else:
+            m.extend([0.0, 0.0])
+        return m
+
+    def _interpret_outcomes(self, outcomes: list[dict]) -> str:
+        for o in outcomes:
+            if o.get("action") == "adjust_frequency":
+                return f"adjust_frequency:{o.get('value', 0)}"
+            if o.get("action") == "switch_protocol":
+                return f"switch_protocol:{o.get('protocol_id', 'unknown')}"
+        return "no_action"

@@ -1,0 +1,42 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.devices as devices_mod
+from fluctara.devices.manager import DeviceManager
+from fluctara.server import create_app
+
+
+def _fresh_client():
+    devices_mod._manager = DeviceManager()
+    return TestClient(create_app())
+
+
+def test_catalog_includes_wearables():
+    client = _fresh_client()
+    r = client.get("/api/v1/devices/catalog")
+    assert r.status_code == 200
+    types = {d["device_type"] for d in r.json()["devices"]}
+    assert "oura_ring" in types
+    assert "whoop_band" in types
+    assert "generic_ble_hr" in types
+
+
+def test_catalog_has_wearable_category():
+    client = _fresh_client()
+    r = client.get("/api/v1/devices/catalog")
+    categories = {d["category"] for d in r.json()["devices"]}
+    assert "wearable" in categories
+
+
+def test_connect_unknown_wearable_returns_400():
+    client = _fresh_client()
+    r = client.post("/api/v1/devices/connect", json={"device_type": "unknown_wearable"})
+    assert r.status_code == 400

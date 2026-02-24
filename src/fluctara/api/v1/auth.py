@@ -1,0 +1,106 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Authentication REST endpoints."""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from fluctara.platform.auth import create_token, verify_token
+from fluctara.platform.store import UserStore
+
+router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+_store: UserStore | None = None
+
+
+def _lazy_store() -> UserStore:
+    global _store
+    if _store is None:
+        _store = UserStore()
+    return _store
+
+
+def _secret() -> str:
+    return os.environ.get("FLUCTARA_AUTH_SECRET", "dev-secret-not-for-production")
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=3)
+    password: str = Field(..., min_length=6)
+    display_name: str = Field(..., min_length=1)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class PreferencesRequest(BaseModel):
+    preferences: dict
+
+
+@router.post("/register", status_code=201)
+def register(req: RegisterRequest):
+    store = _lazy_store()
+    try:
+        user = store.create_user(req.email, req.display_name, req.password)
+    except ValueError:
+        raise HTTPException(409, "Email already registered") from None
+    token = create_token(user.id, _secret())
+    return {"user_id": user.id, "token": token}
+
+
+@router.post("/login")
+def login(req: LoginRequest):
+    store = _lazy_store()
+    user = store.verify_password(req.email, req.password)
+    if user is None:
+        raise HTTPException(401, "Invalid credentials") from None
+    token = create_token(user.id, _secret())
+    return {"user_id": user.id, "token": token}
+
+
+def _extract_user_id(request: Request) -> str:
+    uid = getattr(request.state, "user_id", None)
+    if uid is not None:
+        return uid
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        raise HTTPException(401, "Not authenticated") from None
+    result = verify_token(auth[7:], _secret())
+    if result is None:
+        raise HTTPException(401, "Invalid or expired token") from None
+    return result["user_id"]
+
+
+@router.get("/me")
+def get_me(request: Request):
+    user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    return {
+        "id": user.id,
+        "email": user.email,
+        "display_name": user.display_name,
+        "preferences": user.preferences,
+    }
+
+
+@router.patch("/preferences")
+def update_preferences(req: PreferencesRequest, request: Request):
+    user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.update_preferences(user_id, req.preferences)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    return {"preferences": user.preferences}

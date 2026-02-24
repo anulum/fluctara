@@ -1,4 +1,4 @@
-# Phase O: Devices Layer — Pipeline Log
+# Phases O-S: Pipeline Log
 
 ## Init — 2026-02-24T00:00Z
 - Task: Implement BrainFlow EEG + Synthetic Device layer (Phase O)
@@ -48,3 +48,53 @@
 - pytest integration (10 new): ALL PASSED
 - pytest full suite: **212 passed, 2 skipped** (2 skips = pre-existing Rust-only tests)
 - Zero regressions
+
+## Phase P-S Init — 2026-02-24T01:00Z
+- Task: Implement Closed-Loop, Platform Auth, Wearables, Clinical/Intelligence (Phases P-S)
+- Agent: Claude Opus 4.6
+- Baseline: 212 tests passing, Phase O complete
+- Target: ~68 new tests, 35 new files, 9 modified files
+
+## Phase P Complete — 2026-02-24T01:10Z
+- Created 7 new files, modified 2 files
+- closedloop/coordinator.py, closedloop/__init__.py, api/v1/closedloop.py, ws/closedloop.py
+- Modified devices/manager.py (set_coordinator + on_data routing), server.py (+2 routers)
+- 18 tests: 10 unit + 4 integration REST + 4 integration WS
+- pytest: 18/18 passed
+
+## Phase Q Complete — 2026-02-24T01:20Z
+- Created 9 new files, modified 3 files
+- platform/{models,store,auth,__init__}.py, middleware/auth.py, api/v1/auth.py
+- Modified server.py (+1 router), config.py (+auth_secret)
+- 21 tests: 9 unit store + 4 unit tokens + 8 integration routes
+- pytest: 21/21 passed
+
+## Phase R Complete — 2026-02-24T01:30Z
+- Created 8 new files, modified 2 files
+- devices/wearables/{ble_transport,base,oura,whoop,generic_hr,__init__}.py
+- Modified devices/catalog.py (+3 DeviceType + WEARABLE category)
+- 13 tests: 3 BLE transport + 7 adapters + 3 integration routes
+- pytest: 13/13 passed
+
+## Phase S Complete — 2026-02-24T01:40Z
+- Created 11 new files, modified 1 file
+- clinical/{outcomes,fhir,__init__}.py, intelligence/{recommender,__init__}.py
+- api/v1/{clinical,intelligence}.py
+- Modified server.py (+2 routers)
+- 20 tests: 6 outcome + 3 FHIR + 5 recommender + 6 integration routes
+- pytest: 20/20 passed
+
+## Full Verification Complete — 2026-02-24T01:45Z
+- ruff check: zero violations (all new files)
+- ruff format: 117 files clean
+- pytest full suite: **284 passed, 2 skipped** (2 skips = pre-existing Rust-only)
+- 72 new tests added (exceeded ~68 estimate)
+- Zero regressions against 212 baseline
+- New files: 35 | Modified files: 8 unique
+
+## Post-Verification Cleanup — 2026-02-24T02:00Z
+- Fixed I001 import sort order in server.py (manual reorder)
+- Fixed 7x I001 import sort violations in test files (ruff --fix)
+- Removed 2x F401 unused imports (time in test_device_routes, threading in test_synthetic_device)
+- Fixed list_recent() rowid tiebreaker in outcomes.py (same-timestamp ordering)
+- Final: ruff check zero violations, ruff format 117 files, **284 passed, 2 skipped**

@@ -1,0 +1,127 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+import threading
+from unittest.mock import MagicMock
+
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+
+
+def test_defaults():
+    c = ClosedLoopCoordinator()
+    assert not c.is_running
+    status = c.status()
+    assert status["running"] is False
+    assert status["adaptation_count"] == 0
+
+
+def test_configure_attaches_engines():
+    c = ClosedLoopCoordinator()
+    mock_evs = MagicMock()
+    mock_bio = MagicMock()
+    c.configure(evs=mock_evs, bio=mock_bio)
+    status = c.status()
+    assert status["has_evs"] is True
+    assert status["has_bio"] is True
+
+
+def test_start_stop():
+    c = ClosedLoopCoordinator()
+    c.start()
+    assert c.is_running
+    c.stop()
+    assert not c.is_running
+
+
+def test_on_data_returns_none_when_stopped():
+    c = ClosedLoopCoordinator()
+    result = c.on_data({"eeg_channels": [[0.1] * 256]})
+    assert result is None
+
+
+def test_on_data_routes_to_evs():
+    c = ClosedLoopCoordinator()
+    mock_evs = MagicMock()
+    mock_evs.add_sample = MagicMock(return_value=None)
+    c.configure(evs=mock_evs)
+    c.start()
+    c.on_data({"eeg_channels": [[0.5, 0.6, 0.7]]})
+    assert mock_evs.add_sample.call_count == 3
+
+
+def test_on_data_routes_to_biometrics():
+    c = ClosedLoopCoordinator()
+    mock_bio = MagicMock()
+    mock_bio.eeg_band_powers = MagicMock(return_value={"alpha": 0.5})
+    mock_bio.analyze_hrv = MagicMock(return_value=None)
+    mock_bio.add_rr_interval = MagicMock()
+    c.configure(bio=mock_bio)
+    c.start()
+    c.on_data({"eeg_channels": [[0.1] * 256], "hr_rr_ms": 800.0})
+    mock_bio.eeg_band_powers.assert_called_once()
+    mock_bio.add_rr_interval.assert_called_once_with(800.0)
+
+
+def test_adaptation_event_on_rule_trigger():
+    c = ClosedLoopCoordinator()
+    mock_evs = MagicMock()
+    mock_evs.add_sample = MagicMock(return_value={"evs_score": 45.0})
+    mock_loop = MagicMock()
+    mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "adjust_frequency", "value": 12}])
+    c.configure(evs=mock_evs, loop_engine=mock_loop)
+    c.start()
+
+    event = c.on_data({"eeg_channels": [[0.5]]})
+    assert event is not None
+    assert "adjust_frequency" in event["action"]
+    assert len(c.history()) == 1
+
+
+def test_history_accumulates():
+    c = ClosedLoopCoordinator()
+    mock_loop = MagicMock()
+    mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
+    c.configure(loop_engine=mock_loop)
+    c.start()
+
+    for _ in range(5):
+        c.on_data({"eeg_channels": [[0.1]]})
+    assert len(c.history(10)) == 5
+
+
+def test_thread_safety():
+    c = ClosedLoopCoordinator()
+    mock_loop = MagicMock()
+    mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
+    c.configure(loop_engine=mock_loop)
+    c.start()
+
+    errors = []
+
+    def worker():
+        try:
+            for _ in range(20):
+                c.on_data({"eeg_channels": [[0.1]]})
+        except Exception as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+
+
+def test_status_reflects_state():
+    c = ClosedLoopCoordinator()
+    c.start()
+    assert c.status()["running"] is True
+    c.stop()
+    assert c.status()["running"] is False

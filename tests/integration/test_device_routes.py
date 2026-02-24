@@ -7,13 +7,11 @@
 
 from __future__ import annotations
 
-import time
+from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
 from fluctara.devices.manager import DeviceManager
 from fluctara.server import create_app
-
-from fastapi.testclient import TestClient
 
 
 def _fresh_client():

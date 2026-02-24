@@ -19,11 +19,15 @@ class DeviceType(Enum):
     MUSE_S = "muse_s"
     NEUROSITY_CROWN = "neurosity_crown"
     SYNTHETIC_HR = "synthetic_hr"
+    OURA_RING = "oura_ring"
+    WHOOP_BAND = "whoop_band"
+    GENERIC_BLE_HR = "generic_ble_hr"
 
 
 class DeviceCategory(Enum):
     EEG = "eeg"
     HR = "hr"
+    WEARABLE = "wearable"
 
 
 @dataclass(frozen=True)
@@ -84,5 +88,29 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         eeg_channels=(),
         sample_rate=0,
         display_name="Synthetic Heart Rate",
+    ),
+    DeviceType.OURA_RING: DeviceInfo(
+        device_type=DeviceType.OURA_RING,
+        category=DeviceCategory.WEARABLE,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=0,
+        display_name="Oura Ring",
+    ),
+    DeviceType.WHOOP_BAND: DeviceInfo(
+        device_type=DeviceType.WHOOP_BAND,
+        category=DeviceCategory.WEARABLE,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=0,
+        display_name="WHOOP Band",
+    ),
+    DeviceType.GENERIC_BLE_HR: DeviceInfo(
+        device_type=DeviceType.GENERIC_BLE_HR,
+        category=DeviceCategory.WEARABLE,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=0,
+        display_name="Generic BLE Heart Rate",
     ),
 }

@@ -46,6 +46,7 @@ class DeviceManager:
         self._listeners: list[Queue] = []
         self._evs_engine = None
         self._biometrics_engine = None
+        self._coordinator = None
         self._latest_data: dict | None = None
 
     def set_evs_engine(self, engine) -> None:
@@ -53,6 +54,9 @@ class DeviceManager:
 
     def set_biometrics_engine(self, engine) -> None:
         self._biometrics_engine = engine
+
+    def set_coordinator(self, coordinator) -> None:
+        self._coordinator = coordinator
 
     def add_listener(self, queue: Queue) -> None:
         with self._lock:
@@ -164,6 +168,9 @@ class DeviceManager:
         hr_rr = data.get("hr_rr_ms")
         if hr_rr is not None and self._biometrics_engine is not None:
             self._biometrics_engine.add_rr_interval(hr_rr)
+
+        if self._coordinator is not None:
+            self._coordinator.on_data(data)
 
         with self._lock:
             listeners = list(self._listeners)
