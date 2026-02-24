@@ -630,12 +630,12 @@ mod tests {
         let signal = alpha_signal(4096, 256.0, 60.0);
         let mut any_verified = false;
         for &s in &signal {
-            if let Some(snap) = eng.add_sample(s) {
-                if snap.is_verified {
-                    any_verified = true;
-                    assert!(snap.evs_score >= 50.0);
-                    assert!(snap.confidence >= 0.6);
-                }
+            if let Some(snap) = eng.add_sample(s)
+                && snap.is_verified
+            {
+                any_verified = true;
+                assert!(snap.evs_score >= 50.0);
+                assert!(snap.confidence >= 0.6);
             }
         }
         // With strong signal and low baseline, should eventually verify
