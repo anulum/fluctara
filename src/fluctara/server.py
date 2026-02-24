@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from fluctara import __version__
 from fluctara.api.v1.audio import router as audio_router
+from fluctara.api.v1.biometrics import router as biometrics_router
 
 
 def create_app() -> FastAPI:
@@ -16,6 +17,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(audio_router)
+    app.include_router(biometrics_router)
 
     @app.get("/health")
     async def health():

@@ -1,0 +1,231 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! Radix-2 Cooley-Tukey FFT with Hanning window and power spectrum.
+
+use num_complex::Complex64;
+use std::f64::consts::PI;
+
+pub struct FFTProcessor {
+    sample_rate: f64,
+    window: Vec<f64>,
+}
+
+impl FFTProcessor {
+    pub fn new(sample_rate: f64, window_size: usize) -> Self {
+        let window = hanning_window(window_size);
+        Self {
+            sample_rate,
+            window,
+        }
+    }
+
+    pub fn sample_rate(&self) -> f64 {
+        self.sample_rate
+    }
+
+    pub fn window_size(&self) -> usize {
+        self.window.len()
+    }
+
+    /// Apply Hanning window and compute power spectrum (magnitude squared).
+    /// Returns (frequencies, power) vectors. Length = window_size/2 + 1.
+    pub fn power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let n = self.window.len();
+        assert!(signal.len() >= n, "signal shorter than window");
+
+        let mut buf: Vec<Complex64> = signal[..n]
+            .iter()
+            .zip(self.window.iter())
+            .map(|(&s, &w)| Complex64::new(s * w, 0.0))
+            .collect();
+
+        fft_in_place(&mut buf);
+
+        let half = n / 2 + 1;
+        let norm = 1.0 / (n as f64);
+        let freqs: Vec<f64> = (0..half)
+            .map(|k| k as f64 * self.sample_rate / n as f64)
+            .collect();
+        let power: Vec<f64> = buf[..half]
+            .iter()
+            .map(|c| c.norm_sqr() * norm * norm)
+            .collect();
+
+        (freqs, power)
+    }
+
+    /// Compute band power: sum of power spectrum between freq_lo and freq_hi.
+    pub fn band_power(&self, freqs: &[f64], power: &[f64], freq_lo: f64, freq_hi: f64) -> f64 {
+        freqs
+            .iter()
+            .zip(power.iter())
+            .filter(|(f, _)| **f >= freq_lo && **f <= freq_hi)
+            .map(|(_, p)| *p)
+            .sum()
+    }
+
+    /// Find peak frequency in a range.
+    pub fn peak_frequency(
+        &self,
+        freqs: &[f64],
+        power: &[f64],
+        freq_lo: f64,
+        freq_hi: f64,
+    ) -> Option<f64> {
+        freqs
+            .iter()
+            .zip(power.iter())
+            .filter(|(f, _)| **f >= freq_lo && **f <= freq_hi)
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(f, _)| *f)
+    }
+}
+
+/// Hanning window: w[n] = 0.5 * (1 - cos(2*pi*n / (N-1)))
+pub fn hanning_window(n: usize) -> Vec<f64> {
+    if n <= 1 {
+        return vec![1.0; n];
+    }
+    (0..n)
+        .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f64 / (n - 1) as f64).cos()))
+        .collect()
+}
+
+/// In-place radix-2 Cooley-Tukey FFT. Input length must be a power of 2.
+pub fn fft_in_place(buf: &mut [Complex64]) {
+    let n = buf.len();
+    assert!(
+        n.is_power_of_two(),
+        "FFT length must be power of 2, got {n}"
+    );
+    if n <= 1 {
+        return;
+    }
+
+    // Bit-reversal permutation
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            buf.swap(i, j);
+        }
+    }
+
+    // Butterfly passes
+    let mut len = 2;
+    while len <= n {
+        let half = len / 2;
+        let angle = -2.0 * PI / len as f64;
+        let wn = Complex64::new(angle.cos(), angle.sin());
+
+        let mut start = 0;
+        while start < n {
+            let mut w = Complex64::new(1.0, 0.0);
+            for k in 0..half {
+                let u = buf[start + k];
+                let t = w * buf[start + k + half];
+                buf[start + k] = u + t;
+                buf[start + k + half] = u - t;
+                w *= wn;
+            }
+            start += len;
+        }
+        len <<= 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_hanning_window_symmetry() {
+        let w = hanning_window(64);
+        for i in 0..32 {
+            assert!((w[i] - w[63 - i]).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn test_hanning_window_endpoints() {
+        let w = hanning_window(64);
+        assert!(w[0] < 1e-10);
+        assert!(w[63] < 1e-10);
+    }
+
+    #[test]
+    fn test_fft_dc_signal() {
+        let mut buf: Vec<Complex64> = vec![Complex64::new(1.0, 0.0); 8];
+        fft_in_place(&mut buf);
+        assert!((buf[0].re - 8.0).abs() < 1e-10);
+        for c in &buf[1..] {
+            assert!(c.norm() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn test_fft_single_frequency() {
+        let n = 256;
+        let freq = 10.0;
+        let sr = 256.0;
+        let mut buf: Vec<Complex64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / sr;
+                Complex64::new((2.0 * PI * freq * t).sin(), 0.0)
+            })
+            .collect();
+        fft_in_place(&mut buf);
+
+        let magnitudes: Vec<f64> = buf.iter().map(|c| c.norm()).collect();
+        let peak_bin = magnitudes[..n / 2]
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap())
+            .unwrap()
+            .0;
+        let peak_freq = peak_bin as f64 * sr / n as f64;
+        assert!((peak_freq - freq).abs() < sr / n as f64);
+    }
+
+    #[test]
+    fn test_power_spectrum_length() {
+        let proc = FFTProcessor::new(256.0, 256);
+        let signal: Vec<f64> = vec![0.0; 256];
+        let (freqs, power) = proc.power_spectrum(&signal);
+        assert_eq!(freqs.len(), 129);
+        assert_eq!(power.len(), 129);
+    }
+
+    #[test]
+    fn test_band_power_sum() {
+        let proc = FFTProcessor::new(256.0, 256);
+        let signal: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+            .collect();
+        let (freqs, power) = proc.power_spectrum(&signal);
+        let alpha = proc.band_power(&freqs, &power, 8.0, 13.0);
+        let delta = proc.band_power(&freqs, &power, 0.5, 4.0);
+        assert!(alpha > delta);
+    }
+
+    #[test]
+    fn test_peak_frequency_detection() {
+        let proc = FFTProcessor::new(256.0, 256);
+        let signal: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+            .collect();
+        let (freqs, power) = proc.power_spectrum(&signal);
+        let peak = proc.peak_frequency(&freqs, &power, 8.0, 13.0).unwrap();
+        assert!((peak - 10.0).abs() < 1.5);
+    }
+}

@@ -1,0 +1,91 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Integration tests for biometrics API routes."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client():
+    from fluctara.server import create_app
+
+    return TestClient(create_app())
+
+
+def test_routes_registered(client):
+    routes = {r.path for r in client.app.routes}
+    assert "/api/v1/biometrics/hrv/add" in routes
+    assert "/api/v1/biometrics/hrv/analyze" in routes
+    assert "/api/v1/biometrics/eeg/band_powers" in routes
+    assert "/api/v1/biometrics/loop/state" in routes
+
+
+def test_hrv_add_returns_buffer_len(client):
+    resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 900.0})
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+    assert "buffer_len" in resp.json()
+
+
+def test_hrv_analyze_insufficient(client):
+    resp = client.get("/api/v1/biometrics/hrv/analyze")
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+
+
+def test_eeg_band_powers(client):
+    signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
+    resp = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": signal})
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "alpha" in data
+
+
+def test_coherence_endpoint(client):
+    s = [math.sin(2.0 * math.pi * 5.0 * i / 128.0) for i in range(128)]
+    resp = client.post(
+        "/api/v1/biometrics/coherence",
+        json={"hrv_signal": s, "eeg_signal": s},
+    )
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+    assert resp.json()["coherence_index"] > 0.5
+
+
+def test_loop_state_endpoint(client):
+    resp = client.get("/api/v1/biometrics/loop/state")
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+    assert resp.json()["state"] == "idle"
+
+
+def test_loop_start_endpoint(client):
+    resp = client.post("/api/v1/biometrics/loop/start")
+    if resp.status_code == 503:
+        pytest.skip("Rust engine not available")
+    assert resp.status_code == 200
+
+
+def test_rr_validation_rejects_too_low(client):
+    resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 50.0})
+    assert resp.status_code == 422
+
+
+def test_eeg_validation_rejects_short(client):
+    resp = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": [1.0, 2.0]})
+    assert resp.status_code == 422

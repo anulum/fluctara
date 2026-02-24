@@ -6,6 +6,4 @@ license.workspace = true
 description = "Closed-loop controller — biometric→audio feedback, PID, prediction"
 
 [dependencies]
-fluctara-types = { workspace = true }
 fluctara-signal = { workspace = true }
-fluctara-entrainment = { workspace = true }

@@ -1,0 +1,247 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! Coherence metrics: Pearson correlation, spectral coherence, multi-modal HRV↔EEG index.
+//!
+//! Ported from CCW's biometric_processor.py calculate_coherence_index.
+
+/// Pearson correlation coefficient between two signals.
+/// Returns 0.0 if either signal has zero variance.
+pub fn pearson_correlation(x: &[f64], y: &[f64]) -> f64 {
+    let n = x.len().min(y.len());
+    if n < 2 {
+        return 0.0;
+    }
+
+    let mean_x = x[..n].iter().sum::<f64>() / n as f64;
+    let mean_y = y[..n].iter().sum::<f64>() / n as f64;
+
+    let mut cov = 0.0;
+    let mut var_x = 0.0;
+    let mut var_y = 0.0;
+
+    for i in 0..n {
+        let dx = x[i] - mean_x;
+        let dy = y[i] - mean_y;
+        cov += dx * dy;
+        var_x += dx * dx;
+        var_y += dy * dy;
+    }
+
+    let denom = (var_x * var_y).sqrt();
+    if denom < 1e-15 {
+        return 0.0;
+    }
+    (cov / denom).clamp(-1.0, 1.0)
+}
+
+/// Z-score normalize a signal in-place. Returns false if variance is zero.
+pub fn zscore_normalize(signal: &mut [f64]) -> bool {
+    let n = signal.len();
+    if n < 2 {
+        return false;
+    }
+    let mean = signal.iter().sum::<f64>() / n as f64;
+    let variance = signal.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / (n - 1) as f64;
+    let std = variance.sqrt();
+    if std < 1e-15 {
+        return false;
+    }
+    for s in signal.iter_mut() {
+        *s = (*s - mean) / std;
+    }
+    true
+}
+
+pub struct CoherenceEngine;
+
+impl CoherenceEngine {
+    /// Multi-modal coherence index (0-1).
+    /// 70% temporal correlation + 30% spectral FFT correlation.
+    ///
+    /// From biometric_processor.py: calculate_coherence_index(hrv, eeg)
+    pub fn coherence_index(hrv_signal: &[f64], eeg_signal: &[f64]) -> f64 {
+        let n = hrv_signal.len().min(eeg_signal.len());
+        if n < 4 {
+            return 0.0;
+        }
+
+        let mut hrv_z = hrv_signal[..n].to_vec();
+        let mut eeg_z = eeg_signal[..n].to_vec();
+
+        let hrv_ok = zscore_normalize(&mut hrv_z);
+        let eeg_ok = zscore_normalize(&mut eeg_z);
+        if !hrv_ok || !eeg_ok {
+            return 0.0;
+        }
+
+        let temporal = pearson_correlation(&hrv_z, &eeg_z).abs();
+
+        // Spectral correlation: correlate power spectra
+        let spectral = Self::spectral_correlation(&hrv_z, &eeg_z);
+
+        (0.7 * temporal + 0.3 * spectral).clamp(0.0, 1.0)
+    }
+
+    fn spectral_correlation(a: &[f64], b: &[f64]) -> f64 {
+        use crate::fft::{fft_in_place, hanning_window};
+        use num_complex::Complex64;
+
+        let n = a.len().min(b.len());
+        let fft_len = n.next_power_of_two();
+        let window = hanning_window(n);
+
+        let mut buf_a: Vec<Complex64> = (0..fft_len)
+            .map(|i| {
+                if i < n {
+                    Complex64::new(a[i] * window[i], 0.0)
+                } else {
+                    Complex64::new(0.0, 0.0)
+                }
+            })
+            .collect();
+        let mut buf_b: Vec<Complex64> = (0..fft_len)
+            .map(|i| {
+                if i < n {
+                    Complex64::new(b[i] * window[i], 0.0)
+                } else {
+                    Complex64::new(0.0, 0.0)
+                }
+            })
+            .collect();
+
+        fft_in_place(&mut buf_a);
+        fft_in_place(&mut buf_b);
+
+        let half = fft_len / 2 + 1;
+        let pa: Vec<f64> = buf_a[..half].iter().map(|c| c.norm_sqr()).collect();
+        let pb: Vec<f64> = buf_b[..half].iter().map(|c| c.norm_sqr()).collect();
+
+        pearson_correlation(&pa, &pb).abs()
+    }
+
+    /// IIT Phi approximation: channel correlation + complexity.
+    /// From biometric_processor.py: calculate_phi_approximation.
+    pub fn phi_approximation(channels: &[Vec<f64>]) -> f64 {
+        let n_ch = channels.len();
+        if n_ch < 2 {
+            return 0.0;
+        }
+
+        // Mean pairwise correlation
+        let mut total_corr = 0.0;
+        let mut count = 0;
+        for i in 0..n_ch {
+            for j in (i + 1)..n_ch {
+                total_corr += pearson_correlation(&channels[i], &channels[j]).abs();
+                count += 1;
+            }
+        }
+        let mean_corr = if count > 0 {
+            total_corr / count as f64
+        } else {
+            0.0
+        };
+
+        // Complexity: mean log-variance across channels
+        let mean_complexity: f64 = channels
+            .iter()
+            .filter_map(|ch| {
+                let n = ch.len();
+                if n < 2 {
+                    return None;
+                }
+                let mean = ch.iter().sum::<f64>() / n as f64;
+                let var = ch.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / (n - 1) as f64;
+                Some((var.max(1e-15)).ln())
+            })
+            .sum::<f64>()
+            / n_ch as f64;
+
+        // Phi ~ correlation * complexity (normalized to 0-1 range)
+        let complexity_norm = (mean_complexity / 10.0 + 0.5).clamp(0.0, 1.0);
+        (mean_corr * complexity_norm).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::PI;
+
+    #[test]
+    fn test_pearson_perfect_positive() {
+        let x: Vec<f64> = (0..100).map(|i| i as f64).collect();
+        let y: Vec<f64> = (0..100).map(|i| 2.0 * i as f64 + 1.0).collect();
+        assert!((pearson_correlation(&x, &y) - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_pearson_perfect_negative() {
+        let x: Vec<f64> = (0..100).map(|i| i as f64).collect();
+        let y: Vec<f64> = (0..100).map(|i| -(i as f64)).collect();
+        assert!((pearson_correlation(&x, &y) + 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_pearson_uncorrelated() {
+        let x: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 3.0 * i as f64 / 256.0).sin())
+            .collect();
+        let y: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 7.0 * i as f64 / 256.0).sin())
+            .collect();
+        assert!(pearson_correlation(&x, &y).abs() < 0.1);
+    }
+
+    #[test]
+    fn test_zscore_normalize() {
+        let mut signal = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        assert!(zscore_normalize(&mut signal));
+        let mean: f64 = signal.iter().sum::<f64>() / signal.len() as f64;
+        assert!(mean.abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_coherence_identical_signals() {
+        let s: Vec<f64> = (0..128)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0).sin())
+            .collect();
+        let c = CoherenceEngine::coherence_index(&s, &s);
+        assert!(
+            c > 0.9,
+            "identical signals should have high coherence, got {c}"
+        );
+    }
+
+    #[test]
+    fn test_coherence_uncorrelated() {
+        let a: Vec<f64> = (0..128)
+            .map(|i| (2.0 * PI * 5.0 * i as f64 / 128.0).sin())
+            .collect();
+        let b: Vec<f64> = (0..128)
+            .map(|i| (2.0 * PI * 17.0 * i as f64 / 128.0).sin())
+            .collect();
+        let c = CoherenceEngine::coherence_index(&a, &b);
+        assert!(
+            c < 0.5,
+            "uncorrelated signals should have low coherence, got {c}"
+        );
+    }
+
+    #[test]
+    fn test_phi_two_channels() {
+        let ch1: Vec<f64> = (0..128)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0).sin())
+            .collect();
+        let ch2: Vec<f64> = (0..128)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0 + 0.1).sin())
+            .collect();
+        let phi = CoherenceEngine::phi_approximation(&[ch1, ch2]);
+        assert!(phi > 0.0 && phi <= 1.0);
+    }
+}

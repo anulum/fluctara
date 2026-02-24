@@ -1,0 +1,150 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Thin Python wrapper around Rust signal processing + closed-loop engines.
+
+All DSP and PID control runs in Rust via PyO3.
+"""
+
+from __future__ import annotations
+
+try:
+    from fluctara_engine import (
+        RustAdaptationEngine,
+        RustBiquadFilter,
+        RustCoherenceEngine,
+        RustEEGProcessor,
+        RustHRVAnalyzer,
+        RustPidController,
+        RustSessionStateMachine,
+    )
+
+    HAS_RUST = True
+except ImportError:
+    HAS_RUST = False
+
+
+def _require_rust(name: str) -> None:
+    if not HAS_RUST:
+        raise RuntimeError(
+            f"{name} requires the Rust engine. "
+            "Install with: pip install -e '.[dev]' after maturin develop."
+        )
+
+
+class BiometricsEngine:
+    """HRV + EEG + coherence signal processing facade."""
+
+    def __init__(
+        self,
+        hrv_capacity: int = 300,
+        eeg_sample_rate: float = 256.0,
+        eeg_window: int = 256,
+    ):
+        _require_rust("BiometricsEngine")
+        self._hrv = RustHRVAnalyzer(capacity=hrv_capacity)
+        self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=eeg_window)
+
+    def add_rr_interval(self, rr_ms: float) -> None:
+        self._hrv.add_rr_interval(rr_ms)
+
+    def hrv_buffer_len(self) -> int:
+        return self._hrv.buffer_len()
+
+    def analyze_hrv(self) -> dict | None:
+        return self._hrv.analyze()
+
+    def eeg_band_powers(self, signal: list[float]) -> dict:
+        return self._eeg.band_powers(signal)
+
+    def eeg_peak_frequency(self, signal: list[float]) -> float | None:
+        return self._eeg.peak_frequency(signal)
+
+    def eeg_has_artifact(self, signal: list[float]) -> bool:
+        return self._eeg.has_artifact(signal)
+
+    @staticmethod
+    def coherence_index(hrv: list[float], eeg: list[float]) -> float:
+        _require_rust("coherence_index")
+        return RustCoherenceEngine.coherence_index(hrv, eeg)
+
+    @staticmethod
+    def pearson_correlation(x: list[float], y: list[float]) -> float:
+        _require_rust("pearson_correlation")
+        return RustCoherenceEngine.pearson_correlation(x, y)
+
+    @staticmethod
+    def phi_approximation(channels: list[list[float]]) -> float:
+        _require_rust("phi_approximation")
+        return RustCoherenceEngine.phi_approximation(channels)
+
+    @staticmethod
+    def biquad_filter(
+        filter_type: str,
+        sample_rate: float,
+        freq: float,
+        q: float = 0.707,
+    ) -> RustBiquadFilter:
+        _require_rust("biquad_filter")
+        return RustBiquadFilter(filter_type, sample_rate, freq, q)
+
+
+class ClosedLoopEngine:
+    """Session state machine + PID + adaptation rules."""
+
+    def __init__(
+        self,
+        calibration_s: float = 30.0,
+        cooldown_s: float = 10.0,
+    ):
+        _require_rust("ClosedLoopEngine")
+        self._state = RustSessionStateMachine(calibration_s=calibration_s, cooldown_s=cooldown_s)
+        self._adaptation = RustAdaptationEngine()
+
+    @property
+    def session_state(self) -> str:
+        return self._state.state
+
+    def tick(self, dt_s: float) -> None:
+        self._state.tick(dt_s)
+
+    def start(self) -> None:
+        self._state.start()
+
+    def stop(self) -> None:
+        self._state.stop()
+
+    def pause(self) -> None:
+        self._state.pause()
+
+    def resume(self) -> None:
+        self._state.resume()
+
+    def begin_adaptation(self) -> None:
+        self._state.begin_adaptation()
+
+    def finish_adaptation(self) -> None:
+        self._state.finish_adaptation()
+
+    def reset(self) -> None:
+        self._state.reset()
+
+    def evaluate_rules(self, metrics: list[float], time_s: float) -> list[dict]:
+        return self._adaptation.evaluate(metrics, time_s)
+
+    def rule_count(self) -> int:
+        return self._adaptation.rule_count()
+
+    @staticmethod
+    def pid_controller(
+        kp: float,
+        ki: float,
+        kd: float,
+        output_min: float = -100.0,
+        output_max: float = 100.0,
+    ) -> RustPidController:
+        _require_rust("pid_controller")
+        return RustPidController(kp, ki, kd, output_min, output_max)

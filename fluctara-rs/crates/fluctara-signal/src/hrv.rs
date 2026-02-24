@@ -1,0 +1,297 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! HRV (Heart Rate Variability) analysis: time-domain, frequency-domain, state classification.
+//!
+//! Ported from CCW's hrv_integration.py HRVAnalyzer.
+
+use crate::fft::FFTProcessor;
+
+const MIN_RR_INTERVALS: usize = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HRVState {
+    Relaxed,
+    Balanced,
+    MildStress,
+    ModerateStress,
+    HighStress,
+    Recovery,
+    DeepRelaxation,
+    Unknown,
+}
+
+#[derive(Debug, Clone)]
+pub struct HRVMetrics {
+    pub mean_rr_ms: f64,
+    pub mean_hr_bpm: f64,
+    pub sdnn_ms: f64,
+    pub rmssd_ms: f64,
+    pub pnn50: f64,
+    pub lf_power: f64,
+    pub hf_power: f64,
+    pub lf_hf_ratio: f64,
+    pub stress_index: f64,
+    pub recovery_index: f64,
+    pub coherence_score: f64,
+    pub state: HRVState,
+}
+
+pub struct HRVAnalyzer {
+    buffer: Vec<f64>,
+    capacity: usize,
+}
+
+impl HRVAnalyzer {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            buffer: Vec::with_capacity(capacity),
+            capacity,
+        }
+    }
+
+    pub fn add_rr_interval(&mut self, rr_ms: f64) {
+        if !(200.0..=2500.0).contains(&rr_ms) {
+            return; // reject physiologically impossible values
+        }
+        if self.buffer.len() >= self.capacity {
+            self.buffer.remove(0);
+        }
+        self.buffer.push(rr_ms);
+    }
+
+    pub fn buffer_len(&self) -> usize {
+        self.buffer.len()
+    }
+
+    pub fn analyze(&self) -> Option<HRVMetrics> {
+        if self.buffer.len() < MIN_RR_INTERVALS {
+            return None;
+        }
+
+        let rr = &self.buffer;
+        let n = rr.len();
+
+        let mean_rr = rr.iter().sum::<f64>() / n as f64;
+        let mean_hr = 60000.0 / mean_rr;
+
+        // SDNN: standard deviation of all RR intervals
+        let variance = rr.iter().map(|&r| (r - mean_rr).powi(2)).sum::<f64>() / (n - 1) as f64;
+        let sdnn = variance.sqrt();
+
+        // RMSSD: root mean square of successive differences
+        let successive_diffs: Vec<f64> = rr.windows(2).map(|w| w[1] - w[0]).collect();
+        let rmssd = (successive_diffs.iter().map(|d| d * d).sum::<f64>()
+            / successive_diffs.len() as f64)
+            .sqrt();
+
+        // pNN50: percentage of successive differences > 50ms
+        let nn50_count = successive_diffs.iter().filter(|d| d.abs() > 50.0).count();
+        let pnn50 = 100.0 * nn50_count as f64 / successive_diffs.len() as f64;
+
+        // Frequency-domain: LF (0.04-0.15 Hz) / HF (0.15-0.4 Hz) via FFT
+        let (lf_power, hf_power, lf_hf_ratio) = self.frequency_domain_metrics(rr);
+
+        // Composite indices
+        let stress_index = compute_stress_index(rmssd, mean_hr, lf_hf_ratio);
+        let recovery_index = compute_recovery_index(rmssd, pnn50);
+        let coherence_score = 0.7 * recovery_index + 0.3 * (100.0 - stress_index);
+
+        let state = classify_state(rmssd, mean_hr, lf_hf_ratio);
+
+        Some(HRVMetrics {
+            mean_rr_ms: mean_rr,
+            mean_hr_bpm: mean_hr,
+            sdnn_ms: sdnn,
+            rmssd_ms: rmssd,
+            pnn50,
+            lf_power,
+            hf_power,
+            lf_hf_ratio,
+            stress_index,
+            recovery_index,
+            coherence_score,
+            state,
+        })
+    }
+
+    fn frequency_domain_metrics(&self, rr: &[f64]) -> (f64, f64, f64) {
+        // Resample RR intervals to 4 Hz for spectral analysis
+        let resample_rate = 4.0;
+        let total_time_s: f64 = rr.iter().sum::<f64>() / 1000.0;
+        let n_samples = (total_time_s * resample_rate).ceil() as usize;
+        let n_fft = n_samples.next_power_of_two().max(64);
+
+        // Linear interpolation to uniform sampling
+        let mut resampled = vec![0.0f64; n_fft];
+        let mut cum_time = 0.0;
+        let dt = 1.0 / resample_rate;
+        let mut rr_idx = 0;
+        let mut rr_cum = 0.0;
+
+        for sample in resampled.iter_mut() {
+            let target_time = cum_time;
+            while rr_idx < rr.len() - 1 && rr_cum + rr[rr_idx] / 1000.0 < target_time {
+                rr_cum += rr[rr_idx] / 1000.0;
+                rr_idx += 1;
+            }
+            *sample = rr[rr_idx.min(rr.len() - 1)];
+            cum_time += dt;
+        }
+
+        // Remove mean
+        let mean = resampled.iter().sum::<f64>() / resampled.len() as f64;
+        for s in &mut resampled {
+            *s -= mean;
+        }
+
+        let proc = FFTProcessor::new(resample_rate, n_fft);
+        let (freqs, power) = proc.power_spectrum(&resampled);
+
+        let lf = proc.band_power(&freqs, &power, 0.04, 0.15);
+        let hf = proc.band_power(&freqs, &power, 0.15, 0.4);
+        let ratio = if hf > 1e-15 { lf / hf } else { 0.0 };
+
+        (lf, hf, ratio)
+    }
+}
+
+/// Stress index (0-100). Higher = more stress.
+/// 50% RMSSD (lower=stress), 30% HR (higher=stress), 20% LF/HF (higher=stress).
+fn compute_stress_index(rmssd: f64, hr: f64, lf_hf: f64) -> f64 {
+    let rmssd_component = (1.0 - (rmssd / 100.0).clamp(0.0, 1.0)) * 100.0;
+    let hr_component = ((hr - 50.0) / 70.0).clamp(0.0, 1.0) * 100.0;
+    let lf_hf_component = (lf_hf / 4.0).clamp(0.0, 1.0) * 100.0;
+    (0.5 * rmssd_component + 0.3 * hr_component + 0.2 * lf_hf_component).clamp(0.0, 100.0)
+}
+
+/// Recovery index (0-100). Higher = better recovery.
+/// 60% RMSSD, 40% pNN50.
+fn compute_recovery_index(rmssd: f64, pnn50: f64) -> f64 {
+    let rmssd_norm = (rmssd / 100.0).clamp(0.0, 1.0) * 100.0;
+    let pnn50_norm = pnn50.clamp(0.0, 100.0);
+    (0.6 * rmssd_norm + 0.4 * pnn50_norm).clamp(0.0, 100.0)
+}
+
+fn classify_state(rmssd: f64, hr: f64, lf_hf: f64) -> HRVState {
+    if rmssd > 60.0 && hr < 60.0 && lf_hf < 0.8 {
+        HRVState::DeepRelaxation
+    } else if rmssd > 40.0 && lf_hf < 1.2 {
+        HRVState::Relaxed
+    } else if rmssd > 25.0 && rmssd <= 40.0 {
+        HRVState::MildStress
+    } else if rmssd > 15.0 && rmssd <= 25.0 {
+        HRVState::ModerateStress
+    } else if rmssd <= 15.0 || hr > 100.0 {
+        HRVState::HighStress
+    } else {
+        HRVState::Balanced
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn relaxed_rr_intervals() -> Vec<f64> {
+        // ~60 bpm, high variability
+        (0..60)
+            .map(|i| 1000.0 + 80.0 * (i as f64 * 0.25).sin())
+            .collect()
+    }
+
+    fn stressed_rr_intervals() -> Vec<f64> {
+        // ~100 bpm, low variability
+        (0..60)
+            .map(|i| 600.0 + 5.0 * (i as f64 * 0.1).sin())
+            .collect()
+    }
+
+    #[test]
+    fn test_minimum_buffer() {
+        let analyzer = HRVAnalyzer::new(60);
+        assert!(analyzer.analyze().is_none());
+    }
+
+    #[test]
+    fn test_add_and_analyze() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            analyzer.add_rr_interval(rr);
+        }
+        let m = analyzer.analyze().unwrap();
+        assert!(m.mean_rr_ms > 900.0 && m.mean_rr_ms < 1100.0);
+        assert!(m.mean_hr_bpm > 50.0 && m.mean_hr_bpm < 70.0);
+    }
+
+    #[test]
+    fn test_rmssd_positive() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            analyzer.add_rr_interval(rr);
+        }
+        let m = analyzer.analyze().unwrap();
+        assert!(m.rmssd_ms > 0.0);
+        assert!(m.sdnn_ms > 0.0);
+    }
+
+    #[test]
+    fn test_stressed_vs_relaxed() {
+        let mut relaxed = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            relaxed.add_rr_interval(rr);
+        }
+        let mut stressed = HRVAnalyzer::new(60);
+        for rr in stressed_rr_intervals() {
+            stressed.add_rr_interval(rr);
+        }
+        let mr = relaxed.analyze().unwrap();
+        let ms = stressed.analyze().unwrap();
+        assert!(ms.stress_index > mr.stress_index);
+        assert!(mr.rmssd_ms > ms.rmssd_ms);
+    }
+
+    #[test]
+    fn test_state_classification_relaxed() {
+        assert_eq!(classify_state(50.0, 65.0, 1.0), HRVState::Relaxed);
+    }
+
+    #[test]
+    fn test_state_classification_deep() {
+        assert_eq!(classify_state(70.0, 55.0, 0.5), HRVState::DeepRelaxation);
+    }
+
+    #[test]
+    fn test_state_classification_high_stress() {
+        assert_eq!(classify_state(10.0, 110.0, 3.0), HRVState::HighStress);
+    }
+
+    #[test]
+    fn test_reject_impossible_rr() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        analyzer.add_rr_interval(50.0); // too short
+        analyzer.add_rr_interval(3000.0); // too long
+        assert_eq!(analyzer.buffer_len(), 0);
+    }
+
+    #[test]
+    fn test_buffer_capacity() {
+        let mut analyzer = HRVAnalyzer::new(10);
+        for i in 0..20 {
+            analyzer.add_rr_interval(800.0 + i as f64);
+        }
+        assert_eq!(analyzer.buffer_len(), 10);
+    }
+
+    #[test]
+    fn test_stress_index_bounds() {
+        assert!(compute_stress_index(50.0, 70.0, 1.5) >= 0.0);
+        assert!(compute_stress_index(50.0, 70.0, 1.5) <= 100.0);
+        assert!(compute_stress_index(5.0, 120.0, 5.0) >= 0.0);
+        assert!(compute_stress_index(5.0, 120.0, 5.0) <= 100.0);
+    }
+}
