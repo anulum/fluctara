@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: ['docs/site/**']
 permissions:
+  contents: read
   pages: write
   id-token: write
 jobs:
