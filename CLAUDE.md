@@ -2,6 +2,15 @@
 
 Fluctara is a Rust-first audio entrainment engine with a thin Python API layer. It generates personalized binaural/isochronic audio protocols based on SCPN physics, biometric feedback, and clinical parameters.
 
+## Repository Map
+
+| Repo | Purpose | Visibility |
+|------|---------|------------|
+| `anulum/fluctara` (this repo) | Engine + API + static site (`docs/site/`) | Public |
+| `anulum/fluctara.com` | SvelteKit web platform (auth, billing, dashboard, session player) | Private |
+
+The static site at `docs/site/` deploys to `fluctara.com` via GitHub Pages. The SvelteKit app in `fluctara.com` is the authenticated product frontend (not yet deployed to production).
+
 ## Anti-Slop Policy
 
 The GOTM monorepo Anti-Slop Policy applies in full. No narration comments, no buzzword names, no over-engineering, no AI tells in prose. See `aaa_God_of_the_Math_Collection/CLAUDE.md` for the complete policy.
