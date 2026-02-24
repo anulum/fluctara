@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 
 from fluctara import __version__
+from fluctara.api.v1.audio import router as audio_router
 
 
 def create_app() -> FastAPI:
@@ -13,6 +14,8 @@ def create_app() -> FastAPI:
         version=__version__,
         description="Consciousness-grade audio entrainment engine",
     )
+
+    app.include_router(audio_router)
 
     @app.get("/health")
     async def health():
