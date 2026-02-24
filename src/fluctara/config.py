@@ -1,0 +1,45 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Centralized configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+DEFAULT_CORS_ORIGINS = [
+    "https://fluctara.com",
+    "https://www.fluctara.com",
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://localhost:8000",
+]
+
+
+@dataclass
+class FluctaraConfig:
+    sample_rate: int = 44100
+    server_host: str = "0.0.0.0"
+    server_port: int = 8000
+    db_path: str = ":memory:"
+    log_level: str = "INFO"
+    cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
+
+
+def load_config() -> FluctaraConfig:
+    """Load config from FLUCTARA_* environment variables with defaults."""
+    origins_raw = os.environ.get("FLUCTARA_CORS_ORIGINS", "")
+    origins = [o.strip() for o in origins_raw.split(",") if o.strip()] if origins_raw else None
+
+    return FluctaraConfig(
+        sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
+        server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),
+        server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
+        db_path=os.environ.get("FLUCTARA_DB_PATH", ":memory:"),
+        log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
+        cors_origins=origins or list(DEFAULT_CORS_ORIGINS),
+    )

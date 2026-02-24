@@ -13,19 +13,12 @@ from fluctara.api.v1.evs import router as evs_router
 from fluctara.api.v1.scpn import router as scpn_router
 from fluctara.api.v1.sessions import router as sessions_router
 from fluctara.api.v1.ssgf import router as ssgf_router
+from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.ws.entrainment import router as ws_entrainment_router
 from fluctara.ws.evs import router as ws_evs_router
 from fluctara.ws.scpn import router as ws_scpn_router
 from fluctara.ws.ssgf import router as ws_ssgf_router
-
-CORS_ORIGINS = [
-    "https://fluctara.com",
-    "https://www.fluctara.com",
-    "http://localhost:3000",
-    "http://localhost:5173",
-    "http://localhost:8000",
-]
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
@@ -37,7 +30,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_origins or CORS_ORIGINS,
+        allow_origins=cors_origins or DEFAULT_CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

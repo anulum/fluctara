@@ -56,10 +56,12 @@ def main(argv: list[str] | None = None) -> int:
 def _serve() -> int:
     import uvicorn
 
+    from fluctara.config import load_config
     from fluctara.server import create_app
 
-    app = create_app()
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    cfg = load_config()
+    app = create_app(cors_origins=cfg.cors_origins)
+    uvicorn.run(app, host=cfg.server_host, port=cfg.server_port)
     return 0
 
 
