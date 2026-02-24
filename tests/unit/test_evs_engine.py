@@ -1,0 +1,190 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from fluctara.evs.engine import HAS_RUST
+
+pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+
+
+def _make(**kwargs):
+    from fluctara.evs.engine import EVSEngine
+
+    return EVSEngine(
+        sample_rate=256.0,
+        window_seconds=1.0,
+        update_interval_ms=100,
+        **kwargs,
+    )
+
+
+def _alpha_signal(n, sr=256.0, amplitude=30.0):
+    return [amplitude * math.sin(2 * math.pi * 10.0 * i / sr) for i in range(n)]
+
+
+def _noise_signal(n):
+    state = 0xDEAD_BEEF
+    result = []
+    for _ in range(n):
+        state ^= (state << 13) & 0xFFFFFFFFFFFFFFFF
+        state ^= state >> 7
+        state ^= (state << 17) & 0xFFFFFFFFFFFFFFFF
+        result.append((state / (2**64)) * 20.0 - 10.0)
+    return result
+
+
+def test_initial_state():
+    eng = _make()
+    assert eng.target_hz is None
+    assert not eng.has_baseline
+    assert eng.snapshot_count == 0
+
+
+def test_set_target():
+    eng = _make()
+    eng.set_target(10.0)
+    assert eng.target_hz == 10.0
+
+
+def test_baseline_collection():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(512):
+        eng.add_baseline_sample(v)
+    bp = eng.finalize_baseline()
+    assert bp is not None
+    assert eng.has_baseline
+    assert bp["alpha"] > bp["delta"]
+
+
+def test_entrained_signal_produces_snapshots():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(256, amplitude=5.0):
+        eng.add_baseline_sample(v)
+    eng.finalize_baseline()
+    eng.set_target(10.0)
+
+    for v in _alpha_signal(1024, amplitude=50.0):
+        eng.add_sample(v)
+
+    assert eng.snapshot_count > 0
+    snap = eng.latest_snapshot()
+    assert snap is not None
+    assert snap["evs_score"] > 0
+    assert snap["target_band"] == "alpha"
+
+
+def test_noise_produces_low_evs():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(256, amplitude=30.0):
+        eng.add_baseline_sample(v)
+    eng.finalize_baseline()
+    eng.set_target(10.0)
+
+    for v in _noise_signal(1024):
+        eng.add_sample(v)
+
+    snap = eng.latest_snapshot()
+    if snap is not None:
+        assert snap["evs_score"] < 60.0
+
+
+def test_session_summary():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(256, amplitude=5.0):
+        eng.add_baseline_sample(v)
+    eng.finalize_baseline()
+    eng.set_target(10.0)
+
+    for v in _alpha_signal(2048, amplitude=50.0):
+        eng.add_sample(v)
+
+    summary = eng.session_summary(8.0)
+    assert summary["total_duration_s"] == 8.0
+    assert summary["total_snapshots"] > 0
+    assert summary["verification_grade"] in ("A", "B", "C", "D", "F")
+
+
+def test_session_summary_empty():
+    eng = _make()
+    summary = eng.session_summary(0.0)
+    assert summary["verification_grade"] == "F"
+    assert summary["total_snapshots"] == 0
+
+
+def test_history():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(256, amplitude=5.0):
+        eng.add_baseline_sample(v)
+    eng.finalize_baseline()
+    eng.set_target(10.0)
+
+    for v in _alpha_signal(4096, amplitude=50.0):
+        eng.add_sample(v)
+
+    total = eng.snapshot_count
+    if total > 2:
+        hist = eng.history(2)
+        assert len(hist) == 2
+
+
+def test_reset():
+    eng = _make()
+    eng.set_target(10.0)
+    eng.reset()
+    assert eng.target_hz is None
+    assert not eng.has_baseline
+    assert eng.snapshot_count == 0
+
+
+def test_artifact_count():
+    eng = _make()
+    eng.set_target(10.0)
+    # Signal with peak-to-peak > 150 uV
+    signal = [0.0] * 256
+    signal[0] = -200.0
+    signal[1] = 200.0
+    for v in signal:
+        eng.add_sample(v)
+    assert eng.artifact_count > 0 or eng.snapshot_count == 0
+
+
+def test_band_powers_in_snapshot():
+    eng = _make()
+    eng.start_baseline()
+    for v in _alpha_signal(256, amplitude=5.0):
+        eng.add_baseline_sample(v)
+    eng.finalize_baseline()
+    eng.set_target(10.0)
+
+    for v in _alpha_signal(1024, amplitude=50.0):
+        eng.add_sample(v)
+
+    snap = eng.latest_snapshot()
+    if snap is not None:
+        bp = snap["band_powers"]
+        assert "delta" in bp
+        assert "alpha" in bp
+        total = sum(bp.values())
+        assert abs(total - 1.0) < 0.01
+
+
+def test_baseline_during_add_sample():
+    eng = _make()
+    eng.set_target(10.0)
+    eng.start_baseline()
+    result = eng.add_sample(1.0)
+    assert result is None

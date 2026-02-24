@@ -1,0 +1,157 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""FastAPI routes for the Entrainment Verification Score engine."""
+
+from __future__ import annotations
+
+import time
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v1/evs", tags=["evs"])
+
+_engine = None
+_session_start: float | None = None
+
+
+def _lazy_engine():
+    global _engine
+    if _engine is not None:
+        return _engine
+    try:
+        from fluctara.evs.engine import EVSEngine
+
+        _engine = EVSEngine()
+    except RuntimeError:
+        return None
+    return _engine
+
+
+class TargetRequest(BaseModel):
+    hz: float = Field(..., gt=0.0, le=200.0)
+
+
+class SampleRequest(BaseModel):
+    voltage: float
+
+
+class SamplesRequest(BaseModel):
+    voltages: list[float]
+
+
+class HistoryRequest(BaseModel):
+    n: int = Field(50, gt=0, le=10000)
+
+
+@router.post("/target")
+def set_target(req: TargetRequest):
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    eng.set_target(req.hz)
+    return {"target_hz": req.hz}
+
+
+@router.post("/baseline/start")
+def start_baseline():
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    eng.start_baseline()
+    return {"status": "collecting"}
+
+
+@router.post("/baseline/sample")
+def add_baseline_samples(req: SamplesRequest):
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    for v in req.voltages:
+        eng.add_baseline_sample(v)
+    return {"samples_added": len(req.voltages)}
+
+
+@router.post("/baseline/finalize")
+def finalize_baseline():
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    bp = eng.finalize_baseline()
+    return {"baseline": bp}
+
+
+@router.post("/session/start")
+def start_session(req: TargetRequest):
+    global _session_start
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    eng.set_target(req.hz)
+    _session_start = time.monotonic()
+    return {"target_hz": req.hz, "status": "running"}
+
+
+@router.post("/session/stop")
+def stop_session():
+    global _session_start
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    duration = 0.0
+    if _session_start is not None:
+        duration = time.monotonic() - _session_start
+    summary = eng.session_summary(duration)
+    _session_start = None
+    return {"summary": summary}
+
+
+@router.post("/sample")
+def add_sample(req: SampleRequest):
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    snap = eng.add_sample(req.voltage)
+    return {"snapshot": snap}
+
+
+@router.post("/samples")
+def add_samples(req: SamplesRequest):
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    last = None
+    for v in req.voltages:
+        result = eng.add_sample(v)
+        if result is not None:
+            last = result
+    return {"snapshot": last, "samples_processed": len(req.voltages)}
+
+
+@router.get("/snapshot")
+def get_snapshot():
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    return {"snapshot": eng.latest_snapshot()}
+
+
+@router.get("/history")
+def get_history(n: int = 50):
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    return {"history": eng.history(n), "count": eng.snapshot_count}
+
+
+@router.post("/reset")
+def reset_engine():
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    eng.reset()
+    return {"status": "reset"}

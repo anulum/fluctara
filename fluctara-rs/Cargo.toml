@@ -10,6 +10,7 @@ members = [
     "crates/fluctara-signal",
     "crates/fluctara-entrainment",
     "crates/fluctara-closedloop",
+    "crates/fluctara-evs",
     "crates/fluctara-python",
 ]
 
@@ -30,6 +31,7 @@ fluctara-signal = { path = "crates/fluctara-signal" }
 fluctara-entrainment = { path = "crates/fluctara-entrainment" }
 fluctara-core = { path = "crates/fluctara-core" }
 fluctara-closedloop = { path = "crates/fluctara-closedloop" }
+fluctara-evs = { path = "crates/fluctara-evs" }
 
 ndarray = "0.16"
 num-complex = "0.4"

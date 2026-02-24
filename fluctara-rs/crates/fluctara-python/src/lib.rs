@@ -28,6 +28,7 @@ use fluctara_consciousness::{
     PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
 };
 use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState, all_protocols};
+use fluctara_evs::{EVSConfig, EVSEngine};
 use fluctara_physics::{
     L16Controller, SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs,
     params::N_LAYERS,
@@ -1697,6 +1698,150 @@ fn py_classify_frequency(hz: f64) -> Option<String> {
     classify_frequency_impl(hz)
 }
 
+// ─── EVS (Entrainment Verification Score) ───────────────────────────
+
+#[pyclass(name = "RustEVSEngine")]
+struct PyEVSEngine {
+    inner: EVSEngine,
+}
+
+#[pymethods]
+impl PyEVSEngine {
+    #[new]
+    #[pyo3(signature = (sample_rate=256.0, window_seconds=5.0, update_interval_ms=500, min_samples_for_score=3, artifact_threshold_uv=150.0))]
+    fn new(
+        sample_rate: f64,
+        window_seconds: f64,
+        update_interval_ms: u32,
+        min_samples_for_score: usize,
+        artifact_threshold_uv: f64,
+    ) -> Self {
+        Self {
+            inner: EVSEngine::new(EVSConfig {
+                sample_rate,
+                window_seconds,
+                update_interval_ms,
+                min_samples_for_score,
+                artifact_threshold_uv,
+            }),
+        }
+    }
+
+    fn set_target(&mut self, hz: f64) {
+        self.inner.set_target(hz);
+    }
+
+    #[getter]
+    fn target_hz(&self) -> Option<f64> {
+        self.inner.target_hz()
+    }
+
+    fn start_baseline(&mut self) {
+        self.inner.start_baseline();
+    }
+
+    fn add_baseline_sample(&mut self, voltage: f64) {
+        self.inner.add_baseline_sample(voltage);
+    }
+
+    fn finalize_baseline(&mut self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        match self.inner.finalize_baseline() {
+            None => Ok(None),
+            Some(bp) => {
+                let dict = PyDict::new(py);
+                dict.set_item("delta", bp.delta)?;
+                dict.set_item("theta", bp.theta)?;
+                dict.set_item("alpha", bp.alpha)?;
+                dict.set_item("beta", bp.beta)?;
+                dict.set_item("gamma", bp.gamma)?;
+                dict.set_item("total", bp.total())?;
+                Ok(Some(dict.into()))
+            }
+        }
+    }
+
+    #[getter]
+    fn has_baseline(&self) -> bool {
+        self.inner.has_baseline()
+    }
+
+    fn add_sample(&mut self, voltage: f64, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        match self.inner.add_sample(voltage) {
+            None => Ok(None),
+            Some(snap) => Ok(Some(evs_snapshot_to_dict(py, &snap)?)),
+        }
+    }
+
+    fn latest_snapshot(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+        match self.inner.latest_snapshot() {
+            None => Ok(None),
+            Some(snap) => Ok(Some(evs_snapshot_to_dict(py, snap)?)),
+        }
+    }
+
+    fn history(&self, py: Python<'_>, n: usize) -> PyResult<PyObject> {
+        let list = pyo3::types::PyList::empty(py);
+        for snap in self.inner.history(n) {
+            list.append(evs_snapshot_to_dict(py, snap)?)?;
+        }
+        Ok(list.into())
+    }
+
+    #[getter]
+    fn snapshot_count(&self) -> usize {
+        self.inner.snapshot_count()
+    }
+
+    #[getter]
+    fn artifact_count(&self) -> usize {
+        self.inner.artifact_count()
+    }
+
+    fn session_summary(&self, py: Python<'_>, duration_s: f64) -> PyResult<PyObject> {
+        let s = self.inner.session_summary(duration_s);
+        let dict = PyDict::new(py);
+        dict.set_item("total_duration_s", s.total_duration_s)?;
+        dict.set_item("avg_evs_score", s.avg_evs_score)?;
+        dict.set_item("peak_evs_score", s.peak_evs_score)?;
+        dict.set_item("time_verified_pct", s.time_verified_pct)?;
+        dict.set_item("avg_confidence", s.avg_confidence)?;
+        dict.set_item("total_snapshots", s.total_snapshots)?;
+        dict.set_item("verified_snapshots", s.verified_snapshots)?;
+        dict.set_item("artifact_count", s.artifact_count)?;
+        dict.set_item("verification_grade", s.verification_grade.to_string())?;
+        Ok(dict.into())
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyResult<PyObject> {
+    let dict = PyDict::new(py);
+    dict.set_item("target_hz", snap.target_hz)?;
+    dict.set_item("target_band", &snap.target_band)?;
+    dict.set_item("target_band_power", snap.target_band_power)?;
+    dict.set_item("baseline_band_power", snap.baseline_band_power)?;
+    dict.set_item("relative_increase", snap.relative_increase)?;
+    dict.set_item("spectral_peak_hz", snap.spectral_peak_hz)?;
+    dict.set_item("peak_alignment", snap.peak_alignment)?;
+    dict.set_item("band_dominance", snap.band_dominance)?;
+    dict.set_item("temporal_consistency", snap.temporal_consistency)?;
+    dict.set_item("evs_score", snap.evs_score)?;
+    dict.set_item("confidence", snap.confidence)?;
+    dict.set_item("is_verified", snap.is_verified)?;
+    dict.set_item("signal_quality", snap.signal_quality)?;
+    let bp = PyDict::new(py);
+    bp.set_item("delta", snap.band_powers_relative.delta)?;
+    bp.set_item("theta", snap.band_powers_relative.theta)?;
+    bp.set_item("alpha", snap.band_powers_relative.alpha)?;
+    bp.set_item("beta", snap.band_powers_relative.beta)?;
+    bp.set_item("gamma", snap.band_powers_relative.gamma)?;
+    dict.set_item("band_powers", bp)?;
+    Ok(dict.into())
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -1739,5 +1884,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_list_protocols, m)?)?;
     m.add_function(wrap_pyfunction!(py_brainwave_bands, m)?)?;
     m.add_function(wrap_pyfunction!(py_classify_frequency, m)?)?;
+    // EVS engine
+    m.add_class::<PyEVSEngine>()?;
     Ok(())
 }

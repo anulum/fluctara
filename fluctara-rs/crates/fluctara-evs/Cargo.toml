@@ -1,0 +1,9 @@
+[package]
+name = "fluctara-evs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Entrainment Verification Score — real-time composite EEG-audio correlation"
+
+[dependencies]
+fluctara-signal = { workspace = true }

@@ -19,4 +19,5 @@ fluctara-audio = { workspace = true }
 fluctara-signal = { workspace = true }
 fluctara-closedloop = { workspace = true }
 fluctara-entrainment = { workspace = true }
+fluctara-evs = { workspace = true }
 pyo3 = { workspace = true }
