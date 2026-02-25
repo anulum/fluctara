@@ -164,7 +164,8 @@ section.dark { background: var(--bg-secondary); }
   padding: 24px 28px; margin-bottom: 20px;
 }
 .research-card h3 { font-size: 1rem; font-weight: 600; margin-bottom: 6px; }
-.research-card .meta { font-size: 0.8rem; color: var(--text-secondary); }
+.research-card .meta { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.6; }
+.research-card .meta a:hover { text-decoration: underline; }
 .badge {
   display: inline-block; font-size: 0.65rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.08em;
