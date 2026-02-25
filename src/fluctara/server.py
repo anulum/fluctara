@@ -35,6 +35,20 @@ from fluctara.api.v1.datacollection import router as datacollection_router
 from fluctara.api.v1.hub import router as hub_router
 from fluctara.api.v1.multitenant import router as multitenant_router
 from fluctara.api.v1.expansion import router as expansion_router
+from fluctara.api.v1.protocolgen import router as protocolgen_router
+from fluctara.api.v1.reporting import router as reporting_router
+from fluctara.api.v1.collab import router as collab_router
+from fluctara.api.v1.predictive import router as predictive_router
+from fluctara.api.v1.notifications import router as notifications_router
+from fluctara.api.v1.marketplace import router as marketplace_router
+from fluctara.api.v1.federated import router as federated_router
+from fluctara.api.v1.webxr import router as webxr_router
+from fluctara.api.v1.research import router as research_router
+from fluctara.api.v1.sdk import router as sdk_router
+from fluctara.api.v1.i18n import router as i18n_router
+from fluctara.api.v1.voice import router as voice_router
+from fluctara.api.v1.researchcollab import router as researchcollab_router
+from fluctara.api.v1.globalexp import router as globalexp_router
 from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.ws.closedloop import router as ws_closedloop_router
@@ -91,6 +105,20 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(hub_router)
     app.include_router(multitenant_router)
     app.include_router(expansion_router)
+    app.include_router(protocolgen_router)
+    app.include_router(reporting_router)
+    app.include_router(collab_router)
+    app.include_router(predictive_router)
+    app.include_router(notifications_router)
+    app.include_router(marketplace_router)
+    app.include_router(federated_router)
+    app.include_router(webxr_router)
+    app.include_router(research_router)
+    app.include_router(sdk_router)
+    app.include_router(i18n_router)
+    app.include_router(voice_router)
+    app.include_router(researchcollab_router)
+    app.include_router(globalexp_router)
 
     @app.get("/health")
     async def health():

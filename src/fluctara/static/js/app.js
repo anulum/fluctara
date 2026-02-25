@@ -25,6 +25,20 @@ const panels = {
     hub: window.hubPanel,
     multitenant: window.multitenantPanel,
     expansion: window.expansionPanel,
+    protocolgen: window.protocolgenPanel,
+    reporting: window.reportingPanel,
+    realtime: window.realtimePanel,
+    predictive: window.predictivePanel,
+    notifications: window.notificationsPanel,
+    marketplace: window.marketplacePanel,
+    federated: window.federatedPanel,
+    webxr: window.webxrPanel,
+    research: window.researchPanel,
+    sdkadmin: window.sdkadminPanel,
+    i18nui: window.i18nuiPanel,
+    voicecmd: window.voicecmdPanel,
+    researchcollab: window.researchcollabPanel,
+    globalexp: window.globalexpPanel,
 };
 
 function showPanel(name) {

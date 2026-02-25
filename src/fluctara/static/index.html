@@ -79,6 +79,35 @@
         <div class="nav-section-label">Platform</div>
         <button class="nav-item" data-panel="multitenant"><span class="nav-icon">&#9874;</span> Tenants</button>
         <button class="nav-item" data-panel="hub"><span class="nav-icon">&#9741;</span> Integration Hub</button>
+        <button class="nav-item" data-panel="marketplace"><span class="nav-icon">&#9733;</span> Marketplace</button>
+        <button class="nav-item" data-panel="sdkadmin"><span class="nav-icon">&#9881;</span> SDK Admin</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">AI &amp; Automation</div>
+        <button class="nav-item" data-panel="protocolgen"><span class="nav-icon">&#9881;</span> Protocol Gen</button>
+        <button class="nav-item" data-panel="predictive"><span class="nav-icon">&#9670;</span> Predictive Health</button>
+        <button class="nav-item" data-panel="voicecmd"><span class="nav-icon">&#9834;</span> Voice Commands</button>
+        <button class="nav-item" data-panel="federated"><span class="nav-icon">&#9679;</span> Federated ML</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Research</div>
+        <button class="nav-item" data-panel="research"><span class="nav-icon">&#9878;</span> Studies</button>
+        <button class="nav-item" data-panel="researchcollab"><span class="nav-icon">&#9733;</span> Collaboration</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Immersive</div>
+        <button class="nav-item" data-panel="webxr"><span class="nav-icon">&#9678;</span> WebXR / VR</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Compliance</div>
+        <button class="nav-item" data-panel="reporting"><span class="nav-icon">&#9744;</span> Reports</button>
+        <button class="nav-item" data-panel="globalexp"><span class="nav-icon">&#9729;</span> Global Regions</button>
+        <button class="nav-item" data-panel="i18nui"><span class="nav-icon">&#9776;</span> i18n &amp; A11y</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Communication</div>
+        <button class="nav-item" data-panel="realtime"><span class="nav-icon">&#9993;</span> Messaging</button>
+        <button class="nav-item" data-panel="notifications"><span class="nav-icon">&#9888;</span> Alerts</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Account</div>
@@ -790,6 +819,224 @@
     </div>
 </section>
 
+<!-- ═══════════ Protocol Gen ═══════════ -->
+<section id="panel-protocolgen" class="panel">
+    <div class="panel-header"><h2>AI Protocol Generation</h2><p>Autonomous session blueprints from goals and history</p></div>
+    <div class="card">
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="pg-user" placeholder="User ID" value="default" style="width:120px">
+            <input type="number" id="pg-duration" value="1200" min="60" max="7200" style="width:100px">
+            <span class="text-sm text-muted">sec</span>
+        </div>
+        <div id="pg-goals" style="margin-top:var(--space-sm)"><p class="text-muted">Loading goals...</p></div>
+    </div>
+    <div id="pg-blueprint" class="card" style="margin-top:var(--space-md)"><p class="text-muted">Select a goal to generate a blueprint</p></div>
+    <div id="pg-list" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Reporting ═══════════ -->
+<section id="panel-reporting" class="panel">
+    <div class="panel-header"><h2>Reporting &amp; Compliance</h2><p>Compliance reports, audit trails, regulatory submissions</p></div>
+    <div id="rpt-dashboard" class="grid-4" style="margin-bottom:var(--space-lg)"></div>
+    <div class="card">
+        <h4>Generate Report</h4>
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <select id="rpt-type"><option value="soc2_type2">SOC2</option><option value="hipaa_annual">HIPAA</option><option value="gdpr_art30">GDPR</option><option value="data_residency">Data Residency</option></select>
+            <input type="text" id="rpt-title" placeholder="Report title">
+            <button class="btn btn-primary" onclick="reportingPanel.generateReport()">Generate</button>
+        </div>
+    </div>
+    <div id="rpt-reports" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Real-time Collaboration ═══════════ -->
+<section id="panel-realtime" class="panel">
+    <div class="panel-header"><h2>Messaging</h2><p>Channels, direct messages, presence, reactions</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <div class="flex-between"><h4>Channels</h4></div>
+            <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-sm)">
+                <input type="text" id="rt-channel-name" placeholder="Channel name" style="flex:1">
+                <button class="btn btn-sm btn-primary" onclick="realtimePanel.createChannel()">Create</button>
+            </div>
+            <div id="rt-channels"><p class="text-muted">Loading...</p></div>
+        </div>
+        <div class="card">
+            <h4>Messages</h4>
+            <div id="rt-messages" style="max-height:400px;overflow-y:auto"><p class="text-muted">Select a channel</p></div>
+            <div class="flex-row" style="margin-top:var(--space-sm)">
+                <input type="text" id="rt-sender" placeholder="Your ID" value="user1" style="width:100px">
+                <input type="text" id="rt-input" placeholder="Type a message..." style="flex:1">
+                <button class="btn btn-primary" onclick="realtimePanel.sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Predictive Health ═══════════ -->
+<section id="panel-predictive" class="panel">
+    <div class="panel-header"><h2>Predictive Health</h2><p>Population health, risk stratification, cohort analysis, forecasting</p></div>
+    <div id="pred-population" class="grid-4" style="margin-bottom:var(--space-lg)"></div>
+    <div class="card">
+        <h4>Record Metric</h4>
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="pred-user" placeholder="User ID" value="default">
+            <select id="pred-category"><option>sleep</option><option>stress</option><option>focus</option><option>pain</option><option>mood</option><option>hrv</option><option>activity</option></select>
+            <input type="number" id="pred-value" value="70" step="0.1" style="width:80px">
+            <button class="btn btn-primary" onclick="predictivePanel.recordMetric()">Record</button>
+            <button class="btn btn-secondary" onclick="predictivePanel.assessRisk()">Assess Risk</button>
+        </div>
+    </div>
+    <div id="pred-risk" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Notifications ═══════════ -->
+<section id="panel-notifications" class="panel">
+    <div class="panel-header"><h2>Alerts &amp; Notifications</h2><p>Alert rules, multi-channel delivery, escalation policies</p></div>
+    <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
+        <input type="text" id="notif-user" placeholder="User ID" value="default" style="width:140px">
+        <button class="btn btn-sm btn-primary" onclick="notificationsPanel.loadNotifications()">Load</button>
+        <button class="btn btn-sm btn-secondary" onclick="notificationsPanel.markAllRead()">Mark All Read</button>
+        <span class="badge badge-amber" id="notif-unread">0 unread</span>
+    </div>
+    <div id="notif-list"></div>
+    <div id="notif-rules" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Marketplace ═══════════ -->
+<section id="panel-marketplace" class="panel">
+    <div class="panel-header"><h2>Plugin Marketplace</h2><p>Discover, install, and review plugins</p></div>
+    <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
+        <input type="text" id="mp-search" placeholder="Search plugins..." style="flex:1">
+        <button class="btn btn-primary" onclick="marketplacePanel.searchPlugins()">Search</button>
+    </div>
+    <div id="mp-featured"><h4>Featured</h4><p class="text-muted">Loading...</p></div>
+    <div id="mp-trending" style="margin-top:var(--space-md)"><h4>Trending</h4></div>
+    <div id="mp-results" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Federated ML ═══════════ -->
+<section id="panel-federated" class="panel">
+    <div class="panel-header"><h2>Federated ML &amp; Privacy</h2><p>Federated learning, differential privacy, secure aggregation</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>Experiments</h4>
+            <div id="fl-experiments"><p class="text-muted">Loading...</p></div>
+        </div>
+        <div class="card">
+            <h4>Participants</h4>
+            <div id="fl-participants"><p class="text-muted">Loading...</p></div>
+        </div>
+    </div>
+    <div id="fl-privacy" class="card" style="margin-top:var(--space-md)"><h4>Privacy Budget</h4><p class="text-muted">Select an experiment</p></div>
+</section>
+
+<!-- ═══════════ WebXR ═══════════ -->
+<section id="panel-webxr" class="panel">
+    <div class="panel-header"><h2>WebXR / VR</h2><p>Immersive environments, hand tracking, spatial audio</p></div>
+    <div class="flex-row" style="gap:var(--space-sm);margin-bottom:var(--space-md)">
+        <select id="xr-type"><option value="immersive_vr">Immersive VR</option><option value="immersive_ar">Immersive AR</option><option value="inline">Inline</option></select>
+        <select id="xr-viz"><option value="particles">Particles</option><option value="waveform">Waveform</option><option value="geometry">Geometry</option><option value="frequency_bars">Freq Bars</option><option value="sphere_pulse">Sphere Pulse</option><option value="toroidal">Toroidal</option><option value="neural">Neural</option><option value="fractal">Fractal</option></select>
+        <button class="btn btn-primary" onclick="webxrPanel.createSession()">Create Session</button>
+    </div>
+    <div id="xr-environments" class="protocol-grid"><p class="text-muted">Loading environments...</p></div>
+    <div id="xr-session" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Research ═══════════ -->
+<section id="panel-research" class="panel">
+    <div class="panel-header"><h2>Research Platform</h2><p>Study management, IRB tracking, data export, publications</p></div>
+    <div class="card">
+        <h4>Create Study</h4>
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="res-title" placeholder="Study title" style="flex:1">
+            <input type="text" id="res-pi" placeholder="PI name" style="width:140px">
+            <button class="btn btn-primary" onclick="researchPanel.createStudy()">Create</button>
+        </div>
+    </div>
+    <div id="res-templates" style="margin-top:var(--space-md)"><h4>Protocol Templates</h4></div>
+    <div id="res-studies" style="margin-top:var(--space-md)"><h4>Studies</h4><p class="text-muted">Loading...</p></div>
+</section>
+
+<!-- ═══════════ SDK Admin ═══════════ -->
+<section id="panel-sdkadmin" class="panel">
+    <div class="panel-header"><h2>SDK &amp; White-Label</h2><p>Organization licensing, clinician management, widget embedding</p></div>
+    <div class="card">
+        <h4>Register Organization</h4>
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="sdk-org-name" placeholder="Organization name" style="flex:1">
+            <select id="sdk-tier"><option value="trial">Trial</option><option value="basic">Basic</option><option value="professional">Professional</option><option value="enterprise">Enterprise</option></select>
+            <button class="btn btn-primary" onclick="sdkadminPanel.registerOrg()">Register</button>
+        </div>
+    </div>
+    <div id="sdk-orgs" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
+    <div id="sdk-licenses" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ i18n & Accessibility ═══════════ -->
+<section id="panel-i18nui" class="panel">
+    <div class="panel-header"><h2>i18n &amp; Accessibility</h2><p>30 languages, WCAG compliance, screen reader, color blind modes</p></div>
+    <div id="i18n-languages" class="card"><h4>Supported Languages</h4><p class="text-muted">Loading...</p></div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Accessibility Profile</h4>
+            <div id="i18n-profile"><p class="text-muted">Configure per-user accessibility</p></div>
+        </div>
+        <div class="card">
+            <h4>WCAG Audit</h4>
+            <div class="flex-row" style="gap:var(--space-sm)">
+                <select id="i18n-level"><option value="A">WCAG A</option><option value="AA">WCAG AA</option><option value="AAA">WCAG AAA</option></select>
+                <button class="btn btn-primary" onclick="i18nuiPanel.runAudit()">Run Audit</button>
+            </div>
+            <div id="i18n-audit" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Voice Commands ═══════════ -->
+<section id="panel-voicecmd" class="panel">
+    <div class="panel-header"><h2>Voice Commands</h2><p>Natural language session control, navigation, queries</p></div>
+    <div class="card">
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="vc-input" placeholder="Say a command... (e.g. start session, set frequency 10)" style="flex:1">
+            <button class="btn btn-primary" onclick="voicecmdPanel.processCommand()">Process</button>
+        </div>
+        <div id="vc-response" style="margin-top:var(--space-sm)"></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Categories</h4><div id="vc-categories"></div></div>
+        <div class="card"><h4>Suggestions</h4><div id="vc-suggestions"></div></div>
+    </div>
+    <div id="vc-history" class="card" style="margin-top:var(--space-md)"><h4>History</h4></div>
+</section>
+
+<!-- ═══════════ Research Collaboration ═══════════ -->
+<section id="panel-researchcollab" class="panel">
+    <div class="panel-header"><h2>Research Collaboration</h2><p>Data sharing agreements, access requests, datasets, multi-site coordination</p></div>
+    <div class="card">
+        <h4>Create DSA</h4>
+        <div class="flex-row" style="gap:var(--space-sm)">
+            <input type="text" id="rc-study" placeholder="Study ID" style="width:140px">
+            <input type="text" id="rc-provider" placeholder="Provider institution">
+            <input type="text" id="rc-recipient" placeholder="Recipient institution">
+            <button class="btn btn-primary" onclick="researchcollabPanel.createDSA()">Create</button>
+        </div>
+    </div>
+    <div id="rc-dsas" style="margin-top:var(--space-md)"><h4>Data Sharing Agreements</h4><p class="text-muted">Loading...</p></div>
+    <div id="rc-activity" class="card" style="margin-top:var(--space-md)"><h4>Activity Feed</h4></div>
+</section>
+
+<!-- ═══════════ Global Expansion ═══════════ -->
+<section id="panel-globalexp" class="panel">
+    <div class="panel-header"><h2>Global Regions</h2><p>Regional compliance, data residency, partners, deployments</p></div>
+    <div id="ge-regions" class="protocol-grid"><p class="text-muted">Loading regions...</p></div>
+    <div id="ge-frameworks" class="card" style="margin-top:var(--space-md)"><h4>Compliance Frameworks</h4></div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div id="ge-partners" class="card"><h4>Regional Partners</h4></div>
+        <div id="ge-deployments" class="card"><h4>Deployments</h4></div>
+    </div>
+</section>
+
 </main>
 </div>
 
@@ -823,6 +1070,20 @@
 <script src="js/panels/hub.js"></script>
 <script src="js/panels/multitenant.js"></script>
 <script src="js/panels/expansion.js"></script>
+<script src="js/panels/protocolgen.js"></script>
+<script src="js/panels/reporting.js"></script>
+<script src="js/panels/realtime.js"></script>
+<script src="js/panels/predictive.js"></script>
+<script src="js/panels/notifications.js"></script>
+<script src="js/panels/marketplace.js"></script>
+<script src="js/panels/federated.js"></script>
+<script src="js/panels/webxr.js"></script>
+<script src="js/panels/research.js"></script>
+<script src="js/panels/sdkadmin.js"></script>
+<script src="js/panels/i18nui.js"></script>
+<script src="js/panels/voicecmd.js"></script>
+<script src="js/panels/researchcollab.js"></script>
+<script src="js/panels/globalexp.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

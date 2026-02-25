@@ -1,0 +1,329 @@
+# SPDX-License-Identifier: Proprietary
+# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+"""i18n & accessibility engine: translations, accessibility profiles, WCAG audit, ARIA."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from enum import Enum
+
+
+class TextDirection(str, Enum):
+    LTR = "ltr"
+    RTL = "rtl"
+
+
+class WCAGLevel(str, Enum):
+    A = "A"
+    AA = "AA"
+    AAA = "AAA"
+
+
+class ColorBlindMode(str, Enum):
+    NONE = "none"
+    PROTANOPIA = "protanopia"
+    DEUTERANOPIA = "deuteranopia"
+    TRITANOPIA = "tritanopia"
+    ACHROMAT = "achromat"
+
+
+class ContrastMode(str, Enum):
+    NORMAL = "normal"
+    ENHANCED = "enhanced"
+    HIGH_CONTRAST = "high_contrast"
+
+
+SUPPORTED_LANGUAGES: dict[str, dict] = {
+    "en": {"name": "English", "native": "English", "dir": "ltr"},
+    "es": {"name": "Spanish", "native": "Espanol", "dir": "ltr"},
+    "fr": {"name": "French", "native": "Francais", "dir": "ltr"},
+    "de": {"name": "German", "native": "Deutsch", "dir": "ltr"},
+    "it": {"name": "Italian", "native": "Italiano", "dir": "ltr"},
+    "pt": {"name": "Portuguese", "native": "Portugues", "dir": "ltr"},
+    "nl": {"name": "Dutch", "native": "Nederlands", "dir": "ltr"},
+    "pl": {"name": "Polish", "native": "Polski", "dir": "ltr"},
+    "cs": {"name": "Czech", "native": "Cestina", "dir": "ltr"},
+    "sk": {"name": "Slovak", "native": "Slovencina", "dir": "ltr"},
+    "ru": {"name": "Russian", "native": "Russkij", "dir": "ltr"},
+    "uk": {"name": "Ukrainian", "native": "Ukrainska", "dir": "ltr"},
+    "ja": {"name": "Japanese", "native": "Nihongo", "dir": "ltr"},
+    "ko": {"name": "Korean", "native": "Hangugeo", "dir": "ltr"},
+    "zh": {"name": "Chinese (Simplified)", "native": "Zhongwen", "dir": "ltr"},
+    "zh-TW": {"name": "Chinese (Traditional)", "native": "Zhongwen", "dir": "ltr"},
+    "ar": {"name": "Arabic", "native": "al-Arabiyya", "dir": "rtl"},
+    "he": {"name": "Hebrew", "native": "Ivrit", "dir": "rtl"},
+    "fa": {"name": "Persian", "native": "Farsi", "dir": "rtl"},
+    "ur": {"name": "Urdu", "native": "Urdu", "dir": "rtl"},
+    "hi": {"name": "Hindi", "native": "Hindi", "dir": "ltr"},
+    "bn": {"name": "Bengali", "native": "Bangla", "dir": "ltr"},
+    "th": {"name": "Thai", "native": "Phaasa Thai", "dir": "ltr"},
+    "vi": {"name": "Vietnamese", "native": "Tieng Viet", "dir": "ltr"},
+    "tr": {"name": "Turkish", "native": "Turkce", "dir": "ltr"},
+    "sv": {"name": "Swedish", "native": "Svenska", "dir": "ltr"},
+    "da": {"name": "Danish", "native": "Dansk", "dir": "ltr"},
+    "no": {"name": "Norwegian", "native": "Norsk", "dir": "ltr"},
+    "fi": {"name": "Finnish", "native": "Suomi", "dir": "ltr"},
+    "el": {"name": "Greek", "native": "Ellinika", "dir": "ltr"},
+}
+
+
+@dataclass
+class Translation:
+    key: str
+    locale: str
+    value: str
+    context: str = ""
+    updated_at: str = ""
+
+
+@dataclass
+class AccessibilityProfile:
+    profile_id: str
+    user_id: str
+    screen_reader: bool = False
+    keyboard_nav: bool = False
+    high_contrast: bool = False
+    reduced_motion: bool = False
+    dyslexia_friendly: bool = False
+    color_blind_mode: str = "none"
+    contrast_mode: str = "normal"
+    font_scale: float = 1.0
+    updated_at: str = ""
+
+
+@dataclass
+class WCAGAuditResult:
+    audit_id: str
+    target_level: str
+    passed: bool
+    score: float
+    violations: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
+    timestamp: str = ""
+
+
+WCAG_CRITERIA: dict[str, list[dict]] = {
+    "A": [
+        {"id": "1.1.1", "name": "Non-text Content", "weight": 1.0},
+        {"id": "1.3.1", "name": "Info and Relationships", "weight": 1.0},
+        {"id": "2.1.1", "name": "Keyboard", "weight": 1.0},
+        {"id": "2.4.1", "name": "Bypass Blocks", "weight": 0.8},
+        {"id": "3.1.1", "name": "Language of Page", "weight": 0.6},
+        {"id": "4.1.1", "name": "Parsing", "weight": 0.8},
+        {"id": "4.1.2", "name": "Name, Role, Value", "weight": 1.0},
+    ],
+    "AA": [
+        {"id": "1.4.3", "name": "Contrast (Minimum)", "weight": 1.0},
+        {"id": "1.4.4", "name": "Resize Text", "weight": 0.8},
+        {"id": "1.4.5", "name": "Images of Text", "weight": 0.6},
+        {"id": "2.4.5", "name": "Multiple Ways", "weight": 0.7},
+        {"id": "2.4.6", "name": "Headings and Labels", "weight": 0.8},
+        {"id": "3.2.3", "name": "Consistent Navigation", "weight": 0.9},
+        {"id": "3.2.4", "name": "Consistent Identification", "weight": 0.9},
+    ],
+    "AAA": [
+        {"id": "1.4.6", "name": "Contrast (Enhanced)", "weight": 1.0},
+        {"id": "1.4.8", "name": "Visual Presentation", "weight": 0.7},
+        {"id": "2.1.3", "name": "Keyboard (No Exception)", "weight": 1.0},
+        {"id": "2.4.9", "name": "Link Purpose (Link Only)", "weight": 0.8},
+        {"id": "3.1.5", "name": "Reading Level", "weight": 0.6},
+        {"id": "3.2.5", "name": "Change on Request", "weight": 0.7},
+    ],
+}
+
+DEFAULT_ARIA_CONFIG = {
+    "live_regions": True,
+    "landmark_roles": True,
+    "aria_labels": True,
+    "focus_management": True,
+    "screen_reader_announcements": True,
+    "skip_navigation": True,
+    "form_validation_alerts": True,
+}
+
+
+class I18nEngine:
+    def __init__(self):
+        self._translations: dict[str, dict[str, Translation]] = {}
+        self._profiles: dict[str, AccessibilityProfile] = {}
+        self._audits: list[WCAGAuditResult] = []
+
+    # --- Languages ---
+
+    def list_languages(self) -> list[dict]:
+        return [
+            {"code": code, **info}
+            for code, info in SUPPORTED_LANGUAGES.items()
+        ]
+
+    def get_language(self, code: str) -> dict | None:
+        info = SUPPORTED_LANGUAGES.get(code)
+        if not info:
+            return None
+        return {"code": code, **info}
+
+    # --- Translations ---
+
+    def set_translation(self, key: str, locale: str, value: str, context: str = "") -> Translation:
+        if locale not in self._translations:
+            self._translations[locale] = {}
+        t = Translation(
+            key=key, locale=locale, value=value, context=context,
+            updated_at=datetime.now(UTC).isoformat(),
+        )
+        self._translations[locale][key] = t
+        return t
+
+    def get_translation(self, key: str, locale: str, fallback: str = "en") -> dict:
+        locale_map = self._translations.get(locale, {})
+        t = locale_map.get(key)
+        if t:
+            return asdict(t)
+        fallback_map = self._translations.get(fallback, {})
+        fb = fallback_map.get(key)
+        if fb:
+            result = asdict(fb)
+            result["_fallback"] = True
+            return result
+        return {"key": key, "locale": locale, "value": key, "_missing": True}
+
+    def batch_get_translations(self, keys: list[str], locale: str, fallback: str = "en") -> list[dict]:
+        return [self.get_translation(k, locale, fallback) for k in keys]
+
+    def list_translations(self, locale: str) -> list[dict]:
+        locale_map = self._translations.get(locale, {})
+        return [asdict(t) for t in locale_map.values()]
+
+    def get_translation_coverage(self, locale: str) -> dict:
+        en_keys = set(self._translations.get("en", {}).keys())
+        locale_keys = set(self._translations.get(locale, {}).keys())
+        total = len(en_keys) if en_keys else 0
+        translated = len(locale_keys & en_keys) if en_keys else 0
+        return {
+            "locale": locale,
+            "total_keys": total,
+            "translated": translated,
+            "coverage_pct": round(100 * translated / total, 1) if total else 0.0,
+            "missing_keys": sorted(en_keys - locale_keys),
+        }
+
+    # --- Accessibility profiles ---
+
+    def set_profile(self, user_id: str, settings: dict) -> AccessibilityProfile:
+        existing = self._profiles.get(user_id)
+        if existing:
+            for k, v in settings.items():
+                if hasattr(existing, k):
+                    setattr(existing, k, v)
+            existing.updated_at = datetime.now(UTC).isoformat()
+            return existing
+        pid = uuid.uuid4().hex[:12]
+        profile = AccessibilityProfile(
+            profile_id=pid, user_id=user_id,
+            updated_at=datetime.now(UTC).isoformat(),
+            **{k: v for k, v in settings.items() if k in AccessibilityProfile.__dataclass_fields__ and k not in ("profile_id", "user_id", "updated_at")},
+        )
+        self._profiles[user_id] = profile
+        return profile
+
+    def get_profile(self, user_id: str) -> dict | None:
+        p = self._profiles.get(user_id)
+        return asdict(p) if p else None
+
+    # --- WCAG audit ---
+
+    def run_audit(self, target_level: str = "AA", components: list[str] | None = None) -> WCAGAuditResult:
+        levels_to_check = ["A"]
+        if target_level in ("AA", "AAA"):
+            levels_to_check.append("AA")
+        if target_level == "AAA":
+            levels_to_check.append("AAA")
+
+        violations = []
+        warnings = []
+        total_weight = 0.0
+        passed_weight = 0.0
+
+        for level in levels_to_check:
+            for criterion in WCAG_CRITERIA.get(level, []):
+                total_weight += criterion["weight"]
+                # Simulate: A-level criteria pass at 90%, AA at 80%, AAA at 70%
+                pass_rate = {"A": 0.90, "AA": 0.80, "AAA": 0.70}[level]
+                crit_hash = hash(criterion["id"]) % 100
+                if crit_hash < pass_rate * 100:
+                    passed_weight += criterion["weight"]
+                else:
+                    entry = {"criterion": criterion["id"], "name": criterion["name"], "level": level}
+                    if crit_hash < (pass_rate + 0.1) * 100:
+                        warnings.append(entry)
+                        passed_weight += criterion["weight"] * 0.5
+                    else:
+                        violations.append(entry)
+
+        score = round(100 * passed_weight / total_weight, 1) if total_weight else 0.0
+        passed = len(violations) == 0
+
+        result = WCAGAuditResult(
+            audit_id=uuid.uuid4().hex[:12],
+            target_level=target_level,
+            passed=passed, score=score,
+            violations=violations, warnings=warnings,
+            timestamp=datetime.now(UTC).isoformat(),
+        )
+        self._audits.append(result)
+        return result
+
+    def list_audits(self, limit: int = 20) -> list[dict]:
+        return [asdict(a) for a in self._audits[-limit:]]
+
+    # --- ARIA ---
+
+    def get_aria_config(self) -> dict:
+        return dict(DEFAULT_ARIA_CONFIG)
+
+    # --- Color blind / contrast ---
+
+    def get_color_blind_modes(self) -> list[dict]:
+        descriptions = {
+            "none": "Standard vision",
+            "protanopia": "Red-blind (1% male, 0.01% female)",
+            "deuteranopia": "Green-blind (1% male, 0.01% female)",
+            "tritanopia": "Blue-blind (0.003% population)",
+            "achromat": "Complete color blindness (0.003% population)",
+        }
+        return [{"mode": m.value, "description": descriptions[m.value]} for m in ColorBlindMode]
+
+    def get_contrast_modes(self) -> list[dict]:
+        ratios = {"normal": 4.5, "enhanced": 7.0, "high_contrast": 10.0}
+        return [
+            {"mode": m.value, "min_contrast_ratio": ratios[m.value]}
+            for m in ContrastMode
+        ]
+
+    def compute_contrast_ratio(self, fg_hex: str, bg_hex: str) -> dict:
+        fg_lum = self._relative_luminance(fg_hex)
+        bg_lum = self._relative_luminance(bg_hex)
+        lighter = max(fg_lum, bg_lum)
+        darker = min(fg_lum, bg_lum)
+        ratio = round((lighter + 0.05) / (darker + 0.05), 2)
+        return {
+            "foreground": fg_hex, "background": bg_hex,
+            "ratio": ratio,
+            "passes_aa": ratio >= 4.5,
+            "passes_aa_large": ratio >= 3.0,
+            "passes_aaa": ratio >= 7.0,
+        }
+
+    @staticmethod
+    def _relative_luminance(hex_color: str) -> float:
+        h = hex_color.lstrip("#")
+        if len(h) != 6:
+            return 0.0
+        r, g, b = int(h[0:2], 16) / 255, int(h[2:4], 16) / 255, int(h[4:6], 16) / 255
+
+        def linearize(c: float) -> float:
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+        return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
