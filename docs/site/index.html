@@ -19,11 +19,12 @@
     <a href="#hero" class="nav-brand">Fluctara</a>
     <ul class="nav-links">
       <li><a href="#vision">Vision</a></li>
+      <li><a href="#demo">Demo</a></li>
       <li><a href="#science">Science</a></li>
       <li><a href="#technology">Technology</a></li>
       <li><a href="#research">Research</a></li>
       <li><a href="#api">API</a></li>
-      <li><a href="#team">Team</a></li>
+      <li><a href="#faq">FAQ</a></li>
     </ul>
     <button class="hamburger" aria-label="Toggle menu">
       <span></span><span></span><span></span>
@@ -87,6 +88,63 @@
         </svg>
         <h3>Closed-Loop</h3>
         <p>Real-time EEG and HRV feedback drives protocol adaptation. The system responds to you, not a preset timer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Use Cases ── -->
+<section id="usecases" class="dark">
+  <div class="container">
+    <p class="section-label fade-in">Applications</p>
+    <h2 class="section-title fade-in">Built for real protocols</h2>
+    <p class="section-desc fade-in">Concrete entrainment scenarios grounded in coupled oscillator physics and verified by EEG.</p>
+    <div class="card-grid cols-4 fade-in">
+      <div class="card">
+        <span class="usecase-icon">&#x1F319;</span>
+        <h3>Sleep Optimization</h3>
+        <p>Delta-band entrainment with closed-loop depth tracking. Circadian phase alignment via slow-wave induction protocols.</p>
+      </div>
+      <div class="card">
+        <span class="usecase-icon">&#x26A1;</span>
+        <h3>Focus Enhancement</h3>
+        <p>Beta/gamma entrainment for sustained attention. EVS confirms cortical frequency locking in real time.</p>
+      </div>
+      <div class="card">
+        <span class="usecase-icon">&#x1F9EC;</span>
+        <h3>Clinical Protocols</h3>
+        <p>40 Hz gamma for neurodegeneration research. HRV coherence training. Tinnitus masking with notched audio.</p>
+      </div>
+      <div class="card">
+        <span class="usecase-icon">&#x1F9D8;</span>
+        <h3>Meditation</h3>
+        <p>Theta/alpha entrainment with progressive depth curves. Session-over-session adaptation based on outcome tracking.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Live Demo ── -->
+<section id="demo">
+  <div class="container">
+    <p class="section-label fade-in">Interactive</p>
+    <h2 class="section-title fade-in">Try it: phase coherence</h2>
+    <p class="section-desc fade-in">Drag the slider to synchronize four coupled oscillators. Enable audio to hear the binaural beat narrow as coherence rises.</p>
+    <div class="demo-wrap fade-in">
+      <div class="demo-canvas-wrap">
+        <canvas id="demo-canvas"></canvas>
+      </div>
+      <div class="demo-controls">
+        <label for="coherence-slider">Coherence (R)</label>
+        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15">
+        <div class="demo-value" id="coherence-val">0.15</div>
+        <div class="demo-readout">
+          Order parameter: <span id="r-display">0.15</span><br>
+          Beat frequency: <span id="freq-display">12.2 Hz</span><br>
+          Regime: <span id="sep-display">Low</span>
+        </div>
+        <button class="btn btn-outline btn-demo" id="demo-audio-btn">&#x25B6; Enable Audio</button>
+        <p style="font-size:0.65rem;color:var(--text-secondary);margin-top:8px;text-align:center;">Headphones recommended</p>
       </div>
     </div>
   </div>
@@ -210,9 +268,84 @@
         <p>ML-driven protocol selection and parameter adaptation based on session history and real-time biometrics.</p>
       </div>
       <div class="card">
-        <h3>284 Tests Passing</h3>
-        <p>Comprehensive test coverage across Rust crates and Python orchestration layer. Property-based tests for numerical solvers.</p>
+        <h3>Numerical Solvers</h3>
+        <p>Adaptive-step RK4 integrators, property-based tests for all numerical paths, reproducible from fixed seeds.</p>
       </div>
+    </div>
+
+    <div class="stats-bar fade-in">
+      <div class="stat-item">
+        <div class="stat-num">284</div>
+        <div class="stat-label">Tests Passing</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">11</div>
+        <div class="stat-label">Rust Crates</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">16</div>
+        <div class="stat-label">Oscillator Layers</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">&lt;1ms</div>
+        <div class="stat-label">Solver Latency</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Comparison ── -->
+<section id="comparison" class="dark">
+  <div class="container">
+    <p class="section-label fade-in">Positioning</p>
+    <h2 class="section-title fade-in">How Fluctara differs</h2>
+    <p class="section-desc fade-in">Approaches to audio entrainment vary widely. Here's where the field stands.</p>
+    <div class="fade-in" style="overflow-x:auto">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Approach</th>
+            <th>Physics Model</th>
+            <th>Per-Session Verification</th>
+            <th>Closed-Loop</th>
+            <th>Open Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Heuristic Playlists</td>
+            <td><span class="cross">&#x2715;</span> Frequency tables</td>
+            <td><span class="cross">&#x2715;</span> None</td>
+            <td><span class="cross">&#x2715;</span> Static</td>
+            <td><span class="cross">&#x2715;</span></td>
+          </tr>
+          <tr>
+            <td>Fixed Neurofeedback</td>
+            <td><span class="cross">&#x2715;</span> Band-power thresholds</td>
+            <td><span class="cross">&#x2715;</span> Session-level only</td>
+            <td><span class="check">&#x2713;</span> Threshold-based</td>
+            <td><span class="cross">&#x2715;</span></td>
+          </tr>
+          <tr>
+            <td>Black-Box Adaptive</td>
+            <td><span class="cross">&#x2715;</span> Proprietary</td>
+            <td><span class="cross">&#x2715;</span> Proprietary</td>
+            <td><span class="check">&#x2713;</span> Proprietary</td>
+            <td><span class="cross">&#x2715;</span></td>
+          </tr>
+          <tr class="highlight-row">
+            <td>Fluctara</td>
+            <td><span class="check">&#x2713;</span> 16-layer Kuramoto</td>
+            <td><span class="check">&#x2713;</span> EVS (0&ndash;100)</td>
+            <td><span class="check">&#x2713;</span> EEG + HRV</td>
+            <td><span class="check">&#x2713;</span> AGPL v3</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="screenshot-wrap fade-in" style="margin-top:48px">
+      <img src="assets/screenshot.png" alt="Fluctara application interface" loading="lazy">
     </div>
   </div>
 </section>
@@ -334,6 +467,81 @@
       &nbsp;&nbsp;<span class="str">"status"</span>: <span class="str">"ok"</span>,<br>
       &nbsp;&nbsp;<span class="str">"version"</span>: <span class="str">"0.1.0"</span><br>
       }
+    </div>
+  </div>
+</section>
+
+<!-- ── Roadmap ── -->
+<section id="roadmap" class="dark">
+  <div class="container">
+    <p class="section-label fade-in">Roadmap</p>
+    <h2 class="section-title fade-in">Where we're headed</h2>
+    <div class="roadmap fade-in">
+      <div class="roadmap-step active">
+        <div class="roadmap-dot"></div>
+        <h4>Alpha</h4>
+        <p>Core engine, 284 tests, API surface, CLI</p>
+      </div>
+      <div class="roadmap-step">
+        <div class="roadmap-dot"></div>
+        <h4>Closed Beta</h4>
+        <p>Device integration, session persistence, researcher access</p>
+      </div>
+      <div class="roadmap-step">
+        <div class="roadmap-dot"></div>
+        <h4>Clinical Pilot</h4>
+        <p>IRB-approved sleep study, outcome tracking, EVS validation</p>
+      </div>
+      <div class="roadmap-step">
+        <div class="roadmap-dot"></div>
+        <h4>Public API</h4>
+        <p>Developer access, SDK, documentation, commercial licensing</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FAQ ── -->
+<section id="faq">
+  <div class="container">
+    <p class="section-label fade-in">FAQ</p>
+    <h2 class="section-title fade-in">Common questions</h2>
+    <div class="fade-in">
+      <div class="faq-item">
+        <div class="faq-q">Is Fluctara a medical device?</div>
+        <div class="faq-a">No. Fluctara is a research tool and audio engine. It is not FDA-cleared, CE-marked, or intended to diagnose, treat, or prevent any medical condition. Clinical validation is underway through IRB-approved research protocols.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">What EEG hardware is supported?</div>
+        <div class="faq-a">Any device compatible with BrainFlow (Muse, OpenBCI, Neurosity Crown, and 20+ others). BLE heart rate monitors are also supported for HRV-based closed-loop protocols.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">Is it open source?</div>
+        <div class="faq-a">The core engine is licensed under GNU AGPL v3. Commercial licensing is available for organizations that need proprietary deployment. Research collaborations are welcome.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">Can I use it without EEG hardware?</div>
+        <div class="faq-a">Yes. Fluctara generates entrainment audio from physics alone. EEG adds closed-loop adaptation and per-session verification (EVS), but the core audio pipeline works standalone.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">How does EVS differ from generic neurofeedback?</div>
+        <div class="faq-a">Traditional neurofeedback measures whether brain activity crosses a threshold. EVS measures spectral correlation between the specific frequency being delivered and the brain's response in that band. It proves entrainment is working, not just that the brain is active.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">What is the SCPN framework?</div>
+        <div class="faq-a">Self-Consistent Phenomenological Network. A 16-layer coupled oscillator model that describes consciousness-related dynamics from quantum coherence to high-level integration. Fluctara's audio parameters are derived from SCPN phase evolution.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Early Access ── -->
+<section id="access" class="dark">
+  <div class="container">
+    <div class="early-access-box fade-in">
+      <h3>Early Access</h3>
+      <p>Fluctara is in active development. Researchers and clinicians interested in early access or collaboration can reach out directly.</p>
+      <a href="mailto:protoscience@anulum.li?subject=Fluctara%20Early%20Access" class="btn btn-primary">Request Access</a>
     </div>
   </div>
 </section>

@@ -121,4 +121,98 @@
     }
     draw();
   }
+  /* ── Live Demo: coherence slider + WebAudio ── */
+  var demoCanvas = document.getElementById('demo-canvas');
+  var slider = document.getElementById('coherence-slider');
+  var valDisplay = document.getElementById('coherence-val');
+  var rDisplay = document.getElementById('r-display');
+  var freqDisplay = document.getElementById('freq-display');
+  var sepDisplay = document.getElementById('sep-display');
+  var audioBtn = document.getElementById('demo-audio-btn');
+
+  if (demoCanvas && slider) {
+    var dCtx = demoCanvas.getContext('2d');
+    var dDpr = window.devicePixelRatio || 1;
+    var coherence = 0.15;
+    var audioCtx = null, oscL = null, oscR = null, gainNode = null, playing = false;
+    var dT = 0;
+    var baseFreqs = [0.007, 0.011, 0.009, 0.013];
+    var basePhases = [0, 1.8, 3.6, 5.2];
+
+    function demoResize() {
+      demoCanvas.width = demoCanvas.offsetWidth * dDpr;
+      demoCanvas.height = demoCanvas.offsetHeight * dDpr;
+      dCtx.scale(dDpr, dDpr);
+    }
+    window.addEventListener('resize', demoResize);
+    demoResize();
+
+    slider.addEventListener('input', function () {
+      coherence = parseFloat(this.value);
+      var beatHz = (1 - coherence) * 12 + 2;
+      valDisplay.textContent = coherence.toFixed(2);
+      rDisplay.textContent = coherence.toFixed(2);
+      freqDisplay.textContent = beatHz.toFixed(1) + ' Hz';
+      sepDisplay.textContent = (coherence > 0.95 ? 'Theurgic' : coherence > 0.7 ? 'High' : coherence > 0.4 ? 'Moderate' : 'Low');
+      if (oscL && oscR) {
+        var base = 200;
+        oscL.frequency.setTargetAtTime(base, audioCtx.currentTime, 0.05);
+        oscR.frequency.setTargetAtTime(base + beatHz, audioCtx.currentTime, 0.05);
+      }
+    });
+
+    if (audioBtn) {
+      audioBtn.addEventListener('click', function () {
+        if (playing) {
+          gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+          setTimeout(function () { oscL.stop(); oscR.stop(); audioCtx.close(); }, 200);
+          playing = false; oscL = null; oscR = null; audioCtx = null;
+          audioBtn.textContent = '\u25B6 Enable Audio';
+          return;
+        }
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        var merger = audioCtx.createChannelMerger(2);
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0.12;
+        var beatHz = (1 - coherence) * 12 + 2;
+        oscL = audioCtx.createOscillator();
+        oscR = audioCtx.createOscillator();
+        oscL.frequency.value = 200;
+        oscR.frequency.value = 200 + beatHz;
+        oscL.type = 'sine';
+        oscR.type = 'sine';
+        oscL.connect(merger, 0, 0);
+        oscR.connect(merger, 0, 1);
+        merger.connect(gainNode).connect(audioCtx.destination);
+        oscL.start(); oscR.start();
+        playing = true;
+        audioBtn.textContent = '\u25A0 Stop Audio';
+      });
+    }
+
+    function drawDemo() {
+      var w = demoCanvas.offsetWidth, h = demoCanvas.offsetHeight;
+      dCtx.clearRect(0, 0, w, h);
+      var colors = ['rgba(0,212,255,', 'rgba(124,58,237,', 'rgba(0,180,220,', 'rgba(160,80,255,'];
+      for (var i = 0; i < 4; i++) {
+        var drift = basePhases[i] * (1 - coherence);
+        var freq = baseFreqs[0] + (baseFreqs[i] - baseFreqs[0]) * (1 - coherence);
+        dCtx.beginPath();
+        dCtx.strokeStyle = colors[i] + (0.25 + coherence * 0.35) + ')';
+        dCtx.lineWidth = 1.5 + coherence;
+        for (var x = 0; x <= w; x += 2) {
+          var y = h / 2 + Math.sin(x * freq + dT * 0.02 + drift) * h * (0.15 + coherence * 0.15);
+          x === 0 ? dCtx.moveTo(x, y) : dCtx.lineTo(x, y);
+        }
+        dCtx.stroke();
+      }
+      if (coherence > 0.8) {
+        dCtx.fillStyle = 'rgba(0, 212, 255, ' + ((coherence - 0.8) * 0.15) + ')';
+        dCtx.fillRect(0, 0, w, h);
+      }
+      dT++;
+      requestAnimationFrame(drawDemo);
+    }
+    if (!reducedMotion) drawDemo();
+  }
 })();
