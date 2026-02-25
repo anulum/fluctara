@@ -124,6 +124,71 @@
   </div>
 </section>
 
+<!-- ── Protocols ── -->
+<section id="protocols">
+  <div class="container">
+    <p class="section-label fade-in">Protocols</p>
+    <h2 class="section-title fade-in">6 built-in entrainment protocols</h2>
+    <p class="section-desc fade-in">Phase-transition state machines with tick, pause, resume, and stop. Each protocol targets specific brainwave bands with timed phase progressions.</p>
+    <div class="protocol-grid fade-in">
+      <div class="protocol-card">
+        <h4>Deep Sleep</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>28 min</span>
+        </div>
+        <p>Progressive delta-band descent through theta into sustained deep-sleep oscillation. Slow-wave induction with gradual frequency reduction.</p>
+        <span class="band-tag band-delta">Delta 0.5&ndash;4 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Deep Focus</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>25 min</span>
+        </div>
+        <p>Beta ramp into sustained high-beta with SMR stabilisation. Designed for sustained concentration and cognitive clarity.</p>
+        <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Zen Meditation</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>20 min</span>
+        </div>
+        <p>Alpha-theta crossover for deep meditative states. Gradual descent from relaxed alpha to theta-dominant contemplation.</p>
+        <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Instant Calm</h4>
+        <div class="protocol-meta">
+          <span>3 phases</span>
+          <span>10 min</span>
+        </div>
+        <p>Rapid alpha induction for acute stress relief. Short protocol for immediate downregulation of sympathetic activity.</p>
+        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Morning Energy</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>14 min</span>
+        </div>
+        <p>Progressive beta ramp from resting state. Designed for post-wake cortical activation and alertness induction.</p>
+        <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Creative Flow</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>18 min</span>
+        </div>
+        <p>Alpha-theta oscillation promoting divergent thinking. Alternates between relaxed ideation and focused integration phases.</p>
+        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ── Live Demo ── -->
 <section id="demo">
   <div class="container">
@@ -275,7 +340,7 @@
 
     <div class="stats-bar fade-in">
       <div class="stat-item">
-        <div class="stat-num">284</div>
+        <div class="stat-num">590</div>
         <div class="stat-label">Tests Passing</div>
       </div>
       <div class="stat-item">
@@ -289,6 +354,195 @@
       <div class="stat-item">
         <div class="stat-num">&lt;1ms</div>
         <div class="stat-label">Solver Latency</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Audio Engine ── -->
+<section id="audio-engine" class="dark">
+  <div class="container">
+    <p class="section-label fade-in">Audio Engine</p>
+    <h2 class="section-title fade-in">Synthesis from first principles</h2>
+    <p class="section-desc fade-in">Every audio signal is generated mathematically. No sample libraries, no pre-recorded loops.</p>
+
+    <div class="card-grid cols-3 fade-in">
+      <div class="card">
+        <h3>Binaural Beats</h3>
+        <p>Stereo sine pair: L = sin(2&pi;&middot;f&middot;t), R = sin(2&pi;&middot;(f+&Delta;f)&middot;t). Configurable carrier, beat frequency, amplitude, and phase offset.</p>
+      </div>
+      <div class="card">
+        <h3>Isochronic Pulses</h3>
+        <p>Amplitude-modulated carrier with duty-cycle control. Raised-cosine edge smoothing eliminates transient clicks.</p>
+      </div>
+      <div class="card">
+        <h3>HRTF Spatial Audio</h3>
+        <p>ITD via Woodworth formula, frequency-dependent ILD, inverse-distance attenuation. Based on Blauert (1997) psychoacoustic model.</p>
+      </div>
+    </div>
+
+    <h3 class="fade-in" style="font-size:0.95rem;margin-top:40px;margin-bottom:16px;">Noise Colours</h3>
+    <div class="audio-chip-grid fade-in">
+      <div class="audio-chip">
+        <span class="chip-label">White</span>
+        <span class="chip-detail">xorshift64 RNG, flat spectrum</span>
+      </div>
+      <div class="audio-chip">
+        <span class="chip-label">Pink</span>
+        <span class="chip-detail">Paul Kellet 3-tap IIR, &minus;3 dB/oct</span>
+      </div>
+      <div class="audio-chip">
+        <span class="chip-label">Brown</span>
+        <span class="chip-detail">Integrated white, &minus;6 dB/oct</span>
+      </div>
+      <div class="audio-chip">
+        <span class="chip-label">Blue</span>
+        <span class="chip-detail">First-difference, +3 dB/oct</span>
+      </div>
+      <div class="audio-chip">
+        <span class="chip-label">Violet</span>
+        <span class="chip-detail">Second-difference, +6 dB/oct</span>
+      </div>
+    </div>
+
+    <div class="card-grid cols-2 fade-in" style="margin-top:24px">
+      <div class="card">
+        <h3>Multi-Carrier Mixing</h3>
+        <p>Golden-ratio (&phi; = 1.618) phase offsets with equal-amplitude 1/&radic;N weighting. Raised-cosine ramps at session edges prevent spectral splatter.</p>
+      </div>
+      <div class="card">
+        <h3>Output Format</h3>
+        <p>Stereo f32 internal processing. 16-bit PCM WAV export. Configurable sample rate: 8 kHz&ndash;96 kHz (default 44.1 kHz).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Biometrics ── -->
+<section id="biometrics">
+  <div class="container">
+    <p class="section-label fade-in">Biometrics</p>
+    <h2 class="section-title fade-in">Real-time physiological signal processing</h2>
+    <p class="section-desc fade-in">EEG band powers, HRV time/frequency metrics, artifact rejection, and coherence scoring &mdash; all computed in Rust.</p>
+
+    <h3 class="fade-in" style="font-size:0.95rem;margin-bottom:16px;">Brainwave Bands</h3>
+    <div class="band-bars fade-in">
+      <div class="band-bar-row">
+        <div class="band-bar-label">Delta</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:8%;background:var(--accent-purple)"></div></div>
+        <div class="band-bar-range">0.5&ndash;4 Hz</div>
+      </div>
+      <div class="band-bar-row">
+        <div class="band-bar-label">Theta</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:16%;background:var(--accent-cyan)"></div></div>
+        <div class="band-bar-range">4&ndash;8 Hz</div>
+      </div>
+      <div class="band-bar-row">
+        <div class="band-bar-label">Alpha</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:26%;background:#22c55e"></div></div>
+        <div class="band-bar-range">8&ndash;13 Hz</div>
+      </div>
+      <div class="band-bar-row">
+        <div class="band-bar-label">SMR</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:30%;background:#fbbf24"></div></div>
+        <div class="band-bar-range">12&ndash;15 Hz</div>
+      </div>
+      <div class="band-bar-row">
+        <div class="band-bar-label">Beta</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:60%;background:#fb923c"></div></div>
+        <div class="band-bar-range">15&ndash;30 Hz</div>
+      </div>
+      <div class="band-bar-row">
+        <div class="band-bar-label">Gamma</div>
+        <div class="band-bar-track"><div class="band-bar-fill" style="width:100%;background:#f87171"></div></div>
+        <div class="band-bar-range">30&ndash;100 Hz</div>
+      </div>
+    </div>
+
+    <h3 class="fade-in" style="font-size:0.95rem;margin-top:40px;margin-bottom:16px;">HRV Metrics</h3>
+    <div class="metric-grid fade-in">
+      <div class="metric-item">
+        <div class="metric-name">SDNN</div>
+        <div class="metric-desc">Standard deviation of RR intervals (ms)</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">RMSSD</div>
+        <div class="metric-desc">Root mean square of successive differences</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">pNN50</div>
+        <div class="metric-desc">Proportion of RR diffs &gt; 50 ms</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">LF/HF</div>
+        <div class="metric-desc">Low-frequency / high-frequency power ratio</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">Stress</div>
+        <div class="metric-desc">Composite stress index (0&ndash;100)</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">Recovery</div>
+        <div class="metric-desc">Parasympathetic recovery index</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">Coherence</div>
+        <div class="metric-desc">Cardiac coherence score</div>
+      </div>
+      <div class="metric-item">
+        <div class="metric-name">State</div>
+        <div class="metric-desc">8-state autonomic classifier</div>
+      </div>
+    </div>
+
+    <div class="card-grid cols-2 fade-in" style="margin-top:32px">
+      <div class="card">
+        <h3>EEG Processing</h3>
+        <p>Radix-2 Cooley-Tukey FFT, Hanning window, per-band power extraction, peak frequency detection, and peak-to-peak artifact rejection.</p>
+      </div>
+      <div class="card">
+        <h3>Coherence Engine</h3>
+        <p>Pearson temporal correlation, z-score normalisation, composite coherence index (70% temporal + 30% spectral), and IIT &Phi; approximation.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── CLI ── -->
+<section id="cli" class="dark">
+  <div class="container">
+    <p class="section-label fade-in">CLI</p>
+    <h2 class="section-title fade-in">Command-line interface</h2>
+    <p class="section-desc fade-in">Three commands. No GUI required. Python 3.11&ndash;3.13 on Linux, macOS, and Windows.</p>
+    <div class="fade-in">
+      <div class="cli-block">
+        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara serve <span class="flag">--port</span> <span class="val">8000</span></div>
+      </div>
+      <p class="cli-desc">Start the API server with REST + WebSocket endpoints. Binds to 0.0.0.0 by default.</p>
+
+      <div class="cli-block">
+        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara generate <span class="flag">-o</span> <span class="val">session.wav</span> <span class="flag">-d</span> <span class="val">300</span> <span class="flag">--carrier</span> <span class="val">400</span> <span class="flag">--beat</span> <span class="val">10</span> <span class="flag">--noise</span> <span class="val">pink</span></div>
+      </div>
+      <p class="cli-desc">Generate entrainment audio to WAV. Supports all synthesis modes: binaural, isochronic, 5 noise colours, and combinations.</p>
+
+      <div class="cli-block">
+        <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara calibrate <span class="flag">--duration</span> <span class="val">10</span> <span class="flag">--sample-rate</span> <span class="val">256</span></div>
+      </div>
+      <p class="cli-desc">Run EEG baseline calibration. Reads band powers for 10 seconds and prints average per-band results.</p>
+    </div>
+
+    <div class="card-grid cols-3 fade-in" style="margin-top:32px">
+      <div class="card">
+        <h3>FHIR R4 Export</h3>
+        <p>Session data exports to FHIR R4 Observation and CarePlan resources for clinical interoperability and EHR integration.</p>
+      </div>
+      <div class="card">
+        <h3>Session Persistence</h3>
+        <p>SQLite-backed session store with full CRUD. Tracks EVS grade, duration, outcome, and protocol parameters per session.</p>
+      </div>
+      <div class="card">
+        <h3>90% Coverage Target</h3>
+        <p>Configured in pyproject.toml. 590 tests (304 Rust + 286 Python) across unit, integration, and end-to-end suites. CI-enforced on every push.</p>
       </div>
     </div>
   </div>
@@ -649,7 +903,7 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
         <div class="bench-note">Stereo, 32-bit float</div>
       </div>
       <div class="bench-item">
-        <div class="bench-val">284</div>
+        <div class="bench-val">590</div>
         <div class="bench-unit">tests</div>
         <div class="bench-label">Test Suite</div>
         <div class="bench-note">Property-based + integration</div>
@@ -781,7 +1035,7 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
       <div class="roadmap-step active">
         <div class="roadmap-dot"></div>
         <h4>Alpha</h4>
-        <p>Core engine, 284 tests, API surface, CLI</p>
+        <p>Core engine, 590 tests, API surface, CLI</p>
       </div>
       <div class="roadmap-step">
         <div class="roadmap-dot"></div>
