@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/nav.css">
+    <link rel="stylesheet" href="css/panels.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/gauges.css">
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header class="app-header">
+    <span class="app-logo">Fluctara</span>
+    <div class="header-status">
+        <span id="header-status-dot" class="status-dot offline"></span>
+        <span id="header-version">--</span>
+    </div>
+</header>
+
+<!-- ── Layout ── -->
+<div class="app-layout">
+
+<!-- ── Sidebar ── -->
+<nav class="sidebar">
+    <div class="nav-section">
+        <div class="nav-section-label">Overview</div>
+        <button class="nav-item active" data-panel="dashboard"><span class="nav-icon">&#9678;</span> Dashboard</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Audio Engine</div>
+        <button class="nav-item" data-panel="audio"><span class="nav-icon">&#9835;</span> Audio Generator</button>
+        <button class="nav-item" data-panel="entrainment"><span class="nav-icon">&#9881;</span> Entrainment</button>
+        <button class="nav-item" data-panel="cymatics"><span class="nav-icon">&#9686;</span> Cymatics</button>
+        <button class="nav-item" data-panel="immersive"><span class="nav-icon">&#9728;</span> Immersive</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Verification</div>
+        <button class="nav-item" data-panel="evs"><span class="nav-icon">&#10004;</span> EVS Monitor</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Physics</div>
+        <button class="nav-item" data-panel="scpn"><span class="nav-icon">&#8982;</span> SCPN Bridge</button>
+        <button class="nav-item" data-panel="ssgf"><span class="nav-icon">&#9670;</span> SSGF Geometry</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Clinical</div>
+        <button class="nav-item" data-panel="protocols"><span class="nav-icon">&#9879;</span> Protocols</button>
+        <button class="nav-item" data-panel="expansion"><span class="nav-icon">&#10010;</span> Clinical Expansion</button>
+        <button class="nav-item" data-panel="clinical"><span class="nav-icon">&#9764;</span> Outcomes</button>
+        <button class="nav-item" data-panel="sleep"><span class="nav-icon">&#9790;</span> Sleep &amp; Dreams</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Biometrics</div>
+        <button class="nav-item" data-panel="biometrics"><span class="nav-icon">&#9825;</span> HRV &amp; EEG</button>
+        <button class="nav-item" data-panel="devices"><span class="nav-icon">&#9889;</span> Devices</button>
+        <button class="nav-item" data-panel="closedloop"><span class="nav-icon">&#8634;</span> Closed Loop</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Content &amp; AI</div>
+        <button class="nav-item" data-panel="content"><span class="nav-icon">&#9836;</span> Content Library</button>
+        <button class="nav-item" data-panel="voiceai"><span class="nav-icon">&#9834;</span> Voice &amp; AI</button>
+        <button class="nav-item" data-panel="intelligence"><span class="nav-icon">&#9733;</span> Intelligence</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Data &amp; Analytics</div>
+        <button class="nav-item" data-panel="sessions"><span class="nav-icon">&#128203;</span> Sessions</button>
+        <button class="nav-item" data-panel="analytics"><span class="nav-icon">&#9652;</span> Analytics</button>
+        <button class="nav-item" data-panel="datacollection"><span class="nav-icon">&#9744;</span> Data &amp; GDPR</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Platform</div>
+        <button class="nav-item" data-panel="multitenant"><span class="nav-icon">&#9874;</span> Tenants</button>
+        <button class="nav-item" data-panel="hub"><span class="nav-icon">&#9741;</span> Integration Hub</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Account</div>
+        <button class="nav-item" data-panel="auth"><span class="nav-icon">&#9786;</span> Profile</button>
+    </div>
+</nav>
+
+<!-- ── Main Content ── -->
+<main class="main-content">
+
+<!-- ═══════════ Dashboard ═══════════ -->
+<section id="panel-dashboard" class="panel active">
+    <div class="panel-header"><h2>Dashboard</h2><p>System overview and engine status</p></div>
+    <div class="grid-4" style="margin-bottom:var(--space-lg)">
+        <div class="metric-card">
+            <div class="flex-row" style="justify-content:center;gap:6px">
+                <span id="dash-status-dot" class="status-dot offline"></span>
+                <span id="dash-version" class="stat-value" style="font-size:1.2rem">--</span>
+            </div>
+            <div class="stat-label">Engine</div>
+        </div>
+        <div class="metric-card"><div class="stat-value" id="dash-evs">--</div><div class="stat-label">EVS Score</div></div>
+        <div class="metric-card"><div class="stat-value" id="dash-rglobal">--</div><div class="stat-label">R Global</div></div>
+        <div class="metric-card"><div class="stat-value" id="dash-devices">0</div><div class="stat-label">Devices</div></div>
+    </div>
+    <div class="grid-3">
+        <div class="metric-card"><div class="stat-value" style="font-size:1.1rem" id="dash-entrainment">idle</div><div class="stat-label">Entrainment</div></div>
+        <div class="metric-card"><div class="stat-value" style="font-size:1.1rem" id="dash-loop">Inactive</div><div class="stat-label">Closed Loop</div></div>
+        <div class="metric-card">
+            <div class="flex-row" style="justify-content:center;gap:var(--space-lg)">
+                <div><span class="mono" id="dash-scpn-steps">--</span><div class="stat-label">SCPN Steps</div></div>
+                <div><span class="mono" id="dash-ssgf-steps">--</span><div class="stat-label">SSGF Steps</div></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Audio Generator ═══════════ -->
+<section id="panel-audio" class="panel">
+    <div class="panel-header"><h2>Audio Generator</h2><p>Binaural, isochronic, noise, and mixed audio synthesis</p></div>
+    <div class="sub-tabs">
+        <button class="sub-tab active" data-sub="binaural">Binaural</button>
+        <button class="sub-tab" data-sub="isochronic">Isochronic</button>
+        <button class="sub-tab" data-sub="noise">Noise</button>
+        <button class="sub-tab" data-sub="mix">Mix</button>
+    </div>
+    <!-- Binaural -->
+    <div id="audio-binaural" class="sub-panel">
+        <div class="param-grid">
+            <div class="param-group"><label>Carrier Hz</label><input type="number" data-param="carrier_hz" value="400" min="20" max="20000"></div>
+            <div class="param-group"><label>Beat Hz</label><input type="number" data-param="beat_hz" value="10" min="0.1" max="100" step="0.1"></div>
+            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.8" min="0" max="1" step="0.01"><span class="text-sm mono">0.8</span></div>
+            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+        </div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('binaural')">Generate</button></div>
+    </div>
+    <!-- Isochronic -->
+    <div id="audio-isochronic" class="sub-panel hidden">
+        <div class="param-grid">
+            <div class="param-group"><label>Carrier Hz</label><input type="number" data-param="carrier_hz" value="340" min="20" max="20000"></div>
+            <div class="param-group"><label>Pulse Hz</label><input type="number" data-param="pulse_hz" value="40" min="0.1" max="100" step="0.1"></div>
+            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.6" min="0" max="1" step="0.01"></div>
+            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+        </div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('isochronic')">Generate</button></div>
+    </div>
+    <!-- Noise -->
+    <div id="audio-noise" class="sub-panel hidden">
+        <div class="param-grid">
+            <div class="param-group"><label>Color</label>
+                <select data-param="color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option></select>
+            </div>
+            <div class="param-group"><label>Amplitude</label><input type="range" data-param="amplitude" value="0.3" min="0" max="1" step="0.01"></div>
+            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+        </div>
+        <div style="margin-top:var(--space-md)"><button class="btn btn-primary" onclick="audioPanel.generate('noise')">Generate</button></div>
+    </div>
+    <!-- Mix -->
+    <div id="audio-mix" class="sub-panel hidden">
+        <p class="text-muted text-sm" style="margin-bottom:var(--space-md)">Multi-carrier mixing. Configure via API directly for now.</p>
+        <div class="param-grid">
+            <div class="param-group"><label>Master Amplitude</label><input type="range" data-param="master_amplitude" value="0.85" min="0" max="1" step="0.01"></div>
+            <div class="param-group"><label>Duration (s)</label><input type="number" data-param="duration_s" value="5" min="0.1" max="60"></div>
+        </div>
+    </div>
+    <!-- Player -->
+    <div class="card" style="margin-top:var(--space-lg)">
+        <h4>Playback</h4>
+        <audio id="audio-player" controls style="width:100%;display:none;margin-top:8px"></audio>
+        <a id="audio-download" class="btn btn-sm btn-secondary hidden" style="margin-top:8px">Download WAV</a>
+    </div>
+</section>
+
+<!-- ═══════════ Entrainment ═══════════ -->
+<section id="panel-entrainment" class="panel">
+    <div class="panel-header"><h2>Entrainment Protocols</h2><p>Session management with real-time phase tracking</p></div>
+    <div class="card">
+        <div class="flex-between">
+            <div class="flex-row">
+                <span class="badge badge-blue" id="ent-state-badge">idle</span>
+                <span class="text-sm" id="ent-name">--</span>
+            </div>
+            <div class="flex-row">
+                <button id="ent-start-btn" class="btn btn-success" onclick="entrainmentPanel.start()" disabled>Start</button>
+                <button id="ent-pause-btn" class="btn btn-secondary hidden" onclick="entrainmentPanel.pause()">Pause</button>
+                <button id="ent-resume-btn" class="btn btn-primary hidden" onclick="entrainmentPanel.resume()">Resume</button>
+                <button id="ent-stop-btn" class="btn btn-danger hidden" onclick="entrainmentPanel.stop()">Stop</button>
+            </div>
+        </div>
+        <div style="margin-top:var(--space-md)">
+            <div class="progress-bar"><div class="fill" id="ent-progress-fill" style="width:0"></div></div>
+            <div class="flex-between text-sm" style="margin-top:4px">
+                <span id="ent-progress-text">0%</span>
+                <span>Phase: <span id="ent-phase-name">--</span></span>
+            </div>
+        </div>
+        <div class="grid-2" style="margin-top:var(--space-md)">
+            <div class="metric-card"><div class="stat-value" id="ent-beat-hz">--</div><div class="stat-label">Beat Hz</div></div>
+            <div class="metric-card"><div class="stat-value" id="ent-carrier">--</div><div class="stat-label">Carrier Hz</div></div>
+        </div>
+    </div>
+    <h3 style="margin-bottom:var(--space-md)">Select Protocol</h3>
+    <div id="ent-protocol-grid" class="protocol-grid"><p class="text-muted">Loading protocols...</p></div>
+</section>
+
+<!-- ═══════════ EVS Monitor ═══════════ -->
+<section id="panel-evs" class="panel">
+    <div class="panel-header"><h2>EVS Monitor</h2><p>Entrainment Verification Score &mdash; real-time proof of entrainment</p></div>
+    <div class="card">
+        <div class="flex-between" style="margin-bottom:var(--space-md)">
+            <div class="flex-row">
+                <span class="text-sm">Phase:</span> <span class="badge badge-blue" id="evs-phase">idle</span>
+                <span id="evs-verified-badge" class="badge badge-red">UNVERIFIED</span>
+            </div>
+        </div>
+        <div class="grid-2">
+            <div style="display:flex;flex-direction:column;align-items:center">
+                <div id="evs-gauge-wrap"></div>
+            </div>
+            <div>
+                <h4 style="margin-bottom:var(--space-sm)">Band Powers</h4>
+                <div id="evs-bands" class="band-bars"><p class="text-muted text-sm">No data</p></div>
+            </div>
+        </div>
+        <canvas id="evs-timeline" class="timeline-canvas" style="margin-top:var(--space-md)"></canvas>
+    </div>
+    <div class="card">
+        <h4>Controls</h4>
+        <div class="param-grid" style="margin-bottom:var(--space-md)">
+            <div class="param-group"><label>Target Hz</label><input type="number" id="evs-target-hz" value="10" min="0.5" max="100" step="0.5"></div>
+        </div>
+        <div class="flex-row flex-wrap">
+            <button class="btn btn-sm btn-secondary" onclick="evsPanel.configure()">Configure</button>
+            <button class="btn btn-sm btn-secondary" onclick="evsPanel.startBaseline()">Start Baseline</button>
+            <button class="btn btn-sm btn-secondary" onclick="evsPanel.feedBaseline()">Feed Baseline</button>
+            <button class="btn btn-sm btn-secondary" onclick="evsPanel.finalizeBaseline()">Finalize Baseline</button>
+            <button class="btn btn-sm btn-success" onclick="evsPanel.startSession()">Start Session</button>
+            <button class="btn btn-sm btn-primary" onclick="evsPanel.feedSamples()">Feed Samples</button>
+            <button class="btn btn-sm btn-danger" onclick="evsPanel.stopSession()">Stop Session</button>
+            <button class="btn btn-sm btn-secondary" onclick="evsPanel.resetEngine()">Reset</button>
+        </div>
+    </div>
+    <div id="evs-summary"></div>
+</section>
+
+<!-- ═══════════ SCPN Bridge ═══════════ -->
+<section id="panel-scpn" class="panel">
+    <div class="panel-header"><h2>SCPN Bridge</h2><p>16-layer UPDE phase dynamics and audio mapping</p></div>
+    <div class="card">
+        <div class="flex-row" style="margin-bottom:var(--space-md)">
+            <div class="param-group"><label>dt</label><input type="number" id="scpn-dt" value="0.01" step="0.001" min="0.001" max="0.1" style="width:100px"></div>
+            <div class="param-group"><label>Steps</label><input type="number" id="scpn-nsteps" value="10" min="1" max="1000" style="width:80px"></div>
+            <div class="param-group"><label>Run Steps</label><input type="number" id="scpn-run-steps" value="100" min="1" max="5000" style="width:100px"></div>
+        </div>
+        <div class="flex-row flex-wrap">
+            <button class="btn btn-sm btn-primary" onclick="scpnPanel.init()">Init</button>
+            <button class="btn btn-sm btn-success" onclick="scpnPanel.step()">Step</button>
+            <button class="btn btn-sm btn-success" onclick="scpnPanel.run()">Run</button>
+            <button class="btn btn-sm btn-secondary" onclick="scpnPanel.sec()">SEC</button>
+            <button class="btn btn-sm btn-secondary" onclick="scpnPanel.audio()">Audio Map</button>
+            <button class="btn btn-sm btn-danger" onclick="scpnPanel.reset()">Reset</button>
+        </div>
+    </div>
+    <div class="grid-2">
+        <div class="card" style="text-align:center">
+            <div id="scpn-r-gauge"></div>
+            <div class="flex-between text-sm" style="margin-top:var(--space-sm)">
+                <span>Step: <span class="mono" id="scpn-step-count">--</span></span>
+                <span>t: <span class="mono" id="scpn-time">--</span></span>
+            </div>
+            <canvas id="scpn-timeline" class="timeline-canvas" style="margin-top:var(--space-sm)"></canvas>
+        </div>
+        <div class="card" style="text-align:center">
+            <h4>Phase Ring</h4>
+            <svg id="scpn-phase-ring" class="phase-ring-svg" viewBox="0 0 280 280"></svg>
+        </div>
+    </div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>Audio Mapping</h4>
+            <div class="flex-col" style="margin-top:var(--space-sm)">
+                <div class="flex-between"><span class="text-sm text-muted">Beat Hz</span><span class="mono" id="scpn-beat-hz">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Band</span><span id="scpn-band">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Spatial Angle</span><span class="mono" id="scpn-spatial">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Intensity</span><span class="mono" id="scpn-intensity">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Theurgic</span><span id="scpn-theurgic" class="badge">off</span></div>
+            </div>
+        </div>
+        <div class="card">
+            <h4>SEC Lyapunov</h4>
+            <div class="flex-col" style="margin-top:var(--space-sm)">
+                <div class="flex-between"><span class="text-sm text-muted">V</span><span class="mono" id="scpn-sec-v">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">dV/dt</span><span class="mono" id="scpn-sec-dvdt">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Coherence</span><span class="mono" id="scpn-sec-coherence">--</span></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ SSGF Geometry ═══════════ -->
+<section id="panel-ssgf" class="panel">
+    <div class="panel-header"><h2>SSGF Geometry</h2><p>Stochastic geometry convergence with TCBO/PGBO observables</p></div>
+    <div class="card">
+        <div class="flex-row" style="margin-bottom:var(--space-md)">
+            <div class="param-group"><label>N Nodes</label><input type="number" id="ssgf-n" value="16" min="4" max="64" style="width:80px"></div>
+            <div class="param-group"><label>Outer Steps</label><input type="number" id="ssgf-outer" value="5" min="1" max="100" style="width:80px"></div>
+        </div>
+        <div class="flex-row">
+            <button class="btn btn-sm btn-primary" onclick="ssgfPanel.init()">Init</button>
+            <button class="btn btn-sm btn-success" onclick="ssgfPanel.step()">Step</button>
+            <button class="btn btn-sm btn-secondary" onclick="ssgfPanel.audio()">Audio Map</button>
+            <button class="btn btn-sm btn-danger" onclick="ssgfPanel.reset()">Reset</button>
+        </div>
+    </div>
+    <div class="grid-3">
+        <div class="card" style="text-align:center"><div id="ssgf-r-gauge"></div></div>
+        <div class="card" style="text-align:center"><div id="ssgf-fiedler-gauge"></div></div>
+        <div class="card">
+            <h4>Metrics</h4>
+            <div class="flex-col" style="margin-top:var(--space-sm)">
+                <div class="flex-between"><span class="text-sm text-muted">Step</span><span class="mono" id="ssgf-step">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">C_micro</span><span class="mono" id="ssgf-cmicro">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Spectral Gap</span><span class="mono" id="ssgf-spectral-gap">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Gate</span><span id="ssgf-gate" class="badge badge-red">CLOSED</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <h4>Cost Convergence</h4>
+        <canvas id="ssgf-cost-timeline" class="timeline-canvas"></canvas>
+    </div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>TCBO</h4>
+            <div class="flex-col">
+                <div class="flex-between"><span class="text-sm text-muted">p_h1</span><span class="mono" id="ssgf-tcbo-ph1">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">Gate</span><span id="ssgf-tcbo-gate" class="badge badge-red">CLOSED</span></div>
+            </div>
+        </div>
+        <div class="card">
+            <h4>PGBO</h4>
+            <div class="flex-col">
+                <div class="flex-between"><span class="text-sm text-muted">u_norm</span><span class="mono" id="ssgf-pgbo-u">--</span></div>
+                <div class="flex-between"><span class="text-sm text-muted">h_frob</span><span class="mono" id="ssgf-pgbo-h">--</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="card"><h4>Audio Mapping</h4><pre id="ssgf-audio-map" class="mono text-sm" style="max-height:200px;overflow:auto">--</pre></div>
+</section>
+
+<!-- ═══════════ Biometrics ═══════════ -->
+<section id="panel-biometrics" class="panel">
+    <div class="panel-header"><h2>HRV &amp; EEG Biometrics</h2><p>Heart rate variability and EEG band power analysis</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>HRV Analysis</h4>
+            <div class="flex-row" style="margin:var(--space-sm) 0">
+                <input type="number" id="bio-rr-input" value="800" min="300" max="2000" step="10" placeholder="RR interval (ms)" style="width:140px">
+                <button class="btn btn-sm btn-primary" onclick="biometricsPanel.addRR()">Add RR</button>
+                <button class="btn btn-sm btn-success" onclick="biometricsPanel.analyzeHRV()">Analyze</button>
+            </div>
+            <div id="bio-hrv-results"><p class="text-muted text-sm">Add RR intervals then analyze</p></div>
+        </div>
+        <div class="card">
+            <h4>EEG Band Powers</h4>
+            <div class="flex-row" style="margin:var(--space-sm) 0">
+                <button class="btn btn-sm btn-primary" onclick="biometricsPanel.analyzeBands()">Analyze (Simulated)</button>
+                <button class="btn btn-sm btn-secondary" onclick="biometricsPanel.peakFrequency()">Peak Frequency</button>
+            </div>
+            <div id="bio-bands" class="band-bars" style="margin-top:var(--space-sm)"><p class="text-muted text-sm">Run analysis to see band powers</p></div>
+            <div style="margin-top:var(--space-sm)">Peak: <span class="mono" id="bio-peak-hz">--</span></div>
+        </div>
+    </div>
+    <div class="card">
+        <h4>Closed-Loop State</h4>
+        <span id="bio-loop-state" class="badge badge-blue">--</span>
+    </div>
+</section>
+
+<!-- ═══════════ Devices ═══════════ -->
+<section id="panel-devices" class="panel">
+    <div class="panel-header"><h2>Devices</h2><p>EEG and heart rate device management</p></div>
+    <div class="card">
+        <h4>Connected Devices</h4>
+        <div id="dev-connections"><p class="text-muted">No devices connected</p></div>
+        <div style="margin-top:var(--space-sm)" class="text-sm mono" id="dev-live-data">--</div>
+    </div>
+    <h3 style="margin:var(--space-md) 0">Device Catalog</h3>
+    <div id="dev-catalog" class="protocol-grid"><p class="text-muted">Loading catalog...</p></div>
+</section>
+
+<!-- ═══════════ Closed Loop ═══════════ -->
+<section id="panel-closedloop" class="panel">
+    <div class="panel-header"><h2>Closed-Loop Coordinator</h2><p>Adaptive entrainment with real-time feedback</p></div>
+    <div class="card">
+        <div class="flex-between" style="margin-bottom:var(--space-md)">
+            <div class="flex-row">
+                <span>Status:</span> <span id="cl-running" class="badge badge-red">INACTIVE</span>
+                <span class="text-sm text-muted">Adaptations: <span class="mono" id="cl-adaptations">0</span></span>
+            </div>
+            <div class="flex-row">
+                <button id="cl-start-btn" class="btn btn-success" onclick="closedloopPanel.start()">Start</button>
+                <button id="cl-stop-btn" class="btn btn-danger hidden" onclick="closedloopPanel.stop()">Stop</button>
+            </div>
+        </div>
+        <div class="grid-3">
+            <div class="metric-card"><div class="stat-value" style="font-size:1rem" id="cl-evs">--</div><div class="stat-label">EVS Engine</div></div>
+            <div class="metric-card"><div class="stat-value" style="font-size:1rem" id="cl-bio">--</div><div class="stat-label">Biometrics</div></div>
+            <div class="metric-card"><div class="stat-value" style="font-size:1rem" id="cl-loop">--</div><div class="stat-label">Loop Engine</div></div>
+        </div>
+    </div>
+    <div class="card">
+        <h4>Adaptation History</h4>
+        <div id="cl-history"><p class="text-muted">No events</p></div>
+    </div>
+</section>
+
+<!-- ═══════════ Sessions ═══════════ -->
+<section id="panel-sessions" class="panel">
+    <div class="panel-header">
+        <h2>Sessions</h2><p>Session history and management</p>
+    </div>
+    <div class="card">
+        <div class="flex-between" style="margin-bottom:var(--space-md)">
+            <h4>Recent Sessions</h4>
+            <button class="btn btn-sm btn-secondary" onclick="sessionsPanel.refresh()">Refresh</button>
+        </div>
+        <div id="sessions-list" class="table-wrap"><p class="text-muted">Loading...</p></div>
+    </div>
+</section>
+
+<!-- ═══════════ Clinical ═══════════ -->
+<section id="panel-clinical" class="panel">
+    <div class="panel-header"><h2>Clinical Outcomes</h2><p>Compliance tracking and FHIR export</p></div>
+    <div id="clin-compliance"><p class="text-muted">Loading compliance data...</p></div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-between"><h4>Outcomes</h4><button class="btn btn-sm btn-secondary" onclick="clinicalPanel.refresh()">Refresh</button></div>
+        <div id="clin-outcomes" class="table-wrap" style="margin-top:var(--space-sm)"><p class="text-muted">Loading...</p></div>
+    </div>
+</section>
+
+<!-- ═══════════ Intelligence ═══════════ -->
+<section id="panel-intelligence" class="panel">
+    <div class="panel-header"><h2>Intelligence</h2><p>AI-powered protocol recommendations and session insights</p></div>
+    <div class="card">
+        <h4>Recommendations</h4>
+        <div id="intel-recs" style="margin-top:var(--space-sm)"><p class="text-muted">Loading...</p></div>
+    </div>
+    <div class="card">
+        <h4>Session Insights</h4>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <input type="text" id="intel-session-id" placeholder="Session ID" style="width:300px">
+            <button class="btn btn-sm btn-primary" onclick="intelligencePanel.loadInsights()">Load</button>
+        </div>
+        <div id="intel-insights"></div>
+    </div>
+</section>
+
+<!-- ═══════════ Auth ═══════════ -->
+<section id="panel-auth" class="panel">
+    <div class="panel-header"><h2>Profile</h2><p>Authentication and preferences</p></div>
+    <div id="auth-logged-out" class="card" style="max-width:400px">
+        <h4>Login / Register</h4>
+        <div class="form-group"><label>Email</label><input type="email" id="auth-email" placeholder="user@example.com"></div>
+        <div class="form-group"><label>Password</label><input type="password" id="auth-password" placeholder="Password"></div>
+        <div class="form-group"><label>Display Name (register only)</label><input type="text" id="auth-name" placeholder="Your Name"></div>
+        <div class="flex-row">
+            <button class="btn btn-primary" onclick="authPanel.login()">Login</button>
+            <button class="btn btn-secondary" onclick="authPanel.register()">Register</button>
+        </div>
+    </div>
+    <div id="auth-logged-in" class="card hidden" style="max-width:400px">
+        <h4>Logged In</h4>
+        <div style="margin:var(--space-md) 0">
+            <div class="stat-value" style="font-size:1.25rem" id="auth-profile-name">--</div>
+            <div class="text-sm text-muted" id="auth-profile-email">--</div>
+        </div>
+        <button class="btn btn-danger" onclick="authPanel.logout()">Logout</button>
+    </div>
+</section>
+
+<!-- ═══════════ Protocols ═══════════ -->
+<section id="panel-protocols" class="panel">
+    <div class="panel-header"><h2>Clinical Protocols</h2><p>40Hz Gamma, Vagus Nerve, HRV Coherence, Tinnitus Management</p></div>
+    <input type="hidden" id="proto-selected" value="gamma">
+    <div id="proto-types" class="protocol-grid"><p class="text-muted">Loading...</p></div>
+    <div id="proto-info" style="margin-top:var(--space-md)"></div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Generate</h4>
+        <div class="param-grid" style="margin:var(--space-sm) 0">
+            <div class="param-group"><label>Duration (s)</label><input type="number" id="proto-duration" value="5" min="1" max="60"></div>
+        </div>
+        <div class="flex-row">
+            <button class="btn btn-success" onclick="protocolsPanel.startSession()">Start Session</button>
+            <button class="btn btn-danger" onclick="protocolsPanel.stopSession()">Stop Session</button>
+        </div>
+        <div class="text-sm" style="margin-top:4px">Session: <span class="mono" id="proto-session-id">--</span></div>
+    </div>
+    <div id="proto-result" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Analytics ═══════════ -->
+<section id="panel-analytics" class="panel">
+    <div class="panel-header"><h2>Analytics &amp; Insights</h2><p>Metrics, goals, trends, and personalized insights</p></div>
+    <div class="flex-row" style="margin-bottom:var(--space-md)">
+        <input type="text" id="ana-user-id" value="default" placeholder="User ID" style="width:150px">
+        <select id="ana-range"><option value="week">Week</option><option value="month" selected>Month</option><option value="quarter">Quarter</option><option value="all_time">All Time</option></select>
+        <button class="btn btn-sm btn-primary" onclick="analyticsPanel.loadMetrics()">Refresh</button>
+    </div>
+    <div class="grid-3">
+        <div class="metric-card"><div class="stat-value" id="ana-total">0</div><div class="stat-label">Total Sessions</div></div>
+        <div class="metric-card"><div class="stat-value" id="ana-completed">0</div><div class="stat-label">Completed</div></div>
+        <div class="metric-card"><div class="stat-value" id="ana-duration">0m</div><div class="stat-label">Avg Duration</div></div>
+        <div class="metric-card"><div class="stat-value" id="ana-completion">0%</div><div class="stat-label">Completion Rate</div></div>
+        <div class="metric-card"><div class="stat-value" id="ana-streak">0d</div><div class="stat-label">Streak</div></div>
+        <div class="metric-card"><div class="stat-value" id="ana-improvement">--</div><div class="stat-label">Improvement</div></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-between"><h4>Trends</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadTrends()">Load</button></div>
+        <div id="ana-trends" style="margin-top:var(--space-sm)"><p class="text-muted">Click Load to analyze trends</p></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-between"><h4>Goals</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadGoals()">Refresh</button></div>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <select id="ana-goal-type"><option>sleep</option><option>focus</option><option>meditation</option><option>relaxation</option><option>stress_reduction</option></select>
+            <input type="number" id="ana-goal-target" value="10" min="1" style="width:80px">
+            <button class="btn btn-sm btn-success" onclick="analyticsPanel.createGoal()">Create Goal</button>
+        </div>
+        <div id="ana-goals"><p class="text-muted">No goals</p></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-between"><h4>Insights</h4><button class="btn btn-sm btn-secondary" onclick="analyticsPanel.loadInsights()">Load</button></div>
+        <div id="ana-insights" style="margin-top:var(--space-sm)"><p class="text-muted">Complete sessions to generate insights</p></div>
+    </div>
+</section>
+
+<!-- ═══════════ Content Library ═══════════ -->
+<section id="panel-content" class="panel">
+    <div class="panel-header"><h2>Content Library</h2><p>Curated sessions, playlists, and recommendations</p></div>
+    <div class="flex-row" style="margin-bottom:var(--space-md)">
+        <input type="text" id="content-search" placeholder="Search content..." style="flex:1">
+        <button class="btn btn-sm btn-primary" onclick="contentPanel.search()">Search</button>
+    </div>
+    <div class="card"><h4>Categories</h4><div id="content-cats" class="flex-row flex-wrap" style="margin-top:var(--space-sm)">Loading...</div></div>
+    <div class="card" style="margin-top:var(--space-md)"><h4>Featured</h4><div id="content-featured" style="margin-top:var(--space-sm)">Loading...</div></div>
+    <div id="content-browse" style="margin-top:var(--space-md)"></div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-between"><h4>Playlists</h4><button class="btn btn-sm btn-secondary" onclick="contentPanel.loadPlaylists()">Load</button></div>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <input type="text" id="content-pl-title" placeholder="Playlist name" style="flex:1">
+            <button class="btn btn-sm btn-success" onclick="contentPanel.createPlaylist()">Create</button>
+        </div>
+        <div id="content-playlists"><p class="text-muted">Click Load to see playlists</p></div>
+    </div>
+</section>
+
+<!-- ═══════════ Cymatics ═══════════ -->
+<section id="panel-cymatics" class="panel">
+    <div class="panel-header"><h2>Cymatics</h2><p>Chladni, Faraday, Lissajous patterns and spectrum visualization</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <canvas id="cym-canvas" width="280" height="280" style="background:#0a0a14;border-radius:var(--radius)"></canvas>
+            <div class="text-sm text-muted" id="cym-info" style="margin-top:4px">Generate a pattern</div>
+        </div>
+        <div>
+            <div class="card">
+                <h4>Chladni Plate</h4>
+                <div class="param-grid">
+                    <div class="param-group"><label>m</label><input type="number" id="cym-m" value="3" min="1" max="20" style="width:60px"></div>
+                    <div class="param-group"><label>n</label><input type="number" id="cym-n" value="5" min="1" max="20" style="width:60px"></div>
+                    <div class="param-group"><label>Resolution</label><input type="number" id="cym-res" value="64" min="16" max="256" style="width:80px"></div>
+                </div>
+                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateChladni()" style="margin-top:var(--space-sm)">Generate Chladni</button>
+            </div>
+            <div class="card" style="margin-top:var(--space-sm)">
+                <h4>Lissajous</h4>
+                <div class="param-grid">
+                    <div class="param-group"><label>Freq X</label><input type="number" id="cym-fx" value="3" step="0.1" style="width:60px"></div>
+                    <div class="param-group"><label>Freq Y</label><input type="number" id="cym-fy" value="4" step="0.1" style="width:60px"></div>
+                    <div class="param-group"><label>Phase</label><input type="number" id="cym-phase" value="0" step="0.1" style="width:60px"></div>
+                </div>
+                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateLissajous()" style="margin-top:var(--space-sm)">Generate Lissajous</button>
+            </div>
+            <div class="card" style="margin-top:var(--space-sm)">
+                <h4>SCPN Layer Pattern</h4>
+                <div class="param-group"><label>Layer</label><input type="number" id="cym-layer" value="7" min="1" max="16" style="width:60px"></div>
+                <button class="btn btn-sm btn-primary" onclick="cymaticsPanel.generateSCPN()" style="margin-top:var(--space-sm)">Generate</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Sleep & Dreams ═══════════ -->
+<section id="panel-sleep" class="panel">
+    <div class="panel-header"><h2>Sleep &amp; Dreams</h2><p>Closed-loop sleep, circadian optimization, dream enhancement</p></div>
+    <div class="card">
+        <h4>Sleep Stages</h4>
+        <div id="sleep-stages" class="flex-row flex-wrap" style="margin-top:var(--space-sm)">Loading...</div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Sleep Session</h4>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <select id="sleep-target"><option value="n3">Deep (N3)</option><option value="rem">REM</option><option value="n2">Light (N2)</option></select>
+            <button class="btn btn-sm btn-success" onclick="sleepPanel.startSleep()">Start</button>
+            <button class="btn btn-sm btn-danger" onclick="sleepPanel.stopSleep()">Stop</button>
+        </div>
+        <div class="text-sm">Session: <span class="mono" id="sleep-session-id">--</span> | Score: <span class="mono" id="sleep-score">--</span></div>
+        <div class="flex-row" style="margin-top:var(--space-sm)">
+            <select id="sleep-current-stage"><option value="awake">Awake</option><option value="n1">N1</option><option value="n2">N2</option><option value="n3">N3</option><option value="rem">REM</option></select>
+            <button class="btn btn-sm btn-primary" onclick="sleepPanel.updateStage()">Update Stage</button>
+        </div>
+        <div class="grid-3 text-sm" style="margin-top:var(--space-sm)">
+            <div>Rec Hz: <span class="mono" id="sleep-rec-freq">--</span></div>
+            <div>Deep: <span class="mono" id="sleep-deep">--</span></div>
+            <div>REM: <span class="mono" id="sleep-rem">--</span></div>
+        </div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Circadian</h4>
+            <div class="flex-row" style="margin:var(--space-sm) 0">
+                <input type="text" id="sleep-user-id" value="default" placeholder="User ID" style="width:100px">
+                <input type="number" id="sleep-hour" value="12" min="0" max="23" style="width:60px">
+                <button class="btn btn-sm btn-primary" onclick="sleepPanel.getCircadianRec()">Recommend</button>
+            </div>
+            <div id="sleep-circadian-rec"></div>
+        </div>
+        <div class="card">
+            <h4>Dream Enhancement</h4>
+            <div class="flex-row" style="margin:var(--space-sm) 0">
+                <select id="sleep-dream-proto"><option value="lucid_induction">Lucid Induction</option><option value="dream_recall">Dream Recall</option><option value="nightmare_relief">Nightmare Relief</option><option value="creative_incubation">Creative Incubation</option></select>
+                <button class="btn btn-sm btn-success" onclick="sleepPanel.startDream()">Start</button>
+            </div>
+            <div class="text-sm">Dream Session: <span class="mono" id="sleep-dream-id">--</span></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)"><h4>History</h4><div id="sleep-history"><p class="text-muted">Loading...</p></div></div>
+</section>
+
+<!-- ═══════════ Immersive ═══════════ -->
+<section id="panel-immersive" class="panel">
+    <div class="panel-header"><h2>Immersive Experiences</h2><p>Spatial audio, colored noise, 3D journeys</p></div>
+    <div class="card">
+        <h4>3D Journeys</h4>
+        <div id="imm-journeys" style="margin-top:var(--space-sm)">Loading...</div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Noise Generator</h4>
+            <div class="param-grid" style="margin:var(--space-sm) 0">
+                <div class="param-group"><label>Color</label><select id="imm-noise-color"><option>pink</option><option>white</option><option>brown</option><option>blue</option><option>violet</option><option>grey</option></select></div>
+                <div class="param-group"><label>Amplitude</label><input type="range" id="imm-noise-amp" value="0.3" min="0" max="1" step="0.01"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="immersivePanel.generateNoise()">Generate</button>
+            <div id="imm-noise-result" style="margin-top:4px"></div>
+            <div id="imm-noise-types" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>Spatial Audio</h4>
+            <div class="param-grid" style="margin:var(--space-sm) 0">
+                <div class="param-group"><label>Azimuth</label><input type="range" id="imm-azimuth" value="0" min="-180" max="180" step="1"><span class="text-sm mono">0</span></div>
+                <div class="param-group"><label>Elevation</label><input type="range" id="imm-elevation" value="0" min="-90" max="90" step="1"></div>
+                <div class="param-group"><label>Distance</label><input type="range" id="imm-distance" value="1" min="0.1" max="10" step="0.1"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="immersivePanel.computeSpatial()">Compute</button>
+            <div id="imm-spatial-result" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Voice & AI ═══════════ -->
+<section id="panel-voiceai" class="panel">
+    <div class="panel-header"><h2>Voice &amp; AI</h2><p>Voice biomarkers, generative soundscapes, digital twin</p></div>
+    <input type="text" id="vai-user-id" value="default" placeholder="User ID" style="width:150px;margin-bottom:var(--space-md)">
+    <div class="card">
+        <div class="flex-between"><h4>Voice Biomarkers</h4><button class="btn btn-sm btn-primary" onclick="voiceaiPanel.analyzeVoice()">Analyze (Simulated)</button></div>
+        <div id="vai-biomarkers" style="margin-top:var(--space-sm)"><p class="text-muted">Click Analyze to get biomarker readings</p></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Generative Soundscapes</h4>
+            <div class="param-grid" style="margin:var(--space-sm) 0">
+                <div class="param-group"><label>Type</label><select id="vai-soundscape-sel"><option>rain</option></select></div>
+                <div class="param-group"><label>Intensity</label><input type="range" id="vai-intensity" value="0.5" min="0" max="1" step="0.01"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="voiceaiPanel.generateSoundscape()">Generate</button>
+            <div id="vai-soundscape-result" style="margin-top:4px"></div>
+            <div id="vai-soundscape-types" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>Digital Twin</h4>
+            <div class="param-grid" style="margin:var(--space-sm) 0">
+                <div class="param-group"><label>Stress</label><input type="range" id="vai-twin-stress" value="0.5" min="0" max="1" step="0.01"></div>
+                <div class="param-group"><label>Energy</label><input type="range" id="vai-twin-energy" value="0.5" min="0" max="1" step="0.01"></div>
+                <div class="param-group"><label>Focus</label><input type="range" id="vai-twin-focus" value="0.5" min="0" max="1" step="0.01"></div>
+            </div>
+            <div class="flex-row">
+                <button class="btn btn-sm btn-primary" onclick="voiceaiPanel.updateTwin()">Update</button>
+                <button class="btn btn-sm btn-secondary" onclick="voiceaiPanel.loadTwin()">Load</button>
+            </div>
+            <div id="vai-twin-result" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Data & GDPR ═══════════ -->
+<section id="panel-datacollection" class="panel">
+    <div class="panel-header"><h2>Data &amp; GDPR</h2><p>Consent management, self-reports, data export and deletion</p></div>
+    <input type="text" id="dc-user-id" value="default" placeholder="User ID" style="width:150px;margin-bottom:var(--space-md)">
+    <div class="grid-2">
+        <div class="card">
+            <h4>Consent Management</h4>
+            <div class="flex-row" style="margin:var(--space-sm) 0">
+                <select id="dc-purpose"><option>analytics</option><option>research</option><option>personalization</option><option>marketing</option><option>third_party</option></select>
+                <button class="btn btn-sm btn-success" onclick="datacollectionPanel.grantConsent()">Grant</button>
+                <button class="btn btn-sm btn-danger" onclick="datacollectionPanel.revokeConsent()">Revoke</button>
+                <button class="btn btn-sm btn-secondary" onclick="datacollectionPanel.loadConsents()">Refresh</button>
+            </div>
+            <div id="dc-consents"><p class="text-muted">No consents</p></div>
+        </div>
+        <div class="card">
+            <h4>Self Report</h4>
+            <div class="param-grid" style="margin:var(--space-sm) 0">
+                <div class="param-group"><label>Mood (1-10)</label><input type="number" id="dc-mood" min="1" max="10" style="width:60px"></div>
+                <div class="param-group"><label>Stress (1-10)</label><input type="number" id="dc-stress" min="1" max="10" style="width:60px"></div>
+                <div class="param-group"><label>Energy (1-10)</label><input type="number" id="dc-energy" min="1" max="10" style="width:60px"></div>
+            </div>
+            <textarea id="dc-notes" rows="2" placeholder="Notes..." style="width:100%;margin-bottom:var(--space-sm)"></textarea>
+            <button class="btn btn-sm btn-primary" onclick="datacollectionPanel.submitReport()">Submit Report</button>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Data Rights (GDPR)</h4>
+        <div class="flex-row" style="margin-top:var(--space-sm)">
+            <button class="btn btn-sm btn-secondary" onclick="datacollectionPanel.exportData()">Export My Data</button>
+            <button class="btn btn-sm btn-danger" onclick="datacollectionPanel.deleteData()">Delete All Data</button>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Multi-Tenant ═══════════ -->
+<section id="panel-multitenant" class="panel">
+    <div class="panel-header"><h2>Multi-Tenant</h2><p>Tenant lifecycle, members, branding, usage metering</p></div>
+    <div class="card">
+        <h4>Create Tenant</h4>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <input type="text" id="mt-name" placeholder="Organization Name" style="flex:1">
+            <input type="text" id="mt-slug" placeholder="slug" style="width:120px">
+            <select id="mt-plan"><option>free</option><option>starter</option><option>professional</option><option>enterprise</option></select>
+            <button class="btn btn-sm btn-success" onclick="multitenantPanel.createTenant()">Create</button>
+        </div>
+    </div>
+    <div id="mt-tenants" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
+    <div id="mt-detail" style="margin-top:var(--space-md)"></div>
+</section>
+
+<!-- ═══════════ Integration Hub ═══════════ -->
+<section id="panel-hub" class="panel">
+    <div class="panel-header"><h2>Integration Hub</h2><p>Partner API, webhooks, templates</p></div>
+    <div class="card">
+        <h4>Register Partner</h4>
+        <div class="flex-row" style="margin:var(--space-sm) 0">
+            <input type="text" id="hub-partner-name" placeholder="Partner Name" style="flex:1">
+            <select id="hub-partner-tier"><option>sandbox</option><option>basic</option><option>professional</option><option>enterprise</option><option>strategic</option></select>
+            <button class="btn btn-sm btn-success" onclick="hubPanel.registerPartner()">Register</button>
+        </div>
+    </div>
+    <div id="hub-partners" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
+    <div class="card" style="margin-top:var(--space-md)"><h4>Integration Templates</h4><div id="hub-templates" style="margin-top:var(--space-sm)">Loading...</div></div>
+</section>
+
+<!-- ═══════════ Clinical Expansion ═══════════ -->
+<section id="panel-expansion" class="panel">
+    <div class="panel-header"><h2>Clinical Expansion</h2><p>Pain management, PTSD, addiction recovery, autism sensory, Parkinson gait</p></div>
+    <input type="hidden" id="exp-selected" value="">
+    <div id="exp-protocols" class="protocol-grid"><p class="text-muted">Loading...</p></div>
+    <div id="exp-params" style="margin-top:var(--space-md)"></div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <div class="flex-row">
+            <button class="btn btn-success" onclick="expansionPanel.startSession()">Start Session</button>
+            <button class="btn btn-danger" onclick="expansionPanel.stopSession()">Stop</button>
+        </div>
+        <div class="text-sm" style="margin-top:4px">Session: <span class="mono" id="exp-session-id">--</span></div>
+        <div class="grid-2" style="margin-top:var(--space-sm)">
+            <div class="flex-row"><label class="text-sm">Pain (0-10)</label><input type="number" id="exp-pain" value="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" onclick="expansionPanel.recordPain()">Record</button></div>
+            <div class="flex-row"><label class="text-sm">Anxiety (0-10)</label><input type="number" id="exp-anxiety" value="5" min="0" max="10" style="width:60px"><button class="btn btn-sm btn-secondary" onclick="expansionPanel.recordAnxiety()">Record</button></div>
+        </div>
+        <div class="text-sm mono" id="exp-scores" style="margin-top:4px"></div>
+    </div>
+</section>
+
+</main>
+</div>
+
+<!-- ── Scripts ── -->
+<script src="js/api.js"></script>
+<script src="js/ws.js"></script>
+<script src="js/components/toast.js"></script>
+<script src="js/components/gauge.js"></script>
+<script src="js/components/timeline.js"></script>
+<script src="js/panels/dashboard.js"></script>
+<script src="js/panels/audio.js"></script>
+<script src="js/panels/entrainment.js"></script>
+<script src="js/panels/evs.js"></script>
+<script src="js/panels/scpn.js"></script>
+<script src="js/panels/ssgf.js"></script>
+<script src="js/panels/biometrics.js"></script>
+<script src="js/panels/devices.js"></script>
+<script src="js/panels/closedloop.js"></script>
+<script src="js/panels/sessions.js"></script>
+<script src="js/panels/clinical.js"></script>
+<script src="js/panels/intelligence.js"></script>
+<script src="js/panels/auth.js"></script>
+<script src="js/panels/protocols.js"></script>
+<script src="js/panels/analytics.js"></script>
+<script src="js/panels/content.js"></script>
+<script src="js/panels/cymatics.js"></script>
+<script src="js/panels/sleep.js"></script>
+<script src="js/panels/immersive.js"></script>
+<script src="js/panels/voiceai.js"></script>
+<script src="js/panels/datacollection.js"></script>
+<script src="js/panels/hub.js"></script>
+<script src="js/panels/multitenant.js"></script>
+<script src="js/panels/expansion.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
