@@ -1,0 +1,521 @@
+# SPDX-License-Identifier: Proprietary
+# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+"""Social & Community engine: protocol marketplace, group sessions, challenges, user profiles."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from enum import Enum
+
+
+class CommunityRole(str, Enum):
+    MEMBER = "member"
+    CONTRIBUTOR = "contributor"
+    EXPERT = "expert"
+    PRACTITIONER = "practitioner"
+    ADMIN = "admin"
+
+
+class ProtocolVisibility(str, Enum):
+    PRIVATE = "private"
+    FRIENDS = "friends"
+    COMMUNITY = "community"
+    PUBLIC = "public"
+
+
+class ChallengeType(str, Enum):
+    STREAK = "streak"
+    DURATION = "duration"
+    GOAL_COMPLETION = "goal_completion"
+    CONSISTENCY = "consistency"
+    EXPLORATION = "exploration"
+
+
+class SessionMode(str, Enum):
+    SYNCHRONIZED = "synchronized"
+    GUIDED = "guided"
+    FREEFORM = "freeform"
+
+
+@dataclass
+class UserProfile:
+    user_id: str
+    display_name: str
+    role: str = CommunityRole.MEMBER.value
+    joined_date: str = ""
+    bio: str = ""
+    avatar_url: str = ""
+    specialties: list[str] = field(default_factory=list)
+    total_sessions: int = 0
+    protocols_shared: int = 0
+    followers: int = 0
+    following: int = 0
+    badges: list[str] = field(default_factory=list)
+    verified: bool = False
+
+
+@dataclass
+class SharedProtocol:
+    protocol_id: str
+    creator_id: str
+    creator_name: str
+    name: str
+    description: str
+    goal: str
+    parameters: dict
+    visibility: str = ProtocolVisibility.PUBLIC.value
+    created_at: str = ""
+    updated_at: str = ""
+    downloads: int = 0
+    likes: int = 0
+    rating: float = 0.0
+    rating_count: int = 0
+    tags: list[str] = field(default_factory=list)
+    reviews: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class GroupSession:
+    session_id: str
+    host_id: str
+    host_name: str
+    title: str
+    description: str
+    mode: str
+    protocol: dict
+    max_participants: int
+    participants: list[str] = field(default_factory=list)
+    status: str = "scheduled"
+    scheduled_time: str = ""
+    started_at: str | None = None
+    ended_at: str | None = None
+    chat_enabled: bool = True
+
+
+@dataclass
+class Challenge:
+    challenge_id: str
+    creator_id: str
+    title: str
+    description: str
+    challenge_type: str
+    goal_value: float
+    start_date: str
+    end_date: str
+    participants: dict = field(default_factory=dict)
+    rewards: list[str] = field(default_factory=list)
+    leaderboard: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class ChatMessage:
+    message_id: str
+    session_id: str
+    user_id: str
+    user_name: str
+    content: str
+    timestamp: str
+    message_type: str = "text"
+
+
+_SEED_PROTOCOLS = [
+    {
+        "creator_id": "system",
+        "creator_name": "Fluctara Team",
+        "name": "Morning Focus Boost",
+        "description": "14Hz beta entrainment for morning productivity.",
+        "goal": "focus",
+        "parameters": {"carrier_hz": 200.0, "beat_hz": 14.0, "duration_min": 20},
+        "tags": ["morning", "productivity", "beta"],
+        "visibility": ProtocolVisibility.PUBLIC.value,
+    },
+    {
+        "creator_id": "system",
+        "creator_name": "Fluctara Team",
+        "name": "Deep Relaxation",
+        "description": "Alpha drift protocol for end-of-day unwinding.",
+        "goal": "relaxation",
+        "parameters": {"carrier_hz": 180.0, "beat_hz": 10.0, "duration_min": 30},
+        "tags": ["evening", "stress-relief", "alpha"],
+        "visibility": ProtocolVisibility.PUBLIC.value,
+    },
+    {
+        "creator_id": "system",
+        "creator_name": "Fluctara Team",
+        "name": "Sleep Induction",
+        "description": "Delta entrainment for sleep onset.",
+        "goal": "sleep",
+        "parameters": {"carrier_hz": 120.0, "beat_hz": 2.0, "duration_min": 45},
+        "tags": ["sleep", "delta", "insomnia"],
+        "visibility": ProtocolVisibility.PUBLIC.value,
+    },
+    {
+        "creator_id": "system",
+        "creator_name": "Fluctara Team",
+        "name": "Creative Flow",
+        "description": "Theta-alpha boundary for ideation and creativity.",
+        "goal": "creativity",
+        "parameters": {"carrier_hz": 190.0, "beat_hz": 7.5, "duration_min": 25},
+        "tags": ["creativity", "theta", "flow"],
+        "visibility": ProtocolVisibility.PUBLIC.value,
+    },
+    {
+        "creator_id": "system",
+        "creator_name": "Fluctara Team",
+        "name": "Heart Coherence",
+        "description": "10Hz coherence training with HRV feedback integration.",
+        "goal": "coherence",
+        "parameters": {"carrier_hz": 170.0, "beat_hz": 10.0, "duration_min": 20},
+        "tags": ["hrv", "coherence", "stress"],
+        "visibility": ProtocolVisibility.PUBLIC.value,
+    },
+]
+
+_SEED_CHALLENGES = [
+    {
+        "creator_id": "system",
+        "title": "7-Day Consistency Challenge",
+        "description": "Complete one session every day for 7 days.",
+        "challenge_type": ChallengeType.STREAK.value,
+        "goal_value": 7.0,
+        "rewards": ["Consistency badge", "7-day streak icon"],
+    },
+    {
+        "creator_id": "system",
+        "title": "Sleep Month Challenge",
+        "description": "Log 600 minutes of sleep protocol in 30 days.",
+        "challenge_type": ChallengeType.DURATION.value,
+        "goal_value": 600.0,
+        "rewards": ["Sleep master badge"],
+    },
+    {
+        "creator_id": "system",
+        "title": "Goal Explorer",
+        "description": "Try 5 different protocol goals.",
+        "challenge_type": ChallengeType.EXPLORATION.value,
+        "goal_value": 5.0,
+        "rewards": ["Explorer badge"],
+    },
+]
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _uid() -> str:
+    return uuid.uuid4().hex[:16]
+
+
+class ProtocolMarketplace:
+    def __init__(self) -> None:
+        self._protocols: dict[str, SharedProtocol] = {}
+        self._user_libraries: dict[str, set[str]] = {}
+        for seed in _SEED_PROTOCOLS:
+            self._seed(seed)
+
+    def _seed(self, data: dict) -> None:
+        pid = _uid()
+        p = SharedProtocol(
+            protocol_id=pid,
+            created_at=_now(),
+            updated_at=_now(),
+            downloads=0,
+            likes=0,
+            rating=0.0,
+            rating_count=0,
+            **data,
+        )
+        self._protocols[pid] = p
+
+    def share_protocol(self, creator_id: str, creator_name: str, data: dict) -> SharedProtocol:
+        pid = _uid()
+        p = SharedProtocol(
+            protocol_id=pid,
+            creator_id=creator_id,
+            creator_name=creator_name,
+            name=data["name"],
+            description=data.get("description", ""),
+            goal=data.get("goal", "meditation"),
+            parameters=data.get("parameters", {}),
+            visibility=data.get("visibility", ProtocolVisibility.PUBLIC.value),
+            created_at=_now(),
+            updated_at=_now(),
+            tags=data.get("tags", []),
+        )
+        self._protocols[pid] = p
+        return p
+
+    def browse_protocols(
+        self,
+        goal: str | None = None,
+        tags: list[str] | None = None,
+        sort_by: str = "downloads",
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[dict]:
+        results = [
+            p for p in self._protocols.values()
+            if p.visibility == ProtocolVisibility.PUBLIC.value
+        ]
+        if goal:
+            results = [p for p in results if p.goal == goal]
+        if tags:
+            results = [p for p in results if any(t in p.tags for t in tags)]
+        key_fn = {"downloads": lambda p: p.downloads, "likes": lambda p: p.likes,
+                  "rating": lambda p: p.rating, "recent": lambda p: p.created_at}.get(sort_by, lambda p: p.downloads)
+        results.sort(key=key_fn, reverse=True)
+        return [asdict(p) for p in results[offset: offset + limit]]
+
+    def get_protocol(self, protocol_id: str) -> dict | None:
+        p = self._protocols.get(protocol_id)
+        return asdict(p) if p else None
+
+    def download_protocol(self, protocol_id: str, user_id: str) -> dict | None:
+        p = self._protocols.get(protocol_id)
+        if not p:
+            return None
+        p.downloads += 1
+        self._user_libraries.setdefault(user_id, set()).add(protocol_id)
+        return asdict(p)
+
+    def like_protocol(self, protocol_id: str) -> dict | None:
+        p = self._protocols.get(protocol_id)
+        if not p:
+            return None
+        p.likes += 1
+        return asdict(p)
+
+    def rate_protocol(self, protocol_id: str, rating: float) -> dict | None:
+        p = self._protocols.get(protocol_id)
+        if not p:
+            return None
+        rating = max(1.0, min(5.0, rating))
+        total = p.rating * p.rating_count + rating
+        p.rating_count += 1
+        p.rating = round(total / p.rating_count, 2)
+        return asdict(p)
+
+    def get_user_library(self, user_id: str) -> list[dict]:
+        pids = self._user_libraries.get(user_id, set())
+        return [asdict(self._protocols[pid]) for pid in pids if pid in self._protocols]
+
+
+class GroupSessionManager:
+    def __init__(self) -> None:
+        self._sessions: dict[str, GroupSession] = {}
+        self._messages: dict[str, list[ChatMessage]] = {}
+
+    def create_session(self, host_id: str, host_name: str, data: dict) -> GroupSession:
+        sid = _uid()
+        s = GroupSession(
+            session_id=sid,
+            host_id=host_id,
+            host_name=host_name,
+            title=data["title"],
+            description=data.get("description", ""),
+            mode=data.get("mode", SessionMode.GUIDED.value),
+            protocol=data.get("protocol", {}),
+            max_participants=data.get("max_participants", 10),
+            scheduled_time=data.get("scheduled_time", _now()),
+            participants=[host_id],
+        )
+        self._sessions[sid] = s
+        self._messages[sid] = []
+        return s
+
+    def join_session(self, session_id: str, user_id: str) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s or s.status not in ("scheduled", "active"):
+            return None
+        if len(s.participants) >= s.max_participants:
+            return {"error": "session full"}
+        if user_id not in s.participants:
+            s.participants.append(user_id)
+        return asdict(s)
+
+    def leave_session(self, session_id: str, user_id: str) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s:
+            return None
+        if user_id in s.participants:
+            s.participants.remove(user_id)
+        return asdict(s)
+
+    def start_session(self, session_id: str, host_id: str) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s or s.host_id != host_id:
+            return None
+        s.status = "active"
+        s.started_at = _now()
+        return asdict(s)
+
+    def end_session(self, session_id: str, host_id: str) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s or s.host_id != host_id:
+            return None
+        s.status = "completed"
+        s.ended_at = _now()
+        return asdict(s)
+
+    def send_message(self, session_id: str, user_id: str, user_name: str, content: str) -> dict | None:
+        if session_id not in self._sessions:
+            return None
+        msg = ChatMessage(
+            message_id=_uid(),
+            session_id=session_id,
+            user_id=user_id,
+            user_name=user_name,
+            content=content,
+            timestamp=_now(),
+        )
+        self._messages[session_id].append(msg)
+        return asdict(msg)
+
+    def get_messages(self, session_id: str, limit: int = 50) -> list[dict]:
+        msgs = self._messages.get(session_id, [])
+        return [asdict(m) for m in msgs[-limit:]]
+
+    def list_active_sessions(self) -> list[dict]:
+        return [asdict(s) for s in self._sessions.values() if s.status == "active"]
+
+    def list_scheduled_sessions(self) -> list[dict]:
+        return [asdict(s) for s in self._sessions.values() if s.status == "scheduled"]
+
+
+class ChallengeManager:
+    def __init__(self) -> None:
+        self._challenges: dict[str, Challenge] = {}
+        today = datetime.now(UTC).date().isoformat()
+        end_30 = str(datetime.now(UTC).date().replace(day=28))
+        for seed in _SEED_CHALLENGES:
+            cid = _uid()
+            c = Challenge(
+                challenge_id=cid,
+                start_date=today,
+                end_date=end_30,
+                rewards=seed.get("rewards", []),
+                **{k: v for k, v in seed.items() if k != "rewards"},
+            )
+            self._challenges[cid] = c
+
+    def create_challenge(self, creator_id: str, data: dict) -> Challenge:
+        cid = _uid()
+        c = Challenge(
+            challenge_id=cid,
+            creator_id=creator_id,
+            title=data["title"],
+            description=data.get("description", ""),
+            challenge_type=data.get("challenge_type", ChallengeType.STREAK.value),
+            goal_value=float(data.get("goal_value", 7)),
+            start_date=data.get("start_date", _now()[:10]),
+            end_date=data.get("end_date", _now()[:10]),
+            rewards=data.get("rewards", []),
+        )
+        self._challenges[cid] = c
+        return c
+
+    def join_challenge(self, challenge_id: str, user_id: str) -> dict | None:
+        c = self._challenges.get(challenge_id)
+        if not c:
+            return None
+        if user_id not in c.participants:
+            c.participants[user_id] = 0.0
+        return asdict(c)
+
+    def update_progress(self, challenge_id: str, user_id: str, value: float) -> dict | None:
+        c = self._challenges.get(challenge_id)
+        if not c or user_id not in c.participants:
+            return None
+        c.participants[user_id] = c.participants[user_id] + value
+        c.leaderboard = sorted(
+            [{"user_id": uid, "progress": prog} for uid, prog in c.participants.items()],
+            key=lambda x: x["progress"],
+            reverse=True,
+        )
+        return asdict(c)
+
+    def get_active_challenges(self) -> list[dict]:
+        today = datetime.now(UTC).date().isoformat()
+        return [asdict(c) for c in self._challenges.values() if c.end_date >= today]
+
+    def get_user_challenges(self, user_id: str) -> list[dict]:
+        return [asdict(c) for c in self._challenges.values() if user_id in c.participants]
+
+
+class CommunityManager:
+    def __init__(self) -> None:
+        self._profiles: dict[str, UserProfile] = {}
+        self._following: dict[str, set[str]] = {}
+        self.marketplace = ProtocolMarketplace()
+        self.sessions = GroupSessionManager()
+        self.challenges = ChallengeManager()
+
+    def create_profile(self, user_id: str, display_name: str, data: dict | None = None) -> UserProfile:
+        data = data or {}
+        p = UserProfile(
+            user_id=user_id,
+            display_name=display_name,
+            joined_date=_now(),
+            bio=data.get("bio", ""),
+            avatar_url=data.get("avatar_url", ""),
+            specialties=data.get("specialties", []),
+        )
+        self._profiles[user_id] = p
+        return p
+
+    def get_profile(self, user_id: str) -> dict | None:
+        p = self._profiles.get(user_id)
+        return asdict(p) if p else None
+
+    def update_profile(self, user_id: str, updates: dict) -> dict | None:
+        p = self._profiles.get(user_id)
+        if not p:
+            return None
+        for k in ("bio", "avatar_url", "specialties"):
+            if k in updates:
+                setattr(p, k, updates[k])
+        return asdict(p)
+
+    def follow_user(self, follower_id: str, target_id: str) -> dict:
+        self._following.setdefault(follower_id, set()).add(target_id)
+        if target_id in self._profiles:
+            self._profiles[target_id].followers += 1
+        if follower_id in self._profiles:
+            self._profiles[follower_id].following += 1
+        return {"follower": follower_id, "following": target_id}
+
+    def unfollow_user(self, follower_id: str, target_id: str) -> dict:
+        self._following.get(follower_id, set()).discard(target_id)
+        if target_id in self._profiles:
+            self._profiles[target_id].followers = max(0, self._profiles[target_id].followers - 1)
+        if follower_id in self._profiles:
+            self._profiles[follower_id].following = max(0, self._profiles[follower_id].following - 1)
+        return {"unfollowed": target_id}
+
+    def award_badge(self, user_id: str, badge: str) -> dict | None:
+        p = self._profiles.get(user_id)
+        if not p:
+            return None
+        if badge not in p.badges:
+            p.badges.append(badge)
+        return asdict(p)
+
+    def get_experts(self) -> list[dict]:
+        experts = [
+            p for p in self._profiles.values()
+            if p.role in (CommunityRole.EXPERT.value, CommunityRole.PRACTITIONER.value)
+        ]
+        return [asdict(e) for e in sorted(experts, key=lambda x: x.followers, reverse=True)]
+
+
+_instance: CommunityManager | None = None
+
+
+def get_engine() -> CommunityManager:
+    global _instance
+    if _instance is None:
+        _instance = CommunityManager()
+    return _instance

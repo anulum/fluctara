@@ -110,6 +110,29 @@
         <button class="nav-item" data-panel="notifications"><span class="nav-icon">&#9888;</span> Alerts</button>
     </div>
     <div class="nav-section">
+        <div class="nav-section-label">Advanced AI</div>
+        <button class="nav-item" data-panel="advancedai"><span class="nav-icon">&#9733;</span> AI Coach</button>
+        <button class="nav-item" data-panel="therapy"><span class="nav-icon">&#9829;</span> Therapy</button>
+        <button class="nav-item" data-panel="wellnessai"><span class="nav-icon">&#9730;</span> Wellness AI</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Community</div>
+        <button class="nav-item" data-panel="community"><span class="nav-icon">&#9742;</span> Social</button>
+        <button class="nav-item" data-panel="gamification"><span class="nav-icon">&#9813;</span> Gamification</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Clinical Validation</div>
+        <button class="nav-item" data-panel="clinicalcert"><span class="nav-icon">&#9878;</span> Certification</button>
+        <button class="nav-item" data-panel="clinicalvalidation"><span class="nav-icon">&#9879;</span> RCT Studies</button>
+    </div>
+    <div class="nav-section">
+        <div class="nav-section-label">Hardware &amp; Enterprise</div>
+        <button class="nav-item" data-panel="hardwarev2"><span class="nav-icon">&#9889;</span> Wearables v2</button>
+        <button class="nav-item" data-panel="enterprise"><span class="nav-icon">&#9874;</span> Enterprise</button>
+        <button class="nav-item" data-panel="mobile"><span class="nav-icon">&#9742;</span> Mobile</button>
+        <button class="nav-item" data-panel="fnirs"><span class="nav-icon">&#9670;</span> fNIRS</button>
+    </div>
+    <div class="nav-section">
         <div class="nav-section-label">Account</div>
         <button class="nav-item" data-panel="auth"><span class="nav-icon">&#9786;</span> Profile</button>
     </div>
@@ -1037,6 +1060,312 @@
     </div>
 </section>
 
+<!-- ═══════════ Advanced AI ═══════════ -->
+<section id="panel-advancedai" class="panel">
+    <div class="panel-header"><h2>AI Coach &amp; Personalization</h2><p>Biorhythm, adaptive protocols, AI coaching</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>Biorhythm</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Birth Date</label><input type="date" id="aa-birthdate"></div>
+                <div class="param-group"><button class="btn btn-sm btn-primary" onclick="advancedaiPanel.setBirthDate()">Set</button></div>
+            </div>
+            <div id="aa-biorhythm" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>Recommendation</h4>
+            <button class="btn btn-sm btn-primary" onclick="advancedaiPanel.getRecommendation()">Get AI Recommendation</button>
+            <div id="aa-recommendation" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>AI Coach</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Style</label><select id="aa-style"></select></div>
+            <div class="param-group"><label>Message</label><input type="text" id="aa-message" placeholder="How can I improve my focus?"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="advancedaiPanel.sendChat()">Send</button></div>
+        </div>
+        <div id="aa-chat" style="margin-top:var(--space-sm);max-height:300px;overflow-y:auto"></div>
+    </div>
+</section>
+
+<!-- ═══════════ Community ═══════════ -->
+<section id="panel-community" class="panel">
+    <div class="panel-header"><h2>Social &amp; Community</h2><p>Protocol marketplace, group sessions, challenges</p></div>
+    <div class="card">
+        <h4>Protocol Marketplace</h4>
+        <div id="cm-marketplace" class="protocol-grid"><p class="text-muted">Loading...</p></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Active Sessions</h4><div id="cm-sessions"><p class="text-muted">Loading...</p></div></div>
+        <div class="card"><h4>Challenges</h4><div id="cm-challenges"><p class="text-muted">Loading...</p></div></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Create Profile</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Display Name</label><input type="text" id="cm-display-name" placeholder="Your name"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="communityPanel.createProfile()">Create</button></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Clinical Certification ═══════════ -->
+<section id="panel-clinicalcert" class="panel">
+    <div class="panel-header"><h2>Clinical Certification</h2><p>FDA 510(k), CE marking, trials, insurance</p></div>
+    <div id="cc-roadmap" class="card"><h4>Certification Roadmap</h4><p class="text-muted">Loading...</p></div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>FDA 510(k)</h4>
+            <button class="btn btn-sm" onclick="clinicalcertPanel.load510k()">Load Checklist</button>
+            <div id="cc-510k" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>CE Marking</h4>
+            <button class="btn btn-sm" onclick="clinicalcertPanel.loadCE()">Load Requirements</button>
+            <div id="cc-ce" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Clinical Trials</h4>
+            <button class="btn btn-sm" onclick="clinicalcertPanel.loadTrials()">Load Trials</button>
+            <div id="cc-trials" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>Insurance Codes</h4>
+            <button class="btn btn-sm" onclick="clinicalcertPanel.loadInsurance()">Load Codes</button>
+            <div id="cc-insurance" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Hardware v2 ═══════════ -->
+<section id="panel-hardwarev2" class="panel">
+    <div class="panel-header"><h2>Wearables v2</h2><p>Oura, WHOOP, Apple Watch, Garmin, Polar</p></div>
+    <div id="hw-providers" class="protocol-grid"><p class="text-muted">Loading providers...</p></div>
+    <div class="param-grid" style="margin-top:var(--space-md)">
+        <div class="param-group"><label>Access Token</label><input type="password" id="hw-token" placeholder="OAuth token"></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Oura Readiness</h4><button class="btn btn-sm" onclick="hardwarev2Panel.loadOuraData()">Fetch</button><div id="hw-oura" style="margin-top:var(--space-sm)"></div></div>
+        <div class="card"><h4>WHOOP Recovery</h4><button class="btn btn-sm" onclick="hardwarev2Panel.loadWhoopData()">Fetch</button><div id="hw-whoop" style="margin-top:var(--space-sm)"></div></div>
+    </div>
+</section>
+
+<!-- ═══════════ Enterprise ═══════════ -->
+<section id="panel-enterprise" class="panel">
+    <div class="panel-header"><h2>Enterprise &amp; Telehealth</h2><p>Organization management, EHR, HIPAA, telehealth</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>HIPAA Compliance</h4>
+            <div id="ent-hipaa"><p class="text-muted">Loading...</p></div>
+        </div>
+        <div class="card">
+            <h4>EHR Systems</h4>
+            <div id="ent-ehr"><p class="text-muted">Loading...</p></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Create Organization</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Name</label><input type="text" id="ent-org-name"></div>
+            <div class="param-group"><label>Type</label><select id="ent-org-type"><option>clinic</option><option>hospital</option><option>corporate</option><option>research</option></select></div>
+            <div class="param-group"><label>Email</label><input type="email" id="ent-org-email"></div>
+            <div class="param-group"><label>HIPAA BAA</label><input type="checkbox" id="ent-baa"></div>
+        </div>
+        <button class="btn btn-sm btn-primary" onclick="enterprisePanel.createOrg()" style="margin-top:var(--space-sm)">Create</button>
+        <span id="ent-org-id" class="text-sm text-muted" style="margin-left:8px"></span>
+    </div>
+</section>
+
+<!-- ═══════════ Mobile ═══════════ -->
+<section id="panel-mobile" class="panel">
+    <div class="panel-header"><h2>Mobile Platform</h2><p>Device registration, offline sync, push notifications</p></div>
+    <div class="card">
+        <h4>Register Device</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Platform</label><select id="mob-platform"><option>ios</option><option>android</option><option>web</option></select></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="mobilePanel.registerDevice()">Register</button></div>
+        </div>
+    </div>
+    <div id="mob-devices" style="margin-top:var(--space-md)"><p class="text-muted">Loading devices...</p></div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Sync Status</h4><div id="mob-sync"></div></div>
+        <div class="card">
+            <h4>Send Notification</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Title</label><input type="text" id="mob-notif-title" placeholder="Title"></div>
+                <div class="param-group"><label>Body</label><input type="text" id="mob-notif-body" placeholder="Message"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="mobilePanel.sendNotification()" style="margin-top:var(--space-sm)">Send</button>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Therapy ═══════════ -->
+<section id="panel-therapy" class="panel">
+    <div class="panel-header"><h2>AI Therapy</h2><p>CBT, ACT, DBT frameworks, mood tracking, assessments</p></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>Session</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Framework</label><select id="th-framework"></select></div>
+                <div class="param-group">
+                    <button class="btn btn-sm btn-primary" onclick="therapyPanel.startSession()">Start</button>
+                    <button class="btn btn-sm" onclick="therapyPanel.endSession()">End</button>
+                </div>
+            </div>
+            <div id="th-messages" style="margin-top:var(--space-sm);max-height:300px;overflow-y:auto"></div>
+            <div class="param-grid" style="margin-top:var(--space-sm)">
+                <div class="param-group"><input type="text" id="th-input" placeholder="Type a message..."></div>
+                <div class="param-group"><button class="btn btn-sm btn-primary" onclick="therapyPanel.sendMessage()">Send</button></div>
+            </div>
+        </div>
+        <div>
+            <div class="card">
+                <h4>Mood Entry</h4>
+                <div class="param-grid">
+                    <div class="param-group"><label>Mood (1-10)</label><input type="number" id="th-mood-score" min="1" max="10" value="5"></div>
+                    <div class="param-group"><label>Energy (1-10)</label><input type="number" id="th-mood-energy" min="1" max="10" value="5"></div>
+                    <div class="param-group"><label>Anxiety (1-10)</label><input type="number" id="th-mood-anxiety" min="1" max="10" value="3"></div>
+                    <div class="param-group"><label>Sleep (hrs)</label><input type="number" id="th-mood-sleep" min="0" max="24" step="0.5" value="7"></div>
+                </div>
+                <button class="btn btn-sm btn-primary" onclick="therapyPanel.logMood()" style="margin-top:var(--space-sm)">Log Mood</button>
+            </div>
+            <div class="card" style="margin-top:var(--space-sm)">
+                <h4>7-Day Summary</h4>
+                <div id="th-mood-summary"><p class="text-muted">Loading...</p></div>
+            </div>
+        </div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Assessments</h4><div id="th-assessments"><p class="text-muted">Loading...</p></div></div>
+        <div class="card"><h4>Exercises</h4><div id="th-exercises"><p class="text-muted">Loading...</p></div></div>
+    </div>
+</section>
+
+<!-- ═══════════ fNIRS ═══════════ -->
+<section id="panel-fnirs" class="panel">
+    <div class="panel-header"><h2>fNIRS Integration</h2><p>Near-infrared spectroscopy, hemodynamics, neurofeedback</p></div>
+    <div id="fn-devices" class="protocol-grid"><p class="text-muted">Loading supported devices...</p></div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Connect Device</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Device Type</label><select id="fn-device-type"></select></div>
+            <div class="param-group"><label>Device ID</label><input type="text" id="fn-device-id" placeholder="device-001"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="fnirsPanel.connectDevice()">Connect</button></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Protocols</h4>
+        <div id="fn-protocols"><p class="text-muted">Loading...</p></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Brain Regions</h4><button class="btn btn-sm" onclick="fnirsPanel.loadRegions()">Load</button><div id="fn-regions" style="margin-top:var(--space-sm)"></div></div>
+        <div class="card"><h4>Hemodynamics Info</h4><button class="btn btn-sm" onclick="fnirsPanel.loadInfo()">Load</button><div id="fn-info" style="margin-top:var(--space-sm)"></div></div>
+    </div>
+</section>
+
+<!-- ═══════════ Gamification ═══════════ -->
+<section id="panel-gamification" class="panel">
+    <div class="panel-header"><h2>Gamification</h2><p>XP, levels, achievements, skill trees, leaderboards</p></div>
+    <div class="grid-3">
+        <div class="metric-card"><div class="stat-value" id="gm-level">--</div><div class="stat-label">Level</div></div>
+        <div class="metric-card"><div class="stat-value" id="gm-streak">--</div><div class="stat-label">Streak</div></div>
+        <div class="metric-card"><div class="stat-value" id="gm-coins">--</div><div class="stat-label">Coins</div></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>XP Progress</h4>
+        <div id="gm-xp-bar" style="height:24px;background:var(--bg-tertiary);border-radius:12px;overflow:hidden"><div id="gm-xp-fill" style="height:100%;background:var(--accent);width:0;transition:width 0.3s"></div></div>
+        <div id="gm-xp-label" class="text-sm text-muted" style="margin-top:4px"></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Achievements</h4>
+        <div id="gm-achievements" class="grid-3"><p class="text-muted">Loading...</p></div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Leaderboard</h4><div id="gm-leaderboard"><p class="text-muted">Loading...</p></div></div>
+        <div class="card"><h4>Challenges</h4><div id="gm-challenges"><p class="text-muted">Loading...</p></div></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Add XP</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Amount</label><input type="number" id="gm-xp-amount" value="50" min="1"></div>
+            <div class="param-group"><label>Source</label><input type="text" id="gm-xp-source" value="session_complete"></div>
+            <div class="param-group"><button class="btn btn-sm btn-primary" onclick="gamificationPanel.addXP()">Add</button></div>
+        </div>
+    </div>
+</section>
+
+<!-- ═══════════ Clinical Validation ═══════════ -->
+<section id="panel-clinicalvalidation" class="panel">
+    <div class="panel-header"><h2>RCT Studies</h2><p>Clinical validation, randomization, statistics, compliance</p></div>
+    <div id="cv-dashboard" class="grid-3" style="margin-bottom:var(--space-md)"></div>
+    <div class="card">
+        <h4>Studies</h4>
+        <div id="cv-studies"><p class="text-muted">Loading...</p></div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Create Study</h4>
+        <div class="param-grid">
+            <div class="param-group"><label>Title</label><input type="text" id="cv-title" placeholder="Study title"></div>
+            <div class="param-group"><label>Target N</label><input type="number" id="cv-target-n" value="120" min="10"></div>
+            <div class="param-group"><label>Blinding</label><select id="cv-blinding"><option>double_blind</option><option>single_blind</option><option>open_label</option></select></div>
+            <div class="param-group"><label>Randomization</label><select id="cv-randomization"></select></div>
+            <div class="param-group"><label>Endpoints</label><input type="text" id="cv-endpoints" placeholder="PSS-10, HRV coherence"></div>
+        </div>
+        <button class="btn btn-sm btn-primary" onclick="clinicalvalidationPanel.createStudy()" style="margin-top:var(--space-sm)">Create</button>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card"><h4>Instruments</h4><div id="cv-instruments"><p class="text-muted">Loading...</p></div></div>
+        <div class="card"><h4>Randomization Methods</h4><div id="cv-methods"><p class="text-muted">Loading...</p></div></div>
+    </div>
+</section>
+
+<!-- ═══════════ Wellness AI ═══════════ -->
+<section id="panel-wellnessai" class="panel">
+    <div class="panel-header"><h2>Wellness AI</h2><p>Predictive wellness, risk assessment, recommendations</p></div>
+    <div id="wa-dashboard" class="grid-3" style="margin-bottom:var(--space-md)"></div>
+    <div class="grid-2">
+        <div class="card">
+            <h4>Record Metric</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Metric</label><select id="wa-metric"><option>mood</option><option>stress</option><option>sleep</option><option>energy</option><option>anxiety</option><option>focus</option></select></div>
+                <div class="param-group"><label>Value (0-10)</label><input type="number" id="wa-value" min="0" max="10" step="0.5" value="5"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.recordData()" style="margin-top:var(--space-sm)">Record</button>
+        </div>
+        <div class="card">
+            <h4>Predictions</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Type</label><select id="wa-pred-type"></select></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.getPredictions()" style="margin-top:var(--space-sm)">Predict</button>
+            <div id="wa-predictions" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card">
+            <h4>Risk Assessment</h4>
+            <button class="btn btn-sm" onclick="wellnessaiPanel.getRisk()">Assess Burnout Risk</button>
+            <div id="wa-risk" style="margin-top:var(--space-sm)"></div>
+        </div>
+        <div class="card">
+            <h4>Recommendations</h4>
+            <div class="param-grid">
+                <div class="param-group"><label>Goals</label><input type="text" id="wa-goals" placeholder="stress_reduction, focus"></div>
+            </div>
+            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.getRecommendations()" style="margin-top:var(--space-sm)">Get</button>
+            <div id="wa-recommendations" style="margin-top:var(--space-sm)"></div>
+        </div>
+    </div>
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Daily Insights</h4>
+        <button class="btn btn-sm" onclick="wellnessaiPanel.getDailyInsights()">Generate</button>
+        <div id="wa-insights" style="margin-top:var(--space-sm)"></div>
+    </div>
+</section>
+
 </main>
 </div>
 
@@ -1084,6 +1413,17 @@
 <script src="js/panels/voicecmd.js"></script>
 <script src="js/panels/researchcollab.js"></script>
 <script src="js/panels/globalexp.js"></script>
+<script src="js/panels/advancedai.js"></script>
+<script src="js/panels/community.js"></script>
+<script src="js/panels/clinicalcert.js"></script>
+<script src="js/panels/hardwarev2.js"></script>
+<script src="js/panels/enterprise.js"></script>
+<script src="js/panels/mobile.js"></script>
+<script src="js/panels/therapy.js"></script>
+<script src="js/panels/fnirs.js"></script>
+<script src="js/panels/gamification.js"></script>
+<script src="js/panels/clinicalvalidation.js"></script>
+<script src="js/panels/wellnessai.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

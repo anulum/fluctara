@@ -49,6 +49,17 @@ from fluctara.api.v1.i18n import router as i18n_router
 from fluctara.api.v1.voice import router as voice_router
 from fluctara.api.v1.researchcollab import router as researchcollab_router
 from fluctara.api.v1.globalexp import router as globalexp_router
+from fluctara.api.v1.advancedai import router as advancedai_router
+from fluctara.api.v1.community import router as community_router
+from fluctara.api.v1.clinicalcert import router as clinicalcert_router
+from fluctara.api.v1.hardwarev2 import router as hardwarev2_router
+from fluctara.api.v1.enterprise import router as enterprise_router
+from fluctara.api.v1.mobile import router as mobile_router
+from fluctara.api.v1.therapy import router as therapy_router
+from fluctara.api.v1.fnirs import router as fnirs_router
+from fluctara.api.v1.gamification import router as gamification_router
+from fluctara.api.v1.clinicalvalidation import router as clinicalvalidation_router
+from fluctara.api.v1.wellnessai import router as wellnessai_router
 from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.ws.closedloop import router as ws_closedloop_router
@@ -119,6 +130,17 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(voice_router)
     app.include_router(researchcollab_router)
     app.include_router(globalexp_router)
+    app.include_router(advancedai_router)
+    app.include_router(community_router)
+    app.include_router(clinicalcert_router)
+    app.include_router(hardwarev2_router)
+    app.include_router(enterprise_router)
+    app.include_router(mobile_router)
+    app.include_router(therapy_router)
+    app.include_router(fnirs_router)
+    app.include_router(gamification_router)
+    app.include_router(clinicalvalidation_router)
+    app.include_router(wellnessai_router)
 
     @app.get("/health")
     async def health():

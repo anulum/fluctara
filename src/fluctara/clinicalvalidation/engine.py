@@ -1,0 +1,521 @@
+# SPDX-License-Identifier: Proprietary
+# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+"""Clinical validation framework: instruments, randomization, analysis, regulatory tracking."""
+
+from __future__ import annotations
+
+import math
+import statistics
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Any
+
+
+class StudyPhase(str, Enum):
+    DESIGN = "design"
+    IRB_REVIEW = "irb_review"
+    RECRUITMENT = "recruitment"
+    ENROLLMENT = "enrollment"
+    INTERVENTION = "intervention"
+    FOLLOW_UP = "follow_up"
+    DATA_LOCK = "data_lock"
+    ANALYSIS = "analysis"
+    PUBLICATION = "publication"
+    COMPLETED = "completed"
+
+
+class BlindingType(str, Enum):
+    OPEN_LABEL = "open_label"
+    SINGLE_BLIND = "single_blind"
+    DOUBLE_BLIND = "double_blind"
+    TRIPLE_BLIND = "triple_blind"
+
+
+class RandomizationType(str, Enum):
+    SIMPLE = "simple"
+    BLOCK = "block"
+    STRATIFIED = "stratified"
+    ADAPTIVE = "adaptive"
+    MINIMIZATION = "minimization"
+
+
+class RegulatoryStatus(str, Enum):
+    NOT_SUBMITTED = "not_submitted"
+    UNDER_REVIEW = "under_review"
+    APPROVED = "approved"
+    CONDITIONALLY_APPROVED = "conditionally_approved"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
+
+
+@dataclass
+class ClinicalInstrument:
+    instrument_id: str
+    name: str
+    abbreviation: str
+    domain: str
+    scoring_method: str
+    score_range: tuple[int, int]
+    clinical_cutoffs: list[int]
+    mcid: int
+    validation_references: list[str]
+    items: int
+
+
+@dataclass
+class StudyArm:
+    arm_id: str
+    name: str
+    description: str
+    intervention_type: str
+    target_n: int
+    current_n: int = 0
+    allocation_ratio: float = 1.0
+
+
+@dataclass
+class Participant:
+    participant_id: str
+    study_id: str
+    arm_id: str
+    enrolled_at: str
+    demographics: dict[str, Any]
+    baseline_assessments: dict[str, Any] = field(default_factory=dict)
+    current_status: str = "active"
+    visits_completed: int = 0
+    adverse_events: list[str] = field(default_factory=list)
+    withdrawn: bool = False
+
+
+@dataclass
+class AdverseEvent:
+    ae_id: str
+    participant_id: str
+    study_id: str
+    reported_at: str
+    description: str
+    severity: str
+    seriousness: str
+    relatedness: str
+    outcome: str = "ongoing"
+
+
+_INSTRUMENTS: list[dict[str, Any]] = [
+    {
+        "instrument_id": "PHQ-9",
+        "name": "Patient Health Questionnaire",
+        "abbreviation": "PHQ-9",
+        "domain": "depression",
+        "scoring_method": "sum",
+        "score_range": (0, 27),
+        "clinical_cutoffs": [5, 10, 15, 20],
+        "mcid": 5,
+        "validation_references": ["Kroenke 2001", "Lowe 2004"],
+        "items": 9,
+    },
+    {
+        "instrument_id": "GAD-7",
+        "name": "Generalized Anxiety Disorder",
+        "abbreviation": "GAD-7",
+        "domain": "anxiety",
+        "scoring_method": "sum",
+        "score_range": (0, 21),
+        "clinical_cutoffs": [5, 10, 15],
+        "mcid": 4,
+        "validation_references": ["Spitzer 2006"],
+        "items": 7,
+    },
+    {
+        "instrument_id": "PSS-10",
+        "name": "Perceived Stress Scale",
+        "abbreviation": "PSS-10",
+        "domain": "stress",
+        "scoring_method": "sum",
+        "score_range": (0, 40),
+        "clinical_cutoffs": [14, 27],
+        "mcid": 6,
+        "validation_references": ["Cohen 1983"],
+        "items": 10,
+    },
+    {
+        "instrument_id": "ISI",
+        "name": "Insomnia Severity Index",
+        "abbreviation": "ISI",
+        "domain": "insomnia",
+        "scoring_method": "sum",
+        "score_range": (0, 28),
+        "clinical_cutoffs": [8, 15, 22],
+        "mcid": 6,
+        "validation_references": ["Morin 2011"],
+        "items": 7,
+    },
+]
+
+_CUTOFF_LABELS: dict[str, list[str]] = {
+    "PHQ-9": ["minimal", "mild", "moderate", "moderately severe", "severe"],
+    "GAD-7": ["minimal", "mild", "moderate", "severe"],
+    "PSS-10": ["low", "moderate", "high"],
+    "ISI": ["no insomnia", "subthreshold", "moderate", "severe"],
+}
+
+
+class InstrumentLibrary:
+    def __init__(self) -> None:
+        self._store: dict[str, ClinicalInstrument] = {
+            d["instrument_id"]: ClinicalInstrument(**d) for d in _INSTRUMENTS
+        }
+
+    def get(self, instrument_id: str) -> ClinicalInstrument | None:
+        return self._store.get(instrument_id)
+
+    def list(self, domain: str | None = None) -> list[dict[str, Any]]:
+        items = list(self._store.values())
+        if domain:
+            items = [i for i in items if i.domain == domain]
+        return [asdict(i) for i in items]
+
+    def score(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
+        inst = self._store.get(instrument_id)
+        if inst is None:
+            raise KeyError(f"Unknown instrument: {instrument_id}")
+        total = sum(responses)
+        cutoffs = inst.clinical_cutoffs
+        labels = _CUTOFF_LABELS.get(instrument_id, [])
+        severity_idx = sum(1 for c in cutoffs if total >= c)
+        interpretation = labels[severity_idx] if severity_idx < len(labels) else "severe"
+        return {
+            "instrument_id": instrument_id,
+            "score": total,
+            "score_range": inst.score_range,
+            "interpretation": interpretation,
+            "mcid": inst.mcid,
+        }
+
+
+class RandomizationEngine:
+    def __init__(self) -> None:
+        self._block_counters: dict[str, list[str]] = {}
+
+    def randomize(
+        self,
+        method: str,
+        arms: list[StudyArm],
+        strata: dict[str, str] | None = None,
+    ) -> str:
+        import random
+
+        if method == RandomizationType.SIMPLE:
+            weights = [a.allocation_ratio for a in arms]
+            return random.choices(arms, weights=weights, k=1)[0].arm_id
+
+        if method == RandomizationType.BLOCK:
+            key = "|".join(a.arm_id for a in arms)
+            if key not in self._block_counters or not self._block_counters[key]:
+                block: list[str] = []
+                for arm in arms:
+                    block.extend([arm.arm_id] * max(1, round(arm.allocation_ratio * 2)))
+                random.shuffle(block)
+                self._block_counters[key] = block
+            return self._block_counters[key].pop(0)
+
+        if method == RandomizationType.STRATIFIED:
+            stratum_key = "|".join(f"{k}={v}" for k, v in sorted((strata or {}).items()))
+            block_key = stratum_key + "::" + "|".join(a.arm_id for a in arms)
+            if block_key not in self._block_counters or not self._block_counters[block_key]:
+                block = []
+                for arm in arms:
+                    block.extend([arm.arm_id] * max(1, round(arm.allocation_ratio * 2)))
+                random.shuffle(block)
+                self._block_counters[block_key] = block
+            return self._block_counters[block_key].pop(0)
+
+        if method in (RandomizationType.ADAPTIVE, RandomizationType.MINIMIZATION):
+            # Minimization: assign to arm with fewest enrolled, breaking ties randomly
+            min_n = min(a.current_n for a in arms)
+            candidates = [a for a in arms if a.current_n == min_n]
+            return random.choice(candidates).arm_id
+
+        raise ValueError(f"Unknown randomization method: {method}")
+
+
+def _cohens_d(g1: list[float], g2: list[float]) -> dict[str, Any]:
+    m1, m2 = statistics.mean(g1), statistics.mean(g2)
+    n1, n2 = len(g1), len(g2)
+    s1, s2 = statistics.stdev(g1) if n1 > 1 else 0.0, statistics.stdev(g2) if n2 > 1 else 0.0
+    pooled = math.sqrt(((n1 - 1) * s1 ** 2 + (n2 - 1) * s2 ** 2) / max(n1 + n2 - 2, 1))
+    d = (m1 - m2) / pooled if pooled else 0.0
+    se = math.sqrt((n1 + n2) / (n1 * n2) + d ** 2 / (2 * (n1 + n2)))
+    return {"cohens_d": round(d, 4), "ci_95": [round(d - 1.96 * se, 4), round(d + 1.96 * se, 4)]}
+
+
+class StatisticalAnalyzer:
+    def effect_size(self, group1: list[float], group2: list[float]) -> dict[str, Any]:
+        return _cohens_d(group1, group2)
+
+    def independent_t_test(self, g1: list[float], g2: list[float]) -> dict[str, Any]:
+        m1, m2 = statistics.mean(g1), statistics.mean(g2)
+        n1, n2 = len(g1), len(g2)
+        s1 = statistics.variance(g1) if n1 > 1 else 0.0
+        s2 = statistics.variance(g2) if n2 > 1 else 0.0
+        se = math.sqrt(s1 / n1 + s2 / n2) if (s1 / n1 + s2 / n2) > 0 else 1e-9
+        t = (m1 - m2) / se
+        df = n1 + n2 - 2
+        return {"t_statistic": round(t, 4), "df": df, "mean_diff": round(m1 - m2, 4)}
+
+    def paired_t_test(self, pre: list[float], post: list[float]) -> dict[str, Any]:
+        diffs = [a - b for a, b in zip(pre, post)]
+        mean_d = statistics.mean(diffs)
+        sd = statistics.stdev(diffs) if len(diffs) > 1 else 0.0
+        se = sd / math.sqrt(len(diffs)) if len(diffs) else 1e-9
+        t = mean_d / se if se else 0.0
+        return {"t_statistic": round(t, 4), "mean_diff": round(mean_d, 4), "df": len(diffs) - 1}
+
+    def responder_rate(self, pre_scores: list[float], post_scores: list[float], mcid: int) -> dict[str, Any]:
+        pairs = list(zip(pre_scores, post_scores))
+        responders = sum(1 for pre, post in pairs if (pre - post) >= mcid)
+        rate = responders / len(pairs) if pairs else 0.0
+        return {"responder_rate": round(rate, 4), "responders": responders, "total": len(pairs), "mcid": mcid}
+
+    def sample_size(self, effect_size: float, alpha: float = 0.05, power: float = 0.80) -> dict[str, Any]:
+        # Normal approximation for two-group comparison
+        z_alpha = 1.96 if alpha == 0.05 else 2.576
+        z_beta = 0.842 if power == 0.80 else 1.282
+        n = max(1, math.ceil(2 * ((z_alpha + z_beta) / max(effect_size, 0.01)) ** 2))
+        return {"n_per_arm": n, "total_n": n * 2, "effect_size": effect_size, "alpha": alpha, "power": power}
+
+
+_REGIONAL_REQUIREMENTS: dict[str, list[str]] = {
+    "US": ["IRB approval", "ClinicalTrials.gov registration", "FDA IND if applicable", "Informed consent (21 CFR 50)", "HIPAA compliance"],
+    "EU": ["Ethics committee approval", "EudraCT registration", "GDPR compliance", "EU Clinical Trials Regulation 536/2014"],
+    "UK": ["HRA approval", "ISRCTN registration", "MHRA approval if applicable", "UK GDPR"],
+    "CA": ["REB approval", "Health Canada approval if applicable", "TCPS2 compliance"],
+}
+
+
+class RegulatoryTracker:
+    def __init__(self) -> None:
+        self._studies: dict[str, dict[str, Any]] = {}
+        self._audit: dict[str, list[dict[str, Any]]] = {}
+
+    def register_study(self, study_id: str, region: str) -> dict[str, Any]:
+        reqs = _REGIONAL_REQUIREMENTS.get(region.upper(), ["Ethics approval", "Trial registration"])
+        self._studies[study_id] = {
+            "study_id": study_id,
+            "region": region,
+            "requirements": {r: RegulatoryStatus.NOT_SUBMITTED for r in reqs},
+            "registered_at": datetime.now(UTC).isoformat(),
+        }
+        self._audit[study_id] = [{"action": "registered", "region": region, "at": datetime.now(UTC).isoformat()}]
+        return self._studies[study_id]
+
+    def get_requirements(self, region: str) -> list[str]:
+        return _REGIONAL_REQUIREMENTS.get(region.upper(), ["Ethics approval", "Trial registration"])
+
+    def update_status(self, study_id: str, requirement: str, status: str) -> dict[str, Any]:
+        if study_id not in self._studies:
+            raise KeyError(f"Study not registered: {study_id}")
+        self._studies[study_id]["requirements"][requirement] = status
+        self._audit[study_id].append({"action": "status_update", "requirement": requirement, "status": status, "at": datetime.now(UTC).isoformat()})
+        return self._studies[study_id]
+
+    def get_compliance_report(self, study_id: str) -> dict[str, Any]:
+        if study_id not in self._studies:
+            raise KeyError(f"Study not registered: {study_id}")
+        reqs = self._studies[study_id]["requirements"]
+        approved = sum(1 for v in reqs.values() if v == RegulatoryStatus.APPROVED)
+        return {
+            **self._studies[study_id],
+            "approved_count": approved,
+            "total_requirements": len(reqs),
+            "compliance_pct": round(approved / len(reqs) * 100, 1) if reqs else 0.0,
+        }
+
+    def audit_log(self, study_id: str) -> list[dict[str, Any]]:
+        return self._audit.get(study_id, [])
+
+
+@dataclass
+class _Study:
+    study_id: str
+    title: str
+    arms: list[StudyArm]
+    primary_endpoints: list[str]
+    blinding: str
+    randomization: str
+    target_n: int
+    created_at: str
+    phase: str = StudyPhase.DESIGN
+    participants: list[str] = field(default_factory=list)
+    assessments: list[dict[str, Any]] = field(default_factory=list)
+    adverse_events: list[str] = field(default_factory=list)
+
+
+class ClinicalValidationEngine:
+    def __init__(self) -> None:
+        self.instruments = InstrumentLibrary()
+        self.randomizer = RandomizationEngine()
+        self.stats = StatisticalAnalyzer()
+        self.regulatory = RegulatoryTracker()
+        self._studies: dict[str, _Study] = {}
+        self._participants: dict[str, Participant] = {}
+        self._aes: dict[str, AdverseEvent] = {}
+
+    def create_study(
+        self,
+        title: str,
+        arms: list[dict[str, Any]],
+        primary_endpoints: list[str],
+        blinding: str,
+        randomization: str,
+        target_n: int,
+    ) -> dict[str, Any]:
+        study_id = uuid.uuid4().hex[:12]
+        study_arms = [
+            StudyArm(
+                arm_id=a.get("arm_id", uuid.uuid4().hex[:8]),
+                name=a["name"],
+                description=a.get("description", ""),
+                intervention_type=a.get("intervention_type", "active"),
+                target_n=a.get("target_n", target_n // max(len(arms), 1)),
+                allocation_ratio=a.get("allocation_ratio", 1.0),
+            )
+            for a in arms
+        ]
+        study = _Study(
+            study_id=study_id,
+            title=title,
+            arms=study_arms,
+            primary_endpoints=primary_endpoints,
+            blinding=blinding,
+            randomization=randomization,
+            target_n=target_n,
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        self._studies[study_id] = study
+        return asdict(study)
+
+    def enroll_participant(
+        self,
+        study_id: str,
+        demographics: dict[str, Any],
+        consent_version: str,
+        strata: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        study = self._studies.get(study_id)
+        if study is None:
+            raise KeyError(f"Study not found: {study_id}")
+        arm_id = self.randomizer.randomize(study.randomization, study.arms, strata)
+        arm = next((a for a in study.arms if a.arm_id == arm_id), None)
+        if arm:
+            arm.current_n += 1
+        pid = uuid.uuid4().hex[:12]
+        p = Participant(
+            participant_id=pid,
+            study_id=study_id,
+            arm_id=arm_id,
+            enrolled_at=datetime.now(UTC).isoformat(),
+            demographics={**demographics, "consent_version": consent_version},
+        )
+        self._participants[pid] = p
+        study.participants.append(pid)
+        return asdict(p)
+
+    def record_assessment(
+        self,
+        participant_id: str,
+        instrument_id: str,
+        responses: list[int],
+    ) -> dict[str, Any]:
+        p = self._participants.get(participant_id)
+        if p is None:
+            raise KeyError(f"Participant not found: {participant_id}")
+        result = self.instruments.score(instrument_id, responses)
+        entry = {
+            "participant_id": participant_id,
+            "instrument_id": instrument_id,
+            "recorded_at": datetime.now(UTC).isoformat(),
+            **result,
+        }
+        study = self._studies.get(p.study_id)
+        if study:
+            study.assessments.append(entry)
+        p.baseline_assessments.setdefault(instrument_id, []).append(result)
+        p.visits_completed += 1
+        return entry
+
+    def report_ae(
+        self,
+        participant_id: str,
+        description: str,
+        severity: str,
+        seriousness: str,
+        relatedness: str,
+    ) -> dict[str, Any]:
+        p = self._participants.get(participant_id)
+        if p is None:
+            raise KeyError(f"Participant not found: {participant_id}")
+        ae = AdverseEvent(
+            ae_id=uuid.uuid4().hex[:12],
+            participant_id=participant_id,
+            study_id=p.study_id,
+            reported_at=datetime.now(UTC).isoformat(),
+            description=description,
+            severity=severity,
+            seriousness=seriousness,
+            relatedness=relatedness,
+        )
+        self._aes[ae.ae_id] = ae
+        p.adverse_events.append(ae.ae_id)
+        study = self._studies.get(p.study_id)
+        if study:
+            study.adverse_events.append(ae.ae_id)
+        return asdict(ae)
+
+    def analyze_study(self, study_id: str) -> dict[str, Any]:
+        study = self._studies.get(study_id)
+        if study is None:
+            raise KeyError(f"Study not found: {study_id}")
+        arm_scores: dict[str, list[float]] = {a.arm_id: [] for a in study.arms}
+        for assessment in study.assessments:
+            pid = assessment["participant_id"]
+            p = self._participants.get(pid)
+            if p and p.arm_id in arm_scores:
+                arm_scores[p.arm_id].append(float(assessment.get("score", 0)))
+        results: dict[str, Any] = {"study_id": study_id, "arm_summaries": {}, "comparisons": []}
+        for arm in study.arms:
+            scores = arm_scores[arm.arm_id]
+            results["arm_summaries"][arm.arm_id] = {
+                "arm_name": arm.name,
+                "n_assessments": len(scores),
+                "mean": round(statistics.mean(scores), 3) if scores else None,
+                "sd": round(statistics.stdev(scores), 3) if len(scores) > 1 else None,
+            }
+        arms_with_data = [a for a in study.arms if len(arm_scores[a.arm_id]) >= 2]
+        for i in range(len(arms_with_data)):
+            for j in range(i + 1, len(arms_with_data)):
+                a1, a2 = arms_with_data[i], arms_with_data[j]
+                g1, g2 = arm_scores[a1.arm_id], arm_scores[a2.arm_id]
+                comparison = {
+                    "arm1": a1.name,
+                    "arm2": a2.name,
+                    **self.stats.effect_size(g1, g2),
+                    **self.stats.independent_t_test(g1, g2),
+                }
+                results["comparisons"].append(comparison)
+        results["ae_count"] = len(study.adverse_events)
+        results["enrolled"] = len(study.participants)
+        return results
+
+    def get_study(self, study_id: str) -> dict[str, Any]:
+        study = self._studies.get(study_id)
+        if study is None:
+            raise KeyError(f"Study not found: {study_id}")
+        return asdict(study)
+
+    def list_studies(self, status: str | None = None) -> list[dict[str, Any]]:
+        studies = list(self._studies.values())
+        if status:
+            studies = [s for s in studies if s.phase == status]
+        return [asdict(s) for s in studies]

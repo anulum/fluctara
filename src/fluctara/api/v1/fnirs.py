@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: Proprietary
+# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+"""REST endpoints for fNIRS Deep Integration (Phase 32)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.fnirs.engine import (
+    BrainRegion,
+    FNIRSDevice,
+    FNIRSEngine,
+    NeurofeedbackProtocol,
+    _DEVICE_CONFIGS,
+    _PROTOCOL_CONFIGS,
+)
+
+router = APIRouter(prefix="/api/v1/fnirs", tags=["fnirs"])
+
+_engine: FNIRSEngine | None = None
+
+
+def _lazy() -> FNIRSEngine:
+    global _engine
+    if _engine is None:
+        _engine = FNIRSEngine()
+    return _engine
+
+
+class ConnectDeviceRequest(BaseModel):
+    device: str = FNIRSDevice.GENERIC
+    user_id: str = "default"
+    port: str | None = None
+
+
+class StartSessionRequest(BaseModel):
+    user_id: str = "default"
+    device: str = FNIRSDevice.GENERIC
+    protocol: str | None = None
+
+
+class HemodynamicsRequest(BaseModel):
+    raw_intensities: list[float]
+    baseline_intensities: list[float]
+    wavelengths: list[int] | None = None
+    separation_mm: int = 30
+
+
+class SignalQualityRequest(BaseModel):
+    raw_data: list[float]
+    sampling_rate: float = 10.0
+
+
+class ActivationRequest(BaseModel):
+    baseline: float
+    current: float
+    threshold_sd: float = Field(2.0, ge=0.1, le=5.0)
+
+
+class LateralityRequest(BaseModel):
+    left: float
+    right: float
+
+
+class StartTrainingRequest(BaseModel):
+    session_id: str
+    protocol: str = NeurofeedbackProtocol.FOCUS_TRAINING
+    user_id: str = "default"
+    difficulty: int = Field(3, ge=1, le=6)
+
+
+class FeedbackRequest(BaseModel):
+    values: dict[str, float]
+
+
+class FusionRequest(BaseModel):
+    fnirs: dict
+    eeg: dict | None = None
+    hrv: dict | None = None
+
+
+class ActivationMapRequest(BaseModel):
+    channel_values: dict[str, float]
+
+
+class HeatmapRequest(BaseModel):
+    activation_map: dict
+    resolution: int = Field(50, ge=10, le=200)
+
+
+# --- Device ---
+
+@router.post("/device/connect")
+def connect_device(req: ConnectDeviceRequest):
+    return _lazy().connect_device(req.device, req.user_id, req.port)
+
+
+@router.delete("/device/{device_id}/disconnect")
+def disconnect_device(device_id: str):
+    try:
+        return _lazy().disconnect_device(device_id)
+    except KeyError:
+        raise HTTPException(404, "Device not found")
+
+
+@router.get("/device/{device_id}/status")
+def device_status(device_id: str):
+    devices = {d["id"]: d for d in _lazy().list_devices()}
+    if device_id not in devices:
+        raise HTTPException(404, "Device not found")
+    return devices[device_id]
+
+
+@router.get("/device/list")
+def list_connected_devices():
+    return {"devices": _lazy().list_devices()}
+
+
+@router.get("/device/supported")
+def supported_devices():
+    return {
+        "devices": [
+            {"id": d.value, "name": d.name, "config": _DEVICE_CONFIGS.get(d.value, {})}
+            for d in FNIRSDevice
+        ]
+    }
+
+
+# --- Session ---
+
+@router.post("/session/start")
+def start_session(req: StartSessionRequest):
+    return _lazy().start_session(req.user_id, req.device, req.protocol)
+
+
+@router.post("/session/{session_id}/stop")
+def stop_session(session_id: str):
+    try:
+        return _lazy().stop_session(session_id)
+    except KeyError:
+        raise HTTPException(404, "Session not found")
+
+
+@router.get("/session/{session_id}")
+def get_session(session_id: str):
+    try:
+        return _lazy().get_session(session_id)
+    except KeyError:
+        raise HTTPException(404, "Session not found")
+
+
+@router.get("/session/active")
+def list_active_sessions():
+    sessions = [_lazy().get_session(sid) for sid in list(_lazy()._sessions.keys())]
+    active = [s for s in sessions if not s.get("ended_at")]
+    return {"sessions": active}
+
+
+# --- Analysis ---
+
+@router.post("/analyze/hemodynamics")
+def analyze_hemodynamics(req: HemodynamicsRequest):
+    return _lazy().analyzer.calculate_hemodynamics(
+        req.raw_intensities, req.baseline_intensities, req.wavelengths, req.separation_mm
+    )
+
+
+@router.post("/analyze/signal-quality")
+def analyze_signal_quality(req: SignalQualityRequest):
+    quality = _lazy().analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
+    return {"quality": quality}
+
+
+@router.post("/analyze/activation")
+def analyze_activation(req: ActivationRequest):
+    return _lazy().analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
+
+
+@router.post("/analyze/laterality")
+def analyze_laterality(req: LateralityRequest):
+    return _lazy().analyzer.calculate_laterality_index(req.left, req.right)
+
+
+# --- Training ---
+
+@router.post("/training/start")
+def start_training(req: StartTrainingRequest):
+    return _lazy().neurofeedback.start_training(req.session_id, req.protocol, req.user_id, req.difficulty)
+
+
+@router.post("/training/{training_id}/feedback")
+def process_feedback(training_id: str, req: FeedbackRequest):
+    try:
+        return _lazy().neurofeedback.process_feedback(training_id, req.values)
+    except KeyError:
+        raise HTTPException(404, "Training not found")
+
+
+@router.post("/training/{training_id}/end")
+def end_training(training_id: str):
+    try:
+        return _lazy().neurofeedback.end_training(training_id)
+    except KeyError:
+        raise HTTPException(404, "Training not found")
+
+
+# --- Protocols ---
+
+@router.get("/protocols")
+def list_protocols():
+    return {"protocols": _lazy().list_protocols()}
+
+
+@router.get("/protocols/{protocol_id}")
+def get_protocol(protocol_id: str):
+    cfg = _PROTOCOL_CONFIGS.get(protocol_id)
+    if not cfg:
+        raise HTTPException(404, "Protocol not found")
+    return {"id": protocol_id, **cfg}
+
+
+# --- Multimodal Fusion ---
+
+@router.post("/fusion/analyze")
+def fuse_modalities(req: FusionRequest):
+    return _lazy().fuse_modalities(req.fnirs, req.eeg, req.hrv)
+
+
+@router.post("/fusion/validate")
+def validate_fusion(req: FusionRequest):
+    has_fnirs = bool(req.fnirs)
+    has_eeg = bool(req.eeg)
+    has_hrv = bool(req.hrv)
+    modalities = sum([has_fnirs, has_eeg, has_hrv])
+    return {
+        "valid": has_fnirs,
+        "modalities_present": modalities,
+        "fnirs": has_fnirs,
+        "eeg": has_eeg,
+        "hrv": has_hrv,
+        "fusion_quality": "high" if modalities >= 3 else "medium" if modalities == 2 else "single",
+    }
+
+
+# --- Mapping ---
+
+@router.post("/mapping/activation")
+def create_activation_map(req: ActivationMapRequest):
+    return _lazy().mapper.create_activation_map(req.channel_values)
+
+
+@router.post("/mapping/heatmap")
+def create_heatmap(req: HeatmapRequest):
+    return _lazy().mapper.create_heatmap(req.activation_map, req.resolution)
+
+
+# --- Info ---
+
+@router.get("/regions")
+def list_regions():
+    return {"regions": [{"id": r.value, "name": r.name} for r in BrainRegion]}
+
+
+@router.get("/info")
+def fnirs_info():
+    return {
+        "dpf_values": __import__("fluctara.fnirs.engine", fromlist=["DPF_VALUES"]).DPF_VALUES,
+        "extinction_coefficients": __import__("fluctara.fnirs.engine", fromlist=["EXTINCTION_COEFFICIENTS"]).EXTINCTION_COEFFICIENTS,
+        "supported_devices": len(list(FNIRSDevice)),
+        "protocols": len(list(NeurofeedbackProtocol)),
+        "brain_regions": len(list(BrainRegion)),
+    }

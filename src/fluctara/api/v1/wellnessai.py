@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: Proprietary
+# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+"""REST endpoints for predictive wellness AI: data, predictions, risk, recommendations."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.wellnessai.engine import (
+    PredictionType,
+    RecommendationType,
+    RiskLevel,
+    WellnessAIEngine,
+)
+
+router = APIRouter(prefix="/api/v1/wellnessai", tags=["wellnessai"])
+
+_engine: WellnessAIEngine | None = None
+
+
+def _lazy() -> WellnessAIEngine:
+    global _engine
+    if _engine is None:
+        _engine = WellnessAIEngine()
+    return _engine
+
+
+class RecordDataRequest(BaseModel):
+    user_id: str = "default"
+    metric: str
+    value: float
+    source: str = "manual"
+
+
+class BatchDataPoint(BaseModel):
+    metric: str
+    value: float
+    source: str = "manual"
+    timestamp: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class BatchRequest(BaseModel):
+    user_id: str = "default"
+    data_points: list[BatchDataPoint]
+
+
+class PredictRequest(BaseModel):
+    user_id: str = "default"
+    types: list[str] = Field(default_factory=lambda: ["mood", "stress", "sleep"])
+    features: dict[str, float] = Field(default_factory=dict)
+
+
+class TrajectoryRequest(BaseModel):
+    user_id: str = "default"
+    types: list[str] = Field(default_factory=lambda: ["mood", "stress"])
+    features: dict[str, float] = Field(default_factory=dict)
+    days_ahead: int = Field(7, ge=1, le=30)
+
+
+class RiskRequest(BaseModel):
+    user_id: str = "default"
+    risk_type: str = "burnout"
+    indicators: dict[str, float] = Field(default_factory=dict)
+
+
+class RecommendRequest(BaseModel):
+    user_id: str = "default"
+    goals: list[str] = Field(default_factory=lambda: ["stress", "sleep"])
+    available_time: int | None = None
+    features: dict[str, float] = Field(default_factory=dict)
+
+
+class TrendsRequest(BaseModel):
+    user_id: str = "default"
+    metrics: list[str] = Field(default_factory=lambda: ["mood", "stress"])
+    window_days: int = Field(14, ge=1, le=90)
+
+
+class InsightsRequest(BaseModel):
+    user_id: str = "default"
+    features: dict[str, float] = Field(default_factory=dict)
+
+
+@router.post("/data/record")
+def record_data(req: RecordDataRequest):
+    return _lazy().record_data(req.user_id, req.metric, req.value, req.source)
+
+
+@router.post("/data/batch")
+def record_batch(req: BatchRequest):
+    points = [p.model_dump() for p in req.data_points]
+    return _lazy().record_batch(req.user_id, points)
+
+
+@router.get("/data/{user_id}/history")
+def get_history(user_id: str, metric: str | None = None, limit: int = 100):
+    return {"history": _lazy().get_history(user_id, metric, limit)}
+
+
+@router.post("/predict")
+def get_predictions(req: PredictRequest):
+    return {"predictions": _lazy().get_predictions(req.user_id, req.types, req.features)}
+
+
+@router.post("/predict/trajectory")
+def get_trajectory(req: TrajectoryRequest):
+    return {"trajectory": _lazy().get_trajectory(req.user_id, req.types, req.features, req.days_ahead)}
+
+
+@router.get("/predict/types")
+def prediction_types():
+    return {"types": [t.value for t in PredictionType]}
+
+
+@router.post("/risk/assess")
+def assess_risk(req: RiskRequest):
+    try:
+        return _lazy().get_risk(req.user_id, req.risk_type, req.indicators)
+    except KeyError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/risk/types")
+def risk_types():
+    return {"types": list(_RISK_CONFIGS := {"burnout", "relapse", "crisis"})}
+
+
+@router.post("/risk/monitor")
+def monitor_risk(req: RiskRequest):
+    """Assess all known risk types for a user."""
+    engine = _lazy()
+    results = []
+    for rtype in ("burnout", "relapse", "crisis"):
+        try:
+            results.append(engine.get_risk(req.user_id, rtype, req.indicators))
+        except KeyError:
+            pass
+    return {"assessments": results}
+
+
+@router.post("/recommendations")
+def get_recommendations(req: RecommendRequest):
+    return {"recommendations": _lazy().get_recommendations(req.user_id, req.goals, req.available_time, req.features)}
+
+
+@router.get("/recommendations/goals")
+def available_goals():
+    return {"goals": ["mood", "stress", "sleep", "energy", "focus", "anxiety", "burnout", "relapse"]}
+
+
+@router.get("/recommendations/interventions")
+def list_interventions():
+    from fluctara.wellnessai.engine import _INTERVENTION_LIBRARY
+    return {"interventions": _INTERVENTION_LIBRARY}
+
+
+@router.post("/trends")
+def get_trends(req: TrendsRequest):
+    return {"trends": _lazy().get_trends(req.user_id, req.metrics, req.window_days)}
+
+
+@router.get("/patterns/{user_id}/{metric}")
+def get_patterns(user_id: str, metric: str):
+    return _lazy().get_patterns(user_id, metric)
+
+
+@router.post("/insights/daily")
+def daily_insights(req: InsightsRequest):
+    return {"insights": _lazy().get_daily_insights(req.user_id, req.features)}
+
+
+@router.get("/insights/{user_id}/summary")
+def insights_summary(user_id: str):
+    engine = _lazy()
+    pts = engine._user_data(user_id)
+    recent_features: dict[str, float] = {}
+    metrics = {p.metric for p in pts}
+    for m in metrics:
+        vals = [p.value for p in pts if p.metric == m]
+        if vals:
+            recent_features[m] = vals[-1]
+    return {
+        "user_id": user_id,
+        "insights": engine.get_daily_insights(user_id, recent_features),
+        "data_points": len(pts),
+    }
+
+
+@router.get("/dashboard/{user_id}")
+def get_dashboard(user_id: str):
+    return _lazy().get_dashboard(user_id)
+
+
+@router.get("/model/info")
+def model_info():
+    from fluctara.wellnessai.engine import _FEATURE_WEIGHTS
+    return {
+        "prediction_types": list(_FEATURE_WEIGHTS.keys()),
+        "features": sorted({f for weights in _FEATURE_WEIGHTS.values() for f in weights}),
+        "recommendation_types": [t.value for t in RecommendationType],
+        "risk_levels": [l.value for l in RiskLevel],
+        "version": "1.0.0",
+    }

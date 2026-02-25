@@ -39,6 +39,17 @@ const panels = {
     voicecmd: window.voicecmdPanel,
     researchcollab: window.researchcollabPanel,
     globalexp: window.globalexpPanel,
+    advancedai: window.advancedaiPanel,
+    community: window.communityPanel,
+    clinicalcert: window.clinicalcertPanel,
+    hardwarev2: window.hardwarev2Panel,
+    enterprise: window.enterprisePanel,
+    mobile: window.mobilePanel,
+    therapy: window.therapyPanel,
+    fnirs: window.fnirsPanel,
+    gamification: window.gamificationPanel,
+    clinicalvalidation: window.clinicalvalidationPanel,
+    wellnessai: window.wellnessaiPanel,
 };
 
 function showPanel(name) {
