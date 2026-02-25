@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+_STATIC_DIR = Path(__file__).parent / "static"
 
 from fluctara import __version__
 from fluctara.api.v1.audio import router as audio_router
@@ -18,6 +24,17 @@ from fluctara.api.v1.intelligence import router as intelligence_router
 from fluctara.api.v1.scpn import router as scpn_router
 from fluctara.api.v1.sessions import router as sessions_router
 from fluctara.api.v1.ssgf import router as ssgf_router
+from fluctara.api.v1.protocols import router as protocols_router
+from fluctara.api.v1.analytics import router as analytics_router
+from fluctara.api.v1.content import router as content_router
+from fluctara.api.v1.cymatics import router as cymatics_router
+from fluctara.api.v1.sleep import router as sleep_router
+from fluctara.api.v1.immersive import router as immersive_router
+from fluctara.api.v1.voiceai import router as voiceai_router
+from fluctara.api.v1.datacollection import router as datacollection_router
+from fluctara.api.v1.hub import router as hub_router
+from fluctara.api.v1.multitenant import router as multitenant_router
+from fluctara.api.v1.expansion import router as expansion_router
 from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.ws.closedloop import router as ws_closedloop_router
@@ -63,9 +80,27 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(devices_router)
     app.include_router(ws_closedloop_router)
     app.include_router(ws_devices_router)
+    app.include_router(protocols_router)
+    app.include_router(analytics_router)
+    app.include_router(content_router)
+    app.include_router(cymatics_router)
+    app.include_router(sleep_router)
+    app.include_router(immersive_router)
+    app.include_router(voiceai_router)
+    app.include_router(datacollection_router)
+    app.include_router(hub_router)
+    app.include_router(multitenant_router)
+    app.include_router(expansion_router)
 
     @app.get("/health")
     async def health():
         return {"status": "ok", "version": __version__}
+
+    if _STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")
+
+        @app.get("/", include_in_schema=False)
+        async def root():
+            return RedirectResponse("/static/index.html")
 
     return app

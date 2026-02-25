@@ -1,0 +1,157 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Clinical expansion engine: pain management, psychedelic therapy, addiction, PTSD, autism, Parkinson."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from enum import Enum
+
+import numpy as np
+
+
+class ExpansionProtocol(str, Enum):
+    PAIN_GATE = "pain_gate"
+    PSYCHEDELIC_SUPPORT = "psychedelic_support"
+    ADDICTION_RECOVERY = "addiction_recovery"
+    PTSD_BILATERAL = "ptsd_bilateral"
+    AUTISM_SENSORY = "autism_sensory"
+    PARKINSON_GAIT = "parkinson_gait"
+
+
+@dataclass
+class ExpansionConfig:
+    protocol: str
+    intensity: float = 0.5
+    duration_minutes: int = 30
+    adaptive: bool = True
+    params: dict = field(default_factory=dict)
+
+
+@dataclass
+class ExpansionSession:
+    session_id: str
+    protocol: str
+    config: dict
+    started_at: str
+    ended_at: str | None = None
+    pain_scores: list[float] = field(default_factory=list)
+    anxiety_scores: list[float] = field(default_factory=list)
+    outcome_notes: str = ""
+
+
+PROTOCOL_INFO = {
+    "pain_gate": {
+        "name": "Pain Gate Protocol",
+        "description": "Theta-alpha entrainment activating gate control theory of pain",
+        "frequency_range": (4.0, 10.0),
+        "references": ["Melzack & Wall, Science 1965", "Jensen et al., Pain 2014"],
+        "duration_minutes": 25,
+    },
+    "psychedelic_support": {
+        "name": "Psychedelic Therapy Support",
+        "description": "Audio environment for ketamine/psilocybin-assisted therapy",
+        "frequency_range": (4.0, 8.0),
+        "references": ["Carhart-Harris et al., Lancet Psychiatry 2021"],
+        "duration_minutes": 60,
+    },
+    "addiction_recovery": {
+        "name": "Addiction Recovery Protocol",
+        "description": "Alpha-theta protocol for craving reduction",
+        "frequency_range": (6.0, 12.0),
+        "references": ["Scott et al., Applied Psychophysiology 2005"],
+        "duration_minutes": 30,
+    },
+    "ptsd_bilateral": {
+        "name": "PTSD Bilateral Stimulation",
+        "description": "Bilateral audio stimulation for trauma processing",
+        "frequency_range": (1.0, 8.0),
+        "references": ["Shapiro, EMDR 2001", "van der Kolk, Body Keeps the Score 2014"],
+        "duration_minutes": 30,
+    },
+    "autism_sensory": {
+        "name": "Autism Sensory Regulation",
+        "description": "Gentle, predictable entrainment for sensory regulation",
+        "frequency_range": (7.0, 12.0),
+        "references": ["Porges, Safe & Sound Protocol"],
+        "duration_minutes": 20,
+    },
+    "parkinson_gait": {
+        "name": "Parkinson Gait Entrainment",
+        "description": "Rhythmic auditory stimulation for gait improvement",
+        "frequency_range": (1.5, 3.0),  # typical walking cadence Hz
+        "references": ["Thaut et al., Movement Disorders 1996"],
+        "duration_minutes": 20,
+    },
+}
+
+
+class ExpansionEngine:
+    def __init__(self, sample_rate: int = 44100):
+        self._sr = sample_rate
+        self._sessions: dict[str, ExpansionSession] = {}
+
+    def get_protocols(self) -> list[dict]:
+        return [{"id": k, **v} for k, v in PROTOCOL_INFO.items()]
+
+    def get_protocol(self, protocol_id: str) -> dict | None:
+        info = PROTOCOL_INFO.get(protocol_id)
+        return {"id": protocol_id, **info} if info else None
+
+    def generate_audio_params(self, protocol: str, intensity: float = 0.5) -> dict:
+        info = PROTOCOL_INFO.get(protocol)
+        if not info:
+            return {"error": "unknown protocol"}
+        low, high = info["frequency_range"]
+        target_hz = low + (high - low) * intensity
+        return {
+            "protocol": protocol,
+            "target_frequency_hz": round(target_hz, 2),
+            "carrier_frequency_hz": 200.0,
+            "intensity": intensity,
+            "duration_minutes": info["duration_minutes"],
+        }
+
+    def start_session(self, protocol: str, config: dict | None = None) -> ExpansionSession:
+        sid = uuid.uuid4().hex[:16]
+        session = ExpansionSession(
+            session_id=sid, protocol=protocol,
+            config=config or {}, started_at=datetime.now(UTC).isoformat(),
+        )
+        self._sessions[sid] = session
+        return session
+
+    def record_pain_score(self, session_id: str, score: float) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s:
+            return None
+        s.pain_scores.append(max(0, min(10, score)))
+        return {"session_id": session_id, "pain_scores": s.pain_scores}
+
+    def record_anxiety_score(self, session_id: str, score: float) -> dict | None:
+        s = self._sessions.get(session_id)
+        if not s:
+            return None
+        s.anxiety_scores.append(max(0, min(10, score)))
+        return {"session_id": session_id, "anxiety_scores": s.anxiety_scores}
+
+    def stop_session(self, session_id: str, notes: str = "") -> ExpansionSession | None:
+        s = self._sessions.get(session_id)
+        if not s:
+            return None
+        s.ended_at = datetime.now(UTC).isoformat()
+        s.outcome_notes = notes
+        return s
+
+    def get_session(self, session_id: str) -> dict | None:
+        s = self._sessions.get(session_id)
+        return asdict(s) if s else None
+
+    def list_sessions(self, limit: int = 20) -> list[dict]:
+        return [asdict(s) for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[:limit]]

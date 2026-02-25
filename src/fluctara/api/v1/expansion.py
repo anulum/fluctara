@@ -1,0 +1,97 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for clinical expansion protocols (pain, PTSD, addiction, etc.)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.expansion.engine import ExpansionEngine
+
+router = APIRouter(prefix="/api/v1/expansion", tags=["expansion"])
+
+_engine: ExpansionEngine | None = None
+
+
+def _lazy() -> ExpansionEngine:
+    global _engine
+    if _engine is None:
+        _engine = ExpansionEngine()
+    return _engine
+
+
+class SessionStartRequest(BaseModel):
+    protocol: str
+    config: dict | None = None
+
+
+class ScoreRequest(BaseModel):
+    score: float = Field(..., ge=0, le=10)
+
+
+@router.get("/protocols")
+def list_protocols():
+    return {"protocols": _lazy().get_protocols()}
+
+
+@router.get("/protocols/{protocol_id}")
+def get_protocol(protocol_id: str):
+    p = _lazy().get_protocol(protocol_id)
+    if not p:
+        raise HTTPException(404, "Protocol not found")
+    return p
+
+
+@router.post("/protocols/{protocol_id}/params")
+def audio_params(protocol_id: str, intensity: float = 0.5):
+    return _lazy().generate_audio_params(protocol_id, intensity)
+
+
+@router.post("/sessions/start")
+def start_session(req: SessionStartRequest):
+    s = _lazy().start_session(req.protocol, req.config)
+    return asdict(s)
+
+
+@router.post("/sessions/{session_id}/pain")
+def record_pain(session_id: str, req: ScoreRequest):
+    r = _lazy().record_pain_score(session_id, req.score)
+    if not r:
+        raise HTTPException(404, "Session not found")
+    return r
+
+
+@router.post("/sessions/{session_id}/anxiety")
+def record_anxiety(session_id: str, req: ScoreRequest):
+    r = _lazy().record_anxiety_score(session_id, req.score)
+    if not r:
+        raise HTTPException(404, "Session not found")
+    return r
+
+
+@router.post("/sessions/{session_id}/stop")
+def stop_session(session_id: str, notes: str = ""):
+    s = _lazy().stop_session(session_id, notes)
+    if not s:
+        raise HTTPException(404, "Session not found")
+    return asdict(s)
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str):
+    s = _lazy().get_session(session_id)
+    if not s:
+        raise HTTPException(404, "Session not found")
+    return s
+
+
+@router.get("/sessions")
+def list_sessions(limit: int = 20):
+    return {"sessions": _lazy().list_sessions(limit)}
