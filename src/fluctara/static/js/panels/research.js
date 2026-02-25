@@ -20,7 +20,7 @@ window.researchPanel = {
             const d = await api.get('/api/v1/research/templates');
             const el = document.getElementById('res-templates');
             el.innerHTML = d.templates.map(t => `<div class="card">
-                <div class="flex-between"><h4>${t.name}</h4><span class="badge">${t.category}</span></div>
+                <div class="flex-between"><h4>${t.name}</h4><span class="badge">${t.study_type}</span></div>
                 <p class="text-sm text-muted">${t.description}</p>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }

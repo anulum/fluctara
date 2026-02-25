@@ -14,7 +14,7 @@ window.voicecmdPanel = {
         try {
             const d = await api.get('/api/v1/voice/categories');
             const el = document.getElementById('vc-categories');
-            el.innerHTML = d.categories.map(c => `<span class="badge badge-blue" style="margin:2px">${c.name}</span>`).join('');
+            el.innerHTML = d.categories.map(c => `<span class="badge badge-blue" style="margin:2px">${c}</span>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -22,9 +22,9 @@ window.voicecmdPanel = {
         try {
             const d = await api.get('/api/v1/voice/history');
             const el = document.getElementById('vc-history');
-            if (!d.commands.length) { el.innerHTML = '<p class="text-muted">No command history</p>'; return; }
-            el.innerHTML = d.commands.map(c => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <span class="mono text-sm">${c.text}</span>
+            if (!d.history.length) { el.innerHTML = '<p class="text-muted">No command history</p>'; return; }
+            el.innerHTML = d.history.map(c => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
+                <span class="mono text-sm">${c.raw_text}</span>
                 <span class="badge">${c.intent}</span>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
@@ -39,7 +39,7 @@ window.voicecmdPanel = {
             const d = await api.post('/api/v1/voice/command', { text });
             document.getElementById('vc-response').innerHTML = `<div class="card">
                 <div class="flex-between"><h4>Response</h4><span class="badge badge-green">${d.intent}</span></div>
-                <p class="text-sm" style="margin-top:4px">${d.response_text}</p>
+                <p class="text-sm" style="margin-top:4px">${d.response}</p>
                 ${d.confidence ? `<div class="text-sm text-muted">Confidence: ${(d.confidence * 100).toFixed(0)}%</div>` : ''}
             </div>`;
             await this.loadHistory();

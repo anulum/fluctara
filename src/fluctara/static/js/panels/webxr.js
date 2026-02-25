@@ -8,9 +8,9 @@ window.webxrPanel = {
             const el = document.getElementById('xr-environments');
             if (!d.environments.length) { el.innerHTML = '<p class="text-muted">No environments available</p>'; return; }
             el.innerHTML = d.environments.map(e => `<div class="card">
-                <div class="flex-between"><h4>${e.name}</h4><span class="badge badge-blue">${e.type}</span></div>
-                <p class="text-sm text-muted">${e.description}</p>
-                <div class="text-sm mono" style="margin-top:4px">Audio sources: ${e.audio_sources || 0}</div>
+                <div class="flex-between"><h4>${e.environment}</h4><span class="badge badge-blue">${e.id}</span></div>
+                <div class="text-sm text-muted">Reverb: ${e.audio_reverb} · Particles: ${e.particle_count}</div>
+                <div class="text-sm mono" style="margin-top:4px">Ambient: ${e.ambient_intensity} · Fog: ${e.fog_density}</div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },

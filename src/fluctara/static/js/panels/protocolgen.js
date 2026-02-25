@@ -8,7 +8,7 @@ window.protocolgenPanel = {
             const el = document.getElementById('pg-goals');
             if (!d.goals.length) { el.innerHTML = '<p class="text-muted">No goals available</p>'; return; }
             el.innerHTML = d.goals.map(g =>
-                `<button class="btn btn-sm" onclick="protocolgenPanel.selectGoal('${g}')">${g}</button>`
+                `<button class="btn btn-sm" onclick="protocolgenPanel.selectGoal('${g.goal}')">${g.goal}</button>`
             ).join(' ');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -24,10 +24,10 @@ window.protocolgenPanel = {
     async generateBlueprint() {
         const user_id = document.getElementById('pg-user').value.trim();
         const goal = this._selectedGoal;
-        const duration_sec = parseInt(document.getElementById('pg-duration').value) || 600;
+        const duration_seconds = parseInt(document.getElementById('pg-duration').value) || 600;
         if (!user_id || !goal) { toast('Select a goal and enter user ID', 'warn'); return; }
         try {
-            const bp = await api.post('/api/v1/protocolgen/blueprints', { user_id, goal, duration_sec });
+            const bp = await api.post('/api/v1/protocolgen/blueprints', { user_id, goal, duration_seconds });
             toast('Blueprint generated', 'success');
             this._renderBlueprint(bp);
             await this.listBlueprints();
@@ -38,10 +38,10 @@ window.protocolgenPanel = {
         const el = document.getElementById('pg-blueprint');
         const stages = bp.stages || [];
         el.innerHTML = `<div class="card"><h4>${bp.goal}</h4>
-            <div class="text-sm text-muted">${bp.duration_sec}s &middot; ${stages.length} stages</div>
+            <div class="text-sm text-muted">${bp.total_duration_seconds}s &middot; ${stages.length} stages</div>
             ${stages.map(s => `<div style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <div class="flex-between"><span class="badge">${s.name}</span><span class="mono text-sm">${s.freq_hz?.toFixed(1) || '--'} Hz</span></div>
-                <div class="text-sm text-muted">${s.duration_sec}s</div>
+                <div class="flex-between"><span class="badge">${s.stage}</span><span class="mono text-sm">${s.target_hz?.toFixed(1) || '--'} Hz</span></div>
+                <div class="text-sm text-muted">${s.duration_seconds}s</div>
             </div>`).join('')}
         </div>`;
     },
@@ -54,7 +54,7 @@ window.protocolgenPanel = {
             const bps = d.blueprints || [];
             if (!bps.length) { el.innerHTML = '<p class="text-muted">No blueprints</p>'; return; }
             el.innerHTML = bps.map(bp => `<div class="card" onclick="protocolgenPanel._renderBlueprint(${JSON.stringify(bp).replace(/"/g, '&quot;')})" style="cursor:pointer">
-                <div class="flex-between"><h4>${bp.goal}</h4><span class="mono text-sm">${bp.duration_sec}s</span></div>
+                <div class="flex-between"><h4>${bp.goal}</h4><span class="mono text-sm">${bp.total_duration_seconds}s</span></div>
                 <div class="text-sm text-muted">${(bp.stages || []).length} stages</div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }

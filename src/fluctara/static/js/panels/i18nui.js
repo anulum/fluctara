@@ -10,7 +10,7 @@ window.i18nuiPanel = {
             el.innerHTML = d.languages.map(l => `<div class="card">
                 <div class="flex-between">
                     <h4>${l.name} <span class="mono text-sm text-muted">${l.code}</span></h4>
-                    <span class="badge ${l.direction === 'rtl' ? 'badge-red' : 'badge-blue'}">${l.direction.toUpperCase()}</span>
+                    <span class="badge ${l.dir === 'rtl' ? 'badge-red' : 'badge-blue'}">${l.dir.toUpperCase()}</span>
                 </div>
                 <div class="text-sm text-muted">Coverage: ${l.coverage || '—'}%</div>
             </div>`).join('');
@@ -19,9 +19,9 @@ window.i18nuiPanel = {
 
     async loadColorBlindModes() {
         try {
-            const d = await api.get('/api/v1/i18n/colorblind-modes');
+            const d = await api.get('/api/v1/i18n/color-blind-modes');
             const el = document.getElementById('i18n-colorblind');
-            if (el) el.innerHTML = d.modes.map(m => `<span class="badge" style="margin:2px">${m.name}</span>`).join('');
+            if (el) el.innerHTML = d.modes.map(m => `<span class="badge" style="margin:2px">${m.mode}</span>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 

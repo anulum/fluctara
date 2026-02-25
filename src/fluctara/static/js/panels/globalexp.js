@@ -8,8 +8,8 @@ window.globalexpPanel = {
             const el = document.getElementById('ge-regions');
             if (!d.regions.length) { el.innerHTML = '<p class="text-muted">No regions configured</p>'; return; }
             el.innerHTML = d.regions.map(r => `<div class="card">
-                <div class="flex-between"><h4>${r.name}</h4><span class="badge badge-blue">${r.code}</span></div>
-                <div class="text-sm text-muted">Data residency: ${r.data_residency || '—'}</div>
+                <div class="flex-between"><h4>${r.display_name}</h4><span class="badge badge-blue">${r.region}</span></div>
+                <div class="text-sm text-muted">Timezone: ${r.timezone}</div>
                 <div style="margin-top:4px">${(r.frameworks || []).map(f => `<span class="badge" style="margin:2px">${f}</span>`).join('')}</div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
@@ -21,7 +21,7 @@ window.globalexpPanel = {
             const el = document.getElementById('ge-frameworks');
             el.innerHTML = d.frameworks.map(f => `<div class="card">
                 <div class="flex-between"><h4>${f.name}</h4><span class="badge">${f.jurisdiction}</span></div>
-                <p class="text-sm text-muted">${f.description}</p>
+                <div class="text-sm text-muted">${(f.requirements || []).join(', ')}</div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
