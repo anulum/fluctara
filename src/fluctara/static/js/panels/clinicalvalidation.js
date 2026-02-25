@@ -8,29 +8,28 @@ window.clinicalvalidationPanel = {
     async loadDashboard() {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/dashboard/overview');
+            const phases = Object.entries(d.studies_by_phase || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
             document.getElementById('cv-dashboard').innerHTML = `<div class="grid-3">
                 <div><span class="text-sm text-muted">Total Studies</span><div class="mono">${d.total_studies ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Active</span><div class="mono" style="color:var(--success)">${d.active_studies ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Enrolled</span><div class="mono">${d.total_enrolled ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Completed</span><div class="mono">${d.completed_studies ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Avg N</span><div class="mono">${(d.avg_target_n ?? 0).toFixed(0)}</div></div>
-                <div><span class="text-sm text-muted">Publications</span><div class="mono">${d.publications ?? 0}</div></div>
-            </div>`;
+                <div><span class="text-sm text-muted">Participants</span><div class="mono">${d.total_participants ?? 0}</div></div>
+                <div><span class="text-sm text-muted">Adverse Events</span><div class="mono">${d.total_aes ?? 0}</div></div>
+            </div>
+            ${phases ? `<div class="text-sm text-muted" style="margin-top:var(--space-sm)">By phase: ${phases}</div>` : ''}`;
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadStudies() {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/studies');
-            const statusColor = s => ({ active: 'badge-green', completed: 'badge-blue', recruiting: 'badge-blue', paused: 'badge-red' }[s] ?? '');
+            const phaseColor = p => ({ design: '', recruitment: 'badge-blue', intervention: 'badge-green', completed: 'badge-blue', analysis: 'badge-green' }[p] ?? '');
             document.getElementById('cv-studies').innerHTML = d.studies.map(s =>
                 `<div class="card">
                     <div class="flex-between">
                         <h4>${s.title}</h4>
-                        <span class="badge ${statusColor(s.status)}">${s.status}</span>
+                        <span class="badge ${phaseColor(s.phase)}">${s.phase}</span>
                     </div>
                     <div class="text-sm text-muted">N=${s.target_n} &middot; ${s.blinding} &middot; ${s.randomization}</div>
-                    <div class="text-sm">${s.primary_endpoints}</div>
+                    <div class="text-sm">${Array.isArray(s.primary_endpoints) ? s.primary_endpoints.join(', ') : s.primary_endpoints}</div>
                 </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -50,19 +49,27 @@ window.clinicalvalidationPanel = {
         try {
             const d = await api.get('/api/v1/clinicalvalidation/randomization/methods');
             const sel = document.getElementById('cv-randomization');
-            sel.innerHTML = d.methods.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+            if (sel) sel.innerHTML = d.methods.map(m => `<option value="${m}">${m}</option>`).join('');
+            const display = document.getElementById('cv-methods');
+            if (display) display.innerHTML = d.methods.map(m =>
+                `<span class="badge" style="margin:2px">${m}</span>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async createStudy() {
-        const title              = document.getElementById('cv-title').value.trim();
-        const primary_endpoints  = document.getElementById('cv-endpoints').value.trim();
-        const blinding           = document.getElementById('cv-blinding').value;
-        const randomization      = document.getElementById('cv-randomization').value;
-        const target_n           = parseInt(document.getElementById('cv-target-n').value, 10);
-        if (!title || !primary_endpoints) { toast('Title and endpoints required', 'warn'); return; }
+        const title             = document.getElementById('cv-title').value.trim();
+        const endpointsRaw      = document.getElementById('cv-endpoints').value.trim();
+        const blinding          = document.getElementById('cv-blinding').value;
+        const randomization     = document.getElementById('cv-randomization').value;
+        const target_n          = parseInt(document.getElementById('cv-target-n').value, 10);
+        if (!title || !endpointsRaw) { toast('Title and endpoints required', 'warn'); return; }
+        const primary_endpoints = endpointsRaw.split(',').map(s => s.trim()).filter(Boolean);
+        const arms = [
+            { name: 'Treatment', intervention_type: 'active', target_n: Math.ceil(target_n / 2) },
+            { name: 'Control', intervention_type: 'placebo', target_n: Math.floor(target_n / 2) }
+        ];
         try {
-            await api.post('/api/v1/clinicalvalidation/studies', { title, primary_endpoints, blinding, randomization, target_n });
+            await api.post('/api/v1/clinicalvalidation/studies/create', { title, primary_endpoints, blinding, randomization, target_n, arms });
             toast('Study created', 'success');
             await this.loadStudies();
             await this.loadDashboard();

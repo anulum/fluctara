@@ -32,12 +32,13 @@ window.therapyPanel = {
         if (!content) return;
         document.getElementById('th-input').value = '';
         try {
-            const d = await api.post(`/api/v1/therapy/session/${this._sessionId}/message`, { content });
+            const d = await api.post(`/api/v1/therapy/session/${this._sessionId}/message`, { text: content });
             const el = document.getElementById('th-messages');
+            const reply = d.response?.content || d.response || '';
             el.innerHTML += `<div class="card" style="margin-bottom:var(--space-sm)">
                 <div class="text-sm text-muted">You</div><div>${content}</div></div>
                 <div class="card" style="margin-bottom:var(--space-sm);border-left:3px solid var(--primary)">
-                <div class="text-sm text-muted">Therapist</div><div>${d.response}</div></div>`;
+                <div class="text-sm text-muted">Therapist</div><div>${reply}</div></div>`;
             el.scrollTop = el.scrollHeight;
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -78,10 +79,10 @@ window.therapyPanel = {
     async loadAssessments() {
         try {
             const d = await api.get('/api/v1/therapy/assessments');
-            document.getElementById('th-assessments').innerHTML = d.assessments.map(a =>
+            document.getElementById('th-assessments').innerHTML = (d.measures || []).map(a =>
                 `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
                     <span class="text-sm">${a.name}</span>
-                    <span class="badge badge-blue">${a.type}</span>
+                    <span class="badge badge-blue">${a.full_name}</span>
                 </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -89,9 +90,9 @@ window.therapyPanel = {
     async loadExercises() {
         try {
             const d = await api.get('/api/v1/therapy/exercises');
-            document.getElementById('th-exercises').innerHTML = d.exercises.map(x =>
+            document.getElementById('th-exercises').innerHTML = (d.exercises || []).map(x =>
                 `<div class="card" style="margin-bottom:var(--space-sm)">
-                    <div class="flex-between"><span class="text-sm">${x.name}</span><span class="badge">${x.duration_min} min</span></div>
+                    <div class="flex-between"><span class="text-sm">${x.name}</span><span class="badge">${x.duration_minutes} min</span></div>
                     <div class="text-sm text-muted">${x.description}</div>
                 </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }

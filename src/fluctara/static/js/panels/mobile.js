@@ -25,7 +25,7 @@ window.mobilePanel = {
                     <span class="mono text-sm">${dev.device_id.substring(0, 12)}...</span>
                     <span class="badge badge-blue">${dev.platform}</span>
                 </div>
-                <div class="text-sm text-muted" style="margin-top:2px">Last seen: ${dev.last_seen || '--'}</div>
+                <div class="text-sm text-muted" style="margin-top:2px">Last active: ${dev.last_active || '--'}</div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -43,10 +43,9 @@ window.mobilePanel = {
             const d = await api.get(`/api/v1/mobile/sync/status/${device_id}`);
             document.getElementById('mob-sync').innerHTML = `<div class="card"><h4>Sync Status</h4>
                 <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div><span class="text-muted">Last sync:</span> <span class="mono">${d.last_sync || '--'}</span></div>
-                    <div><span class="text-muted">Pending:</span> <span class="mono">${d.pending_items ?? 0}</span></div>
-                    <div><span class="text-muted">Status:</span> <span class="badge ${d.sync_ok ? 'badge-green' : 'badge-red'}">${d.sync_ok ? 'OK' : 'Error'}</span></div>
-                    <div><span class="text-muted">Version:</span> <span class="mono">${d.app_version || '--'}</span></div>
+                    <div><span class="text-muted">Last sync attempt:</span> <span class="mono">${d.last_sync_attempt || '--'}</span></div>
+                    <div><span class="text-muted">Pending:</span> <span class="mono">${d.pending_count ?? 0}</span></div>
+                    <div><span class="text-muted">Total queued:</span> <span class="mono">${d.total_queued ?? 0}</span></div>
                 </div>
             </div>`;
         } catch (e) { toast(e.message, 'error'); }

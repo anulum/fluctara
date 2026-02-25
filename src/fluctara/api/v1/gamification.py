@@ -203,14 +203,6 @@ def update_challenge_progress(challenge_id: str, req: ChallengeProgressRequest):
         raise HTTPException(404, "Challenge not found")
 
 
-@router.get("/challenges/{challenge_id}")
-def get_challenge(challenge_id: str):
-    try:
-        return _lazy().challenges.get(challenge_id)
-    except KeyError:
-        raise HTTPException(404, "Challenge not found")
-
-
 @router.get("/challenges/active")
 def list_active_challenges():
     return {"challenges": _lazy().challenges.list_active()}
@@ -219,6 +211,14 @@ def list_active_challenges():
 @router.get("/challenges/templates")
 def get_challenge_templates():
     return {"templates": _lazy().challenges.list_active()}
+
+
+@router.get("/challenges/{challenge_id}")
+def get_challenge(challenge_id: str):
+    try:
+        return _lazy().challenges.get(challenge_id)
+    except KeyError:
+        raise HTTPException(404, "Challenge not found")
 
 
 # --- Leaderboard ---

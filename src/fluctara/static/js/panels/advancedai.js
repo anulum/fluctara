@@ -29,16 +29,16 @@ window.advancedaiPanel = {
                     </div>
                 </div>`;
             }).join('');
-        } catch (e) { toast(e.message, 'error'); }
+        } catch { /* 404 expected when birth date not set */ }
     },
 
     async getRecommendation() {
         const goals = document.getElementById('aa-goals').value.split(',').map(s => s.trim()).filter(Boolean);
         try {
-            const d = await api.post('/api/v1/advancedai/recommend', { user_id: 'demo_user', preferred_goals: goals });
+            const d = await api.post('/api/v1/advancedai/recommend', { user_id: 'demo_user', goals });
             document.getElementById('aa-rec').innerHTML = `<div class="card">
-                <div class="flex-between"><h4>${d.protocol_name || d.recommendation}</h4><span class="badge badge-blue">${d.confidence ?? ''}</span></div>
-                <p class="text-sm text-muted">${d.rationale || ''}</p>
+                <div class="flex-between"><h4>${d.recommended_protocol}</h4><span class="badge badge-blue">${d.confidence ?? ''}</span></div>
+                <p class="text-sm text-muted">${d.recommended_goal} — ${d.reasoning || ''}</p>
             </div>`;
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -50,10 +50,10 @@ window.advancedaiPanel = {
             const d = await api.post('/api/v1/advancedai/protocol/generate', { goal });
             document.getElementById('aa-protocol').innerHTML = `<div class="card">
                 <div class="grid-2 text-sm">
-                    <div><span class="text-muted">Frequency:</span> <span class="mono">${d.frequency_hz} Hz</span></div>
-                    <div><span class="text-muted">Duration:</span> <span class="mono">${d.duration_minutes} min</span></div>
-                    <div><span class="text-muted">Mode:</span> ${d.mode || '--'}</div>
-                    <div><span class="text-muted">Intensity:</span> <span class="mono">${d.intensity ?? '--'}</span></div>
+                    <div><span class="text-muted">Frequency:</span> <span class="mono">${d.beat_frequency} Hz</span></div>
+                    <div><span class="text-muted">Duration:</span> <span class="mono">${d.session_duration} min</span></div>
+                    <div><span class="text-muted">Reasoning:</span> ${d.generation_reasoning || '--'}</div>
+                    <div><span class="text-muted">Modulation:</span> <span class="mono">${d.modulation_depth ?? '--'}</span></div>
                 </div>
             </div>`;
         } catch (e) { toast(e.message, 'error'); }
@@ -67,7 +67,7 @@ window.advancedaiPanel = {
             const d = await api.post('/api/v1/advancedai/coach/chat', { user_id: 'demo_user', message: msg, style });
             const el = document.getElementById('aa-chat');
             el.innerHTML += `<div class="text-sm" style="margin-bottom:4px"><span class="text-muted">You:</span> ${msg}</div>
-                <div class="text-sm" style="margin-bottom:8px"><span class="badge badge-blue">Coach</span> ${d.response}</div>`;
+                <div class="text-sm" style="margin-bottom:8px"><span class="badge badge-blue">Coach</span> ${d.message}</div>`;
             document.getElementById('aa-msg').value = '';
         } catch (e) { toast(e.message, 'error'); }
     },

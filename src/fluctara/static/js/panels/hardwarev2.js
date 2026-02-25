@@ -8,14 +8,13 @@ window.hardwarev2Panel = {
             const el = document.getElementById('hw-providers');
             el.innerHTML = (d.providers || []).map(p => `<div class="card">
                 <div class="flex-between">
-                    <h4>${p.display_name || p.id}</h4>
-                    <span class="badge ${p.connected ? 'badge-green' : ''}">${p.connected ? 'Connected' : 'Not connected'}</span>
+                    <h4>${p.name || p.provider_id}</h4>
+                    <span class="badge">${p.auth_method}</span>
                 </div>
-                <p class="text-sm text-muted">${p.description || ''}</p>
-                <div class="text-sm" style="margin-top:4px">${(p.metrics || []).join(' &middot; ')}</div>
+                <div class="text-sm" style="margin-top:4px">${(p.features || []).join(' &middot; ')}</div>
+                <div class="text-sm text-muted" style="margin-top:2px">Accuracy: <span class="mono">${p.accuracy}</span></div>
                 <div style="margin-top:8px">
-                    <button class="btn btn-sm btn-primary" onclick="hardwarev2Panel.connectDevice('${p.id}')">Connect</button>
-                    ${p.connected ? `<button class="btn btn-sm" style="margin-left:6px" onclick="hardwarev2Panel.disconnectDevice('${p.id}')">Disconnect</button>` : ''}
+                    <button class="btn btn-sm btn-primary" onclick="hardwarev2Panel.connectDevice('${p.provider_id}')">Connect</button>
                 </div>
             </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
@@ -58,10 +57,10 @@ window.hardwarev2Panel = {
             const d = await api.get('/api/v1/hardwarev2/whoop/recovery?user_id=demo_user');
             document.getElementById('hw-whoop').innerHTML = `<div class="card"><h4>WHOOP Recovery</h4>
                 <div class="grid-2 text-sm" style="margin-top:4px">
-                    <div><span class="text-muted">Score:</span> <span class="mono">${d.recovery_score ?? '--'}%</span></div>
-                    <div><span class="text-muted">HRV:</span> <span class="mono">${d.hrv_rmssd_ms ?? '--'} ms</span></div>
+                    <div><span class="text-muted">Score:</span> <span class="mono">${d.recovery_score_pct ?? '--'}%</span></div>
+                    <div><span class="text-muted">HRV:</span> <span class="mono">${d.hrv_ms ?? '--'} ms</span></div>
                     <div><span class="text-muted">RHR:</span> <span class="mono">${d.resting_hr ?? '--'} bpm</span></div>
-                    <div><span class="text-muted">Strain:</span> <span class="mono">${d.strain ?? '--'}</span></div>
+                    <div><span class="text-muted">Strain:</span> <span class="mono">${d.strain_yesterday ?? '--'}</span></div>
                 </div>
             </div>`;
         } catch (e) { toast(e.message, 'error'); }

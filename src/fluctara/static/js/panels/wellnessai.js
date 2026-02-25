@@ -8,15 +8,15 @@ window.wellnessaiPanel = {
     async loadDashboard() {
         try {
             const d = await api.get('/api/v1/wellnessai/dashboard/demo_user');
+            const metricList = (d.tracked_metrics ?? []).join(', ') || 'none';
+            const latestEntries = Object.entries(d.latest_values ?? {});
             document.getElementById('wa-dashboard').innerHTML = `<div class="grid-3">
-                <div><span class="text-sm text-muted">Wellness Score</span><div class="mono">${(d.wellness_score ?? 0).toFixed(1)}</div></div>
-                <div><span class="text-sm text-muted">Trend</span><div class="mono">${d.trend ?? '--'}</div></div>
-                <div><span class="text-sm text-muted">Risk Level</span>
-                    <div><span class="badge ${d.risk_level === 'high' ? 'badge-red' : d.risk_level === 'medium' ? '' : 'badge-green'}">${d.risk_level ?? '--'}</span></div>
-                </div>
+                <div><span class="text-sm text-muted">Data Points</span><div class="mono">${d.total_data_points ?? 0}</div></div>
+                <div><span class="text-sm text-muted">Tracked Metrics</span><div class="mono text-sm">${metricList}</div></div>
+                <div><span class="text-sm text-muted">Span (days)</span><div class="mono">${d.data_span_days ?? 0}</div></div>
             </div>
-            ${d.top_recommendations ? `<div style="margin-top:var(--space-sm)">${d.top_recommendations.map(r =>
-                `<div class="text-sm" style="padding:2px 0">&bull; ${r}</div>`).join('')}</div>` : ''}`;
+            ${latestEntries.length ? `<div style="margin-top:var(--space-sm)">${latestEntries.map(([k, v]) =>
+                `<div class="text-sm" style="padding:2px 0">&bull; ${k}: <span class="mono">${v}</span></div>`).join('')}</div>` : ''}`;
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -32,31 +32,32 @@ window.wellnessaiPanel = {
 
     async getPredictions() {
         const sel = document.getElementById('wa-pred-type');
-        const prediction_types = [sel.value];
+        const types = [sel.value];
         try {
-            const d = await api.post('/api/v1/wellnessai/predict', { user_id: 'demo_user', prediction_types, features: {} });
+            const d = await api.post('/api/v1/wellnessai/predict', { user_id: 'demo_user', types, features: {} });
             document.getElementById('wa-predictions').innerHTML = d.predictions.map(p =>
                 `<div class="card">
                     <div class="flex-between">
-                        <span class="text-sm">${p.type}</span>
+                        <span class="text-sm">${p.prediction_type}</span>
                         <span class="badge badge-blue">${(p.confidence * 100).toFixed(0)}% conf</span>
                     </div>
-                    <div class="mono">${typeof p.value === 'number' ? p.value.toFixed(2) : p.value}</div>
-                    ${p.horizon ? `<div class="text-sm text-muted">${p.horizon}</div>` : ''}
+                    <div class="mono">${typeof p.predicted_value === 'number' ? p.predicted_value.toFixed(2) : p.predicted_value}</div>
+                    ${p.timeframe ? `<div class="text-sm text-muted">${p.timeframe}</div>` : ''}
                 </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async getRisk() {
-        const risk_type = document.getElementById('wa-risk-type').value;
+        const sel = document.getElementById('wa-risk-type');
+        const risk_type = sel ? sel.value : 'burnout';
         try {
             const d = await api.post('/api/v1/wellnessai/risk/assess', { user_id: 'demo_user', risk_type, indicators: {} });
-            const color = d.level === 'high' ? 'var(--danger)' : d.level === 'medium' ? 'var(--warning)' : 'var(--success)';
+            const color = d.risk_level === 'high' ? 'var(--danger)' : d.risk_level === 'moderate' ? 'var(--warning)' : 'var(--success)';
             document.getElementById('wa-risk').innerHTML = `<div class="card" style="border-left:3px solid ${color}">
                 <div class="flex-between"><span>${risk_type}</span>
-                    <span class="badge" style="background:${color}">${d.level}</span></div>
-                <div class="mono">${(d.score ?? 0).toFixed(2)}</div>
-                ${d.factors ? `<div class="text-sm text-muted">${d.factors.join(', ')}</div>` : ''}
+                    <span class="badge" style="background:${color}">${d.risk_level}</span></div>
+                <div class="mono">${(d.risk_score ?? 0).toFixed(2)}</div>
+                ${d.contributing_factors?.length ? `<div class="text-sm text-muted">${d.contributing_factors.map(f => f.indicator).join(', ')}</div>` : ''}
             </div>`;
         } catch (e) { toast(e.message, 'error'); }
     },
@@ -65,11 +66,14 @@ window.wellnessaiPanel = {
         const goals = document.getElementById('wa-goals').value.split(',').map(s => s.trim()).filter(Boolean);
         try {
             const d = await api.post('/api/v1/wellnessai/recommendations', { user_id: 'demo_user', goals });
-            document.getElementById('wa-recs').innerHTML = d.recommendations.map(r =>
-                `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span class="text-sm">${r.action}</span>
-                    <span class="badge ${r.priority === 'high' ? 'badge-red' : r.priority === 'medium' ? '' : 'badge-green'}">${r.priority}</span>
-                </div>`).join('');
+            document.getElementById('wa-recommendations').innerHTML = d.recommendations.map(r => {
+                const pct = (r.priority * 100).toFixed(0);
+                const cls = r.priority >= 0.6 ? 'badge-red' : r.priority >= 0.3 ? '' : 'badge-green';
+                return `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
+                    <span class="text-sm">${r.title}</span>
+                    <span class="badge ${cls}">${pct}%</span>
+                </div>`;
+            }).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -77,7 +81,7 @@ window.wellnessaiPanel = {
         try {
             const d = await api.get('/api/v1/wellnessai/predict/types');
             const sel = document.getElementById('wa-pred-type');
-            sel.innerHTML = d.types.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            sel.innerHTML = d.types.map(t => `<option value="${t}">${t}</option>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
@@ -85,18 +89,16 @@ window.wellnessaiPanel = {
         try {
             const d = await api.get('/api/v1/wellnessai/risk/types');
             const sel = document.getElementById('wa-risk-type');
-            sel.innerHTML = d.types.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            if (sel) sel.innerHTML = d.types.map(t => `<option value="${t}">${t}</option>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async getDailyInsights() {
         try {
             const d = await api.post('/api/v1/wellnessai/insights/daily', { user_id: 'demo_user', features: {} });
-            document.getElementById('wa-insights').innerHTML = d.insights.map(i =>
+            document.getElementById('wa-insights').innerHTML = d.insights.map(text =>
                 `<div class="card" style="margin-bottom:var(--space-sm)">
-                    <div class="flex-between"><span class="text-sm">${i.title}</span>
-                        <span class="badge">${i.category}</span></div>
-                    <div class="text-sm text-muted">${i.body}</div>
+                    <div class="text-sm">${text}</div>
                 </div>`).join('');
         } catch (e) { toast(e.message, 'error'); }
     }
