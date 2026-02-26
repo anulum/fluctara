@@ -1,0 +1,353 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""State machine that orchestrates an end-to-end entrainment session.
+
+Lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING → COOLDOWN → COMPLETE
+"""
+
+from __future__ import annotations
+
+import contextlib
+import threading
+import time
+import uuid
+
+from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
+
+GOAL_PROTOCOL_MAP = {
+    SessionGoal.FOCUS: "deep_focus",
+    SessionGoal.RELAX: "instant_calm",
+    SessionGoal.SLEEP: "gentle_relax",
+    SessionGoal.MEDITATE: "hrv_coherence",
+    SessionGoal.CUSTOM: "instant_calm",
+}
+
+
+class SessionOrchestrator:
+    MAX_TELEMETRY = 2000
+
+    def __init__(self):
+        self._state = SessionState.IDLE
+        self._session_id: str | None = None
+        self._config: StartSessionRequest | None = None
+        self._start_time: float | None = None
+        self._baseline_start: float | None = None
+        self._entraining_start: float | None = None
+        self._cooldown_start: float | None = None
+        self._protocol_id: str | None = None
+        self._telemetry: list[dict] = []
+        self._adaptation_count = 0
+        self._evs_scores: list[float] = []
+        self._baseline_powers: dict | None = None
+        self._lock = threading.Lock()
+
+        self._evs = None
+        self._bio = None
+        self._entrainment = None
+        self._coordinator = None
+        self._recommender = None
+        self._device_manager = None
+        self._session_store = None
+        self._outcome_tracker = None
+        self._device_id: str | None = None
+
+    @property
+    def state(self) -> SessionState:
+        return self._state
+
+    @property
+    def session_id(self) -> str | None:
+        return self._session_id
+
+    def configure(self, **kwargs) -> None:
+        """Inject subsystem references. Keys: evs, bio, entrainment,
+        coordinator, recommender, device_manager, session_store, outcome_tracker."""
+        with self._lock:
+            for key in (
+                "evs",
+                "bio",
+                "entrainment",
+                "coordinator",
+                "recommender",
+                "device_manager",
+                "session_store",
+                "outcome_tracker",
+            ):
+                if key in kwargs:
+                    setattr(self, f"_{key}", kwargs[key])
+
+    def start(self, config: StartSessionRequest) -> dict:
+        with self._lock:
+            if self._state != SessionState.IDLE:
+                raise RuntimeError(f"Cannot start from state {self._state.value}")
+            self._session_id = uuid.uuid4().hex[:16]
+            self._config = config
+            self._start_time = time.monotonic()
+            self._telemetry = []
+            self._adaptation_count = 0
+            self._evs_scores = []
+            self._baseline_powers = None
+            self._protocol_id = None
+
+        self._connect_device(config.device_type)
+        self._begin_baseline()
+
+        return {"session_id": self._session_id, "state": self._state.value}
+
+    def abort(self) -> dict:
+        with self._lock:
+            if self._state == SessionState.IDLE:
+                return {"state": "idle"}
+            summary = self._finalize(aborted=True)
+        self._cleanup()
+        return summary
+
+    def tick(self, device_data: dict) -> dict | None:
+        """Called on each device data arrival. Drives state transitions."""
+        state = self._state
+
+        if state == SessionState.BASELINE:
+            return self._tick_baseline(device_data)
+        if state == SessionState.ADAPTING:
+            return self._tick_adapting(device_data)
+        if state == SessionState.ENTRAINING:
+            return self._tick_entraining(device_data)
+        if state == SessionState.COOLDOWN:
+            return self._tick_cooldown(device_data)
+        return None
+
+    def status(self) -> dict:
+        with self._lock:
+            elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
+            return {
+                "session_id": self._session_id,
+                "state": self._state.value,
+                "protocol_id": self._protocol_id,
+                "elapsed_s": round(elapsed, 1),
+                "adaptation_count": self._adaptation_count,
+                "telemetry_count": len(self._telemetry),
+                "evs_avg": self._evs_avg(),
+                "evs_peak": self._evs_peak(),
+            }
+
+    def telemetry(self, n: int = 50) -> list[dict]:
+        with self._lock:
+            return list(self._telemetry[-n:])
+
+    # -- State handlers --
+
+    def _connect_device(self, device_type: str) -> None:
+        if self._device_manager is None:
+            return
+        try:
+            from fluctara.devices.catalog import DeviceType
+
+            dt = DeviceType(device_type)
+        except ValueError:
+            from fluctara.devices.catalog import DeviceType
+
+            dt = DeviceType.SYNTHETIC_EEG
+        result = self._device_manager.connect(device_type=dt)
+        self._device_id = result.get("device_id")
+
+    def _begin_baseline(self) -> None:
+        if self._evs is not None:
+            self._evs.reset()
+            self._evs.start_baseline()
+        with self._lock:
+            self._state = SessionState.BASELINE
+            self._baseline_start = time.monotonic()
+
+    def _tick_baseline(self, device_data: dict) -> dict:
+        eeg = device_data.get("eeg_channels")
+        if eeg and self._evs is not None:
+            for voltage in eeg[0]:
+                self._evs.add_baseline_sample(voltage)
+
+        elapsed = time.monotonic() - self._baseline_start if self._baseline_start else 0.0
+        if self._config and elapsed >= self._config.baseline_duration_s:
+            if self._evs is not None:
+                self._baseline_powers = self._evs.finalize_baseline()
+            self._select_protocol()
+            self._begin_adapting()
+            return self._make_telemetry(SessionState.ADAPTING)
+        return self._make_telemetry(SessionState.BASELINE)
+
+    def _select_protocol(self) -> None:
+        if self._config and self._config.protocol_id:
+            self._protocol_id = self._config.protocol_id
+            return
+        if self._recommender is not None and self._outcome_tracker is not None:
+            outcomes = self._outcome_tracker.list_recent(5)
+            recs = self._recommender.recommend(outcomes)
+            if recs:
+                self._protocol_id = recs[0]["protocol_id"]
+                return
+        goal = self._config.goal if self._config else SessionGoal.RELAX
+        self._protocol_id = GOAL_PROTOCOL_MAP.get(goal, "instant_calm")
+
+    def _begin_adapting(self) -> None:
+        if self._coordinator is not None:
+            self._coordinator.configure(evs=self._evs, bio=self._bio)
+            self._coordinator.start()
+        with self._lock:
+            self._state = SessionState.ADAPTING
+            self._entraining_start = time.monotonic()
+
+    def _tick_adapting(self, device_data: dict) -> dict:
+        snap = self._feed_data(device_data)
+        if snap is not None and snap.get("evs_score") is not None:
+            with self._lock:
+                self._state = SessionState.ENTRAINING
+                self._evs_scores.append(snap["evs_score"])
+            return self._make_telemetry(SessionState.ENTRAINING, evs_snapshot=snap)
+        return self._make_telemetry(SessionState.ADAPTING)
+
+    def _tick_entraining(self, device_data: dict) -> dict:
+        snap = self._feed_data(device_data)
+        adaptation = None
+        if self._coordinator is not None:
+            adaptation = self._coordinator.on_data(device_data)
+            if adaptation is not None:
+                with self._lock:
+                    self._adaptation_count += 1
+
+        if snap and snap.get("evs_score") is not None:
+            with self._lock:
+                self._evs_scores.append(snap["evs_score"])
+
+        elapsed = time.monotonic() - self._entraining_start if self._entraining_start else 0.0
+        if self._config and elapsed >= self._config.target_duration_s:
+            self._begin_cooldown()
+            return self._make_telemetry(
+                SessionState.COOLDOWN, evs_snapshot=snap, adaptation=adaptation
+            )
+
+        return self._make_telemetry(
+            SessionState.ENTRAINING, evs_snapshot=snap, adaptation=adaptation
+        )
+
+    def _begin_cooldown(self) -> None:
+        if self._coordinator is not None:
+            self._coordinator.stop()
+        with self._lock:
+            self._state = SessionState.COOLDOWN
+            self._cooldown_start = time.monotonic()
+
+    def _tick_cooldown(self, device_data: dict) -> dict:
+        elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
+        if self._config and elapsed >= self._config.cooldown_s:
+            with self._lock:
+                summary = self._finalize(aborted=False)
+            self._cleanup()
+            return summary
+        return self._make_telemetry(SessionState.COOLDOWN)
+
+    def _feed_data(self, device_data: dict) -> dict | None:
+        eeg = device_data.get("eeg_channels")
+        snap = None
+        if eeg and self._evs is not None:
+            for voltage in eeg[0]:
+                result = self._evs.add_sample(voltage)
+                if result is not None:
+                    snap = result
+
+        hr_rr = device_data.get("hr_rr_ms")
+        if hr_rr is not None and self._bio is not None:
+            self._bio.add_rr_interval(hr_rr)
+
+        return snap
+
+    # -- Finalization --
+
+    def _finalize(self, aborted: bool) -> dict:
+        elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
+        grade, avg, peak = "F", 0.0, 0.0
+        if self._evs is not None:
+            summary = self._evs.session_summary(elapsed)
+            if summary:
+                grade = summary.get("grade", "F")
+                avg = summary.get("avg_score", 0.0)
+                peak = summary.get("peak_score", 0.0)
+
+        if self._session_store is not None and self._protocol_id:
+            self._session_store.create(
+                protocol_id=self._protocol_id,
+                state={"telemetry_count": len(self._telemetry), "aborted": aborted},
+            )
+
+        recs: list[dict] = []
+        insights: dict = {}
+        if self._outcome_tracker is not None and self._protocol_id:
+            outcome = self._outcome_tracker.record(
+                protocol_id=self._protocol_id,
+                duration_s=elapsed,
+                evs_grade=grade,
+                evs_avg=avg,
+                evs_peak=peak,
+                adaptation_count=self._adaptation_count,
+            )
+            if self._recommender is not None:
+                outcomes = self._outcome_tracker.list_recent(5)
+                recs = self._recommender.recommend(outcomes)
+                insights = self._recommender.session_insights(outcome)
+
+        self._state = SessionState.COMPLETE
+        return {
+            "session_id": self._session_id,
+            "state": SessionState.COMPLETE.value,
+            "protocol_id": self._protocol_id,
+            "goal": self._config.goal.value if self._config else "",
+            "duration_s": round(elapsed, 1),
+            "baseline_powers": self._baseline_powers,
+            "evs_grade": grade,
+            "evs_avg": round(avg, 1),
+            "evs_peak": round(peak, 1),
+            "adaptation_count": self._adaptation_count,
+            "telemetry_count": len(self._telemetry),
+            "recommendations": recs,
+            "insights": insights,
+            "aborted": aborted,
+        }
+
+    def _cleanup(self) -> None:
+        if self._device_id and self._device_manager:
+            with contextlib.suppress(KeyError):
+                self._device_manager.disconnect(self._device_id)
+        if self._evs is not None:
+            self._evs.reset()
+        self._device_id = None
+        with self._lock:
+            self._state = SessionState.IDLE
+            self._session_id = None
+
+    # -- Helpers --
+
+    def _make_telemetry(self, state: SessionState, evs_snapshot=None, adaptation=None) -> dict:
+        event = {
+            "timestamp": time.time(),
+            "state": state.value,
+            "session_id": self._session_id,
+        }
+        if evs_snapshot:
+            event["evs_score"] = evs_snapshot.get("evs_score")
+            event["evs_snapshot"] = evs_snapshot
+        if adaptation:
+            event["adaptation"] = adaptation
+        with self._lock:
+            self._telemetry.append(event)
+            if len(self._telemetry) > self.MAX_TELEMETRY:
+                self._telemetry = self._telemetry[-self.MAX_TELEMETRY :]
+        return event
+
+    def _evs_avg(self) -> float:
+        if not self._evs_scores:
+            return 0.0
+        return round(sum(self._evs_scores) / len(self._evs_scores), 1)
+
+    def _evs_peak(self) -> float:
+        return round(max(self._evs_scores), 1) if self._evs_scores else 0.0

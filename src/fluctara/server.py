@@ -12,53 +12,54 @@ from fastapi.staticfiles import StaticFiles
 _STATIC_DIR = Path(__file__).parent / "static"
 
 from fluctara import __version__
+from fluctara.api.v1.advancedai import router as advancedai_router
+from fluctara.api.v1.analytics import router as analytics_router
 from fluctara.api.v1.audio import router as audio_router
 from fluctara.api.v1.auth import router as auth_router
 from fluctara.api.v1.biometrics import router as biometrics_router
 from fluctara.api.v1.clinical import router as clinical_router
+from fluctara.api.v1.clinicalcert import router as clinicalcert_router
+from fluctara.api.v1.clinicalvalidation import router as clinicalvalidation_router
 from fluctara.api.v1.closedloop import router as closedloop_router
-from fluctara.api.v1.devices import router as devices_router
-from fluctara.api.v1.entrainment import router as entrainment_router
-from fluctara.api.v1.evs import router as evs_router
-from fluctara.api.v1.intelligence import router as intelligence_router
-from fluctara.api.v1.scpn import router as scpn_router
-from fluctara.api.v1.sessions import router as sessions_router
-from fluctara.api.v1.ssgf import router as ssgf_router
-from fluctara.api.v1.protocols import router as protocols_router
-from fluctara.api.v1.analytics import router as analytics_router
+from fluctara.api.v1.collab import router as collab_router
+from fluctara.api.v1.community import router as community_router
 from fluctara.api.v1.content import router as content_router
 from fluctara.api.v1.cymatics import router as cymatics_router
-from fluctara.api.v1.sleep import router as sleep_router
-from fluctara.api.v1.immersive import router as immersive_router
-from fluctara.api.v1.voiceai import router as voiceai_router
 from fluctara.api.v1.datacollection import router as datacollection_router
-from fluctara.api.v1.hub import router as hub_router
-from fluctara.api.v1.multitenant import router as multitenant_router
-from fluctara.api.v1.expansion import router as expansion_router
-from fluctara.api.v1.protocolgen import router as protocolgen_router
-from fluctara.api.v1.reporting import router as reporting_router
-from fluctara.api.v1.collab import router as collab_router
-from fluctara.api.v1.predictive import router as predictive_router
-from fluctara.api.v1.notifications import router as notifications_router
-from fluctara.api.v1.marketplace import router as marketplace_router
-from fluctara.api.v1.federated import router as federated_router
-from fluctara.api.v1.webxr import router as webxr_router
-from fluctara.api.v1.research import router as research_router
-from fluctara.api.v1.sdk import router as sdk_router
-from fluctara.api.v1.i18n import router as i18n_router
-from fluctara.api.v1.voice import router as voice_router
-from fluctara.api.v1.researchcollab import router as researchcollab_router
-from fluctara.api.v1.globalexp import router as globalexp_router
-from fluctara.api.v1.advancedai import router as advancedai_router
-from fluctara.api.v1.community import router as community_router
-from fluctara.api.v1.clinicalcert import router as clinicalcert_router
-from fluctara.api.v1.hardwarev2 import router as hardwarev2_router
+from fluctara.api.v1.devices import router as devices_router
 from fluctara.api.v1.enterprise import router as enterprise_router
-from fluctara.api.v1.mobile import router as mobile_router
-from fluctara.api.v1.therapy import router as therapy_router
+from fluctara.api.v1.entrainment import router as entrainment_router
+from fluctara.api.v1.evs import router as evs_router
+from fluctara.api.v1.expansion import router as expansion_router
+from fluctara.api.v1.federated import router as federated_router
 from fluctara.api.v1.fnirs import router as fnirs_router
 from fluctara.api.v1.gamification import router as gamification_router
-from fluctara.api.v1.clinicalvalidation import router as clinicalvalidation_router
+from fluctara.api.v1.globalexp import router as globalexp_router
+from fluctara.api.v1.hardwarev2 import router as hardwarev2_router
+from fluctara.api.v1.hub import router as hub_router
+from fluctara.api.v1.i18n import router as i18n_router
+from fluctara.api.v1.immersive import router as immersive_router
+from fluctara.api.v1.intelligence import router as intelligence_router
+from fluctara.api.v1.marketplace import router as marketplace_router
+from fluctara.api.v1.mobile import router as mobile_router
+from fluctara.api.v1.multitenant import router as multitenant_router
+from fluctara.api.v1.notifications import router as notifications_router
+from fluctara.api.v1.orchestrator import router as orchestrator_router
+from fluctara.api.v1.predictive import router as predictive_router
+from fluctara.api.v1.protocolgen import router as protocolgen_router
+from fluctara.api.v1.protocols import router as protocols_router
+from fluctara.api.v1.reporting import router as reporting_router
+from fluctara.api.v1.research import router as research_router
+from fluctara.api.v1.researchcollab import router as researchcollab_router
+from fluctara.api.v1.scpn import router as scpn_router
+from fluctara.api.v1.sdk import router as sdk_router
+from fluctara.api.v1.sessions import router as sessions_router
+from fluctara.api.v1.sleep import router as sleep_router
+from fluctara.api.v1.ssgf import router as ssgf_router
+from fluctara.api.v1.therapy import router as therapy_router
+from fluctara.api.v1.voice import router as voice_router
+from fluctara.api.v1.voiceai import router as voiceai_router
+from fluctara.api.v1.webxr import router as webxr_router
 from fluctara.api.v1.wellnessai import router as wellnessai_router
 from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
@@ -66,6 +67,7 @@ from fluctara.ws.closedloop import router as ws_closedloop_router
 from fluctara.ws.devices import router as ws_devices_router
 from fluctara.ws.entrainment import router as ws_entrainment_router
 from fluctara.ws.evs import router as ws_evs_router
+from fluctara.ws.orchestrator import router as ws_orchestrator_router
 from fluctara.ws.scpn import router as ws_scpn_router
 from fluctara.ws.ssgf import router as ws_ssgf_router
 
@@ -141,6 +143,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(gamification_router)
     app.include_router(clinicalvalidation_router)
     app.include_router(wellnessai_router)
+    app.include_router(orchestrator_router)
+    app.include_router(ws_orchestrator_router)
 
     @app.get("/health")
     async def health():

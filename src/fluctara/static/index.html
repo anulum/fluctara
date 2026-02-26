@@ -33,6 +33,7 @@
     <div class="nav-section">
         <div class="nav-section-label">Overview</div>
         <button class="nav-item active" data-panel="dashboard"><span class="nav-icon">&#9678;</span> Dashboard</button>
+        <button class="nav-item" data-panel="orchestrator"><span class="nav-icon">&#9654;</span> Session</button>
     </div>
     <div class="nav-section">
         <div class="nav-section-label">Audio Engine</div>
@@ -165,6 +166,74 @@
                 <div><span class="mono" id="dash-ssgf-steps">--</span><div class="stat-label">SSGF Steps</div></div>
             </div>
         </div>
+    </div>
+</section>
+
+<!-- ═══════════ Session Orchestrator ═══════════ -->
+<section id="panel-orchestrator" class="panel">
+    <div class="panel-header"><h2>Autonomous Session</h2><p>End-to-end entrainment: baseline, adapt, entrain, verify</p></div>
+
+    <div class="card">
+        <div class="flex-between" style="margin-bottom:var(--space-md)">
+            <div class="flex-row">
+                <span>State:</span> <span id="orch-state" class="badge badge-blue">IDLE</span>
+                <span class="text-sm text-muted">Protocol: <span class="mono" id="orch-protocol">--</span></span>
+                <span class="text-sm text-muted">Elapsed: <span class="mono" id="orch-elapsed">0s</span></span>
+            </div>
+            <div class="flex-row">
+                <button id="orch-start-btn" class="btn btn-success" onclick="orchestratorPanel.startSession()">Start Session</button>
+                <button id="orch-abort-btn" class="btn btn-danger hidden" onclick="orchestratorPanel.abortSession()">Abort</button>
+            </div>
+        </div>
+
+        <div id="orch-config">
+            <div class="grid-4" style="margin-bottom:var(--space-md)">
+                <div>
+                    <label class="text-sm text-muted">Goal</label>
+                    <select id="orch-goal" class="input" style="width:100%">
+                        <option value="relax">Relax</option>
+                        <option value="focus">Focus</option>
+                        <option value="sleep">Sleep</option>
+                        <option value="meditate">Meditate</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-sm text-muted">Duration (s)</label>
+                    <input id="orch-duration" class="input" type="number" value="600" min="60" max="7200" style="width:100%">
+                </div>
+                <div>
+                    <label class="text-sm text-muted">Baseline (s)</label>
+                    <input id="orch-baseline" class="input" type="number" value="30" min="10" max="120" style="width:100%">
+                </div>
+                <div>
+                    <label class="text-sm text-muted">Cooldown (s)</label>
+                    <input id="orch-cooldown" class="input" type="number" value="30" min="5" max="120" style="width:100%">
+                </div>
+            </div>
+            <div>
+                <label class="text-sm text-muted">Simulated target Hz</label>
+                <input id="orch-target-hz" class="input" type="number" value="10" min="1" max="40" step="0.5" style="width:120px">
+            </div>
+        </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:var(--space-md)">
+        <div class="card" style="text-align:center">
+            <div id="orch-gauge-wrap"></div>
+            <div class="grid-2" style="margin-top:var(--space-sm)">
+                <div class="metric-card"><div class="stat-value mono" id="orch-evs-score">--</div><div class="stat-label">EVS Score</div></div>
+                <div class="metric-card"><div class="stat-value mono" id="orch-adaptation-count">0</div><div class="stat-label">Adaptations</div></div>
+            </div>
+        </div>
+        <div class="card">
+            <h4>EVS Timeline</h4>
+            <canvas id="orch-timeline" width="480" height="180"></canvas>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:var(--space-md)">
+        <h4>Session Summary</h4>
+        <div id="orch-summary"><p class="text-muted">Start a session to see results</p></div>
     </div>
 </section>
 
@@ -1376,6 +1445,7 @@
 <script src="js/components/gauge.js"></script>
 <script src="js/components/timeline.js"></script>
 <script src="js/panels/dashboard.js"></script>
+<script src="js/panels/orchestrator.js"></script>
 <script src="js/panels/audio.js"></script>
 <script src="js/panels/entrainment.js"></script>
 <script src="js/panels/evs.js"></script>
