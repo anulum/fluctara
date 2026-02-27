@@ -55,7 +55,16 @@ def register(req: RegisterRequest):
     except ValueError:
         raise HTTPException(409, "Email already registered") from None
     token = create_token(user.id, _secret())
-    return {"user_id": user.id, "token": token}
+    return {
+        "token": token,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "created_at": user.created_at,
+            "preferences": user.preferences,
+        },
+    }
 
 
 @router.post("/login")
@@ -65,7 +74,16 @@ def login(req: LoginRequest):
     if user is None:
         raise HTTPException(401, "Invalid credentials") from None
     token = create_token(user.id, _secret())
-    return {"user_id": user.id, "token": token}
+    return {
+        "token": token,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "created_at": user.created_at,
+            "preferences": user.preferences,
+        },
+    }
 
 
 def _extract_user_id(request: Request) -> str:
@@ -92,6 +110,7 @@ def get_me(request: Request):
         "id": user.id,
         "email": user.email,
         "display_name": user.display_name,
+        "created_at": user.created_at,
         "preferences": user.preferences,
     }
 
