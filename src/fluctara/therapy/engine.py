@@ -486,8 +486,7 @@ class ContentGenerator:
             "catastrophizing": "What is the realistic most likely outcome, not the worst case?",
             "mind_reading": "What evidence do you actually have for what they think?",
             "should_statements": (
-                "What would a flexible, self-compassionate"
-                " preference look like instead?"
+                "What would a flexible, self-compassionate preference look like instead?"
             ),
             "emotional_reasoning": "What would you think if you weren't feeling this way?",
             "personalization": "What other factors contributed to this outcome?",

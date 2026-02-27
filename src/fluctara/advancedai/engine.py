@@ -128,8 +128,7 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
         },
         "tired": {
             "message": (
-                "Fatigue correlates with theta dominance."
-                " A 14Hz beta-lift session may help."
+                "Fatigue correlates with theta dominance. A 14Hz beta-lift session may help."
             ),
             "encouragement": "Consistent sleep protocols improve HRV by measurable margins.",
             "protocols": ["energy", "focus"],
@@ -198,8 +197,7 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
         },
         "tired": {
             "message": (
-                "Depletion is often a signal to rebalance,"
-                " not just rest. Nourish all dimensions."
+                "Depletion is often a signal to rebalance, not just rest. Nourish all dimensions."
             ),
             "encouragement": "Restoration is whole-system work.",
             "protocols": ["sleep", "meditation"],
@@ -395,8 +393,7 @@ class AdaptiveProtocolGenerator:
             ramp_duration=ramp,
             adaptations=adaptations,
             generation_reasoning=(
-                f"Template '{goal}' with"
-                f" {len(adaptations)} adaptive adjustment(s)."
+                f"Template '{goal}' with {len(adaptations)} adaptive adjustment(s)."
             ),
         )
 
