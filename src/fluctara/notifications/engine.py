@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Notification & alerting engine: templates, multi-channel delivery, alert rules, escalation, preferences."""
+"""Notification & alerting engine.
+
+Templates, multi-channel delivery, alert rules, escalation, preferences.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class DeliveryChannel(str, Enum):
+class DeliveryChannel(StrEnum):
     IN_APP = "in_app"
     EMAIL = "email"
     PUSH = "push"
@@ -18,14 +21,14 @@ class DeliveryChannel(str, Enum):
     SMS = "sms"
 
 
-class NotifPriority(str, Enum):
+class NotifPriority(StrEnum):
     LOW = "low"
     NORMAL = "normal"
     HIGH = "high"
     URGENT = "urgent"
 
 
-class NotifStatus(str, Enum):
+class NotifStatus(StrEnum):
     PENDING = "pending"
     DELIVERED = "delivered"
     READ = "read"
@@ -33,7 +36,7 @@ class NotifStatus(str, Enum):
     FAILED = "failed"
 
 
-class AlertOperator(str, Enum):
+class AlertOperator(StrEnum):
     GT = "gt"
     GTE = "gte"
     LT = "lt"
@@ -42,7 +45,7 @@ class AlertOperator(str, Enum):
     NEQ = "neq"
 
 
-class DigestFrequency(str, Enum):
+class DigestFrequency(StrEnum):
     REALTIME = "realtime"
     HOURLY = "hourly"
     DAILY = "daily"
@@ -118,24 +121,36 @@ class UserNotifPreferences:
 
 _BUILTIN_TEMPLATES = [
     NotificationTemplate(
-        "session_complete", "Session Complete",
-        "Session finished", "Your {protocol} session completed. Duration: {duration_min} min.",
-        ["in_app", "push"], "normal",
+        "session_complete",
+        "Session Complete",
+        "Session finished",
+        "Your {protocol} session completed. Duration: {duration_min} min.",
+        ["in_app", "push"],
+        "normal",
     ),
     NotificationTemplate(
-        "evs_milestone", "EVS Milestone",
-        "EVS milestone reached", "Congratulations! Your EVS score hit {score}.",
-        ["in_app", "push", "email"], "normal",
+        "evs_milestone",
+        "EVS Milestone",
+        "EVS milestone reached",
+        "Congratulations! Your EVS score hit {score}.",
+        ["in_app", "push", "email"],
+        "normal",
     ),
     NotificationTemplate(
-        "device_disconnect", "Device Disconnected",
-        "Device lost", "Device {device_name} disconnected during session.",
-        ["in_app", "push"], "high",
+        "device_disconnect",
+        "Device Disconnected",
+        "Device lost",
+        "Device {device_name} disconnected during session.",
+        ["in_app", "push"],
+        "high",
     ),
     NotificationTemplate(
-        "system_alert", "System Alert",
-        "{alert_title}", "{alert_body}",
-        ["in_app"], "urgent",
+        "system_alert",
+        "System Alert",
+        "{alert_title}",
+        "{alert_body}",
+        ["in_app"],
+        "urgent",
     ),
 ]
 
@@ -158,7 +173,9 @@ def _render(pattern: str, ctx: dict) -> str:
 
 class NotificationEngine:
     def __init__(self):
-        self._templates: dict[str, NotificationTemplate] = {t.template_id: t for t in _BUILTIN_TEMPLATES}
+        self._templates: dict[str, NotificationTemplate] = {
+            t.template_id: t for t in _BUILTIN_TEMPLATES
+        }
         self._notifications: dict[str, Notification] = {}
         self._rules: dict[str, AlertRule] = {}
         self._policies: dict[str, EscalationPolicy] = {}
@@ -171,16 +188,30 @@ class NotificationEngine:
         t = self._templates.get(template_id)
         return asdict(t) if t else None
 
-    def create_template(self, name: str, title_pattern: str, body_pattern: str,
-                        default_channels: list[str] | None = None, default_priority: str = "normal") -> NotificationTemplate:
+    def create_template(
+        self,
+        name: str,
+        title_pattern: str,
+        body_pattern: str,
+        default_channels: list[str] | None = None,
+        default_priority: str = "normal",
+    ) -> NotificationTemplate:
         tid = f"tpl_{uuid.uuid4().hex[:10]}"
-        t = NotificationTemplate(tid, name, title_pattern, body_pattern, default_channels or ["in_app"], default_priority)
+        t = NotificationTemplate(
+            tid, name, title_pattern, body_pattern, default_channels or ["in_app"], default_priority
+        )
         self._templates[tid] = t
         return t
 
-    def send(self, user_id: str, template_id: str, context: dict | None = None,
-             channels: list[str] | None = None, priority: str | None = None,
-             category: str = "system") -> Notification:
+    def send(
+        self,
+        user_id: str,
+        template_id: str,
+        context: dict | None = None,
+        channels: list[str] | None = None,
+        priority: str | None = None,
+        category: str = "system",
+    ) -> Notification:
         ctx = context or {}
         tpl = self._templates.get(template_id)
         title = _render(tpl.title_pattern, ctx) if tpl else ctx.get("title", "Notification")
@@ -197,9 +228,17 @@ class NotificationEngine:
 
         nid = uuid.uuid4().hex[:16]
         notif = Notification(
-            notification_id=nid, user_id=user_id, template_id=template_id or "",
-            title=title, body=body, channels=ch, priority=pri, status="delivered",
-            category=category, metadata=ctx, created_at=datetime.now(UTC).isoformat(),
+            notification_id=nid,
+            user_id=user_id,
+            template_id=template_id or "",
+            title=title,
+            body=body,
+            channels=ch,
+            priority=pri,
+            status="delivered",
+            category=category,
+            metadata=ctx,
+            created_at=datetime.now(UTC).isoformat(),
         )
         self._notifications[nid] = notif
         return notif
@@ -208,7 +247,9 @@ class NotificationEngine:
         n = self._notifications.get(notification_id)
         return asdict(n) if n else None
 
-    def list_notifications(self, user_id: str, limit: int = 50, status: str | None = None) -> list[dict]:
+    def list_notifications(
+        self, user_id: str, limit: int = 50, status: str | None = None
+    ) -> list[dict]:
         out = [n for n in self._notifications.values() if n.user_id == user_id]
         if status:
             out = [n for n in out if n.status == status]
@@ -242,8 +283,11 @@ class NotificationEngine:
         return count
 
     def unread_count(self, user_id: str) -> int:
-        return sum(1 for n in self._notifications.values()
-                   if n.user_id == user_id and n.status == "delivered")
+        return sum(
+            1
+            for n in self._notifications.values()
+            if n.user_id == user_id and n.status == "delivered"
+        )
 
     def user_stats(self, user_id: str) -> dict:
         user_notifs = [n for n in self._notifications.values() if n.user_id == user_id]
@@ -256,15 +300,27 @@ class NotificationEngine:
 
     # --- Alert rules ---
 
-    def create_rule(self, name: str, user_id: str, conditions: list[dict],
-                    template_id: str, channels: list[str] | None = None,
-                    priority: str = "high", cooldown_seconds: int = 300) -> AlertRule:
+    def create_rule(
+        self,
+        name: str,
+        user_id: str,
+        conditions: list[dict],
+        template_id: str,
+        channels: list[str] | None = None,
+        priority: str = "high",
+        cooldown_seconds: int = 300,
+    ) -> AlertRule:
         rid = uuid.uuid4().hex[:12]
         conds = [AlertCondition(**c) for c in conditions]
         rule = AlertRule(
-            rule_id=rid, name=name, user_id=user_id, conditions=conds,
-            template_id=template_id, channels=channels or ["in_app", "push"],
-            priority=priority, cooldown_seconds=cooldown_seconds,
+            rule_id=rid,
+            name=name,
+            user_id=user_id,
+            conditions=conds,
+            template_id=template_id,
+            channels=channels or ["in_app", "push"],
+            priority=priority,
+            cooldown_seconds=cooldown_seconds,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._rules[rid] = rule
@@ -287,7 +343,9 @@ class NotificationEngine:
                 if elapsed < rule.cooldown_seconds:
                     continue
             if all(self._check_condition(c, metrics) for c in rule.conditions):
-                notif = self.send(user_id, rule.template_id, metrics, rule.channels, rule.priority, "alert")
+                notif = self.send(
+                    user_id, rule.template_id, metrics, rule.channels, rule.priority, "alert"
+                )
                 rule.last_fired_at = now.isoformat()
                 fired.append(notif)
         return fired
@@ -318,11 +376,15 @@ class NotificationEngine:
             self._prefs[user_id] = UserNotifPreferences(user_id=user_id)
         return self._prefs[user_id]
 
-    def update_preferences(self, user_id: str, enabled_channels: list[str] | None = None,
-                           digest_frequency: str | None = None,
-                           quiet_hours_start: int | None = None,
-                           quiet_hours_end: int | None = None,
-                           muted_categories: list[str] | None = None) -> UserNotifPreferences:
+    def update_preferences(
+        self,
+        user_id: str,
+        enabled_channels: list[str] | None = None,
+        digest_frequency: str | None = None,
+        quiet_hours_start: int | None = None,
+        quiet_hours_end: int | None = None,
+        muted_categories: list[str] | None = None,
+    ) -> UserNotifPreferences:
         prefs = self.get_preferences(user_id)
         if enabled_channels is not None:
             prefs.enabled_channels = enabled_channels

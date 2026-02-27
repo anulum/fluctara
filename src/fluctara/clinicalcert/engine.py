@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Clinical Certification engine: FDA/CE regulatory pathways, clinical trials, insurance reimbursement."""
+"""Clinical Certification engine.
+
+FDA/CE regulatory pathways, clinical trials, insurance reimbursement.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class RegulatoryRegion(str, Enum):
+class RegulatoryRegion(StrEnum):
     FDA_USA = "fda_usa"
     CE_EU = "ce_eu"
     MHRA_UK = "mhra_uk"
@@ -19,13 +22,13 @@ class RegulatoryRegion(str, Enum):
     PMDA_JAPAN = "pmda_japan"
 
 
-class DeviceClass(str, Enum):
+class DeviceClass(StrEnum):
     CLASS_I = "class_i"
     CLASS_II = "class_ii"
     CLASS_III = "class_iii"
 
 
-class ClinicalTrialPhase(str, Enum):
+class ClinicalTrialPhase(StrEnum):
     PRECLINICAL = "preclinical"
     PHASE_1 = "phase_1"
     PHASE_2 = "phase_2"
@@ -33,7 +36,7 @@ class ClinicalTrialPhase(str, Enum):
     POST_MARKET = "post_market"
 
 
-class TrialStatus(str, Enum):
+class TrialStatus(StrEnum):
     PLANNING = "planning"
     RECRUITING = "recruiting"
     ACTIVE = "active"
@@ -90,7 +93,11 @@ class InsuranceCode:
 
 _510K_CHECKLIST = [
     {"item": "Device description and intended use", "required": True, "status": "pending"},
-    {"item": "Substantial equivalence comparison to predicate device", "required": True, "status": "pending"},
+    {
+        "item": "Substantial equivalence comparison to predicate device",
+        "required": True,
+        "status": "pending",
+    },
     {"item": "Performance testing data (bench)", "required": True, "status": "pending"},
     {"item": "Biocompatibility data (ISO 10993)", "required": True, "status": "pending"},
     {"item": "Software documentation (IEC 62304)", "required": True, "status": "pending"},
@@ -106,7 +113,10 @@ _CE_REQUIREMENTS = [
     {"requirement": "Clinical evaluation report (CER)", "regulation": "EU MDR 2017/745 Annex XIV"},
     {"requirement": "Post-market surveillance plan", "regulation": "EU MDR 2017/745 Art. 84"},
     {"requirement": "Unique device identification (UDI)", "regulation": "EU MDR 2017/745 Art. 27"},
-    {"requirement": "Notified body involvement (Class IIa+)", "regulation": "EU MDR 2017/745 Art. 52"},
+    {
+        "requirement": "Notified body involvement (Class IIa+)",
+        "regulation": "EU MDR 2017/745 Art. 52",
+    },
     {"requirement": "Declaration of conformity", "regulation": "EU MDR 2017/745 Art. 19"},
     {"requirement": "EUDAMED registration", "regulation": "EU MDR 2017/745 Art. 29"},
     {"requirement": "Risk management (ISO 14971)", "regulation": "EN ISO 14971:2019"},
@@ -115,43 +125,63 @@ _CE_REQUIREMENTS = [
 
 _INSURANCE_CODES: dict[str, InsuranceCode] = {
     "90901": InsuranceCode(
-        code="90901", code_system="CPT",
+        code="90901",
+        code_system="CPT",
         description="Biofeedback training, any modality",
-        unit="session", rate=45.00,
+        unit="session",
+        rate=45.00,
         effective_date="2024-01-01",
         payer_coverage={
-            "medicare": 0.80, "medicaid": 0.65,
-            "blue_cross": 0.90, "aetna": 0.85, "united_healthcare": 0.88,
+            "medicare": 0.80,
+            "medicaid": 0.65,
+            "blue_cross": 0.90,
+            "aetna": 0.85,
+            "united_healthcare": 0.88,
         },
     ),
     "90912": InsuranceCode(
-        code="90912", code_system="CPT",
+        code="90912",
+        code_system="CPT",
         description="Biofeedback training, initial 30 minutes",
-        unit="session", rate=52.00,
+        unit="session",
+        rate=52.00,
         effective_date="2024-01-01",
         payer_coverage={
-            "medicare": 0.80, "medicaid": 0.65,
-            "blue_cross": 0.90, "aetna": 0.85, "united_healthcare": 0.88,
+            "medicare": 0.80,
+            "medicaid": 0.65,
+            "blue_cross": 0.90,
+            "aetna": 0.85,
+            "united_healthcare": 0.88,
         },
     ),
     "96152": InsuranceCode(
-        code="96152", code_system="CPT",
+        code="96152",
+        code_system="CPT",
         description="Health and behavior intervention, each 15 minutes",
-        unit="15min", rate=38.00,
+        unit="15min",
+        rate=38.00,
         effective_date="2024-01-01",
         payer_coverage={
-            "medicare": 0.80, "medicaid": 0.65,
-            "blue_cross": 0.90, "aetna": 0.85, "united_healthcare": 0.88,
+            "medicare": 0.80,
+            "medicaid": 0.65,
+            "blue_cross": 0.90,
+            "aetna": 0.85,
+            "united_healthcare": 0.88,
         },
     ),
     "S9470": InsuranceCode(
-        code="S9470", code_system="HCPCS",
+        code="S9470",
+        code_system="HCPCS",
         description="Nutritional counseling, per session (neurofeedback supplemental)",
-        unit="session", rate=65.00,
+        unit="session",
+        rate=65.00,
         effective_date="2024-01-01",
         payer_coverage={
-            "medicare": 0.00, "medicaid": 0.65,
-            "blue_cross": 0.90, "aetna": 0.85, "united_healthcare": 0.88,
+            "medicare": 0.00,
+            "medicaid": 0.65,
+            "blue_cross": 0.90,
+            "aetna": 0.85,
+            "united_healthcare": 0.88,
         },
     ),
 }
@@ -313,7 +343,9 @@ class ClinicalTrialManager:
     ) -> ClinicalTrial:
         tid = _uid()
         nct = f"NCT{uuid.uuid4().int % 100000000:08d}"
-        tmpl = _EFFICACY_TRIAL_TEMPLATE if template == "efficacy_study" else _EFFICACY_TRIAL_TEMPLATE
+        tmpl = (
+            _EFFICACY_TRIAL_TEMPLATE if template == "efficacy_study" else _EFFICACY_TRIAL_TEMPLATE
+        )
         trial = ClinicalTrial(
             trial_id=tid,
             nct_number=nct,

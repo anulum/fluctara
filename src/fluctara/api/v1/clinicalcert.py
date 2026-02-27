@@ -68,6 +68,7 @@ class ReimbursementRequest(BaseModel):
 
 # --- Roadmap ---
 
+
 @router.get("/roadmap")
 def get_roadmap():
     return _lazy().get_certification_roadmap()
@@ -75,10 +76,14 @@ def get_roadmap():
 
 # --- Regulatory ---
 
+
 @router.post("/regulatory/submissions")
 def create_submission(req: CreateSubmissionRequest):
     result = _lazy().regulatory.create_submission(
-        req.region, req.device_class, req.submission_type, req.product_code,
+        req.region,
+        req.device_class,
+        req.submission_type,
+        req.product_code,
     )
     return asdict(result)
 
@@ -108,10 +113,14 @@ def assess_compliance_gap(req: ComplianceGapRequest):
 
 # --- Clinical trials ---
 
+
 @router.post("/trials")
 def create_trial(req: CreateTrialRequest):
     result = _lazy().trials.create_trial(
-        req.template, req.sponsor, req.principal_investigator, req.sites,
+        req.template,
+        req.sponsor,
+        req.principal_investigator,
+        req.sites,
     )
     return asdict(result)
 
@@ -154,6 +163,7 @@ def get_trial_metrics(trial_id: str):
 
 
 # --- Insurance ---
+
 
 @router.get("/insurance/codes")
 def get_all_codes():

@@ -12,7 +12,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.protocols.engine import (
-    ClinicalProtocolEngine, GammaConfig, VagusConfig, HRVConfig, TinnitusConfig,
+    ClinicalProtocolEngine,
+    GammaConfig,
+    HRVConfig,
+    TinnitusConfig,
+    VagusConfig,
 )
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
@@ -59,15 +63,18 @@ class SessionStartRequest(BaseModel):
 
 @router.post("/gamma/generate")
 def generate_gamma(req: GammaRequest):
-    cfg = GammaConfig(carrier_frequency=req.carrier_frequency,
-                      modulation_depth=req.modulation_depth,
-                      include_binaural=req.include_binaural)
+    cfg = GammaConfig(
+        carrier_frequency=req.carrier_frequency,
+        modulation_depth=req.modulation_depth,
+        include_binaural=req.include_binaural,
+    )
     return _lazy().generate_gamma(req.duration_s, cfg)
 
 
 @router.post("/vagus/generate")
 def generate_vagus(req: VagusRequest):
     from fluctara.protocols.engine import VagusMode
+
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
     return _lazy().generate_vagus(req.duration_s, cfg)
 
@@ -81,9 +88,12 @@ def generate_hrv(req: HRVRequest):
 @router.post("/tinnitus/generate")
 def generate_tinnitus(req: TinnitusRequest):
     from fluctara.protocols.engine import TinnitusProtocol
-    cfg = TinnitusConfig(protocol=TinnitusProtocol(req.protocol),
-                         tinnitus_frequency=req.tinnitus_frequency,
-                         notch_width=req.notch_width)
+
+    cfg = TinnitusConfig(
+        protocol=TinnitusProtocol(req.protocol),
+        tinnitus_frequency=req.tinnitus_frequency,
+        notch_width=req.notch_width,
+    )
     return _lazy().generate_tinnitus(req.duration_s, cfg)
 
 
@@ -94,12 +104,164 @@ def protocol_info(protocol_type: str):
 
 @router.get("/types")
 def list_protocol_types():
-    return {"types": ["gamma", "vagus", "hrv", "tinnitus"]}
+    return {
+        "types": [
+            "gamma",
+            "vagus",
+            "hrv",
+            "tinnitus",
+            "iaf",
+            "theta_gamma",
+            "ans",
+            "breath_pacer",
+        ]
+    }
+
+
+# --- IAF ---
+
+
+class IAFEstimateRequest(BaseModel):
+    age: int = Field(ge=5, le=100)
+    meditation_experience: bool = False
+    cognitive_state: str = "resting"
+
+
+class IAFFromEEGRequest(BaseModel):
+    signal: list[float]
+    sample_rate: float = 256.0
+
+
+@router.post("/iaf/estimate")
+def iaf_estimate(req: IAFEstimateRequest):
+    from dataclasses import asdict
+
+    from fluctara.protocols.iaf import CognitiveState, estimate_iaf, recommend
+
+    traits = ["meditation_experienced"] if req.meditation_experience else None
+    profile = estimate_iaf(req.age, traits)
+    try:
+        state = CognitiveState(req.cognitive_state)
+        rec = asdict(recommend(profile, state))
+    except ValueError:
+        rec = None
+    return {"iaf_hz": profile.iaf_hz, "bands": profile.bands, "recommendation": rec}
+
+
+@router.post("/iaf/from-eeg")
+def iaf_from_eeg(req: IAFFromEEGRequest):
+    import numpy as np
+
+    from fluctara.protocols.iaf import detect_iaf_from_eeg
+
+    profile = detect_iaf_from_eeg(np.array(req.signal), req.sample_rate)
+    return {"iaf_hz": profile.iaf_hz, "bands": profile.bands, "confidence": profile.confidence}
+
+
+# --- Theta-Gamma Coupling ---
+
+
+class PACRequest(BaseModel):
+    signal: list[float]
+    sample_rate: float = 256.0
+    theta_hz: float = 6.0
+    gamma_hz: float = 40.0
+    bandwidth: float = 2.0
+
+
+@router.post("/theta-gamma/pac")
+def measure_pac(req: PACRequest):
+    import numpy as np
+
+    from fluctara.protocols.theta_gamma import measure_pac
+
+    result = measure_pac(
+        np.array(req.signal),
+        req.sample_rate,
+        req.theta_hz,
+        req.gamma_hz,
+        req.bandwidth,
+    )
+    return result
+
+
+@router.get("/theta-gamma/modes")
+def theta_gamma_modes():
+    from fluctara.protocols.theta_gamma import CONFIGS, CouplingMode
+
+    return {"modes": {m.value: CONFIGS[m] for m in CouplingMode}}
+
+
+# --- ANS ---
+
+
+class ANSSelectRequest(BaseModel):
+    rmssd_ms: float
+    sdnn_ms: float
+    lf_power: float
+    hf_power: float
+    goal: str = "balance"
+
+
+@router.post("/ans/select")
+def ans_select(req: ANSSelectRequest):
+    from dataclasses import asdict
+
+    from fluctara.protocols.ans import HRVMetrics, select_protocol
+
+    metrics = HRVMetrics(
+        rmssd_ms=req.rmssd_ms,
+        sdnn_ms=req.sdnn_ms,
+        lf_power=req.lf_power,
+        hf_power=req.hf_power,
+    )
+    result = select_protocol(metrics, req.goal)
+    return asdict(result)
+
+
+@router.get("/ans/protocols")
+def ans_protocols():
+    from dataclasses import asdict
+
+    from fluctara.protocols.ans import PROTOCOLS
+
+    return {"protocols": {k.value: asdict(v) for k, v in PROTOCOLS.items()}}
+
+
+# --- Breath Pacer ---
+
+
+class BreathStartRequest(BaseModel):
+    pattern: str = "coherence"
+    user_id: str = "anonymous"
+
+
+class BreathHRVRequest(BaseModel):
+    ibi_ms: float
+
+
+@router.post("/breath/start")
+def breath_start(req: BreathStartRequest):
+    from dataclasses import asdict
+
+    from fluctara.protocols.breath_pacer import BreathPacerEngine
+
+    eng = BreathPacerEngine()
+    session = eng.create_session(req.pattern, user_id=req.user_id)
+    return asdict(session)
+
+
+@router.get("/breath/patterns")
+def breath_patterns():
+    from fluctara.protocols.breath_pacer import PATTERNS
+
+    return {"patterns": PATTERNS}
 
 
 @router.post("/sessions/start")
 def start_session(req: SessionStartRequest):
     from dataclasses import asdict
+
     s = _lazy().start_session(req.protocol_type, req.config)
     return asdict(s)
 
@@ -107,6 +269,7 @@ def start_session(req: SessionStartRequest):
 @router.post("/sessions/{session_id}/stop")
 def stop_session(session_id: str):
     from dataclasses import asdict
+
     s = _lazy().stop_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -116,4 +279,5 @@ def stop_session(session_id: str):
 @router.get("/sessions")
 def list_sessions(limit: int = 20):
     from dataclasses import asdict
+
     return {"sessions": [asdict(s) for s in _lazy().list_sessions(limit)]}

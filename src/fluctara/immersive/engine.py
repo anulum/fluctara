@@ -11,12 +11,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 import numpy as np
 
 
-class NoiseColor(str, Enum):
+class NoiseColor(StrEnum):
     WHITE = "white"
     PINK = "pink"
     BROWN = "brown"
@@ -25,14 +25,14 @@ class NoiseColor(str, Enum):
     GREY = "grey"
 
 
-class SpatialMode(str, Enum):
+class SpatialMode(StrEnum):
     STATIC = "static"
     ROTATING = "rotating"
     PULSING = "pulsing"
     ORBITAL = "orbital"
 
 
-class JourneyTheme(str, Enum):
+class JourneyTheme(StrEnum):
     OCEAN = "ocean"
     FOREST = "forest"
     MOUNTAIN = "mountain"
@@ -82,36 +82,52 @@ class ImmersiveSession:
 
 
 _DEFAULT_JOURNEYS = [
-    dict(theme="ocean", title="Deep Ocean Descent", duration_minutes=30,
-         waypoints=[
-             {"name": "Shore", "depth": 0, "frequency": 10.0, "azimuth": 0},
-             {"name": "Shallow Reef", "depth": 10, "frequency": 8.0, "azimuth": 90},
-             {"name": "Deep Blue", "depth": 50, "frequency": 4.0, "azimuth": 180},
-             {"name": "Abyss", "depth": 200, "frequency": 2.0, "azimuth": 270},
-             {"name": "Return", "depth": 0, "frequency": 10.0, "azimuth": 360},
-         ]),
-    dict(theme="forest", title="Ancient Forest Walk", duration_minutes=25,
-         waypoints=[
-             {"name": "Clearing", "frequency": 12.0, "azimuth": 0},
-             {"name": "Stream", "frequency": 8.0, "azimuth": 60},
-             {"name": "Old Growth", "frequency": 6.0, "azimuth": 180},
-             {"name": "Canopy", "frequency": 7.83, "azimuth": 270},
-         ]),
-    dict(theme="space", title="Cosmic Meditation", duration_minutes=40,
-         waypoints=[
-             {"name": "Launch", "frequency": 14.0, "azimuth": 0},
-             {"name": "Low Orbit", "frequency": 10.0, "azimuth": 90},
-             {"name": "Deep Space", "frequency": 4.0, "azimuth": 180},
-             {"name": "Nebula", "frequency": 6.0, "azimuth": 270},
-             {"name": "Return", "frequency": 10.0, "azimuth": 360},
-         ]),
-    dict(theme="temple", title="Sacred Temple Journey", duration_minutes=35,
-         waypoints=[
-             {"name": "Entrance", "frequency": 7.83, "azimuth": 0},
-             {"name": "Hall", "frequency": 6.0, "azimuth": 120},
-             {"name": "Inner Sanctum", "frequency": 3.5, "azimuth": 240},
-             {"name": "Emergence", "frequency": 10.0, "azimuth": 360},
-         ]),
+    dict(
+        theme="ocean",
+        title="Deep Ocean Descent",
+        duration_minutes=30,
+        waypoints=[
+            {"name": "Shore", "depth": 0, "frequency": 10.0, "azimuth": 0},
+            {"name": "Shallow Reef", "depth": 10, "frequency": 8.0, "azimuth": 90},
+            {"name": "Deep Blue", "depth": 50, "frequency": 4.0, "azimuth": 180},
+            {"name": "Abyss", "depth": 200, "frequency": 2.0, "azimuth": 270},
+            {"name": "Return", "depth": 0, "frequency": 10.0, "azimuth": 360},
+        ],
+    ),
+    dict(
+        theme="forest",
+        title="Ancient Forest Walk",
+        duration_minutes=25,
+        waypoints=[
+            {"name": "Clearing", "frequency": 12.0, "azimuth": 0},
+            {"name": "Stream", "frequency": 8.0, "azimuth": 60},
+            {"name": "Old Growth", "frequency": 6.0, "azimuth": 180},
+            {"name": "Canopy", "frequency": 7.83, "azimuth": 270},
+        ],
+    ),
+    dict(
+        theme="space",
+        title="Cosmic Meditation",
+        duration_minutes=40,
+        waypoints=[
+            {"name": "Launch", "frequency": 14.0, "azimuth": 0},
+            {"name": "Low Orbit", "frequency": 10.0, "azimuth": 90},
+            {"name": "Deep Space", "frequency": 4.0, "azimuth": 180},
+            {"name": "Nebula", "frequency": 6.0, "azimuth": 270},
+            {"name": "Return", "frequency": 10.0, "azimuth": 360},
+        ],
+    ),
+    dict(
+        theme="temple",
+        title="Sacred Temple Journey",
+        duration_minutes=35,
+        waypoints=[
+            {"name": "Entrance", "frequency": 7.83, "azimuth": 0},
+            {"name": "Hall", "frequency": 6.0, "azimuth": 120},
+            {"name": "Inner Sanctum", "frequency": 3.5, "azimuth": 240},
+            {"name": "Emergence", "frequency": 10.0, "azimuth": 360},
+        ],
+    ),
 ]
 
 
@@ -125,9 +141,13 @@ class ImmersiveEngine:
     def _load_defaults(self):
         for j in _DEFAULT_JOURNEYS:
             jid = f"{j['theme']}-{uuid.uuid4().hex[:6]}"
-            self._journeys[jid] = Journey(journey_id=jid, created_at=datetime.now(UTC).isoformat(), **j)
+            self._journeys[jid] = Journey(
+                journey_id=jid, created_at=datetime.now(UTC).isoformat(), **j
+            )
 
-    def generate_noise(self, color: str = "pink", duration_s: float = 10.0, amplitude: float = 0.3) -> dict:
+    def generate_noise(
+        self, color: str = "pink", duration_s: float = 10.0, amplitude: float = 0.3
+    ) -> dict:
         n = int(self._sr * duration_s)
         white = np.random.randn(n)
 
@@ -151,22 +171,29 @@ class ImmersiveEngine:
 
         signal = amplitude * signal / (np.max(np.abs(signal)) + 1e-12)
         return {
-            "color": color, "duration_s": duration_s,
-            "samples": n, "rms": float(np.sqrt(np.mean(signal ** 2))),
+            "color": color,
+            "duration_s": duration_s,
+            "samples": n,
+            "rms": float(np.sqrt(np.mean(signal**2))),
             "peak": float(np.max(np.abs(signal))),
         }
 
-    def compute_spatial(self, azimuth: float, elevation: float = 0.0, distance: float = 1.0) -> dict:
+    def compute_spatial(
+        self, azimuth: float, elevation: float = 0.0, distance: float = 1.0
+    ) -> dict:
         az_rad = np.radians(azimuth)
-        el_rad = np.radians(elevation)
+        np.radians(elevation)
         itd_us = 650 * np.sin(az_rad)  # interaural time difference, microseconds
-        ild_db = 10 * np.sin(az_rad)    # interaural level difference, dB
+        ild_db = 10 * np.sin(az_rad)  # interaural level difference, dB
         gain_l = 10 ** (-max(0, ild_db) / 20)
         gain_r = 10 ** (-max(0, -ild_db) / 20)
         attenuation = 1.0 / max(distance, 0.1)
         return {
-            "azimuth": azimuth, "elevation": elevation, "distance": distance,
-            "itd_us": round(itd_us, 1), "ild_db": round(ild_db, 1),
+            "azimuth": azimuth,
+            "elevation": elevation,
+            "distance": distance,
+            "itd_us": round(itd_us, 1),
+            "ild_db": round(ild_db, 1),
             "gain_l": round(gain_l * attenuation, 4),
             "gain_r": round(gain_r * attenuation, 4),
         }
@@ -178,12 +205,15 @@ class ImmersiveEngine:
         j = self._journeys.get(journey_id)
         return asdict(j) if j else None
 
-    def start_session(self, journey_id: str | None = None, spatial: dict | None = None,
-                      noise: dict | None = None) -> ImmersiveSession:
+    def start_session(
+        self, journey_id: str | None = None, spatial: dict | None = None, noise: dict | None = None
+    ) -> ImmersiveSession:
         sid = uuid.uuid4().hex[:16]
         session = ImmersiveSession(
-            session_id=sid, journey_id=journey_id,
-            spatial_config=spatial or {}, noise_config=noise or {},
+            session_id=sid,
+            journey_id=journey_id,
+            spatial_config=spatial or {},
+            noise_config=noise or {},
             started_at=datetime.now(UTC).isoformat(),
         )
         self._sessions[sid] = session
@@ -196,7 +226,12 @@ class ImmersiveEngine:
         return s
 
     def list_sessions(self, limit: int = 20) -> list[dict]:
-        return [asdict(s) for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[:limit]]
+        return [
+            asdict(s)
+            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
+                :limit
+            ]
+        ]
 
     def get_noise_types(self) -> list[dict]:
         descriptions = {
@@ -207,4 +242,6 @@ class ImmersiveEngine:
             "violet": "Steep rising — headache relief, hearing tests",
             "grey": "Perceptually flat — reference noise",
         }
-        return [{"color": c.value, "description": descriptions.get(c.value, "")} for c in NoiseColor]
+        return [
+            {"color": c.value, "description": descriptions.get(c.value, "")} for c in NoiseColor
+        ]

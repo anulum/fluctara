@@ -12,10 +12,10 @@ import statistics
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 
 
-class MetricType(str, Enum):
+class MetricType(StrEnum):
     SESSION_COUNT = "session_count"
     TOTAL_DURATION = "total_duration"
     AVG_DURATION = "avg_duration"
@@ -26,7 +26,7 @@ class MetricType(str, Enum):
     CONSISTENCY = "consistency"
 
 
-class TimeRange(str, Enum):
+class TimeRange(StrEnum):
     TODAY = "today"
     WEEK = "week"
     MONTH = "month"
@@ -35,7 +35,7 @@ class TimeRange(str, Enum):
     ALL_TIME = "all_time"
 
 
-class InsightType(str, Enum):
+class InsightType(StrEnum):
     TREND = "trend"
     RECOMMENDATION = "recommendation"
     ACHIEVEMENT = "achievement"
@@ -43,7 +43,7 @@ class InsightType(str, Enum):
     MILESTONE = "milestone"
 
 
-class GoalType(str, Enum):
+class GoalType(StrEnum):
     SLEEP = "sleep"
     FOCUS = "focus"
     RELAXATION = "relaxation"
@@ -126,13 +126,17 @@ class AnalyticsEngine:
             "streak_days": self._calc_streak(user_id),
             "avg_pre_rating": round(statistics.mean(pre), 1) if pre else None,
             "avg_post_rating": round(statistics.mean(post), 1) if post else None,
-            "improvement_rate": round(statistics.mean(post) - statistics.mean(pre), 2) if pre and post else None,
+            "improvement_rate": round(statistics.mean(post) - statistics.mean(pre), 2)
+            if pre and post
+            else None,
             "favorite_protocols": self._top_protocols(sessions),
         }
 
     def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
         sessions = self._sessions.get(user_id, [])
-        return [asdict(s) for s in sorted(sessions, key=lambda s: s.started_at, reverse=True)[:limit]]
+        return [
+            asdict(s) for s in sorted(sessions, key=lambda s: s.started_at, reverse=True)[:limit]
+        ]
 
     def get_trends(self, user_id: str, metric: str = "duration") -> dict:
         sessions = self._sessions.get(user_id, [])
@@ -156,7 +160,14 @@ class AnalyticsEngine:
 
     # --- Goals ---
 
-    def create_goal(self, user_id: str, goal_type: str, target: float, unit: str = "sessions", target_days: int = 30) -> Goal:
+    def create_goal(
+        self,
+        user_id: str,
+        goal_type: str,
+        target: float,
+        unit: str = "sessions",
+        target_days: int = 30,
+    ) -> Goal:
         now = datetime.now(UTC)
         goal = Goal(
             goal_id=uuid.uuid4().hex[:12],
@@ -205,28 +216,34 @@ class AnalyticsEngine:
 
         count = len(sessions)
         if count in (5, 10, 25, 50, 100):
-            insights.insert(0, Insight(
-                insight_id=uuid.uuid4().hex[:12],
-                user_id=rec.user_id,
-                insight_type="milestone",
-                title=f"{count} Sessions Milestone",
-                description=f"You've completed {count} sessions!",
-                priority="high",
-                action_items=["Keep your streak going"],
-                created_at=datetime.now(UTC).isoformat(),
-            ))
+            insights.insert(
+                0,
+                Insight(
+                    insight_id=uuid.uuid4().hex[:12],
+                    user_id=rec.user_id,
+                    insight_type="milestone",
+                    title=f"{count} Sessions Milestone",
+                    description=f"You've completed {count} sessions!",
+                    priority="high",
+                    action_items=["Keep your streak going"],
+                    created_at=datetime.now(UTC).isoformat(),
+                ),
+            )
 
         if count >= 3 and all(not s.completed for s in sessions[-3:]):
-            insights.insert(0, Insight(
-                insight_id=uuid.uuid4().hex[:12],
-                user_id=rec.user_id,
-                insight_type="warning",
-                title="Completion dropping",
-                description="Last 3 sessions incomplete. Try shorter protocols.",
-                priority="high",
-                action_items=["Try a 10-minute session", "Reduce distractions"],
-                created_at=datetime.now(UTC).isoformat(),
-            ))
+            insights.insert(
+                0,
+                Insight(
+                    insight_id=uuid.uuid4().hex[:12],
+                    user_id=rec.user_id,
+                    insight_type="warning",
+                    title="Completion dropping",
+                    description="Last 3 sessions incomplete. Try shorter protocols.",
+                    priority="high",
+                    action_items=["Try a 10-minute session", "Reduce distractions"],
+                    created_at=datetime.now(UTC).isoformat(),
+                ),
+            )
 
     def _filter_by_range(self, user_id: str, time_range: str) -> list[SessionRecord]:
         sessions = self._sessions.get(user_id, [])
@@ -264,7 +281,9 @@ class AnalyticsEngine:
         if goal.unit == "sessions":
             return float(len([s for s in sessions if s.started_at >= goal.start_date]))
         if goal.unit == "minutes":
-            return sum(s.duration_seconds for s in sessions if s.started_at >= goal.start_date) / 60.0
+            return (
+                sum(s.duration_seconds for s in sessions if s.started_at >= goal.start_date) / 60.0
+            )
         return goal.current_value
 
     def _empty_metrics(self, user_id: str, time_range: str) -> dict:

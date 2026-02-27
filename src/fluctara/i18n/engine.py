@@ -7,21 +7,21 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class TextDirection(str, Enum):
+class TextDirection(StrEnum):
     LTR = "ltr"
     RTL = "rtl"
 
 
-class WCAGLevel(str, Enum):
+class WCAGLevel(StrEnum):
     A = "A"
     AA = "AA"
     AAA = "AAA"
 
 
-class ColorBlindMode(str, Enum):
+class ColorBlindMode(StrEnum):
     NONE = "none"
     PROTANOPIA = "protanopia"
     DEUTERANOPIA = "deuteranopia"
@@ -29,7 +29,7 @@ class ColorBlindMode(str, Enum):
     ACHROMAT = "achromat"
 
 
-class ContrastMode(str, Enum):
+class ContrastMode(StrEnum):
     NORMAL = "normal"
     ENHANCED = "enhanced"
     HIGH_CONTRAST = "high_contrast"
@@ -153,10 +153,7 @@ class I18nEngine:
     # --- Languages ---
 
     def list_languages(self) -> list[dict]:
-        return [
-            {"code": code, **info}
-            for code, info in SUPPORTED_LANGUAGES.items()
-        ]
+        return [{"code": code, **info} for code, info in SUPPORTED_LANGUAGES.items()]
 
     def get_language(self, code: str) -> dict | None:
         info = SUPPORTED_LANGUAGES.get(code)
@@ -170,7 +167,10 @@ class I18nEngine:
         if locale not in self._translations:
             self._translations[locale] = {}
         t = Translation(
-            key=key, locale=locale, value=value, context=context,
+            key=key,
+            locale=locale,
+            value=value,
+            context=context,
             updated_at=datetime.now(UTC).isoformat(),
         )
         self._translations[locale][key] = t
@@ -189,7 +189,9 @@ class I18nEngine:
             return result
         return {"key": key, "locale": locale, "value": key, "_missing": True}
 
-    def batch_get_translations(self, keys: list[str], locale: str, fallback: str = "en") -> list[dict]:
+    def batch_get_translations(
+        self, keys: list[str], locale: str, fallback: str = "en"
+    ) -> list[dict]:
         return [self.get_translation(k, locale, fallback) for k in keys]
 
     def list_translations(self, locale: str) -> list[dict]:
@@ -221,9 +223,15 @@ class I18nEngine:
             return existing
         pid = uuid.uuid4().hex[:12]
         profile = AccessibilityProfile(
-            profile_id=pid, user_id=user_id,
+            profile_id=pid,
+            user_id=user_id,
             updated_at=datetime.now(UTC).isoformat(),
-            **{k: v for k, v in settings.items() if k in AccessibilityProfile.__dataclass_fields__ and k not in ("profile_id", "user_id", "updated_at")},
+            **{
+                k: v
+                for k, v in settings.items()
+                if k in AccessibilityProfile.__dataclass_fields__
+                and k not in ("profile_id", "user_id", "updated_at")
+            },
         )
         self._profiles[user_id] = profile
         return profile
@@ -234,7 +242,9 @@ class I18nEngine:
 
     # --- WCAG audit ---
 
-    def run_audit(self, target_level: str = "AA", components: list[str] | None = None) -> WCAGAuditResult:
+    def run_audit(
+        self, target_level: str = "AA", components: list[str] | None = None
+    ) -> WCAGAuditResult:
         levels_to_check = ["A"]
         if target_level in ("AA", "AAA"):
             levels_to_check.append("AA")
@@ -255,7 +265,11 @@ class I18nEngine:
                 if crit_hash < pass_rate * 100:
                     passed_weight += criterion["weight"]
                 else:
-                    entry = {"criterion": criterion["id"], "name": criterion["name"], "level": level}
+                    entry = {
+                        "criterion": criterion["id"],
+                        "name": criterion["name"],
+                        "level": level,
+                    }
                     if crit_hash < (pass_rate + 0.1) * 100:
                         warnings.append(entry)
                         passed_weight += criterion["weight"] * 0.5
@@ -268,8 +282,10 @@ class I18nEngine:
         result = WCAGAuditResult(
             audit_id=uuid.uuid4().hex[:12],
             target_level=target_level,
-            passed=passed, score=score,
-            violations=violations, warnings=warnings,
+            passed=passed,
+            score=score,
+            violations=violations,
+            warnings=warnings,
             timestamp=datetime.now(UTC).isoformat(),
         )
         self._audits.append(result)
@@ -297,10 +313,7 @@ class I18nEngine:
 
     def get_contrast_modes(self) -> list[dict]:
         ratios = {"normal": 4.5, "enhanced": 7.0, "high_contrast": 10.0}
-        return [
-            {"mode": m.value, "min_contrast_ratio": ratios[m.value]}
-            for m in ContrastMode
-        ]
+        return [{"mode": m.value, "min_contrast_ratio": ratios[m.value]} for m in ContrastMode]
 
     def compute_contrast_ratio(self, fg_hex: str, bg_hex: str) -> dict:
         fg_lum = self._relative_luminance(fg_hex)
@@ -309,7 +322,8 @@ class I18nEngine:
         darker = min(fg_lum, bg_lum)
         ratio = round((lighter + 0.05) / (darker + 0.05), 2)
         return {
-            "foreground": fg_hex, "background": bg_hex,
+            "foreground": fg_hex,
+            "background": bg_hex,
             "ratio": ratio,
             "passes_aa": ratio >= 4.5,
             "passes_aa_large": ratio >= 3.0,

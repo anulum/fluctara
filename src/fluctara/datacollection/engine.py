@@ -8,14 +8,13 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class ConsentPurpose(str, Enum):
+class ConsentPurpose(StrEnum):
     ANALYTICS = "analytics"
     RESEARCH = "research"
     PERSONALIZATION = "personalization"
@@ -23,7 +22,7 @@ class ConsentPurpose(str, Enum):
     THIRD_PARTY = "third_party"
 
 
-class ExportFormat(str, Enum):
+class ExportFormat(StrEnum):
     JSON = "json"
     CSV = "csv"
     FHIR = "fhir"
@@ -80,8 +79,12 @@ class DataCollectionEngine:
     def grant_consent(self, user_id: str, purpose: str, ip_address: str = "") -> ConsentRecord:
         cid = uuid.uuid4().hex[:12]
         record = ConsentRecord(
-            consent_id=cid, user_id=user_id, purpose=purpose, granted=True,
-            granted_at=datetime.now(UTC).isoformat(), ip_address=ip_address,
+            consent_id=cid,
+            user_id=user_id,
+            purpose=purpose,
+            granted=True,
+            granted_at=datetime.now(UTC).isoformat(),
+            ip_address=ip_address,
         )
         self._consents.setdefault(user_id, []).append(record)
         return record
@@ -105,17 +108,28 @@ class DataCollectionEngine:
 
     # --- Outcomes ---
 
-    def record_outcome(self, user_id: str, session_id: str, protocol_id: str,
-                       pre_score: float | None = None, post_score: float | None = None,
-                       biometrics: dict | None = None) -> OutcomeRecord:
+    def record_outcome(
+        self,
+        user_id: str,
+        session_id: str,
+        protocol_id: str,
+        pre_score: float | None = None,
+        post_score: float | None = None,
+        biometrics: dict | None = None,
+    ) -> OutcomeRecord:
         oid = uuid.uuid4().hex[:12]
         improvement = None
         if pre_score is not None and post_score is not None:
             improvement = post_score - pre_score
         record = OutcomeRecord(
-            outcome_id=oid, user_id=user_id, session_id=session_id,
-            protocol_id=protocol_id, pre_score=pre_score, post_score=post_score,
-            improvement=improvement, biometrics=biometrics or {},
+            outcome_id=oid,
+            user_id=user_id,
+            session_id=session_id,
+            protocol_id=protocol_id,
+            pre_score=pre_score,
+            post_score=post_score,
+            improvement=improvement,
+            biometrics=biometrics or {},
             recorded_at=datetime.now(UTC).isoformat(),
         )
         self._outcomes.setdefault(user_id, []).append(record)
@@ -126,16 +140,29 @@ class DataCollectionEngine:
 
     # --- Self Reports ---
 
-    def submit_report(self, user_id: str, session_id: str | None = None,
-                      mood: int | None = None, stress: int | None = None,
-                      energy: int | None = None, sleep_quality: int | None = None,
-                      pain_level: int | None = None, notes: str = "") -> SelfReport:
+    def submit_report(
+        self,
+        user_id: str,
+        session_id: str | None = None,
+        mood: int | None = None,
+        stress: int | None = None,
+        energy: int | None = None,
+        sleep_quality: int | None = None,
+        pain_level: int | None = None,
+        notes: str = "",
+    ) -> SelfReport:
         rid = uuid.uuid4().hex[:12]
         report = SelfReport(
-            report_id=rid, user_id=user_id, session_id=session_id,
-            mood=mood, stress=stress, energy=energy,
-            sleep_quality=sleep_quality, pain_level=pain_level,
-            notes=notes, recorded_at=datetime.now(UTC).isoformat(),
+            report_id=rid,
+            user_id=user_id,
+            session_id=session_id,
+            mood=mood,
+            stress=stress,
+            energy=energy,
+            sleep_quality=sleep_quality,
+            pain_level=pain_level,
+            notes=notes,
+            recorded_at=datetime.now(UTC).isoformat(),
         )
         self._reports.setdefault(user_id, []).append(report)
         return report

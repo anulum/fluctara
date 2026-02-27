@@ -74,7 +74,7 @@ def register_device(req: RegisterDeviceRequest):
     try:
         dev = _lazy().register_device(req.user_id, req.platform, req.device_info)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return asdict(dev)
 
 
@@ -83,7 +83,7 @@ def update_push_token(device_id: str, req: UpdatePushTokenRequest):
     try:
         return _lazy().update_push_token(device_id, req.push_token)
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None
 
 
 @router.get("/device/user/{user_id}")
@@ -98,7 +98,7 @@ def queue_sync_action(req: QueueSyncRequest):
             req.device_id, req.action, req.resource_type, req.resource_id, req.payload
         )
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     return asdict(item)
 
 
@@ -122,7 +122,7 @@ def healthkit_authorize(req: HealthKitAuthorizeRequest):
     try:
         return _lazy().healthkit_authorize(req.user_id, req.types)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
 
 
 @router.post("/healthkit/sync")

@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class ContentCategory(str, Enum):
+class ContentCategory(StrEnum):
     SLEEP = "sleep"
     FOCUS = "focus"
     RELAXATION = "relaxation"
@@ -29,7 +29,7 @@ class ContentCategory(str, Enum):
     THERAPY = "therapy"
 
 
-class ContentDifficulty(str, Enum):
+class ContentDifficulty(StrEnum):
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
     ADVANCED = "advanced"
@@ -77,20 +77,222 @@ class PlayHistory:
 
 
 _DEFAULT_CONTENT: list[dict] = [
-    dict(content_id="sleep-deep-delta-001", title="Deep Delta Sleep Journey", description="Gentle descent into restorative delta sleep with ocean waves", category="sleep", difficulty="beginner", duration_minutes=45, base_frequency=200, beat_frequency=2.0, scpn_layers=[1, 2, 4], tags=["sleep", "delta", "ocean"], rating=4.8, rating_count=1250, play_count=15420, featured=True),
-    dict(content_id="sleep-onset-001", title="10-Minute Sleep Onset", description="Quick protocol for falling asleep fast", category="sleep", difficulty="beginner", duration_minutes=10, base_frequency=180, beat_frequency=3.5, scpn_layers=[1, 4], tags=["sleep", "quick", "insomnia"], rating=4.6, rating_count=890, play_count=12300),
-    dict(content_id="focus-deep-work-001", title="Deep Work Focus", description="90-minute productivity session with alpha-beta transitions", category="focus", difficulty="intermediate", duration_minutes=90, base_frequency=250, beat_frequency=14.0, scpn_layers=[6, 7], tags=["focus", "productivity", "deep work"], rating=4.7, rating_count=2100, play_count=28500, featured=True),
-    dict(content_id="focus-study-001", title="Study Session Enhancer", description="Memory retention and learning optimization", category="focus", difficulty="beginner", duration_minutes=60, base_frequency=220, beat_frequency=12.0, scpn_layers=[3, 7], tags=["study", "memory", "learning"], rating=4.5, rating_count=1680, play_count=22100),
-    dict(content_id="meditation-theta-001", title="Deep Theta Meditation", description="Classic theta state for profound meditation", category="meditation", difficulty="intermediate", duration_minutes=30, base_frequency=200, beat_frequency=6.0, scpn_layers=[5, 6, 7], tags=["meditation", "theta", "mindfulness"], rating=4.9, rating_count=3200, play_count=45000, featured=True),
-    dict(content_id="meditation-guided-001", title="Guided Body Scan", description="Guided relaxation with binaural support", category="meditation", difficulty="beginner", duration_minutes=20, base_frequency=180, beat_frequency=8.0, scpn_layers=[5, 6], tags=["guided", "body scan", "relaxation"], rating=4.7, rating_count=1890, play_count=24500),
-    dict(content_id="relax-stress-001", title="Instant Stress Relief", description="Quick calming session for acute stress", category="stress_relief", difficulty="beginner", duration_minutes=15, base_frequency=174, beat_frequency=7.83, scpn_layers=[5, 6], tags=["stress", "anxiety", "calm"], rating=4.8, rating_count=2850, play_count=38000, featured=True),
-    dict(content_id="creativity-flow-001", title="Creative Flow State", description="Alpha-theta crossover for artistic inspiration", category="creativity", difficulty="intermediate", duration_minutes=45, base_frequency=256, beat_frequency=9.5, scpn_layers=[6, 7, 9], tags=["creativity", "flow", "art"], rating=4.6, rating_count=1240, play_count=16800),
-    dict(content_id="energy-morning-001", title="Morning Energy Boost", description="Wake up alert and energized with beta entrainment", category="energy", difficulty="beginner", duration_minutes=15, base_frequency=300, beat_frequency=18.0, scpn_layers=[2, 6, 7], tags=["energy", "morning", "alertness"], rating=4.5, rating_count=1560, play_count=21000),
-    dict(content_id="healing-528-001", title="528Hz Cellular Repair", description="Solfeggio frequency for cellular healing", category="healing", difficulty="beginner", duration_minutes=30, base_frequency=528, beat_frequency=7.83, scpn_layers=[1, 5, 7], tags=["healing", "solfeggio", "528hz"], rating=4.7, rating_count=2100, play_count=29000, featured=True),
-    dict(content_id="cognitive-gamma-001", title="Gamma Cognitive Enhancement", description="40Hz gamma for mental clarity and processing speed", category="cognitive", difficulty="advanced", duration_minutes=30, base_frequency=250, beat_frequency=40.0, scpn_layers=[6, 7, 16], tags=["gamma", "cognitive", "clarity"], rating=4.4, rating_count=980, play_count=11200),
-    dict(content_id="pain-gate-001", title="Pain Gate Protocol", description="Theta-alpha entrainment for chronic pain management", category="pain_management", difficulty="intermediate", duration_minutes=25, base_frequency=200, beat_frequency=6.5, scpn_layers=[1, 4, 5], tags=["pain", "relief", "chronic"], rating=4.6, rating_count=760, play_count=8900),
-    dict(content_id="lucid-001", title="Lucid Dream Induction", description="Theta-gamma protocol for lucid dreaming", category="lucid_dreaming", difficulty="advanced", duration_minutes=60, base_frequency=200, beat_frequency=6.3, scpn_layers=[5, 6, 9], tags=["lucid", "dreaming", "theta"], rating=4.3, rating_count=620, play_count=7200),
-    dict(content_id="therapy-ptsd-001", title="PTSD Relief Protocol", description="Bilateral stimulation with calming entrainment", category="therapy", difficulty="intermediate", duration_minutes=30, base_frequency=174, beat_frequency=4.0, scpn_layers=[1, 4, 5], tags=["therapy", "PTSD", "bilateral"], rating=4.5, rating_count=430, play_count=5100, premium=True),
+    dict(
+        content_id="sleep-deep-delta-001",
+        title="Deep Delta Sleep Journey",
+        description="Gentle descent into restorative delta sleep with ocean waves",
+        category="sleep",
+        difficulty="beginner",
+        duration_minutes=45,
+        base_frequency=200,
+        beat_frequency=2.0,
+        scpn_layers=[1, 2, 4],
+        tags=["sleep", "delta", "ocean"],
+        rating=4.8,
+        rating_count=1250,
+        play_count=15420,
+        featured=True,
+    ),
+    dict(
+        content_id="sleep-onset-001",
+        title="10-Minute Sleep Onset",
+        description="Quick protocol for falling asleep fast",
+        category="sleep",
+        difficulty="beginner",
+        duration_minutes=10,
+        base_frequency=180,
+        beat_frequency=3.5,
+        scpn_layers=[1, 4],
+        tags=["sleep", "quick", "insomnia"],
+        rating=4.6,
+        rating_count=890,
+        play_count=12300,
+    ),
+    dict(
+        content_id="focus-deep-work-001",
+        title="Deep Work Focus",
+        description="90-minute productivity session with alpha-beta transitions",
+        category="focus",
+        difficulty="intermediate",
+        duration_minutes=90,
+        base_frequency=250,
+        beat_frequency=14.0,
+        scpn_layers=[6, 7],
+        tags=["focus", "productivity", "deep work"],
+        rating=4.7,
+        rating_count=2100,
+        play_count=28500,
+        featured=True,
+    ),
+    dict(
+        content_id="focus-study-001",
+        title="Study Session Enhancer",
+        description="Memory retention and learning optimization",
+        category="focus",
+        difficulty="beginner",
+        duration_minutes=60,
+        base_frequency=220,
+        beat_frequency=12.0,
+        scpn_layers=[3, 7],
+        tags=["study", "memory", "learning"],
+        rating=4.5,
+        rating_count=1680,
+        play_count=22100,
+    ),
+    dict(
+        content_id="meditation-theta-001",
+        title="Deep Theta Meditation",
+        description="Classic theta state for profound meditation",
+        category="meditation",
+        difficulty="intermediate",
+        duration_minutes=30,
+        base_frequency=200,
+        beat_frequency=6.0,
+        scpn_layers=[5, 6, 7],
+        tags=["meditation", "theta", "mindfulness"],
+        rating=4.9,
+        rating_count=3200,
+        play_count=45000,
+        featured=True,
+    ),
+    dict(
+        content_id="meditation-guided-001",
+        title="Guided Body Scan",
+        description="Guided relaxation with binaural support",
+        category="meditation",
+        difficulty="beginner",
+        duration_minutes=20,
+        base_frequency=180,
+        beat_frequency=8.0,
+        scpn_layers=[5, 6],
+        tags=["guided", "body scan", "relaxation"],
+        rating=4.7,
+        rating_count=1890,
+        play_count=24500,
+    ),
+    dict(
+        content_id="relax-stress-001",
+        title="Instant Stress Relief",
+        description="Quick calming session for acute stress",
+        category="stress_relief",
+        difficulty="beginner",
+        duration_minutes=15,
+        base_frequency=174,
+        beat_frequency=7.83,
+        scpn_layers=[5, 6],
+        tags=["stress", "anxiety", "calm"],
+        rating=4.8,
+        rating_count=2850,
+        play_count=38000,
+        featured=True,
+    ),
+    dict(
+        content_id="creativity-flow-001",
+        title="Creative Flow State",
+        description="Alpha-theta crossover for artistic inspiration",
+        category="creativity",
+        difficulty="intermediate",
+        duration_minutes=45,
+        base_frequency=256,
+        beat_frequency=9.5,
+        scpn_layers=[6, 7, 9],
+        tags=["creativity", "flow", "art"],
+        rating=4.6,
+        rating_count=1240,
+        play_count=16800,
+    ),
+    dict(
+        content_id="energy-morning-001",
+        title="Morning Energy Boost",
+        description="Wake up alert and energized with beta entrainment",
+        category="energy",
+        difficulty="beginner",
+        duration_minutes=15,
+        base_frequency=300,
+        beat_frequency=18.0,
+        scpn_layers=[2, 6, 7],
+        tags=["energy", "morning", "alertness"],
+        rating=4.5,
+        rating_count=1560,
+        play_count=21000,
+    ),
+    dict(
+        content_id="healing-528-001",
+        title="528Hz Cellular Repair",
+        description="Solfeggio frequency for cellular healing",
+        category="healing",
+        difficulty="beginner",
+        duration_minutes=30,
+        base_frequency=528,
+        beat_frequency=7.83,
+        scpn_layers=[1, 5, 7],
+        tags=["healing", "solfeggio", "528hz"],
+        rating=4.7,
+        rating_count=2100,
+        play_count=29000,
+        featured=True,
+    ),
+    dict(
+        content_id="cognitive-gamma-001",
+        title="Gamma Cognitive Enhancement",
+        description="40Hz gamma for mental clarity and processing speed",
+        category="cognitive",
+        difficulty="advanced",
+        duration_minutes=30,
+        base_frequency=250,
+        beat_frequency=40.0,
+        scpn_layers=[6, 7, 16],
+        tags=["gamma", "cognitive", "clarity"],
+        rating=4.4,
+        rating_count=980,
+        play_count=11200,
+    ),
+    dict(
+        content_id="pain-gate-001",
+        title="Pain Gate Protocol",
+        description="Theta-alpha entrainment for chronic pain management",
+        category="pain_management",
+        difficulty="intermediate",
+        duration_minutes=25,
+        base_frequency=200,
+        beat_frequency=6.5,
+        scpn_layers=[1, 4, 5],
+        tags=["pain", "relief", "chronic"],
+        rating=4.6,
+        rating_count=760,
+        play_count=8900,
+    ),
+    dict(
+        content_id="lucid-001",
+        title="Lucid Dream Induction",
+        description="Theta-gamma protocol for lucid dreaming",
+        category="lucid_dreaming",
+        difficulty="advanced",
+        duration_minutes=60,
+        base_frequency=200,
+        beat_frequency=6.3,
+        scpn_layers=[5, 6, 9],
+        tags=["lucid", "dreaming", "theta"],
+        rating=4.3,
+        rating_count=620,
+        play_count=7200,
+    ),
+    dict(
+        content_id="therapy-ptsd-001",
+        title="PTSD Relief Protocol",
+        description="Bilateral stimulation with calming entrainment",
+        category="therapy",
+        difficulty="intermediate",
+        duration_minutes=30,
+        base_frequency=174,
+        beat_frequency=4.0,
+        scpn_layers=[1, 4, 5],
+        tags=["therapy", "PTSD", "bilateral"],
+        rating=4.5,
+        rating_count=430,
+        play_count=5100,
+        premium=True,
+    ),
 ]
 
 
@@ -106,9 +308,14 @@ class ContentLibrary:
         for d in _DEFAULT_CONTENT:
             self._items[d["content_id"]] = ContentItem(**d)
 
-    def list_content(self, category: str | None = None, difficulty: str | None = None,
-                     featured: bool | None = None, search: str | None = None,
-                     limit: int = 50) -> list[dict]:
+    def list_content(
+        self,
+        category: str | None = None,
+        difficulty: str | None = None,
+        featured: bool | None = None,
+        search: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
         items = list(self._items.values())
         if category:
             items = [i for i in items if i.category == category]
@@ -118,7 +325,11 @@ class ContentLibrary:
             items = [i for i in items if i.featured == featured]
         if search:
             q = search.lower()
-            items = [i for i in items if q in i.title.lower() or q in i.description.lower() or any(q in t for t in i.tags)]
+            items = [
+                i
+                for i in items
+                if q in i.title.lower() or q in i.description.lower() or any(q in t for t in i.tags)
+            ]
         items.sort(key=lambda i: i.play_count, reverse=True)
         return [asdict(i) for i in items[:limit]]
 
@@ -172,12 +383,22 @@ class ContentLibrary:
 
     # --- Playlists ---
 
-    def create_playlist(self, user_id: str, title: str, description: str = "",
-                        content_ids: list[str] | None = None, is_public: bool = False) -> dict:
+    def create_playlist(
+        self,
+        user_id: str,
+        title: str,
+        description: str = "",
+        content_ids: list[str] | None = None,
+        is_public: bool = False,
+    ) -> dict:
         pid = uuid.uuid4().hex[:12]
         pl = Playlist(
-            playlist_id=pid, user_id=user_id, title=title, description=description,
-            content_ids=content_ids or [], is_public=is_public,
+            playlist_id=pid,
+            user_id=user_id,
+            title=title,
+            description=description,
+            content_ids=content_ids or [],
+            is_public=is_public,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._playlists[pid] = pl
@@ -222,6 +443,10 @@ class ContentLibrary:
             return [asdict(i) for i in self._items.values() if i.featured][:limit]
 
         top_cat = max(cats, key=cats.get)
-        recs = [i for i in self._items.values() if i.category == top_cat and i.content_id not in played_ids]
+        recs = [
+            i
+            for i in self._items.values()
+            if i.category == top_cat and i.content_id not in played_ids
+        ]
         recs.sort(key=lambda i: i.rating, reverse=True)
         return [asdict(i) for i in recs[:limit]]

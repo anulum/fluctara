@@ -7,10 +7,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class ReportType(str, Enum):
+class ReportType(StrEnum):
     SOC2 = "soc2"
     HIPAA = "hipaa"
     GDPR = "gdpr"
@@ -18,7 +18,7 @@ class ReportType(str, Enum):
     CUSTOM = "custom"
 
 
-class ScheduleFrequency(str, Enum):
+class ScheduleFrequency(StrEnum):
     DAILY = "daily"
     WEEKLY = "weekly"
     MONTHLY = "monthly"
@@ -26,20 +26,20 @@ class ScheduleFrequency(str, Enum):
     ANNUAL = "annual"
 
 
-class ReportStatus(str, Enum):
+class ReportStatus(StrEnum):
     PENDING = "pending"
     GENERATING = "generating"
     COMPLETE = "complete"
     FAILED = "failed"
 
 
-class CheckSeverity(str, Enum):
+class CheckSeverity(StrEnum):
     INFO = "info"
     WARNING = "warning"
     CRITICAL = "critical"
 
 
-class SubmissionStatus(str, Enum):
+class SubmissionStatus(StrEnum):
     DRAFT = "draft"
     SUBMITTED = "submitted"
     UNDER_REVIEW = "under_review"
@@ -123,7 +123,10 @@ _COMPLIANCE_RULES: dict[str, list[dict]] = {
     ],
     "gdpr": [
         {"rule": "consent_records", "description": "Lawful basis for processing recorded"},
-        {"rule": "data_portability", "description": "Data export available in machine-readable format"},
+        {
+            "rule": "data_portability",
+            "description": "Data export available in machine-readable format",
+        },
         {"rule": "right_to_erasure", "description": "Deletion request handling verified"},
         {"rule": "dpo_designated", "description": "Data Protection Officer designated"},
         {"rule": "breach_notification", "description": "72-hour breach notification process"},
@@ -156,11 +159,18 @@ class ReportingEngine:
         total = len(checks)
 
         report = Report(
-            report_id=rid, report_type=report_type, title=title,
-            status=ReportStatus.COMPLETE.value, tenant_id=tenant_id,
+            report_id=rid,
+            report_type=report_type,
+            title=title,
+            status=ReportStatus.COMPLETE.value,
+            tenant_id=tenant_id,
             checks=checks,
-            summary={"total_checks": total, "passed": passed, "failed": total - passed,
-                     "pass_rate": round(passed / total, 3) if total else 0.0},
+            summary={
+                "total_checks": total,
+                "passed": passed,
+                "failed": total - passed,
+                "pass_rate": round(passed / total, 3) if total else 0.0,
+            },
             created_at=datetime.now(UTC).isoformat(),
             completed_at=datetime.now(UTC).isoformat(),
             metadata=metadata or {},
@@ -203,12 +213,18 @@ class ReportingEngine:
         ]
 
     def create_schedule(
-        self, report_type: str, frequency: str, tenant_id: str,
+        self,
+        report_type: str,
+        frequency: str,
+        tenant_id: str,
     ) -> ReportSchedule:
         sid = uuid.uuid4().hex[:12]
         sched = ReportSchedule(
-            schedule_id=sid, report_type=report_type, frequency=frequency,
-            tenant_id=tenant_id, created_at=datetime.now(UTC).isoformat(),
+            schedule_id=sid,
+            report_type=report_type,
+            frequency=frequency,
+            tenant_id=tenant_id,
+            created_at=datetime.now(UTC).isoformat(),
         )
         self._schedules[sid] = sched
         return sched
@@ -234,14 +250,20 @@ class ReportingEngine:
         return self._schedules.pop(schedule_id, None) is not None
 
     def create_submission(
-        self, report_id: str, authority: str, notes: str = "",
+        self,
+        report_id: str,
+        authority: str,
+        notes: str = "",
     ) -> RegulatorySubmission | None:
         if report_id not in self._reports:
             return None
         sid = uuid.uuid4().hex[:12]
         sub = RegulatorySubmission(
-            submission_id=sid, report_id=report_id, authority=authority,
-            status=SubmissionStatus.DRAFT.value, notes=notes,
+            submission_id=sid,
+            report_id=report_id,
+            authority=authority,
+            status=SubmissionStatus.DRAFT.value,
+            notes=notes,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._submissions[sid] = sub
@@ -280,8 +302,14 @@ class ReportingEngine:
         total_fail = sum(not c.get("passed", True) for r in reports for c in r.checks)
         total_checks = total_pass + total_fail
         pending_subs = sum(
-            1 for s in self._submissions.values()
-            if s.status in (SubmissionStatus.DRAFT.value, SubmissionStatus.SUBMITTED.value, SubmissionStatus.UNDER_REVIEW.value)
+            1
+            for s in self._submissions.values()
+            if s.status
+            in (
+                SubmissionStatus.DRAFT.value,
+                SubmissionStatus.SUBMITTED.value,
+                SubmissionStatus.UNDER_REVIEW.value,
+            )
         )
         active_scheds = sum(1 for s in self._schedules.values() if s.enabled)
 

@@ -10,13 +10,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.gamification.engine import (
+    LEVEL_XP,
     AchievementCategory,
     AchievementRarity,
     GamificationEngine,
-    LEVEL_XP,
     SkillTree,
-    _ACHIEVEMENTS,
-    _SKILL_NODES,
 )
 
 router = APIRouter(prefix="/api/v1/gamification", tags=["gamification"])
@@ -97,6 +95,7 @@ class RedeemRequest(BaseModel):
 
 # --- XP / Coins / Streak ---
 
+
 @router.post("/xp/add")
 def add_xp(req: AddXPRequest):
     return _lazy().progression.add_xp(req.user_id, req.amount)
@@ -121,13 +120,18 @@ def get_progress(user_id: str):
 def get_levels():
     return {
         "levels": [
-            {"level": i + 1, "xp_required": xp, "xp_to_next": LEVEL_XP[i + 1] if i + 1 < len(LEVEL_XP) else None}
+            {
+                "level": i + 1,
+                "xp_required": xp,
+                "xp_to_next": LEVEL_XP[i + 1] if i + 1 < len(LEVEL_XP) else None,
+            }
             for i, xp in enumerate(LEVEL_XP)
         ]
     }
 
 
 # --- Achievements ---
+
 
 @router.post("/achievements/check")
 def check_achievements(req: CheckAchievementsRequest):
@@ -157,6 +161,7 @@ def get_achievement_rarities():
 
 # --- Skill Trees ---
 
+
 @router.get("/skill-trees")
 def list_skill_trees():
     return {"trees": [{"id": t.value, "name": t.name} for t in SkillTree]}
@@ -177,10 +182,11 @@ def unlock_skill_node(req: UnlockNodeRequest):
     try:
         return _lazy().skill_trees.unlock_node(req.user_id, req.node_id, progress)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 # --- Challenges ---
+
 
 @router.post("/challenges/create")
 def create_challenge(req: CreateChallengeRequest):
@@ -192,7 +198,7 @@ def join_challenge(challenge_id: str, req: JoinChallengeRequest):
     try:
         return _lazy().challenges.join(challenge_id, req.user_id)
     except KeyError:
-        raise HTTPException(404, "Challenge not found")
+        raise HTTPException(404, "Challenge not found") from None
 
 
 @router.post("/challenges/{challenge_id}/progress")
@@ -200,7 +206,7 @@ def update_challenge_progress(challenge_id: str, req: ChallengeProgressRequest):
     try:
         return _lazy().challenges.update_progress(challenge_id, req.user_id, req.value)
     except KeyError:
-        raise HTTPException(404, "Challenge not found")
+        raise HTTPException(404, "Challenge not found") from None
 
 
 @router.get("/challenges/active")
@@ -218,10 +224,11 @@ def get_challenge(challenge_id: str):
     try:
         return _lazy().challenges.get(challenge_id)
     except KeyError:
-        raise HTTPException(404, "Challenge not found")
+        raise HTTPException(404, "Challenge not found") from None
 
 
 # --- Leaderboard ---
+
 
 @router.post("/leaderboard/update")
 def update_leaderboard(req: LeaderboardUpdateRequest):
@@ -245,6 +252,7 @@ def get_friends_leaderboard(user_id: str):
 
 # --- Rewards ---
 
+
 @router.get("/rewards/unlockables")
 def get_unlockables(user_id: str = "default"):
     progress = _lazy().progression.get_progress(user_id)
@@ -256,7 +264,7 @@ def purchase_reward(unlock_id: str, req: PurchaseRequest):
     try:
         return _lazy().rewards.purchase(req.user_id, unlock_id, req.user_coins)
     except KeyError:
-        raise HTTPException(404, "Reward not found")
+        raise HTTPException(404, "Reward not found") from None
 
 
 @router.get("/rewards/partners")
@@ -270,6 +278,7 @@ def redeem_reward(reward_id: str, req: RedeemRequest):
 
 
 # --- Summary ---
+
 
 @router.get("/summary/{user_id}")
 def get_summary(user_id: str):

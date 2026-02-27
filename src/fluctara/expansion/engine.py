@@ -4,19 +4,20 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""Clinical expansion engine: pain management, psychedelic therapy, addiction, PTSD, autism, Parkinson."""
+"""Clinical expansion engine.
+
+Pain management, psychedelic therapy, addiction, PTSD, autism, Parkinson.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
-
-import numpy as np
+from enum import StrEnum
 
 
-class ExpansionProtocol(str, Enum):
+class ExpansionProtocol(StrEnum):
     PAIN_GATE = "pain_gate"
     PSYCHEDELIC_SUPPORT = "psychedelic_support"
     ADDICTION_RECOVERY = "addiction_recovery"
@@ -121,8 +122,10 @@ class ExpansionEngine:
     def start_session(self, protocol: str, config: dict | None = None) -> ExpansionSession:
         sid = uuid.uuid4().hex[:16]
         session = ExpansionSession(
-            session_id=sid, protocol=protocol,
-            config=config or {}, started_at=datetime.now(UTC).isoformat(),
+            session_id=sid,
+            protocol=protocol,
+            config=config or {},
+            started_at=datetime.now(UTC).isoformat(),
         )
         self._sessions[sid] = session
         return session
@@ -154,4 +157,9 @@ class ExpansionEngine:
         return asdict(s) if s else None
 
     def list_sessions(self, limit: int = 20) -> list[dict]:
-        return [asdict(s) for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[:limit]]
+        return [
+            asdict(s)
+            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
+                :limit
+            ]
+        ]

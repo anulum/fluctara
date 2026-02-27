@@ -9,10 +9,10 @@ import statistics
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class FNIRSDevice(str, Enum):
+class FNIRSDevice(StrEnum):
     MENDI = "mendi"
     SENSAI = "sensai"
     ARTINIS = "artinis"
@@ -22,7 +22,7 @@ class FNIRSDevice(str, Enum):
     GENERIC = "generic"
 
 
-class BrainRegion(str, Enum):
+class BrainRegion(StrEnum):
     LEFT_PFC = "left_pfc"
     RIGHT_PFC = "right_pfc"
     DLPFC_LEFT = "dlpfc_left"
@@ -36,14 +36,14 @@ class BrainRegion(str, Enum):
     PARIETAL = "parietal"
 
 
-class HemodynamicMeasure(str, Enum):
+class HemodynamicMeasure(StrEnum):
     HbO = "hbo"
     HbR = "hbr"
     HbT = "hbt"
     COE = "coe"
 
 
-class NeurofeedbackProtocol(str, Enum):
+class NeurofeedbackProtocol(StrEnum):
     PFC_UPREGULATION = "pfc_upregulation"
     ATTENTION_ENHANCEMENT = "attention_enhancement"
     EMOTIONAL_REGULATION = "emotional_regulation"
@@ -54,7 +54,7 @@ class NeurofeedbackProtocol(str, Enum):
     MEDITATION_DEPTH = "meditation_depth"
 
 
-class SignalQuality(str, Enum):
+class SignalQuality(StrEnum):
     EXCELLENT = "excellent"
     GOOD = "good"
     ACCEPTABLE = "acceptable"
@@ -73,24 +73,99 @@ EXTINCTION_COEFFICIENTS: dict[str, dict[int, float]] = {
 }
 
 _DEVICE_CONFIGS: dict[str, dict] = {
-    FNIRSDevice.MENDI: {"wavelengths": [660, 940], "channels": 1, "sampling_rate": 4.0, "separation_mm": 30},
-    FNIRSDevice.SENSAI: {"wavelengths": [760, 850], "channels": 16, "sampling_rate": 7.8125, "separation_mm": 30},
-    FNIRSDevice.ARTINIS: {"wavelengths": [760, 850], "channels": 24, "sampling_rate": 50.0, "separation_mm": 30},
-    FNIRSDevice.NIRX: {"wavelengths": [760, 850], "channels": 32, "sampling_rate": 62.5, "separation_mm": 30},
-    FNIRSDevice.BIOPAC: {"wavelengths": [730, 850], "channels": 8, "sampling_rate": 100.0, "separation_mm": 30},
-    FNIRSDevice.HITACHI: {"wavelengths": [695, 830], "channels": 52, "sampling_rate": 10.0, "separation_mm": 30},
-    FNIRSDevice.GENERIC: {"wavelengths": [760, 850], "channels": 8, "sampling_rate": 10.0, "separation_mm": 30},
+    FNIRSDevice.MENDI: {
+        "wavelengths": [660, 940],
+        "channels": 1,
+        "sampling_rate": 4.0,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.SENSAI: {
+        "wavelengths": [760, 850],
+        "channels": 16,
+        "sampling_rate": 7.8125,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.ARTINIS: {
+        "wavelengths": [760, 850],
+        "channels": 24,
+        "sampling_rate": 50.0,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.NIRX: {
+        "wavelengths": [760, 850],
+        "channels": 32,
+        "sampling_rate": 62.5,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.BIOPAC: {
+        "wavelengths": [730, 850],
+        "channels": 8,
+        "sampling_rate": 100.0,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.HITACHI: {
+        "wavelengths": [695, 830],
+        "channels": 52,
+        "sampling_rate": 10.0,
+        "separation_mm": 30,
+    },
+    FNIRSDevice.GENERIC: {
+        "wavelengths": [760, 850],
+        "channels": 8,
+        "sampling_rate": 10.0,
+        "separation_mm": 30,
+    },
 }
 
 _PROTOCOL_CONFIGS: dict[str, dict] = {
-    NeurofeedbackProtocol.PFC_UPREGULATION: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.LEFT_PFC, "description": "Increase prefrontal oxygenation for executive function.", "threshold_sd": 1.5},
-    NeurofeedbackProtocol.ATTENTION_ENHANCEMENT: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.DLPFC_LEFT, "description": "Upregulate dorsolateral PFC for sustained attention.", "threshold_sd": 1.5},
-    NeurofeedbackProtocol.EMOTIONAL_REGULATION: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.VMPC, "description": "Train ventromedial PFC for emotion modulation.", "threshold_sd": 1.0},
-    NeurofeedbackProtocol.WORKING_MEMORY: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.DLPFC_RIGHT, "description": "Bilateral DLPFC activation for working memory.", "threshold_sd": 2.0},
-    NeurofeedbackProtocol.STRESS_REDUCTION: {"target_measure": HemodynamicMeasure.HbR, "target_region": BrainRegion.LEFT_PFC, "description": "Decrease HbR in PFC as stress proxy.", "threshold_sd": 1.0},
-    NeurofeedbackProtocol.FOCUS_TRAINING: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.DLPFC_LEFT, "description": "Sustained DLPFC upregulation for focus.", "threshold_sd": 1.5},
-    NeurofeedbackProtocol.RELAXATION: {"target_measure": HemodynamicMeasure.HbT, "target_region": BrainRegion.PARIETAL, "description": "Total Hb decrease indicating cortical deactivation.", "threshold_sd": 1.0},
-    NeurofeedbackProtocol.MEDITATION_DEPTH: {"target_measure": HemodynamicMeasure.HbO, "target_region": BrainRegion.ACC, "description": "ACC activation correlated with meditation depth.", "threshold_sd": 1.5},
+    NeurofeedbackProtocol.PFC_UPREGULATION: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.LEFT_PFC,
+        "description": "Increase prefrontal oxygenation for executive function.",
+        "threshold_sd": 1.5,
+    },
+    NeurofeedbackProtocol.ATTENTION_ENHANCEMENT: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.DLPFC_LEFT,
+        "description": "Upregulate dorsolateral PFC for sustained attention.",
+        "threshold_sd": 1.5,
+    },
+    NeurofeedbackProtocol.EMOTIONAL_REGULATION: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.VMPC,
+        "description": "Train ventromedial PFC for emotion modulation.",
+        "threshold_sd": 1.0,
+    },
+    NeurofeedbackProtocol.WORKING_MEMORY: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.DLPFC_RIGHT,
+        "description": "Bilateral DLPFC activation for working memory.",
+        "threshold_sd": 2.0,
+    },
+    NeurofeedbackProtocol.STRESS_REDUCTION: {
+        "target_measure": HemodynamicMeasure.HbR,
+        "target_region": BrainRegion.LEFT_PFC,
+        "description": "Decrease HbR in PFC as stress proxy.",
+        "threshold_sd": 1.0,
+    },
+    NeurofeedbackProtocol.FOCUS_TRAINING: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.DLPFC_LEFT,
+        "description": "Sustained DLPFC upregulation for focus.",
+        "threshold_sd": 1.5,
+    },
+    NeurofeedbackProtocol.RELAXATION: {
+        "target_measure": HemodynamicMeasure.HbT,
+        "target_region": BrainRegion.PARIETAL,
+        "description": "Total Hb decrease indicating cortical deactivation.",
+        "threshold_sd": 1.0,
+    },
+    NeurofeedbackProtocol.MEDITATION_DEPTH: {
+        "target_measure": HemodynamicMeasure.HbO,
+        "target_region": BrainRegion.ACC,
+        "description": "ACC activation correlated with meditation depth.",
+        "threshold_sd": 1.5,
+    },
 }
 
 
@@ -161,9 +236,14 @@ class HemodynamicAnalyzer:
         if wavelengths is None:
             wavelengths = [760, 850]
         if len(raw_intensities) < 2 or len(baseline_intensities) < 2:
-            return {"hbo": 0.0, "hbr": 0.0, "hbt": 0.0, "coe": 0.0, "error": "insufficient_channels"}
+            return {
+                "hbo": 0.0,
+                "hbr": 0.0,
+                "hbt": 0.0,
+                "coe": 0.0,
+                "error": "insufficient_channels",
+            }
 
-        results = {}
         od = []
         for i, wl in enumerate(wavelengths[:2]):
             raw = max(raw_intensities[i], 1e-9)
@@ -186,7 +266,7 @@ class HemodynamicAnalyzer:
         hbo = (e_hbr_1 * od[0] - e_hbr_0 * od[1]) / det
         hbr = (e_hbo_0 * od[1] - e_hbo_1 * od[0]) / det
         return {
-            "hbo": round(hbo * 1000, 4),   # µM
+            "hbo": round(hbo * 1000, 4),  # µM
             "hbr": round(hbr * 1000, 4),
             "hbt": round((hbo + hbr) * 1000, 4),
             "coe": round((hbo / (hbo + hbr + 1e-12)), 4),
@@ -234,8 +314,12 @@ class NeurofeedbackManager:
     def __init__(self) -> None:
         self._trainings: dict[str, dict] = {}
 
-    def start_training(self, session_id: str, protocol: str, user_id: str, difficulty: int = 3) -> dict:
-        cfg = _PROTOCOL_CONFIGS.get(protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING])
+    def start_training(
+        self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
+    ) -> dict:
+        cfg = _PROTOCOL_CONFIGS.get(
+            protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING]
+        )
         training_id = uuid.uuid4().hex[:16]
         training = {
             "id": training_id,
@@ -276,9 +360,24 @@ class NeurofeedbackManager:
             z = 0.0
             success = False
 
-        visual = {"color": "#00ff88" if success else "#ff4444", "size": 1.0 + max(0.0, z) * 0.2, "opacity": 0.8}
-        audio = {"frequency": 440 + (z * 20) if success else 220.0, "volume": 0.7 if success else 0.3}
-        return {"training_id": training_id, "current": current, "z_score": round(z, 3), "success": success, "score": t["score"], "visual": visual, "audio": audio}
+        visual = {
+            "color": "#00ff88" if success else "#ff4444",
+            "size": 1.0 + max(0.0, z) * 0.2,
+            "opacity": 0.8,
+        }
+        audio = {
+            "frequency": 440 + (z * 20) if success else 220.0,
+            "volume": 0.7 if success else 0.3,
+        }
+        return {
+            "training_id": training_id,
+            "current": current,
+            "z_score": round(z, 3),
+            "success": success,
+            "score": t["score"],
+            "visual": visual,
+            "audio": audio,
+        }
 
     def end_training(self, training_id: str) -> dict:
         t = self._trainings.get(training_id)
@@ -311,11 +410,16 @@ class BrainMapper:
         regions = activation_map.get("regions", {})
         grid = [[0.0] * resolution for _ in range(resolution)]
         region_coords = {
-            BrainRegion.LEFT_PFC: (0.3, 0.2), BrainRegion.RIGHT_PFC: (0.7, 0.2),
-            BrainRegion.DLPFC_LEFT: (0.25, 0.3), BrainRegion.DLPFC_RIGHT: (0.75, 0.3),
-            BrainRegion.ACC: (0.5, 0.35), BrainRegion.VMPC: (0.5, 0.25),
-            BrainRegion.OFC: (0.5, 0.15), BrainRegion.MOTOR_CORTEX: (0.5, 0.5),
-            BrainRegion.TEMPORAL_LEFT: (0.1, 0.55), BrainRegion.TEMPORAL_RIGHT: (0.9, 0.55),
+            BrainRegion.LEFT_PFC: (0.3, 0.2),
+            BrainRegion.RIGHT_PFC: (0.7, 0.2),
+            BrainRegion.DLPFC_LEFT: (0.25, 0.3),
+            BrainRegion.DLPFC_RIGHT: (0.75, 0.3),
+            BrainRegion.ACC: (0.5, 0.35),
+            BrainRegion.VMPC: (0.5, 0.25),
+            BrainRegion.OFC: (0.5, 0.15),
+            BrainRegion.MOTOR_CORTEX: (0.5, 0.5),
+            BrainRegion.TEMPORAL_LEFT: (0.1, 0.55),
+            BrainRegion.TEMPORAL_RIGHT: (0.9, 0.55),
             BrainRegion.PARIETAL: (0.5, 0.65),
         }
         for region, data in regions.items():
@@ -346,8 +450,12 @@ class FNIRSEngine:
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         device_id = uuid.uuid4().hex[:12]
         self._connected_devices[device_id] = {
-            "id": device_id, "device": device, "user_id": user_id,
-            "port": port, "config": cfg, "connected_at": datetime.now(UTC).isoformat(),
+            "id": device_id,
+            "device": device,
+            "user_id": user_id,
+            "port": port,
+            "config": cfg,
+            "connected_at": datetime.now(UTC).isoformat(),
         }
         return self._connected_devices[device_id]
 
@@ -372,9 +480,14 @@ class FNIRSEngine:
         ]
         session = FNIRSSession(
             id=uuid.uuid4().hex[:16],
-            user_id=user_id, device=device, channels=channels,
-            samples_count=0, protocol=protocol,
-            baseline_established=False, started_at=datetime.now(UTC).isoformat(), ended_at=None,
+            user_id=user_id,
+            device=device,
+            channels=channels,
+            samples_count=0,
+            protocol=protocol,
+            baseline_established=False,
+            started_at=datetime.now(UTC).isoformat(),
+            ended_at=None,
         )
         self._sessions[session.id] = session
         result = asdict(session)
@@ -407,9 +520,15 @@ class FNIRSEngine:
             for k, v in _PROTOCOL_CONFIGS.items()
         ]
 
-    def fuse_modalities(self, fnirs: dict, eeg: dict | None = None, hrv: dict | None = None) -> dict:
+    def fuse_modalities(
+        self, fnirs: dict, eeg: dict | None = None, hrv: dict | None = None
+    ) -> dict:
         hbo = fnirs.get("hbo", 0.0)
-        fnirs_state = {"hbo": hbo, "hbr": fnirs.get("hbr", 0.0), "region": fnirs.get("region", "pfc")}
+        fnirs_state = {
+            "hbo": hbo,
+            "hbr": fnirs.get("hbr", 0.0),
+            "region": fnirs.get("region", "pfc"),
+        }
 
         contributions = [abs(hbo)]
         if eeg:
@@ -417,7 +536,11 @@ class FNIRSEngine:
         if hrv:
             contributions.append(hrv.get("rmssd", 0.0) / 100.0)
 
-        coherence = min(1.0, statistics.mean(contributions) / (max(contributions) + 1e-9)) if len(contributions) > 1 else 0.5
+        coherence = (
+            min(1.0, statistics.mean(contributions) / (max(contributions) + 1e-9))
+            if len(contributions) > 1
+            else 0.5
+        )
         confidence = 0.4 + 0.2 * len(contributions)
 
         unified = {
@@ -426,12 +549,17 @@ class FNIRSEngine:
             "cognitive_load": fnirs.get("hbt", 0.0) / 20.0,
             "stress": 1.0 - (hrv.get("rmssd", 50.0) / 100.0) if hrv else 0.5,
         }
-        return asdict(MultiModalFusion(
-            timestamp=datetime.now(UTC).isoformat(),
-            fnirs_state=fnirs_state, eeg_state=eeg, hrv_state=hrv,
-            unified_state=unified, coherence_score=round(coherence, 3),
-            confidence=round(confidence, 3),
-        ))
+        return asdict(
+            MultiModalFusion(
+                timestamp=datetime.now(UTC).isoformat(),
+                fnirs_state=fnirs_state,
+                eeg_state=eeg,
+                hrv_state=hrv,
+                unified_state=unified,
+                coherence_score=round(coherence, 3),
+                confidence=round(confidence, 3),
+            )
+        )
 
     @property
     def analyzer(self) -> HemodynamicAnalyzer:

@@ -6,7 +6,17 @@
 # License: GNU AGPL v3 | Commercial licensing available
 
 from fluctara.platform.auth import create_token, verify_token
+from fluctara.platform.membership import Tier, check_api_path, check_feature
 from fluctara.platform.models import User, UserSession
 from fluctara.platform.store import UserStore
 
-__all__ = ["User", "UserSession", "UserStore", "create_token", "verify_token"]
+__all__ = [
+    "Tier",
+    "User",
+    "UserSession",
+    "UserStore",
+    "check_api_path",
+    "check_feature",
+    "create_token",
+    "verify_token",
+]

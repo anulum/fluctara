@@ -93,7 +93,9 @@ def generate_protocol(req: ProtocolGenerateRequest):
 
 @router.post("/learn/session")
 def record_session(req: SessionLearnRequest):
-    _lazy().record_session_outcome(req.user_id, req.goal, req.protocol, req.effectiveness, req.duration)
+    _lazy().record_session_outcome(
+        req.user_id, req.goal, req.protocol, req.effectiveness, req.duration
+    )
     return {"status": "recorded"}
 
 

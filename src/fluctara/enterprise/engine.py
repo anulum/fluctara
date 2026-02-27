@@ -6,9 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 
 @dataclass
@@ -59,10 +58,19 @@ class EHRConnection:
 
 
 _EHR_SYSTEMS = {
-    "epic":        {"fhir_version": "R4", "capabilities": ["patient", "observation", "condition", "medication_request"]},
-    "cerner":      {"fhir_version": "R4", "capabilities": ["patient", "observation", "encounter", "diagnostic_report"]},
-    "allscripts":  {"fhir_version": "STU3", "capabilities": ["patient", "observation", "condition"]},
-    "athenahealth": {"fhir_version": "R4", "capabilities": ["patient", "observation", "appointment", "care_plan"]},
+    "epic": {
+        "fhir_version": "R4",
+        "capabilities": ["patient", "observation", "condition", "medication_request"],
+    },
+    "cerner": {
+        "fhir_version": "R4",
+        "capabilities": ["patient", "observation", "encounter", "diagnostic_report"],
+    },
+    "allscripts": {"fhir_version": "STU3", "capabilities": ["patient", "observation", "condition"]},
+    "athenahealth": {
+        "fhir_version": "R4",
+        "capabilities": ["patient", "observation", "appointment", "care_plan"],
+    },
 }
 
 _BASE_FEATURES = ["telehealth", "provider_dashboard", "patient_management", "session_analytics"]
@@ -247,8 +255,12 @@ class EnterpriseEngine:
         org = self._orgs.get(org_id)
         if org is None:
             raise ValueError(f"Organization {org_id} not found")
-        org_sessions = [s for s in self._sessions.values()
-                        if s.provider_id in {p.provider_id for p in self._providers.values() if p.org_id == org_id}]
+        org_sessions = [
+            s
+            for s in self._sessions.values()
+            if s.provider_id
+            in {p.provider_id for p in self._providers.values() if p.org_id == org_id}
+        ]
         return {
             "org_id": org_id,
             "total_providers": sum(1 for p in self._providers.values() if p.org_id == org_id),

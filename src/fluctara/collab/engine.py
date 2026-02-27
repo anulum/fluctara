@@ -7,24 +7,24 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class ChannelType(str, Enum):
+class ChannelType(StrEnum):
     PUBLIC = "public"
     PRIVATE = "private"
     DIRECT = "direct"
     ANNOUNCEMENT = "announcement"
 
 
-class PresenceStatus(str, Enum):
+class PresenceStatus(StrEnum):
     ONLINE = "online"
     AWAY = "away"
     DND = "dnd"
     OFFLINE = "offline"
 
 
-class NotifyLevel(str, Enum):
+class NotifyLevel(StrEnum):
     ALL = "all"
     MENTIONS = "mentions"
     NONE = "none"
@@ -83,13 +83,21 @@ class CollabEngine:
     # --- Channels ---
 
     def create_channel(
-        self, name: str, channel_type: str, created_by: str, topic: str = "",
+        self,
+        name: str,
+        channel_type: str,
+        created_by: str,
+        topic: str = "",
     ) -> Channel:
         cid = uuid.uuid4().hex[:12]
         ch = Channel(
-            channel_id=cid, name=name, channel_type=channel_type,
-            created_by=created_by, topic=topic,
-            members=[created_by], created_at=datetime.now(UTC).isoformat(),
+            channel_id=cid,
+            name=name,
+            channel_type=channel_type,
+            created_by=created_by,
+            topic=topic,
+            members=[created_by],
+            created_at=datetime.now(UTC).isoformat(),
         )
         self._channels[cid] = ch
         self._typing[cid] = set()
@@ -102,7 +110,11 @@ class CollabEngine:
     def list_channels(self, user_id: str | None = None) -> list[dict]:
         items = list(self._channels.values())
         if user_id:
-            items = [c for c in items if user_id in c.members or c.channel_type == ChannelType.PUBLIC.value]
+            items = [
+                c
+                for c in items
+                if user_id in c.members or c.channel_type == ChannelType.PUBLIC.value
+            ]
         return [asdict(c) for c in items if not c.archived]
 
     def join_channel(self, channel_id: str, user_id: str) -> dict | None:
@@ -138,14 +150,21 @@ class CollabEngine:
     # --- Messages ---
 
     def send_message(
-        self, channel_id: str, sender_id: str, content: str, thread_id: str | None = None,
+        self,
+        channel_id: str,
+        sender_id: str,
+        content: str,
+        thread_id: str | None = None,
     ) -> Message | None:
         if channel_id not in self._channels:
             return None
         mid = uuid.uuid4().hex[:16]
         msg = Message(
-            message_id=mid, channel_id=channel_id, sender_id=sender_id,
-            content=content, created_at=datetime.now(UTC).isoformat(),
+            message_id=mid,
+            channel_id=channel_id,
+            sender_id=sender_id,
+            content=content,
+            created_at=datetime.now(UTC).isoformat(),
             thread_id=thread_id,
         )
         self._messages[mid] = msg
@@ -162,9 +181,12 @@ class CollabEngine:
     def delete_message(self, message_id: str) -> bool:
         return self._messages.pop(message_id, None) is not None
 
-    def get_messages(self, channel_id: str, limit: int = 50, thread_id: str | None = None) -> list[dict]:
+    def get_messages(
+        self, channel_id: str, limit: int = 50, thread_id: str | None = None
+    ) -> list[dict]:
         msgs = [
-            m for m in self._messages.values()
+            m
+            for m in self._messages.values()
             if m.channel_id == channel_id and m.thread_id == thread_id
         ]
         msgs.sort(key=lambda m: m.created_at, reverse=True)
@@ -210,7 +232,9 @@ class CollabEngine:
             ch.pinned_messages.remove(message_id)
         return asdict(msg)
 
-    def search_messages(self, query: str, channel_id: str | None = None, limit: int = 20) -> list[dict]:
+    def search_messages(
+        self, query: str, channel_id: str | None = None, limit: int = 20
+    ) -> list[dict]:
         q = query.lower()
         results = []
         for m in self._messages.values():
@@ -231,7 +255,8 @@ class CollabEngine:
             p.last_seen = datetime.now(UTC).isoformat()
         else:
             p = UserPresence(
-                user_id=user_id, status=status,
+                user_id=user_id,
+                status=status,
                 last_seen=datetime.now(UTC).isoformat(),
             )
             self._presence[user_id] = p
@@ -270,12 +295,18 @@ class CollabEngine:
     # --- Notification preferences ---
 
     def set_notification_pref(
-        self, user_id: str, channel_id: str, level: str = "all", muted_until: str | None = None,
+        self,
+        user_id: str,
+        channel_id: str,
+        level: str = "all",
+        muted_until: str | None = None,
     ) -> NotificationPref:
         key = f"{user_id}:{channel_id}"
         pref = NotificationPref(
-            user_id=user_id, channel_id=channel_id,
-            level=level, muted_until=muted_until,
+            user_id=user_id,
+            channel_id=channel_id,
+            level=level,
+            muted_until=muted_until,
         )
         self._prefs[key] = pref
         return pref

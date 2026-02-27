@@ -7,16 +7,16 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class MobilePlatform(str, Enum):
+class MobilePlatform(StrEnum):
     IOS = "ios"
     ANDROID = "android"
     WEB = "web"
 
 
-class SyncStatus(str, Enum):
+class SyncStatus(StrEnum):
     SYNCED = "synced"
     PENDING = "pending"
     CONFLICT = "conflict"
@@ -24,15 +24,29 @@ class SyncStatus(str, Enum):
 
 
 _PLATFORM_CAPS: dict[str, list[str]] = {
-    "ios":     ["push_notifications", "healthkit", "background_sync", "biometric_auth", "widgets"],
-    "android": ["push_notifications", "google_fit", "background_sync", "biometric_auth", "shortcuts"],
-    "web":     ["push_notifications", "service_worker", "web_share"],
+    "ios": ["push_notifications", "healthkit", "background_sync", "biometric_auth", "widgets"],
+    "android": [
+        "push_notifications",
+        "google_fit",
+        "background_sync",
+        "biometric_auth",
+        "shortcuts",
+    ],
+    "web": ["push_notifications", "service_worker", "web_share"],
 }
 
-_HEALTHKIT_TYPES = frozenset({
-    "heart_rate", "hrv", "sleep_analysis", "active_energy", "steps",
-    "respiratory_rate", "blood_oxygen", "mindful_minutes",
-})
+_HEALTHKIT_TYPES = frozenset(
+    {
+        "heart_rate",
+        "hrv",
+        "sleep_analysis",
+        "active_energy",
+        "steps",
+        "respiratory_rate",
+        "blood_oxygen",
+        "mindful_minutes",
+    }
+)
 
 
 @dataclass
@@ -71,11 +85,14 @@ class MobileEngine:
         self._healthkit_auths: dict[str, set[str]] = {}
         self._googlefit_connections: dict[str, dict] = {}
 
-    def register_device(self, user_id: str, platform: str, device_info: dict | None = None) -> DeviceRegistration:
+    def register_device(
+        self, user_id: str, platform: str, device_info: dict | None = None
+    ) -> DeviceRegistration:
         try:
             plat = MobilePlatform(platform)
         except ValueError:
-            raise ValueError(f"platform must be one of {[p.value for p in MobilePlatform]}")
+            valid = [p.value for p in MobilePlatform]
+            raise ValueError(f"platform must be one of {valid}") from None
         info = device_info or {}
         now = datetime.now(UTC).isoformat()
         reg = DeviceRegistration(
@@ -138,12 +155,14 @@ class MobileEngine:
             item_id = raw.get("item_id", uuid.uuid4().hex[:16])
             resource_id = raw.get("resource_id", "")
             conflict = resource_id in existing_ids and raw.get("action") == "update"
-            results.append({
-                "item_id": item_id,
-                "resource_id": resource_id,
-                "sync_status": SyncStatus.CONFLICT if conflict else SyncStatus.SYNCED,
-                "processed_at": datetime.now(UTC).isoformat(),
-            })
+            results.append(
+                {
+                    "item_id": item_id,
+                    "resource_id": resource_id,
+                    "sync_status": SyncStatus.CONFLICT if conflict else SyncStatus.SYNCED,
+                    "processed_at": datetime.now(UTC).isoformat(),
+                }
+            )
         return results
 
     def get_sync_status(self, device_id: str) -> dict:
@@ -185,7 +204,9 @@ class MobileEngine:
     def healthkit_authorize(self, user_id: str, types: list[str]) -> dict:
         invalid = [t for t in types if t not in _HEALTHKIT_TYPES]
         if invalid:
-            raise ValueError(f"Unknown HealthKit types: {invalid}. Supported: {sorted(_HEALTHKIT_TYPES)}")
+            raise ValueError(
+                f"Unknown HealthKit types: {invalid}. Supported: {sorted(_HEALTHKIT_TYPES)}"
+            )
         self._healthkit_auths.setdefault(user_id, set()).update(types)
         return {
             "user_id": user_id,

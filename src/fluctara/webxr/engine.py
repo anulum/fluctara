@@ -8,16 +8,16 @@ import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class XRSessionType(str, Enum):
+class XRSessionType(StrEnum):
     IMMERSIVE_VR = "immersive_vr"
     IMMERSIVE_AR = "immersive_ar"
     INLINE = "inline"
 
 
-class EnvironmentType(str, Enum):
+class EnvironmentType(StrEnum):
     VOID_MEDITATION = "void_meditation"
     COSMIC_JOURNEY = "cosmic_journey"
     NATURE_RETREAT = "nature_retreat"
@@ -30,7 +30,7 @@ class EnvironmentType(str, Enum):
     CHAKRA_JOURNEY = "chakra_journey"
 
 
-class VisualizationType(str, Enum):
+class VisualizationType(StrEnum):
     WAVEFORM = "waveform"
     PARTICLES = "particles"
     GEOMETRY = "geometry"
@@ -94,44 +94,84 @@ class XRSession:
 
 ENVIRONMENT_PRESETS: dict[str, dict] = {
     "void_meditation": dict(
-        skybox_color="#0a0a1a", ambient_intensity=0.1, fog_density=0.0,
-        particle_count=200, gravity=0.0, audio_reverb=0.8,
+        skybox_color="#0a0a1a",
+        ambient_intensity=0.1,
+        fog_density=0.0,
+        particle_count=200,
+        gravity=0.0,
+        audio_reverb=0.8,
     ),
     "cosmic_journey": dict(
-        skybox_color="#000022", ambient_intensity=0.15, fog_density=0.01,
-        particle_count=5000, gravity=0.0, audio_reverb=0.6,
+        skybox_color="#000022",
+        ambient_intensity=0.15,
+        fog_density=0.01,
+        particle_count=5000,
+        gravity=0.0,
+        audio_reverb=0.6,
     ),
     "nature_retreat": dict(
-        skybox_color="#87ceeb", ambient_intensity=0.7, fog_density=0.02,
-        particle_count=300, gravity=9.8, audio_reverb=0.2,
+        skybox_color="#87ceeb",
+        ambient_intensity=0.7,
+        fog_density=0.02,
+        particle_count=300,
+        gravity=9.8,
+        audio_reverb=0.2,
     ),
     "ocean_depths": dict(
-        skybox_color="#001a33", ambient_intensity=0.2, fog_density=0.05,
-        particle_count=1000, gravity=0.5, audio_reverb=0.7,
+        skybox_color="#001a33",
+        ambient_intensity=0.2,
+        fog_density=0.05,
+        particle_count=1000,
+        gravity=0.5,
+        audio_reverb=0.7,
     ),
     "sacred_temple": dict(
-        skybox_color="#1a0f00", ambient_intensity=0.4, fog_density=0.01,
-        particle_count=100, gravity=9.8, audio_reverb=0.9,
+        skybox_color="#1a0f00",
+        ambient_intensity=0.4,
+        fog_density=0.01,
+        particle_count=100,
+        gravity=9.8,
+        audio_reverb=0.9,
     ),
     "crystal_cave": dict(
-        skybox_color="#0d001a", ambient_intensity=0.3, fog_density=0.03,
-        particle_count=800, gravity=9.8, audio_reverb=0.85,
+        skybox_color="#0d001a",
+        ambient_intensity=0.3,
+        fog_density=0.03,
+        particle_count=800,
+        gravity=9.8,
+        audio_reverb=0.85,
     ),
     "mountain_peak": dict(
-        skybox_color="#4a90d9", ambient_intensity=0.9, fog_density=0.04,
-        particle_count=50, gravity=9.8, audio_reverb=0.15,
+        skybox_color="#4a90d9",
+        ambient_intensity=0.9,
+        fog_density=0.04,
+        particle_count=50,
+        gravity=9.8,
+        audio_reverb=0.15,
     ),
     "abstract_flow": dict(
-        skybox_color="#1a001a", ambient_intensity=0.5, fog_density=0.0,
-        particle_count=3000, gravity=0.0, audio_reverb=0.5,
+        skybox_color="#1a001a",
+        ambient_intensity=0.5,
+        fog_density=0.0,
+        particle_count=3000,
+        gravity=0.0,
+        audio_reverb=0.5,
     ),
     "mandala_space": dict(
-        skybox_color="#0a0020", ambient_intensity=0.35, fog_density=0.0,
-        particle_count=1500, gravity=0.0, audio_reverb=0.6,
+        skybox_color="#0a0020",
+        ambient_intensity=0.35,
+        fog_density=0.0,
+        particle_count=1500,
+        gravity=0.0,
+        audio_reverb=0.6,
     ),
     "chakra_journey": dict(
-        skybox_color="#0d000d", ambient_intensity=0.25, fog_density=0.0,
-        particle_count=700, gravity=0.0, audio_reverb=0.7,
+        skybox_color="#0d000d",
+        ambient_intensity=0.25,
+        fog_density=0.0,
+        particle_count=700,
+        gravity=0.0,
+        audio_reverb=0.7,
     ),
 }
 
@@ -142,10 +182,7 @@ class WebXREngine:
         self._rooms: dict[str, list[str]] = {}
 
     def list_environments(self) -> list[dict]:
-        return [
-            {"id": k, "environment": k, **v}
-            for k, v in ENVIRONMENT_PRESETS.items()
-        ]
+        return [{"id": k, "environment": k, **v} for k, v in ENVIRONMENT_PRESETS.items()]
 
     def get_environment(self, env_id: str) -> dict | None:
         preset = ENVIRONMENT_PRESETS.get(env_id)
@@ -178,7 +215,7 @@ class WebXREngine:
         if not s:
             return None
         s.ended_at = datetime.now(UTC).isoformat()
-        for room_id, members in self._rooms.items():
+        for _room_id, members in self._rooms.items():
             if session_id in members:
                 members.remove(session_id)
         return s
@@ -257,12 +294,18 @@ class WebXREngine:
         sources = []
         for i in range(count):
             angle = 2 * math.pi * i / count
-            sources.append(SpatialAudioSource(
-                source_id=f"src-{i}",
-                position={"x": round(math.cos(angle), 4), "y": 0.0, "z": round(math.sin(angle), 4)},
-                gain=1.0 / count,
-                frequency_hz=220.0 * (1 + i * 0.25),
-            ))
+            sources.append(
+                SpatialAudioSource(
+                    source_id=f"src-{i}",
+                    position={
+                        "x": round(math.cos(angle), 4),
+                        "y": 0.0,
+                        "z": round(math.sin(angle), 4),
+                    },
+                    gain=1.0 / count,
+                    frequency_hz=220.0 * (1 + i * 0.25),
+                )
+            )
         return sources
 
     def get_audio_sources(self, session_id: str) -> list[dict] | None:

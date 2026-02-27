@@ -117,7 +117,9 @@ class HardwareV2Engine:
 
     def get_oura_readiness(self, user_id: str) -> dict:
         self._require_connection("oura", user_id)
-        seed = int(hashlib.md5(f"oura:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16)
+        seed = int(
+            hashlib.md5(f"oura:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
+        )
         score = 65 + (seed % 30)
         return {
             "user_id": user_id,
@@ -132,7 +134,9 @@ class HardwareV2Engine:
 
     def get_whoop_recovery(self, user_id: str) -> dict:
         self._require_connection("whoop", user_id)
-        seed = int(hashlib.md5(f"whoop:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16)
+        seed = int(
+            hashlib.md5(f"whoop:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
+        )
         pct = 40 + (seed % 55)
         return {
             "user_id": user_id,
@@ -145,7 +149,9 @@ class HardwareV2Engine:
             "recommendation": "moderate" if pct < 67 else "optimal",
         }
 
-    def configure_complication(self, user_id: str, complication_type: str, data_source: str) -> dict:
+    def configure_complication(
+        self, user_id: str, complication_type: str, data_source: str
+    ) -> dict:
         self._require_connection("apple_watch", user_id)
         valid = {"hrv_gauge", "readiness_ring", "strain_bar", "recovery_score", "sleep_quality"}
         if complication_type not in valid:

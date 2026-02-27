@@ -9,8 +9,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-_STATIC_DIR = Path(__file__).parent / "static"
-
 from fluctara import __version__
 from fluctara.api.v1.advancedai import router as advancedai_router
 from fluctara.api.v1.analytics import router as analytics_router
@@ -24,6 +22,8 @@ from fluctara.api.v1.closedloop import router as closedloop_router
 from fluctara.api.v1.collab import router as collab_router
 from fluctara.api.v1.community import router as community_router
 from fluctara.api.v1.content import router as content_router
+from fluctara.api.v1.cosmic import router as cosmic_router
+from fluctara.api.v1.crossmodal import router as crossmodal_router
 from fluctara.api.v1.cymatics import router as cymatics_router
 from fluctara.api.v1.datacollection import router as datacollection_router
 from fluctara.api.v1.devices import router as devices_router
@@ -41,11 +41,15 @@ from fluctara.api.v1.i18n import router as i18n_router
 from fluctara.api.v1.immersive import router as immersive_router
 from fluctara.api.v1.intelligence import router as intelligence_router
 from fluctara.api.v1.marketplace import router as marketplace_router
+from fluctara.api.v1.membership import router as membership_router
 from fluctara.api.v1.mobile import router as mobile_router
 from fluctara.api.v1.multitenant import router as multitenant_router
 from fluctara.api.v1.notifications import router as notifications_router
+from fluctara.api.v1.onboarding import router as onboarding_router
 from fluctara.api.v1.orchestrator import router as orchestrator_router
 from fluctara.api.v1.predictive import router as predictive_router
+from fluctara.api.v1.presets import router as presets_router
+from fluctara.api.v1.profileio import router as profileio_router
 from fluctara.api.v1.protocolgen import router as protocolgen_router
 from fluctara.api.v1.protocols import router as protocols_router
 from fluctara.api.v1.reporting import router as reporting_router
@@ -55,7 +59,10 @@ from fluctara.api.v1.scpn import router as scpn_router
 from fluctara.api.v1.sdk import router as sdk_router
 from fluctara.api.v1.sessions import router as sessions_router
 from fluctara.api.v1.sleep import router as sleep_router
+from fluctara.api.v1.spaceweather import router as spaceweather_router
 from fluctara.api.v1.ssgf import router as ssgf_router
+from fluctara.api.v1.sync import router as sync_router
+from fluctara.api.v1.temporal import router as temporal_router
 from fluctara.api.v1.therapy import router as therapy_router
 from fluctara.api.v1.voice import router as voice_router
 from fluctara.api.v1.voiceai import router as voiceai_router
@@ -70,6 +77,8 @@ from fluctara.ws.evs import router as ws_evs_router
 from fluctara.ws.orchestrator import router as ws_orchestrator_router
 from fluctara.ws.scpn import router as ws_scpn_router
 from fluctara.ws.ssgf import router as ws_ssgf_router
+
+_STATIC_DIR = Path(__file__).parent / "static"
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
@@ -145,6 +154,15 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(wellnessai_router)
     app.include_router(orchestrator_router)
     app.include_router(ws_orchestrator_router)
+    app.include_router(temporal_router)
+    app.include_router(cosmic_router)
+    app.include_router(spaceweather_router)
+    app.include_router(crossmodal_router)
+    app.include_router(membership_router)
+    app.include_router(sync_router)
+    app.include_router(presets_router)
+    app.include_router(onboarding_router)
+    app.include_router(profileio_router)
 
     @app.get("/health")
     async def health():

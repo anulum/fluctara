@@ -7,10 +7,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class StudyStatus(str, Enum):
+class StudyStatus(StrEnum):
     DRAFT = "draft"
     IRB_PENDING = "irb_pending"
     RECRUITING = "recruiting"
@@ -19,7 +19,7 @@ class StudyStatus(str, Enum):
     SUSPENDED = "suspended"
 
 
-class ExportFormat(str, Enum):
+class ExportFormat(StrEnum):
     CSV = "csv"
     JSON = "json"
     SPSS = "spss"
@@ -120,24 +120,30 @@ class ResearchStudy:
 
 _DEFAULT_TEMPLATES = [
     ProtocolTemplate(
-        template_id="tpl-focus-rct", name="Focus Enhancement RCT",
+        template_id="tpl-focus-rct",
+        name="Focus Enhancement RCT",
         study_type="randomized_controlled_trial",
         description="Double-blind RCT measuring entrainment impact on sustained attention",
-        default_duration_weeks=8, default_sample_size=60,
+        default_duration_weeks=8,
+        default_sample_size=60,
         endpoints=["attention_score", "evs_avg", "reaction_time_ms"],
     ),
     ProtocolTemplate(
-        template_id="tpl-sleep-crossover", name="Sleep Quality Crossover",
+        template_id="tpl-sleep-crossover",
+        name="Sleep Quality Crossover",
         study_type="crossover",
         description="2-period crossover comparing delta entrainment vs sham on sleep quality",
-        default_duration_weeks=6, default_sample_size=40,
+        default_duration_weeks=6,
+        default_sample_size=40,
         endpoints=["psqi_score", "sleep_onset_latency_min", "total_sleep_time_min"],
     ),
     ProtocolTemplate(
-        template_id="tpl-anxiety-single", name="Anxiety Reduction Single-Arm",
+        template_id="tpl-anxiety-single",
+        name="Anxiety Reduction Single-Arm",
         study_type="single_arm",
         description="Open-label alpha entrainment for generalized anxiety",
-        default_duration_weeks=4, default_sample_size=30,
+        default_duration_weeks=4,
+        default_sample_size=30,
         endpoints=["gad7_score", "hrv_rmssd", "evs_avg"],
     ),
 ]
@@ -166,11 +172,16 @@ class ResearchEngine:
 
     # --- Institutions ---
 
-    def register_institution(self, name: str, country: str, irb_name: str = "", irb_contact: str = "") -> Institution:
+    def register_institution(
+        self, name: str, country: str, irb_name: str = "", irb_contact: str = ""
+    ) -> Institution:
         iid = uuid.uuid4().hex[:12]
         inst = Institution(
-            institution_id=iid, name=name, country=country,
-            irb_name=irb_name, irb_contact=irb_contact,
+            institution_id=iid,
+            name=name,
+            country=country,
+            irb_name=irb_name,
+            irb_contact=irb_contact,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._institutions[iid] = inst
@@ -181,14 +192,24 @@ class ResearchEngine:
 
     # --- Researchers ---
 
-    def register_researcher(self, name: str, email: str, institution_id: str,
-                            orcid: str = "", role: str = "investigator") -> Researcher | None:
+    def register_researcher(
+        self,
+        name: str,
+        email: str,
+        institution_id: str,
+        orcid: str = "",
+        role: str = "investigator",
+    ) -> Researcher | None:
         if institution_id not in self._institutions:
             return None
         rid = uuid.uuid4().hex[:12]
         r = Researcher(
-            researcher_id=rid, name=name, email=email,
-            institution_id=institution_id, orcid=orcid, role=role,
+            researcher_id=rid,
+            name=name,
+            email=email,
+            institution_id=institution_id,
+            orcid=orcid,
+            role=role,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._researchers[rid] = r
@@ -202,15 +223,24 @@ class ResearchEngine:
 
     # --- Studies ---
 
-    def create_study(self, title: str, pi_id: str, institution_id: str,
-                     template_id: str | None = None, target_enrollment: int = 0) -> ResearchStudy | None:
+    def create_study(
+        self,
+        title: str,
+        pi_id: str,
+        institution_id: str,
+        template_id: str | None = None,
+        target_enrollment: int = 0,
+    ) -> ResearchStudy | None:
         if pi_id not in self._researchers or institution_id not in self._institutions:
             return None
         sid = uuid.uuid4().hex[:12]
         study = ResearchStudy(
-            study_id=sid, title=title,
-            principal_investigator_id=pi_id, institution_id=institution_id,
-            protocol_template_id=template_id, target_enrollment=target_enrollment,
+            study_id=sid,
+            title=title,
+            principal_investigator_id=pi_id,
+            institution_id=institution_id,
+            protocol_template_id=template_id,
+            target_enrollment=target_enrollment,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._studies[sid] = study
@@ -238,8 +268,9 @@ class ResearchEngine:
             s.completed_at = datetime.now(UTC).isoformat()
         return s
 
-    def set_irb_approval(self, study_id: str, protocol_number: str,
-                         approved_date: str, expiry_date: str) -> dict | None:
+    def set_irb_approval(
+        self, study_id: str, protocol_number: str, approved_date: str, expiry_date: str
+    ) -> dict | None:
         s = self._studies.get(study_id)
         if not s:
             return None
@@ -260,7 +291,8 @@ class ResearchEngine:
             return None
         pid = uuid.uuid4().hex[:12]
         p = Participant(
-            participant_id=pid, study_id=study_id,
+            participant_id=pid,
+            study_id=study_id,
             enrollment_date=datetime.now(UTC).isoformat(),
             demographic_group=demographic_group,
         )
@@ -275,7 +307,9 @@ class ResearchEngine:
         p.withdrawn_date = datetime.now(UTC).isoformat()
         return p
 
-    def record_adverse_event(self, participant_id: str, description: str, severity: str = "mild") -> dict | None:
+    def record_adverse_event(
+        self, participant_id: str, description: str, severity: str = "mild"
+    ) -> dict | None:
         p = self._participants.get(participant_id)
         if not p:
             return None
@@ -293,14 +327,24 @@ class ResearchEngine:
 
     # --- Data points ---
 
-    def record_datapoint(self, study_id: str, participant_id: str,
-                         metric: str, value: float, quality_score: float = 1.0) -> DataPoint | None:
+    def record_datapoint(
+        self,
+        study_id: str,
+        participant_id: str,
+        metric: str,
+        value: float,
+        quality_score: float = 1.0,
+    ) -> DataPoint | None:
         if study_id not in self._studies or participant_id not in self._participants:
             return None
         did = uuid.uuid4().hex[:12]
         dp = DataPoint(
-            datapoint_id=did, study_id=study_id, participant_id=participant_id,
-            metric=metric, value=value, quality_score=max(0.0, min(1.0, quality_score)),
+            datapoint_id=did,
+            study_id=study_id,
+            participant_id=participant_id,
+            metric=metric,
+            value=value,
+            quality_score=max(0.0, min(1.0, quality_score)),
             recorded_at=datetime.now(UTC).isoformat(),
         )
         self._datapoints[did] = dp
@@ -314,14 +358,19 @@ class ResearchEngine:
 
     # --- Publications ---
 
-    def create_publication(self, study_id: str, title: str, journal: str = "",
-                           doi: str = "", pmid: str = "") -> Publication | None:
+    def create_publication(
+        self, study_id: str, title: str, journal: str = "", doi: str = "", pmid: str = ""
+    ) -> Publication | None:
         if study_id not in self._studies:
             return None
         pid = uuid.uuid4().hex[:12]
         pub = Publication(
-            publication_id=pid, study_id=study_id, title=title,
-            journal=journal, doi=doi, pmid=pmid,
+            publication_id=pid,
+            study_id=study_id,
+            title=title,
+            journal=journal,
+            doi=doi,
+            pmid=pmid,
         )
         self._publications[pid] = pub
         return pub
@@ -372,13 +421,16 @@ class ResearchEngine:
             n = len(vals)
             mean = sum(vals) / n
             metric_summaries[m] = {
-                "count": n, "mean": round(mean, 4),
-                "min": round(min(vals), 4), "max": round(max(vals), 4),
+                "count": n,
+                "mean": round(mean, 4),
+                "min": round(min(vals), 4),
+                "max": round(max(vals), 4),
             }
         return {
             "study_id": study_id,
             "total_participants": len(participants),
-            "enrolled": enrolled, "withdrawn": withdrawn,
+            "enrolled": enrolled,
+            "withdrawn": withdrawn,
             "adverse_events": adverse,
             "datapoint_count": len(datapoints),
             "metrics": metric_summaries,

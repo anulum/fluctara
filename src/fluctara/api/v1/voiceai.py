@@ -13,7 +13,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.voiceai.engine import VoiceAIEngine, SoundscapeConfig
+from fluctara.voiceai.engine import SoundscapeConfig, VoiceAIEngine
 
 router = APIRouter(prefix="/api/v1/voiceai", tags=["voiceai"])
 
@@ -62,8 +62,10 @@ def voice_history(user_id: str, limit: int = 20):
 @router.post("/soundscape/generate")
 def generate_soundscape(req: SoundscapeRequest):
     cfg = SoundscapeConfig(
-        soundscape_type=req.soundscape_type, intensity=req.intensity,
-        variation=req.variation, binaural_hz=req.binaural_hz,
+        soundscape_type=req.soundscape_type,
+        intensity=req.intensity,
+        variation=req.variation,
+        binaural_hz=req.binaural_hz,
         duration_minutes=req.duration_minutes,
     )
     return _lazy().generate_soundscape(cfg)
@@ -76,7 +78,9 @@ def soundscape_types():
 
 @router.post("/twin/{user_id}")
 def update_twin(user_id: str, req: TwinUpdateRequest):
-    twin = _lazy().update_twin(user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence)
+    twin = _lazy().update_twin(
+        user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence
+    )
     return asdict(twin)
 
 

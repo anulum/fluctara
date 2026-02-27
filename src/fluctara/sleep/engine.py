@@ -8,14 +8,13 @@
 
 from __future__ import annotations
 
-import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class SleepStage(str, Enum):
+class SleepStage(StrEnum):
     AWAKE = "awake"
     N1 = "n1"
     N2 = "n2"
@@ -23,7 +22,7 @@ class SleepStage(str, Enum):
     REM = "rem"
 
 
-class CircadianPhase(str, Enum):
+class CircadianPhase(StrEnum):
     MORNING = "morning"
     AFTERNOON = "afternoon"
     EVENING = "evening"
@@ -31,7 +30,7 @@ class CircadianPhase(str, Enum):
     LATE_NIGHT = "late_night"
 
 
-class DreamProtocol(str, Enum):
+class DreamProtocol(StrEnum):
     LUCID_INDUCTION = "lucid_induction"
     DREAM_RECALL = "dream_recall"
     NIGHTMARE_RELIEF = "nightmare_relief"
@@ -39,9 +38,9 @@ class DreamProtocol(str, Enum):
 
 
 STAGE_FREQUENCIES = {
-    SleepStage.N1: (4.0, 8.0),    # theta
-    SleepStage.N2: (2.0, 6.0),    # theta-delta spindles
-    SleepStage.N3: (0.5, 4.0),    # delta
+    SleepStage.N1: (4.0, 8.0),  # theta
+    SleepStage.N2: (2.0, 6.0),  # theta-delta spindles
+    SleepStage.N3: (0.5, 4.0),  # delta
     SleepStage.REM: (4.0, 30.0),  # mixed theta-beta
     SleepStage.AWAKE: (8.0, 30.0),
 }
@@ -106,7 +105,9 @@ class SleepEngine:
         if not s:
             return None
         s.current_stage = stage
-        s.stages_history.append({"stage": stage, "duration_min": duration_min, "at": datetime.now(UTC).isoformat()})
+        s.stages_history.append(
+            {"stage": stage, "duration_min": duration_min, "at": datetime.now(UTC).isoformat()}
+        )
         if stage == "n3":
             s.total_deep_min += duration_min
         elif stage == "rem":
@@ -137,19 +138,31 @@ class SleepEngine:
         return asdict(s) if s else None
 
     def list_sleep_sessions(self, limit: int = 20) -> list[dict]:
-        return [asdict(s) for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[:limit]]
+        return [
+            asdict(s)
+            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
+                :limit
+            ]
+        ]
 
     # --- Circadian ---
 
-    def set_circadian_profile(self, user_id: str, chronotype: str = "intermediate",
-                              wake_time: str = "07:00", sleep_time: str = "23:00") -> CircadianProfile:
+    def set_circadian_profile(
+        self,
+        user_id: str,
+        chronotype: str = "intermediate",
+        wake_time: str = "07:00",
+        sleep_time: str = "23:00",
+    ) -> CircadianProfile:
         wake_h, wake_m = map(int, wake_time.split(":"))
         sleep_h, sleep_m = map(int, sleep_time.split(":"))
         mid_day = (wake_h + 7) % 24
         melatonin = (sleep_h - 2) % 24
         profile = CircadianProfile(
-            user_id=user_id, chronotype=chronotype,
-            wake_time=wake_time, sleep_time=sleep_time,
+            user_id=user_id,
+            chronotype=chronotype,
+            wake_time=wake_time,
+            sleep_time=sleep_time,
             optimal_nap_window=f"{mid_day:02d}:00-{mid_day + 1:02d}:30",
             melatonin_onset_est=f"{melatonin:02d}:30",
         )
@@ -170,19 +183,39 @@ class SleepEngine:
 
         if wake_h <= current_hour < wake_h + 3:
             phase = "morning"
-            rec = {"protocol": "energy-morning-001", "frequency": 18.0, "description": "Beta entrainment for alertness"}
+            rec = {
+                "protocol": "energy-morning-001",
+                "frequency": 18.0,
+                "description": "Beta entrainment for alertness",
+            }
         elif wake_h + 3 <= current_hour < 14:
             phase = "midday"
-            rec = {"protocol": "focus-deep-work-001", "frequency": 14.0, "description": "Alpha-beta for productivity"}
+            rec = {
+                "protocol": "focus-deep-work-001",
+                "frequency": 14.0,
+                "description": "Alpha-beta for productivity",
+            }
         elif 14 <= current_hour < sleep_h - 2:
             phase = "afternoon"
-            rec = {"protocol": "relax-stress-001", "frequency": 10.0, "description": "Alpha for wind-down"}
+            rec = {
+                "protocol": "relax-stress-001",
+                "frequency": 10.0,
+                "description": "Alpha for wind-down",
+            }
         elif sleep_h - 2 <= current_hour < sleep_h:
             phase = "evening"
-            rec = {"protocol": "sleep-onset-001", "frequency": 4.0, "description": "Theta for sleep preparation"}
+            rec = {
+                "protocol": "sleep-onset-001",
+                "frequency": 4.0,
+                "description": "Theta for sleep preparation",
+            }
         else:
             phase = "night"
-            rec = {"protocol": "sleep-deep-delta-001", "frequency": 2.0, "description": "Delta for deep sleep"}
+            rec = {
+                "protocol": "sleep-deep-delta-001",
+                "frequency": 2.0,
+                "description": "Delta for deep sleep",
+            }
 
         return {"phase": phase, "hour": current_hour, **rec}
 
@@ -197,7 +230,8 @@ class SleepEngine:
             "creative_incubation": 6.0,
         }
         session = DreamSession(
-            session_id=sid, protocol=protocol,
+            session_id=sid,
+            protocol=protocol,
             started_at=datetime.now(UTC).isoformat(),
             target_frequency=freq_map.get(protocol, 6.0),
         )
@@ -209,7 +243,11 @@ class SleepEngine:
         if not s:
             return None
         s.lucidity_cues_sent += 1
-        return {"session_id": session_id, "cues_sent": s.lucidity_cues_sent, "frequency": s.target_frequency}
+        return {
+            "session_id": session_id,
+            "cues_sent": s.lucidity_cues_sent,
+            "frequency": s.target_frequency,
+        }
 
     def stop_dream_session(self, session_id: str, dream_report: str = "") -> DreamSession | None:
         s = self._dream_sessions.get(session_id)
@@ -220,4 +258,9 @@ class SleepEngine:
         return s
 
     def list_dream_sessions(self, limit: int = 20) -> list[dict]:
-        return [asdict(s) for s in sorted(self._dream_sessions.values(), key=lambda x: x.started_at, reverse=True)[:limit]]
+        return [
+            asdict(s)
+            for s in sorted(
+                self._dream_sessions.values(), key=lambda x: x.started_at, reverse=True
+            )[:limit]
+        ]

@@ -8,10 +8,10 @@ import statistics
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 
 
-class TherapyFramework(str, Enum):
+class TherapyFramework(StrEnum):
     CBT = "cbt"
     ACT = "act"
     DBT = "dbt"
@@ -20,7 +20,7 @@ class TherapyFramework(str, Enum):
     SOLUTION_FOCUSED = "solution_focused"
 
 
-class EmotionalState(str, Enum):
+class EmotionalState(StrEnum):
     VERY_LOW = "very_low"
     LOW = "low"
     NEUTRAL = "neutral"
@@ -28,7 +28,7 @@ class EmotionalState(str, Enum):
     EXCELLENT = "excellent"
 
 
-class ConversationPhase(str, Enum):
+class ConversationPhase(StrEnum):
     GREETING = "greeting"
     CHECK_IN = "check_in"
     EXPLORATION = "exploration"
@@ -38,7 +38,7 @@ class ConversationPhase(str, Enum):
     CLOSING = "closing"
 
 
-class CrisisLevel(str, Enum):
+class CrisisLevel(StrEnum):
     NONE = "none"
     LOW = "low"
     MODERATE = "moderate"
@@ -46,7 +46,7 @@ class CrisisLevel(str, Enum):
     CRITICAL = "critical"
 
 
-class OutcomeMeasure(str, Enum):
+class OutcomeMeasure(StrEnum):
     PHQ9 = "phq9"
     GAD7 = "gad7"
     PCL5 = "pcl5"
@@ -82,22 +82,65 @@ COGNITIVE_DISTORTIONS: dict[str, dict[str, str]] = {
     },
 }
 
-_POSITIVE_WORDS = frozenset({
-    "happy", "joy", "great", "wonderful", "love", "calm", "peaceful",
-    "content", "grateful", "hopeful", "excited", "confident", "proud",
-})
-_NEGATIVE_WORDS = frozenset({
-    "sad", "depressed", "hopeless", "worthless", "hate", "terrible",
-    "awful", "miserable", "broken", "empty", "lost", "fail",
-})
-_STRESS_WORDS = frozenset({
-    "overwhelmed", "stressed", "pressure", "deadline", "burden",
-    "exhausted", "drained", "tense", "anxious", "nervous", "worried",
-})
-_CRISIS_WORDS = frozenset({
-    "suicide", "kill myself", "end my life", "don't want to live",
-    "self-harm", "hurt myself", "no point living",
-})
+_POSITIVE_WORDS = frozenset(
+    {
+        "happy",
+        "joy",
+        "great",
+        "wonderful",
+        "love",
+        "calm",
+        "peaceful",
+        "content",
+        "grateful",
+        "hopeful",
+        "excited",
+        "confident",
+        "proud",
+    }
+)
+_NEGATIVE_WORDS = frozenset(
+    {
+        "sad",
+        "depressed",
+        "hopeless",
+        "worthless",
+        "hate",
+        "terrible",
+        "awful",
+        "miserable",
+        "broken",
+        "empty",
+        "lost",
+        "fail",
+    }
+)
+_STRESS_WORDS = frozenset(
+    {
+        "overwhelmed",
+        "stressed",
+        "pressure",
+        "deadline",
+        "burden",
+        "exhausted",
+        "drained",
+        "tense",
+        "anxious",
+        "nervous",
+        "worried",
+    }
+)
+_CRISIS_WORDS = frozenset(
+    {
+        "suicide",
+        "kill myself",
+        "end my life",
+        "don't want to live",
+        "self-harm",
+        "hurt myself",
+        "no point living",
+    }
+)
 
 
 @dataclass
@@ -150,16 +193,160 @@ class TherapeuticExercise:
 
 
 _EXERCISES: list[TherapeuticExercise] = [
-    TherapeuticExercise("cbt_thought_record", "Thought Record", "Identify and challenge automatic thoughts.", TherapyFramework.CBT, "cognitive", ["Write the situation", "Record automatic thought", "Identify emotions and intensity", "Find evidence for/against", "Write balanced thought", "Re-rate emotion"], 20, "strong"),
-    TherapeuticExercise("cbt_behavioral_activation", "Behavioral Activation", "Schedule rewarding activities to break avoidance cycles.", TherapyFramework.CBT, "behavioral", ["List activities that used to bring pleasure", "Rate each for difficulty and mood boost", "Schedule smallest step this week", "Complete and record actual mood"], 15, "strong"),
-    TherapeuticExercise("cbt_cognitive_restructuring", "Cognitive Restructuring", "Replace distorted thinking patterns with balanced ones.", TherapyFramework.CBT, "cognitive", ["Name the distortion", "Generate alternative perspective", "Test the alternative with evidence", "Adopt the most realistic view"], 20, "strong"),
-    TherapeuticExercise("act_values_clarification", "Values Clarification", "Identify what matters most across life domains.", TherapyFramework.ACT, "acceptance", ["List ten life domains", "Rate current alignment 0-10", "Write two sentences on each valued direction", "Choose one committed action this week"], 30, "strong"),
-    TherapeuticExercise("act_defusion", "Cognitive Defusion", "Create distance from unhelpful thoughts.", TherapyFramework.ACT, "acceptance", ["Notice the thought", "Say 'I notice I'm having the thought that…'", "Observe the thought like a passing cloud", "Return attention to the present"], 10, "strong"),
-    TherapeuticExercise("dbt_wise_mind", "Wise Mind", "Access the intersection of emotion and reason.", TherapyFramework.DBT, "mindfulness", ["Sit comfortably and breathe", "Identify the emotional mind perspective", "Identify the rational mind perspective", "Ask: what would wise mind say?", "Trust the quiet knowing"], 10, "strong"),
-    TherapeuticExercise("dbt_distress_tolerance", "TIPP Distress Tolerance", "Rapidly reduce emotional intensity.", TherapyFramework.DBT, "distress_tolerance", ["Temperature: cold water on face", "Intense exercise for 20 minutes", "Paced breathing: exhale longer than inhale", "Paired muscle relaxation"], 25, "moderate"),
-    TherapeuticExercise("mi_change_talk", "Eliciting Change Talk", "Explore personal motivations for change.", TherapyFramework.MI, "motivation", ["Ask: what concerns you about current behavior?", "Ask: how important is change on 0-10?", "Explore reasons above the midpoint", "Ask: what would change look like?"], 20, "moderate"),
-    TherapeuticExercise("mbct_body_scan", "Body Scan", "Non-judgmental attention to body sensations.", TherapyFramework.MBCT, "mindfulness", ["Lie down or sit comfortably", "Bring attention to feet", "Slowly move attention up the body", "Note sensations without judgment", "End with whole-body awareness"], 20, "strong"),
-    TherapeuticExercise("sf_miracle_question", "Miracle Question", "Envision the preferred future to identify goals.", TherapyFramework.SOLUTION_FOCUSED, "goal_setting", ["Suppose a miracle happened tonight while you slept", "The problem is solved — what's different?", "What would you notice first?", "What small step moves toward that today?"], 15, "moderate"),
+    TherapeuticExercise(
+        "cbt_thought_record",
+        "Thought Record",
+        "Identify and challenge automatic thoughts.",
+        TherapyFramework.CBT,
+        "cognitive",
+        [
+            "Write the situation",
+            "Record automatic thought",
+            "Identify emotions and intensity",
+            "Find evidence for/against",
+            "Write balanced thought",
+            "Re-rate emotion",
+        ],
+        20,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "cbt_behavioral_activation",
+        "Behavioral Activation",
+        "Schedule rewarding activities to break avoidance cycles.",
+        TherapyFramework.CBT,
+        "behavioral",
+        [
+            "List activities that used to bring pleasure",
+            "Rate each for difficulty and mood boost",
+            "Schedule smallest step this week",
+            "Complete and record actual mood",
+        ],
+        15,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "cbt_cognitive_restructuring",
+        "Cognitive Restructuring",
+        "Replace distorted thinking patterns with balanced ones.",
+        TherapyFramework.CBT,
+        "cognitive",
+        [
+            "Name the distortion",
+            "Generate alternative perspective",
+            "Test the alternative with evidence",
+            "Adopt the most realistic view",
+        ],
+        20,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "act_values_clarification",
+        "Values Clarification",
+        "Identify what matters most across life domains.",
+        TherapyFramework.ACT,
+        "acceptance",
+        [
+            "List ten life domains",
+            "Rate current alignment 0-10",
+            "Write two sentences on each valued direction",
+            "Choose one committed action this week",
+        ],
+        30,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "act_defusion",
+        "Cognitive Defusion",
+        "Create distance from unhelpful thoughts.",
+        TherapyFramework.ACT,
+        "acceptance",
+        [
+            "Notice the thought",
+            "Say 'I notice I'm having the thought that…'",
+            "Observe the thought like a passing cloud",
+            "Return attention to the present",
+        ],
+        10,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "dbt_wise_mind",
+        "Wise Mind",
+        "Access the intersection of emotion and reason.",
+        TherapyFramework.DBT,
+        "mindfulness",
+        [
+            "Sit comfortably and breathe",
+            "Identify the emotional mind perspective",
+            "Identify the rational mind perspective",
+            "Ask: what would wise mind say?",
+            "Trust the quiet knowing",
+        ],
+        10,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "dbt_distress_tolerance",
+        "TIPP Distress Tolerance",
+        "Rapidly reduce emotional intensity.",
+        TherapyFramework.DBT,
+        "distress_tolerance",
+        [
+            "Temperature: cold water on face",
+            "Intense exercise for 20 minutes",
+            "Paced breathing: exhale longer than inhale",
+            "Paired muscle relaxation",
+        ],
+        25,
+        "moderate",
+    ),
+    TherapeuticExercise(
+        "mi_change_talk",
+        "Eliciting Change Talk",
+        "Explore personal motivations for change.",
+        TherapyFramework.MI,
+        "motivation",
+        [
+            "Ask: what concerns you about current behavior?",
+            "Ask: how important is change on 0-10?",
+            "Explore reasons above the midpoint",
+            "Ask: what would change look like?",
+        ],
+        20,
+        "moderate",
+    ),
+    TherapeuticExercise(
+        "mbct_body_scan",
+        "Body Scan",
+        "Non-judgmental attention to body sensations.",
+        TherapyFramework.MBCT,
+        "mindfulness",
+        [
+            "Lie down or sit comfortably",
+            "Bring attention to feet",
+            "Slowly move attention up the body",
+            "Note sensations without judgment",
+            "End with whole-body awareness",
+        ],
+        20,
+        "strong",
+    ),
+    TherapeuticExercise(
+        "sf_miracle_question",
+        "Miracle Question",
+        "Envision the preferred future to identify goals.",
+        TherapyFramework.SOLUTION_FOCUSED,
+        "goal_setting",
+        [
+            "Suppose a miracle happened tonight while you slept",
+            "The problem is solved — what's different?",
+            "What would you notice first?",
+            "What small step moves toward that today?",
+        ],
+        15,
+        "moderate",
+    ),
 ]
 
 
@@ -188,8 +375,7 @@ class EmotionalAnalyzer:
             dominant = "neutral"
 
         distortions = [
-            k for k, v in COGNITIVE_DISTORTIONS.items()
-            if any(w in lower for w in k.split("_"))
+            k for k, v in COGNITIVE_DISTORTIONS.items() if any(w in lower for w in k.split("_"))
         ]
 
         return {
@@ -211,58 +397,123 @@ class InterventionEngine:
     ) -> list[dict]:
         matches = [e for e in _EXERCISES if e.framework == framework]
         if emotional_state in (EmotionalState.VERY_LOW, EmotionalState.LOW):
-            matches = [e for e in matches if e.category in ("distress_tolerance", "mindfulness", "behavioral")]
+            matches = [
+                e
+                for e in matches
+                if e.category in ("distress_tolerance", "mindfulness", "behavioral")
+            ]
         return [asdict(e) for e in matches[:4]]
 
 
 class ContentGenerator:
     _AFFIRMATIONS: dict[str, list[str]] = {
-        "self_worth": ["I am enough exactly as I am.", "My value is not determined by my productivity.", "I deserve care and compassion."],
-        "resilience": ["I have survived difficult things before.", "Each challenge builds my strength.", "I am capable of growth."],
-        "calm": ["I can find stillness within uncertainty.", "My breath is always available as an anchor.", "I choose to return to the present."],
+        "self_worth": [
+            "I am enough exactly as I am.",
+            "My value is not determined by my productivity.",
+            "I deserve care and compassion.",
+        ],
+        "resilience": [
+            "I have survived difficult things before.",
+            "Each challenge builds my strength.",
+            "I am capable of growth.",
+        ],
+        "calm": [
+            "I can find stillness within uncertainty.",
+            "My breath is always available as an anchor.",
+            "I choose to return to the present.",
+        ],
     }
     _JOURNAL_PROMPTS: dict[str, list[str]] = {
-        "gratitude": ["List three small things that went well today.", "Who helped you this week and how?", "What does your body allow you to do that you appreciate?"],
-        "self_compassion": ["How would you speak to a close friend in your situation?", "What does your inner critic say, and what does wise self reply?"],
-        "values": ["What matters most to you right now and why?", "When did you last act in line with your deepest values?"],
+        "gratitude": [
+            "List three small things that went well today.",
+            "Who helped you this week and how?",
+            "What does your body allow you to do that you appreciate?",
+        ],
+        "self_compassion": [
+            "How would you speak to a close friend in your situation?",
+            "What does your inner critic say, and what does wise self reply?",
+        ],
+        "values": [
+            "What matters most to you right now and why?",
+            "When did you last act in line with your deepest values?",
+        ],
     }
 
     def generate_affirmation(self, category: str, context: str | None = None) -> dict:
         pool = self._AFFIRMATIONS.get(category, self._AFFIRMATIONS["self_worth"])
         import random
+
         return {"category": category, "affirmation": random.choice(pool)}
 
     def generate_journaling_prompt(self, category: str) -> dict:
         pool = self._JOURNAL_PROMPTS.get(category, self._JOURNAL_PROMPTS["gratitude"])
         import random
+
         return {"category": category, "prompt": random.choice(pool)}
 
     def generate_meditation_script(self, theme: str, duration: int) -> dict:
         scripts = {
-            "breath": f"Settle into a comfortable position. For the next {duration} minutes, bring your attention to the natural rhythm of your breath. Notice the inhale… pause… exhale. When your mind wanders — and it will — gently return without judgment.",
-            "body_scan": f"Over the next {duration} minutes, slowly move your awareness through your body from feet to crown. Notice sensation without needing to change anything. Simply observe.",
-            "loving_kindness": f"For {duration} minutes, silently repeat: 'May I be safe. May I be healthy. May I be at ease.' Then extend the same wish to someone you love, then to all beings.",
+            "breath": (
+                f"Settle into a comfortable position. For the next"
+                f" {duration} minutes, bring your attention to the"
+                " natural rhythm of your breath. Notice the"
+                " inhale\u2026 pause\u2026 exhale. When your mind"
+                " wanders \u2014 and it will \u2014 gently return"
+                " without judgment."
+            ),
+            "body_scan": (
+                f"Over the next {duration} minutes, slowly move"
+                " your awareness through your body from feet to"
+                " crown. Notice sensation without needing to"
+                " change anything. Simply observe."
+            ),
+            "loving_kindness": (
+                f"For {duration} minutes, silently repeat: 'May I"
+                " be safe. May I be healthy. May I be at ease.'"
+                " Then extend the same wish to someone you love,"
+                " then to all beings."
+            ),
         }
-        return {"theme": theme, "duration_minutes": duration, "script": scripts.get(theme, scripts["breath"])}
+        return {
+            "theme": theme,
+            "duration_minutes": duration,
+            "script": scripts.get(theme, scripts["breath"]),
+        }
 
     def generate_cognitive_reframe(self, thought: str, distortions: list[str]) -> dict:
         reframes = {
             "all_or_nothing": "Consider what a middle-ground version of this situation looks like.",
             "catastrophizing": "What is the realistic most likely outcome, not the worst case?",
             "mind_reading": "What evidence do you actually have for what they think?",
-            "should_statements": "What would a flexible, self-compassionate preference look like instead?",
+            "should_statements": (
+                "What would a flexible, self-compassionate"
+                " preference look like instead?"
+            ),
             "emotional_reasoning": "What would you think if you weren't feeling this way?",
             "personalization": "What other factors contributed to this outcome?",
         }
         suggestions = [reframes[d] for d in distortions if d in reframes]
-        return {"original_thought": thought, "distortions": distortions, "reframe_prompts": suggestions or ["What is an alternative, more balanced way to view this?"]}
+        return {
+            "original_thought": thought,
+            "distortions": distortions,
+            "reframe_prompts": suggestions
+            or ["What is an alternative, more balanced way to view this?"],
+        }
 
 
 _MEASURES: dict[str, dict] = {
     "phq9": {
-        "name": "PHQ-9", "full_name": "Patient Health Questionnaire-9",
-        "min": 0, "max": 27, "higher_is_better": False,
-        "cutoffs": [{"score": 5, "label": "Mild"}, {"score": 10, "label": "Moderate"}, {"score": 15, "label": "Moderately Severe"}, {"score": 20, "label": "Severe"}],
+        "name": "PHQ-9",
+        "full_name": "Patient Health Questionnaire-9",
+        "min": 0,
+        "max": 27,
+        "higher_is_better": False,
+        "cutoffs": [
+            {"score": 5, "label": "Mild"},
+            {"score": 10, "label": "Moderate"},
+            {"score": 15, "label": "Moderately Severe"},
+            {"score": 20, "label": "Severe"},
+        ],
         "questions": [
             "Little interest or pleasure in doing things",
             "Feeling down, depressed, or hopeless",
@@ -276,9 +527,16 @@ _MEASURES: dict[str, dict] = {
         ],
     },
     "gad7": {
-        "name": "GAD-7", "full_name": "Generalized Anxiety Disorder-7",
-        "min": 0, "max": 21, "higher_is_better": False,
-        "cutoffs": [{"score": 5, "label": "Mild"}, {"score": 10, "label": "Moderate"}, {"score": 15, "label": "Severe"}],
+        "name": "GAD-7",
+        "full_name": "Generalized Anxiety Disorder-7",
+        "min": 0,
+        "max": 21,
+        "higher_is_better": False,
+        "cutoffs": [
+            {"score": 5, "label": "Mild"},
+            {"score": 10, "label": "Moderate"},
+            {"score": 15, "label": "Severe"},
+        ],
         "questions": [
             "Feeling nervous, anxious, or on edge",
             "Not being able to stop or control worrying",
@@ -290,8 +548,11 @@ _MEASURES: dict[str, dict] = {
         ],
     },
     "pss10": {
-        "name": "PSS-10", "full_name": "Perceived Stress Scale-10",
-        "min": 0, "max": 40, "higher_is_better": False,
+        "name": "PSS-10",
+        "full_name": "Perceived Stress Scale-10",
+        "min": 0,
+        "max": 40,
+        "higher_is_better": False,
         "cutoffs": [{"score": 14, "label": "Moderate"}, {"score": 27, "label": "High"}],
         "questions": [
             "Upset because of something unexpected",
@@ -307,9 +568,16 @@ _MEASURES: dict[str, dict] = {
         ],
     },
     "isi": {
-        "name": "ISI", "full_name": "Insomnia Severity Index",
-        "min": 0, "max": 28, "higher_is_better": False,
-        "cutoffs": [{"score": 8, "label": "Sub-threshold"}, {"score": 15, "label": "Moderate"}, {"score": 22, "label": "Severe"}],
+        "name": "ISI",
+        "full_name": "Insomnia Severity Index",
+        "min": 0,
+        "max": 28,
+        "higher_is_better": False,
+        "cutoffs": [
+            {"score": 8, "label": "Sub-threshold"},
+            {"score": 15, "label": "Moderate"},
+            {"score": 22, "label": "Severe"},
+        ],
         "questions": [
             "Difficulty falling asleep",
             "Difficulty staying asleep",
@@ -321,9 +589,16 @@ _MEASURES: dict[str, dict] = {
         ],
     },
     "wemwbs": {
-        "name": "WEMWBS", "full_name": "Warwick-Edinburgh Mental Wellbeing Scale",
-        "min": 14, "max": 70, "higher_is_better": True,
-        "cutoffs": [{"score": 40, "label": "Low wellbeing"}, {"score": 55, "label": "Moderate wellbeing"}, {"score": 70, "label": "High wellbeing"}],
+        "name": "WEMWBS",
+        "full_name": "Warwick-Edinburgh Mental Wellbeing Scale",
+        "min": 14,
+        "max": 70,
+        "higher_is_better": True,
+        "cutoffs": [
+            {"score": 40, "label": "Low wellbeing"},
+            {"score": 55, "label": "Moderate wellbeing"},
+            {"score": 70, "label": "High wellbeing"},
+        ],
         "questions": [
             "I've been feeling optimistic about the future",
             "I've been feeling useful",
@@ -364,7 +639,13 @@ class OutcomeSystem:
             if total >= cutoff["score"]:
                 severity = cutoff["label"]
                 break
-        record = {"measure_id": measure_id, "score": total, "severity": severity, "responses": responses, "date": datetime.now(UTC).isoformat()}
+        record = {
+            "measure_id": measure_id,
+            "score": total,
+            "severity": severity,
+            "responses": responses,
+            "date": datetime.now(UTC).isoformat(),
+        }
         self._scores.setdefault(user_id, []).append(record)
         return record
 
@@ -406,7 +687,11 @@ class TherapyEngine:
             id=uuid.uuid4().hex[:12],
             session_id=session.id,
             role="assistant",
-            content=f"Welcome. Today we'll work using {framework.upper()}. How are you feeling right now?",
+            content=(
+                f"Welcome. Today we'll work using"
+                f" {framework.upper()}."
+                " How are you feeling right now?"
+            ),
             timestamp=datetime.now(UTC).isoformat(),
         )
         session.messages.append(greeting)
@@ -432,11 +717,23 @@ class TherapyEngine:
 
         if analysis["crisis_indicated"]:
             session.crisis_level = CrisisLevel.HIGH
-            response_text = "I hear that you're in significant pain. Your safety is the priority right now. Please contact a crisis line: 988 (US) or text HOME to 741741."
+            response_text = (
+                "I hear that you're in significant pain."
+                " Your safety is the priority right now."
+                " Please contact a crisis line:"
+                " 988 (US) or text HOME to 741741."
+            )
         elif analysis["dominant_emotion"] == "negative":
-            exercises = self._interventions.recommend(session.user_id, EmotionalState.LOW, session.framework)
+            exercises = self._interventions.recommend(
+                session.user_id, EmotionalState.LOW, session.framework
+            )
             ex = exercises[0] if exercises else {}
-            response_text = f"It sounds like things feel heavy. Let's try '{ex.get('name', 'a grounding exercise')}' — {ex.get('description', '')}. What feels most difficult right now?"
+            response_text = (
+                "It sounds like things feel heavy. Let's try"
+                f" '{ex.get('name', 'a grounding exercise')}'"
+                f" \u2014 {ex.get('description', '')}."
+                " What feels most difficult right now?"
+            )
             if ex:
                 session.interventions_used.append(ex.get("id", ""))
         else:
@@ -460,7 +757,12 @@ class TherapyEngine:
             timestamp=datetime.now(UTC).isoformat(),
         )
         session.messages.append(assistant_msg)
-        return {"analysis": analysis, "response": asdict(assistant_msg), "session_phase": session.phase, "crisis_level": session.crisis_level}
+        return {
+            "analysis": analysis,
+            "response": asdict(assistant_msg),
+            "session_phase": session.phase,
+            "crisis_level": session.crisis_level,
+        }
 
     def end_session(self, session_id: str) -> dict:
         session = self._sessions.get(session_id)
@@ -486,7 +788,9 @@ class TherapyEngine:
                 setattr(profile, k, v)
         return asdict(profile)
 
-    def log_mood(self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float) -> dict:
+    def log_mood(
+        self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float
+    ) -> dict:
         entry = {
             "id": uuid.uuid4().hex[:12],
             "score": max(1, min(10, score)),

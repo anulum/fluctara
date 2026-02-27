@@ -4,19 +4,27 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for protocol intelligence and recommendations."""
+"""REST endpoints for protocol intelligence, optimization, and monitoring."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
 from fluctara.clinical.outcomes import OutcomeTracker
+from fluctara.intelligence.effectiveness import score_session
+from fluctara.intelligence.monitor import ContinuousMonitor
+from fluctara.intelligence.optimizer import ProtocolOptimizer
 from fluctara.intelligence.recommender import ProtocolRecommender
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
 
 _tracker: OutcomeTracker | None = None
 _recommender: ProtocolRecommender | None = None
+_optimizer: ProtocolOptimizer | None = None
+_monitor: ContinuousMonitor | None = None
 
 
 def _lazy_tracker() -> OutcomeTracker:
@@ -31,6 +39,23 @@ def _lazy_recommender() -> ProtocolRecommender:
     if _recommender is None:
         _recommender = ProtocolRecommender()
     return _recommender
+
+
+def _lazy_optimizer() -> ProtocolOptimizer:
+    global _optimizer
+    if _optimizer is None:
+        _optimizer = ProtocolOptimizer()
+    return _optimizer
+
+
+def _lazy_monitor() -> ContinuousMonitor:
+    global _monitor
+    if _monitor is None:
+        _monitor = ContinuousMonitor()
+    return _monitor
+
+
+# --- Recommendations ---
 
 
 @router.get("/recommend")
@@ -49,3 +74,129 @@ def get_insights(session_id: str):
         raise HTTPException(404, "Session not found") from None
     recommender = _lazy_recommender()
     return recommender.session_insights(outcome)
+
+
+# --- Optimizer ---
+
+
+class OptimizeRequest(BaseModel):
+    user_id: str = "default"
+    goal: str = "maximize_entrainment"
+
+
+class OutcomeRequest(BaseModel):
+    user_id: str = "default"
+    goal: str = "maximize_entrainment"
+    params: dict
+    reward: float = Field(ge=0)
+    biometric_state: list[float] | None = None
+
+
+class AdaptRequest(BaseModel):
+    biometric_state: list[float]
+
+
+@router.post("/optimize")
+def optimize(req: OptimizeRequest):
+    from fluctara.intelligence.optimizer import OptimizationGoal
+
+    goal = OptimizationGoal(req.goal)
+    result = _lazy_optimizer().optimize(req.user_id, goal)
+    return asdict(result)
+
+
+@router.post("/optimize/adapt")
+def adapt_realtime(req: AdaptRequest):
+    import numpy as np
+
+    action = _lazy_optimizer().adapt_realtime(np.array(req.biometric_state))
+    return {"action": action}
+
+
+@router.post("/optimize/outcome")
+def record_outcome(req: OutcomeRequest):
+    import numpy as np
+
+    from fluctara.intelligence.optimizer import OptimizationGoal
+
+    goal = OptimizationGoal(req.goal)
+    state = np.array(req.biometric_state) if req.biometric_state else None
+    _lazy_optimizer().record_outcome(req.user_id, goal, req.params, req.reward, state)
+    return {"status": "ok"}
+
+
+# --- Effectiveness ---
+
+
+class EffectivenessRequest(BaseModel):
+    baseline: dict = {}
+    measurements: dict = {}
+    goal: str | None = "relaxation"
+
+
+@router.post("/effectiveness")
+def effectiveness(req: EffectivenessRequest):
+    from fluctara.intelligence.effectiveness import BiometricBaseline, SessionMeasurements
+
+    baseline = BiometricBaseline(
+        **{k: v for k, v in req.baseline.items() if hasattr(BiometricBaseline, k)}
+    )
+    meas = SessionMeasurements(
+        **{k: v for k, v in req.measurements.items() if hasattr(SessionMeasurements, k)}
+    )
+    result = score_session(baseline, meas, req.goal)
+    return asdict(result)
+
+
+# --- Continuous Monitor ---
+
+
+class MonitorSampleRequest(BaseModel):
+    session_id: str
+    heart_rate: float = 0.0
+    hrv_sdnn: float = 0.0
+    hrv_rmssd: float = 0.0
+    stress_level: float = 0.0
+    coherence: float = 0.0
+    source: str = "api"
+
+
+@router.post("/monitor/start")
+def monitor_start(user_id: str = "default"):
+    session = _lazy_monitor().start_session(user_id)
+    return {"status": "started", "session_id": session.session_id}
+
+
+@router.post("/monitor/sample")
+def monitor_sample(req: MonitorSampleRequest):
+    import time
+
+    from fluctara.intelligence.monitor import BiometricSample
+
+    sample = BiometricSample(
+        timestamp=time.time(),
+        source=req.source,
+        heart_rate=req.heart_rate,
+        hrv_sdnn=req.hrv_sdnn,
+        hrv_rmssd=req.hrv_rmssd,
+        stress_level=req.stress_level,
+        coherence=req.coherence,
+    )
+    alerts = _lazy_monitor().add_sample(req.session_id, sample)
+    return {"alerts": [asdict(a) for a in alerts]}
+
+
+@router.get("/monitor/trends/{session_id}")
+def monitor_trends(session_id: str):
+    trends = _lazy_monitor().get_trends(session_id)
+    return {"trends": [asdict(t) for t in trends]}
+
+
+@router.get("/monitor/state/{session_id}")
+def monitor_state(session_id: str):
+    return _lazy_monitor().get_state(session_id)
+
+
+@router.post("/monitor/stop/{session_id}")
+def monitor_stop(session_id: str):
+    return _lazy_monitor().stop_session(session_id)

@@ -51,11 +51,14 @@ class CreateGoalRequest(BaseModel):
 def record_session(req: RecordSessionRequest):
     rec = SessionRecord(
         session_id=uuid.uuid4().hex[:16],
-        user_id=req.user_id, protocol_type=req.protocol_type,
+        user_id=req.user_id,
+        protocol_type=req.protocol_type,
         started_at=datetime.now(UTC).isoformat(),
         duration_seconds=req.duration_seconds,
-        completed=req.completed, pre_rating=req.pre_rating,
-        post_rating=req.post_rating, biometrics=req.biometrics,
+        completed=req.completed,
+        pre_rating=req.pre_rating,
+        post_rating=req.post_rating,
+        biometrics=req.biometrics,
         tags=req.tags,
     )
     return _lazy().record_session(rec)
@@ -79,7 +82,10 @@ def get_trends(user_id: str, metric: str = "duration"):
 @router.post("/goals")
 def create_goal(req: CreateGoalRequest):
     from dataclasses import asdict
-    goal = _lazy().create_goal(req.user_id, req.goal_type, req.target_value, req.unit, req.target_days)
+
+    goal = _lazy().create_goal(
+        req.user_id, req.goal_type, req.target_value, req.unit, req.target_days
+    )
     return asdict(goal)
 
 
@@ -91,6 +97,7 @@ def get_goals(user_id: str):
 @router.patch("/goals/{user_id}/{goal_id}")
 def update_goal(user_id: str, goal_id: str, current: float = 0.0):
     from dataclasses import asdict
+
     g = _lazy().update_goal(user_id, goal_id, current)
     if not g:
         raise HTTPException(404, "Goal not found")

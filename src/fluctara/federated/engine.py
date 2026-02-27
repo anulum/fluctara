@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Federated learning engine: participants, experiments, training rounds, DP budgets, aggregation."""
+"""Federated learning engine.
+
+Participants, experiments, training rounds, DP budgets, aggregation.
+"""
 
 from __future__ import annotations
 
@@ -8,21 +11,21 @@ import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class AggregationStrategy(str, Enum):
+class AggregationStrategy(StrEnum):
     FED_AVG = "fed_avg"
     WEIGHTED_AVG = "weighted_avg"
     FED_PROX = "fed_prox"
 
 
-class PrivacyMechanism(str, Enum):
+class PrivacyMechanism(StrEnum):
     GAUSSIAN = "gaussian"
     LAPLACE = "laplace"
 
 
-class FLRoundStatus(str, Enum):
+class FLRoundStatus(StrEnum):
     PENDING = "pending"
     COLLECTING = "collecting"
     AGGREGATING = "aggregating"
@@ -30,7 +33,7 @@ class FLRoundStatus(str, Enum):
     FAILED = "failed"
 
 
-class ParticipantStatus(str, Enum):
+class ParticipantStatus(StrEnum):
     ACTIVE = "active"
     INACTIVE = "inactive"
     REVOKED = "revoked"
@@ -115,7 +118,9 @@ class PrivacyReport:
     exhausted: bool
 
 
-def _add_noise(weights: list[float], epsilon: float, delta: float, mechanism: str) -> tuple[list[float], float]:
+def _add_noise(
+    weights: list[float], epsilon: float, delta: float, mechanism: str
+) -> tuple[list[float], float]:
     """Apply DP noise; return (noised_weights, epsilon_spent_this_round)."""
     if epsilon <= 0:
         return weights, 0.0
@@ -124,11 +129,15 @@ def _add_noise(weights: list[float], epsilon: float, delta: float, mechanism: st
     if mechanism == "gaussian":
         sigma = sensitivity * math.sqrt(2 * math.log(1.25 / delta)) / epsilon
         import random
+
         noised = [w + random.gauss(0, sigma) for w in weights]
     else:
         scale = sensitivity / epsilon
         import random
-        noised = [w + (random.expovariate(1 / scale) - random.expovariate(1 / scale)) for w in weights]
+
+        noised = [
+            w + (random.expovariate(1 / scale) - random.expovariate(1 / scale)) for w in weights
+        ]
     return noised, epsilon
 
 
@@ -140,9 +149,13 @@ class FederatedEngine:
 
     # --- Participants ---
 
-    def register_participant(self, user_id: str, display_name: str, data_samples: int = 0) -> FLParticipant:
+    def register_participant(
+        self, user_id: str, display_name: str, data_samples: int = 0
+    ) -> FLParticipant:
         pid = uuid.uuid4().hex[:12]
-        p = FLParticipant(pid, user_id, display_name, "active", data_samples, 0, datetime.now(UTC).isoformat())
+        p = FLParticipant(
+            pid, user_id, display_name, "active", data_samples, 0, datetime.now(UTC).isoformat()
+        )
         self._participants[pid] = p
         return p
 
@@ -165,16 +178,26 @@ class FederatedEngine:
 
     # --- Experiments ---
 
-    def create_experiment(self, name: str, description: str = "",
-                          aggregation: str = "fed_avg", privacy_mechanism: str = "gaussian",
-                          epsilon_total: float = 10.0, delta: float = 1e-5,
-                          min_participants: int = 2) -> FLExperiment:
+    def create_experiment(
+        self,
+        name: str,
+        description: str = "",
+        aggregation: str = "fed_avg",
+        privacy_mechanism: str = "gaussian",
+        epsilon_total: float = 10.0,
+        delta: float = 1e-5,
+        min_participants: int = 2,
+    ) -> FLExperiment:
         eid = uuid.uuid4().hex[:12]
         budget = DPBudget(epsilon_total=epsilon_total, delta=delta, mechanism=privacy_mechanism)
         exp = FLExperiment(
-            experiment_id=eid, name=name, description=description,
-            aggregation=aggregation, privacy_mechanism=privacy_mechanism,
-            dp_budget=budget, min_participants=min_participants,
+            experiment_id=eid,
+            name=name,
+            description=description,
+            aggregation=aggregation,
+            privacy_mechanism=privacy_mechanism,
+            dp_budget=budget,
+            min_participants=min_participants,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._experiments[eid] = exp
@@ -208,24 +231,34 @@ class FederatedEngine:
             return None
         rid = uuid.uuid4().hex[:12]
         rnd = FLRound(
-            round_id=rid, experiment_id=experiment_id,
+            round_id=rid,
+            experiment_id=experiment_id,
             round_number=exp.rounds_completed + 1,
-            status="collecting", participant_ids=list(exp.participant_ids),
+            status="collecting",
+            participant_ids=list(exp.participant_ids),
             started_at=datetime.now(UTC).isoformat(),
         )
         self._rounds[rid] = rnd
         exp.round_ids.append(rid)
         return rnd
 
-    def submit_update(self, round_id: str, participant_id: str,
-                      weights: list[float], num_samples: int = 1, loss: float = 0.0) -> ModelUpdate | None:
+    def submit_update(
+        self,
+        round_id: str,
+        participant_id: str,
+        weights: list[float],
+        num_samples: int = 1,
+        loss: float = 0.0,
+    ) -> ModelUpdate | None:
         rnd = self._rounds.get(round_id)
         if not rnd or rnd.status != "collecting":
             return None
         if participant_id not in rnd.participant_ids:
             return None
         uid = uuid.uuid4().hex[:12]
-        update = ModelUpdate(uid, round_id, participant_id, weights, num_samples, loss, datetime.now(UTC).isoformat())
+        update = ModelUpdate(
+            uid, round_id, participant_id, weights, num_samples, loss, datetime.now(UTC).isoformat()
+        )
         rnd.updates.append(update)
         part = self._participants.get(participant_id)
         if part:
@@ -243,7 +276,9 @@ class FederatedEngine:
         rnd.status = "aggregating"
         aggregated = self._aggregate(rnd.updates, exp.aggregation)
 
-        noised, eps_spent = _add_noise(aggregated, exp.dp_budget.epsilon_remaining, exp.dp_budget.delta, exp.privacy_mechanism)
+        noised, eps_spent = _add_noise(
+            aggregated, exp.dp_budget.epsilon_remaining, exp.dp_budget.delta, exp.privacy_mechanism
+        )
         exp.dp_budget.epsilon_spent += eps_spent
         rnd.epsilon_spent = eps_spent
 
@@ -308,11 +343,17 @@ class FederatedEngine:
         )
         return asdict(report)
 
-    def compute_private_statistic(self, values: list[float], epsilon: float = 1.0,
-                                  mechanism: str = "gaussian") -> dict:
+    def compute_private_statistic(
+        self, values: list[float], epsilon: float = 1.0, mechanism: str = "gaussian"
+    ) -> dict:
         """Compute mean with DP noise applied."""
         if not values:
             return {"mean": 0.0, "noised_mean": 0.0, "epsilon": epsilon, "n": 0}
         raw_mean = sum(values) / len(values)
         noised, _ = _add_noise([raw_mean], epsilon, 1e-5, mechanism)
-        return {"mean": round(raw_mean, 6), "noised_mean": round(noised[0], 6), "epsilon": epsilon, "n": len(values)}
+        return {
+            "mean": round(raw_mean, 6),
+            "noised_mean": round(noised[0], 6),
+            "epsilon": epsilon,
+            "n": len(values),
+        }

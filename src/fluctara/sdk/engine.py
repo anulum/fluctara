@@ -4,14 +4,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class LicenseTier(str, Enum):
+class LicenseTier(StrEnum):
     TRIAL = "trial"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -19,7 +18,7 @@ class LicenseTier(str, Enum):
     UNLIMITED = "unlimited"
 
 
-class WidgetType(str, Enum):
+class WidgetType(StrEnum):
     SESSION_PLAYER = "session_player"
     QUICK_START = "quick_start"
     PROTOCOL_SELECTOR = "protocol_selector"
@@ -123,18 +122,48 @@ class WidgetConfig:
 
 
 _DEFAULT_PROTOCOLS = [
-    dict(id="proto-focus", name="Focus Enhancement", category="cognitive",
-         duration_minutes=25, target_hz=12.0),
-    dict(id="proto-relax", name="Deep Relaxation", category="wellness",
-         duration_minutes=30, target_hz=7.83),
-    dict(id="proto-sleep", name="Sleep Induction", category="sleep",
-         duration_minutes=45, target_hz=2.0),
-    dict(id="proto-anxiety", name="Anxiety Relief", category="clinical",
-         duration_minutes=20, target_hz=10.0),
-    dict(id="proto-pain", name="Pain Management", category="clinical",
-         duration_minutes=25, target_hz=6.0),
-    dict(id="proto-meditation", name="Meditation Support", category="wellness",
-         duration_minutes=30, target_hz=7.0),
+    dict(
+        id="proto-focus",
+        name="Focus Enhancement",
+        category="cognitive",
+        duration_minutes=25,
+        target_hz=12.0,
+    ),
+    dict(
+        id="proto-relax",
+        name="Deep Relaxation",
+        category="wellness",
+        duration_minutes=30,
+        target_hz=7.83,
+    ),
+    dict(
+        id="proto-sleep",
+        name="Sleep Induction",
+        category="sleep",
+        duration_minutes=45,
+        target_hz=2.0,
+    ),
+    dict(
+        id="proto-anxiety",
+        name="Anxiety Relief",
+        category="clinical",
+        duration_minutes=20,
+        target_hz=10.0,
+    ),
+    dict(
+        id="proto-pain",
+        name="Pain Management",
+        category="clinical",
+        duration_minutes=25,
+        target_hz=6.0,
+    ),
+    dict(
+        id="proto-meditation",
+        name="Meditation Support",
+        category="wellness",
+        duration_minutes=30,
+        target_hz=7.0,
+    ),
 ]
 
 
@@ -149,12 +178,15 @@ class SDKEngine:
 
     # --- Organizations ---
 
-    def register_organization(self, name: str, contact_email: str,
-                               tier: str = "trial", branding: dict | None = None) -> Organization:
+    def register_organization(
+        self, name: str, contact_email: str, tier: str = "trial", branding: dict | None = None
+    ) -> Organization:
         oid = uuid.uuid4().hex[:12]
         lic = self._create_license(oid, tier)
         org = Organization(
-            org_id=oid, name=name, contact_email=contact_email,
+            org_id=oid,
+            name=name,
+            contact_email=contact_email,
             license_id=lic.license_id,
             branding=branding or asdict(BrandingConfig()),
             created_at=datetime.now(UTC).isoformat(),
@@ -183,8 +215,11 @@ class SDKEngine:
         api_key = f"sdk_{uuid.uuid4().hex}"
         features = TIER_FEATURES.get(tier, TIER_FEATURES["trial"])
         lic = SDKLicense(
-            license_id=lid, org_id=org_id, tier=tier,
-            features=asdict(features), api_key=api_key,
+            license_id=lid,
+            org_id=org_id,
+            tier=tier,
+            features=asdict(features),
+            api_key=api_key,
             issued_at=datetime.now(UTC).isoformat(),
         )
         self._licenses[lid] = lic
@@ -213,14 +248,18 @@ class SDKEngine:
             if lic.api_key == api_key and lic.active:
                 org = self._organizations.get(lic.org_id)
                 return {
-                    "valid": True, "org_id": lic.org_id,
-                    "tier": lic.tier, "org_name": org.name if org else "",
+                    "valid": True,
+                    "org_id": lic.org_id,
+                    "tier": lic.tier,
+                    "org_name": org.name if org else "",
                 }
         return {"valid": False}
 
     # --- Clinicians ---
 
-    def add_clinician(self, org_id: str, name: str, email: str, specialty: str = "") -> Clinician | None:
+    def add_clinician(
+        self, org_id: str, name: str, email: str, specialty: str = ""
+    ) -> Clinician | None:
         if org_id not in self._organizations:
             return None
         lic = self.get_license(org_id)
@@ -230,8 +269,11 @@ class SDKEngine:
                 return None
         cid = uuid.uuid4().hex[:12]
         c = Clinician(
-            clinician_id=cid, org_id=org_id, name=name,
-            email=email, specialty=specialty,
+            clinician_id=cid,
+            org_id=org_id,
+            name=name,
+            email=email,
+            specialty=specialty,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._clinicians[cid] = c
@@ -248,8 +290,9 @@ class SDKEngine:
 
     # --- Patients ---
 
-    def add_patient(self, org_id: str, clinician_id: str, identifier: str,
-                    protocol_ids: list[str] | None = None) -> Patient | None:
+    def add_patient(
+        self, org_id: str, clinician_id: str, identifier: str, protocol_ids: list[str] | None = None
+    ) -> Patient | None:
         if org_id not in self._organizations or clinician_id not in self._clinicians:
             return None
         lic = self.get_license(org_id)
@@ -259,8 +302,11 @@ class SDKEngine:
                 return None
         pid = uuid.uuid4().hex[:12]
         p = Patient(
-            patient_id=pid, org_id=org_id, clinician_id=clinician_id,
-            identifier=identifier, protocol_ids=protocol_ids or [],
+            patient_id=pid,
+            org_id=org_id,
+            clinician_id=clinician_id,
+            identifier=identifier,
+            protocol_ids=protocol_ids or [],
             created_at=datetime.now(UTC).isoformat(),
         )
         self._patients[pid] = p
@@ -282,9 +328,12 @@ class SDKEngine:
 
     # --- Usage analytics ---
 
-    def record_usage(self, org_id: str, event_type: str, metadata: dict | None = None) -> UsageEvent:
+    def record_usage(
+        self, org_id: str, event_type: str, metadata: dict | None = None
+    ) -> UsageEvent:
         evt = UsageEvent(
-            event_id=uuid.uuid4().hex[:12], org_id=org_id,
+            event_id=uuid.uuid4().hex[:12],
+            org_id=org_id,
             event_type=event_type,
             timestamp=datetime.now(UTC).isoformat(),
             metadata=metadata or {},
@@ -298,21 +347,27 @@ class SDKEngine:
         for e in events:
             by_type[e.event_type] = by_type.get(e.event_type, 0) + 1
         return {
-            "org_id": org_id, "total_events": len(events),
+            "org_id": org_id,
+            "total_events": len(events),
             "by_type": by_type,
-            "clinician_count": sum(1 for c in self._clinicians.values() if c.org_id == org_id and c.active),
+            "clinician_count": sum(
+                1 for c in self._clinicians.values() if c.org_id == org_id and c.active
+            ),
             "patient_count": sum(1 for p in self._patients.values() if p.org_id == org_id),
         }
 
     # --- Widgets ---
 
-    def create_widget(self, org_id: str, widget_type: str, title: str = "",
-                      config: dict | None = None) -> WidgetConfig | None:
+    def create_widget(
+        self, org_id: str, widget_type: str, title: str = "", config: dict | None = None
+    ) -> WidgetConfig | None:
         if org_id not in self._organizations:
             return None
         wid = uuid.uuid4().hex[:12]
         w = WidgetConfig(
-            widget_id=wid, org_id=org_id, widget_type=widget_type,
+            widget_id=wid,
+            org_id=org_id,
+            widget_type=widget_type,
             title=title or widget_type.replace("_", " ").title(),
             config=config or {},
             created_at=datetime.now(UTC).isoformat(),

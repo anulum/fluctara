@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -108,7 +109,9 @@ def get_predictions(req: PredictRequest):
 
 @router.post("/predict/trajectory")
 def get_trajectory(req: TrajectoryRequest):
-    return {"trajectory": _lazy().get_trajectory(req.user_id, req.types, req.features, req.days_ahead)}
+    return {
+        "trajectory": _lazy().get_trajectory(req.user_id, req.types, req.features, req.days_ahead)
+    }
 
 
 @router.get("/predict/types")
@@ -121,7 +124,7 @@ def assess_risk(req: RiskRequest):
     try:
         return _lazy().get_risk(req.user_id, req.risk_type, req.indicators)
     except KeyError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from None
 
 
 @router.get("/risk/types")
@@ -135,26 +138,31 @@ def monitor_risk(req: RiskRequest):
     engine = _lazy()
     results = []
     for rtype in ("burnout", "relapse", "crisis"):
-        try:
+        with contextlib.suppress(KeyError):
             results.append(engine.get_risk(req.user_id, rtype, req.indicators))
-        except KeyError:
-            pass
     return {"assessments": results}
 
 
 @router.post("/recommendations")
 def get_recommendations(req: RecommendRequest):
-    return {"recommendations": _lazy().get_recommendations(req.user_id, req.goals, req.available_time, req.features)}
+    return {
+        "recommendations": _lazy().get_recommendations(
+            req.user_id, req.goals, req.available_time, req.features
+        )
+    }
 
 
 @router.get("/recommendations/goals")
 def available_goals():
-    return {"goals": ["mood", "stress", "sleep", "energy", "focus", "anxiety", "burnout", "relapse"]}
+    return {
+        "goals": ["mood", "stress", "sleep", "energy", "focus", "anxiety", "burnout", "relapse"]
+    }
 
 
 @router.get("/recommendations/interventions")
 def list_interventions():
     from fluctara.wellnessai.engine import _INTERVENTION_LIBRARY
+
     return {"interventions": _INTERVENTION_LIBRARY}
 
 
@@ -198,10 +206,11 @@ def get_dashboard(user_id: str):
 @router.get("/model/info")
 def model_info():
     from fluctara.wellnessai.engine import _FEATURE_WEIGHTS
+
     return {
         "prediction_types": list(_FEATURE_WEIGHTS.keys()),
         "features": sorted({f for weights in _FEATURE_WEIGHTS.values() for f in weights}),
         "recommendation_types": [t.value for t in RecommendationType],
-        "risk_levels": [l.value for l in RiskLevel],
+        "risk_levels": [level.value for level in RiskLevel],
         "version": "1.0.0",
     }

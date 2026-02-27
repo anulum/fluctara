@@ -7,10 +7,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class CommunityRole(str, Enum):
+class CommunityRole(StrEnum):
     MEMBER = "member"
     CONTRIBUTOR = "contributor"
     EXPERT = "expert"
@@ -18,14 +18,14 @@ class CommunityRole(str, Enum):
     ADMIN = "admin"
 
 
-class ProtocolVisibility(str, Enum):
+class ProtocolVisibility(StrEnum):
     PRIVATE = "private"
     FRIENDS = "friends"
     COMMUNITY = "community"
     PUBLIC = "public"
 
 
-class ChallengeType(str, Enum):
+class ChallengeType(StrEnum):
     STREAK = "streak"
     DURATION = "duration"
     GOAL_COMPLETION = "goal_completion"
@@ -33,7 +33,7 @@ class ChallengeType(str, Enum):
     EXPLORATION = "exploration"
 
 
-class SessionMode(str, Enum):
+class SessionMode(StrEnum):
     SYNCHRONIZED = "synchronized"
     GUIDED = "guided"
     FREEFORM = "freeform"
@@ -257,17 +257,20 @@ class ProtocolMarketplace:
         offset: int = 0,
     ) -> list[dict]:
         results = [
-            p for p in self._protocols.values()
-            if p.visibility == ProtocolVisibility.PUBLIC.value
+            p for p in self._protocols.values() if p.visibility == ProtocolVisibility.PUBLIC.value
         ]
         if goal:
             results = [p for p in results if p.goal == goal]
         if tags:
             results = [p for p in results if any(t in p.tags for t in tags)]
-        key_fn = {"downloads": lambda p: p.downloads, "likes": lambda p: p.likes,
-                  "rating": lambda p: p.rating, "recent": lambda p: p.created_at}.get(sort_by, lambda p: p.downloads)
+        key_fn = {
+            "downloads": lambda p: p.downloads,
+            "likes": lambda p: p.likes,
+            "rating": lambda p: p.rating,
+            "recent": lambda p: p.created_at,
+        }.get(sort_by, lambda p: p.downloads)
         results.sort(key=key_fn, reverse=True)
-        return [asdict(p) for p in results[offset: offset + limit]]
+        return [asdict(p) for p in results[offset : offset + limit]]
 
     def get_protocol(self, protocol_id: str) -> dict | None:
         p = self._protocols.get(protocol_id)
@@ -360,7 +363,9 @@ class GroupSessionManager:
         s.ended_at = _now()
         return asdict(s)
 
-    def send_message(self, session_id: str, user_id: str, user_name: str, content: str) -> dict | None:
+    def send_message(
+        self, session_id: str, user_id: str, user_name: str, content: str
+    ) -> dict | None:
         if session_id not in self._sessions:
             return None
         msg = ChatMessage(
@@ -453,7 +458,9 @@ class CommunityManager:
         self.sessions = GroupSessionManager()
         self.challenges = ChallengeManager()
 
-    def create_profile(self, user_id: str, display_name: str, data: dict | None = None) -> UserProfile:
+    def create_profile(
+        self, user_id: str, display_name: str, data: dict | None = None
+    ) -> UserProfile:
         data = data or {}
         p = UserProfile(
             user_id=user_id,
@@ -492,7 +499,9 @@ class CommunityManager:
         if target_id in self._profiles:
             self._profiles[target_id].followers = max(0, self._profiles[target_id].followers - 1)
         if follower_id in self._profiles:
-            self._profiles[follower_id].following = max(0, self._profiles[follower_id].following - 1)
+            self._profiles[follower_id].following = max(
+                0, self._profiles[follower_id].following - 1
+            )
         return {"unfollowed": target_id}
 
     def award_badge(self, user_id: str, badge: str) -> dict | None:
@@ -505,7 +514,8 @@ class CommunityManager:
 
     def get_experts(self) -> list[dict]:
         experts = [
-            p for p in self._profiles.values()
+            p
+            for p in self._profiles.values()
             if p.role in (CommunityRole.EXPERT.value, CommunityRole.PRACTITIONER.value)
         ]
         return [asdict(e) for e in sorted(experts, key=lambda x: x.followers, reverse=True)]

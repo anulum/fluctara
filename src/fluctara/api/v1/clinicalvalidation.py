@@ -109,7 +109,9 @@ class RandomizeRequest(BaseModel):
 @router.post("/studies/create")
 def create_study(req: CreateStudyRequest):
     arms = [a.model_dump() for a in req.arms]
-    return _lazy().create_study(req.title, arms, req.primary_endpoints, req.blinding, req.randomization, req.target_n)
+    return _lazy().create_study(
+        req.title, arms, req.primary_endpoints, req.blinding, req.randomization, req.target_n
+    )
 
 
 @router.get("/studies")
@@ -122,7 +124,7 @@ def get_study(study_id: str):
     try:
         return _lazy().get_study(study_id)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/studies/{study_id}/analysis")
@@ -130,15 +132,17 @@ def analyze_study(study_id: str):
     try:
         return _lazy().analyze_study(study_id)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.post("/participants/enroll")
 def enroll_participant(req: EnrollRequest):
     try:
-        return _lazy().enroll_participant(req.study_id, req.demographics, req.consent_version, req.strata)
+        return _lazy().enroll_participant(
+            req.study_id, req.demographics, req.consent_version, req.strata
+        )
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/participants/{participant_id}")
@@ -148,6 +152,7 @@ def get_participant(participant_id: str):
     if p is None:
         raise HTTPException(404, f"Participant not found: {participant_id}")
     from dataclasses import asdict
+
     return asdict(p)
 
 
@@ -156,13 +161,13 @@ def list_study_participants(study_id: str):
     try:
         study = _lazy().get_study(study_id)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
     engine = _lazy()
     participants = [
-        p for pid in study["participants"]
-        if (p := engine._participants.get(pid)) is not None
+        p for pid in study["participants"] if (p := engine._participants.get(pid)) is not None
     ]
     from dataclasses import asdict
+
     return {"participants": [asdict(p) for p in participants]}
 
 
@@ -171,7 +176,7 @@ def record_assessment(req: AssessmentRequest):
     try:
         return _lazy().record_assessment(req.participant_id, req.instrument_id, req.responses)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/instruments")
@@ -185,6 +190,7 @@ def get_instrument(instrument_id: str):
     if inst is None:
         raise HTTPException(404, f"Instrument not found: {instrument_id}")
     from dataclasses import asdict
+
     return asdict(inst)
 
 
@@ -193,15 +199,17 @@ def score_instrument(req: ScoreRequest):
     try:
         return _lazy().instruments.score(req.instrument_id, req.responses)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.post("/adverse-events/report")
 def report_ae(req: AERequest):
     try:
-        return _lazy().report_ae(req.participant_id, req.description, req.severity, req.seriousness, req.relatedness)
+        return _lazy().report_ae(
+            req.participant_id, req.description, req.severity, req.seriousness, req.relatedness
+        )
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/studies/{study_id}/adverse-events")
@@ -209,9 +217,10 @@ def list_aes(study_id: str):
     try:
         study = _lazy().get_study(study_id)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
     engine = _lazy()
     from dataclasses import asdict
+
     aes = [asdict(engine._aes[ae_id]) for ae_id in study["adverse_events"] if ae_id in engine._aes]
     return {"adverse_events": aes}
 
@@ -226,7 +235,7 @@ def update_compliance(req: UpdateStatusRequest):
     try:
         return _lazy().regulatory.update_status(req.study_id, req.requirement, req.status)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/compliance/{study_id}/report")
@@ -234,7 +243,7 @@ def compliance_report(study_id: str):
     try:
         return _lazy().regulatory.get_compliance_report(study_id)
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.get("/compliance/{study_id}/audit-trail")
@@ -266,7 +275,14 @@ def sample_size(req: SampleSizeRequest):
 
 @router.get("/randomization/methods")
 def randomization_methods():
-    return {"methods": [m.value for m in __import__("fluctara.clinicalvalidation.engine", fromlist=["RandomizationType"]).RandomizationType]}
+    return {
+        "methods": [
+            m.value
+            for m in __import__(
+                "fluctara.clinicalvalidation.engine", fromlist=["RandomizationType"]
+            ).RandomizationType
+        ]
+    }
 
 
 @router.get("/dashboard/overview")

@@ -68,8 +68,9 @@ class AddSiteBody(BaseModel):
 
 @router.post("/dsa")
 def create_dsa(req: CreateDSARequest):
-    d = _lazy().create_dsa(req.study_id, req.title, req.parties,
-                           req.data_types, req.purpose, req.expires_at)
+    d = _lazy().create_dsa(
+        req.study_id, req.title, req.parties, req.data_types, req.purpose, req.expires_at
+    )
     return asdict(d)
 
 
@@ -142,8 +143,13 @@ def get_thread(study_id: str, parent_id: str):
 @router.post("/datasets/{dataset_id}/versions")
 def publish_version(dataset_id: str, req: DatasetPublishBody):
     v = _lazy().publish_dataset_version(
-        dataset_id, req.version_tag, req.record_count,
-        req.size_bytes, req.content_hash, req.published_by)
+        dataset_id,
+        req.version_tag,
+        req.record_count,
+        req.size_bytes,
+        req.content_hash,
+        req.published_by,
+    )
     return asdict(v)
 
 
@@ -162,8 +168,9 @@ def get_version(dataset_id: str, version_tag: str):
 
 @router.post("/sites")
 def add_site(req: AddSiteBody):
-    s = _lazy().add_site(req.study_id, req.name, req.institution,
-                         req.pi_name, req.target_enrollment)
+    s = _lazy().add_site(
+        req.study_id, req.name, req.institution, req.pi_name, req.target_enrollment
+    )
     return asdict(s)
 
 

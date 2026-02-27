@@ -4,3 +4,7 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
+
+from fluctara.protocols.engine import ClinicalProtocolEngine
+
+__all__ = ["ClinicalProtocolEngine"]

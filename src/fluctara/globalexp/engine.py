@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Global expansion engine: regions, compliance, data residency, partners, regulatory docs, deployments."""
+"""Global expansion engine.
+
+Regions, compliance, data residency, partners, regulatory docs, deployments.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class Region(str, Enum):
+class Region(StrEnum):
     NA_EAST = "na_east"
     NA_WEST = "na_west"
     EU_WEST = "eu_west"
@@ -25,7 +28,7 @@ class Region(str, Enum):
     MIDDLE_EAST = "middle_east"
 
 
-class ComplianceFramework(str, Enum):
+class ComplianceFramework(StrEnum):
     GDPR = "gdpr"
     HIPAA = "hipaa"
     PIPEDA = "pipeda"
@@ -34,13 +37,13 @@ class ComplianceFramework(str, Enum):
     PDPA = "pdpa"
 
 
-class ResidencyTier(str, Enum):
+class ResidencyTier(StrEnum):
     LOCAL = "local"
     REGIONAL = "regional"
     GLOBAL = "global"
 
 
-class DocumentType(str, Enum):
+class DocumentType(StrEnum):
     DPA = "dpa"
     CONSENT = "consent"
     BAA = "baa"
@@ -49,68 +52,128 @@ class DocumentType(str, Enum):
 
 
 REGION_METADATA: dict[str, dict] = {
-    Region.NA_EAST: {"display": "North America East", "timezone": "America/New_York",
-                     "frameworks": [ComplianceFramework.HIPAA]},
-    Region.NA_WEST: {"display": "North America West", "timezone": "America/Los_Angeles",
-                     "frameworks": [ComplianceFramework.HIPAA]},
-    Region.EU_WEST: {"display": "Europe West", "timezone": "Europe/Paris",
-                     "frameworks": [ComplianceFramework.GDPR]},
-    Region.EU_CENTRAL: {"display": "Europe Central", "timezone": "Europe/Berlin",
-                        "frameworks": [ComplianceFramework.GDPR]},
-    Region.EU_NORTH: {"display": "Europe North", "timezone": "Europe/Stockholm",
-                      "frameworks": [ComplianceFramework.GDPR]},
-    Region.UK: {"display": "United Kingdom", "timezone": "Europe/London",
-                "frameworks": [ComplianceFramework.GDPR]},
-    Region.ASIA_EAST: {"display": "Asia East", "timezone": "Asia/Tokyo",
-                       "frameworks": [ComplianceFramework.PIPA]},
-    Region.ASIA_SOUTH: {"display": "Asia South", "timezone": "Asia/Kolkata",
-                        "frameworks": [ComplianceFramework.PDPA]},
-    Region.ASIA_SOUTHEAST: {"display": "Asia Southeast", "timezone": "Asia/Singapore",
-                            "frameworks": [ComplianceFramework.PDPA]},
-    Region.OCEANIA: {"display": "Oceania", "timezone": "Australia/Sydney",
-                     "frameworks": []},
-    Region.LATAM: {"display": "Latin America", "timezone": "America/Sao_Paulo",
-                   "frameworks": [ComplianceFramework.LGPD]},
-    Region.MIDDLE_EAST: {"display": "Middle East", "timezone": "Asia/Dubai",
-                         "frameworks": [ComplianceFramework.PDPA]},
+    Region.NA_EAST: {
+        "display": "North America East",
+        "timezone": "America/New_York",
+        "frameworks": [ComplianceFramework.HIPAA],
+    },
+    Region.NA_WEST: {
+        "display": "North America West",
+        "timezone": "America/Los_Angeles",
+        "frameworks": [ComplianceFramework.HIPAA],
+    },
+    Region.EU_WEST: {
+        "display": "Europe West",
+        "timezone": "Europe/Paris",
+        "frameworks": [ComplianceFramework.GDPR],
+    },
+    Region.EU_CENTRAL: {
+        "display": "Europe Central",
+        "timezone": "Europe/Berlin",
+        "frameworks": [ComplianceFramework.GDPR],
+    },
+    Region.EU_NORTH: {
+        "display": "Europe North",
+        "timezone": "Europe/Stockholm",
+        "frameworks": [ComplianceFramework.GDPR],
+    },
+    Region.UK: {
+        "display": "United Kingdom",
+        "timezone": "Europe/London",
+        "frameworks": [ComplianceFramework.GDPR],
+    },
+    Region.ASIA_EAST: {
+        "display": "Asia East",
+        "timezone": "Asia/Tokyo",
+        "frameworks": [ComplianceFramework.PIPA],
+    },
+    Region.ASIA_SOUTH: {
+        "display": "Asia South",
+        "timezone": "Asia/Kolkata",
+        "frameworks": [ComplianceFramework.PDPA],
+    },
+    Region.ASIA_SOUTHEAST: {
+        "display": "Asia Southeast",
+        "timezone": "Asia/Singapore",
+        "frameworks": [ComplianceFramework.PDPA],
+    },
+    Region.OCEANIA: {"display": "Oceania", "timezone": "Australia/Sydney", "frameworks": []},
+    Region.LATAM: {
+        "display": "Latin America",
+        "timezone": "America/Sao_Paulo",
+        "frameworks": [ComplianceFramework.LGPD],
+    },
+    Region.MIDDLE_EAST: {
+        "display": "Middle East",
+        "timezone": "Asia/Dubai",
+        "frameworks": [ComplianceFramework.PDPA],
+    },
 }
 
 COMPLIANCE_INFO: dict[str, dict] = {
     ComplianceFramework.GDPR: {
         "name": "General Data Protection Regulation",
         "jurisdiction": "EU/EEA",
-        "requirements": ["data_minimization", "right_to_erasure", "dpo_appointment",
-                         "breach_notification_72h", "consent_management", "dpia"],
+        "requirements": [
+            "data_minimization",
+            "right_to_erasure",
+            "dpo_appointment",
+            "breach_notification_72h",
+            "consent_management",
+            "dpia",
+        ],
     },
     ComplianceFramework.HIPAA: {
         "name": "Health Insurance Portability and Accountability Act",
         "jurisdiction": "United States",
-        "requirements": ["baa_required", "phi_encryption", "access_controls",
-                         "audit_logging", "breach_notification", "minimum_necessary"],
+        "requirements": [
+            "baa_required",
+            "phi_encryption",
+            "access_controls",
+            "audit_logging",
+            "breach_notification",
+            "minimum_necessary",
+        ],
     },
     ComplianceFramework.PIPEDA: {
         "name": "Personal Information Protection and Electronic Documents Act",
         "jurisdiction": "Canada",
-        "requirements": ["consent_required", "purpose_limitation", "retention_limits",
-                         "breach_notification"],
+        "requirements": [
+            "consent_required",
+            "purpose_limitation",
+            "retention_limits",
+            "breach_notification",
+        ],
     },
     ComplianceFramework.LGPD: {
         "name": "Lei Geral de Protecao de Dados",
         "jurisdiction": "Brazil",
-        "requirements": ["legal_basis", "data_subject_rights", "dpo_appointment",
-                         "international_transfer_rules"],
+        "requirements": [
+            "legal_basis",
+            "data_subject_rights",
+            "dpo_appointment",
+            "international_transfer_rules",
+        ],
     },
     ComplianceFramework.PIPA: {
         "name": "Personal Information Protection Act",
         "jurisdiction": "South Korea / Japan",
-        "requirements": ["consent_required", "cross_border_transfer", "breach_notification",
-                         "data_retention_limits"],
+        "requirements": [
+            "consent_required",
+            "cross_border_transfer",
+            "breach_notification",
+            "data_retention_limits",
+        ],
     },
     ComplianceFramework.PDPA: {
         "name": "Personal Data Protection Act",
         "jurisdiction": "Singapore / India / Southeast Asia",
-        "requirements": ["consent_required", "purpose_limitation", "data_protection_officer",
-                         "breach_notification"],
+        "requirements": [
+            "consent_required",
+            "purpose_limitation",
+            "data_protection_officer",
+            "breach_notification",
+        ],
     },
 }
 
@@ -193,7 +256,8 @@ class GlobalExpEngine:
         for r in Region:
             meta = REGION_METADATA[r]
             cfg = RegionConfig(
-                region=r.value, display_name=meta["display"],
+                region=r.value,
+                display_name=meta["display"],
                 timezone=meta["timezone"],
                 frameworks=[f.value for f in meta["frameworks"]],
             )
@@ -205,7 +269,8 @@ class GlobalExpEngine:
         if not meta:
             return None
         cfg = RegionConfig(
-            region=region, display_name=meta["display"],
+            region=region,
+            display_name=meta["display"],
             timezone=meta["timezone"],
             frameworks=[f.value for f in meta["frameworks"]],
         )
@@ -218,7 +283,8 @@ class GlobalExpEngine:
         for fw in ComplianceFramework:
             info = COMPLIANCE_INFO[fw]
             cr = ComplianceRequirement(
-                framework=fw.value, name=info["name"],
+                framework=fw.value,
+                name=info["name"],
                 jurisdiction=info["jurisdiction"],
                 requirements=info["requirements"],
             )
@@ -230,7 +296,8 @@ class GlobalExpEngine:
         if not info:
             return None
         cr = ComplianceRequirement(
-            framework=framework, name=info["name"],
+            framework=framework,
+            name=info["name"],
             jurisdiction=info["jurisdiction"],
             requirements=info["requirements"],
         )
@@ -244,13 +311,19 @@ class GlobalExpEngine:
 
     # --- Data Residency ---
 
-    def create_residency_policy(self, region: str, tier: str = ResidencyTier.LOCAL,
-                                storage_location: str = "",
-                                replication_allowed: bool = False,
-                                allowed_transfer_regions: list[str] | None = None) -> DataResidencyPolicy:
+    def create_residency_policy(
+        self,
+        region: str,
+        tier: str = ResidencyTier.LOCAL,
+        storage_location: str = "",
+        replication_allowed: bool = False,
+        allowed_transfer_regions: list[str] | None = None,
+    ) -> DataResidencyPolicy:
         pid = uuid.uuid4().hex[:12]
         policy = DataResidencyPolicy(
-            policy_id=pid, region=region, tier=tier,
+            policy_id=pid,
+            region=region,
+            tier=tier,
             storage_location=storage_location or f"{region}-primary",
             replication_allowed=replication_allowed,
             allowed_transfer_regions=allowed_transfer_regions or [],
@@ -271,14 +344,22 @@ class GlobalExpEngine:
 
     # --- Partners ---
 
-    def add_partner(self, region: str, name: str, contact_email: str = "",
-                    certified: bool = False,
-                    services: list[str] | None = None) -> RegionalPartner:
+    def add_partner(
+        self,
+        region: str,
+        name: str,
+        contact_email: str = "",
+        certified: bool = False,
+        services: list[str] | None = None,
+    ) -> RegionalPartner:
         pid = uuid.uuid4().hex[:12]
         now = datetime.now(UTC).isoformat()
         partner = RegionalPartner(
-            partner_id=pid, region=region, name=name,
-            contact_email=contact_email, certified=certified,
+            partner_id=pid,
+            region=region,
+            name=name,
+            contact_email=contact_email,
+            certified=certified,
             certification_date=now if certified else None,
             services=services or [],
             created_at=now,
@@ -306,13 +387,23 @@ class GlobalExpEngine:
 
     # --- Regulatory Documents ---
 
-    def create_document(self, region: str, doc_type: str, title: str,
-                        version: str = "1.0", content_hash: str = "",
-                        effective_date: str = "") -> RegulatoryDocument:
+    def create_document(
+        self,
+        region: str,
+        doc_type: str,
+        title: str,
+        version: str = "1.0",
+        content_hash: str = "",
+        effective_date: str = "",
+    ) -> RegulatoryDocument:
         did = uuid.uuid4().hex[:12]
         doc = RegulatoryDocument(
-            doc_id=did, region=region, doc_type=doc_type, title=title,
-            version=version, content_hash=content_hash,
+            doc_id=did,
+            region=region,
+            doc_type=doc_type,
+            title=title,
+            version=version,
+            content_hash=content_hash,
             effective_date=effective_date or datetime.now(UTC).date().isoformat(),
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -333,13 +424,16 @@ class GlobalExpEngine:
 
     # --- Deployments ---
 
-    def create_deployment(self, region: str, version: str,
-                          environment: str = "production",
-                          endpoint: str = "") -> RegionDeployment:
+    def create_deployment(
+        self, region: str, version: str, environment: str = "production", endpoint: str = ""
+    ) -> RegionDeployment:
         did = uuid.uuid4().hex[:12]
         dep = RegionDeployment(
-            deployment_id=did, region=region, environment=environment,
-            version=version, status="pending",
+            deployment_id=did,
+            region=region,
+            environment=environment,
+            version=version,
+            status="pending",
             endpoint=endpoint or f"https://{region}.fluctara.io",
             created_at=datetime.now(UTC).isoformat(),
         )

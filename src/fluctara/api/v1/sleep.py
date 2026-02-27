@@ -125,4 +125,7 @@ def list_dreams(limit: int = 20):
 @router.get("/stages")
 def sleep_stages():
     from fluctara.sleep.engine import STAGE_FREQUENCIES
-    return {"stages": {k.value: {"low_hz": v[0], "high_hz": v[1]} for k, v in STAGE_FREQUENCIES.items()}}
+
+    return {
+        "stages": {k.value: {"low_hz": v[0], "high_hz": v[1]} for k, v in STAGE_FREQUENCIES.items()}
+    }

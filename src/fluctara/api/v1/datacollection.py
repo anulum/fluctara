@@ -79,8 +79,9 @@ def check_consent(user_id: str, purpose: str):
 
 @router.post("/outcomes")
 def record_outcome(req: OutcomeRequest):
-    o = _lazy().record_outcome(req.user_id, req.session_id, req.protocol_id,
-                               req.pre_score, req.post_score, req.biometrics)
+    o = _lazy().record_outcome(
+        req.user_id, req.session_id, req.protocol_id, req.pre_score, req.post_score, req.biometrics
+    )
     return asdict(o)
 
 
@@ -91,8 +92,16 @@ def get_outcomes(user_id: str, limit: int = 50):
 
 @router.post("/reports")
 def submit_report(req: ReportRequest):
-    r = _lazy().submit_report(req.user_id, req.session_id, req.mood, req.stress,
-                              req.energy, req.sleep_quality, req.pain_level, req.notes)
+    r = _lazy().submit_report(
+        req.user_id,
+        req.session_id,
+        req.mood,
+        req.stress,
+        req.energy,
+        req.sleep_quality,
+        req.pain_level,
+        req.notes,
+    )
     return asdict(r)
 
 

@@ -11,17 +11,17 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class TenantPlan(str, Enum):
+class TenantPlan(StrEnum):
     FREE = "free"
     STARTER = "starter"
     PROFESSIONAL = "professional"
     ENTERPRISE = "enterprise"
 
 
-class MemberRole(str, Enum):
+class MemberRole(StrEnum):
     OWNER = "owner"
     ADMIN = "admin"
     PRACTITIONER = "practitioner"
@@ -65,7 +65,11 @@ class AuditEntry:
 PLAN_LIMITS = {
     "free": {"max_members": 5, "max_sessions_month": 100, "features": ["basic"]},
     "starter": {"max_members": 20, "max_sessions_month": 1000, "features": ["basic", "analytics"]},
-    "professional": {"max_members": 100, "max_sessions_month": 10000, "features": ["basic", "analytics", "clinical", "branding"]},
+    "professional": {
+        "max_members": 100,
+        "max_sessions_month": 10000,
+        "features": ["basic", "analytics", "clinical", "branding"],
+    },
     "enterprise": {"max_members": -1, "max_sessions_month": -1, "features": ["all"]},
 }
 
@@ -76,11 +80,16 @@ class MultitenantEngine:
         self._members: dict[str, list[TenantMember]] = {}
         self._audit: dict[str, list[AuditEntry]] = {}
 
-    def create_tenant(self, name: str, slug: str, plan: str = "free", owner_user_id: str = "") -> Tenant:
+    def create_tenant(
+        self, name: str, slug: str, plan: str = "free", owner_user_id: str = ""
+    ) -> Tenant:
         tid = uuid.uuid4().hex[:12]
         limits = PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])
         tenant = Tenant(
-            tenant_id=tid, name=name, slug=slug, plan=plan,
+            tenant_id=tid,
+            name=name,
+            slug=slug,
+            plan=plan,
             max_members=limits["max_members"],
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -99,8 +108,14 @@ class MultitenantEngine:
     def list_tenants(self) -> list[dict]:
         return [asdict(t) for t in self._tenants.values()]
 
-    def update_tenant(self, tenant_id: str, name: str | None = None, plan: str | None = None,
-                      branding: dict | None = None, custom_domain: str | None = None) -> Tenant | None:
+    def update_tenant(
+        self,
+        tenant_id: str,
+        name: str | None = None,
+        plan: str | None = None,
+        branding: dict | None = None,
+        custom_domain: str | None = None,
+    ) -> Tenant | None:
         t = self._tenants.get(tenant_id)
         if not t:
             return None
@@ -130,8 +145,11 @@ class MultitenantEngine:
             return None
         mid = uuid.uuid4().hex[:12]
         member = TenantMember(
-            member_id=mid, tenant_id=tenant_id, user_id=user_id,
-            role=role, joined_at=datetime.now(UTC).isoformat(),
+            member_id=mid,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            role=role,
+            joined_at=datetime.now(UTC).isoformat(),
         )
         self._members.setdefault(tenant_id, []).append(member)
         self._log_audit(tenant_id, "admin", "add_member", f"member/{user_id}", {"role": role})
@@ -153,7 +171,9 @@ class MultitenantEngine:
         for m in self._members.get(tenant_id, []):
             if m.user_id == user_id:
                 m.role = role
-                self._log_audit(tenant_id, "admin", "update_role", f"member/{user_id}", {"role": role})
+                self._log_audit(
+                    tenant_id, "admin", "update_role", f"member/{user_id}", {"role": role}
+                )
                 return m
         return None
 
@@ -172,11 +192,17 @@ class MultitenantEngine:
 
     # --- Audit ---
 
-    def _log_audit(self, tenant_id: str, actor: str, action: str, resource: str, details: dict | None = None):
+    def _log_audit(
+        self, tenant_id: str, actor: str, action: str, resource: str, details: dict | None = None
+    ):
         entry = AuditEntry(
-            entry_id=uuid.uuid4().hex[:12], tenant_id=tenant_id,
-            actor=actor, action=action, resource=resource,
-            details=details or {}, timestamp=datetime.now(UTC).isoformat(),
+            entry_id=uuid.uuid4().hex[:12],
+            tenant_id=tenant_id,
+            actor=actor,
+            action=action,
+            resource=resource,
+            details=details or {},
+            timestamp=datetime.now(UTC).isoformat(),
         )
         self._audit.setdefault(tenant_id, []).append(entry)
 

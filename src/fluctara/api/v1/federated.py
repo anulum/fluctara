@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from fluctara.federated.engine import FederatedEngine
 
@@ -80,8 +80,15 @@ def revoke_participant(participant_id: str):
 
 @router.post("/experiments")
 def create_experiment(req: ExperimentRequest):
-    exp = _lazy().create_experiment(req.name, req.description, req.aggregation,
-                                    req.privacy_mechanism, req.epsilon_total, req.delta, req.min_participants)
+    exp = _lazy().create_experiment(
+        req.name,
+        req.description,
+        req.aggregation,
+        req.privacy_mechanism,
+        req.epsilon_total,
+        req.delta,
+        req.min_participants,
+    )
     return asdict(exp)
 
 
@@ -109,7 +116,9 @@ def join_experiment(experiment_id: str, participant_id: str):
 def start_round(experiment_id: str):
     rnd = _lazy().start_round(experiment_id)
     if not rnd:
-        raise HTTPException(400, "Cannot start round (budget exhausted or insufficient participants)")
+        raise HTTPException(
+            400, "Cannot start round (budget exhausted or insufficient participants)"
+        )
     return asdict(rnd)
 
 

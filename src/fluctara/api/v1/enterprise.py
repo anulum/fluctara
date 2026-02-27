@@ -86,7 +86,7 @@ def create_provider(req: CreateProviderRequest):
             req.org_id, req.name, req.email, req.credentials, req.npi_number, req.specialties
         )
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None
     return asdict(p)
 
 
@@ -102,11 +102,14 @@ def get_provider(provider_id: str):
 def create_telehealth_session(req: TelehealthSessionRequest):
     try:
         s = _lazy().create_telehealth_session(
-            req.provider_id, req.patient_id, req.session_type,
-            req.scheduled_time, req.duration_minutes,
+            req.provider_id,
+            req.patient_id,
+            req.session_type,
+            req.scheduled_time,
+            req.duration_minutes,
         )
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None
     return asdict(s)
 
 
@@ -123,7 +126,7 @@ def start_telehealth(session_id: str):
     try:
         s = _lazy().start_telehealth(session_id)
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None
     return asdict(s)
 
 
@@ -134,9 +137,9 @@ def connect_ehr(req: EHRConnectRequest):
             req.org_id, req.ehr_system, req.client_id, req.client_secret, req.fhir_endpoint
         )
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
     except PermissionError as e:
-        raise HTTPException(403, str(e))
+        raise HTTPException(403, str(e)) from None
     return asdict(conn)
 
 
@@ -150,7 +153,7 @@ def export_patient_data(req: EHRExportRequest):
     try:
         return _lazy().export_patient_data(req.patient_id, req.date_start, req.date_end, req.format)
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
 
 
 @router.get("/hipaa/compliance-checklist")
@@ -163,4 +166,4 @@ def org_analytics(org_id: str):
     try:
         return _lazy().get_org_analytics(org_id)
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None

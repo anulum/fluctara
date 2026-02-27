@@ -10,10 +10,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.therapy.engine import (
-    TherapyEngine,
     _EXERCISES,
     _MEASURES,
-    COGNITIVE_DISTORTIONS,
+    TherapyEngine,
 )
 
 router = APIRouter(prefix="/api/v1/therapy", tags=["therapy"])
@@ -90,6 +89,7 @@ class ScoreAssessmentRequest(BaseModel):
 
 # --- Session ---
 
+
 @router.post("/session/start")
 def start_session(req: StartSessionRequest):
     return _lazy().start_session(req.user_id, req.framework)
@@ -100,7 +100,7 @@ def send_message(session_id: str, req: MessageRequest):
     try:
         return _lazy().process_message(session_id, req.text)
     except KeyError:
-        raise HTTPException(404, "Session not found")
+        raise HTTPException(404, "Session not found") from None
 
 
 @router.post("/session/{session_id}/end")
@@ -108,7 +108,7 @@ def end_session(session_id: str):
     try:
         return _lazy().end_session(session_id)
     except KeyError:
-        raise HTTPException(404, "Session not found")
+        raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/{session_id}")
@@ -116,10 +116,11 @@ def get_session(session_id: str):
     try:
         return _lazy().get_session(session_id)
     except KeyError:
-        raise HTTPException(404, "Session not found")
+        raise HTTPException(404, "Session not found") from None
 
 
 # --- Analysis ---
+
 
 @router.post("/analyze/text")
 def analyze_text(req: AnalyzeTextRequest):
@@ -128,9 +129,14 @@ def analyze_text(req: AnalyzeTextRequest):
 
 # --- Interventions ---
 
+
 @router.post("/interventions/recommend")
 def recommend_interventions(req: RecommendRequest):
-    return {"exercises": _lazy().interventions.recommend(req.user_id, req.emotional_state, req.framework, req.context)}
+    return {
+        "exercises": _lazy().interventions.recommend(
+            req.user_id, req.emotional_state, req.framework, req.context
+        )
+    }
 
 
 @router.get("/exercises")
@@ -155,6 +161,7 @@ def get_exercise(exercise_id: str):
 
 # --- Content Generation ---
 
+
 @router.post("/content/affirmation")
 def get_affirmation(req: AffirmationRequest):
     return _lazy().content.generate_affirmation(req.category, req.context)
@@ -177,9 +184,21 @@ def get_cognitive_reframe(req: ReframeRequest):
 
 # --- Assessments ---
 
+
 @router.get("/assessments")
 def list_assessments():
-    return {"measures": [{"id": k, "name": v["name"], "full_name": v["full_name"], "min": v["min"], "max": v["max"]} for k, v in _MEASURES.items()]}
+    return {
+        "measures": [
+            {
+                "id": k,
+                "name": v["name"],
+                "full_name": v["full_name"],
+                "min": v["min"],
+                "max": v["max"],
+            }
+            for k, v in _MEASURES.items()
+        ]
+    }
 
 
 @router.get("/assessments/{measure_id}")
@@ -187,7 +206,7 @@ def get_assessment(measure_id: str):
     try:
         return _lazy().outcomes.get_assessment(measure_id)
     except KeyError:
-        raise HTTPException(404, "Measure not found")
+        raise HTTPException(404, "Measure not found") from None
 
 
 @router.post("/assessments/{measure_id}/score")
@@ -195,7 +214,7 @@ def score_assessment(measure_id: str, req: ScoreAssessmentRequest):
     try:
         return _lazy().outcomes.score_assessment(measure_id, req.responses, req.user_id)
     except KeyError:
-        raise HTTPException(404, "Measure not found")
+        raise HTTPException(404, "Measure not found") from None
 
 
 @router.get("/assessments/{measure_id}/progress/{user_id}")
@@ -203,11 +222,12 @@ def get_progress(measure_id: str, user_id: str):
     try:
         _lazy().outcomes.get_assessment(measure_id)
     except KeyError:
-        raise HTTPException(404, "Measure not found")
+        raise HTTPException(404, "Measure not found") from None
     return _lazy().outcomes.get_progress(user_id, measure_id)
 
 
 # --- Profile ---
+
 
 @router.get("/profile/{user_id}")
 def get_profile(user_id: str):
@@ -221,6 +241,7 @@ def update_profile(user_id: str, req: UpdateProfileRequest):
 
 
 # --- Mood ---
+
 
 @router.post("/mood/entry")
 def log_mood(req: MoodEntryRequest):
@@ -239,18 +260,41 @@ def get_mood_summary(user_id: str, days: int = 7):
 
 # --- Frameworks & Resources ---
 
+
 @router.get("/frameworks")
 def list_frameworks():
-    return {"frameworks": [{"id": f.value, "name": f.name} for f in __import__("fluctara.therapy.engine", fromlist=["TherapyFramework"]).TherapyFramework]}
+    return {
+        "frameworks": [
+            {"id": f.value, "name": f.name}
+            for f in __import__(
+                "fluctara.therapy.engine", fromlist=["TherapyFramework"]
+            ).TherapyFramework
+        ]
+    }
 
 
 @router.get("/crisis-resources")
 def get_crisis_resources():
     return {
         "resources": [
-            {"region": "US", "name": "988 Suicide & Crisis Lifeline", "contact": "988", "type": "phone"},
-            {"region": "US", "name": "Crisis Text Line", "contact": "Text HOME to 741741", "type": "sms"},
+            {
+                "region": "US",
+                "name": "988 Suicide & Crisis Lifeline",
+                "contact": "988",
+                "type": "phone",
+            },
+            {
+                "region": "US",
+                "name": "Crisis Text Line",
+                "contact": "Text HOME to 741741",
+                "type": "sms",
+            },
             {"region": "UK", "name": "Samaritans", "contact": "116 123", "type": "phone"},
-            {"region": "International", "name": "IASP Directory", "contact": "https://www.iasp.info/resources/Crisis_Centres/", "type": "web"},
+            {
+                "region": "International",
+                "name": "IASP Directory",
+                "contact": "https://www.iasp.info/resources/Crisis_Centres/",
+                "type": "web",
+            },
         ]
     }

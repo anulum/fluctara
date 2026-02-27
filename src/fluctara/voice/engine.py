@@ -8,10 +8,10 @@ import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class CommandCategory(str, Enum):
+class CommandCategory(StrEnum):
     SESSION = "session"
     PLAYBACK = "playback"
     SETTINGS = "settings"
@@ -21,7 +21,7 @@ class CommandCategory(str, Enum):
     BIOFEEDBACK = "biofeedback"
 
 
-class CommandIntent(str, Enum):
+class CommandIntent(StrEnum):
     START_SESSION = "start_session"
     STOP_SESSION = "stop_session"
     PAUSE = "pause"
@@ -75,93 +75,198 @@ WAKE_WORDS = ["fluctara", "hey fluctara"]
 
 COMMAND_PATTERNS: list[CommandPattern] = [
     # Session
-    CommandPattern(CommandIntent.START_SESSION, CommandCategory.SESSION,
-                   r"(?:start|begin|launch)\s+(?:a\s+)?session", "Starting session."),
-    CommandPattern(CommandIntent.START_SESSION, CommandCategory.SESSION,
-                   r"(?:start|begin)\s+(?:a\s+)?(\w+)\s+session", "Starting {0} session.",
-                   ["session_type"]),
-    CommandPattern(CommandIntent.STOP_SESSION, CommandCategory.SESSION,
-                   r"(?:stop|end|finish|terminate)\s+(?:the\s+)?session", "Session stopped."),
-    CommandPattern(CommandIntent.PAUSE, CommandCategory.SESSION,
-                   r"pause(?:\s+(?:the\s+)?session)?", "Paused."),
-    CommandPattern(CommandIntent.RESUME, CommandCategory.SESSION,
-                   r"(?:resume|continue|unpause)(?:\s+(?:the\s+)?session)?", "Resumed."),
+    CommandPattern(
+        CommandIntent.START_SESSION,
+        CommandCategory.SESSION,
+        r"(?:start|begin|launch)\s+(?:a\s+)?session",
+        "Starting session.",
+    ),
+    CommandPattern(
+        CommandIntent.START_SESSION,
+        CommandCategory.SESSION,
+        r"(?:start|begin)\s+(?:a\s+)?(\w+)\s+session",
+        "Starting {0} session.",
+        ["session_type"],
+    ),
+    CommandPattern(
+        CommandIntent.STOP_SESSION,
+        CommandCategory.SESSION,
+        r"(?:stop|end|finish|terminate)\s+(?:the\s+)?session",
+        "Session stopped.",
+    ),
+    CommandPattern(
+        CommandIntent.PAUSE, CommandCategory.SESSION, r"pause(?:\s+(?:the\s+)?session)?", "Paused."
+    ),
+    CommandPattern(
+        CommandIntent.RESUME,
+        CommandCategory.SESSION,
+        r"(?:resume|continue|unpause)(?:\s+(?:the\s+)?session)?",
+        "Resumed.",
+    ),
     # Playback
-    CommandPattern(CommandIntent.PLAY, CommandCategory.PLAYBACK,
-                   r"play(?:\s+audio)?", "Playing."),
-    CommandPattern(CommandIntent.STOP, CommandCategory.PLAYBACK,
-                   r"stop(?:\s+(?:the\s+)?audio)?$", "Audio stopped."),
-    CommandPattern(CommandIntent.VOLUME_UP, CommandCategory.PLAYBACK,
-                   r"(?:turn\s+up|increase|raise|louder)\s*(?:the\s+)?(?:volume)?", "Volume up."),
-    CommandPattern(CommandIntent.VOLUME_DOWN, CommandCategory.PLAYBACK,
-                   r"(?:turn\s+down|decrease|lower|quieter)\s*(?:the\s+)?(?:volume)?", "Volume down."),
-    CommandPattern(CommandIntent.SET_VOLUME, CommandCategory.PLAYBACK,
-                   r"(?:set\s+)?volume\s+(?:to\s+)?(\d+)", "Volume set to {0}.",
-                   ["level"]),
-    CommandPattern(CommandIntent.MUTE, CommandCategory.PLAYBACK,
-                   r"mute", "Muted."),
-    CommandPattern(CommandIntent.UNMUTE, CommandCategory.PLAYBACK,
-                   r"unmute", "Unmuted."),
+    CommandPattern(CommandIntent.PLAY, CommandCategory.PLAYBACK, r"play(?:\s+audio)?", "Playing."),
+    CommandPattern(
+        CommandIntent.STOP,
+        CommandCategory.PLAYBACK,
+        r"stop(?:\s+(?:the\s+)?audio)?$",
+        "Audio stopped.",
+    ),
+    CommandPattern(
+        CommandIntent.VOLUME_UP,
+        CommandCategory.PLAYBACK,
+        r"(?:turn\s+up|increase|raise|louder)\s*(?:the\s+)?(?:volume)?",
+        "Volume up.",
+    ),
+    CommandPattern(
+        CommandIntent.VOLUME_DOWN,
+        CommandCategory.PLAYBACK,
+        r"(?:turn\s+down|decrease|lower|quieter)\s*(?:the\s+)?(?:volume)?",
+        "Volume down.",
+    ),
+    CommandPattern(
+        CommandIntent.SET_VOLUME,
+        CommandCategory.PLAYBACK,
+        r"(?:set\s+)?volume\s+(?:to\s+)?(\d+)",
+        "Volume set to {0}.",
+        ["level"],
+    ),
+    CommandPattern(CommandIntent.MUTE, CommandCategory.PLAYBACK, r"mute", "Muted."),
+    CommandPattern(CommandIntent.UNMUTE, CommandCategory.PLAYBACK, r"unmute", "Unmuted."),
     # Settings
-    CommandPattern(CommandIntent.SET_FREQUENCY, CommandCategory.SETTINGS,
-                   r"(?:set\s+)?(?:frequency|freq)\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(?:hz|hertz)?",
-                   "Frequency set to {0} Hz.", ["frequency_hz"]),
-    CommandPattern(CommandIntent.SET_DURATION, CommandCategory.SETTINGS,
-                   r"(?:set\s+)?(?:duration|time|timer)\s+(?:to\s+)?(\d+)\s*(?:min(?:utes?)?)?",
-                   "Duration set to {0} minutes.", ["duration_minutes"]),
-    CommandPattern(CommandIntent.SET_LAYER, CommandCategory.SETTINGS,
-                   r"(?:set|switch|change)\s+(?:to\s+)?layer\s+(\d+)", "Switched to layer {0}.",
-                   ["layer"]),
-    CommandPattern(CommandIntent.SET_LAYER, CommandCategory.SETTINGS,
-                   r"(?:activate|enable)\s+layer\s+(\d+)", "Layer {0} activated.",
-                   ["layer"]),
+    CommandPattern(
+        CommandIntent.SET_FREQUENCY,
+        CommandCategory.SETTINGS,
+        r"(?:set\s+)?(?:frequency|freq)\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(?:hz|hertz)?",
+        "Frequency set to {0} Hz.",
+        ["frequency_hz"],
+    ),
+    CommandPattern(
+        CommandIntent.SET_DURATION,
+        CommandCategory.SETTINGS,
+        r"(?:set\s+)?(?:duration|time|timer)\s+(?:to\s+)?(\d+)\s*(?:min(?:utes?)?)?",
+        "Duration set to {0} minutes.",
+        ["duration_minutes"],
+    ),
+    CommandPattern(
+        CommandIntent.SET_LAYER,
+        CommandCategory.SETTINGS,
+        r"(?:set|switch|change)\s+(?:to\s+)?layer\s+(\d+)",
+        "Switched to layer {0}.",
+        ["layer"],
+    ),
+    CommandPattern(
+        CommandIntent.SET_LAYER,
+        CommandCategory.SETTINGS,
+        r"(?:activate|enable)\s+layer\s+(\d+)",
+        "Layer {0} activated.",
+        ["layer"],
+    ),
     # Navigation
-    CommandPattern(CommandIntent.GO_TO_TAB, CommandCategory.NAVIGATION,
-                   r"(?:go\s+to|open|show|switch\s+to)\s+(?:the\s+)?(\w+)\s+tab",
-                   "Navigating to {0}.", ["tab_name"]),
-    CommandPattern(CommandIntent.SHOW_DASHBOARD, CommandCategory.NAVIGATION,
-                   r"(?:show|open)\s+(?:the\s+)?dashboard", "Opening dashboard."),
-    CommandPattern(CommandIntent.SHOW_HISTORY, CommandCategory.NAVIGATION,
-                   r"(?:show|open|view)\s+(?:the\s+)?(?:session\s+)?history", "Opening history."),
-    CommandPattern(CommandIntent.GO_TO_TAB, CommandCategory.NAVIGATION,
-                   r"(?:go\s+to|navigate\s+to)\s+(\w+)", "Navigating to {0}.",
-                   ["tab_name"]),
+    CommandPattern(
+        CommandIntent.GO_TO_TAB,
+        CommandCategory.NAVIGATION,
+        r"(?:go\s+to|open|show|switch\s+to)\s+(?:the\s+)?(\w+)\s+tab",
+        "Navigating to {0}.",
+        ["tab_name"],
+    ),
+    CommandPattern(
+        CommandIntent.SHOW_DASHBOARD,
+        CommandCategory.NAVIGATION,
+        r"(?:show|open)\s+(?:the\s+)?dashboard",
+        "Opening dashboard.",
+    ),
+    CommandPattern(
+        CommandIntent.SHOW_HISTORY,
+        CommandCategory.NAVIGATION,
+        r"(?:show|open|view)\s+(?:the\s+)?(?:session\s+)?history",
+        "Opening history.",
+    ),
+    CommandPattern(
+        CommandIntent.GO_TO_TAB,
+        CommandCategory.NAVIGATION,
+        r"(?:go\s+to|navigate\s+to)\s+(\w+)",
+        "Navigating to {0}.",
+        ["tab_name"],
+    ),
     # Query
-    CommandPattern(CommandIntent.STATUS, CommandCategory.QUERY,
-                   r"(?:what(?:'s|\s+is)\s+(?:the\s+)?)?status", "Fetching status."),
-    CommandPattern(CommandIntent.TIME_REMAINING, CommandCategory.QUERY,
-                   r"(?:how\s+much\s+)?time\s+(?:is\s+)?(?:remaining|left)", "Checking time remaining."),
-    CommandPattern(CommandIntent.CURRENT_FREQUENCY, CommandCategory.QUERY,
-                   r"(?:what(?:'s|\s+is)\s+(?:the\s+)?)?(?:current\s+)?frequency",
-                   "Fetching current frequency."),
-    CommandPattern(CommandIntent.STATUS, CommandCategory.QUERY,
-                   r"(?:give\s+me\s+(?:a\s+)?)?(?:status\s+)?(?:update|report)",
-                   "Generating status report."),
+    CommandPattern(
+        CommandIntent.STATUS,
+        CommandCategory.QUERY,
+        r"(?:what(?:'s|\s+is)\s+(?:the\s+)?)?status",
+        "Fetching status.",
+    ),
+    CommandPattern(
+        CommandIntent.TIME_REMAINING,
+        CommandCategory.QUERY,
+        r"(?:how\s+much\s+)?time\s+(?:is\s+)?(?:remaining|left)",
+        "Checking time remaining.",
+    ),
+    CommandPattern(
+        CommandIntent.CURRENT_FREQUENCY,
+        CommandCategory.QUERY,
+        r"(?:what(?:'s|\s+is)\s+(?:the\s+)?)?(?:current\s+)?frequency",
+        "Fetching current frequency.",
+    ),
+    CommandPattern(
+        CommandIntent.STATUS,
+        CommandCategory.QUERY,
+        r"(?:give\s+me\s+(?:a\s+)?)?(?:status\s+)?(?:update|report)",
+        "Generating status report.",
+    ),
     # Preset
-    CommandPattern(CommandIntent.LOAD_PRESET, CommandCategory.PRESET,
-                   r"(?:load|use|apply)\s+(?:the\s+)?(?:preset\s+)?[\"']?(\w[\w\s-]*?)[\"']?\s*(?:preset)?$",
-                   "Loading preset {0}.", ["preset_name"]),
-    CommandPattern(CommandIntent.SAVE_PRESET, CommandCategory.PRESET,
-                   r"(?:save|store)\s+(?:as\s+)?(?:preset\s+)?[\"']?(\w[\w\s-]*?)[\"']?$",
-                   "Saving preset {0}.", ["preset_name"]),
-    CommandPattern(CommandIntent.LOAD_PRESET, CommandCategory.PRESET,
-                   r"(?:switch\s+to|activate)\s+(?:the\s+)?(\w+)\s+(?:preset|mode|profile)",
-                   "Switching to {0}.", ["preset_name"]),
+    CommandPattern(
+        CommandIntent.LOAD_PRESET,
+        CommandCategory.PRESET,
+        r"(?:load|use|apply)\s+(?:the\s+)?(?:preset\s+)?[\"']?(\w[\w\s-]*?)[\"']?\s*(?:preset)?$",
+        "Loading preset {0}.",
+        ["preset_name"],
+    ),
+    CommandPattern(
+        CommandIntent.SAVE_PRESET,
+        CommandCategory.PRESET,
+        r"(?:save|store)\s+(?:as\s+)?(?:preset\s+)?[\"']?(\w[\w\s-]*?)[\"']?$",
+        "Saving preset {0}.",
+        ["preset_name"],
+    ),
+    CommandPattern(
+        CommandIntent.LOAD_PRESET,
+        CommandCategory.PRESET,
+        r"(?:switch\s+to|activate)\s+(?:the\s+)?(\w+)\s+(?:preset|mode|profile)",
+        "Switching to {0}.",
+        ["preset_name"],
+    ),
     # Biofeedback
-    CommandPattern(CommandIntent.SHOW_HEART_RATE, CommandCategory.BIOFEEDBACK,
-                   r"(?:show|what(?:'s|\s+is))\s+(?:my\s+)?(?:heart\s+rate|hr|pulse)",
-                   "Fetching heart rate."),
-    CommandPattern(CommandIntent.SHOW_HRV, CommandCategory.BIOFEEDBACK,
-                   r"(?:show|what(?:'s|\s+is))\s+(?:my\s+)?(?:hrv|heart\s+rate\s+variability)",
-                   "Fetching HRV."),
-    CommandPattern(CommandIntent.CONNECT_DEVICE, CommandCategory.BIOFEEDBACK,
-                   r"(?:connect|pair|link)\s+(?:my\s+)?(?:device|sensor|eeg|headband|watch)",
-                   "Scanning for devices."),
-    CommandPattern(CommandIntent.CONNECT_DEVICE, CommandCategory.BIOFEEDBACK,
-                   r"(?:connect|pair)\s+(?:to\s+)?(\w+)", "Connecting to {0}.",
-                   ["device_name"]),
-    CommandPattern(CommandIntent.SHOW_HEART_RATE, CommandCategory.BIOFEEDBACK,
-                   r"(?:check|read)\s+(?:my\s+)?(?:biometrics|vitals)", "Fetching biometrics."),
+    CommandPattern(
+        CommandIntent.SHOW_HEART_RATE,
+        CommandCategory.BIOFEEDBACK,
+        r"(?:show|what(?:'s|\s+is))\s+(?:my\s+)?(?:heart\s+rate|hr|pulse)",
+        "Fetching heart rate.",
+    ),
+    CommandPattern(
+        CommandIntent.SHOW_HRV,
+        CommandCategory.BIOFEEDBACK,
+        r"(?:show|what(?:'s|\s+is))\s+(?:my\s+)?(?:hrv|heart\s+rate\s+variability)",
+        "Fetching HRV.",
+    ),
+    CommandPattern(
+        CommandIntent.CONNECT_DEVICE,
+        CommandCategory.BIOFEEDBACK,
+        r"(?:connect|pair|link)\s+(?:my\s+)?(?:device|sensor|eeg|headband|watch)",
+        "Scanning for devices.",
+    ),
+    CommandPattern(
+        CommandIntent.CONNECT_DEVICE,
+        CommandCategory.BIOFEEDBACK,
+        r"(?:connect|pair)\s+(?:to\s+)?(\w+)",
+        "Connecting to {0}.",
+        ["device_name"],
+    ),
+    CommandPattern(
+        CommandIntent.SHOW_HEART_RATE,
+        CommandCategory.BIOFEEDBACK,
+        r"(?:check|read)\s+(?:my\s+)?(?:biometrics|vitals)",
+        "Fetching biometrics.",
+    ),
 ]
 
 _COMPILED = [(cp, re.compile(cp.pattern, re.IGNORECASE)) for cp in COMMAND_PATTERNS]
@@ -171,7 +276,7 @@ def _strip_wake_word(text: str) -> str:
     lower = text.lower().strip()
     for ww in WAKE_WORDS:
         if lower.startswith(ww):
-            return text[len(ww):].strip().lstrip(",").strip()
+            return text[len(ww) :].strip().lstrip(",").strip()
     return text.strip()
 
 

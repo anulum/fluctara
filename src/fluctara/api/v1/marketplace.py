@@ -88,8 +88,16 @@ def developer_revenue(developer_id: str):
 
 @router.post("/plugins")
 def publish_plugin(req: PublishRequest):
-    p = _lazy().publish_plugin(req.developer_id, req.name, req.description, req.category,
-                               req.pricing, req.price_cents, req.version, req.tags)
+    p = _lazy().publish_plugin(
+        req.developer_id,
+        req.name,
+        req.description,
+        req.category,
+        req.pricing,
+        req.price_cents,
+        req.version,
+        req.tags,
+    )
     if not p:
         raise HTTPException(404, "Developer not found")
     return asdict(p)
@@ -120,8 +128,13 @@ def get_plugin_by_slug(slug: str):
 
 
 @router.get("/search")
-def search_plugins(query: str = "", category: str | None = None,
-                   pricing: str | None = None, sort: str = "installs", limit: int = 20):
+def search_plugins(
+    query: str = "",
+    category: str | None = None,
+    pricing: str | None = None,
+    sort: str = "installs",
+    limit: int = 20,
+):
     return {"plugins": _lazy().search_plugins(query, category, pricing, sort, limit)}
 
 

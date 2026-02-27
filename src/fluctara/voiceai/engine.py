@@ -11,12 +11,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 import numpy as np
 
 
-class SoundscapeType(str, Enum):
+class SoundscapeType(StrEnum):
     RAIN = "rain"
     OCEAN = "ocean"
     FOREST = "forest"
@@ -27,7 +27,7 @@ class SoundscapeType(str, Enum):
     CUSTOM = "custom"
 
 
-class BiomarkerType(str, Enum):
+class BiomarkerType(StrEnum):
     PITCH_MEAN = "pitch_mean"
     PITCH_VAR = "pitch_variability"
     JITTER = "jitter"
@@ -81,11 +81,13 @@ class VoiceAIEngine:
         self._biomarkers: dict[str, list[VoiceBiomarkerResult]] = {}
         self._twins: dict[str, DigitalTwinState] = {}
 
-    def analyze_voice(self, audio_samples: list[float] | None = None, user_id: str = "anon") -> VoiceBiomarkerResult:
+    def analyze_voice(
+        self, audio_samples: list[float] | None = None, user_id: str = "anon"
+    ) -> VoiceBiomarkerResult:
         aid = uuid.uuid4().hex[:12]
         if audio_samples and len(audio_samples) > 100:
             arr = np.array(audio_samples)
-            rms = float(np.sqrt(np.mean(arr ** 2)))
+            rms = float(np.sqrt(np.mean(arr**2)))
             zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
             pitch_est = 100 + zcr * 300
             result = VoiceBiomarkerResult(
@@ -105,10 +107,15 @@ class VoiceAIEngine:
         else:
             result = VoiceBiomarkerResult(
                 analysis_id=aid,
-                pitch_mean_hz=120.0, pitch_std_hz=12.0,
-                jitter_pct=1.5, shimmer_pct=3.0, hnr_db=18.0,
-                speaking_rate_sps=3.2, pause_ratio=0.2,
-                stress_indicator=0.4, fatigue_indicator=0.3,
+                pitch_mean_hz=120.0,
+                pitch_std_hz=12.0,
+                jitter_pct=1.5,
+                shimmer_pct=3.0,
+                hnr_db=18.0,
+                speaking_rate_sps=3.2,
+                pause_ratio=0.2,
+                stress_indicator=0.4,
+                fatigue_indicator=0.3,
                 mood_estimate="neutral",
                 analyzed_at=datetime.now(UTC).isoformat(),
             )
@@ -131,7 +138,9 @@ class VoiceAIEngine:
             base = np.fft.irfft(fft, n)
         elif cfg.soundscape_type == "drone":
             t = np.linspace(0, 10, n)
-            base = cfg.intensity * np.sin(2 * np.pi * 60 * t) * (1 + 0.3 * np.sin(2 * np.pi * 0.1 * t))
+            base = (
+                cfg.intensity * np.sin(2 * np.pi * 60 * t) * (1 + 0.3 * np.sin(2 * np.pi * 0.1 * t))
+            )
 
         base *= cfg.intensity / (np.max(np.abs(base)) + 1e-12)
 
@@ -139,7 +148,7 @@ class VoiceAIEngine:
             "soundscape_type": cfg.soundscape_type,
             "duration_minutes": cfg.duration_minutes,
             "preview_samples": n,
-            "rms": float(np.sqrt(np.mean(base ** 2))),
+            "rms": float(np.sqrt(np.mean(base**2))),
             "binaural_hz": cfg.binaural_hz,
         }
 
@@ -154,13 +163,21 @@ class VoiceAIEngine:
             "drone": "Sustained harmonic drone",
             "custom": "User-defined layered soundscape",
         }
-        return [{"type": t.value, "description": descriptions.get(t.value, "")} for t in SoundscapeType]
+        return [
+            {"type": t.value, "description": descriptions.get(t.value, "")} for t in SoundscapeType
+        ]
 
     # --- Digital Twin ---
 
-    def update_twin(self, user_id: str, stress: float | None = None, energy: float | None = None,
-                    focus: float | None = None, sleep_quality: float | None = None,
-                    coherence: float | None = None) -> DigitalTwinState:
+    def update_twin(
+        self,
+        user_id: str,
+        stress: float | None = None,
+        energy: float | None = None,
+        focus: float | None = None,
+        sleep_quality: float | None = None,
+        coherence: float | None = None,
+    ) -> DigitalTwinState:
         twin = self._twins.get(user_id, DigitalTwinState(user_id=user_id))
         if stress is not None:
             twin.stress_level = max(0, min(1, stress))

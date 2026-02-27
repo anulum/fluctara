@@ -4,14 +4,13 @@
 
 from __future__ import annotations
 
-import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class MetricType(str, Enum):
+class MetricType(StrEnum):
     HEART_RATE = "heart_rate"
     HRV = "hrv"
     SLEEP_SCORE = "sleep_score"
@@ -23,20 +22,20 @@ class MetricType(str, Enum):
     CUSTOM = "custom"
 
 
-class TrendDirection(str, Enum):
+class TrendDirection(StrEnum):
     IMPROVING = "improving"
     STABLE = "stable"
     DECLINING = "declining"
 
 
-class RiskLevel(str, Enum):
+class RiskLevel(StrEnum):
     LOW = "low"
     MODERATE = "moderate"
     HIGH = "high"
     CRITICAL = "critical"
 
 
-class InterventionStatus(str, Enum):
+class InterventionStatus(StrEnum):
     PROPOSED = "proposed"
     ACTIVE = "active"
     COMPLETED = "completed"
@@ -127,20 +126,31 @@ class PredictiveEngine:
     # --- Metrics ---
 
     def record_metric(
-        self, user_id: str, metric_type: str, value: float, source: str = "",
+        self,
+        user_id: str,
+        metric_type: str,
+        value: float,
+        source: str = "",
     ) -> HealthMetric:
         mid = uuid.uuid4().hex[:16]
         unit = _METRIC_UNITS.get(metric_type, "")
         m = HealthMetric(
-            metric_id=mid, user_id=user_id, metric_type=metric_type,
-            value=value, unit=unit, source=source,
+            metric_id=mid,
+            user_id=user_id,
+            metric_type=metric_type,
+            value=value,
+            unit=unit,
+            source=source,
             recorded_at=datetime.now(UTC).isoformat(),
         )
         self._metrics.setdefault(user_id, []).append(m)
         return m
 
     def get_metrics(
-        self, user_id: str, metric_type: str | None = None, limit: int = 100,
+        self,
+        user_id: str,
+        metric_type: str | None = None,
+        limit: int = 100,
     ) -> list[dict]:
         items = self._metrics.get(user_id, [])
         if metric_type:
@@ -152,8 +162,12 @@ class PredictiveEngine:
         items = [m for m in self._metrics.get(user_id, []) if m.metric_type == metric_type]
         items.sort(key=lambda m: m.recorded_at)
         if len(items) < 2:
-            return {"metric_type": metric_type, "trend": TrendDirection.STABLE.value,
-                    "slope": 0.0, "sample_size": len(items)}
+            return {
+                "metric_type": metric_type,
+                "trend": TrendDirection.STABLE.value,
+                "slope": 0.0,
+                "sample_size": len(items),
+            }
         recent = items[-window:]
         vals = [m.value for m in recent]
         n = len(vals)
@@ -170,8 +184,12 @@ class PredictiveEngine:
         else:
             trend = TrendDirection.STABLE.value
 
-        return {"metric_type": metric_type, "trend": trend,
-                "slope": round(slope, 4), "sample_size": n}
+        return {
+            "metric_type": metric_type,
+            "trend": trend,
+            "slope": round(slope, 4),
+            "sample_size": n,
+        }
 
     # --- Risk assessment ---
 
@@ -188,7 +206,13 @@ class PredictiveEngine:
                 continue
             count += 1
             if trend["trend"] == TrendDirection.DECLINING.value:
-                factors.append({"metric": mt.value, "risk": "elevated", "detail": f"declining slope={trend['slope']}"})
+                factors.append(
+                    {
+                        "metric": mt.value,
+                        "risk": "elevated",
+                        "detail": f"declining slope={trend['slope']}",
+                    }
+                )
                 overall_score += 1.0
             elif trend["trend"] == TrendDirection.STABLE.value:
                 overall_score += 0.3
@@ -207,7 +231,9 @@ class PredictiveEngine:
                 level = RiskLevel.LOW.value
 
         profile = RiskProfile(
-            user_id=user_id, overall_risk=level, factors=factors,
+            user_id=user_id,
+            overall_risk=level,
+            factors=factors,
             assessed_at=datetime.now(UTC).isoformat(),
         )
         self._risks[user_id] = profile
@@ -220,12 +246,18 @@ class PredictiveEngine:
     # --- Cohorts ---
 
     def create_cohort(
-        self, name: str, description: str = "", criteria: dict | None = None,
+        self,
+        name: str,
+        description: str = "",
+        criteria: dict | None = None,
     ) -> Cohort:
         cid = uuid.uuid4().hex[:12]
         c = Cohort(
-            cohort_id=cid, name=name, description=description,
-            criteria=criteria or {}, created_at=datetime.now(UTC).isoformat(),
+            cohort_id=cid,
+            name=name,
+            description=description,
+            criteria=criteria or {},
+            created_at=datetime.now(UTC).isoformat(),
         )
         self._cohorts[cid] = c
         return c
@@ -256,12 +288,18 @@ class PredictiveEngine:
     # --- Interventions ---
 
     def create_intervention(
-        self, user_id: str, name: str, description: str = "",
+        self,
+        user_id: str,
+        name: str,
+        description: str = "",
     ) -> Intervention:
         iid = uuid.uuid4().hex[:12]
         iv = Intervention(
-            intervention_id=iid, user_id=user_id, name=name,
-            description=description, status=InterventionStatus.PROPOSED.value,
+            intervention_id=iid,
+            user_id=user_id,
+            name=name,
+            description=description,
+            status=InterventionStatus.PROPOSED.value,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._interventions[iid] = iv
@@ -292,7 +330,9 @@ class PredictiveEngine:
         iv.ended_at = datetime.now(UTC).isoformat()
         return asdict(iv)
 
-    def list_interventions(self, user_id: str | None = None, status: str | None = None) -> list[dict]:
+    def list_interventions(
+        self, user_id: str | None = None, status: str | None = None
+    ) -> list[dict]:
         items = list(self._interventions.values())
         if user_id:
             items = [i for i in items if i.user_id == user_id]
@@ -312,8 +352,12 @@ class PredictiveEngine:
 
         if len(items) < 3:
             return HealthForecast(
-                user_id=user_id, metric_type=metric_type, horizon_days=horizon_days,
-                predicted_values=[], trend=TrendDirection.STABLE.value, confidence=0.0,
+                user_id=user_id,
+                metric_type=metric_type,
+                horizon_days=horizon_days,
+                predicted_values=[],
+                trend=TrendDirection.STABLE.value,
+                confidence=0.0,
                 generated_at=datetime.now(UTC).isoformat(),
             )
 
@@ -338,8 +382,11 @@ class PredictiveEngine:
         confidence = min(1.0, n / 30.0)
 
         fc = HealthForecast(
-            user_id=user_id, metric_type=metric_type, horizon_days=horizon_days,
-            predicted_values=predicted, trend=trend,
+            user_id=user_id,
+            metric_type=metric_type,
+            horizon_days=horizon_days,
+            predicted_values=predicted,
+            trend=trend,
             confidence=round(confidence, 2),
             generated_at=datetime.now(UTC).isoformat(),
         )
@@ -367,7 +414,9 @@ class PredictiveEngine:
             if all_vals:
                 avg_metrics[mt.value] = round(sum(all_vals) / len(all_vals), 2)
 
-        active_iv = sum(1 for i in self._interventions.values() if i.status == InterventionStatus.ACTIVE.value)
+        active_iv = sum(
+            1 for i in self._interventions.values() if i.status == InterventionStatus.ACTIVE.value
+        )
 
         ps = PopulationSummary(
             total_users=len(all_users),

@@ -9,34 +9,34 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 import numpy as np
 
 
-class GammaProtocolType(str, Enum):
+class GammaProtocolType(StrEnum):
     AUDIO_ONLY = "audio_only"
     AUDIO_VISUAL = "audio_visual"
     MULTIMODAL = "multimodal"
 
 
-class VagusMode(str, Enum):
+class VagusMode(StrEnum):
     SSP_INSPIRED = "ssp_inspired"
     LOW_FREQUENCY = "low_frequency"
     ANTI_STRESS = "anti_stress"
     ANTI_INFLAMMATORY = "anti_inflammatory"
 
 
-class TinnitusProtocol(str, Enum):
+class TinnitusProtocol(StrEnum):
     NOTCHED_MUSIC = "notched_music"
     RESIDUAL_INHIBITION = "residual_inhibition"
     MASKING = "masking"
     NEUROMODULATION = "neuromodulation"
 
 
-class CoherenceLevel(str, Enum):
+class CoherenceLevel(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -154,8 +154,6 @@ class ClinicalProtocolEngine:
     def generate_tinnitus(self, duration_s: float, config: TinnitusConfig | None = None) -> dict:
         cfg = config or TinnitusConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
-        carrier = np.sin(2 * np.pi * 440.0 * t)
-
         if cfg.protocol == TinnitusProtocol.NOTCHED_MUSIC:
             notch_low = cfg.tinnitus_frequency - cfg.notch_width / 2
             notch_high = cfg.tinnitus_frequency + cfg.notch_width / 2

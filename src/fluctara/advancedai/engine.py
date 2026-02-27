@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Advanced AI & Personalization engine: biorhythm, predictive recommendations, adaptive protocols, AI coaching."""
+"""Advanced AI & Personalization engine.
+
+Biorhythm, predictive recommendations, adaptive protocols, AI coaching.
+"""
 
 from __future__ import annotations
 
 import math
-import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class CoachingStyle(str, Enum):
+class CoachingStyle(StrEnum):
     ENCOURAGING = "encouraging"
     ANALYTICAL = "analytical"
     MEDITATIVE = "meditative"
@@ -71,30 +73,30 @@ _CYCLE_DAYS = {"physical": 23, "emotional": 28, "intellectual": 33, "intuitive":
 _COMPOSITE_WEIGHTS = {"physical": 0.30, "emotional": 0.30, "intellectual": 0.25, "intuitive": 0.15}
 
 _CIRCADIAN = {
-    "focus":      {"06-10": 0.9, "10-14": 1.0, "14-16": 0.6, "16-20": 0.8, "20-24": 0.5},
+    "focus": {"06-10": 0.9, "10-14": 1.0, "14-16": 0.6, "16-20": 0.8, "20-24": 0.5},
     "relaxation": {"06-10": 0.6, "10-14": 0.5, "14-16": 0.8, "16-20": 0.9, "20-24": 1.0},
     "meditation": {"06-10": 1.0, "10-14": 0.7, "14-16": 0.6, "16-20": 0.7, "20-24": 0.9},
-    "sleep":      {"06-10": 0.2, "10-14": 0.1, "14-16": 0.3, "16-20": 0.5, "20-24": 1.0},
-    "energy":     {"06-10": 0.8, "10-14": 1.0, "14-16": 0.7, "16-20": 0.9, "20-24": 0.4},
+    "sleep": {"06-10": 0.2, "10-14": 0.1, "14-16": 0.3, "16-20": 0.5, "20-24": 1.0},
+    "energy": {"06-10": 0.8, "10-14": 1.0, "14-16": 0.7, "16-20": 0.9, "20-24": 0.4},
     "creativity": {"06-10": 0.7, "10-14": 0.8, "14-16": 0.6, "16-20": 0.9, "20-24": 0.8},
 }
 
 _GOAL_TEMPLATES: dict[str, dict[str, float]] = {
-    "focus":       {"carrier": 200.0, "beat": 14.0, "mod": 0.7, "visual": 0.6, "duration": 25},
-    "relaxation":  {"carrier": 180.0, "beat": 10.0, "mod": 0.5, "visual": 0.4, "duration": 30},
-    "meditation":  {"carrier": 150.0, "beat":  6.0, "mod": 0.4, "visual": 0.3, "duration": 30},
-    "sleep":       {"carrier": 120.0, "beat":  2.0, "mod": 0.3, "visual": 0.2, "duration": 45},
-    "energy":      {"carrier": 220.0, "beat": 18.0, "mod": 0.8, "visual": 0.8, "duration": 20},
-    "creativity":  {"carrier": 190.0, "beat":  7.5, "mod": 0.6, "visual": 0.5, "duration": 25},
-    "coherence":   {"carrier": 170.0, "beat": 10.0, "mod": 0.5, "visual": 0.5, "duration": 30},
+    "focus": {"carrier": 200.0, "beat": 14.0, "mod": 0.7, "visual": 0.6, "duration": 25},
+    "relaxation": {"carrier": 180.0, "beat": 10.0, "mod": 0.5, "visual": 0.4, "duration": 30},
+    "meditation": {"carrier": 150.0, "beat": 6.0, "mod": 0.4, "visual": 0.3, "duration": 30},
+    "sleep": {"carrier": 120.0, "beat": 2.0, "mod": 0.3, "visual": 0.2, "duration": 45},
+    "energy": {"carrier": 220.0, "beat": 18.0, "mod": 0.8, "visual": 0.8, "duration": 20},
+    "creativity": {"carrier": 190.0, "beat": 7.5, "mod": 0.6, "visual": 0.5, "duration": 25},
+    "coherence": {"carrier": 170.0, "beat": 10.0, "mod": 0.5, "visual": 0.5, "duration": 30},
 }
 
 _MOOD_KEYWORDS: dict[str, list[str]] = {
-    "stressed":   ["stress", "anxious", "overwhelm", "panic", "worry", "tense"],
-    "tired":      ["tired", "exhausted", "fatigue", "sleepy", "drained", "worn"],
-    "positive":   ["great", "amazing", "happy", "energized", "excited", "good"],
-    "low":        ["sad", "depress", "down", "hopeless", "unmotivated", "empty"],
-    "unfocused":  ["distract", "focus", "concentrate", "scatter", "drift", "wander"],
+    "stressed": ["stress", "anxious", "overwhelm", "panic", "worry", "tense"],
+    "tired": ["tired", "exhausted", "fatigue", "sleepy", "drained", "worn"],
+    "positive": ["great", "amazing", "happy", "energized", "excited", "good"],
+    "low": ["sad", "depress", "down", "hopeless", "unmotivated", "empty"],
+    "unfocused": ["distract", "focus", "concentrate", "scatter", "drift", "wander"],
 }
 
 _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
@@ -117,17 +119,26 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
     },
     CoachingStyle.ANALYTICAL: {
         "stressed": {
-            "message": "Cortisol elevation responds well to 10Hz alpha entrainment. Recommend coherence protocol.",
+            "message": (
+                "Cortisol elevation responds well to 10Hz alpha"
+                " entrainment. Recommend coherence protocol."
+            ),
             "encouragement": "Data shows 78% reduction in subjective stress after 3 sessions.",
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
-            "message": "Fatigue correlates with theta dominance. A 14Hz beta-lift session may help.",
+            "message": (
+                "Fatigue correlates with theta dominance."
+                " A 14Hz beta-lift session may help."
+            ),
             "encouragement": "Consistent sleep protocols improve HRV by measurable margins.",
             "protocols": ["energy", "focus"],
         },
         "default": {
-            "message": "Baseline entrainment maintains neuroplasticity. Select a target goal for optimised parameters.",
+            "message": (
+                "Baseline entrainment maintains neuroplasticity."
+                " Select a target goal for optimised parameters."
+            ),
             "encouragement": "Regular sessions produce dose-dependent improvements.",
             "protocols": ["focus"],
         },
@@ -151,29 +162,45 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
     },
     CoachingStyle.SCIENTIFIC: {
         "stressed": {
-            "message": "HPA axis dysregulation benefits from parasympathetic upregulation via low-frequency entrainment.",
+            "message": (
+                "HPA axis dysregulation benefits from"
+                " parasympathetic upregulation via"
+                " low-frequency entrainment."
+            ),
             "encouragement": "Neurobiological resilience is trainable.",
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
-            "message": "Adenosine accumulation signals sleep pressure. Slow-wave entrainment facilitates clearance.",
+            "message": (
+                "Adenosine accumulation signals sleep pressure."
+                " Slow-wave entrainment facilitates clearance."
+            ),
             "encouragement": "Glymphatic clearance peaks during deep sleep entrainment.",
             "protocols": ["sleep"],
         },
         "default": {
-            "message": "Thalamocortical resonance at target frequencies recruits endogenous oscillatory networks.",
+            "message": (
+                "Thalamocortical resonance at target frequencies"
+                " recruits endogenous oscillatory networks."
+            ),
             "encouragement": "Consistent protocols establish stable attractor states.",
             "protocols": ["focus", "meditation"],
         },
     },
     CoachingStyle.HOLISTIC: {
         "stressed": {
-            "message": "Stress lives in the body as well as the mind. Sound, breath, and intention work together.",
+            "message": (
+                "Stress lives in the body as well as the mind."
+                " Sound, breath, and intention work together."
+            ),
             "encouragement": "Integration heals what isolation cannot.",
             "protocols": ["coherence", "relaxation"],
         },
         "tired": {
-            "message": "Depletion is often a signal to rebalance, not just rest. Nourish all dimensions.",
+            "message": (
+                "Depletion is often a signal to rebalance,"
+                " not just rest. Nourish all dimensions."
+            ),
             "encouragement": "Restoration is whole-system work.",
             "protocols": ["sleep", "meditation"],
         },
@@ -256,8 +283,10 @@ class BiorhythmCalculator:
     def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict]:
         today = date.today()
         return [
-            {"date": date.fromordinal(today.toordinal() + i).isoformat(),
-             **asdict(cls.calculate(birth_date, date.fromordinal(today.toordinal() + i)))}
+            {
+                "date": date.fromordinal(today.toordinal() + i).isoformat(),
+                **asdict(cls.calculate(birth_date, date.fromordinal(today.toordinal() + i))),
+            }
             for i in range(days_ahead)
         ]
 
@@ -365,7 +394,10 @@ class AdaptiveProtocolGenerator:
             session_duration=duration,
             ramp_duration=ramp,
             adaptations=adaptations,
-            generation_reasoning=f"Template '{goal}' with {len(adaptations)} adaptive adjustment(s).",
+            generation_reasoning=(
+                f"Template '{goal}' with"
+                f" {len(adaptations)} adaptive adjustment(s)."
+            ),
         )
 
 
@@ -381,8 +413,14 @@ class AICoachEngine:
         style_map = _COACH_RESPONSES.get(style, _COACH_RESPONSES[CoachingStyle.ENCOURAGING])
         entry = style_map.get(mood, style_map.get("default", {}))
 
-        suggestions = [f"Try a {p} protocol session" for p in entry.get("protocols", ["meditation"])]
-        next_steps = ["Open the protocol panel", "Start a 5-minute session", "Log how you feel after"]
+        suggestions = [
+            f"Try a {p} protocol session" for p in entry.get("protocols", ["meditation"])
+        ]
+        next_steps = [
+            "Open the protocol panel",
+            "Start a 5-minute session",
+            "Log how you feel after",
+        ]
 
         return CoachingResponse(
             message=entry.get("message", "I'm here to support your journey."),
@@ -437,11 +475,18 @@ class AdvancedAIEngine:
         biorhythm = self.get_biorhythm(user_id) if user_id else None
         return self._protocol_gen.generate(goal, user_profile, current_state, biorhythm)
 
-    def record_session_outcome(self, user_id: str, goal: str, protocol: str, effectiveness: float, duration: int) -> None:
-        self._predictive.record_session(user_id, {
-            "goal": goal, "protocol": protocol,
-            "effectiveness": effectiveness, "duration": duration,
-        })
+    def record_session_outcome(
+        self, user_id: str, goal: str, protocol: str, effectiveness: float, duration: int
+    ) -> None:
+        self._predictive.record_session(
+            user_id,
+            {
+                "goal": goal,
+                "protocol": protocol,
+                "effectiveness": effectiveness,
+                "duration": duration,
+            },
+        )
 
     def get_user_patterns(self, user_id: str) -> dict:
         history = self._predictive._history.get(user_id, [])
@@ -449,13 +494,16 @@ class AdvancedAIEngine:
             return {"sessions": 0, "patterns": []}
         goals = [s.get("goal") for s in history if s.get("goal")]
         from collections import Counter
+
         top = Counter(goals).most_common(3)
         return {
             "sessions": len(history),
             "patterns": [{"goal": g, "count": c} for g, c in top],
         }
 
-    def chat(self, user_id: str, message: str, style: CoachingStyle, context: dict | None = None) -> CoachingResponse:
+    def chat(
+        self, user_id: str, message: str, style: CoachingStyle, context: dict | None = None
+    ) -> CoachingResponse:
         return self._coach.get_coaching_response(user_id, message, style, context)
 
 

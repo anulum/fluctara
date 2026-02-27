@@ -8,12 +8,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.fnirs.engine import (
+    _DEVICE_CONFIGS,
+    _PROTOCOL_CONFIGS,
     BrainRegion,
     FNIRSDevice,
     FNIRSEngine,
     NeurofeedbackProtocol,
-    _DEVICE_CONFIGS,
-    _PROTOCOL_CONFIGS,
 )
 
 router = APIRouter(prefix="/api/v1/fnirs", tags=["fnirs"])
@@ -91,6 +91,7 @@ class HeatmapRequest(BaseModel):
 
 # --- Device ---
 
+
 @router.post("/device/connect")
 def connect_device(req: ConnectDeviceRequest):
     return _lazy().connect_device(req.device, req.user_id, req.port)
@@ -101,7 +102,7 @@ def disconnect_device(device_id: str):
     try:
         return _lazy().disconnect_device(device_id)
     except KeyError:
-        raise HTTPException(404, "Device not found")
+        raise HTTPException(404, "Device not found") from None
 
 
 @router.get("/device/{device_id}/status")
@@ -129,6 +130,7 @@ def supported_devices():
 
 # --- Session ---
 
+
 @router.post("/session/start")
 def start_session(req: StartSessionRequest):
     return _lazy().start_session(req.user_id, req.device, req.protocol)
@@ -139,7 +141,7 @@ def stop_session(session_id: str):
     try:
         return _lazy().stop_session(session_id)
     except KeyError:
-        raise HTTPException(404, "Session not found")
+        raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/{session_id}")
@@ -147,7 +149,7 @@ def get_session(session_id: str):
     try:
         return _lazy().get_session(session_id)
     except KeyError:
-        raise HTTPException(404, "Session not found")
+        raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/active")
@@ -158,6 +160,7 @@ def list_active_sessions():
 
 
 # --- Analysis ---
+
 
 @router.post("/analyze/hemodynamics")
 def analyze_hemodynamics(req: HemodynamicsRequest):
@@ -184,9 +187,12 @@ def analyze_laterality(req: LateralityRequest):
 
 # --- Training ---
 
+
 @router.post("/training/start")
 def start_training(req: StartTrainingRequest):
-    return _lazy().neurofeedback.start_training(req.session_id, req.protocol, req.user_id, req.difficulty)
+    return _lazy().neurofeedback.start_training(
+        req.session_id, req.protocol, req.user_id, req.difficulty
+    )
 
 
 @router.post("/training/{training_id}/feedback")
@@ -194,7 +200,7 @@ def process_feedback(training_id: str, req: FeedbackRequest):
     try:
         return _lazy().neurofeedback.process_feedback(training_id, req.values)
     except KeyError:
-        raise HTTPException(404, "Training not found")
+        raise HTTPException(404, "Training not found") from None
 
 
 @router.post("/training/{training_id}/end")
@@ -202,10 +208,11 @@ def end_training(training_id: str):
     try:
         return _lazy().neurofeedback.end_training(training_id)
     except KeyError:
-        raise HTTPException(404, "Training not found")
+        raise HTTPException(404, "Training not found") from None
 
 
 # --- Protocols ---
+
 
 @router.get("/protocols")
 def list_protocols():
@@ -221,6 +228,7 @@ def get_protocol(protocol_id: str):
 
 
 # --- Multimodal Fusion ---
+
 
 @router.post("/fusion/analyze")
 def fuse_modalities(req: FusionRequest):
@@ -245,6 +253,7 @@ def validate_fusion(req: FusionRequest):
 
 # --- Mapping ---
 
+
 @router.post("/mapping/activation")
 def create_activation_map(req: ActivationMapRequest):
     return _lazy().mapper.create_activation_map(req.channel_values)
@@ -257,6 +266,7 @@ def create_heatmap(req: HeatmapRequest):
 
 # --- Info ---
 
+
 @router.get("/regions")
 def list_regions():
     return {"regions": [{"id": r.value, "name": r.name} for r in BrainRegion]}
@@ -266,7 +276,9 @@ def list_regions():
 def fnirs_info():
     return {
         "dpf_values": __import__("fluctara.fnirs.engine", fromlist=["DPF_VALUES"]).DPF_VALUES,
-        "extinction_coefficients": __import__("fluctara.fnirs.engine", fromlist=["EXTINCTION_COEFFICIENTS"]).EXTINCTION_COEFFICIENTS,
+        "extinction_coefficients": __import__(
+            "fluctara.fnirs.engine", fromlist=["EXTINCTION_COEFFICIENTS"]
+        ).EXTINCTION_COEFFICIENTS,
         "supported_devices": len(list(FNIRSDevice)),
         "protocols": len(list(NeurofeedbackProtocol)),
         "brain_regions": len(list(BrainRegion)),

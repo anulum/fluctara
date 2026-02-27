@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from fluctara.research.engine import ResearchEngine
 
@@ -81,7 +81,9 @@ class PublicationRequest(BaseModel):
 
 @router.post("/institutions")
 def register_institution(req: InstitutionRequest):
-    return asdict(_lazy().register_institution(req.name, req.country, req.irb_name, req.irb_contact))
+    return asdict(
+        _lazy().register_institution(req.name, req.country, req.irb_name, req.irb_contact)
+    )
 
 
 @router.get("/institutions")
@@ -104,7 +106,9 @@ def list_researchers(institution_id: str | None = None):
 
 @router.post("/studies")
 def create_study(req: StudyRequest):
-    s = _lazy().create_study(req.title, req.pi_id, req.institution_id, req.template_id, req.target_enrollment)
+    s = _lazy().create_study(
+        req.title, req.pi_id, req.institution_id, req.template_id, req.target_enrollment
+    )
     if not s:
         raise HTTPException(400, "Invalid PI or institution")
     return asdict(s)
@@ -170,7 +174,9 @@ def adverse_event(participant_id: str, req: AdverseEventRequest):
 
 @router.post("/studies/{study_id}/data")
 def record_data(study_id: str, req: DataPointRequest):
-    dp = _lazy().record_datapoint(study_id, req.participant_id, req.metric, req.value, req.quality_score)
+    dp = _lazy().record_datapoint(
+        study_id, req.participant_id, req.metric, req.value, req.quality_score
+    )
     if not dp:
         raise HTTPException(400, "Invalid study or participant")
     return asdict(dp)

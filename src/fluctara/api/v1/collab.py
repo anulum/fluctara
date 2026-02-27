@@ -64,6 +64,7 @@ class NotifPrefRequest(BaseModel):
 
 # --- Channels ---
 
+
 @router.post("/channels")
 def create_channel(req: ChannelRequest):
     ch = _lazy().create_channel(req.name, req.channel_type, req.created_by, req.topic)
@@ -116,6 +117,7 @@ def set_topic(channel_id: str, topic: str):
 
 
 # --- Messages ---
+
 
 @router.post("/messages")
 def send_message(req: MessageRequest):
@@ -184,6 +186,7 @@ def search_messages(query: str, channel_id: str | None = None, limit: int = 20):
 
 # --- Presence ---
 
+
 @router.post("/presence")
 def update_presence(req: PresenceRequest):
     p = _lazy().update_presence(req.user_id, req.status)
@@ -205,6 +208,7 @@ def list_presence():
 
 # --- Typing ---
 
+
 @router.post("/channels/{channel_id}/typing")
 def set_typing(channel_id: str, req: TypingRequest):
     return _lazy().set_typing(channel_id, req.user_id)
@@ -221,6 +225,7 @@ def get_typing(channel_id: str):
 
 
 # --- Notification Preferences ---
+
 
 @router.post("/notifications/prefs")
 def set_notification_pref(req: NotifPrefRequest):

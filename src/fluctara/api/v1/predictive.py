@@ -52,6 +52,7 @@ class EffectivenessRequest(BaseModel):
 
 # --- Metrics ---
 
+
 @router.post("/metrics")
 def record_metric(req: MetricRequest):
     m = _lazy().record_metric(req.user_id, req.metric_type, req.value, req.source)
@@ -70,6 +71,7 @@ def compute_trend(user_id: str, metric_type: str, window: int = 14):
 
 # --- Risk ---
 
+
 @router.post("/risk/{user_id}")
 def assess_risk(user_id: str):
     p = _lazy().assess_risk(user_id)
@@ -85,6 +87,7 @@ def get_risk(user_id: str):
 
 
 # --- Cohorts ---
+
 
 @router.post("/cohorts")
 def create_cohort(req: CohortRequest):
@@ -122,6 +125,7 @@ def remove_member(cohort_id: str, user_id: str):
 
 
 # --- Interventions ---
+
 
 @router.post("/interventions")
 def create_intervention(req: InterventionRequest):
@@ -168,6 +172,7 @@ def cancel_intervention(intervention_id: str):
 
 # --- Forecasting ---
 
+
 @router.get("/forecast/{user_id}/{metric_type}")
 def forecast(user_id: str, metric_type: str, horizon_days: int = 7):
     fc = _lazy().forecast(user_id, metric_type, horizon_days)
@@ -175,6 +180,7 @@ def forecast(user_id: str, metric_type: str, horizon_days: int = 7):
 
 
 # --- Population ---
+
 
 @router.get("/population")
 def population_summary():

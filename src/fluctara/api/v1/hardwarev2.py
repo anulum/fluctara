@@ -49,8 +49,9 @@ def connect(provider: str, req: ConnectRequest):
     try:
         conn = _lazy().connect(provider, req.user_id, req.access_token, req.refresh_token)
     except ValueError as e:
-        raise HTTPException(404, str(e))
+        raise HTTPException(404, str(e)) from None
     from dataclasses import asdict
+
     return asdict(conn)
 
 
@@ -72,7 +73,7 @@ def oura_readiness(user_id: str = "default"):
     try:
         return _lazy().get_oura_readiness(user_id)
     except PermissionError as e:
-        raise HTTPException(403, str(e))
+        raise HTTPException(403, str(e)) from None
 
 
 @router.get("/whoop/recovery")
@@ -80,7 +81,7 @@ def whoop_recovery(user_id: str = "default"):
     try:
         return _lazy().get_whoop_recovery(user_id)
     except PermissionError as e:
-        raise HTTPException(403, str(e))
+        raise HTTPException(403, str(e)) from None
 
 
 @router.post("/apple-watch/complication")
@@ -88,9 +89,9 @@ def configure_complication(req: ComplicationRequest):
     try:
         return _lazy().configure_complication(req.user_id, req.complication_type, req.data_source)
     except PermissionError as e:
-        raise HTTPException(403, str(e))
+        raise HTTPException(403, str(e)) from None
     except ValueError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(400, str(e)) from None
 
 
 @router.post("/standalone-session")

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""REST endpoints for global expansion: regions, compliance, residency, partners, docs, deployments."""
+"""REST endpoints for global expansion.
+
+Regions, compliance, residency, partners, docs, deployments.
+"""
 
 from __future__ import annotations
 
@@ -89,8 +92,12 @@ def get_framework(framework: str):
 @router.post("/residency")
 def create_residency_policy(req: ResidencyPolicyBody):
     p = _lazy().create_residency_policy(
-        req.region, req.tier, req.storage_location,
-        req.replication_allowed, req.allowed_transfer_regions)
+        req.region,
+        req.tier,
+        req.storage_location,
+        req.replication_allowed,
+        req.allowed_transfer_regions,
+    )
     return asdict(p)
 
 
@@ -109,8 +116,7 @@ def get_residency_policy(policy_id: str):
 
 @router.post("/partners")
 def add_partner(req: PartnerBody):
-    p = _lazy().add_partner(req.region, req.name, req.contact_email,
-                            req.certified, req.services)
+    p = _lazy().add_partner(req.region, req.name, req.contact_email, req.certified, req.services)
     return asdict(p)
 
 
@@ -137,8 +143,9 @@ def certify_partner(partner_id: str):
 
 @router.post("/documents")
 def create_document(req: DocumentBody):
-    d = _lazy().create_document(req.region, req.doc_type, req.title,
-                                req.version, req.content_hash, req.effective_date)
+    d = _lazy().create_document(
+        req.region, req.doc_type, req.title, req.version, req.content_hash, req.effective_date
+    )
     return asdict(d)
 
 
@@ -157,8 +164,7 @@ def get_document(doc_id: str):
 
 @router.post("/deployments")
 def create_deployment(req: DeploymentBody):
-    d = _lazy().create_deployment(req.region, req.version,
-                                  req.environment, req.endpoint)
+    d = _lazy().create_deployment(req.region, req.version, req.environment, req.endpoint)
     return asdict(d)
 
 

@@ -12,10 +12,10 @@ import hashlib
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class PartnerTier(str, Enum):
+class PartnerTier(StrEnum):
     SANDBOX = "sandbox"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -23,7 +23,7 @@ class PartnerTier(str, Enum):
     STRATEGIC = "strategic"
 
 
-class WebhookEvent(str, Enum):
+class WebhookEvent(StrEnum):
     SESSION_START = "session.start"
     SESSION_END = "session.end"
     EVS_THRESHOLD = "evs.threshold"
@@ -76,18 +76,34 @@ TIER_LIMITS = {
 }
 
 _DEFAULT_TEMPLATES = [
-    dict(template_id="tpl-sleep-tracker", name="Sleep Tracker Integration",
-         description="Connect sleep data from wearables to Fluctara sessions",
-         category="health", example_code="POST /api/v1/hub/sync {sleep_data: {...}}"),
-    dict(template_id="tpl-ehr-bridge", name="EHR/FHIR Bridge",
-         description="Export session outcomes as FHIR Observations",
-         category="clinical", example_code="GET /api/v1/clinical/fhir/{session_id}"),
-    dict(template_id="tpl-research-export", name="Research Data Export",
-         description="Batch export anonymized session data for research",
-         category="research", example_code="POST /api/v1/hub/export/research"),
-    dict(template_id="tpl-webhook-alerts", name="Webhook Alert System",
-         description="Real-time notifications for EVS thresholds and milestones",
-         category="integration", example_code="POST /api/v1/hub/webhooks"),
+    dict(
+        template_id="tpl-sleep-tracker",
+        name="Sleep Tracker Integration",
+        description="Connect sleep data from wearables to Fluctara sessions",
+        category="health",
+        example_code="POST /api/v1/hub/sync {sleep_data: {...}}",
+    ),
+    dict(
+        template_id="tpl-ehr-bridge",
+        name="EHR/FHIR Bridge",
+        description="Export session outcomes as FHIR Observations",
+        category="clinical",
+        example_code="GET /api/v1/clinical/fhir/{session_id}",
+    ),
+    dict(
+        template_id="tpl-research-export",
+        name="Research Data Export",
+        description="Batch export anonymized session data for research",
+        category="research",
+        example_code="POST /api/v1/hub/export/research",
+    ),
+    dict(
+        template_id="tpl-webhook-alerts",
+        name="Webhook Alert System",
+        description="Real-time notifications for EVS thresholds and milestones",
+        category="integration",
+        example_code="POST /api/v1/hub/webhooks",
+    ),
 ]
 
 
@@ -99,12 +115,18 @@ class HubEngine:
             t["template_id"]: IntegrationTemplate(**t) for t in _DEFAULT_TEMPLATES
         }
 
-    def register_partner(self, name: str, tier: str = "sandbox", contact_email: str = "") -> Partner:
+    def register_partner(
+        self, name: str, tier: str = "sandbox", contact_email: str = ""
+    ) -> Partner:
         pid = uuid.uuid4().hex[:12]
         api_key = f"fluc_{uuid.uuid4().hex}"
         partner = Partner(
-            partner_id=pid, name=name, tier=tier, api_key=api_key,
-            contact_email=contact_email, rate_limit=TIER_LIMITS.get(tier, 100),
+            partner_id=pid,
+            name=name,
+            tier=tier,
+            api_key=api_key,
+            contact_email=contact_email,
+            rate_limit=TIER_LIMITS.get(tier, 100),
             created_at=datetime.now(UTC).isoformat(),
         )
         self._partners[pid] = partner
@@ -139,8 +161,11 @@ class HubEngine:
         wid = uuid.uuid4().hex[:12]
         secret = hashlib.sha256(uuid.uuid4().bytes).hexdigest()[:32]
         wh = Webhook(
-            webhook_id=wid, partner_id=partner_id, url=url,
-            events=events, secret=secret,
+            webhook_id=wid,
+            partner_id=partner_id,
+            url=url,
+            events=events,
+            secret=secret,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._webhooks[wid] = wh

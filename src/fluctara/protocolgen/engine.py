@@ -4,15 +4,13 @@
 
 from __future__ import annotations
 
-import math
-import random
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class SessionGoal(str, Enum):
+class SessionGoal(StrEnum):
     RELAXATION = "relaxation"
     FOCUS = "focus"
     SLEEP = "sleep"
@@ -23,7 +21,7 @@ class SessionGoal(str, Enum):
     CUSTOM = "custom"
 
 
-class StageType(str, Enum):
+class StageType(StrEnum):
     WARMUP = "warmup"
     ENTRAINMENT = "entrainment"
     DEEPENING = "deepening"
@@ -31,7 +29,7 @@ class StageType(str, Enum):
     COOLDOWN = "cooldown"
 
 
-class BlueprintStatus(str, Enum):
+class BlueprintStatus(StrEnum):
     DRAFT = "draft"
     READY = "ready"
     ACTIVE = "active"
@@ -163,24 +161,37 @@ class ProtocolGenEngine:
         stages = []
         for stage_type, frac, hz, intensity in profile:
             dur = int(duration_seconds * frac)
-            stages.append(asdict(StageConfig(
-                stage=stage_type, duration_seconds=dur,
-                target_hz=hz, intensity=intensity,
-            )))
+            stages.append(
+                asdict(
+                    StageConfig(
+                        stage=stage_type,
+                        duration_seconds=dur,
+                        target_hz=hz,
+                        intensity=intensity,
+                    )
+                )
+            )
 
         bid = uuid.uuid4().hex[:16]
         bp = SessionBlueprint(
-            blueprint_id=bid, goal=goal, status=BlueprintStatus.READY.value,
-            stages=stages, total_duration_seconds=duration_seconds,
+            blueprint_id=bid,
+            goal=goal,
+            status=BlueprintStatus.READY.value,
+            stages=stages,
+            total_duration_seconds=duration_seconds,
             created_at=datetime.now(UTC).isoformat(),
-            user_id=user_id, template_id=template_id,
+            user_id=user_id,
+            template_id=template_id,
             metadata=metadata or {},
         )
         self._blueprints[bid] = bp
         return bp
 
     def _blueprint_from_template(
-        self, template_id: str, user_id: str, duration_seconds: int,
+        self,
+        template_id: str,
+        user_id: str,
+        duration_seconds: int,
     ) -> SessionBlueprint:
         tpl = self._templates[template_id]
         total_frac = sum(s.get("duration_seconds", 1) for s in tpl.stages) or 1
@@ -191,10 +202,14 @@ class ProtocolGenEngine:
 
         bid = uuid.uuid4().hex[:16]
         bp = SessionBlueprint(
-            blueprint_id=bid, goal=tpl.goal, status=BlueprintStatus.READY.value,
-            stages=stages, total_duration_seconds=duration_seconds,
+            blueprint_id=bid,
+            goal=tpl.goal,
+            status=BlueprintStatus.READY.value,
+            stages=stages,
+            total_duration_seconds=duration_seconds,
             created_at=datetime.now(UTC).isoformat(),
-            user_id=user_id, template_id=template_id,
+            user_id=user_id,
+            template_id=template_id,
         )
         self._blueprints[bid] = bp
         return bp
@@ -218,12 +233,20 @@ class ProtocolGenEngine:
         return asdict(bp)
 
     def create_template(
-        self, name: str, goal: str, stages: list[dict], description: str = "",
+        self,
+        name: str,
+        goal: str,
+        stages: list[dict],
+        description: str = "",
     ) -> GenerationTemplate:
         tid = uuid.uuid4().hex[:12]
         tpl = GenerationTemplate(
-            template_id=tid, name=name, goal=goal, stages=stages,
-            description=description, created_at=datetime.now(UTC).isoformat(),
+            template_id=tid,
+            name=name,
+            goal=goal,
+            stages=stages,
+            description=description,
+            created_at=datetime.now(UTC).isoformat(),
         )
         self._templates[tid] = tpl
         return tpl
@@ -252,10 +275,16 @@ class ProtocolGenEngine:
         goal = bp.goal if bp else "unknown"
         oid = uuid.uuid4().hex[:16]
         rec = OutcomeRecord(
-            outcome_id=oid, blueprint_id=blueprint_id, user_id=user_id,
-            goal=goal, completed=completed, self_report_score=self_report_score,
-            evs_score=evs_score, duration_actual=duration_actual,
-            recorded_at=datetime.now(UTC).isoformat(), notes=notes,
+            outcome_id=oid,
+            blueprint_id=blueprint_id,
+            user_id=user_id,
+            goal=goal,
+            completed=completed,
+            self_report_score=self_report_score,
+            evs_score=evs_score,
+            duration_actual=duration_actual,
+            recorded_at=datetime.now(UTC).isoformat(),
+            notes=notes,
         )
         self._outcomes[oid] = rec
         return rec
@@ -270,7 +299,8 @@ class ProtocolGenEngine:
     def predict_efficacy(self, goal: str, user_id: str = "") -> dict:
         """Estimate session efficacy from past outcomes for this goal/user."""
         relevant = [
-            o for o in self._outcomes.values()
+            o
+            for o in self._outcomes.values()
             if o.goal == goal and o.completed and (not user_id or o.user_id == user_id)
         ]
         if not relevant:

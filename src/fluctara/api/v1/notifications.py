@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from fluctara.notifications.engine import NotificationEngine
 
@@ -75,7 +75,9 @@ def get_template(template_id: str):
 
 @router.post("/send")
 def send_notification(req: SendRequest):
-    n = _lazy().send(req.user_id, req.template_id, req.context, req.channels, req.priority, req.category)
+    n = _lazy().send(
+        req.user_id, req.template_id, req.context, req.channels, req.priority, req.category
+    )
     return asdict(n)
 
 
@@ -116,8 +118,15 @@ def mark_all_read(user_id: str):
 
 @router.post("/rules")
 def create_rule(req: RuleRequest):
-    rule = _lazy().create_rule(req.name, req.user_id, req.conditions, req.template_id,
-                               req.channels, req.priority, req.cooldown_seconds)
+    rule = _lazy().create_rule(
+        req.name,
+        req.user_id,
+        req.conditions,
+        req.template_id,
+        req.channels,
+        req.priority,
+        req.cooldown_seconds,
+    )
     return asdict(rule)
 
 
@@ -157,6 +166,12 @@ def get_preferences(user_id: str):
 
 @router.put("/preferences/{user_id}")
 def update_preferences(user_id: str, req: PreferencesRequest):
-    prefs = _lazy().update_preferences(user_id, req.enabled_channels, req.digest_frequency,
-                                       req.quiet_hours_start, req.quiet_hours_end, req.muted_categories)
+    prefs = _lazy().update_preferences(
+        user_id,
+        req.enabled_channels,
+        req.digest_frequency,
+        req.quiet_hours_start,
+        req.quiet_hours_end,
+        req.muted_categories,
+    )
     return asdict(prefs)

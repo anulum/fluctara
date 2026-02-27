@@ -9,11 +9,11 @@ import statistics
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class StudyPhase(str, Enum):
+class StudyPhase(StrEnum):
     DESIGN = "design"
     IRB_REVIEW = "irb_review"
     RECRUITMENT = "recruitment"
@@ -26,14 +26,14 @@ class StudyPhase(str, Enum):
     COMPLETED = "completed"
 
 
-class BlindingType(str, Enum):
+class BlindingType(StrEnum):
     OPEN_LABEL = "open_label"
     SINGLE_BLIND = "single_blind"
     DOUBLE_BLIND = "double_blind"
     TRIPLE_BLIND = "triple_blind"
 
 
-class RandomizationType(str, Enum):
+class RandomizationType(StrEnum):
     SIMPLE = "simple"
     BLOCK = "block"
     STRATIFIED = "stratified"
@@ -41,7 +41,7 @@ class RandomizationType(str, Enum):
     MINIMIZATION = "minimization"
 
 
-class RegulatoryStatus(str, Enum):
+class RegulatoryStatus(StrEnum):
     NOT_SUBMITTED = "not_submitted"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
@@ -244,9 +244,9 @@ def _cohens_d(g1: list[float], g2: list[float]) -> dict[str, Any]:
     m1, m2 = statistics.mean(g1), statistics.mean(g2)
     n1, n2 = len(g1), len(g2)
     s1, s2 = statistics.stdev(g1) if n1 > 1 else 0.0, statistics.stdev(g2) if n2 > 1 else 0.0
-    pooled = math.sqrt(((n1 - 1) * s1 ** 2 + (n2 - 1) * s2 ** 2) / max(n1 + n2 - 2, 1))
+    pooled = math.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / max(n1 + n2 - 2, 1))
     d = (m1 - m2) / pooled if pooled else 0.0
-    se = math.sqrt((n1 + n2) / (n1 * n2) + d ** 2 / (2 * (n1 + n2)))
+    se = math.sqrt((n1 + n2) / (n1 * n2) + d**2 / (2 * (n1 + n2)))
     return {"cohens_d": round(d, 4), "ci_95": [round(d - 1.96 * se, 4), round(d + 1.96 * se, 4)]}
 
 
@@ -265,30 +265,56 @@ class StatisticalAnalyzer:
         return {"t_statistic": round(t, 4), "df": df, "mean_diff": round(m1 - m2, 4)}
 
     def paired_t_test(self, pre: list[float], post: list[float]) -> dict[str, Any]:
-        diffs = [a - b for a, b in zip(pre, post)]
+        diffs = [a - b for a, b in zip(pre, post, strict=False)]
         mean_d = statistics.mean(diffs)
         sd = statistics.stdev(diffs) if len(diffs) > 1 else 0.0
         se = sd / math.sqrt(len(diffs)) if len(diffs) else 1e-9
         t = mean_d / se if se else 0.0
         return {"t_statistic": round(t, 4), "mean_diff": round(mean_d, 4), "df": len(diffs) - 1}
 
-    def responder_rate(self, pre_scores: list[float], post_scores: list[float], mcid: int) -> dict[str, Any]:
-        pairs = list(zip(pre_scores, post_scores))
+    def responder_rate(
+        self, pre_scores: list[float], post_scores: list[float], mcid: int
+    ) -> dict[str, Any]:
+        pairs = list(zip(pre_scores, post_scores, strict=False))
         responders = sum(1 for pre, post in pairs if (pre - post) >= mcid)
         rate = responders / len(pairs) if pairs else 0.0
-        return {"responder_rate": round(rate, 4), "responders": responders, "total": len(pairs), "mcid": mcid}
+        return {
+            "responder_rate": round(rate, 4),
+            "responders": responders,
+            "total": len(pairs),
+            "mcid": mcid,
+        }
 
-    def sample_size(self, effect_size: float, alpha: float = 0.05, power: float = 0.80) -> dict[str, Any]:
+    def sample_size(
+        self, effect_size: float, alpha: float = 0.05, power: float = 0.80
+    ) -> dict[str, Any]:
         # Normal approximation for two-group comparison
         z_alpha = 1.96 if alpha == 0.05 else 2.576
         z_beta = 0.842 if power == 0.80 else 1.282
         n = max(1, math.ceil(2 * ((z_alpha + z_beta) / max(effect_size, 0.01)) ** 2))
-        return {"n_per_arm": n, "total_n": n * 2, "effect_size": effect_size, "alpha": alpha, "power": power}
+        return {
+            "n_per_arm": n,
+            "total_n": n * 2,
+            "effect_size": effect_size,
+            "alpha": alpha,
+            "power": power,
+        }
 
 
 _REGIONAL_REQUIREMENTS: dict[str, list[str]] = {
-    "US": ["IRB approval", "ClinicalTrials.gov registration", "FDA IND if applicable", "Informed consent (21 CFR 50)", "HIPAA compliance"],
-    "EU": ["Ethics committee approval", "EudraCT registration", "GDPR compliance", "EU Clinical Trials Regulation 536/2014"],
+    "US": [
+        "IRB approval",
+        "ClinicalTrials.gov registration",
+        "FDA IND if applicable",
+        "Informed consent (21 CFR 50)",
+        "HIPAA compliance",
+    ],
+    "EU": [
+        "Ethics committee approval",
+        "EudraCT registration",
+        "GDPR compliance",
+        "EU Clinical Trials Regulation 536/2014",
+    ],
     "UK": ["HRA approval", "ISRCTN registration", "MHRA approval if applicable", "UK GDPR"],
     "CA": ["REB approval", "Health Canada approval if applicable", "TCPS2 compliance"],
 }
@@ -307,7 +333,9 @@ class RegulatoryTracker:
             "requirements": {r: RegulatoryStatus.NOT_SUBMITTED for r in reqs},
             "registered_at": datetime.now(UTC).isoformat(),
         }
-        self._audit[study_id] = [{"action": "registered", "region": region, "at": datetime.now(UTC).isoformat()}]
+        self._audit[study_id] = [
+            {"action": "registered", "region": region, "at": datetime.now(UTC).isoformat()}
+        ]
         return self._studies[study_id]
 
     def get_requirements(self, region: str) -> list[str]:
@@ -317,7 +345,14 @@ class RegulatoryTracker:
         if study_id not in self._studies:
             raise KeyError(f"Study not registered: {study_id}")
         self._studies[study_id]["requirements"][requirement] = status
-        self._audit[study_id].append({"action": "status_update", "requirement": requirement, "status": status, "at": datetime.now(UTC).isoformat()})
+        self._audit[study_id].append(
+            {
+                "action": "status_update",
+                "requirement": requirement,
+                "status": status,
+                "at": datetime.now(UTC).isoformat(),
+            }
+        )
         return self._studies[study_id]
 
     def get_compliance_report(self, study_id: str) -> dict[str, Any]:

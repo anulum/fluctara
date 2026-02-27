@@ -8,10 +8,10 @@ import hashlib
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class DSAStatus(str, Enum):
+class DSAStatus(StrEnum):
     DRAFT = "draft"
     PENDING_REVIEW = "pending_review"
     ACTIVE = "active"
@@ -19,14 +19,14 @@ class DSAStatus(str, Enum):
     REVOKED = "revoked"
 
 
-class AccessRequestStatus(str, Enum):
+class AccessRequestStatus(StrEnum):
     PENDING = "pending"
     APPROVED = "approved"
     DENIED = "denied"
     REVOKED = "revoked"
 
 
-class SiteStatus(str, Enum):
+class SiteStatus(StrEnum):
     PLANNING = "planning"
     RECRUITING = "recruiting"
     ACTIVE = "active"
@@ -35,7 +35,7 @@ class SiteStatus(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
-class ActivityType(str, Enum):
+class ActivityType(StrEnum):
     DSA_CREATED = "dsa_created"
     DSA_ACTIVATED = "dsa_activated"
     DSA_EXPIRED = "dsa_expired"
@@ -135,19 +135,36 @@ class ResearchCollabEngine:
 
     # --- DSA ---
 
-    def create_dsa(self, study_id: str, title: str, parties: list[str],
-                   data_types: list[str] | None = None, purpose: str = "",
-                   expires_at: str | None = None) -> DataSharingAgreement:
+    def create_dsa(
+        self,
+        study_id: str,
+        title: str,
+        parties: list[str],
+        data_types: list[str] | None = None,
+        purpose: str = "",
+        expires_at: str | None = None,
+    ) -> DataSharingAgreement:
         did = uuid.uuid4().hex[:12]
         now = datetime.now(UTC).isoformat()
         dsa = DataSharingAgreement(
-            dsa_id=did, study_id=study_id, title=title, parties=parties,
-            data_types=data_types or [], purpose=purpose,
-            expires_at=expires_at, created_at=now, updated_at=now,
+            dsa_id=did,
+            study_id=study_id,
+            title=title,
+            parties=parties,
+            data_types=data_types or [],
+            purpose=purpose,
+            expires_at=expires_at,
+            created_at=now,
+            updated_at=now,
         )
         self._dsas[did] = dsa
-        self._emit(study_id, ActivityType.DSA_CREATED, parties[0] if parties else "system",
-                   f"DSA '{title}' created", did)
+        self._emit(
+            study_id,
+            ActivityType.DSA_CREATED,
+            parties[0] if parties else "system",
+            f"DSA '{title}' created",
+            did,
+        )
         return dsa
 
     def get_dsa(self, dsa_id: str) -> dict | None:
@@ -166,8 +183,9 @@ class ResearchCollabEngine:
             return None
         d.status = DSAStatus.ACTIVE
         d.updated_at = datetime.now(UTC).isoformat()
-        self._emit(d.study_id, ActivityType.DSA_ACTIVATED, "system",
-                   f"DSA '{d.title}' activated", dsa_id)
+        self._emit(
+            d.study_id, ActivityType.DSA_ACTIVATED, "system", f"DSA '{d.title}' activated", dsa_id
+        )
         return d
 
     def revoke_dsa(self, dsa_id: str, actor: str = "system") -> DataSharingAgreement | None:
@@ -176,29 +194,38 @@ class ResearchCollabEngine:
             return None
         d.status = DSAStatus.REVOKED
         d.updated_at = datetime.now(UTC).isoformat()
-        self._emit(d.study_id, ActivityType.DSA_REVOKED, actor,
-                   f"DSA '{d.title}' revoked", dsa_id)
+        self._emit(d.study_id, ActivityType.DSA_REVOKED, actor, f"DSA '{d.title}' revoked", dsa_id)
         return d
 
     # --- Access Requests ---
 
-    def request_access(self, dsa_id: str, requester: str, justification: str) -> AccessRequest | None:
+    def request_access(
+        self, dsa_id: str, requester: str, justification: str
+    ) -> AccessRequest | None:
         if dsa_id not in self._dsas:
             return None
         rid = uuid.uuid4().hex[:12]
         req = AccessRequest(
-            request_id=rid, dsa_id=dsa_id, requester=requester,
+            request_id=rid,
+            dsa_id=dsa_id,
+            requester=requester,
             justification=justification,
             requested_at=datetime.now(UTC).isoformat(),
         )
         self._access_requests[rid] = req
         dsa = self._dsas[dsa_id]
-        self._emit(dsa.study_id, ActivityType.ACCESS_REQUESTED, requester,
-                   f"Access requested on DSA '{dsa.title}'", rid)
+        self._emit(
+            dsa.study_id,
+            ActivityType.ACCESS_REQUESTED,
+            requester,
+            f"Access requested on DSA '{dsa.title}'",
+            rid,
+        )
         return req
 
-    def review_access(self, request_id: str, approved: bool,
-                      reviewer: str = "admin", note: str = "") -> AccessRequest | None:
+    def review_access(
+        self, request_id: str, approved: bool, reviewer: str = "admin", note: str = ""
+    ) -> AccessRequest | None:
         req = self._access_requests.get(request_id)
         if not req or req.status != AccessRequestStatus.PENDING:
             return None
@@ -209,8 +236,13 @@ class ResearchCollabEngine:
         dsa = self._dsas.get(req.dsa_id)
         study_id = dsa.study_id if dsa else ""
         atype = ActivityType.ACCESS_APPROVED if approved else ActivityType.ACCESS_DENIED
-        self._emit(study_id, atype, reviewer,
-                   f"Access {'approved' if approved else 'denied'} for {req.requester}", request_id)
+        self._emit(
+            study_id,
+            atype,
+            reviewer,
+            f"Access {'approved' if approved else 'denied'} for {req.requester}",
+            request_id,
+        )
         return req
 
     def list_access_requests(self, dsa_id: str | None = None) -> list[dict]:
@@ -221,43 +253,67 @@ class ResearchCollabEngine:
 
     # --- Comments ---
 
-    def add_comment(self, study_id: str, author: str, body: str,
-                    parent_id: str | None = None) -> Comment:
+    def add_comment(
+        self, study_id: str, author: str, body: str, parent_id: str | None = None
+    ) -> Comment:
         cid = uuid.uuid4().hex[:12]
         c = Comment(
-            comment_id=cid, study_id=study_id, author=author,
-            body=body, parent_id=parent_id,
+            comment_id=cid,
+            study_id=study_id,
+            author=author,
+            body=body,
+            parent_id=parent_id,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._comments.setdefault(study_id, []).append(c)
-        self._emit(study_id, ActivityType.COMMENT_ADDED, author,
-                   f"Comment by {author}", cid)
+        self._emit(study_id, ActivityType.COMMENT_ADDED, author, f"Comment by {author}", cid)
         return c
 
     def list_comments(self, study_id: str) -> list[dict]:
         return [asdict(c) for c in self._comments.get(study_id, [])]
 
     def get_thread(self, study_id: str, parent_id: str) -> list[dict]:
-        return [asdict(c) for c in self._comments.get(study_id, [])
-                if c.parent_id == parent_id or c.comment_id == parent_id]
+        return [
+            asdict(c)
+            for c in self._comments.get(study_id, [])
+            if c.parent_id == parent_id or c.comment_id == parent_id
+        ]
 
     # --- Datasets ---
 
-    def publish_dataset_version(self, dataset_id: str, version_tag: str,
-                                record_count: int = 0, size_bytes: int = 0,
-                                content_hash: str = "", published_by: str = "") -> DatasetVersion:
+    def publish_dataset_version(
+        self,
+        dataset_id: str,
+        version_tag: str,
+        record_count: int = 0,
+        size_bytes: int = 0,
+        content_hash: str = "",
+        published_by: str = "",
+    ) -> DatasetVersion:
         vid = uuid.uuid4().hex[:12]
-        sha = content_hash or hashlib.sha256(f"{dataset_id}:{version_tag}:{vid}".encode()).hexdigest()
+        sha = (
+            content_hash or hashlib.sha256(f"{dataset_id}:{version_tag}:{vid}".encode()).hexdigest()
+        )
         doi_placeholder = f"10.xxxx/fluctara.{dataset_id}.{version_tag}"
         v = DatasetVersion(
-            version_id=vid, dataset_id=dataset_id, version_tag=version_tag,
-            record_count=record_count, size_bytes=size_bytes,
-            sha256=sha, doi=doi_placeholder, published_by=published_by,
+            version_id=vid,
+            dataset_id=dataset_id,
+            version_tag=version_tag,
+            record_count=record_count,
+            size_bytes=size_bytes,
+            sha256=sha,
+            doi=doi_placeholder,
+            published_by=published_by,
             published_at=datetime.now(UTC).isoformat(),
         )
         self._datasets.setdefault(dataset_id, []).append(v)
-        self._emit("", ActivityType.DATASET_PUBLISHED, published_by,
-                   f"Dataset {dataset_id} v{version_tag} published", vid)
+        self._emit(
+            "",
+            ActivityType.DATASET_PUBLISHED,
+            published_by,
+            f"Dataset {dataset_id} v{version_tag} published",
+            vid,
+        )
         return v
 
     def list_dataset_versions(self, dataset_id: str) -> list[dict]:
@@ -271,17 +327,21 @@ class ResearchCollabEngine:
 
     # --- Sites ---
 
-    def add_site(self, study_id: str, name: str, institution: str, pi_name: str,
-                 target_enrollment: int = 0) -> SiteCoordination:
+    def add_site(
+        self, study_id: str, name: str, institution: str, pi_name: str, target_enrollment: int = 0
+    ) -> SiteCoordination:
         sid = uuid.uuid4().hex[:12]
         site = SiteCoordination(
-            site_id=sid, study_id=study_id, name=name, institution=institution,
-            pi_name=pi_name, target_enrollment=target_enrollment,
+            site_id=sid,
+            study_id=study_id,
+            name=name,
+            institution=institution,
+            pi_name=pi_name,
+            target_enrollment=target_enrollment,
             created_at=datetime.now(UTC).isoformat(),
         )
         self._sites[sid] = site
-        self._emit(study_id, ActivityType.SITE_ADDED, pi_name,
-                   f"Site '{name}' added to study", sid)
+        self._emit(study_id, ActivityType.SITE_ADDED, pi_name, f"Site '{name}' added to study", sid)
         return site
 
     def update_site_status(self, site_id: str, status: str) -> SiteCoordination | None:
@@ -289,8 +349,13 @@ class ResearchCollabEngine:
         if not s:
             return None
         s.status = status
-        self._emit(s.study_id, ActivityType.SITE_STATUS_CHANGED, "system",
-                   f"Site '{s.name}' status changed to {status}", site_id)
+        self._emit(
+            s.study_id,
+            ActivityType.SITE_STATUS_CHANGED,
+            "system",
+            f"Site '{s.name}' status changed to {status}",
+            site_id,
+        )
         return s
 
     def update_enrollment(self, site_id: str, count: int) -> SiteCoordination | None:
@@ -298,8 +363,13 @@ class ResearchCollabEngine:
         if not s:
             return None
         s.current_enrollment = count
-        self._emit(s.study_id, ActivityType.ENROLLMENT_UPDATED, "system",
-                   f"Site '{s.name}' enrollment: {count}/{s.target_enrollment}", site_id)
+        self._emit(
+            s.study_id,
+            ActivityType.ENROLLMENT_UPDATED,
+            "system",
+            f"Site '{s.name}' enrollment: {count}/{s.target_enrollment}",
+            site_id,
+        )
         return s
 
     def list_sites(self, study_id: str | None = None) -> list[dict]:
@@ -314,17 +384,20 @@ class ResearchCollabEngine:
 
     # --- Activity Feed ---
 
-    def _emit(self, study_id: str, activity_type: str, actor: str,
-              summary: str, resource_id: str = ""):
-        self._activity.append(ActivityEntry(
-            entry_id=uuid.uuid4().hex[:12],
-            study_id=study_id,
-            activity_type=activity_type,
-            actor=actor,
-            summary=summary,
-            resource_id=resource_id,
-            timestamp=datetime.now(UTC).isoformat(),
-        ))
+    def _emit(
+        self, study_id: str, activity_type: str, actor: str, summary: str, resource_id: str = ""
+    ):
+        self._activity.append(
+            ActivityEntry(
+                entry_id=uuid.uuid4().hex[:12],
+                study_id=study_id,
+                activity_type=activity_type,
+                actor=actor,
+                summary=summary,
+                resource_id=resource_id,
+                timestamp=datetime.now(UTC).isoformat(),
+            )
+        )
 
     def get_activity_feed(self, study_id: str | None = None, limit: int = 50) -> list[dict]:
         entries = self._activity

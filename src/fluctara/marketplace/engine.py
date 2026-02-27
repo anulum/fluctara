@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Proprietary
 # Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
-"""Plugin marketplace engine: developer accounts, publishing, search, installs, reviews, collections."""
+"""Plugin marketplace engine.
+
+Developer accounts, publishing, search, installs, reviews, collections.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class PluginCategory(str, Enum):
+class PluginCategory(StrEnum):
     AUDIO = "audio"
     BIOFEEDBACK = "biofeedback"
     CLINICAL = "clinical"
@@ -21,7 +24,7 @@ class PluginCategory(str, Enum):
     OTHER = "other"
 
 
-class PluginStatus(str, Enum):
+class PluginStatus(StrEnum):
     DRAFT = "draft"
     IN_REVIEW = "in_review"
     PUBLISHED = "published"
@@ -29,14 +32,14 @@ class PluginStatus(str, Enum):
     DEPRECATED = "deprecated"
 
 
-class PricingModel(str, Enum):
+class PricingModel(StrEnum):
     FREE = "free"
     ONE_TIME = "one_time"
     SUBSCRIPTION = "subscription"
     FREEMIUM = "freemium"
 
 
-class DeveloperTier(str, Enum):
+class DeveloperTier(StrEnum):
     FREE = "free"
     VERIFIED = "verified"
     PREMIUM = "premium"
@@ -132,11 +135,16 @@ class MarketplaceEngine:
 
     # --- Developers ---
 
-    def register_developer(self, user_id: str, display_name: str, tier: str = "free") -> DeveloperAccount:
+    def register_developer(
+        self, user_id: str, display_name: str, tier: str = "free"
+    ) -> DeveloperAccount:
         did = uuid.uuid4().hex[:12]
         dev = DeveloperAccount(
-            developer_id=did, user_id=user_id, display_name=display_name,
-            tier=tier, verified=(tier != "free"),
+            developer_id=did,
+            user_id=user_id,
+            display_name=display_name,
+            tier=tier,
+            verified=(tier != "free"),
             revenue_share_pct={"free": 70.0, "verified": 80.0, "premium": 85.0}.get(tier, 70.0),
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -152,10 +160,17 @@ class MarketplaceEngine:
 
     # --- Plugins ---
 
-    def publish_plugin(self, developer_id: str, name: str, description: str,
-                       category: str = "other", pricing: str = "free",
-                       price_cents: int = 0, version: str = "1.0.0",
-                       tags: list[str] | None = None) -> Plugin | None:
+    def publish_plugin(
+        self,
+        developer_id: str,
+        name: str,
+        description: str,
+        category: str = "other",
+        pricing: str = "free",
+        price_cents: int = 0,
+        version: str = "1.0.0",
+        tags: list[str] | None = None,
+    ) -> Plugin | None:
         dev = self._developers.get(developer_id)
         if not dev:
             return None
@@ -170,21 +185,35 @@ class MarketplaceEngine:
         now = datetime.now(UTC).isoformat()
         ver = PluginVersion(version=version, published_at=now)
         plugin = Plugin(
-            plugin_id=pid, developer_id=developer_id, name=name, slug=slug,
-            description=description, category=category, status="published",
-            pricing=pricing, price_cents=price_cents, current_version=version,
-            versions=[ver], tags=tags or [], created_at=now, updated_at=now,
+            plugin_id=pid,
+            developer_id=developer_id,
+            name=name,
+            slug=slug,
+            description=description,
+            category=category,
+            status="published",
+            pricing=pricing,
+            price_cents=price_cents,
+            current_version=version,
+            versions=[ver],
+            tags=tags or [],
+            created_at=now,
+            updated_at=now,
         )
         self._plugins[pid] = plugin
         self._slug_index[slug] = pid
         dev.plugin_ids.append(pid)
         return plugin
 
-    def add_version(self, plugin_id: str, version: str, changelog: str = "") -> PluginVersion | None:
+    def add_version(
+        self, plugin_id: str, version: str, changelog: str = ""
+    ) -> PluginVersion | None:
         p = self._plugins.get(plugin_id)
         if not p:
             return None
-        ver = PluginVersion(version=version, changelog=changelog, published_at=datetime.now(UTC).isoformat())
+        ver = PluginVersion(
+            version=version, changelog=changelog, published_at=datetime.now(UTC).isoformat()
+        )
         p.versions.append(ver)
         p.current_version = version
         p.updated_at = datetime.now(UTC).isoformat()
@@ -198,13 +227,22 @@ class MarketplaceEngine:
         pid = self._slug_index.get(slug)
         return self.get_plugin(pid) if pid else None
 
-    def search_plugins(self, query: str = "", category: str | None = None,
-                       pricing: str | None = None, sort: str = "installs",
-                       limit: int = 20) -> list[dict]:
+    def search_plugins(
+        self,
+        query: str = "",
+        category: str | None = None,
+        pricing: str | None = None,
+        sort: str = "installs",
+        limit: int = 20,
+    ) -> list[dict]:
         results = [p for p in self._plugins.values() if p.status == "published"]
         if query:
             q = query.lower()
-            results = [p for p in results if q in p.name.lower() or q in p.description.lower() or q in p.slug]
+            results = [
+                p
+                for p in results
+                if q in p.name.lower() or q in p.description.lower() or q in p.slug
+            ]
         if category:
             results = [p for p in results if p.category == category]
         if pricing:
@@ -236,7 +274,9 @@ class MarketplaceEngine:
         if any(i.user_id == user_id and i.uninstalled_at is None for i in existing):
             return None
         iid = uuid.uuid4().hex[:12]
-        inst = PluginInstall(iid, plugin_id, user_id, p.current_version, datetime.now(UTC).isoformat())
+        inst = PluginInstall(
+            iid, plugin_id, user_id, p.current_version, datetime.now(UTC).isoformat()
+        )
         self._installs.setdefault(plugin_id, []).append(inst)
         p.install_count += 1
         dev = self._developers.get(p.developer_id)
@@ -264,13 +304,16 @@ class MarketplaceEngine:
 
     # --- Reviews ---
 
-    def add_review(self, plugin_id: str, user_id: str, rating: int,
-                   title: str = "", body: str = "") -> PluginReview | None:
+    def add_review(
+        self, plugin_id: str, user_id: str, rating: int, title: str = "", body: str = ""
+    ) -> PluginReview | None:
         if plugin_id not in self._plugins:
             return None
         rating = max(1, min(5, rating))
         rid = uuid.uuid4().hex[:12]
-        review = PluginReview(rid, plugin_id, user_id, rating, title, body, 0, datetime.now(UTC).isoformat())
+        review = PluginReview(
+            rid, plugin_id, user_id, rating, title, body, 0, datetime.now(UTC).isoformat()
+        )
         self._reviews.setdefault(plugin_id, []).append(review)
         self._recalc_rating(plugin_id)
         return review
@@ -297,10 +340,17 @@ class MarketplaceEngine:
 
     # --- Collections ---
 
-    def create_collection(self, name: str, description: str = "",
-                          plugin_ids: list[str] | None = None, curator_id: str = "") -> Collection:
+    def create_collection(
+        self,
+        name: str,
+        description: str = "",
+        plugin_ids: list[str] | None = None,
+        curator_id: str = "",
+    ) -> Collection:
         cid = uuid.uuid4().hex[:12]
-        coll = Collection(cid, name, description, plugin_ids or [], curator_id, datetime.now(UTC).isoformat())
+        coll = Collection(
+            cid, name, description, plugin_ids or [], curator_id, datetime.now(UTC).isoformat()
+        )
         self._collections[cid] = coll
         return coll
 

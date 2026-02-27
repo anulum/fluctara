@@ -8,13 +8,12 @@
 
 from __future__ import annotations
 
-import math
-from enum import Enum
+from enum import StrEnum
 
 import numpy as np
 
 
-class PatternType(str, Enum):
+class PatternType(StrEnum):
     CHLADNI = "chladni"
     FARADAY = "faraday"
     LISSAJOUS = "lissajous"
@@ -31,50 +30,67 @@ class CymaticsEngine:
         x = np.linspace(0, 1, self._res)
         y = np.linspace(0, 1, self._res)
         X, Y = np.meshgrid(x, y)
-        Z = np.cos(m * np.pi * X) * np.cos(n * np.pi * Y) - np.cos(n * np.pi * X) * np.cos(m * np.pi * Y)
+        Z = np.cos(m * np.pi * X) * np.cos(n * np.pi * Y) - np.cos(n * np.pi * X) * np.cos(
+            m * np.pi * Y
+        )
         Z = Z / (np.max(np.abs(Z)) + 1e-12)
         return {
             "type": "chladni",
-            "m": m, "n": n, "frequency": frequency,
+            "m": m,
+            "n": n,
+            "frequency": frequency,
             "resolution": self._res,
             "data": Z.tolist(),
             "nodal_fraction": float(np.mean(np.abs(Z) < 0.05)),
         }
 
-    def faraday(self, frequency: float = 80.0, amplitude: float = 0.8, viscosity: float = 0.1) -> dict:
+    def faraday(
+        self, frequency: float = 80.0, amplitude: float = 0.8, viscosity: float = 0.1
+    ) -> dict:
         """Faraday wave pattern on circular domain."""
         r = np.linspace(0, 1, self._res)
         theta = np.linspace(0, 2 * np.pi, self._res)
         R, T = np.meshgrid(r, theta)
         k = 2 * np.pi * frequency / 343.0  # wavenumber
         from scipy.special import j0
+
         Z = amplitude * j0(k * R * 10) * np.cos(3 * T)
         Z = Z / (np.max(np.abs(Z)) + 1e-12)
         return {
             "type": "faraday",
-            "frequency": frequency, "amplitude": amplitude,
+            "frequency": frequency,
+            "amplitude": amplitude,
             "resolution": self._res,
             "data": Z.tolist(),
         }
 
-    def lissajous(self, freq_x: float = 3.0, freq_y: float = 4.0,
-                  phase: float = 0.0, n_points: int = 1000) -> dict:
+    def lissajous(
+        self, freq_x: float = 3.0, freq_y: float = 4.0, phase: float = 0.0, n_points: int = 1000
+    ) -> dict:
         t = np.linspace(0, 2 * np.pi, n_points)
         x = np.sin(freq_x * t + phase)
         y = np.sin(freq_y * t)
         return {
             "type": "lissajous",
-            "freq_x": freq_x, "freq_y": freq_y, "phase": phase,
-            "x": x.tolist(), "y": y.tolist(),
+            "freq_x": freq_x,
+            "freq_y": freq_y,
+            "phase": phase,
+            "x": x.tolist(),
+            "y": y.tolist(),
         }
 
-    def oscilloscope(self, frequencies: list[float], amplitudes: list[float] | None = None,
-                     duration_ms: float = 50.0, sample_rate: int = 44100) -> dict:
+    def oscilloscope(
+        self,
+        frequencies: list[float],
+        amplitudes: list[float] | None = None,
+        duration_ms: float = 50.0,
+        sample_rate: int = 44100,
+    ) -> dict:
         n = int(sample_rate * duration_ms / 1000)
         t = np.linspace(0, duration_ms / 1000, n)
         amps = amplitudes or [1.0 / len(frequencies)] * len(frequencies)
         signal = np.zeros(n)
-        for f, a in zip(frequencies, amps):
+        for f, a in zip(frequencies, amps, strict=False):
             signal += a * np.sin(2 * np.pi * f * t)
         return {
             "type": "oscilloscope",
@@ -82,12 +98,15 @@ class CymaticsEngine:
             "samples": n,
             "data": signal.tolist(),
             "peak": float(np.max(np.abs(signal))),
-            "rms": float(np.sqrt(np.mean(signal ** 2))),
+            "rms": float(np.sqrt(np.mean(signal**2))),
         }
 
-    def spectrum(self, signal: list[float] | None = None,
-                 frequencies: list[float] | None = None,
-                 sample_rate: int = 44100) -> dict:
+    def spectrum(
+        self,
+        signal: list[float] | None = None,
+        frequencies: list[float] | None = None,
+        sample_rate: int = 44100,
+    ) -> dict:
         if signal:
             arr = np.array(signal)
         elif frequencies:
@@ -113,10 +132,22 @@ class CymaticsEngine:
     def scpn_mapped_pattern(self, layer: int, phase: float = 0.0) -> dict:
         """Map SCPN layer to cymatics visualization."""
         layer_map = {
-            1: (2, 3, 1.0), 2: (3, 4, 2.0), 3: (4, 5, 3.0), 4: (5, 6, 4.0),
-            5: (3, 7, 5.0), 6: (4, 8, 6.0), 7: (5, 9, 7.0), 8: (6, 10, 8.0),
-            9: (7, 11, 9.0), 10: (8, 12, 10.0), 11: (5, 13, 11.0), 12: (6, 14, 12.0),
-            13: (7, 15, 13.0), 14: (8, 16, 14.0), 15: (9, 17, 15.0), 16: (10, 18, 16.0),
+            1: (2, 3, 1.0),
+            2: (3, 4, 2.0),
+            3: (4, 5, 3.0),
+            4: (5, 6, 4.0),
+            5: (3, 7, 5.0),
+            6: (4, 8, 6.0),
+            7: (5, 9, 7.0),
+            8: (6, 10, 8.0),
+            9: (7, 11, 9.0),
+            10: (8, 12, 10.0),
+            11: (5, 13, 11.0),
+            12: (6, 14, 12.0),
+            13: (7, 15, 13.0),
+            14: (8, 16, 14.0),
+            15: (9, 17, 15.0),
+            16: (10, 18, 16.0),
         }
         m, n, base = layer_map.get(layer, (3, 5, 1.0))
         pattern = self.chladni(m, n, frequency=base * 55.0)

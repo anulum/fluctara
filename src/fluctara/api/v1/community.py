@@ -9,7 +9,12 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.community.engine import CommunityManager, ChallengeType, ProtocolVisibility, SessionMode
+from fluctara.community.engine import (
+    ChallengeType,
+    CommunityManager,
+    ProtocolVisibility,
+    SessionMode,
+)
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
@@ -24,6 +29,7 @@ def _lazy() -> CommunityManager:
 
 
 # --- Request models ---
+
 
 class CreateProfileRequest(BaseModel):
     user_id: str
@@ -114,12 +120,16 @@ class AwardBadgeRequest(BaseModel):
 
 # --- Profile endpoints ---
 
+
 @router.post("/profiles")
 def create_profile(req: CreateProfileRequest):
-    return asdict(_lazy().create_profile(
-        req.user_id, req.display_name,
-        {"bio": req.bio, "avatar_url": req.avatar_url, "specialties": req.specialties},
-    ))
+    return asdict(
+        _lazy().create_profile(
+            req.user_id,
+            req.display_name,
+            {"bio": req.bio, "avatar_url": req.avatar_url, "specialties": req.specialties},
+        )
+    )
 
 
 @router.get("/profiles/{user_id}")
@@ -164,6 +174,7 @@ def get_experts():
 
 # --- Marketplace endpoints ---
 
+
 @router.post("/marketplace/share")
 def share_protocol(req: ShareProtocolRequest):
     data = req.model_dump()
@@ -174,9 +185,15 @@ def share_protocol(req: ShareProtocolRequest):
 
 @router.post("/marketplace/browse")
 def browse_protocols(req: BrowseRequest):
-    return {"protocols": _lazy().marketplace.browse_protocols(
-        req.goal, req.tags, req.sort_by, req.limit, req.offset,
-    )}
+    return {
+        "protocols": _lazy().marketplace.browse_protocols(
+            req.goal,
+            req.tags,
+            req.sort_by,
+            req.limit,
+            req.offset,
+        )
+    }
 
 
 @router.get("/marketplace/{protocol_id}")
@@ -217,6 +234,7 @@ def get_user_library(user_id: str):
 
 
 # --- Group session endpoints ---
+
 
 @router.post("/sessions")
 def create_session(req: CreateSessionRequest):
@@ -282,6 +300,7 @@ def list_scheduled_sessions():
 
 
 # --- Challenge endpoints ---
+
 
 @router.post("/challenges")
 def create_challenge(req: CreateChallengeRequest):

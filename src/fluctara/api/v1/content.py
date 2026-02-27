@@ -44,8 +44,13 @@ class CreatePlaylistRequest(BaseModel):
 
 
 @router.get("/items")
-def list_content(category: str | None = None, difficulty: str | None = None,
-                 featured: bool | None = None, search: str | None = None, limit: int = 50):
+def list_content(
+    category: str | None = None,
+    difficulty: str | None = None,
+    featured: bool | None = None,
+    search: str | None = None,
+    limit: int = 50,
+):
     return {"items": _lazy().list_content(category, difficulty, featured, search, limit)}
 
 
@@ -102,7 +107,9 @@ def get_recommendations(user_id: str, limit: int = 5):
 
 @router.post("/playlists")
 def create_playlist(req: CreatePlaylistRequest):
-    return _lazy().create_playlist(req.user_id, req.title, req.description, req.content_ids, req.is_public)
+    return _lazy().create_playlist(
+        req.user_id, req.title, req.description, req.content_ids, req.is_public
+    )
 
 
 @router.get("/playlists")

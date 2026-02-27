@@ -56,7 +56,11 @@ def list_goals():
 @router.post("/blueprints")
 def generate_blueprint(req: BlueprintRequest):
     bp = _lazy().generate_blueprint(
-        req.goal, req.duration_seconds, req.user_id, req.template_id, req.metadata,
+        req.goal,
+        req.duration_seconds,
+        req.user_id,
+        req.template_id,
+        req.metadata,
     )
     return asdict(bp)
 
@@ -104,8 +108,13 @@ def get_template(template_id: str):
 @router.post("/outcomes")
 def record_outcome(req: OutcomeRequest):
     rec = _lazy().record_outcome(
-        req.blueprint_id, req.user_id, req.completed,
-        req.self_report_score, req.evs_score, req.duration_actual, req.notes,
+        req.blueprint_id,
+        req.user_id,
+        req.completed,
+        req.self_report_score,
+        req.evs_score,
+        req.duration_actual,
+        req.notes,
     )
     return asdict(rec)
 
