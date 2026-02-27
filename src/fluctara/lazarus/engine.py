@@ -1,0 +1,213 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Lazarus Protocol — consciousness-mediated healing across 16 SCPN layers.
+
+Core mechanics: Kuramoto phase synchronization → global coherence order
+parameter Phi → theurgic mode (Phi > 0.95 → 1.75x healing acceleration).
+Coupling matrix Knm encodes inter-layer interactions from SCPN theory.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+import numpy as np
+
+PHI_THRESHOLD = 0.95
+ALPHA_HEAL_MAX = 1.80  # maximum healing acceleration factor
+THEURGIC_MULTIPLIER = 1.75
+
+# Natural frequencies per SCPN layer (L1–L16, rad/s)
+LAYER_FREQUENCIES = np.array(
+    [
+        1.329,
+        1.218,
+        1.155,
+        1.091,
+        1.047,
+        1.023,
+        1.012,
+        1.006,
+        1.003,
+        1.001,
+        1.000,
+        0.999,
+        0.998,
+        0.997,
+        0.995,
+        0.991,
+    ]
+)
+
+# Base coupling strength, decay, calibration anchors — from SCPN parameter catalogue
+K_BASE = 0.45
+K_DECAY = 0.3
+CALIBRATION = {(1, 2): 0.302, (2, 3): 0.201, (3, 4): 0.252, (4, 5): 0.154}
+CROSS_BOOSTS = {(0, 15): 0.05, (4, 6): 0.15}
+
+
+class HealingTarget(StrEnum):
+    WOUND_HEALING = "wound_healing"
+    IMMUNE_BOOST = "immune_boost"
+    CELLULAR_REGENERATION = "cellular_regeneration"
+    STRESS_REDUCTION = "stress_reduction"
+    COGNITIVE_ENHANCEMENT = "cognitive_enhancement"
+    EMOTIONAL_BALANCE = "emotional_balance"
+    LONGEVITY = "longevity"
+
+
+# Layer weight emphasis per healing target
+TARGET_WEIGHTS: dict[HealingTarget, list[float]] = {
+    HealingTarget.WOUND_HEALING: [1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    HealingTarget.IMMUNE_BOOST: [1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    HealingTarget.CELLULAR_REGENERATION: [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    HealingTarget.STRESS_REDUCTION: [1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1],
+    HealingTarget.COGNITIVE_ENHANCEMENT: [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1],
+    HealingTarget.EMOTIONAL_BALANCE: [1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    HealingTarget.LONGEVITY: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2],
+}
+
+
+def build_coupling_matrix(n: int = 16) -> np.ndarray:
+    K = np.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            dist = abs(i - j)
+            K[i, j] = K_BASE * math.exp(-K_DECAY * dist)
+    for (a, b), val in CALIBRATION.items():
+        K[a, b] = val
+        K[b, a] = val
+    for (a, b), boost in CROSS_BOOSTS.items():
+        K[a, b] += boost
+        K[b, a] += boost
+    return K
+
+
+@dataclass
+class LayerState:
+    coherence: float = 0.0
+    phase: float = 0.0
+    activation: float = 0.0
+
+
+@dataclass
+class LazarusSession:
+    session_id: str = ""
+    target: HealingTarget = HealingTarget.STRESS_REDUCTION
+    phi: float = 0.0
+    alpha_heal: float = 1.0
+    theurgic_mode: bool = False
+    vibrana_strength: float = 0.85
+    adaptation_count: int = 0
+    layers: list[LayerState] = field(default_factory=lambda: [LayerState() for _ in range(16)])
+    started_at: float = 0.0
+    epigenetic_markers: dict[str, float] = field(default_factory=dict)
+
+
+class LazarusEngine:
+    N_LAYERS = 16
+
+    def __init__(self):
+        self._Knm = build_coupling_matrix(self.N_LAYERS)
+        self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
+        self._session: LazarusSession | None = None
+
+    @property
+    def session(self) -> LazarusSession | None:
+        return self._session
+
+    @property
+    def coupling_matrix(self) -> np.ndarray:
+        return self._Knm
+
+    def create_session(self, target: str = "stress_reduction") -> LazarusSession:
+        self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
+        self._session = LazarusSession(
+            session_id=uuid.uuid4().hex[:16],
+            target=HealingTarget(target),
+            started_at=time.monotonic(),
+        )
+        return self._session
+
+    def update(self, dt: float = 0.01, biometric_coherence: float = 0.0) -> dict:
+        if self._session is None:
+            raise RuntimeError("No active session")
+
+        self._evolve_phases(dt)
+        phi = self._compute_phi()
+        self._session.phi = phi
+
+        theurgic = phi >= PHI_THRESHOLD
+        self._session.theurgic_mode = theurgic
+
+        alpha = 1.0 + (ALPHA_HEAL_MAX - 1.0) * phi
+        if theurgic:
+            alpha *= THEURGIC_MULTIPLIER
+        self._session.alpha_heal = min(alpha, ALPHA_HEAL_MAX * THEURGIC_MULTIPLIER)
+
+        self._session.vibrana_strength = 0.3 + 0.7 * phi
+
+        weights = TARGET_WEIGHTS.get(self._session.target, [1] * 16)
+        for i, ls in enumerate(self._session.layers):
+            ls.phase = float(self._phases[i])
+            ls.coherence = float(phi * weights[i] / max(weights))
+            ls.activation = 0.2 + 0.8 * ls.coherence * (1 + 0.3 * biometric_coherence)
+
+        self._update_epigenetics(phi, biometric_coherence)
+
+        return {
+            "phi": round(phi, 4),
+            "alpha_heal": round(self._session.alpha_heal, 3),
+            "theurgic_mode": theurgic,
+            "vibrana_strength": round(self._session.vibrana_strength, 3),
+        }
+
+    def end_session(self) -> dict:
+        if self._session is None:
+            return {"error": "no session"}
+        elapsed = time.monotonic() - self._session.started_at
+        summary = {
+            "session_id": self._session.session_id,
+            "target": self._session.target.value,
+            "duration_s": round(elapsed, 1),
+            "final_phi": round(self._session.phi, 4),
+            "peak_alpha_heal": round(self._session.alpha_heal, 3),
+            "theurgic_activated": self._session.theurgic_mode,
+            "adaptation_count": self._session.adaptation_count,
+            "epigenetic_markers": self._session.epigenetic_markers,
+        }
+        self._session = None
+        return summary
+
+    def _evolve_phases(self, dt: float) -> None:
+        """Kuramoto step: dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n)."""
+        diff = self._phases[np.newaxis, :] - self._phases[:, np.newaxis]
+        coupling = np.sum(self._Knm * np.sin(diff), axis=1)
+        self._phases += dt * (LAYER_FREQUENCIES + coupling)
+        self._phases %= 2 * np.pi
+
+    def _compute_phi(self) -> float:
+        """Global coherence order parameter R = |1/N Σ exp(iθ_n)|."""
+        z = np.mean(np.exp(1j * self._phases))
+        return float(np.abs(z))
+
+    def _update_epigenetics(self, phi: float, bio: float) -> None:
+        markers = self._session.epigenetic_markers
+        markers["telomerase_activation"] = min(
+            1.0, markers.get("telomerase_activation", 0) + 0.001 * phi
+        )
+        markers["nf_kb_suppression"] = min(
+            1.0, markers.get("nf_kb_suppression", 0) + 0.001 * phi * (1 + bio)
+        )
+        markers["bdnf_expression"] = min(1.0, markers.get("bdnf_expression", 0) + 0.0008 * phi)
+        markers["sirt1_activation"] = min(1.0, markers.get("sirt1_activation", 0) + 0.0005 * phi)

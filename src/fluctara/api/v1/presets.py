@@ -1,0 +1,88 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for preset management."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.platform.presets import PresetManager
+
+router = APIRouter(prefix="/api/v1/presets", tags=["presets"])
+
+_mgr: PresetManager | None = None
+
+
+def _lazy() -> PresetManager:
+    global _mgr
+    if _mgr is None:
+        _mgr = PresetManager()
+    return _mgr
+
+
+class CreatePresetRequest(BaseModel):
+    name: str
+    beat_frequency: float = Field(gt=0)
+    carrier_frequency: float = Field(gt=0)
+    duration_min: int = Field(gt=0)
+    category: str = "custom"
+    description: str = ""
+    user_id: str = "anonymous"
+    modulation_depth: float = 0.8
+    tags: list[str] = []
+
+
+@router.get("/")
+def list_presets(category: str | None = None):
+    from fluctara.platform.presets import PresetCategory
+
+    cat = PresetCategory(category) if category else None
+    return {"presets": [asdict(p) for p in _lazy().list_all(cat)]}
+
+
+@router.get("/builtin")
+def list_builtin():
+    return {"presets": {k: asdict(v) for k, v in _lazy().get_builtin().items()}}
+
+
+@router.get("/{preset_id}")
+def get_preset(preset_id: str):
+    p = _lazy().get_preset(preset_id)
+    if p is None:
+        raise HTTPException(404, "Preset not found")
+    return asdict(p)
+
+
+@router.post("/")
+def create_preset(req: CreatePresetRequest):
+    p = _lazy().create_user_preset(
+        name=req.name,
+        beat_frequency=req.beat_frequency,
+        carrier_frequency=req.carrier_frequency,
+        duration_min=req.duration_min,
+        category=req.category,
+        user_id=req.user_id,
+        description=req.description,
+        modulation_depth=req.modulation_depth,
+        tags=req.tags,
+    )
+    return asdict(p)
+
+
+@router.delete("/{preset_id}")
+def delete_preset(preset_id: str):
+    if not _lazy().delete_user_preset(preset_id):
+        raise HTTPException(404, "Preset not found or is built-in")
+    return {"status": "deleted"}
+
+
+@router.get("/search/{query}")
+def search_presets(query: str):
+    return {"results": [asdict(p) for p in _lazy().search(query)]}

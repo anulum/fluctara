@@ -1,0 +1,229 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Continuous biometric monitor — real-time alerting and trend detection.
+
+Threshold-based alerts with adaptive baselines. Trend analysis over
+sliding windows: improving/declining/stable classification.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class AlertLevel(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class TrendDirection(StrEnum):
+    IMPROVING = "improving"
+    STABLE = "stable"
+    DECLINING = "declining"
+
+
+THRESHOLDS = {
+    "hrv_sdnn": {"warning": 20.0, "critical": 10.0, "direction": "below"},
+    "heart_rate": {"warning": 100.0, "critical": 120.0, "direction": "above"},
+    "stress_level": {"warning": 70.0, "critical": 85.0, "direction": "above"},
+}
+
+# Trend thresholds: % change considered significant
+TREND_THRESHOLDS = {
+    "hrv_sdnn": {"improving": 5.0, "declining": -5.0},
+    "hrv_rmssd": {"improving": 5.0, "declining": -5.0},
+    "heart_rate": {"improving": -3.0, "declining": 3.0},
+    "stress_level": {"improving": -5.0, "declining": 5.0},
+    "coherence": {"improving": 5.0, "declining": -5.0},
+}
+
+
+@dataclass
+class BiometricSample:
+    timestamp: float
+    source: str
+    hrv_sdnn: float = 0.0
+    hrv_rmssd: float = 0.0
+    heart_rate: float = 0.0
+    stress_level: float = 0.0
+    coherence: float = 0.0
+    respiratory_rate: float = 0.0
+
+
+@dataclass
+class Alert:
+    alert_id: str
+    level: AlertLevel
+    metric: str
+    value: float
+    threshold: float
+    message: str
+    timestamp: float
+    acknowledged: bool = False
+
+
+@dataclass
+class TrendResult:
+    metric: str
+    direction: TrendDirection
+    change_pct: float
+    start_value: float
+    current_value: float
+
+
+@dataclass
+class MonitoringSession:
+    session_id: str
+    user_id: str
+    samples: list[BiometricSample] = field(default_factory=list)
+    alerts: list[Alert] = field(default_factory=list)
+    is_active: bool = True
+    started_at: float = 0.0
+
+
+class ContinuousMonitor:
+    def __init__(self):
+        self._sessions: dict[str, MonitoringSession] = {}
+        self._callbacks: list = []
+
+    def start_session(self, user_id: str) -> MonitoringSession:
+        session = MonitoringSession(
+            session_id=uuid.uuid4().hex[:12],
+            user_id=user_id,
+            started_at=time.monotonic(),
+        )
+        self._sessions[session.session_id] = session
+        return session
+
+    def add_sample(self, session_id: str, sample: BiometricSample) -> list[Alert]:
+        session = self._sessions.get(session_id)
+        if not session or not session.is_active:
+            return []
+        session.samples.append(sample)
+        new_alerts = self._check_thresholds(sample)
+        session.alerts.extend(new_alerts)
+        for cb in self._callbacks:
+            cb(session_id, sample, new_alerts)
+        return new_alerts
+
+    def get_trends(self, session_id: str) -> list[TrendResult]:
+        session = self._sessions.get(session_id)
+        if not session or len(session.samples) < 6:
+            return []
+        results = []
+        for metric in TREND_THRESHOLDS:
+            values = [getattr(s, metric, 0) for s in session.samples if getattr(s, metric, 0) > 0]
+            if len(values) < 6:
+                continue
+            start = sum(values[:3]) / 3
+            current = sum(values[-3:]) / 3
+            if start == 0:
+                continue
+            change = (current - start) / start * 100
+            thresholds = TREND_THRESHOLDS[metric]
+            if change >= thresholds["improving"]:
+                direction = TrendDirection.IMPROVING
+            elif change <= thresholds["declining"]:
+                direction = TrendDirection.DECLINING
+            else:
+                direction = TrendDirection.STABLE
+            results.append(
+                TrendResult(metric, direction, round(change, 1), round(start, 2), round(current, 2))
+            )
+        return results
+
+    def get_state(self, session_id: str) -> dict:
+        session = self._sessions.get(session_id)
+        if not session:
+            return {"error": "not found"}
+        latest = session.samples[-1] if session.samples else None
+        trends = self.get_trends(session_id)
+        active_alerts = [a for a in session.alerts if not a.acknowledged]
+        return {
+            "session_id": session.session_id,
+            "sample_count": len(session.samples),
+            "latest": {
+                "hrv_sdnn": latest.hrv_sdnn,
+                "heart_rate": latest.heart_rate,
+                "stress_level": latest.stress_level,
+                "coherence": latest.coherence,
+            }
+            if latest
+            else None,
+            "trends": [
+                {"metric": t.metric, "direction": t.direction.value, "change_pct": t.change_pct}
+                for t in trends
+            ],
+            "active_alerts": len(active_alerts),
+            "elapsed_s": round(time.monotonic() - session.started_at, 1),
+        }
+
+    def stop_session(self, session_id: str) -> dict:
+        session = self._sessions.get(session_id)
+        if not session:
+            return {"error": "not found"}
+        session.is_active = False
+        elapsed = time.monotonic() - session.started_at
+        trends = self.get_trends(session_id)
+        return {
+            "session_id": session.session_id,
+            "duration_s": round(elapsed, 1),
+            "total_samples": len(session.samples),
+            "total_alerts": len(session.alerts),
+            "trends": [
+                {"metric": t.metric, "direction": t.direction.value, "change_pct": t.change_pct}
+                for t in trends
+            ],
+        }
+
+    def acknowledge_alert(self, session_id: str, alert_id: str) -> bool:
+        session = self._sessions.get(session_id)
+        if not session:
+            return False
+        for a in session.alerts:
+            if a.alert_id == alert_id:
+                a.acknowledged = True
+                return True
+        return False
+
+    def on_sample(self, callback):
+        self._callbacks.append(callback)
+
+    def _check_thresholds(self, sample: BiometricSample) -> list[Alert]:
+        alerts = []
+        for metric, config in THRESHOLDS.items():
+            value = getattr(sample, metric, None)
+            if value is None or value == 0:
+                continue
+            for level_name in ("critical", "warning"):
+                threshold = config[level_name]
+                triggered = (
+                    value < threshold if config["direction"] == "below" else value > threshold
+                )
+                if triggered:
+                    alerts.append(
+                        Alert(
+                            alert_id=uuid.uuid4().hex[:8],
+                            level=AlertLevel.CRITICAL
+                            if level_name == "critical"
+                            else AlertLevel.WARNING,
+                            metric=metric,
+                            value=round(value, 2),
+                            threshold=threshold,
+                            message=(
+                                f"{metric} {config['direction']} "
+                                f"{level_name} threshold: {value:.1f} vs {threshold}"
+                            ),
+                            timestamp=sample.timestamp,
+                        )
+                    )
+                    break
+        return alerts

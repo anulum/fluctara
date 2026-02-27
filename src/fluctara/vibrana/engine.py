@@ -1,0 +1,201 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""VIBRANA sacred geometry engine — patterns, modes, entrainment bridge.
+
+Maps entrainment frequency + biometrics → visual geometry parameters
+with photosensitivity safety (15 Hz hard cap on visual frequency).
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+PHI = 1.6180339887498949
+THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
+MAX_VISUAL_FREQ = 15.0  # Hz — photosensitivity safety ceiling
+
+
+class VIBRANAMode(StrEnum):
+    THEURGIC = "theurgic"
+    HEALING = "healing"
+    MEDITATION = "meditation"
+    COSMIC = "cosmic"
+    FOCUS = "focus"
+    CREATIVITY = "creativity"
+
+
+class GeometryPattern(StrEnum):
+    THIRTEEN_FOLD = "thirteen_fold"
+    FLOWER_OF_LIFE = "flower_of_life"
+    METATRON_CUBE = "metatron_cube"
+    TORUS = "torus"
+    MERKABA = "merkaba"
+    SRI_YANTRA = "sri_yantra"
+
+
+MODE_FREQUENCIES: dict[VIBRANAMode, tuple[float, float]] = {
+    VIBRANAMode.THEURGIC: (7.83, 15.66),  # Schumann fundamental + 1st harmonic
+    VIBRANAMode.HEALING: (10.0, 40.0),
+    VIBRANAMode.MEDITATION: (6.0, 10.0),
+    VIBRANAMode.COSMIC: (7.83, 14.3),
+    VIBRANAMode.FOCUS: (14.0, 30.0),
+    VIBRANAMode.CREATIVITY: (8.0, 12.0),
+}
+
+MODE_COLORS: dict[VIBRANAMode, dict[str, str]] = {
+    VIBRANAMode.THEURGIC: {"primary": "#FFD700", "secondary": "#FF6B35", "accent": "#FFFFFF"},
+    VIBRANAMode.HEALING: {"primary": "#00FF88", "secondary": "#00BFFF", "accent": "#88FF00"},
+    VIBRANAMode.MEDITATION: {"primary": "#7B68EE", "secondary": "#9370DB", "accent": "#E6E6FA"},
+    VIBRANAMode.COSMIC: {"primary": "#191970", "secondary": "#4B0082", "accent": "#FFD700"},
+    VIBRANAMode.FOCUS: {"primary": "#FF4500", "secondary": "#FF6347", "accent": "#FFD700"},
+    VIBRANAMode.CREATIVITY: {"primary": "#FF69B4", "secondary": "#DA70D6", "accent": "#FFB6C1"},
+}
+
+
+@dataclass
+class VIBRANAState:
+    mode: VIBRANAMode = VIBRANAMode.MEDITATION
+    pattern: GeometryPattern = GeometryPattern.THIRTEEN_FOLD
+    coherence: float = 0.0
+    field_strength: float = 0.5
+    rotation_speed: float = 1.0
+    pulse_rate: float = 6.0
+    particle_density: float = 0.5
+    active_petals: list[int] = field(default_factory=lambda: list(range(13)))
+    sync_frequency: float = 10.0
+    is_active: bool = False
+    session_start: float = 0.0
+
+
+class VIBRANAEngine:
+    def __init__(self):
+        self._state = VIBRANAState()
+
+    @property
+    def state(self) -> VIBRANAState:
+        return self._state
+
+    def configure(self, mode: str | None = None, pattern: str | None = None) -> VIBRANAState:
+        if mode is not None:
+            self._state.mode = VIBRANAMode(mode)
+            base, _ = MODE_FREQUENCIES[self._state.mode]
+            self._state.sync_frequency = base
+        if pattern is not None:
+            self._state.pattern = GeometryPattern(pattern)
+        return self._state
+
+    def start_session(self) -> VIBRANAState:
+        self._state.is_active = True
+        self._state.session_start = time.monotonic()
+        return self._state
+
+    def stop_session(self) -> dict:
+        elapsed = time.monotonic() - self._state.session_start if self._state.session_start else 0
+        summary = {
+            "mode": self._state.mode.value,
+            "pattern": self._state.pattern.value,
+            "duration_s": round(elapsed, 1),
+            "peak_coherence": self._state.coherence,
+        }
+        self._state.is_active = False
+        self._state.session_start = 0.0
+        return summary
+
+    def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict:
+        """Map audio entrainment → visual parameters with safety clamping."""
+        visual_freq = min(audio_freq, MAX_VISUAL_FREQ)
+        self._state.sync_frequency = visual_freq
+        self._state.coherence = coherence
+        self._state.field_strength = 0.3 + 0.7 * coherence
+        self._state.rotation_speed = 0.5 + visual_freq / 30.0
+        self._state.pulse_rate = visual_freq
+        self._state.particle_density = 0.2 + 0.8 * coherence
+        return {
+            "visual_frequency": visual_freq,
+            "clamped": audio_freq > MAX_VISUAL_FREQ,
+            "field_strength": self._state.field_strength,
+            "rotation_speed": self._state.rotation_speed,
+        }
+
+    def activate_petals(self, indices: list[int]) -> list[int]:
+        valid = [i for i in indices if 0 <= i < 13]
+        self._state.active_petals = valid
+        return valid
+
+    def calculate_geometry(self, pattern: str | None = None) -> dict:
+        p = GeometryPattern(pattern) if pattern else self._state.pattern
+        if p == GeometryPattern.THIRTEEN_FOLD:
+            return self._calc_thirteen_fold()
+        if p == GeometryPattern.FLOWER_OF_LIFE:
+            return self._calc_flower_of_life()
+        if p == GeometryPattern.TORUS:
+            return self._calc_torus()
+        if p == GeometryPattern.METATRON_CUBE:
+            return self._calc_metatron_cube()
+        if p == GeometryPattern.MERKABA:
+            return self._calc_merkaba()
+        return self._calc_sri_yantra()
+
+    def _calc_thirteen_fold(self) -> dict:
+        points = []
+        for i in range(13):
+            angle = i * THIRTEEN_FOLD_ANGLE
+            points.append({"x": math.cos(angle), "y": math.sin(angle), "petal": i})
+        return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
+
+    def _calc_flower_of_life(self) -> dict:
+        circles = [{"cx": 0.0, "cy": 0.0, "r": 1.0}]
+        for i in range(6):
+            angle = i * math.pi / 3
+            circles.append({"cx": math.cos(angle), "cy": math.sin(angle), "r": 1.0})
+        return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
+
+    def _calc_torus(self) -> dict:
+        points = []
+        for i in range(36):
+            theta = i * math.pi / 18
+            for j in range(18):
+                phi_angle = j * math.pi / 9
+                r = 2.0 + math.cos(phi_angle)
+                points.append(
+                    {
+                        "x": r * math.cos(theta),
+                        "y": r * math.sin(theta),
+                        "z": math.sin(phi_angle),
+                    }
+                )
+        return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
+
+    def _calc_metatron_cube(self) -> dict:
+        verts = [{"x": 0.0, "y": 0.0}]
+        for ring, r in [(6, 1.0), (6, 2.0)]:
+            for i in range(ring):
+                angle = i * 2 * math.pi / ring
+                verts.append({"x": r * math.cos(angle), "y": r * math.sin(angle)})
+        return {"pattern": "metatron_cube", "vertices": verts, "symmetry": 6}
+
+    def _calc_merkaba(self) -> dict:
+        s = 1.0
+        up_tri = [
+            {"x": 0, "y": s, "z": 0},
+            {"x": s * 0.866, "y": -s * 0.5, "z": 0},
+            {"x": -s * 0.866, "y": -s * 0.5, "z": 0},
+        ]
+        down_tri = [{"x": -v["x"], "y": -v["y"], "z": v["z"]} for v in up_tri]
+        return {"pattern": "merkaba", "up_triangle": up_tri, "down_triangle": down_tri}
+
+    def _calc_sri_yantra(self) -> dict:
+        triangles = []
+        for i in range(9):
+            angle = i * 2 * math.pi / 9
+            r = 1.0 - i * 0.08
+            direction = "up" if i % 2 == 0 else "down"
+            triangles.append({"center_angle": angle, "radius": r, "direction": direction})
+        return {"pattern": "sri_yantra", "triangles": triangles, "symmetry": 9}

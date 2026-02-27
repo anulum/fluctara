@@ -1,0 +1,452 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Astrological chart engine — ephemeris, houses, aspects, patterns, dignities.
+
+Ephemeris uses simplified mean orbital elements (Meeus, Ch. 31).
+Aspect orbs follow standard practice (Houlding 2006).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+
+class Planet(StrEnum):
+    SUN = "sun"
+    MOON = "moon"
+    MERCURY = "mercury"
+    VENUS = "venus"
+    MARS = "mars"
+    JUPITER = "jupiter"
+    SATURN = "saturn"
+    URANUS = "uranus"
+    NEPTUNE = "neptune"
+    PLUTO = "pluto"
+    NORTH_NODE = "north_node"
+    CHIRON = "chiron"
+
+
+class ZodiacSign(StrEnum):
+    ARIES = "aries"
+    TAURUS = "taurus"
+    GEMINI = "gemini"
+    CANCER = "cancer"
+    LEO = "leo"
+    VIRGO = "virgo"
+    LIBRA = "libra"
+    SCORPIO = "scorpio"
+    SAGITTARIUS = "sagittarius"
+    CAPRICORN = "capricorn"
+    AQUARIUS = "aquarius"
+    PISCES = "pisces"
+
+
+SIGN_LIST = list(ZodiacSign)
+
+# Aspect: (angle, orb) — standard practice
+ASPECT_DEFS: dict[str, tuple[float, float]] = {
+    "conjunction": (0.0, 8.0),
+    "opposition": (180.0, 8.0),
+    "trine": (120.0, 8.0),
+    "square": (90.0, 7.0),
+    "sextile": (60.0, 6.0),
+    "quincunx": (150.0, 3.0),
+    "semisextile": (30.0, 2.0),
+}
+
+# Mean orbital elements: (L0_deg at J2000, rate_deg_per_day) — Meeus Ch.31
+ELEMENTS: dict[Planet, tuple[float, float]] = {
+    Planet.MERCURY: (252.251, 4.09233),
+    Planet.VENUS: (181.980, 1.60217),
+    Planet.MARS: (355.433, 0.52403),
+    Planet.JUPITER: (34.351, 0.08309),
+    Planet.SATURN: (50.077, 0.03346),
+    Planet.URANUS: (314.055, 0.01173),
+    Planet.NEPTUNE: (304.349, 0.00598),
+    Planet.PLUTO: (238.929, 0.00397),
+    Planet.CHIRON: (209.0, 0.01971),
+}
+
+RULERSHIPS: dict[ZodiacSign, Planet] = {
+    ZodiacSign.ARIES: Planet.MARS,
+    ZodiacSign.TAURUS: Planet.VENUS,
+    ZodiacSign.GEMINI: Planet.MERCURY,
+    ZodiacSign.CANCER: Planet.MOON,
+    ZodiacSign.LEO: Planet.SUN,
+    ZodiacSign.VIRGO: Planet.MERCURY,
+    ZodiacSign.LIBRA: Planet.VENUS,
+    ZodiacSign.SCORPIO: Planet.PLUTO,
+    ZodiacSign.SAGITTARIUS: Planet.JUPITER,
+    ZodiacSign.CAPRICORN: Planet.SATURN,
+    ZodiacSign.AQUARIUS: Planet.URANUS,
+    ZodiacSign.PISCES: Planet.NEPTUNE,
+}
+
+EXALTATIONS: dict[Planet, tuple[ZodiacSign, int]] = {
+    Planet.SUN: (ZodiacSign.ARIES, 19),
+    Planet.MOON: (ZodiacSign.TAURUS, 3),
+    Planet.MERCURY: (ZodiacSign.VIRGO, 15),
+    Planet.VENUS: (ZodiacSign.PISCES, 27),
+    Planet.MARS: (ZodiacSign.CAPRICORN, 28),
+    Planet.JUPITER: (ZodiacSign.CANCER, 15),
+    Planet.SATURN: (ZodiacSign.LIBRA, 21),
+}
+
+FIXED_STARS: dict[str, tuple[float, str, str]] = {
+    "Regulus": (149.83, "Mars/Jupiter", "success, fame"),
+    "Spica": (203.83, "Venus/Mercury", "brilliance"),
+    "Antares": (249.77, "Mars/Jupiter", "intensity"),
+    "Aldebaran": (69.95, "Mars", "courage"),
+    "Fomalhaut": (333.85, "Venus/Mercury", "idealism"),
+    "Algol": (56.17, "Saturn/Jupiter", "transformation"),
+    "Sirius": (104.07, "Jupiter/Mars", "ambition"),
+    "Vega": (285.27, "Venus/Mercury", "artistic talent"),
+}
+
+J2000 = 2451545.0
+
+
+@dataclass
+class PlanetPosition:
+    planet: Planet
+    longitude: float
+    sign: ZodiacSign
+    degree_in_sign: float
+    retrograde: bool
+    speed: float
+
+
+@dataclass
+class Aspect:
+    planet1: Planet
+    planet2: Planet
+    aspect_type: str
+    orb: float
+    applying: bool
+    strength: float
+
+
+@dataclass
+class House:
+    number: int
+    cusp: float
+    sign: ZodiacSign
+
+
+@dataclass
+class NatalChart:
+    dt: datetime
+    latitude: float
+    longitude: float
+    positions: dict[Planet, PlanetPosition] = field(default_factory=dict)
+    houses: list[House] = field(default_factory=list)
+    aspects: list[Aspect] = field(default_factory=list)
+    ascendant: float = 0.0
+    midheaven: float = 0.0
+    patterns: list[str] = field(default_factory=list)
+
+
+def _julian_day(dt: datetime) -> float:
+    y, m = dt.year, dt.month
+    if m <= 2:
+        y -= 1
+        m += 12
+    A = y // 100
+    B = 2 - A + A // 4
+    day_frac = (dt.hour + dt.minute / 60 + dt.second / 3600) / 24
+    return int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + dt.day + B - 1524.5 + day_frac
+
+
+def _days_j2000(dt: datetime) -> float:
+    return _julian_day(dt) - J2000
+
+
+def _sign(lon: float) -> ZodiacSign:
+    return SIGN_LIST[int(lon / 30) % 12]
+
+
+def _sun_longitude(d: float) -> float:
+    L = (280.460 + 0.9856474 * d) % 360
+    g = math.radians((357.528 + 0.9856003 * d) % 360)
+    return (L + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g)) % 360
+
+
+def _moon_longitude(d: float) -> float:
+    L = (218.316 + 13.176396 * d) % 360
+    M = math.radians((134.963 + 13.064993 * d) % 360)
+    return (L + 6.289 * math.sin(M)) % 360
+
+
+def _planet_longitude(planet: Planet, d: float) -> float:
+    if planet == Planet.SUN:
+        return _sun_longitude(d)
+    if planet == Planet.MOON:
+        return _moon_longitude(d)
+    if planet == Planet.NORTH_NODE:
+        return (125.044 - 0.0529539 * d) % 360
+    elem = ELEMENTS.get(planet)
+    if not elem:
+        return 0.0
+    return (elem[0] + elem[1] * d) % 360
+
+
+def _planet_speed(planet: Planet) -> float:
+    if planet == Planet.SUN:
+        return 0.9856
+    if planet == Planet.MOON:
+        return 13.176
+    if planet == Planet.NORTH_NODE:
+        return -0.0530
+    elem = ELEMENTS.get(planet)
+    return elem[1] if elem else 0.0
+
+
+def _is_retrograde(planet: Planet, dt: datetime) -> bool:
+    if planet in (Planet.SUN, Planet.MOON):
+        return False
+    if planet == Planet.NORTH_NODE:
+        return True
+    d1 = _days_j2000(dt)
+    d2 = _days_j2000(dt + timedelta(days=1))
+    diff = (_planet_longitude(planet, d2) - _planet_longitude(planet, d1) + 180) % 360 - 180
+    return diff < 0
+
+
+def all_positions(dt: datetime) -> dict[Planet, PlanetPosition]:
+    d = _days_j2000(dt)
+    positions = {}
+    for p in Planet:
+        lon = _planet_longitude(p, d)
+        positions[p] = PlanetPosition(
+            planet=p,
+            longitude=lon,
+            sign=_sign(lon),
+            degree_in_sign=lon % 30,
+            retrograde=_is_retrograde(p, dt),
+            speed=_planet_speed(p),
+        )
+    return positions
+
+
+def _local_sidereal_time(dt: datetime, longitude: float) -> float:
+    d = _days_j2000(dt)
+    gst = (280.46061837 + 360.98564736629 * d) % 360
+    return ((gst + longitude) % 360) / 15.0
+
+
+def _ascendant(lst_h: float, lat: float) -> float:
+    lst = math.radians(lst_h * 15)
+    la = math.radians(lat)
+    obl = math.radians(23.4393)
+    return (
+        math.degrees(
+            math.atan2(
+                -math.cos(lst),
+                math.sin(lst) * math.cos(obl) + math.tan(la) * math.sin(obl),
+            )
+        )
+        % 360
+    )
+
+
+def _midheaven(lst_h: float) -> float:
+    lst = math.radians(lst_h * 15)
+    obl = math.radians(23.4393)
+    return (
+        math.degrees(
+            math.atan2(
+                math.sin(lst),
+                math.cos(lst) * math.cos(obl),
+            )
+        )
+        % 360
+    )
+
+
+def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    lst = _local_sidereal_time(dt, lon)
+    asc = _ascendant(lst, lat)
+    mc = _midheaven(lst)
+    idx = int(asc / 30) % 12
+    houses = [House(i + 1, ((idx + i) % 12) * 30.0, SIGN_LIST[(idx + i) % 12]) for i in range(12)]
+    return asc, mc, houses
+
+
+def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    lst = _local_sidereal_time(dt, lon)
+    asc = _ascendant(lst, lat)
+    mc = _midheaven(lst)
+    houses = [House(i + 1, (asc + i * 30) % 360, _sign((asc + i * 30) % 360)) for i in range(12)]
+    return asc, mc, houses
+
+
+def detect_aspects(
+    positions: dict[Planet, PlanetPosition], include_minor: bool = True
+) -> list[Aspect]:
+    planets = list(positions.keys())
+    results = []
+    for i, p1 in enumerate(planets):
+        for p2 in planets[i + 1 :]:
+            diff = abs(positions[p1].longitude - positions[p2].longitude)
+            if diff > 180:
+                diff = 360 - diff
+            for atype, (angle, orb) in ASPECT_DEFS.items():
+                if not include_minor and atype in ("quincunx", "semisextile"):
+                    continue
+                error = abs(diff - angle)
+                if error <= orb:
+                    applying = (
+                        positions[p1].speed > positions[p2].speed
+                        if not positions[p1].retrograde
+                        else positions[p1].speed < positions[p2].speed
+                    )
+                    results.append(
+                        Aspect(
+                            p1,
+                            p2,
+                            atype,
+                            round(error, 2),
+                            applying,
+                            round(1.0 - error / orb, 3),
+                        )
+                    )
+    return results
+
+
+def detect_patterns(aspects: list[Aspect]) -> list[str]:
+    patterns = []
+    trines = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "trine"]
+    for i, (a, b) in enumerate(trines):
+        for c, d in trines[i + 1 :]:
+            planets = {a, b, c, d}
+            if len(planets) == 3:
+                patterns.append(f"Grand Trine: {', '.join(p.value for p in planets)}")
+
+    squares = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "square"}
+    opps = {(a.planet1, a.planet2) for a in aspects if a.aspect_type == "opposition"}
+    for p1, p2 in opps:
+        for apex in Planet:
+            if apex in (p1, p2):
+                continue
+            has_sq1 = (apex, p1) in squares or (p1, apex) in squares
+            has_sq2 = (apex, p2) in squares or (p2, apex) in squares
+            if has_sq1 and has_sq2:
+                patterns.append(f"T-Square: {apex.value} apex, {p1.value}-{p2.value}")
+    return patterns
+
+
+def dignity(planet: Planet, sign: ZodiacSign) -> str:
+    if RULERSHIPS.get(sign) == planet:
+        return "domicile"
+    if planet in EXALTATIONS and EXALTATIONS[planet][0] == sign:
+        return "exaltation"
+    opposite = SIGN_LIST[(SIGN_LIST.index(sign) + 6) % 12]
+    if RULERSHIPS.get(opposite) == planet:
+        return "detriment"
+    if planet in EXALTATIONS and EXALTATIONS[planet][0] == opposite:
+        return "fall"
+    return "peregrine"
+
+
+class AstrologyEngine:
+    def calculate_chart(
+        self,
+        dt: datetime,
+        lat: float,
+        lon: float,
+        tz_offset: float = 0,
+        house_system: str = "whole_sign",
+    ) -> NatalChart:
+        positions = all_positions(dt)
+        if house_system == "equal":
+            asc, mc, houses = equal_houses(dt, lat, lon)
+        else:
+            asc, mc, houses = whole_sign_houses(dt, lat, lon)
+        aspects = detect_aspects(positions)
+        patterns = detect_patterns(aspects)
+        return NatalChart(
+            dt=dt,
+            latitude=lat,
+            longitude=lon,
+            positions=positions,
+            houses=houses,
+            aspects=aspects,
+            ascendant=asc,
+            midheaven=mc,
+            patterns=patterns,
+        )
+
+    def current_positions(self) -> dict[str, dict]:
+        now = datetime.utcnow()
+        return {
+            p.value: {
+                "longitude": round(pos.longitude, 2),
+                "sign": pos.sign.value,
+                "degree": round(pos.degree_in_sign, 2),
+                "retrograde": pos.retrograde,
+            }
+            for p, pos in all_positions(now).items()
+        }
+
+    def fixed_star_conjunctions(
+        self, positions: dict[Planet, PlanetPosition], orb: float = 1.5
+    ) -> list[dict]:
+        results = []
+        for star, (lon, nature, meaning) in FIXED_STARS.items():
+            for planet, pos in positions.items():
+                diff = abs(pos.longitude - lon)
+                if diff > 180:
+                    diff = 360 - diff
+                if diff <= orb:
+                    results.append(
+                        {
+                            "star": star,
+                            "planet": planet.value,
+                            "orb": round(diff, 2),
+                            "nature": nature,
+                            "meaning": meaning,
+                        }
+                    )
+        return results
+
+    def chart_to_dict(self, chart: NatalChart) -> dict:
+        return {
+            "datetime": chart.dt.isoformat(),
+            "latitude": chart.latitude,
+            "longitude": chart.longitude,
+            "ascendant": round(chart.ascendant, 2),
+            "midheaven": round(chart.midheaven, 2),
+            "planets": {
+                p.value: {
+                    "longitude": round(pos.longitude, 2),
+                    "sign": pos.sign.value,
+                    "degree": round(pos.degree_in_sign, 2),
+                    "retrograde": pos.retrograde,
+                    "dignity": dignity(p, pos.sign),
+                }
+                for p, pos in chart.positions.items()
+            },
+            "houses": [
+                {"number": h.number, "cusp": round(h.cusp, 2), "sign": h.sign.value}
+                for h in chart.houses
+            ],
+            "aspects": [
+                {
+                    "planet1": a.planet1.value,
+                    "planet2": a.planet2.value,
+                    "type": a.aspect_type,
+                    "orb": a.orb,
+                    "applying": a.applying,
+                    "strength": a.strength,
+                }
+                for a in chart.aspects
+            ],
+            "patterns": chart.patterns,
+        }

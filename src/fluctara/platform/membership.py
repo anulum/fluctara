@@ -1,0 +1,158 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Membership tiers and feature gating.
+
+Four tiers: FREE → PREMIUM ($9.99/mo) → PRO ($19.99/mo) → ENTERPRISE (custom).
+Feature gates control tab access, API paths, and capabilities.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import IntEnum
+
+
+class Tier(IntEnum):
+    FREE = 0
+    PREMIUM = 1
+    PRO = 2
+    ENTERPRISE = 3
+
+
+@dataclass(frozen=True)
+class TierLimits:
+    sessions_per_week: int
+    max_duration_min: int
+    device_integrations: int
+    history_days: int
+    expert_mode: bool
+    api_requests_per_hour: int
+
+
+LIMITS: dict[Tier, TierLimits] = {
+    Tier.FREE: TierLimits(3, 20, 0, 7, False, 60),
+    Tier.PREMIUM: TierLimits(999, 60, 3, 90, True, 200),
+    Tier.PRO: TierLimits(999, 120, 999, 9999, True, 500),
+    Tier.ENTERPRISE: TierLimits(999, 999, 999, 9999, True, 2000),
+}
+
+PRICING: dict[Tier, tuple[float, float]] = {
+    Tier.FREE: (0, 0),
+    Tier.PREMIUM: (9.99, 99.99),
+    Tier.PRO: (19.99, 199.99),
+    Tier.ENTERPRISE: (0, 0),
+}
+
+# Feature → minimum tier required
+FEATURE_GATES: dict[str, Tier] = {
+    # Free tabs
+    "tab:frequencies": Tier.FREE,
+    "tab:modulation": Tier.FREE,
+    "tab:safety": Tier.FREE,
+    "tab:profile": Tier.FREE,
+    "tab:evs": Tier.FREE,
+    "tab:account": Tier.FREE,
+    # Premium tabs
+    "tab:brain-health": Tier.PREMIUM,
+    "tab:ai-coach": Tier.PREMIUM,
+    "tab:layers": Tier.PREMIUM,
+    "tab:biofeedback": Tier.PREMIUM,
+    "tab:analytics": Tier.PREMIUM,
+    "tab:workflows": Tier.PREMIUM,
+    # Pro tabs
+    "tab:clinical": Tier.PRO,
+    "tab:developer": Tier.PRO,
+    "tab:webxr": Tier.PRO,
+    # Features
+    "expert_mode": Tier.PREMIUM,
+    "device_integration": Tier.PREMIUM,
+    "evs_streaming": Tier.PREMIUM,
+    "evs_export": Tier.PRO,
+    "clinical_protocols": Tier.PRO,
+    "scpn_live_bridge": Tier.PRO,
+    "voice_commands": Tier.PRO,
+    "research_export": Tier.PRO,
+    "white_label_sdk": Tier.ENTERPRISE,
+    "hipaa_compliance": Tier.ENTERPRISE,
+    "multi_tenant": Tier.ENTERPRISE,
+}
+
+# API path prefix → minimum tier (longest-prefix match)
+API_GATES: dict[str, Tier] = {
+    "/api/v1": Tier.FREE,
+    "/api/v2": Tier.FREE,
+    "/api/v3/evs": Tier.FREE,
+    "/api/v3/onboarding": Tier.FREE,
+    "/api/v3/coach": Tier.PREMIUM,
+    "/api/v3/community": Tier.PREMIUM,
+    "/api/v3/analytics": Tier.PREMIUM,
+    "/api/v3/cymatics": Tier.PREMIUM,
+    "/api/v3/scpn": Tier.PRO,
+    "/api/v3/ssgf": Tier.PRO,
+    "/api/v3/clinical": Tier.PRO,
+    "/api/v3/webxr": Tier.PRO,
+    "/api/v3/research": Tier.PRO,
+    "/api/v3/voice": Tier.PRO,
+    "/api/v3/sdk": Tier.ENTERPRISE,
+    "/api/v3/enterprise": Tier.ENTERPRISE,
+}
+
+
+def can_access(user_tier: Tier, required: Tier) -> bool:
+    return user_tier >= required
+
+
+def check_feature(user_tier: Tier, feature_id: str) -> bool:
+    required = FEATURE_GATES.get(feature_id)
+    if required is None:
+        return True
+    return user_tier >= required
+
+
+def check_api_path(user_tier: Tier, path: str) -> bool:
+    """Longest-prefix match against API gates."""
+    best_match = ""
+    best_tier = Tier.FREE
+    for prefix, tier in API_GATES.items():
+        if path.startswith(prefix) and len(prefix) > len(best_match):
+            best_match = prefix
+            best_tier = tier
+    return user_tier >= best_tier
+
+
+def get_limits(tier: Tier) -> TierLimits:
+    return LIMITS[tier]
+
+
+def get_frontend_gates() -> dict[str, str]:
+    return {fid: tier.name.lower() for fid, tier in FEATURE_GATES.items()}
+
+
+def get_tier_info() -> list[dict]:
+    return [
+        {
+            "tier": t.name.lower(),
+            "level": t.value,
+            "monthly": PRICING[t][0],
+            "yearly": PRICING[t][1],
+            "limits": {
+                "sessions_per_week": LIMITS[t].sessions_per_week,
+                "max_duration_min": LIMITS[t].max_duration_min,
+                "device_integrations": LIMITS[t].device_integrations,
+                "history_days": LIMITS[t].history_days,
+                "expert_mode": LIMITS[t].expert_mode,
+            },
+        }
+        for t in Tier
+    ]
+
+
+def parse_tier(value: str) -> Tier:
+    try:
+        return Tier[value.upper()]
+    except (KeyError, AttributeError):
+        return Tier.FREE

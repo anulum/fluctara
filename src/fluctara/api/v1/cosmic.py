@@ -1,0 +1,101 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for cosmic geometry and astrology."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.geometry import CosmicGeometry
+
+router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic"])
+
+_geo: CosmicGeometry | None = None
+_astro: AstrologyEngine | None = None
+
+
+def _lazy_geo() -> CosmicGeometry:
+    global _geo
+    if _geo is None:
+        _geo = CosmicGeometry()
+    return _geo
+
+
+def _lazy_astro() -> AstrologyEngine:
+    global _astro
+    if _astro is None:
+        _astro = AstrologyEngine()
+    return _astro
+
+
+class ChartRequest(BaseModel):
+    year: int
+    month: int = Field(ge=1, le=12)
+    day: int = Field(ge=1, le=31)
+    hour: float = 12.0
+    latitude: float = 0.0
+    longitude: float = 0.0
+
+
+@router.get("/bodies")
+def get_bodies():
+    bodies = _lazy_geo().get_all_bodies()
+    return {
+        "bodies": {
+            k: {"name": v.name, "scale": v.scale, "freq_hz": v.ccw_freq_hz}
+            for k, v in bodies.items()
+        }
+    }
+
+
+@router.get("/bodies/{name}")
+def get_body(name: str):
+    body = _lazy_geo().get_body(name)
+    if body is None:
+        return {"error": f"Unknown body: {name}"}
+    return {"name": body.name, "scale": body.scale, "freq_hz": body.ccw_freq_hz}
+
+
+@router.get("/alignments")
+def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0):
+    return {"alignments": _lazy_geo().get_alignments(ecliptic_lon, orb)}
+
+
+@router.get("/frequencies")
+def get_frequency_mappings():
+    return {"mappings": _lazy_geo().get_frequency_mappings()}
+
+
+@router.get("/pulsars/brainwave")
+def pulsar_brainwave():
+    return {"frequencies": _lazy_geo().get_pulsar_brainwave_frequencies()}
+
+
+@router.post("/chart")
+def calculate_chart(req: ChartRequest):
+    from datetime import datetime
+
+    dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
+    chart = _lazy_astro().calculate_chart(dt, req.latitude, req.longitude)
+    return _lazy_astro().chart_to_dict(chart)
+
+
+@router.get("/positions")
+def current_positions():
+    return {"positions": _lazy_astro().current_positions()}
+
+
+@router.get("/fixed-stars")
+def fixed_star_conjunctions(orb: float = 1.5):
+    from datetime import datetime
+
+    from fluctara.cosmic.astrology import all_positions
+
+    positions = all_positions(datetime.utcnow())
+    return {"conjunctions": _lazy_astro().fixed_star_conjunctions(positions, orb)}

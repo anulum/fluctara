@@ -1,0 +1,122 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Theta-gamma coupling — phase-amplitude coupling for memory and cognition.
+
+Theta (4–8 Hz) temporal organisation; gamma (30–100 Hz) local computation.
+PAC measured via mean vector length (Canolty et al., Nature Neuroscience 2006).
+Coupling supports memory encoding/retrieval (Lisman & Jensen, Neuron 2013).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+import numpy as np
+
+
+class CouplingMode(StrEnum):
+    MEMORY_ENCODING = "memory_encoding"
+    MEMORY_RETRIEVAL = "memory_retrieval"
+    WORKING_MEMORY = "working_memory"
+    ATTENTION = "attention"
+    CREATIVITY = "creativity"
+
+
+CONFIGS: dict[CouplingMode, dict] = {
+    CouplingMode.MEMORY_ENCODING: {
+        "theta_hz": 6.0,
+        "gamma_hz": 40.0,
+        "strength": 0.8,
+        "carrier_hz": 250,
+        "duration_min": 30,
+    },
+    CouplingMode.MEMORY_RETRIEVAL: {
+        "theta_hz": 5.0,
+        "gamma_hz": 35.0,
+        "strength": 0.7,
+        "carrier_hz": 240,
+        "duration_min": 20,
+    },
+    CouplingMode.WORKING_MEMORY: {
+        "theta_hz": 6.5,
+        "gamma_hz": 45.0,
+        "strength": 0.85,
+        "carrier_hz": 260,
+        "duration_min": 25,
+    },
+    CouplingMode.ATTENTION: {
+        "theta_hz": 7.0,
+        "gamma_hz": 40.0,
+        "strength": 0.6,
+        "carrier_hz": 250,
+        "duration_min": 20,
+    },
+    CouplingMode.CREATIVITY: {
+        "theta_hz": 5.5,
+        "gamma_hz": 30.0,
+        "strength": 0.5,
+        "carrier_hz": 200,
+        "duration_min": 25,
+    },
+}
+
+
+@dataclass
+class PACResult:
+    modulation_index: float
+    preferred_phase: float
+    coupling_strength: float
+    theta_power: float
+    gamma_power: float
+
+
+def measure_pac(
+    eeg_data: np.ndarray,
+    sample_rate: float = 256.0,
+    theta_band: tuple[float, float] = (4, 8),
+    gamma_band: tuple[float, float] = (30, 100),
+) -> PACResult:
+    """Phase-amplitude coupling via mean vector length."""
+    n = len(eeg_data)
+    freqs = np.fft.fftfreq(n, d=1.0 / sample_rate)
+    spectrum = np.fft.fft(eeg_data)
+
+    def _analytic_band(lo: float, hi: float) -> np.ndarray:
+        mask = (np.abs(freqs) >= lo) & (np.abs(freqs) <= hi)
+        filtered = np.zeros_like(spectrum)
+        filtered[mask] = spectrum[mask]
+        # Zero negative frequencies → analytic signal
+        pos_mask = mask & (freqs >= 0)
+        analytic = np.zeros_like(spectrum)
+        analytic[pos_mask] = 2 * filtered[pos_mask]
+        analytic[0] = filtered[0]
+        return np.fft.ifft(analytic)
+
+    theta_analytic = _analytic_band(*theta_band)
+    gamma_analytic = _analytic_band(*gamma_band)
+
+    theta_phase = np.angle(theta_analytic)
+    gamma_amp = np.abs(gamma_analytic)
+
+    z = np.mean(gamma_amp * np.exp(1j * theta_phase))
+    mi = float(np.abs(z))
+
+    theta_power = float(np.mean(np.abs(theta_analytic) ** 2))
+    gamma_power = float(np.mean(np.abs(gamma_analytic) ** 2))
+
+    return PACResult(
+        modulation_index=round(mi, 4),
+        preferred_phase=round(float(np.angle(z)), 4),
+        coupling_strength=round(min(1.0, mi * 10), 3),
+        theta_power=round(theta_power, 2),
+        gamma_power=round(gamma_power, 2),
+    )
+
+
+def get_config(mode: CouplingMode) -> dict:
+    return dict(CONFIGS[mode])

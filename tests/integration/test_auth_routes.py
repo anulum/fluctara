@@ -30,7 +30,8 @@ def test_register_returns_201():
     )
     assert r.status_code == 201
     assert "token" in r.json()
-    assert "user_id" in r.json()
+    assert "user" in r.json()
+    assert "id" in r.json()["user"]
 
 
 def test_register_duplicate_returns_409():

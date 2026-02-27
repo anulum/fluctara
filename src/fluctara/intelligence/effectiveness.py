@@ -1,0 +1,177 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Objective effectiveness scoring — composite 0–100 session score.
+
+Six metrics weighted by session goal. HRV improvement follows
+Task Force of ESC/NASPE 1996 standards (RMSSD, SDNN).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class BiometricBaseline:
+    hrv_rmssd: float = 0.0
+    hrv_sdnn: float = 0.0
+    stress_index: float = 0.5
+    coherence_ratio: float = 0.0
+    alpha_power: float = 0.0
+    theta_power: float = 0.0
+    entrainment_ratio: float = 0.0
+
+
+@dataclass
+class SessionMeasurements:
+    hrv_rmssd_avg: float = 0.0
+    hrv_sdnn_avg: float = 0.0
+    stress_index_avg: float = 0.5
+    coherence_ratio_avg: float = 0.0
+    coherence_peak: float = 0.0
+    alpha_power_avg: float = 0.0
+    theta_power_avg: float = 0.0
+    entrainment_ratio_avg: float = 0.0
+    entrained_pct: float = 0.0
+    completion_pct: float = 1.0
+    pause_count: int = 0
+    duration_s: float = 0.0
+    target_duration_s: float = 0.0
+
+
+LEVELS = [
+    (90, "exceptional"),
+    (80, "excellent"),
+    (70, "good"),
+    (50, "moderate"),
+    (25, "minimal"),
+    (0, "none"),
+]
+
+DEFAULT_WEIGHTS = {
+    "hrv_improvement": 0.20,
+    "stress_reduction": 0.20,
+    "coherence_increase": 0.15,
+    "entrainment_quality": 0.20,
+    "relaxation_depth": 0.15,
+    "session_engagement": 0.10,
+}
+
+GOAL_WEIGHTS: dict[str, dict[str, float]] = {
+    "relaxation": {
+        "hrv_improvement": 0.25,
+        "stress_reduction": 0.25,
+        "coherence_increase": 0.15,
+        "entrainment_quality": 0.10,
+        "relaxation_depth": 0.15,
+        "session_engagement": 0.10,
+    },
+    "focus": {
+        "hrv_improvement": 0.10,
+        "stress_reduction": 0.10,
+        "coherence_increase": 0.15,
+        "entrainment_quality": 0.30,
+        "relaxation_depth": 0.10,
+        "session_engagement": 0.25,
+    },
+    "sleep": {
+        "hrv_improvement": 0.20,
+        "stress_reduction": 0.25,
+        "coherence_increase": 0.10,
+        "entrainment_quality": 0.15,
+        "relaxation_depth": 0.25,
+        "session_engagement": 0.05,
+    },
+    "meditation": {
+        "hrv_improvement": 0.15,
+        "stress_reduction": 0.15,
+        "coherence_increase": 0.25,
+        "entrainment_quality": 0.15,
+        "relaxation_depth": 0.20,
+        "session_engagement": 0.10,
+    },
+}
+
+
+@dataclass
+class EffectivenessScore:
+    total: float
+    level: str
+    metrics: dict[str, float]
+    recommendations: list[str] = field(default_factory=list)
+
+
+def score_session(
+    baseline: BiometricBaseline, measurements: SessionMeasurements, goal: str | None = None
+) -> EffectivenessScore:
+    metrics = {
+        "hrv_improvement": _hrv_improvement(baseline, measurements),
+        "stress_reduction": _stress_reduction(baseline, measurements),
+        "coherence_increase": _coherence_increase(baseline, measurements),
+        "entrainment_quality": _entrainment_quality(measurements),
+        "relaxation_depth": _relaxation_depth(baseline, measurements),
+        "session_engagement": _engagement(measurements),
+    }
+    weights = GOAL_WEIGHTS.get(goal, DEFAULT_WEIGHTS) if goal else DEFAULT_WEIGHTS
+    total = sum(metrics[k] * weights.get(k, 0) for k in metrics)
+    total = round(max(0, min(100, total)), 1)
+
+    level = "none"
+    for threshold, name in LEVELS:
+        if total >= threshold:
+            level = name
+            break
+
+    recs = []
+    if metrics["hrv_improvement"] < 40:
+        recs.append("Try longer sessions for HRV improvement")
+    if metrics["entrainment_quality"] < 50:
+        recs.append("Ensure quiet environment for better entrainment")
+    if metrics["session_engagement"] < 60:
+        recs.append("Complete full sessions for best results")
+
+    return EffectivenessScore(total, level, {k: round(v, 1) for k, v in metrics.items()}, recs)
+
+
+def _hrv_improvement(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    if b.hrv_rmssd <= 0:
+        return 50.0
+    change = (m.hrv_rmssd_avg - b.hrv_rmssd) / b.hrv_rmssd
+    return max(0, min(100, 50 + change * 250))
+
+
+def _stress_reduction(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    if b.stress_index <= 0:
+        return 50.0
+    change = (b.stress_index - m.stress_index_avg) / b.stress_index
+    return max(0, min(100, 50 + change * 167))
+
+
+def _coherence_increase(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    score = m.coherence_ratio_avg * 100
+    if m.coherence_peak >= 0.8:
+        score += 10
+    return max(0, min(100, score))
+
+
+def _entrainment_quality(m: SessionMeasurements) -> float:
+    return max(0, min(100, m.entrainment_ratio_avg * 50 + m.entrained_pct * 0.5))
+
+
+def _relaxation_depth(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    alpha_change = 0.0
+    if b.alpha_power > 0:
+        alpha_change = (m.alpha_power_avg - b.alpha_power) / b.alpha_power * 100
+    return max(0, min(100, 50 + alpha_change / 2))
+
+
+def _engagement(m: SessionMeasurements) -> float:
+    score = m.completion_pct * 100
+    score -= m.pause_count * 5
+    if m.target_duration_s > 0 and m.duration_s < m.target_duration_s * 0.8:
+        score -= 15
+    return max(0, min(100, score))

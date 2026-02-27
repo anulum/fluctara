@@ -1,0 +1,126 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for cross-modal entrainment synchronization."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.protocols.cross_modal import (
+    PATTERNS,
+    SCHUMANN_HARMONICS,
+    SOLFEGGIO,
+    CrossModalEngine,
+    SyncMode,
+    golden_ratio_set,
+)
+
+router = APIRouter(prefix="/api/v1/crossmodal", tags=["crossmodal"])
+
+_engine: CrossModalEngine | None = None
+
+
+def _lazy() -> CrossModalEngine:
+    global _engine
+    if _engine is None:
+        _engine = CrossModalEngine()
+    return _engine
+
+
+class RegisterModalityRequest(BaseModel):
+    modality: str
+    frequency: float = Field(10.0, gt=0)
+    phase_offset: float = 0.0
+    harmonic_ratio: float = 1.0
+
+
+class SetMasterRequest(BaseModel):
+    frequency: float = Field(gt=0)
+    mode: str = "phase_locked"
+
+
+class UpdatePhaseRequest(BaseModel):
+    modality: str
+    phase: float
+
+
+class ApplyPatternRequest(BaseModel):
+    pattern_name: str
+
+
+@router.post("/register")
+def register_modality(req: RegisterModalityRequest):
+    _lazy().register(
+        req.modality,
+        req.frequency,
+        req.phase_offset,
+        req.harmonic_ratio,
+    )
+    return {"status": "ok", "modality": req.modality}
+
+
+@router.post("/master")
+def set_master(req: SetMasterRequest):
+    eng = _lazy()
+    try:
+        mode = SyncMode(req.mode)
+    except ValueError:
+        raise HTTPException(400, f"Invalid sync mode: {req.mode}") from None
+    eng.set_master_frequency(req.frequency)
+    eng.set_sync_mode(mode)
+    return {"status": "ok", "frequency": req.frequency, "mode": req.mode}
+
+
+@router.post("/update")
+def update_phase(req: UpdatePhaseRequest):
+    _lazy().update_phase(req.modality, req.phase)
+    return {"status": "ok"}
+
+
+@router.post("/tick")
+def tick():
+    return _lazy().tick()
+
+
+@router.get("/state")
+def get_state():
+    return _lazy().get_status()
+
+
+@router.post("/pattern")
+def apply_pattern(req: ApplyPatternRequest):
+    if req.pattern_name not in PATTERNS:
+        raise HTTPException(404, f"Unknown pattern: {req.pattern_name}")
+    pattern = PATTERNS[req.pattern_name]
+    eng = _lazy()
+    base = pattern["base_freq"]
+    for m, cfg in pattern["modalities"].items():
+        eng.register(m, base * cfg["ratio"], cfg["offset"], cfg["ratio"])
+    eng.set_master_frequency(base)
+    eng.set_sync_mode(SyncMode(pattern["sync_mode"]))
+    return {"status": "applied", "pattern": req.pattern_name}
+
+
+@router.get("/patterns")
+def list_patterns():
+    return {"patterns": list(PATTERNS.keys())}
+
+
+@router.get("/frequencies/schumann")
+def schumann():
+    return {"harmonics": SCHUMANN_HARMONICS}
+
+
+@router.get("/frequencies/solfeggio")
+def solfeggio():
+    return {"frequencies": SOLFEGGIO}
+
+
+@router.get("/frequencies/golden")
+def golden(base_hz: float = 8.0, count: int = 8):
+    return {"frequencies": golden_ratio_set(base_hz, count)}

@@ -1,0 +1,240 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Breath pacer — HRV resonance breathing patterns and frequency discovery.
+
+Coherence breathing at 0.1 Hz (6 bpm) — HeartMath Institute standard.
+Resonance frequency testing: sweep 0.04–0.15 Hz, find peak HRV coherence
+(Lehrer et al. 2000).
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class BreathPhase(StrEnum):
+    IDLE = "idle"
+    INHALE = "inhale"
+    HOLD_IN = "hold_in"
+    EXHALE = "exhale"
+    HOLD_OUT = "hold_out"
+
+
+COHERENCE_THRESHOLDS = {"excellent": 0.85, "high": 0.70, "medium": 0.50, "low": 0.30}
+
+# (inhale_s, hold_in_s, exhale_s, hold_out_s, freq_hz, description)
+PATTERNS: dict[str, dict] = {
+    "coherence": {"timings": (5.0, 0, 5.0, 0), "freq_hz": 0.1, "desc": "HeartMath 6 bpm coherence"},
+    "box": {"timings": (4.0, 4.0, 4.0, 4.0), "freq_hz": 0.0625, "desc": "Navy SEAL box breathing"},
+    "relaxation_478": {
+        "timings": (4.0, 7.0, 8.0, 0),
+        "freq_hz": 0.053,
+        "desc": "Dr. Weil 4-7-8 for sleep",
+    },
+    "energizing": {
+        "timings": (2.0, 0, 4.0, 0),
+        "freq_hz": 0.167,
+        "desc": "10 bpm morning activation",
+    },
+    "physiological_sigh": {
+        "timings": (1.5, 0, 1.5, 6.0),
+        "freq_hz": 0.111,
+        "desc": "Huberman double-inhale rapid calm",
+    },
+    "vagal_toning": {
+        "timings": (4.0, 2.0, 6.0, 2.0),
+        "freq_hz": 0.071,
+        "desc": "Extended exhale for vagal dominance",
+    },
+}
+
+RESONANCE_TEST_FREQS = [0.05, 0.067, 0.083, 0.1, 0.117, 0.133]  # Hz
+
+
+@dataclass
+class BreathSession:
+    session_id: str
+    pattern_id: str
+    timings: tuple[float, float, float, float]
+    start_time: float
+    duration_s: float
+    cycle_count: int = 0
+    coherence_scores: list[float] = field(default_factory=list)
+    is_active: bool = True
+
+
+@dataclass
+class ResonanceTest:
+    test_id: str
+    frequencies: list[float]
+    current_idx: int = 0
+    coherence_by_freq: dict[float, list[float]] = field(default_factory=dict)
+    optimal_frequency: float | None = None
+    is_complete: bool = False
+
+
+class BreathPacerEngine:
+    def __init__(self):
+        self._sessions: dict[str, BreathSession] = {}
+        self._tests: dict[str, ResonanceTest] = {}
+        self._user_resonance: dict[str, float] = {}
+
+    def get_patterns(self) -> dict[str, dict]:
+        return dict(PATTERNS)
+
+    def create_session(
+        self, pattern_id: str, duration_min: float = 10, user_id: str | None = None
+    ) -> BreathSession:
+        pattern = PATTERNS.get(pattern_id)
+        if not pattern:
+            raise ValueError(f"Unknown pattern: {pattern_id}")
+        timings = pattern["timings"]
+        if user_id and user_id in self._user_resonance:
+            freq = self._user_resonance[user_id]
+            cycle = 1.0 / freq
+            ratio = timings[0] + timings[2]
+            if ratio > 0:
+                scale = cycle / (ratio + timings[1] + timings[3])
+                timings = tuple(t * scale for t in timings)
+        session = BreathSession(
+            session_id=uuid.uuid4().hex[:12],
+            pattern_id=pattern_id,
+            timings=timings,
+            start_time=time.monotonic(),
+            duration_s=duration_min * 60,
+        )
+        self._sessions[session.session_id] = session
+        return session
+
+    def get_phase(self, session_id: str) -> dict:
+        """Current breath phase and progress within phase."""
+        s = self._sessions.get(session_id)
+        if not s or not s.is_active:
+            return {"phase": "idle", "progress": 0.0}
+        elapsed = time.monotonic() - s.start_time
+        if elapsed >= s.duration_s:
+            s.is_active = False
+            return {"phase": "complete", "progress": 1.0}
+        inh, hi, exh, ho = s.timings
+        cycle = inh + hi + exh + ho
+        pos = elapsed % cycle
+        s.cycle_count = int(elapsed / cycle)
+        if pos < inh:
+            return {"phase": "inhale", "progress": pos / inh, "cycle": s.cycle_count}
+        pos -= inh
+        if hi > 0 and pos < hi:
+            return {"phase": "hold_in", "progress": pos / hi, "cycle": s.cycle_count}
+        pos -= hi
+        if pos < exh:
+            return {"phase": "exhale", "progress": pos / exh, "cycle": s.cycle_count}
+        pos -= exh
+        return {"phase": "hold_out", "progress": pos / max(ho, 0.01), "cycle": s.cycle_count}
+
+    def add_hrv(self, session_id: str, rr_intervals_ms: list[float]) -> float:
+        """Add RR intervals, return coherence score (0–1)."""
+        s = self._sessions.get(session_id)
+        if not s or len(rr_intervals_ms) < 2:
+            return 0.0
+        diffs = [
+            abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i])
+            for i in range(len(rr_intervals_ms) - 1)
+        ]
+        rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
+        sdnn = (
+            sum((r - sum(rr_intervals_ms) / len(rr_intervals_ms)) ** 2 for r in rr_intervals_ms)
+            / len(rr_intervals_ms)
+        ) ** 0.5
+        coherence = min(1.0, rmssd / (sdnn + 1e-6))
+        s.coherence_scores.append(round(coherence, 3))
+        return round(coherence, 3)
+
+    def stop_session(self, session_id: str) -> dict:
+        s = self._sessions.get(session_id)
+        if not s:
+            return {"error": "not found"}
+        s.is_active = False
+        elapsed = time.monotonic() - s.start_time
+        avg_c = sum(s.coherence_scores) / len(s.coherence_scores) if s.coherence_scores else 0
+        peak_c = max(s.coherence_scores) if s.coherence_scores else 0
+        level = (
+            "excellent"
+            if avg_c >= 0.85
+            else "high"
+            if avg_c >= 0.7
+            else "medium"
+            if avg_c >= 0.5
+            else "low"
+        )
+        return {
+            "session_id": s.session_id,
+            "pattern": s.pattern_id,
+            "duration_s": round(elapsed, 1),
+            "cycles": s.cycle_count,
+            "coherence_avg": round(avg_c, 3),
+            "coherence_peak": round(peak_c, 3),
+            "level": level,
+        }
+
+    def start_resonance_test(self, duration_per_freq_s: float = 120) -> ResonanceTest:
+        test = ResonanceTest(
+            test_id=uuid.uuid4().hex[:12],
+            frequencies=list(RESONANCE_TEST_FREQS),
+        )
+        for f in test.frequencies:
+            test.coherence_by_freq[f] = []
+        self._tests[test.test_id] = test
+        return test
+
+    def add_resonance_hrv(self, test_id: str, rr_intervals_ms: list[float]) -> dict:
+        test = self._tests.get(test_id)
+        if not test or test.is_complete:
+            return {"error": "no active test"}
+        freq = test.frequencies[test.current_idx]
+        diffs = [
+            abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i])
+            for i in range(len(rr_intervals_ms) - 1)
+        ]
+        rmssd = (sum(d**2 for d in diffs) / max(len(diffs), 1)) ** 0.5
+        sdnn = (
+            sum(
+                (r - sum(rr_intervals_ms) / max(len(rr_intervals_ms), 1)) ** 2
+                for r in rr_intervals_ms
+            )
+            / max(len(rr_intervals_ms), 1)
+        ) ** 0.5
+        coherence = min(1.0, rmssd / (sdnn + 1e-6))
+        test.coherence_by_freq[freq].append(round(coherence, 3))
+        return {
+            "frequency": freq,
+            "coherence": round(coherence, 3),
+            "samples": len(test.coherence_by_freq[freq]),
+        }
+
+    def advance_resonance_test(self, test_id: str) -> dict:
+        test = self._tests.get(test_id)
+        if not test or test.is_complete:
+            return {"error": "no active test"}
+        test.current_idx += 1
+        if test.current_idx >= len(test.frequencies):
+            test.is_complete = True
+            averages = {f: sum(c) / max(len(c), 1) for f, c in test.coherence_by_freq.items()}
+            test.optimal_frequency = max(averages, key=averages.get) if averages else 0.1
+            return {
+                "complete": True,
+                "optimal_frequency": test.optimal_frequency,
+                "averages": {str(f): round(v, 3) for f, v in averages.items()},
+            }
+        return {"complete": False, "next_frequency": test.frequencies[test.current_idx]}
+
+    def set_user_resonance(self, user_id: str, freq: float):
+        self._user_resonance[user_id] = max(0.04, min(0.15, freq))
+
+    def get_user_resonance(self, user_id: str) -> float:
+        return self._user_resonance.get(user_id, 0.1)

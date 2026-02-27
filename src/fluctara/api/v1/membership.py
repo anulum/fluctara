@@ -1,0 +1,67 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for membership tiers and feature gating."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from fluctara.platform.membership import (
+    Tier,
+    check_api_path,
+    check_feature,
+    get_frontend_gates,
+    get_limits,
+    get_tier_info,
+)
+
+router = APIRouter(prefix="/api/v1/membership", tags=["membership"])
+
+
+@router.get("/tiers")
+def list_tiers():
+    return {"tiers": get_tier_info()}
+
+
+@router.get("/limits/{tier_name}")
+def tier_limits(tier_name: str):
+    try:
+        tier = Tier[tier_name.upper()]
+    except KeyError:
+        return {"error": f"Unknown tier: {tier_name}"}
+    limits = get_limits(tier)
+    return {
+        "tier": tier_name,
+        "sessions_per_week": limits.sessions_per_week,
+        "max_duration_min": limits.max_duration_min,
+        "device_integrations": limits.device_integrations,
+        "history_days": limits.history_days,
+        "expert_mode": limits.expert_mode,
+    }
+
+
+@router.get("/check/feature/{feature}")
+def check_feature_access(feature: str, tier: str = "FREE"):
+    try:
+        t = Tier[tier.upper()]
+    except KeyError:
+        return {"allowed": False, "reason": f"Unknown tier: {tier}"}
+    return {"feature": feature, "tier": tier, "allowed": check_feature(t, feature)}
+
+
+@router.get("/check/path")
+def check_path_access(path: str, tier: str = "FREE"):
+    try:
+        t = Tier[tier.upper()]
+    except KeyError:
+        return {"allowed": False, "reason": f"Unknown tier: {tier}"}
+    return {"path": path, "tier": tier, "allowed": check_api_path(t, path)}
+
+
+@router.get("/gates")
+def frontend_gates():
+    return {"gates": get_frontend_gates()}

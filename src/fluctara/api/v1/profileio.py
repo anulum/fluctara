@@ -1,0 +1,57 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for profile export/import."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from fluctara.platform.profile_io import (
+    SECTIONS,
+    ExportFormat,
+    ImportMode,
+    export_profile,
+    import_profile,
+)
+
+router = APIRouter(prefix="/api/v1/profile", tags=["profile"])
+
+
+class ExportRequest(BaseModel):
+    profile_data: dict
+    format: str = "json"
+    sections: list[str] | None = None
+
+
+class ImportRequest(BaseModel):
+    data: str
+    format: str = "json"
+    mode: str = "merge"
+    existing: dict | None = None
+
+
+@router.post("/export")
+def do_export(req: ExportRequest):
+    fmt = ExportFormat(req.format)
+    result = export_profile(req.profile_data, fmt, req.sections)
+    return asdict(result)
+
+
+@router.post("/import")
+def do_import(req: ImportRequest):
+    fmt = ExportFormat(req.format)
+    mode = ImportMode(req.mode)
+    result = import_profile(req.data, fmt, mode, req.existing)
+    return asdict(result)
+
+
+@router.get("/sections")
+def available_sections():
+    return {"sections": SECTIONS}

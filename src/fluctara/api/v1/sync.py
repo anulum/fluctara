@@ -1,0 +1,100 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for cloud sync (session backup, protocol sharing)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.platform.cloud_sync import CloudSyncEngine
+
+router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
+
+_engine: CloudSyncEngine | None = None
+
+
+def _lazy() -> CloudSyncEngine:
+    global _engine
+    if _engine is None:
+        _engine = CloudSyncEngine()
+    return _engine
+
+
+class BackupRequest(BaseModel):
+    user_id: str
+    session_id: str
+    data: dict
+
+
+class ShareRequest(BaseModel):
+    author_id: str
+    name: str
+    description: str = ""
+    parameters: dict = {}
+    privacy: str = "anonymous"
+    tags: list[str] = []
+
+
+class RateRequest(BaseModel):
+    protocol_id: str
+    rating: float = Field(ge=1.0, le=5.0)
+
+
+@router.post("/backup")
+def backup_session(req: BackupRequest):
+    result = _lazy().backup_session(req.user_id, req.session_id, req.data)
+    return asdict(result)
+
+
+@router.get("/backups/{user_id}")
+def get_backups(user_id: str, limit: int = 50):
+    return {"backups": [asdict(b) for b in _lazy().get_backups(user_id, limit)]}
+
+
+@router.get("/restore/{backup_id}")
+def restore_backup(backup_id: str):
+    data = _lazy().restore_backup(backup_id)
+    if data is None:
+        raise HTTPException(404, "Backup not found")
+    return {"data": data}
+
+
+@router.post("/share")
+def share_protocol(req: ShareRequest):
+    result = _lazy().share_protocol(
+        author_id=req.author_id,
+        name=req.name,
+        description=req.description,
+        parameters=req.parameters,
+        privacy=req.privacy,
+        tags=req.tags,
+    )
+    return asdict(result)
+
+
+@router.get("/browse")
+def browse_protocols(tag: str | None = None, limit: int = 20):
+    items = _lazy().browse_protocols(tag, limit)
+    return {"protocols": [asdict(p) for p in items]}
+
+
+@router.get("/download/{protocol_id}")
+def download_protocol(protocol_id: str):
+    result = _lazy().download_protocol(protocol_id)
+    if result is None:
+        raise HTTPException(404, "Protocol not found or private")
+    return result
+
+
+@router.post("/rate")
+def rate_protocol(req: RateRequest):
+    if not _lazy().rate_protocol(req.protocol_id, req.rating):
+        raise HTTPException(404, "Protocol not found")
+    return {"status": "ok"}

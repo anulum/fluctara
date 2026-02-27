@@ -1,0 +1,262 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Cross-modal synchronisation — digital PLL, multi-modal phase coherence.
+
+Phase-locked loop (PI controller) maintains phase coherence across modalities
+(audio, visual, haptic, EEG neurofeedback). 50 Hz update rate.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections import deque
+from dataclasses import dataclass
+from enum import StrEnum
+
+PHI = 1.6180339887498949
+
+
+class SyncMode(StrEnum):
+    PHASE_LOCKED = "phase_locked"
+    FREQUENCY_LOCKED = "frequency_locked"
+    HARMONIC = "harmonic"
+    ADAPTIVE = "adaptive"
+
+
+@dataclass
+class ModalityState:
+    modality_id: str
+    target_frequency: float
+    actual_frequency: float = 0.0
+    target_phase: float = 0.0
+    actual_phase: float = 0.0
+    phase_offset: float = 0.0
+    harmonic_ratio: float = 1.0
+
+
+class PhaseLockLoop:
+    """Digital PLL with PI controller and bandwidth limiting."""
+
+    def __init__(self, kp: float = 0.3, ki: float = 0.05, bandwidth: float = 1.0):
+        self.kp = kp
+        self.ki = ki
+        self.bandwidth = bandwidth
+        self._integral = 0.0
+
+    def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
+        error = target_phase - actual_phase
+        error = (error + math.pi) % (2 * math.pi) - math.pi
+        self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
+        correction = self.kp * error + self.ki * self._integral
+        return max(-self.bandwidth, min(self.bandwidth, correction))
+
+    def reset(self):
+        self._integral = 0.0
+
+
+class FrequencyTracker:
+    def __init__(self, window: int = 20):
+        self._phases: deque[tuple[float, float]] = deque(maxlen=window)
+
+    def add(self, phase: float, timestamp: float):
+        self._phases.append((timestamp, phase))
+
+    def estimate(self) -> float | None:
+        if len(self._phases) < 3:
+            return None
+        times = [t for t, _ in self._phases]
+        phases = [p for _, p in self._phases]
+        unwrapped = [phases[0]]
+        for i in range(1, len(phases)):
+            diff = phases[i] - phases[i - 1]
+            diff = (diff + math.pi) % (2 * math.pi) - math.pi
+            unwrapped.append(unwrapped[-1] + diff)
+        dt = times[-1] - times[0]
+        if dt < 1e-6:
+            return None
+        return (unwrapped[-1] - unwrapped[0]) / (2 * math.pi * dt)
+
+
+class CrossModalEngine:
+    UPDATE_RATE = 50.0  # Hz
+
+    def __init__(self):
+        self._modalities: dict[str, ModalityState] = {}
+        self._plls: dict[str, PhaseLockLoop] = {}
+        self._trackers: dict[str, FrequencyTracker] = {}
+        self._master_freq = 10.0
+        self._master_phase = 0.0
+        self._sync_mode = SyncMode.PHASE_LOCKED
+        self._last_update = time.monotonic()
+
+    def register(
+        self,
+        modality_id: str,
+        frequency: float = 10.0,
+        phase_offset: float = 0.0,
+        harmonic_ratio: float = 1.0,
+    ) -> ModalityState:
+        state = ModalityState(
+            modality_id, frequency, phase_offset=phase_offset, harmonic_ratio=harmonic_ratio
+        )
+        self._modalities[modality_id] = state
+        self._plls[modality_id] = PhaseLockLoop()
+        self._trackers[modality_id] = FrequencyTracker()
+        return state
+
+    def unregister(self, modality_id: str):
+        self._modalities.pop(modality_id, None)
+        self._plls.pop(modality_id, None)
+        self._trackers.pop(modality_id, None)
+
+    def set_master_frequency(self, freq: float):
+        self._master_freq = max(0.1, min(100.0, freq))
+
+    def set_sync_mode(self, mode: SyncMode):
+        self._sync_mode = mode
+        for pll in self._plls.values():
+            pll.reset()
+
+    def update_phase(self, modality_id: str, actual_phase: float):
+        state = self._modalities.get(modality_id)
+        if not state:
+            return
+        state.actual_phase = actual_phase
+        tracker = self._trackers.get(modality_id)
+        if tracker:
+            tracker.add(actual_phase, time.monotonic())
+            est = tracker.estimate()
+            if est is not None:
+                state.actual_frequency = est
+
+    def tick(self) -> dict:
+        """Advance master clock and compute corrections for all modalities."""
+        now = time.monotonic()
+        dt = now - self._last_update
+        self._last_update = now
+        self._master_phase = (self._master_phase + 2 * math.pi * self._master_freq * dt) % (
+            2 * math.pi
+        )
+
+        corrections = {}
+        total_error = 0.0
+        for mid, state in self._modalities.items():
+            pll = self._plls[mid]
+            if self._sync_mode == SyncMode.PHASE_LOCKED:
+                target = (self._master_phase + state.phase_offset) % (2 * math.pi)
+                corr = pll.update(target, state.actual_phase, dt)
+                freq_corr = 0.0
+            elif self._sync_mode == SyncMode.HARMONIC:
+                target = (self._master_phase * state.harmonic_ratio + state.phase_offset) % (
+                    2 * math.pi
+                )
+                corr = pll.update(target, state.actual_phase, dt)
+                freq_corr = self._master_freq * state.harmonic_ratio - state.actual_frequency
+            elif self._sync_mode == SyncMode.FREQUENCY_LOCKED:
+                corr = 0.0
+                freq_corr = self._master_freq - state.actual_frequency
+            else:
+                corr = pll.update(
+                    (self._master_phase + state.phase_offset) % (2 * math.pi),
+                    state.actual_phase,
+                    dt,
+                )
+                freq_corr = 0.0
+
+            error = abs(corr)
+            total_error += error
+            corrections[mid] = {
+                "phase_correction": round(corr, 4),
+                "frequency_correction": round(freq_corr, 4),
+                "phase_error_deg": round(math.degrees(error), 2),
+            }
+
+        n = max(len(self._modalities), 1)
+        avg_error_deg = math.degrees(total_error / n)
+        quality = (
+            "excellent"
+            if avg_error_deg < 5
+            else "good"
+            if avg_error_deg < 15
+            else "fair"
+            if avg_error_deg < 30
+            else "poor"
+        )
+
+        return {
+            "master_frequency": self._master_freq,
+            "master_phase": round(self._master_phase, 4),
+            "sync_mode": self._sync_mode.value,
+            "quality": quality,
+            "avg_error_deg": round(avg_error_deg, 2),
+            "corrections": corrections,
+        }
+
+    def get_status(self) -> dict:
+        return {
+            "master_frequency": self._master_freq,
+            "sync_mode": self._sync_mode.value,
+            "modalities": {
+                mid: {
+                    "target_freq": s.target_frequency,
+                    "actual_freq": round(s.actual_frequency, 3),
+                    "phase_offset": round(s.phase_offset, 4),
+                    "harmonic_ratio": s.harmonic_ratio,
+                }
+                for mid, s in self._modalities.items()
+            },
+        }
+
+
+# Standard entrainment patterns
+PATTERNS: dict[str, dict] = {
+    "deep_theta": {
+        "base_freq": 6.0,
+        "modalities": {
+            "audio_binaural": {"ratio": 1.0, "offset": 0},
+            "visual_color": {"ratio": 1.0, "offset": math.pi / 4},
+            "haptic": {"ratio": 0.5, "offset": 0},
+        },
+        "sync_mode": "phase_locked",
+    },
+    "alpha_flow": {
+        "base_freq": 10.0,
+        "modalities": {
+            "audio_binaural": {"ratio": 1.0, "offset": 0},
+            "audio_spatial": {"ratio": 1.0, "offset": math.pi / 2},
+            "visual_geometry": {"ratio": 1.0, "offset": math.pi / 6},
+        },
+        "sync_mode": "phase_locked",
+    },
+    "gamma_40_sync": {
+        "base_freq": 40.0,
+        "modalities": {
+            "audio_isochronic": {"ratio": 1.0, "offset": 0},
+            "visual_photic": {"ratio": 1.0, "offset": 0},
+            "haptic": {"ratio": 0.25, "offset": 0},
+        },
+        "sync_mode": "harmonic",
+    },
+    "harmonic_cascade": {
+        "base_freq": 8.0,
+        "modalities": {
+            "audio_binaural": {"ratio": 1.0, "offset": 0},
+            "audio_isochronic": {"ratio": 2.0, "offset": 0},
+            "visual": {"ratio": 0.5, "offset": math.pi / 3},
+            "haptic": {"ratio": 0.25, "offset": 0},
+        },
+        "sync_mode": "harmonic",
+    },
+}
+
+SCHUMANN_HARMONICS = [7.83, 14.1, 20.3, 26.4, 32.5, 39.0, 45.0]
+SOLFEGGIO = {"ut": 396, "re": 417, "mi": 528, "fa": 639, "sol": 741, "la": 852}
+
+
+def golden_ratio_set(base: float, levels: int = 4) -> list[float]:
+    return [round(base * PHI**i, 3) for i in range(levels)]

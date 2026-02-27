@@ -1,0 +1,96 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fluctara.cymatics.engine import CymaticsEngine
+
+
+def test_chladni_default():
+    eng = CymaticsEngine(resolution=32)
+    result = eng.chladni(3, 5, 440.0)
+    assert result["type"] == "chladni"
+    assert result["m"] == 3
+    assert result["n"] == 5
+    assert result["resolution"] == 32
+    assert len(result["data"]) == 32
+    assert 0 < result["nodal_fraction"] < 1
+
+
+def test_chladni_normalized():
+    eng = CymaticsEngine(resolution=16)
+    result = eng.chladni(2, 3)
+    for row in result["data"]:
+        for val in row:
+            assert -1.0 <= val <= 1.0
+
+
+def test_faraday():
+    eng = CymaticsEngine(resolution=32)
+    result = eng.faraday(80.0, 0.8, 0.1)
+    assert result["type"] == "faraday"
+    assert result["frequency"] == 80.0
+    assert len(result["data"]) == 32
+
+
+def test_lissajous():
+    eng = CymaticsEngine()
+    result = eng.lissajous(3.0, 4.0, phase=0.5, n_points=500)
+    assert result["type"] == "lissajous"
+    assert result["freq_x"] == 3.0
+    assert result["freq_y"] == 4.0
+    assert len(result["x"]) == 500
+    assert len(result["y"]) == 500
+
+
+def test_oscilloscope():
+    eng = CymaticsEngine()
+    result = eng.oscilloscope([440.0, 880.0], duration_ms=10.0)
+    assert result["type"] == "oscilloscope"
+    assert result["samples"] > 0
+    assert result["peak"] > 0
+    assert result["rms"] > 0
+
+
+def test_oscilloscope_custom_amplitudes():
+    eng = CymaticsEngine()
+    result = eng.oscilloscope([440.0], amplitudes=[0.5])
+    assert result["peak"] <= 0.5 + 1e-6
+
+
+def test_spectrum_from_frequencies():
+    eng = CymaticsEngine()
+    result = eng.spectrum(frequencies=[440.0])
+    assert result["type"] == "spectrum"
+    assert 400 < result["peak_frequency"] < 480
+    assert result["peak_magnitude_db"] == 0.0
+
+
+def test_spectrum_from_signal():
+    eng = CymaticsEngine()
+    import numpy as np
+
+    t = np.linspace(0, 1, 44100)
+    sig = np.sin(2 * np.pi * 1000 * t)
+    result = eng.spectrum(signal=sig.tolist(), sample_rate=44100)
+    assert 950 < result["peak_frequency"] < 1050
+
+
+def test_scpn_mapped_pattern():
+    eng = CymaticsEngine(resolution=16)
+    result = eng.scpn_mapped_pattern(7, phase=1.5)
+    assert result["type"] == "chladni"
+    assert result["scpn_layer"] == 7
+    assert result["phase"] == 1.5
+
+
+def test_scpn_all_layers():
+    eng = CymaticsEngine(resolution=8)
+    for layer in range(1, 17):
+        result = eng.scpn_mapped_pattern(layer)
+        assert result["scpn_layer"] == layer
+        assert len(result["data"]) == 8

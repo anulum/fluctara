@@ -1,0 +1,80 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.geometry import CosmicGeometry
+
+
+def test_get_body():
+    geo = CosmicGeometry()
+    body = geo.get_body("sirius")
+    assert body is not None
+    assert body.name == "Sirius"
+
+
+def test_get_all_bodies():
+    geo = CosmicGeometry()
+    bodies = geo.get_all_bodies()
+    assert len(bodies) > 0
+
+
+def test_get_alignments():
+    geo = CosmicGeometry()
+    alignments = geo.get_alignments(0.0, orb=5.0)
+    assert isinstance(alignments, list)
+
+
+def test_frequency_mappings():
+    geo = CosmicGeometry()
+    fmap = geo.get_frequency_mappings()
+    assert isinstance(fmap, dict)
+    assert len(fmap) > 0
+
+
+def test_pulsar_brainwave():
+    geo = CosmicGeometry()
+    freqs = geo.get_pulsar_brainwave_frequencies()
+    assert isinstance(freqs, list)
+    assert len(freqs) > 0
+
+
+def test_astrology_calculate_chart():
+    from datetime import datetime
+
+    astro = AstrologyEngine()
+    chart = astro.calculate_chart(datetime(1990, 6, 15, 12, 0), 48.2, 16.37)
+    assert len(chart.positions) > 0
+    assert chart.ascendant is not None
+
+
+def test_astrology_current_positions():
+    astro = AstrologyEngine()
+    pos = astro.current_positions()
+    assert "sun" in pos
+    assert "moon" in pos
+
+
+def test_astrology_chart_to_dict():
+    from datetime import datetime
+
+    astro = AstrologyEngine()
+    chart = astro.calculate_chart(datetime(2000, 1, 1, 0, 0), 0.0, 0.0)
+    d = astro.chart_to_dict(chart)
+    assert "aspects" in d or "positions" in d
+
+
+def test_astrology_fixed_star_conjunctions():
+    from datetime import datetime
+
+    from fluctara.cosmic.astrology import all_positions
+
+    astro = AstrologyEngine()
+    positions = all_positions(datetime(2000, 1, 1))
+    conj = astro.fixed_star_conjunctions(positions, orb=5.0)
+    assert isinstance(conj, list)

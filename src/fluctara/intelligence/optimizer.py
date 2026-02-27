@@ -1,0 +1,204 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Protocol optimizer — UCB acquisition + Q-table hybrid for parameter tuning.
+
+Bayesian-like optimization via Upper Confidence Bound (UCB1) on discretized
+parameter space. Q-learning (α=0.1, γ=0.95) for real-time session adaptation.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from collections import defaultdict
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+import numpy as np
+
+LEARNING_RATE = 0.1
+DISCOUNT = 0.95
+EXPLORATION = 0.2
+STATE_BINS = 10
+
+
+class OptimizationGoal(StrEnum):
+    MAXIMIZE_ENTRAINMENT = "maximize_entrainment"
+    MAXIMIZE_COHERENCE = "maximize_coherence"
+    MINIMIZE_TIME = "minimize_time"
+    DEEP_STATE = "deep_state"
+    QUICK_RECOVERY = "quick_recovery"
+
+
+# Adjustable protocol parameters with ranges
+PARAM_RANGES: dict[str, tuple[float, float]] = {
+    "beat_frequency": (0.5, 40.0),
+    "carrier_frequency": (80.0, 500.0),
+    "modulation_depth": (0.2, 1.0),
+    "volume": (0.3, 1.0),
+    "visual_intensity": (0.0, 1.0),
+    "haptic_intensity": (0.0, 1.0),
+    "ramp_seconds": (5.0, 60.0),
+    "session_duration_min": (5.0, 60.0),
+}
+
+
+@dataclass
+class UserProfile:
+    user_id: str
+    modality_scores: dict[str, float] = field(
+        default_factory=lambda: {
+            "binaural": 0.5,
+            "isochronic": 0.5,
+            "visual": 0.5,
+            "haptic": 0.5,
+            "neurofeedback": 0.5,
+        }
+    )
+    preferred_intensity: float = 0.7
+    session_count: int = 0
+    best_score: float = 0.0
+    best_params: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class OptimizationResult:
+    params: dict[str, float]
+    confidence: float
+    rationale: str
+
+
+class UCBOptimizer:
+    """Upper Confidence Bound over discretized parameter space."""
+
+    def __init__(self, n_candidates: int = 100):
+        self._n = n_candidates
+        self._counts: dict[int, int] = defaultdict(int)
+        self._rewards: dict[int, float] = defaultdict(float)
+        self._total = 0
+
+    def suggest(self) -> dict[str, float]:
+        self._total += 1
+        if self._total <= self._n:
+            return _random_params()
+
+        best_ucb, best_idx = -1.0, 0
+        for i in range(self._n):
+            if self._counts[i] == 0:
+                return _indexed_params(i, self._n)
+            avg = self._rewards[i] / self._counts[i]
+            ucb = avg + math.sqrt(2 * math.log(self._total) / self._counts[i])
+            if ucb > best_ucb:
+                best_ucb, best_idx = ucb, i
+        return _indexed_params(best_idx, self._n)
+
+    def update(self, params: dict[str, float], reward: float):
+        idx = _params_to_index(params, self._n)
+        self._counts[idx] += 1
+        self._rewards[idx] += reward
+
+
+class QTable:
+    """Discretized Q-table for real-time session adaptation."""
+
+    def __init__(self):
+        self._q: dict[tuple[int, ...], dict[int, float]] = defaultdict(lambda: defaultdict(float))
+
+    def get_action(self, state: np.ndarray) -> dict[str, float]:
+        s = _discretize(state)
+        if random.random() < EXPLORATION:
+            return _random_params()
+        actions = self._q[s]
+        if not actions:
+            return _random_params()
+        best_a = max(actions, key=actions.get)
+        return _indexed_params(best_a, STATE_BINS**2)
+
+    def update(
+        self, state: np.ndarray, action: dict[str, float], reward: float, next_state: np.ndarray
+    ):
+        s = _discretize(state)
+        a = _params_to_index(action, STATE_BINS**2)
+        ns = _discretize(next_state)
+        max_q_next = max(self._q[ns].values()) if self._q[ns] else 0.0
+        self._q[s][a] += LEARNING_RATE * (reward + DISCOUNT * max_q_next - self._q[s][a])
+
+
+class ProtocolOptimizer:
+    def __init__(self):
+        self._profiles: dict[str, UserProfile] = {}
+        self._ucb: dict[str, UCBOptimizer] = {}
+        self._qtable = QTable()
+
+    def get_profile(self, user_id: str) -> UserProfile:
+        if user_id not in self._profiles:
+            self._profiles[user_id] = UserProfile(user_id=user_id)
+        return self._profiles[user_id]
+
+    def optimize(self, user_id: str, goal: OptimizationGoal) -> OptimizationResult:
+        """Suggest optimized protocol parameters via UCB."""
+        key = f"{user_id}:{goal.value}"
+        if key not in self._ucb:
+            self._ucb[key] = UCBOptimizer()
+        profile = self.get_profile(user_id)
+        params = self._ucb[key].suggest()
+        params["modulation_depth"] *= profile.preferred_intensity
+        confidence = min(0.95, 0.3 + 0.05 * profile.session_count)
+        return OptimizationResult(
+            params={k: round(v, 3) for k, v in params.items()},
+            confidence=round(confidence, 3),
+            rationale=f"UCB-optimized for {goal.value}, {profile.session_count} prior sessions",
+        )
+
+    def adapt_realtime(self, biometric_state: np.ndarray) -> dict[str, float]:
+        """Q-table action for mid-session adaptation."""
+        return self._qtable.get_action(biometric_state)
+
+    def record_outcome(
+        self,
+        user_id: str,
+        goal: OptimizationGoal,
+        params: dict[str, float],
+        reward: float,
+        biometric_state: np.ndarray | None = None,
+        next_state: np.ndarray | None = None,
+    ):
+        key = f"{user_id}:{goal.value}"
+        if key in self._ucb:
+            self._ucb[key].update(params, reward)
+        if biometric_state is not None and next_state is not None:
+            self._qtable.update(biometric_state, params, reward, next_state)
+        profile = self.get_profile(user_id)
+        profile.session_count += 1
+        if reward > profile.best_score:
+            profile.best_score = reward
+            profile.best_params = dict(params)
+        profile.preferred_intensity += LEARNING_RATE * (
+            params.get("modulation_depth", 0.7) - profile.preferred_intensity
+        )
+
+
+def _random_params() -> dict[str, float]:
+    return {k: random.uniform(lo, hi) for k, (lo, hi) in PARAM_RANGES.items()}
+
+
+def _indexed_params(idx: int, n: int) -> dict[str, float]:
+    t = idx / max(n - 1, 1)
+    return {k: lo + t * (hi - lo) for k, (lo, hi) in PARAM_RANGES.items()}
+
+
+def _params_to_index(params: dict[str, float], n: int) -> int:
+    keys = sorted(PARAM_RANGES.keys())
+    total = 0.0
+    for k in keys:
+        lo, hi = PARAM_RANGES[k]
+        total += (params.get(k, lo) - lo) / max(hi - lo, 1e-6)
+    return int(total / len(keys) * (n - 1)) % n
+
+
+def _discretize(state: np.ndarray) -> tuple[int, ...]:
+    return tuple(int(min(STATE_BINS - 1, max(0, v * STATE_BINS))) for v in state[:8])
