@@ -4,14 +4,36 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fluctara — Consciousness-Grade Audio Entrainment</title>
-  <meta name="description" content="Physics-first audio entrainment grounded in SCPN coupled oscillator dynamics. Verified per session with real-time EEG.">
+  <meta name="description" content="Physics-first audio entrainment engine. 11 Rust crates, 60+ Python modules, 30+ devices, 1,050 tests. Grounded in SCPN coupled oscillator dynamics.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Fluctara — Consciousness-Grade Audio Entrainment">
+  <meta property="og:description" content="Physics-first audio entrainment with 1,050 tests, 30+ devices, and 60+ API endpoints. Rust-first computation with Python orchestration.">
+  <meta property="og:url" content="https://fluctara.com">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" as="style">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/main.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Fluctara",
+    "applicationCategory": "HealthApplication",
+    "operatingSystem": "Cross-platform",
+    "description": "Consciousness-grade audio entrainment engine grounded in SCPN physics",
+    "url": "https://fluctara.com",
+    "author": { "@type": "Organization", "name": "Anulum Institute" },
+    "license": "https://www.gnu.org/licenses/agpl-3.0.html"
+  }
+  </script>
 </head>
 <body>
+
+<a href="#vision" class="skip-link">Skip to content</a>
 
 <!-- ── Nav ── -->
 <nav class="nav">
@@ -30,6 +52,7 @@
       <span></span><span></span><span></span>
     </button>
   </div>
+  <div class="scroll-progress" aria-hidden="true"></div>
 </nav>
 
 <!-- ── Hero ── -->
@@ -140,8 +163,16 @@
     <p class="section-label fade-in">Protocols</p>
     <h2 class="section-title fade-in">10 built-in entrainment protocols</h2>
     <p class="section-desc fade-in">Phase-transition state machines with tick, pause, resume, and stop. Each protocol targets specific brainwave bands with timed phase progressions.</p>
+    <div class="band-filters fade-in">
+      <button class="band-filter active" data-band="all">All</button>
+      <button class="band-filter" data-band="delta">Delta</button>
+      <button class="band-filter" data-band="theta">Theta</button>
+      <button class="band-filter" data-band="alpha">Alpha</button>
+      <button class="band-filter" data-band="beta">Beta</button>
+      <button class="band-filter" data-band="gamma">Gamma</button>
+    </div>
     <div class="protocol-grid fade-in">
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="delta">
         <h4>Deep Sleep</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -150,7 +181,7 @@
         <p>Progressive delta-band descent through theta into sustained deep-sleep oscillation. Slow-wave induction with gradual frequency reduction.</p>
         <span class="band-tag band-delta">Delta 0.5&ndash;4 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="beta">
         <h4>Deep Focus</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -159,7 +190,7 @@
         <p>Beta ramp into sustained high-beta with SMR stabilisation. Designed for sustained concentration and cognitive clarity.</p>
         <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="theta">
         <h4>Zen Meditation</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -168,7 +199,7 @@
         <p>Alpha-theta crossover for deep meditative states. Gradual descent from relaxed alpha to theta-dominant contemplation.</p>
         <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="alpha">
         <h4>Instant Calm</h4>
         <div class="protocol-meta">
           <span>3 phases</span>
@@ -177,7 +208,7 @@
         <p>Rapid alpha induction for acute stress relief. Short protocol for immediate downregulation of sympathetic activity.</p>
         <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="beta">
         <h4>Morning Energy</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -186,7 +217,7 @@
         <p>Progressive beta ramp from resting state. Designed for post-wake cortical activation and alertness induction.</p>
         <span class="band-tag band-beta">Beta 15&ndash;30 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="alpha">
         <h4>Creative Flow</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -195,7 +226,7 @@
         <p>Alpha-theta oscillation promoting divergent thinking. Alternates between relaxed ideation and focused integration phases.</p>
         <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="gamma">
         <h4>40 Hz Gamma</h4>
         <div class="protocol-meta">
           <span>3 phases</span>
@@ -204,7 +235,7 @@
         <p>Sustained 40 Hz gamma entrainment for neuroplasticity research. Based on the MIT Picower Institute paradigm.</p>
         <span class="band-tag band-gamma">Gamma 40 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="theta">
         <h4>Vagus Nerve</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -213,7 +244,7 @@
         <p>SSP-inspired vagal tone protocol for autonomic regulation. Targets parasympathetic activation through auditory stimulation.</p>
         <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="alpha">
         <h4>HRV Coherence</h4>
         <div class="protocol-meta">
           <span>3 phases</span>
@@ -222,7 +253,7 @@
         <p>0.1 Hz resonance frequency breathing at 6 breaths per minute. Heart rate variability coherence training with biofeedback.</p>
         <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
       </div>
-      <div class="protocol-card">
+      <div class="protocol-card" data-band="alpha">
         <h4>Tinnitus Relief</h4>
         <div class="protocol-meta">
           <span>4 phases</span>
@@ -260,6 +291,13 @@
     </div>
   </div>
 </section>
+
+<div class="mid-cta">
+  <div class="container" style="text-align:center">
+    <p>Interested in what you see?</p>
+    <a href="mailto:protoscience@anulum.li?subject=Fluctara%20Early%20Access" class="btn btn-primary">Request Early Access</a>
+  </div>
+</div>
 
 <!-- ── Science ── -->
 <section id="science" class="dark">
@@ -588,16 +626,19 @@
     <p class="section-desc fade-in">Three commands. No GUI required. Python 3.11&ndash;3.13 on Linux, macOS, and Windows.</p>
     <div class="fade-in">
       <div class="cli-block">
+        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
         <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara serve <span class="flag">--port</span> <span class="val">8000</span></div>
       </div>
       <p class="cli-desc">Start the API server with REST + WebSocket endpoints. Binds to 0.0.0.0 by default.</p>
 
       <div class="cli-block">
+        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
         <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara generate <span class="flag">-o</span> <span class="val">session.wav</span> <span class="flag">-d</span> <span class="val">300</span> <span class="flag">--carrier</span> <span class="val">400</span> <span class="flag">--beat</span> <span class="val">10</span> <span class="flag">--noise</span> <span class="val">pink</span></div>
       </div>
       <p class="cli-desc">Generate entrainment audio to WAV. Supports all synthesis modes: binaural, isochronic, 5 noise colours, and combinations.</p>
 
       <div class="cli-block">
+        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
         <div class="cli-prompt"><span class="prompt-char">$ </span>fluctara calibrate <span class="flag">--duration</span> <span class="val">10</span> <span class="flag">--sample-rate</span> <span class="val">256</span></div>
       </div>
       <p class="cli-desc">Run EEG baseline calibration. Reads band powers for 10 seconds and prints average per-band results.</p>
@@ -626,7 +667,7 @@
     <p class="section-label fade-in">Positioning</p>
     <h2 class="section-title fade-in">How Fluctara differs</h2>
     <p class="section-desc fade-in">Approaches to audio entrainment vary widely. Here's where the field stands.</p>
-    <div class="fade-in" style="overflow-x:auto">
+    <div class="table-scroll-wrap fade-in"><div style="overflow-x:auto">
       <table class="compare-table">
         <thead>
           <tr>
@@ -668,7 +709,7 @@
           </tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
 
     <div class="screenshot-wrap fade-in" style="margin-top:48px">
       <img src="assets/screenshot.png" alt="Fluctara application interface" loading="lazy">
@@ -748,6 +789,7 @@
     <h2 class="section-title fade-in">API Preview</h2>
     <p class="section-desc fade-in">60+ REST endpoints, 7 WebSocket streams. Selected routes shown below.</p>
 
+    <h3 class="api-group-title">Core Engine</h3>
     <div class="api-grid fade-in">
       <div class="api-card">
         <h4>Audio Generation</h4>
@@ -779,6 +821,10 @@
         <div class="prefix">/api/v1/closedloop</div>
         <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
       </div>
+    </div>
+
+    <h3 class="api-group-title">Platform</h3>
+    <div class="api-grid fade-in">
       <div class="api-card">
         <h4>Device Management</h4>
         <div class="prefix">/api/v1/devices</div>
@@ -809,6 +855,10 @@
         <div class="prefix">/ws/*</div>
         <div class="method-badges"><span class="method-pill method-ws">WS</span></div>
       </div>
+    </div>
+
+    <h3 class="api-group-title">AI &amp; Clinical</h3>
+    <div class="api-grid fade-in">
       <div class="api-card">
         <h4>Therapy</h4>
         <div class="prefix">/api/v1/therapy</div>
@@ -830,6 +880,15 @@
         <div class="method-badges"><span class="method-pill method-get">GET</span></div>
       </div>
       <div class="api-card">
+        <h4>Predictive Health</h4>
+        <div class="prefix">/api/v1/predictive</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+    </div>
+
+    <h3 class="api-group-title">Growth &amp; Enterprise</h3>
+    <div class="api-grid fade-in">
+      <div class="api-card">
         <h4>Gamification</h4>
         <div class="prefix">/api/v1/gamification</div>
         <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
@@ -844,19 +903,15 @@
         <div class="prefix">/api/v1/research</div>
         <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
       </div>
-      <div class="api-card">
-        <h4>Predictive Health</h4>
-        <div class="prefix">/api/v1/predictive</div>
-        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
-      </div>
     </div>
 
     <div class="code-block fade-in">
+      <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
       <span class="kw">GET</span> /health<br>
       <br>
       {<br>
       &nbsp;&nbsp;<span class="str">"status"</span>: <span class="str">"ok"</span>,<br>
-      &nbsp;&nbsp;<span class="str">"version"</span>: <span class="str">"0.1.0"</span><br>
+      &nbsp;&nbsp;<span class="str">"version"</span>: <span class="str">"0.x.y"</span><br>
       }
     </div>
   </div>
@@ -868,7 +923,7 @@
     <p class="section-label fade-in">Hardware</p>
     <h2 class="section-title fade-in">Supported devices</h2>
     <p class="section-desc fade-in">30+ consumer and research-grade devices across four categories.</p>
-    <div class="fade-in" style="overflow-x:auto">
+    <div class="table-scroll-wrap fade-in"><div style="overflow-x:auto">
       <table class="device-table">
         <thead>
           <tr>
@@ -879,6 +934,7 @@
           </tr>
         </thead>
         <tbody>
+          <tr class="device-category-row"><td colspan="4">EEG &amp; Neuroimaging</td></tr>
           <tr>
             <td>Muse 2 / Muse S</td>
             <td><span class="device-cat device-cat-eeg">EEG</span></td>
@@ -915,6 +971,7 @@
             <td>1 region</td>
             <td>BLE</td>
           </tr>
+          <tr class="device-category-row"><td colspan="4">Heart Rate &amp; Wearables</td></tr>
           <tr>
             <td>Polar H10 / Verity Sense</td>
             <td><span class="device-cat device-cat-hr">HR</span></td>
@@ -934,7 +991,7 @@
             <td>API</td>
           </tr>
           <tr>
-            <td>Fitbit / Garmin / Samsung</td>
+            <td>Fitbit / Garmin / Samsung / Huawei</td>
             <td><span class="device-cat device-cat-wearable">Wearable</span></td>
             <td>HR, HRV, Sleep</td>
             <td>OAuth API</td>
@@ -951,6 +1008,19 @@
             <td>Sleep, HR, Temp</td>
             <td>API</td>
           </tr>
+          <tr>
+            <td>Terra (Unified API)</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>Multi-device</td>
+            <td>REST API</td>
+          </tr>
+          <tr>
+            <td>Generic BLE HR</td>
+            <td><span class="device-cat device-cat-hr">HR</span></td>
+            <td>RR intervals</td>
+            <td>BLE Heart Rate Profile</td>
+          </tr>
+          <tr class="device-category-row"><td colspan="4">Biofeedback</td></tr>
           <tr>
             <td>EmotiBit</td>
             <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
@@ -969,6 +1039,7 @@
             <td>Haptic output</td>
             <td>BLE</td>
           </tr>
+          <tr class="device-category-row"><td colspan="4">Metabolic</td></tr>
           <tr>
             <td>Dexcom G7 / Freestyle Libre</td>
             <td><span class="device-cat device-cat-met">Metabolic</span></td>
@@ -977,7 +1048,7 @@
           </tr>
         </tbody>
       </table>
-    </div>
+    </div></div>
     <p class="fade-in" style="font-size:0.78rem;color:var(--text-secondary);margin-top:16px;">EEG enables closed-loop adaptation and EVS verification. Wearables add HRV coherence and sleep tracking. Audio entrainment works standalone without hardware.</p>
   </div>
 </section>
@@ -990,7 +1061,7 @@
     <p class="section-desc fade-in">Core API patterns for generating audio, verifying entrainment, and streaming real-time data.</p>
 
     <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> Generate entrainment audio</div>
+      <div class="code-example-header"><span class="lang">Python</span> Generate entrainment audio <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
       <pre><span class="kw">import</span> httpx
 
 resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v1/audio"</span>, json={
@@ -1003,7 +1074,7 @@ audio = resp.<span class="fn">json</span>()
     </div>
 
     <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> Start EVS session with EEG</div>
+      <div class="code-example-header"><span class="lang">Python</span> Start EVS session with EEG <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
       <pre>resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v3/evs/session/start"</span>, json={
     <span class="str">"target_hz"</span>: <span class="num">10.0</span>,
     <span class="str">"device"</span>: <span class="str">"muse_2"</span>,
@@ -1014,7 +1085,7 @@ snapshot = httpx.<span class="fn">get</span>(<span class="str">"http://localhost
     </div>
 
     <div class="code-example fade-in">
-      <div class="code-example-header"><span class="lang">Python</span> WebSocket &mdash; real-time UPDE phase stream</div>
+      <div class="code-example-header"><span class="lang">Python</span> WebSocket &mdash; real-time UPDE phase stream <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
       <pre><span class="kw">import</span> asyncio, websockets, json
 
 <span class="kw">async def</span> <span class="fn">stream_phases</span>():

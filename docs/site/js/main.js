@@ -215,4 +215,51 @@
     }
     if (!reducedMotion) drawDemo();
   }
+
+  /* ── Scroll progress bar ── */
+  var progress = document.querySelector('.scroll-progress');
+  if (progress) {
+    window.addEventListener('scroll', function () {
+      var h = document.documentElement.scrollHeight - window.innerHeight;
+      progress.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
+    }, { passive: true });
+  }
+
+  /* ── Copy-to-clipboard ── */
+  document.querySelectorAll('.copy-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var block = btn.closest('.code-example, .cli-block, .code-block');
+      var code = block.querySelector('pre, .cli-prompt');
+      if (!code) return;
+      navigator.clipboard.writeText(code.textContent).then(function () {
+        btn.textContent = 'Copied';
+        btn.classList.add('copied');
+        setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+      });
+    });
+  });
+
+  /* ── Protocol band filter ── */
+  var bandBtns = document.querySelectorAll('.band-filter');
+  var protocolCards = document.querySelectorAll('.protocol-card');
+  if (bandBtns.length && protocolCards.length) {
+    bandBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        bandBtns.forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        var band = btn.getAttribute('data-band');
+        protocolCards.forEach(function (card) {
+          card.classList.toggle('filtered-out', band !== 'all' && card.getAttribute('data-band') !== band);
+        });
+      });
+    });
+  }
+
+  /* ── Table scroll hint ── */
+  document.querySelectorAll('.table-scroll-wrap').forEach(function (wrap) {
+    var inner = wrap.querySelector('[style*="overflow"]') || wrap;
+    inner.addEventListener('scroll', function () {
+      wrap.classList.toggle('scrolled-end', inner.scrollLeft + inner.clientWidth >= inner.scrollWidth - 2);
+    });
+  });
 })();
