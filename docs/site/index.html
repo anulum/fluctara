@@ -99,7 +99,7 @@
     <p class="section-label fade-in">Applications</p>
     <h2 class="section-title fade-in">Built for real protocols</h2>
     <p class="section-desc fade-in">Concrete entrainment scenarios grounded in coupled oscillator physics and verified by EEG.</p>
-    <div class="card-grid cols-4 fade-in">
+    <div class="card-grid cols-3 fade-in">
       <div class="card">
         <span class="usecase-icon">&#x1F319;</span>
         <h3>Sleep Optimization</h3>
@@ -120,6 +120,16 @@
         <h3>Meditation</h3>
         <p>Theta/alpha entrainment with progressive depth curves. Session-over-session adaptation based on outcome tracking.</p>
       </div>
+      <div class="card">
+        <span class="usecase-icon">&#x1F9E0;</span>
+        <h3>Therapy &amp; Mental Health</h3>
+        <p>6 therapeutic frameworks (CBT, ACT, DBT, MI, MBCT, SF), structured conversation engine, and validated outcome measures.</p>
+      </div>
+      <div class="card">
+        <span class="usecase-icon">&#x1F3E2;</span>
+        <h3>Enterprise &amp; Telehealth</h3>
+        <p>Multi-tenant SaaS, EHR integration (Epic/Cerner via FHIR R4), HIPAA compliance, and role-based access control.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -128,7 +138,7 @@
 <section id="protocols">
   <div class="container">
     <p class="section-label fade-in">Protocols</p>
-    <h2 class="section-title fade-in">6 built-in entrainment protocols</h2>
+    <h2 class="section-title fade-in">10 built-in entrainment protocols</h2>
     <p class="section-desc fade-in">Phase-transition state machines with tick, pause, resume, and stop. Each protocol targets specific brainwave bands with timed phase progressions.</p>
     <div class="protocol-grid fade-in">
       <div class="protocol-card">
@@ -183,6 +193,42 @@
           <span>18 min</span>
         </div>
         <p>Alpha-theta oscillation promoting divergent thinking. Alternates between relaxed ideation and focused integration phases.</p>
+        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>40 Hz Gamma</h4>
+        <div class="protocol-meta">
+          <span>3 phases</span>
+          <span>30 min</span>
+        </div>
+        <p>Sustained 40 Hz gamma entrainment for neuroplasticity research. Based on the MIT Picower Institute paradigm.</p>
+        <span class="band-tag band-gamma">Gamma 40 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Vagus Nerve</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>20 min</span>
+        </div>
+        <p>SSP-inspired vagal tone protocol for autonomic regulation. Targets parasympathetic activation through auditory stimulation.</p>
+        <span class="band-tag band-theta">Theta 4&ndash;8 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>HRV Coherence</h4>
+        <div class="protocol-meta">
+          <span>3 phases</span>
+          <span>15 min</span>
+        </div>
+        <p>0.1 Hz resonance frequency breathing at 6 breaths per minute. Heart rate variability coherence training with biofeedback.</p>
+        <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
+      </div>
+      <div class="protocol-card">
+        <h4>Tinnitus Relief</h4>
+        <div class="protocol-meta">
+          <span>4 phases</span>
+          <span>25 min</span>
+        </div>
+        <p>Notched music therapy with residual inhibition. Frequency-specific sound shaping targeting individual tinnitus profiles.</p>
         <span class="band-tag band-alpha">Alpha 8&ndash;13 Hz</span>
       </div>
     </div>
@@ -296,17 +342,23 @@
           <span>Orchestrator</span>
           <span>ML Pipeline</span>
           <span>PyO3 Bindings</span>
+          <span>60+ Modules</span>
         </div>
       </div>
       <div class="arch-tier tier-rust">
         <span class="tier-label">Rust</span>
         <div class="tier-items">
-          <span>fluctara-core</span>
+          <span>fluctara-types</span>
           <span>fluctara-audio</span>
-          <span>fluctara-upde</span>
+          <span>fluctara-physics</span>
+          <span>fluctara-consciousness</span>
+          <span>fluctara-core</span>
           <span>fluctara-ssgf</span>
+          <span>fluctara-signal</span>
+          <span>fluctara-entrainment</span>
+          <span>fluctara-closedloop</span>
           <span>fluctara-evs</span>
-          <span>fluctara-biometrics</span>
+          <span>fluctara-python</span>
         </div>
       </div>
     </div>
@@ -314,23 +366,35 @@
     <div class="card-grid cols-3 fade-in">
       <div class="card">
         <h3>11 Rust Crates</h3>
-        <p>Core solver, audio engine, UPDE integrator, SSGF geometry, EVS scoring, biometric processing, and protocol state machines.</p>
+        <p>Types, audio synthesis, physics engine, consciousness model, core solver, SSGF geometry, signal processing, entrainment control, closed-loop feedback, EVS scoring, and PyO3 bridge.</p>
+      </div>
+      <div class="card">
+        <h3>60+ Python Modules</h3>
+        <p>AI coaching, therapy engine, sleep analysis, device integrations, analytics pipelines, gamification, enterprise multi-tenancy, and research tools.</p>
       </div>
       <div class="card">
         <h3>Real-Time Streaming</h3>
-        <p>WebSocket streams for live UPDE phase evolution, SSGF geometry, and EVS scoring at sub-second latency.</p>
+        <p>WebSocket streams for live phase evolution, SSGF geometry, EVS scoring, and closed-loop control at sub-second latency.</p>
       </div>
       <div class="card">
-        <h3>Device Integration</h3>
-        <p>EEG (BrainFlow), heart rate (BLE), and wearable connectivity for closed-loop biofeedback protocols.</p>
+        <h3>30+ Device Integrations</h3>
+        <p>8 EEG headsets, 14 wearables, 5 biofeedback sensors, and 2 metabolic monitors. BrainFlow, BLE, OAuth, and HealthKit interfaces.</p>
+      </div>
+      <div class="card">
+        <h3>AI &amp; Personalization</h3>
+        <p>Biorhythm analysis, circadian scoring, adaptive protocol selection, and 5 coaching styles. Session-over-session learning from biometric outcomes.</p>
+      </div>
+      <div class="card">
+        <h3>Therapy Engine</h3>
+        <p>6 therapeutic frameworks (CBT, ACT, DBT, MI, MBCT, Solution-Focused), crisis assessment protocols, and validated outcome measures.</p>
       </div>
       <div class="card">
         <h3>Clinical Grade</h3>
-        <p>Session recording, outcome tracking, and export formats aligned with clinical research requirements.</p>
+        <p>PHQ-9, GAD-7, ISI outcome tracking. FHIR R4 export for EHR integration (Epic, Cerner). HIPAA-aligned data handling and session persistence.</p>
       </div>
       <div class="card">
-        <h3>Protocol Intelligence</h3>
-        <p>ML-driven protocol selection and parameter adaptation based on session history and real-time biometrics.</p>
+        <h3>Sleep &amp; Circadian</h3>
+        <p>5 sleep stage detection, circadian phase alignment, dream-state protocols, and polyphasic schedule support with delta-band entrainment.</p>
       </div>
       <div class="card">
         <h3>Numerical Solvers</h3>
@@ -340,12 +404,20 @@
 
     <div class="stats-bar fade-in">
       <div class="stat-item">
-        <div class="stat-num">590</div>
+        <div class="stat-num">1,050</div>
         <div class="stat-label">Tests Passing</div>
       </div>
       <div class="stat-item">
         <div class="stat-num">11</div>
         <div class="stat-label">Rust Crates</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">60+</div>
+        <div class="stat-label">Python Modules</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">30+</div>
+        <div class="stat-label">Devices</div>
       </div>
       <div class="stat-item">
         <div class="stat-num">16</div>
@@ -542,7 +614,7 @@
       </div>
       <div class="card">
         <h3>90% Coverage Target</h3>
-        <p>Configured in pyproject.toml. 590 tests (304 Rust + 286 Python) across unit, integration, and end-to-end suites. CI-enforced on every push.</p>
+        <p>Configured in pyproject.toml. 1,050 tests (304 Rust + 746 Python) across unit, integration, and end-to-end suites. CI-enforced on every push.</p>
       </div>
     </div>
   </div>
@@ -674,7 +746,7 @@
   <div class="container">
     <p class="section-label fade-in">API</p>
     <h2 class="section-title fade-in">API Preview</h2>
-    <p class="section-desc fade-in">RESTful endpoints, WebSocket streams, and device integration surface.</p>
+    <p class="section-desc fade-in">60+ REST endpoints, 7 WebSocket streams. Selected routes shown below.</p>
 
     <div class="api-grid fade-in">
       <div class="api-card">
@@ -737,6 +809,46 @@
         <div class="prefix">/ws/*</div>
         <div class="method-badges"><span class="method-pill method-ws">WS</span></div>
       </div>
+      <div class="api-card">
+        <h4>Therapy</h4>
+        <div class="prefix">/api/v1/therapy</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Sleep</h4>
+        <div class="prefix">/api/v1/sleep</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>AI Coach</h4>
+        <div class="prefix">/api/v1/advancedai</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Analytics</h4>
+        <div class="prefix">/api/v1/analytics</div>
+        <div class="method-badges"><span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Gamification</h4>
+        <div class="prefix">/api/v1/gamification</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Enterprise</h4>
+        <div class="prefix">/api/v1/enterprise</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span> <span class="method-pill method-patch">PATCH</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Research</h4>
+        <div class="prefix">/api/v1/research</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
+      <div class="api-card">
+        <h4>Predictive Health</h4>
+        <div class="prefix">/api/v1/predictive</div>
+        <div class="method-badges"><span class="method-pill method-post">POST</span> <span class="method-pill method-get">GET</span></div>
+      </div>
     </div>
 
     <div class="code-block fade-in">
@@ -755,15 +867,14 @@
   <div class="container">
     <p class="section-label fade-in">Hardware</p>
     <h2 class="section-title fade-in">Supported devices</h2>
-    <p class="section-desc fade-in">Fluctara integrates with consumer and research-grade EEG headsets and BLE heart rate monitors via BrainFlow and standard Bluetooth profiles.</p>
+    <p class="section-desc fade-in">30+ consumer and research-grade devices across four categories.</p>
     <div class="fade-in" style="overflow-x:auto">
       <table class="device-table">
         <thead>
           <tr>
             <th>Device</th>
             <th>Type</th>
-            <th>Channels</th>
-            <th>Sampling Rate</th>
+            <th>Details</th>
             <th>Interface</th>
           </tr>
         </thead>
@@ -771,56 +882,103 @@
           <tr>
             <td>Muse 2 / Muse S</td>
             <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>4</td>
-            <td>256 Hz</td>
+            <td>4 ch, 256 Hz</td>
             <td>BLE via BrainFlow</td>
           </tr>
           <tr>
             <td>OpenBCI Cyton</td>
             <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>8 / 16</td>
-            <td>250 Hz</td>
+            <td>8/16 ch, 250 Hz</td>
             <td>Serial / Wi-Fi</td>
           </tr>
           <tr>
             <td>Neurosity Crown</td>
             <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>8</td>
-            <td>256 Hz</td>
+            <td>8 ch, 256 Hz</td>
             <td>BLE via BrainFlow</td>
           </tr>
           <tr>
-            <td>BrainBit</td>
+            <td>Emotiv EPOC X / Insight</td>
             <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>4</td>
-            <td>250 Hz</td>
-            <td>BLE via BrainFlow</td>
+            <td>14/5 ch</td>
+            <td>USB / BLE</td>
           </tr>
           <tr>
-            <td>Any BLE HR Monitor</td>
-            <td><span class="device-cat device-cat-hr">HR</span></td>
-            <td>1 (RR)</td>
-            <td>Varies</td>
-            <td>BLE Heart Rate Profile</td>
-          </tr>
-          <tr>
-            <td>Polar H10</td>
-            <td><span class="device-cat device-cat-hr">HR</span></td>
-            <td>1 (RR + ECG)</td>
-            <td>130 Hz (ECG)</td>
+            <td>FocusCalm</td>
+            <td><span class="device-cat device-cat-eeg">EEG</span></td>
+            <td>4 ch, 256 Hz</td>
             <td>BLE</td>
           </tr>
           <tr>
-            <td>20+ others</td>
-            <td><span class="device-cat device-cat-eeg">EEG</span></td>
-            <td>Varies</td>
-            <td>Varies</td>
-            <td>BrainFlow-supported</td>
+            <td>Mendi</td>
+            <td><span class="device-cat device-cat-fnirs">fNIRS</span></td>
+            <td>1 region</td>
+            <td>BLE</td>
+          </tr>
+          <tr>
+            <td>Polar H10 / Verity Sense</td>
+            <td><span class="device-cat device-cat-hr">HR</span></td>
+            <td>RR + ECG</td>
+            <td>BLE</td>
+          </tr>
+          <tr>
+            <td>Oura Ring</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>HRV, SpO2, Temp</td>
+            <td>API</td>
+          </tr>
+          <tr>
+            <td>Whoop 4.0</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>HRV, Strain</td>
+            <td>API</td>
+          </tr>
+          <tr>
+            <td>Fitbit / Garmin / Samsung</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>HR, HRV, Sleep</td>
+            <td>OAuth API</td>
+          </tr>
+          <tr>
+            <td>Apple Watch / Withings</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>HR, HRV, ECG</td>
+            <td>HealthKit / API</td>
+          </tr>
+          <tr>
+            <td>Eight Sleep</td>
+            <td><span class="device-cat device-cat-wearable">Wearable</span></td>
+            <td>Sleep, HR, Temp</td>
+            <td>API</td>
+          </tr>
+          <tr>
+            <td>EmotiBit</td>
+            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
+            <td>PPG, EDA, Temp</td>
+            <td>Wi-Fi</td>
+          </tr>
+          <tr>
+            <td>HeartMath / Lief / Spire</td>
+            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
+            <td>HRV, Respiration</td>
+            <td>BLE</td>
+          </tr>
+          <tr>
+            <td>Apollo Neuro</td>
+            <td><span class="device-cat device-cat-bio">Biofeedback</span></td>
+            <td>Haptic output</td>
+            <td>BLE</td>
+          </tr>
+          <tr>
+            <td>Dexcom G7 / Freestyle Libre</td>
+            <td><span class="device-cat device-cat-met">Metabolic</span></td>
+            <td>CGM Glucose</td>
+            <td>BLE / NFC</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p class="fade-in" style="font-size:0.78rem;color:var(--text-secondary);margin-top:16px;">EEG enables closed-loop adaptation and EVS verification. Heart rate adds HRV coherence protocols. Audio entrainment works standalone without hardware.</p>
+    <p class="fade-in" style="font-size:0.78rem;color:var(--text-secondary);margin-top:16px;">EEG enables closed-loop adaptation and EVS verification. Wearables add HRV coherence and sleep tracking. Audio entrainment works standalone without hardware.</p>
   </div>
 </section>
 
@@ -903,10 +1061,10 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
         <div class="bench-note">Stereo, 32-bit float</div>
       </div>
       <div class="bench-item">
-        <div class="bench-val">590</div>
+        <div class="bench-val">1,050</div>
         <div class="bench-unit">tests</div>
         <div class="bench-label">Test Suite</div>
-        <div class="bench-note">Property-based + integration</div>
+        <div class="bench-note">304 Rust + 746 Python</div>
       </div>
       <div class="bench-item">
         <div class="bench-val">&lt;50</div>
@@ -1035,12 +1193,12 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
       <div class="roadmap-step active">
         <div class="roadmap-dot"></div>
         <h4>Alpha</h4>
-        <p>Core engine, 590 tests, API surface, CLI</p>
+        <p>Core engine, 1,050 tests, 60+ API endpoints, CLI</p>
       </div>
       <div class="roadmap-step">
         <div class="roadmap-dot"></div>
         <h4>Closed Beta</h4>
-        <p>Device integration, session persistence, researcher access</p>
+        <p>30+ device integrations, AI coaching, therapy engine, researcher access</p>
       </div>
       <div class="roadmap-step">
         <div class="roadmap-dot"></div>
@@ -1068,7 +1226,7 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
       </div>
       <div class="faq-item">
         <div class="faq-q">What EEG hardware is supported?</div>
-        <div class="faq-a">Any device compatible with BrainFlow (Muse, OpenBCI, Neurosity Crown, and 20+ others). BLE heart rate monitors are also supported for HRV-based closed-loop protocols.</div>
+        <div class="faq-a">8 EEG headsets (Muse, OpenBCI, Neurosity Crown, Emotiv, FocusCalm, and more via BrainFlow), fNIRS (Mendi), HR monitors (Polar H10), 14 wearables (Oura, Whoop, Fitbit, Garmin, Apple Watch, Eight Sleep), 5 biofeedback sensors (EmotiBit, HeartMath, Apollo Neuro), and 2 metabolic monitors (Dexcom, Freestyle Libre).</div>
       </div>
       <div class="faq-item">
         <div class="faq-q">Is it open source?</div>
@@ -1085,6 +1243,14 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
       <div class="faq-item">
         <div class="faq-q">What is the SCPN framework?</div>
         <div class="faq-a">Self-Consistent Phenomenological Network. A 16-layer coupled oscillator model that describes consciousness-related dynamics from quantum coherence to high-level integration. Fluctara's audio parameters are derived from SCPN phase evolution.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">What therapy modalities are supported?</div>
+        <div class="faq-a">Six evidence-based frameworks: CBT, ACT, DBT, Motivational Interviewing, MBCT, and Solution-Focused therapy. The therapy engine includes structured conversation protocols, validated outcome measures (PHQ-9, GAD-7, ISI), and crisis assessment. Note: Fluctara is a research tool, not a substitute for professional mental health care.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q">Does Fluctara support wearable devices beyond EEG?</div>
+        <div class="faq-a">Yes. Beyond EEG headsets, Fluctara integrates with wearables (Oura Ring, Whoop, Fitbit, Garmin, Apple Watch, Samsung, Withings, Eight Sleep), biofeedback sensors (EmotiBit, HeartMath, Lief, Spire, Apollo Neuro), and metabolic monitors (Dexcom G7, Freestyle Libre). Interfaces include BLE, OAuth APIs, and HealthKit.</div>
       </div>
     </div>
   </div>
