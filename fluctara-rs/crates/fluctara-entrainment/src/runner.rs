@@ -169,9 +169,6 @@ impl ProtocolRunner {
         (self.session_elapsed_s / total).clamp(0.0, 1.0)
     }
 
-    fn _phase(&self) -> &ProtocolPhase {
-        &self.protocol.phases[self.current_phase]
-    }
 }
 
 fn lerp(a: f64, b: f64, t: f64) -> f64 {

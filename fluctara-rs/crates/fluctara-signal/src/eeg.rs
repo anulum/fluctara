@@ -16,6 +16,7 @@ pub enum BrainwaveBand {
     Delta,
     Theta,
     Alpha,
+    Smr,
     Beta,
     Gamma,
 }
@@ -26,7 +27,8 @@ impl BrainwaveBand {
             Self::Delta => (0.5, 4.0),
             Self::Theta => (4.0, 8.0),
             Self::Alpha => (8.0, 13.0),
-            Self::Beta => (13.0, 30.0),
+            Self::Smr => (12.0, 15.0),
+            Self::Beta => (15.0, 30.0),
             Self::Gamma => (30.0, 100.0),
         }
     }
@@ -38,6 +40,8 @@ impl BrainwaveBand {
             Self::Theta
         } else if hz < 13.0 {
             Self::Alpha
+        } else if hz < 15.0 {
+            Self::Smr
         } else if hz < 30.0 {
             Self::Beta
         } else {
@@ -45,6 +49,7 @@ impl BrainwaveBand {
         }
     }
 
+    /// Primary bands (excluding SMR which overlaps Alpha/Beta).
     pub fn all() -> &'static [Self] {
         &[
             Self::Delta,
@@ -147,7 +152,7 @@ impl EEGProcessor {
             delta: self.fft.band_power(&freqs, &power, 0.5, 4.0),
             theta: self.fft.band_power(&freqs, &power, 4.0, 8.0),
             alpha: self.fft.band_power(&freqs, &power, 8.0, 13.0),
-            beta: self.fft.band_power(&freqs, &power, 13.0, 30.0),
+            beta: self.fft.band_power(&freqs, &power, 15.0, 30.0),
             gamma: self.fft.band_power(&freqs, &power, 30.0, 100.0),
         }
     }
@@ -182,6 +187,7 @@ mod tests {
         assert_eq!(BrainwaveBand::from_frequency(2.0), BrainwaveBand::Delta);
         assert_eq!(BrainwaveBand::from_frequency(6.0), BrainwaveBand::Theta);
         assert_eq!(BrainwaveBand::from_frequency(10.0), BrainwaveBand::Alpha);
+        assert_eq!(BrainwaveBand::from_frequency(13.5), BrainwaveBand::Smr);
         assert_eq!(BrainwaveBand::from_frequency(20.0), BrainwaveBand::Beta);
         assert_eq!(BrainwaveBand::from_frequency(40.0), BrainwaveBand::Gamma);
     }

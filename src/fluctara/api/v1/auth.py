@@ -29,7 +29,22 @@ def _lazy_store() -> UserStore:
 
 
 def _secret() -> str:
-    return os.environ.get("FLUCTARA_AUTH_SECRET", "dev-secret-not-for-production")
+    secret = os.environ.get("FLUCTARA_AUTH_SECRET")
+    if not secret:
+        import warnings
+
+        warnings.warn(
+            "FLUCTARA_AUTH_SECRET not set — using ephemeral secret. "
+            "Set this variable in production.",
+            stacklevel=2,
+        )
+        # Generate a per-process ephemeral secret so tokens at least
+        # work within a single server lifetime.
+        import secrets
+
+        _secret._ephemeral = getattr(_secret, "_ephemeral", secrets.token_hex(32))
+        return _secret._ephemeral
+    return secret
 
 
 class RegisterRequest(BaseModel):

@@ -936,8 +936,8 @@ impl PySSGFEngine {
         dict.set_item("tcbo_gate_open", m.tcbo_gate_open)?;
         dict.set_item("pgbo_u_norm", m.pgbo_u_norm)?;
         dict.set_item("pgbo_h_frob", m.pgbo_h_frob)?;
-        dict.set_item("theurgic_mode", m.theurgic_mode)?;
-        dict.set_item("healing_acceleration", m.healing_acceleration)?;
+        dict.set_item("high_coherence_mode", m.high_coherence_mode)?;
+        dict.set_item("coherence_boost_factor", m.coherence_boost_factor)?;
         Ok(dict.into())
     }
 

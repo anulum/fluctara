@@ -1,0 +1,11 @@
+.git
+__pycache__
+*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+target/
+docs/
+screenshots/
+*.egg-info
+fluctara.db

@@ -25,7 +25,7 @@ class FluctaraConfig:
     sample_rate: int = 44100
     server_host: str = "0.0.0.0"
     server_port: int = 8000
-    db_path: str = ":memory:"
+    db_path: str = "fluctara.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -40,7 +40,7 @@ def load_config() -> FluctaraConfig:
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
         server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
-        db_path=os.environ.get("FLUCTARA_DB_PATH", ":memory:"),
+        db_path=os.environ.get("FLUCTARA_DB_PATH", "fluctara.db"),
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
         cors_origins=origins or list(DEFAULT_CORS_ORIGINS),
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),

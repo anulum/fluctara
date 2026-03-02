@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.auth import _extract_user_id
 from fluctara.gamification.engine import (
     LEVEL_XP,
     AchievementCategory,
@@ -18,7 +19,15 @@ from fluctara.gamification.engine import (
     SkillTree,
 )
 
-router = APIRouter(prefix="/api/v1/gamification", tags=["gamification"])
+def _require_auth(request: Request) -> str:
+    return _extract_user_id(request)
+
+
+router = APIRouter(
+    prefix="/api/v1/gamification",
+    tags=["gamification"],
+    dependencies=[Depends(_require_auth)],
+)
 
 _engine: GamificationEngine | None = None
 

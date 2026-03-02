@@ -61,8 +61,7 @@ jobs:
 
   security-rust:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - run: cargo install cargo-audit
-      - run: cd fluctara-rs && cargo audit
+      - run: cd fluctara-rs && cargo audit --ignore yanked

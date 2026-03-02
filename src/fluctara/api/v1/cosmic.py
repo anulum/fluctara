@@ -14,7 +14,12 @@ from pydantic import BaseModel, Field
 from fluctara.cosmic.astrology import AstrologyEngine
 from fluctara.cosmic.geometry import CosmicGeometry
 
-router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic"])
+_DISCLAIMER = (
+    "Experimental/entertainment. Astrological interpretations are cultural tradition, "
+    "not evidence-based science. Do not use for clinical decisions."
+)
+
+router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 
 _geo: CosmicGeometry | None = None
 _astro: AstrologyEngine | None = None
@@ -83,7 +88,9 @@ def calculate_chart(req: ChartRequest):
 
     dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
     chart = _lazy_astro().calculate_chart(dt, req.latitude, req.longitude)
-    return _lazy_astro().chart_to_dict(chart)
+    result = _lazy_astro().chart_to_dict(chart)
+    result["disclaimer"] = _DISCLAIMER
+    return result
 
 
 @router.get("/positions")

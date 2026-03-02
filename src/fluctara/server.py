@@ -92,11 +92,32 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=cors_origins or DEFAULT_CORS_ORIGINS,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
+
+    # Rate limiting state (simple in-memory token bucket)
+    _rate_limits: dict[str, list] = {}
+    _RATE_WINDOW = 60  # seconds
+    _RATE_MAX = 30  # requests per window for audio endpoints
+
+    @app.middleware("http")
+    async def rate_limit_audio(request, call_next):
+        if request.url.path.startswith("/api/v1/audio"):
+            import time
+
+            client = request.client.host if request.client else "unknown"
+            now = time.time()
+            hits = _rate_limits.setdefault(client, [])
+            hits[:] = [t for t in hits if now - t < _RATE_WINDOW]
+            if len(hits) >= _RATE_MAX:
+                from fastapi.responses import JSONResponse
+
+                return JSONResponse({"detail": "Rate limit exceeded"}, status_code=429)
+            hits.append(now)
+        return await call_next(request)
 
     app.include_router(auth_router)
     app.include_router(audio_router)

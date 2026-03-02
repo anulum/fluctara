@@ -523,7 +523,7 @@ impl SSGFEngine {
         };
 
         let tcbo_gate = self.tcbo_p_h1 > 0.72;
-        let theurgic = tcbo_gate && r > 0.95;
+        let high_coherence = tcbo_gate && r > 0.95;
 
         AudioMapping {
             r_global: r,
@@ -541,8 +541,8 @@ impl SSGFEngine {
             tcbo_gate_open: tcbo_gate,
             pgbo_u_norm: self.pgbo.as_ref().map_or(0.0, |p| p.u_norm),
             pgbo_h_frob: self.pgbo.as_ref().map_or(0.0, |p| p.h_frob),
-            theurgic_mode: theurgic,
-            healing_acceleration: if theurgic { 1.75 } else { 1.0 },
+            high_coherence_mode: high_coherence,
+            coherence_boost_factor: if high_coherence { 1.75 } else { 1.0 },
         }
     }
 }
@@ -565,8 +565,8 @@ pub struct AudioMapping {
     pub tcbo_gate_open: bool,
     pub pgbo_u_norm: f64,
     pub pgbo_h_frob: f64,
-    pub theurgic_mode: bool,
-    pub healing_acceleration: f64,
+    pub high_coherence_mode: bool,
+    pub coherence_boost_factor: f64,
 }
 
 #[cfg(test)]
@@ -677,12 +677,12 @@ mod tests {
     }
 
     #[test]
-    fn test_theurgic_mode_requires_both() {
+    fn test_high_coherence_mode_requires_both() {
         let mut engine = make_engine();
-        // Low p_h1, any R → not theurgic
+        // Low p_h1, any R → not high_coherence
         engine.set_tcbo_p_h1(0.5);
         engine.outer_step();
         let mapping = engine.audio_mapping();
-        assert!(!mapping.theurgic_mode);
+        assert!(!mapping.high_coherence_mode);
     }
 }

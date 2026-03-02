@@ -6,6 +6,11 @@
 # License: GNU AGPL v3 | Commercial licensing available
 """Astrological chart engine — ephemeris, houses, aspects, patterns, dignities.
 
+DISCLAIMER: This module is experimental/entertainment. Astrological interpretations
+(zodiac signs, aspects, house rulerships) are NOT evidence-based science. The orbital
+mechanics (simplified Meeus ephemeris) are valid astronomy; the astrological layer
+is cultural tradition. Do not use for clinical or medical decisions.
+
 Ephemeris uses simplified mean orbital elements (Meeus, Ch. 31).
 Aspect orbs follow standard practice (Houlding 2006).
 """

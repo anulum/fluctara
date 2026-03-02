@@ -6,6 +6,11 @@
 # License: GNU AGPL v3 | Commercial licensing available
 """Space weather — Kp index, solar wind, Schumann resonance, session recommendations.
 
+DISCLAIMER: The correlation between space weather conditions and audio entrainment
+outcomes is experimental and unvalidated. Schumann resonance modulation by geomagnetic
+activity is real physics (Sátori et al. 2005), but session recommendations based on
+these parameters are speculative.
+
 Schumann resonance modulated by geomagnetic activity follows
 Sátori et al. 2005 (diurnal + Kp coupling).
 """

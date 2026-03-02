@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
+import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,67 +42,97 @@ def _row_to_user(row: sqlite3.Row) -> User:
 
 
 def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode()).hexdigest()
+    salt = os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations=600_000)
+    return salt.hex() + ":" + dk.hex()
+
+
+def _verify_hash(password: str, stored: str) -> bool:
+    if ":" not in stored:
+        # Legacy SHA-256 hash (no salt) — compare directly
+        return hashlib.sha256(password.encode()).hexdigest() == stored
+    salt_hex, dk_hex = stored.split(":", 1)
+    salt = bytes.fromhex(salt_hex)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations=600_000)
+    return dk.hex() == dk_hex
 
 
 class UserStore:
     def __init__(self, db_path: str | Path = ":memory:"):
-        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute(_CREATE_USERS)
-        self._conn.commit()
+        self._db_path = str(db_path)
+        self._local = threading.local()
+        conn = self._get_conn()
+        conn.execute(_CREATE_USERS)
+        conn.commit()
+
+    def _get_conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self._db_path)
+            conn.row_factory = sqlite3.Row
+            self._local.conn = conn
+        return conn
 
     def create_user(self, email: str, display_name: str, password: str) -> User:
         now = datetime.now(UTC).isoformat()
         uid = uuid.uuid4().hex[:16]
         pw_hash = hash_password(password)
+        conn = self._get_conn()
         try:
-            self._conn.execute(
+            conn.execute(
                 "INSERT INTO users (id, email, display_name, password_hash, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (uid, email, display_name, pw_hash, now),
             )
-            self._conn.commit()
+            conn.commit()
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"Email already exists: {email}") from exc
         return self.get_user(uid)
 
     def get_user(self, user_id: str) -> User | None:
-        row = self._conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        conn = self._get_conn()
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return _row_to_user(row) if row else None
 
     def get_by_email(self, email: str) -> User | None:
-        row = self._conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        conn = self._get_conn()
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         return _row_to_user(row) if row else None
 
     def update_preferences(self, user_id: str, prefs: dict) -> User | None:
-        cur = self._conn.execute(
+        conn = self._get_conn()
+        cur = conn.execute(
             "UPDATE users SET preferences_json = ? WHERE id = ?",
             (json.dumps(prefs), user_id),
         )
-        self._conn.commit()
+        conn.commit()
         if cur.rowcount == 0:
             return None
         return self.get_user(user_id)
 
     def verify_password(self, email: str, password: str) -> User | None:
-        row = self._conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        conn = self._get_conn()
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if row is None:
             return None
-        if row["password_hash"] != hash_password(password):
+        if not _verify_hash(password, row["password_hash"]):
             return None
         return _row_to_user(row)
 
     def delete_user(self, user_id: str) -> bool:
-        cur = self._conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        self._conn.commit()
+        conn = self._get_conn()
+        cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
         return cur.rowcount > 0
 
     def list_users(self, limit: int = 50) -> list[User]:
-        rows = self._conn.execute(
+        conn = self._get_conn()
+        rows = conn.execute(
             "SELECT * FROM users ORDER BY created_at DESC LIMIT ?", (limit,)
         ).fetchall()
         return [_row_to_user(r) for r in rows]
 
     def close(self):
-        self._conn.close()
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            conn.close()

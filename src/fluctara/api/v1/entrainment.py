@@ -13,27 +13,35 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v1/entrainment", tags=["entrainment"])
 
-_engine = None
+_sessions: dict[str, object] = {}
 
 
-def _lazy_engine(protocol_id: str = "instant_calm"):
-    global _engine
-    if _engine is not None and _engine.protocol_id == protocol_id:
-        return _engine
+def _get_or_create_engine(session_id: str, protocol_id: str = "instant_calm"):
+    if session_id in _sessions:
+        eng = _sessions[session_id]
+        if eng.protocol_id == protocol_id:
+            return eng
     try:
         from fluctara.entrainment.engine import EntrainmentEngine
 
-        _engine = EntrainmentEngine(protocol_id)
+        eng = EntrainmentEngine(protocol_id)
+        _sessions[session_id] = eng
     except RuntimeError:
         return None
-    return _engine
+    return eng
+
+
+def _get_engine(session_id: str):
+    return _sessions.get(session_id)
 
 
 class StartRequest(BaseModel):
     protocol_id: str = Field("instant_calm")
+    session_id: str = Field("default")
 
 
-class TickRequest(BaseModel):
+class SessionTickRequest(BaseModel):
+    session_id: str = Field("default")
     dt_s: float = Field(..., gt=0.0, le=3600.0)
 
 
@@ -75,13 +83,14 @@ def classify_frequency(req: ClassifyRequest):
 @router.post("/start")
 def start_session(req: StartRequest):
     try:
-        eng = _lazy_engine(req.protocol_id)
+        eng = _get_or_create_engine(req.session_id, req.protocol_id)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(400, str(exc)) from None
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
     eng.start()
     return {
+        "session_id": req.session_id,
         "state": eng.state,
         "protocol_id": eng.protocol_id,
         "name": eng.name,
@@ -92,56 +101,57 @@ def start_session(req: StartRequest):
 
 
 @router.post("/tick")
-def tick_session(req: TickRequest):
-    eng = _lazy_engine()
+def tick_session(req: SessionTickRequest):
+    eng = _get_engine(req.session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     eng.tick(req.dt_s)
-    return {"state": eng.state, "progress": eng.progress}
+    return {"session_id": req.session_id, "state": eng.state, "progress": eng.progress}
 
 
-@router.get("/snapshot")
-def get_snapshot():
-    eng = _lazy_engine()
+@router.get("/snapshot/{session_id}")
+def get_snapshot(session_id: str = "default"):
+    eng = _get_engine(session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     snap = eng.snapshot()
     if snap is None:
-        return {"state": eng.state, "snapshot": None}
-    return {"state": eng.state, "snapshot": snap}
+        return {"session_id": session_id, "state": eng.state, "snapshot": None}
+    return {"session_id": session_id, "state": eng.state, "snapshot": snap}
 
 
-@router.get("/target")
-def current_target():
-    eng = _lazy_engine()
+@router.get("/target/{session_id}")
+def current_target(session_id: str = "default"):
+    eng = _get_engine(session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     target = eng.current_target()
-    return {"state": eng.state, "target": target}
+    return {"session_id": session_id, "state": eng.state, "target": target}
 
 
-@router.post("/pause")
-def pause_session():
-    eng = _lazy_engine()
+@router.post("/pause/{session_id}")
+def pause_session(session_id: str = "default"):
+    eng = _get_engine(session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     eng.pause()
-    return {"state": eng.state}
+    return {"session_id": session_id, "state": eng.state}
 
 
-@router.post("/resume")
-def resume_session():
-    eng = _lazy_engine()
+@router.post("/resume/{session_id}")
+def resume_session(session_id: str = "default"):
+    eng = _get_engine(session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     eng.resume()
-    return {"state": eng.state}
+    return {"session_id": session_id, "state": eng.state}
 
 
-@router.post("/stop")
-def stop_session():
-    eng = _lazy_engine()
+@router.post("/stop/{session_id}")
+def stop_session(session_id: str = "default"):
+    eng = _get_engine(session_id)
     if eng is None:
-        raise HTTPException(503, "Rust engine not available") from None
+        raise HTTPException(404, "No active session") from None
     eng.stop()
-    return {"state": eng.state}
+    del _sessions[session_id]
+    return {"session_id": session_id, "state": "stopped"}
