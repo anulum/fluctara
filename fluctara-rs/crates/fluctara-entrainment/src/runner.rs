@@ -168,7 +168,6 @@ impl ProtocolRunner {
         }
         (self.session_elapsed_s / total).clamp(0.0, 1.0)
     }
-
 }
 
 fn lerp(a: f64, b: f64, t: f64) -> f64 {
