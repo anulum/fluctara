@@ -17,6 +17,7 @@ from fluctara.therapy.engine import (
     TherapyEngine,
 )
 
+
 def _require_auth(request: Request) -> str:
     return _extract_user_id(request)
 

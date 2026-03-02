@@ -19,6 +19,7 @@ from fluctara.gamification.engine import (
     SkillTree,
 )
 
+
 def _require_auth(request: Request) -> str:
     return _extract_user_id(request)
 

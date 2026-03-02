@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.enterprise.engine import EnterpriseEngine
 
+
 def _require_auth(request: Request) -> str:
     return _extract_user_id(request)
 

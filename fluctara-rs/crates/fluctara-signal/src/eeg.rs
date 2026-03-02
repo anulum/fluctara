@@ -109,6 +109,7 @@ impl BandPower {
             BrainwaveBand::Delta => self.delta,
             BrainwaveBand::Theta => self.theta,
             BrainwaveBand::Alpha => self.alpha,
+            BrainwaveBand::Smr => 0.0,
             BrainwaveBand::Beta => self.beta,
             BrainwaveBand::Gamma => self.gamma,
         }

@@ -242,6 +242,7 @@ impl EVSEngine {
             BrainwaveBand::Delta => "delta",
             BrainwaveBand::Theta => "theta",
             BrainwaveBand::Alpha => "alpha",
+            BrainwaveBand::Smr => "smr",
             BrainwaveBand::Beta => "beta",
             BrainwaveBand::Gamma => "gamma",
         };
