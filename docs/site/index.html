@@ -11,6 +11,14 @@
   <meta property="og:url" content="https://fluctara.com">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fluctara — Consciousness-Grade Audio Entrainment">
+  <meta name="twitter:description" content="Physics-first audio entrainment with 1,050 tests, 30+ devices, and 60+ API endpoints.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="Fluctara">
+  <link rel="canonical" href="https://fluctara.com/">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,10 +41,10 @@
 </head>
 <body>
 
-<a href="#vision" class="skip-link">Skip to content</a>
+<a href="#main-content" class="skip-link">Skip to content</a>
 
 <!-- ── Nav ── -->
-<nav class="nav">
+<nav class="nav" aria-label="Main navigation">
   <div class="container">
     <a href="#hero" class="nav-brand">Fluctara</a>
     <ul class="nav-links">
@@ -48,16 +56,18 @@
       <li><a href="#api">API</a></li>
       <li><a href="#faq">FAQ</a></li>
     </ul>
-    <button class="hamburger" aria-label="Toggle menu">
+    <button class="hamburger" aria-label="Toggle menu" aria-expanded="false">
       <span></span><span></span><span></span>
     </button>
   </div>
   <div class="scroll-progress" aria-hidden="true"></div>
 </nav>
 
+<main id="main-content">
+
 <!-- ── Hero ── -->
 <section id="hero" class="hero">
-  <canvas id="hero-canvas"></canvas>
+  <canvas id="hero-canvas" aria-hidden="true"></canvas>
   <div class="eq-overlay" aria-hidden="true">
     <span class="eq eq-lg" style="top:12%;left:5%;animation-delay:0s">d&theta;&#8345;/dt = &omega;&#8345; + &Sigma; K&#8345;&#8344; sin(&theta;&#8344; &minus; &theta;&#8345;)</span>
     <span class="eq eq-md eq-purple" style="top:72%;right:8%;animation-delay:4s">R = |N&macr;&sup1; &Sigma; e^(i&theta;&#8345;)|</span>
@@ -70,7 +80,7 @@
     <p class="sub">Grounded in SCPN physics. Verified by real-time EEG.</p>
     <div class="cta-group">
       <a href="#vision" class="btn btn-primary">Learn More</a>
-      <a href="https://github.com/anulum/fluctara" class="btn btn-outline" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/anulum/fluctara" class="btn btn-outline" target="_blank" rel="noopener">GitHub <img src="https://img.shields.io/github/stars/anulum/fluctara?style=flat&color=00d4ff&labelColor=0a0e1a" alt="GitHub stars" class="gh-badge" loading="lazy"></a>
     </div>
   </div>
 </section>
@@ -164,12 +174,12 @@
     <h2 class="section-title fade-in">10 built-in entrainment protocols</h2>
     <p class="section-desc fade-in">Phase-transition state machines with tick, pause, resume, and stop. Each protocol targets specific brainwave bands with timed phase progressions.</p>
     <div class="band-filters fade-in">
-      <button class="band-filter active" data-band="all">All</button>
-      <button class="band-filter" data-band="delta">Delta</button>
-      <button class="band-filter" data-band="theta">Theta</button>
-      <button class="band-filter" data-band="alpha">Alpha</button>
-      <button class="band-filter" data-band="beta">Beta</button>
-      <button class="band-filter" data-band="gamma">Gamma</button>
+      <button class="band-filter active" data-band="all" aria-pressed="true">All</button>
+      <button class="band-filter" data-band="delta" aria-pressed="false">Delta</button>
+      <button class="band-filter" data-band="theta" aria-pressed="false">Theta</button>
+      <button class="band-filter" data-band="alpha" aria-pressed="false">Alpha</button>
+      <button class="band-filter" data-band="beta" aria-pressed="false">Beta</button>
+      <button class="band-filter" data-band="gamma" aria-pressed="false">Gamma</button>
     </div>
     <div class="protocol-grid fade-in">
       <div class="protocol-card" data-band="delta">
@@ -274,11 +284,11 @@
     <p class="section-desc fade-in">Drag the slider to synchronize four coupled oscillators. Enable audio to hear the binaural beat narrow as coherence rises.</p>
     <div class="demo-wrap fade-in">
       <div class="demo-canvas-wrap">
-        <canvas id="demo-canvas"></canvas>
+        <canvas id="demo-canvas" aria-hidden="true"></canvas>
       </div>
       <div class="demo-controls">
         <label for="coherence-slider">Coherence (R)</label>
-        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15">
+        <input type="range" id="coherence-slider" min="0" max="1" step="0.01" value="0.15" aria-valuetext="Coherence 0.15, Low">
         <div class="demo-value" id="coherence-val">0.15</div>
         <div class="demo-readout">
           Order parameter: <span id="r-display">0.15</span><br>
@@ -286,14 +296,14 @@
           Regime: <span id="sep-display">Low</span>
         </div>
         <button class="btn btn-outline btn-demo" id="demo-audio-btn">&#x25B6; Enable Audio</button>
-        <p style="font-size:0.65rem;color:var(--text-secondary);margin-top:8px;text-align:center;">Headphones recommended</p>
+        <p class="demo-hint">Headphones recommended</p>
       </div>
     </div>
   </div>
 </section>
 
 <div class="mid-cta">
-  <div class="container" style="text-align:center">
+  <div class="container container--center">
     <p>Interested in what you see?</p>
     <a href="mailto:protoscience@anulum.li?subject=Fluctara%20Early%20Access" class="btn btn-primary">Request Early Access</a>
   </div>
@@ -624,6 +634,17 @@
     <p class="section-label fade-in">CLI</p>
     <h2 class="section-title fade-in">Command-line interface</h2>
     <p class="section-desc fade-in">Three commands. No GUI required. Python 3.11&ndash;3.13 on Linux, macOS, and Windows.</p>
+
+    <h3 class="subsection-label fade-in">Install</h3>
+    <div class="fade-in">
+      <div class="cli-block">
+        <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
+        <div class="cli-prompt"><span class="prompt-char">$ </span>pip install fluctara</div>
+      </div>
+      <p class="cli-desc">Install from PyPI. Requires Python 3.11+. Rust crates compile automatically via maturin.</p>
+    </div>
+
+    <h3 class="subsection-label fade-in">Usage</h3>
     <div class="fade-in">
       <div class="cli-block">
         <button class="copy-btn" aria-label="Copy to clipboard">Copy</button>
@@ -667,7 +688,7 @@
     <p class="section-label fade-in">Positioning</p>
     <h2 class="section-title fade-in">How Fluctara differs</h2>
     <p class="section-desc fade-in">Approaches to audio entrainment vary widely. Here's where the field stands.</p>
-    <div class="table-scroll-wrap fade-in"><div style="overflow-x:auto">
+    <div class="table-scroll-wrap fade-in"><div class="table-scroll-inner">
       <table class="compare-table">
         <thead>
           <tr>
@@ -730,25 +751,25 @@
       <div class="research-card">
         <span class="badge badge-purple">Published</span>
         <h3>The SCPN Master Publications &mdash; Scope &amp; Table of Contents</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17419678" target="_blank" rel="noopener" style="color:var(--accent-cyan)">DOI: 10.5281/zenodo.17419678</a></p>
+        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17419678" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17419678</a></p>
         <p class="meta" style="margin-top:6px">Public index for <em>God of the Math &mdash; Mapping Consciousness to Spacetime</em>. Foundational framework (Paper 0), sixteen domain monographs (Papers 1&ndash;16), and validation suite (Papers 17&ndash;20).</p>
       </div>
       <div class="research-card">
         <span class="badge badge-purple">Published</span>
         <h3>SCPN Paper 1: Layer 1 (Quantum Biological) &mdash; Preview Edition</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; December 2025 &middot; <a href="https://doi.org/10.5281/zenodo.18088340" target="_blank" rel="noopener" style="color:var(--accent-cyan)">DOI: 10.5281/zenodo.18088340</a></p>
+        <p class="meta">Miroslav &Scaron;otek &middot; December 2025 &middot; <a href="https://doi.org/10.5281/zenodo.18088340" target="_blank" rel="noopener">DOI: 10.5281/zenodo.18088340</a></p>
         <p class="meta" style="margin-top:6px">Quantum-biological mechanisms of information coherence: microtubule Fr&ouml;hlich dynamics, quantum error-correction shielding, gap-junction coordination, exosome transfer, and bioelectric field observables.</p>
       </div>
       <div class="research-card">
         <span class="badge badge-purple">Published</span>
         <h3>SCPN Paper 2: Layer 2 &mdash; Transduction Interface</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17309834" target="_blank" rel="noopener" style="color:var(--accent-cyan)">DOI: 10.5281/zenodo.17309834</a></p>
+        <p class="meta">Miroslav &Scaron;otek &middot; October 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17309834" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17309834</a></p>
         <p class="meta" style="margin-top:6px">Layer 2 as the transduction interface linking quantum-scale potentiality to classical biological realisation. VIBRANA&ndash;neurotransmitter coupling tensor, stochastic resonance as downward causation mechanism.</p>
       </div>
       <div class="research-card">
         <span class="badge badge-purple">Published</span>
         <h3>SCPN Paper 3: Layer 3 &mdash; Genomic&ndash;Epigenomic&ndash;Morphogenetic</h3>
-        <p class="meta">Miroslav &Scaron;otek &middot; November 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17508894" target="_blank" rel="noopener" style="color:var(--accent-cyan)">DOI: 10.5281/zenodo.17508894</a></p>
+        <p class="meta">Miroslav &Scaron;otek &middot; November 2025 &middot; <a href="https://doi.org/10.5281/zenodo.17508894" target="_blank" rel="noopener">DOI: 10.5281/zenodo.17508894</a></p>
         <p class="meta" style="margin-top:6px">Layer 3 specifications: definitions, axioms, cross-layer interface contracts and empirical programme for genomics, epigenomics, and morphogenesis.</p>
       </div>
     </div>
@@ -923,7 +944,7 @@
     <p class="section-label fade-in">Hardware</p>
     <h2 class="section-title fade-in">Supported devices</h2>
     <p class="section-desc fade-in">30+ consumer and research-grade devices across four categories.</p>
-    <div class="table-scroll-wrap fade-in"><div style="overflow-x:auto">
+    <div class="table-scroll-wrap fade-in"><div class="table-scroll-inner">
       <table class="device-table">
         <thead>
           <tr>
@@ -1075,12 +1096,12 @@ audio = resp.<span class="fn">json</span>()
 
     <div class="code-example fade-in">
       <div class="code-example-header"><span class="lang">Python</span> Start EVS session with EEG <button class="copy-btn" aria-label="Copy to clipboard">Copy</button></div>
-      <pre>resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v3/evs/session/start"</span>, json={
+      <pre>resp = httpx.<span class="fn">post</span>(<span class="str">"http://localhost:8000/api/v1/evs/session/start"</span>, json={
     <span class="str">"target_hz"</span>: <span class="num">10.0</span>,
     <span class="str">"device"</span>: <span class="str">"muse_2"</span>,
 })
 <span class="cm"># Poll or stream for verification score</span>
-snapshot = httpx.<span class="fn">get</span>(<span class="str">"http://localhost:8000/api/v3/evs/snapshot"</span>).<span class="fn">json</span>()
+snapshot = httpx.<span class="fn">get</span>(<span class="str">"http://localhost:8000/api/v1/evs/snapshot"</span>).<span class="fn">json</span>()
 <span class="kw">print</span>(f<span class="str">"EVS: {snapshot['evs_score']:.0f}/100  Verified: {snapshot['is_verified']}"</span>)</pre>
     </div>
 
@@ -1292,36 +1313,44 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
     <h2 class="section-title fade-in">Common questions</h2>
     <div class="fade-in">
       <div class="faq-item">
-        <div class="faq-q">Is Fluctara a medical device?</div>
-        <div class="faq-a">No. Fluctara is a research tool and audio engine. It is not FDA-cleared, CE-marked, or intended to diagnose, treat, or prevent any medical condition. Clinical validation is underway through IRB-approved research protocols.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is Fluctara a medical device?</div>
+        <div class="faq-a" hidden>No. Fluctara is a research tool and audio engine. It is not FDA-cleared, CE-marked, or intended to diagnose, treat, or prevent any medical condition. Clinical validation is underway through IRB-approved research protocols.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">What EEG hardware is supported?</div>
-        <div class="faq-a">8 EEG headsets (Muse, OpenBCI, Neurosity Crown, Emotiv, FocusCalm, and more via BrainFlow), fNIRS (Mendi), HR monitors (Polar H10), 14 wearables (Oura, Whoop, Fitbit, Garmin, Apple Watch, Eight Sleep), 5 biofeedback sensors (EmotiBit, HeartMath, Apollo Neuro), and 2 metabolic monitors (Dexcom, Freestyle Libre).</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What EEG hardware is supported?</div>
+        <div class="faq-a" hidden>8 EEG headsets (Muse, OpenBCI, Neurosity Crown, Emotiv, FocusCalm, and more via BrainFlow), fNIRS (Mendi), HR monitors (Polar H10), 14 wearables (Oura, Whoop, Fitbit, Garmin, Apple Watch, Eight Sleep), 5 biofeedback sensors (EmotiBit, HeartMath, Apollo Neuro), and 2 metabolic monitors (Dexcom, Freestyle Libre).</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">Is it open source?</div>
-        <div class="faq-a">The core engine is licensed under GNU AGPL v3. Commercial licensing is available for organizations that need proprietary deployment. Research collaborations are welcome.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is it open source?</div>
+        <div class="faq-a" hidden>The core engine is licensed under GNU AGPL v3. Commercial licensing is available for organizations that need proprietary deployment. Research collaborations are welcome.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">Can I use it without EEG hardware?</div>
-        <div class="faq-a">Yes. Fluctara generates entrainment audio from physics alone. EEG adds closed-loop adaptation and per-session verification (EVS), but the core audio pipeline works standalone.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Can I use it without EEG hardware?</div>
+        <div class="faq-a" hidden>Yes. Fluctara generates entrainment audio from physics alone. EEG adds closed-loop adaptation and per-session verification (EVS), but the core audio pipeline works standalone.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">How does EVS differ from generic neurofeedback?</div>
-        <div class="faq-a">Traditional neurofeedback measures whether brain activity crosses a threshold. EVS measures spectral correlation between the specific frequency being delivered and the brain's response in that band. It proves entrainment is working, not just that the brain is active.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">How does EVS differ from generic neurofeedback?</div>
+        <div class="faq-a" hidden>Traditional neurofeedback measures whether brain activity crosses a threshold. EVS measures spectral correlation between the specific frequency being delivered and the brain's response in that band. It proves entrainment is working, not just that the brain is active.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">What is the SCPN framework?</div>
-        <div class="faq-a">Self-Consistent Phenomenological Network. A 16-layer coupled oscillator model that describes consciousness-related dynamics from quantum coherence to high-level integration. Fluctara's audio parameters are derived from SCPN phase evolution.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What is the SCPN framework?</div>
+        <div class="faq-a" hidden>Self-Consistent Phenomenological Network. A 16-layer coupled oscillator model that describes consciousness-related dynamics from quantum coherence to high-level integration. Fluctara's audio parameters are derived from SCPN phase evolution.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">What therapy modalities are supported?</div>
-        <div class="faq-a">Six evidence-based frameworks: CBT, ACT, DBT, Motivational Interviewing, MBCT, and Solution-Focused therapy. The therapy engine includes structured conversation protocols, validated outcome measures (PHQ-9, GAD-7, ISI), and crisis assessment. Note: Fluctara is a research tool, not a substitute for professional mental health care.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">What therapy modalities are supported?</div>
+        <div class="faq-a" hidden>Six evidence-based frameworks: CBT, ACT, DBT, Motivational Interviewing, MBCT, and Solution-Focused therapy. The therapy engine includes structured conversation protocols, validated outcome measures (PHQ-9, GAD-7, ISI), and crisis assessment. Note: Fluctara is a research tool, not a substitute for professional mental health care.</div>
       </div>
       <div class="faq-item">
-        <div class="faq-q">Does Fluctara support wearable devices beyond EEG?</div>
-        <div class="faq-a">Yes. Beyond EEG headsets, Fluctara integrates with wearables (Oura Ring, Whoop, Fitbit, Garmin, Apple Watch, Samsung, Withings, Eight Sleep), biofeedback sensors (EmotiBit, HeartMath, Lief, Spire, Apollo Neuro), and metabolic monitors (Dexcom G7, Freestyle Libre). Interfaces include BLE, OAuth APIs, and HealthKit.</div>
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Does Fluctara support wearable devices beyond EEG?</div>
+        <div class="faq-a" hidden>Yes. Beyond EEG headsets, Fluctara integrates with wearables (Oura Ring, Whoop, Fitbit, Garmin, Apple Watch, Samsung, Withings, Eight Sleep), biofeedback sensors (EmotiBit, HeartMath, Lief, Spire, Apollo Neuro), and metabolic monitors (Dexcom G7, Freestyle Libre). Interfaces include BLE, OAuth APIs, and HealthKit.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">How do I install Fluctara?</div>
+        <div class="faq-a" hidden><code>pip install fluctara</code> on Python 3.11&ndash;3.13. Rust crates compile automatically via maturin. Runs on Linux, macOS, and Windows. No external dependencies are required for standalone audio generation.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" role="button" tabindex="0" aria-expanded="false">Is a subscription required?</div>
+        <div class="faq-a" hidden>No. The core engine is free under AGPL v3. Commercial licensing is available for proprietary deployments that cannot comply with AGPL terms.</div>
       </div>
     </div>
   </div>
@@ -1356,13 +1385,17 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
   </div>
 </section>
 
+<button id="back-to-top" class="back-to-top" aria-label="Back to top">&uarr;</button>
+
+</main>
+
 <footer class="footer">
   <div class="container">
     <div class="footer-grid">
       <div>
         <h4>Fluctara</h4>
         <p>Consciousness-grade audio entrainment grounded in SCPN coupled oscillator physics. Built for researchers and clinicians.</p>
-        <p style="margin-top: 12px; font-size: 0.75rem; opacity: 0.6;">&copy; 2026 Miroslav Sotek. All rights reserved.</p>
+        <p class="footer-copyright">&copy; 2026 Miroslav Sotek. All rights reserved.</p>
       </div>
       <div>
         <h4>Contact</h4>
@@ -1382,6 +1415,6 @@ asyncio.<span class="fn">run</span>(<span class="fn">stream_phases</span>())</pr
   </div>
 </footer>
 
-<script src="js/main.js"></script>
+<script src="js/main.js" defer></script>
 </body>
 </html>

@@ -55,7 +55,7 @@ body {
   background: var(--accent-cyan); transition: width var(--transition);
 }
 .nav-links a:hover, .nav-links a.active { color: var(--text-primary); }
-.nav-links a.active::after { width: 100%; }
+.nav-links a:hover::after, .nav-links a.active::after { width: 100%; }
 .hamburger {
   display: none; background: none; border: none; cursor: pointer; padding: 4px;
 }
@@ -105,7 +105,7 @@ body {
 .btn-outline:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
 
 /* ── Sections ── */
-section { padding: 100px 0; }
+section { padding: 100px 0; position: relative; }
 section.dark { background: var(--bg-secondary); }
 .section-label {
   font-size: 0.75rem; font-weight: 700; letter-spacing: 0.12em;
@@ -586,7 +586,6 @@ section.dark { background: var(--bg-secondary); }
 .eq-overlay {
   position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0;
 }
-section { position: relative; }
 section > .container { position: relative; z-index: 1; }
 .eq {
   position: absolute; white-space: nowrap;
@@ -606,6 +605,50 @@ section > .container { position: relative; z-index: 1; }
 .eq-sm { font-size: 0.8rem; }
 .eq-md { font-size: 1.05rem; }
 .eq-lg { font-size: 1.3rem; }
+
+/* ── Focus Visible ── */
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+.btn:focus-visible { box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.3); }
+.band-filter:focus-visible { outline-offset: 1px; }
+
+/* ── Back to Top ── */
+.back-to-top {
+  position: fixed; bottom: 24px; right: 24px; z-index: 90;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary); font-size: 1.1rem; cursor: pointer;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--transition), background var(--transition);
+}
+.back-to-top.visible { opacity: 1; pointer-events: auto; }
+.back-to-top:hover { background: var(--accent-cyan); color: var(--bg-primary); border-color: var(--accent-cyan); }
+
+/* ── FAQ Accordion ── */
+.faq-q[role="button"] { cursor: pointer; position: relative; padding-right: 24px; }
+.faq-q[role="button"]::after {
+  content: '+'; position: absolute; right: 0; top: 0;
+  font-size: 1.1rem; color: var(--text-secondary);
+  transition: transform var(--transition);
+}
+.faq-q[aria-expanded="true"]::after { content: '\2212'; }
+
+/* ── Utility Classes ── */
+.container--center { text-align: center; }
+.demo-hint {
+  font-size: 0.65rem; color: var(--text-secondary); margin-top: 8px; text-align: center;
+}
+.subsection-label {
+  font-size: 0.95rem; font-weight: 600; margin-bottom: 16px; color: var(--text-primary);
+}
+.footer-copyright { margin-top: 12px; font-size: 0.75rem; opacity: 0.6; }
+.table-scroll-inner { overflow-x: auto; }
+.gh-badge { height: 18px; vertical-align: middle; margin-left: 4px; }
+
+/* ── Research Card Link ── */
+.research-card .meta a { color: var(--accent-cyan); }
 
 /* ── Skip Link ── */
 .skip-link {

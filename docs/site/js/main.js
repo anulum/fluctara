@@ -3,6 +3,7 @@
   'use strict';
 
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var navHeight = 64;
 
   /* ── Nav scroll state ── */
   var nav = document.querySelector('.nav');
@@ -13,11 +14,11 @@
     }, { threshold: 0.05 }).observe(hero);
   }
 
-  /* ── Active section highlighting ── */
+  /* ── Active section highlighting (single observer) ── */
   var navLinks = document.querySelectorAll('.nav-links a[href^="#"]');
   var sections = document.querySelectorAll('section[id]');
   if (sections.length) {
-    new IntersectionObserver(function (entries) {
+    var sectionObs = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (e.isIntersecting) {
           navLinks.forEach(function (l) {
@@ -25,18 +26,8 @@
           });
         }
       });
-    }, { rootMargin: '-40% 0px -55% 0px' }).observe(sections[0]);
-    sections.forEach(function (s) {
-      new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) {
-          if (e.isIntersecting) {
-            navLinks.forEach(function (l) {
-              l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id);
-            });
-          }
-        });
-      }, { rootMargin: '-40% 0px -55% 0px' }).observe(s);
-    });
+    }, { rootMargin: '-40% 0px -55% 0px' });
+    sections.forEach(function (s) { sectionObs.observe(s); });
   }
 
   /* ── Hamburger ── */
@@ -44,13 +35,15 @@
   var navMenu = document.querySelector('.nav-links');
   if (hamburger && navMenu) {
     hamburger.addEventListener('click', function () {
-      hamburger.classList.toggle('open');
+      var isOpen = hamburger.classList.toggle('open');
       navMenu.classList.toggle('open');
+      hamburger.setAttribute('aria-expanded', isOpen);
     });
     navMenu.querySelectorAll('a').forEach(function (a) {
       a.addEventListener('click', function () {
         hamburger.classList.remove('open');
         navMenu.classList.remove('open');
+        hamburger.setAttribute('aria-expanded', 'false');
       });
     });
   }
@@ -71,15 +64,38 @@
     }
   }
 
-  /* ── Smooth scroll offset ── */
+  /* ── Smooth scroll with nav offset ── */
   document.querySelectorAll('a[href^="#"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
       var target = document.querySelector(this.getAttribute('href'));
       if (target) {
         e.preventDefault();
-        target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        var top = target.getBoundingClientRect().top + window.scrollY - navHeight;
+        window.scrollTo({ top: top, behavior: reducedMotion ? 'auto' : 'smooth' });
       }
     });
+  });
+
+  /* ── Debounced resize helper ── */
+  var resizeTimer;
+  var resizeCallbacks = [];
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      resizeCallbacks.forEach(function (fn) { fn(); });
+    }, 100);
+  });
+
+  /* ── Visibility-aware rAF helper ── */
+  var animLoops = [];
+  var animRunning = true;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      animRunning = false;
+    } else {
+      animRunning = true;
+      animLoops.forEach(function (fn) { requestAnimationFrame(fn); });
+    }
   });
 
   /* ── Hero canvas waveform ── */
@@ -98,12 +114,13 @@
     function resize() {
       canvas.width = canvas.offsetWidth * dpr;
       canvas.height = canvas.offsetHeight * dpr;
-      ctx.scale(dpr, dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    window.addEventListener('resize', resize);
+    resizeCallbacks.push(resize);
     resize();
 
     function draw() {
+      if (!animRunning) return;
       var w = canvas.offsetWidth, h = canvas.offsetHeight;
       ctx.clearRect(0, 0, w, h);
       waves.forEach(function (wave) {
@@ -119,8 +136,10 @@
       t++;
       requestAnimationFrame(draw);
     }
+    animLoops.push(draw);
     draw();
   }
+
   /* ── Live Demo: coherence slider + WebAudio ── */
   var demoCanvas = document.getElementById('demo-canvas');
   var slider = document.getElementById('coherence-slider');
@@ -142,18 +161,24 @@
     function demoResize() {
       demoCanvas.width = demoCanvas.offsetWidth * dDpr;
       demoCanvas.height = demoCanvas.offsetHeight * dDpr;
-      dCtx.scale(dDpr, dDpr);
+      dCtx.setTransform(dDpr, 0, 0, dDpr, 0, 0);
     }
-    window.addEventListener('resize', demoResize);
+    resizeCallbacks.push(demoResize);
     demoResize();
+
+    function regimeLabel(c) {
+      return c > 0.95 ? 'Theurgic' : c > 0.7 ? 'High' : c > 0.4 ? 'Moderate' : 'Low';
+    }
 
     slider.addEventListener('input', function () {
       coherence = parseFloat(this.value);
       var beatHz = (1 - coherence) * 12 + 2;
+      var label = regimeLabel(coherence);
       valDisplay.textContent = coherence.toFixed(2);
       rDisplay.textContent = coherence.toFixed(2);
       freqDisplay.textContent = beatHz.toFixed(1) + ' Hz';
-      sepDisplay.textContent = (coherence > 0.95 ? 'Theurgic' : coherence > 0.7 ? 'High' : coherence > 0.4 ? 'Moderate' : 'Low');
+      sepDisplay.textContent = label;
+      slider.setAttribute('aria-valuetext', 'Coherence ' + coherence.toFixed(2) + ', ' + label);
       if (oscL && oscR) {
         var base = 200;
         oscL.frequency.setTargetAtTime(base, audioCtx.currentTime, 0.05);
@@ -171,6 +196,7 @@
           return;
         }
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
         var merger = audioCtx.createChannelMerger(2);
         gainNode = audioCtx.createGain();
         gainNode.gain.value = 0.12;
@@ -191,6 +217,7 @@
     }
 
     function drawDemo() {
+      if (!animRunning) return;
       var w = demoCanvas.offsetWidth, h = demoCanvas.offsetHeight;
       dCtx.clearRect(0, 0, w, h);
       var colors = ['rgba(0,212,255,', 'rgba(124,58,237,', 'rgba(0,180,220,', 'rgba(160,80,255,'];
@@ -213,7 +240,10 @@
       dT++;
       requestAnimationFrame(drawDemo);
     }
-    if (!reducedMotion) drawDemo();
+    if (!reducedMotion) {
+      animLoops.push(drawDemo);
+      drawDemo();
+    }
   }
 
   /* ── Scroll progress bar ── */
@@ -235,6 +265,9 @@
         btn.textContent = 'Copied';
         btn.classList.add('copied');
         setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+      }).catch(function () {
+        btn.textContent = 'Error';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
       });
     });
   });
@@ -245,8 +278,12 @@
   if (bandBtns.length && protocolCards.length) {
     bandBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
-        bandBtns.forEach(function (b) { b.classList.remove('active'); });
+        bandBtns.forEach(function (b) {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
         var band = btn.getAttribute('data-band');
         protocolCards.forEach(function (card) {
           card.classList.toggle('filtered-out', band !== 'all' && card.getAttribute('data-band') !== band);
@@ -257,9 +294,37 @@
 
   /* ── Table scroll hint ── */
   document.querySelectorAll('.table-scroll-wrap').forEach(function (wrap) {
-    var inner = wrap.querySelector('[style*="overflow"]') || wrap;
+    var inner = wrap.querySelector('.table-scroll-inner') || wrap.children[0] || wrap;
     inner.addEventListener('scroll', function () {
       wrap.classList.toggle('scrolled-end', inner.scrollLeft + inner.clientWidth >= inner.scrollWidth - 2);
     });
   });
+
+  /* ── FAQ accordion ── */
+  document.querySelectorAll('.faq-q').forEach(function (q) {
+    q.addEventListener('click', function () {
+      var item = q.closest('.faq-item');
+      var answer = item.querySelector('.faq-a');
+      var isOpen = q.getAttribute('aria-expanded') === 'true';
+      q.setAttribute('aria-expanded', !isOpen);
+      answer.hidden = isOpen;
+    });
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        q.click();
+      }
+    });
+  });
+
+  /* ── Back to top ── */
+  var topBtn = document.getElementById('back-to-top');
+  if (topBtn) {
+    window.addEventListener('scroll', function () {
+      topBtn.classList.toggle('visible', window.scrollY > window.innerHeight);
+    }, { passive: true });
+    topBtn.addEventListener('click', function () {
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+    });
+  }
 })();
