@@ -70,6 +70,8 @@ class UserStore:
         if conn is None:
             conn = sqlite3.connect(self._db_path)
             conn.row_factory = sqlite3.Row
+            conn.execute(_CREATE_USERS)
+            conn.commit()
             self._local.conn = conn
         return conn
 

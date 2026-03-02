@@ -5,7 +5,6 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // License: GNU AGPL v3 | Commercial licensing available
 
-use crate::phase::ProtocolPhase;
 use crate::protocol::Protocol;
 use crate::target::FrequencyTarget;
 
