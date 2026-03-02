@@ -60,12 +60,22 @@ def _verify_hash(password: str, stored: str) -> bool:
 class UserStore:
     def __init__(self, db_path: str | Path = ":memory:"):
         self._db_path = str(db_path)
-        self._local = threading.local()
-        conn = self._get_conn()
-        conn.execute(_CREATE_USERS)
-        conn.commit()
+        self._in_memory = self._db_path == ":memory:"
+        if self._in_memory:
+            # Single shared connection for in-memory DBs (test/dev).
+            self._shared_conn = sqlite3.connect(":memory:", check_same_thread=False)
+            self._shared_conn.row_factory = sqlite3.Row
+            self._shared_conn.execute(_CREATE_USERS)
+            self._shared_conn.commit()
+        else:
+            self._local = threading.local()
+            conn = self._get_conn()
+            conn.execute(_CREATE_USERS)
+            conn.commit()
 
     def _get_conn(self) -> sqlite3.Connection:
+        if self._in_memory:
+            return self._shared_conn
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = sqlite3.connect(self._db_path)

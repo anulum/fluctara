@@ -54,13 +54,17 @@ def test_start_session():
 
 
 def test_tick_and_snapshot():
-    client.post("/api/v1/entrainment/start", json={"protocol_id": "instant_calm"})
-    r = client.post("/api/v1/entrainment/tick", json={"dt_s": 30.0})
+    body = {"protocol_id": "instant_calm", "session_id": "test-snap"}
+    client.post("/api/v1/entrainment/start", json=body)
+    r = client.post(
+        "/api/v1/entrainment/tick",
+        json={"session_id": "test-snap", "dt_s": 30.0},
+    )
     assert r.status_code == 200
     assert r.json()["state"] == "running"
     assert r.json()["progress"] > 0
 
-    r = client.get("/api/v1/entrainment/snapshot")
+    r = client.get("/api/v1/entrainment/snapshot/test-snap")
     assert r.status_code == 200
     snap = r.json()["snapshot"]
     assert snap is not None
@@ -68,18 +72,20 @@ def test_tick_and_snapshot():
 
 
 def test_pause_resume_stop():
-    client.post("/api/v1/entrainment/start", json={"protocol_id": "instant_calm"})
-    r = client.post("/api/v1/entrainment/pause")
+    body = {"protocol_id": "instant_calm", "session_id": "test-prs"}
+    client.post("/api/v1/entrainment/start", json=body)
+    r = client.post("/api/v1/entrainment/pause/test-prs")
     assert r.json()["state"] == "paused"
-    r = client.post("/api/v1/entrainment/resume")
+    r = client.post("/api/v1/entrainment/resume/test-prs")
     assert r.json()["state"] == "running"
-    r = client.post("/api/v1/entrainment/stop")
-    assert r.json()["state"] == "idle"
+    r = client.post("/api/v1/entrainment/stop/test-prs")
+    assert r.json()["state"] == "stopped"
 
 
 def test_current_target():
-    client.post("/api/v1/entrainment/start", json={"protocol_id": "instant_calm"})
-    r = client.get("/api/v1/entrainment/target")
+    body = {"protocol_id": "instant_calm", "session_id": "test-tgt"}
+    client.post("/api/v1/entrainment/start", json=body)
+    r = client.get("/api/v1/entrainment/target/test-tgt")
     assert r.status_code == 200
     target = r.json()["target"]
     assert target["band"] == "alpha"

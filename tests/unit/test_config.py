@@ -14,7 +14,7 @@ def test_defaults():
     cfg = FluctaraConfig()
     assert cfg.sample_rate == 44100
     assert cfg.server_port == 8000
-    assert cfg.db_path == ":memory:"
+    assert cfg.db_path == "fluctara.db"
     assert cfg.log_level == "INFO"
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
 
@@ -24,7 +24,7 @@ def test_load_defaults(monkeypatch):
     monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
     cfg = load_config()
     assert cfg.server_port == 8000
-    assert cfg.db_path == ":memory:"
+    assert cfg.db_path == "fluctara.db"
 
 
 def test_load_from_env(monkeypatch):
