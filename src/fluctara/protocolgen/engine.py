@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: Proprietary
-# Copyright (c) 2025 Anulum / Fluctara. All rights reserved.
+# Fluctara Engine
+# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# License: GNU AGPL v3 | Commercial licensing available
 """AI protocol generation: blueprint creation, staged sessions, templates, outcome tracking."""
 
 from __future__ import annotations

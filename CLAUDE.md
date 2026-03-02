@@ -29,6 +29,17 @@ The GOTM monorepo Anti-Slop Policy applies in full. No narration comments, no bu
 - API: versioned (`/api/v1/`), Pydantic models for request/response
 - All external dependencies degrade gracefully when absent
 
+## Licensing
+
+The entire repository is licensed under AGPL-3.0-or-later (see root `LICENSE`). Commercial licensing is available for proprietary use.
+
+All Python source files use the same dual-license header:
+```
+# License: GNU AGPL v3 | Commercial licensing available
+```
+
+Do not use `SPDX-License-Identifier: Proprietary` in any file. The root LICENSE governs.
+
 ## Session Logs & Handovers
 
 All session logs go in the GOTM monorepo at `.coordination/sessions/CCW/`. Never place them in this repo.
