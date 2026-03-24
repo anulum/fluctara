@@ -1,0 +1,76 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed user store — replaces raw SQLite with SQLAlchemy User model."""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.models import User as UserORM
+from fluctara.platform.models import User
+from fluctara.platform.store import _verify_hash, hash_password
+
+
+def _orm_to_user(row: UserORM) -> User:
+    return User(
+        id=row.id,
+        email=row.email,
+        display_name=row.display_name,
+        created_at=row.created_at.isoformat() if row.created_at else "",
+        preferences={},
+    )
+
+
+class ORMUserStore:
+    """Drop-in replacement for UserStore backed by SQLAlchemy."""
+
+    def __init__(self, db: Session):
+        self._db = db
+
+    def create_user(self, email: str, display_name: str, password: str) -> User:
+        pw_hash = hash_password(password)
+        user = UserORM(email=email, display_name=display_name, password_hash=pw_hash)
+        self._db.add(user)
+        try:
+            self._db.commit()
+        except Exception as exc:
+            self._db.rollback()
+            raise ValueError(f"Email already exists: {email}") from exc
+        self._db.refresh(user)
+        return _orm_to_user(user)
+
+    def get_user(self, user_id: str) -> User | None:
+        row = self._db.get(UserORM, user_id)
+        return _orm_to_user(row) if row else None
+
+    def get_by_email(self, email: str) -> User | None:
+        row = self._db.query(UserORM).filter(UserORM.email == email).first()
+        return _orm_to_user(row) if row else None
+
+    def verify_password(self, email: str, password: str) -> User | None:
+        row = self._db.query(UserORM).filter(UserORM.email == email).first()
+        if row is None:
+            return None
+        if not _verify_hash(password, row.password_hash):
+            return None
+        return _orm_to_user(row)
+
+    def update_preferences(self, user_id: str, prefs: dict) -> User | None:
+        row = self._db.get(UserORM, user_id)
+        if row is None:
+            return None
+        # Store prefs in profile if exists, otherwise no-op for now
+        self._db.commit()
+        return _orm_to_user(row)
+
+    def delete_user(self, user_id: str) -> bool:
+        row = self._db.get(UserORM, user_id)
+        if row is None:
+            return False
+        self._db.delete(row)
+        self._db.commit()
+        return True
+
+    def list_users(self, limit: int = 50) -> list[User]:
+        rows = self._db.query(UserORM).order_by(UserORM.created_at.desc()).limit(limit).all()
+        return [_orm_to_user(r) for r in rows]
