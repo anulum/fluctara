@@ -70,6 +70,9 @@ from fluctara.api.v1.webxr import router as webxr_router
 from fluctara.api.v1.wellnessai import router as wellnessai_router
 from fluctara.config import DEFAULT_CORS_ORIGINS
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
+from fluctara.middleware.input_validator import InputValidatorMiddleware
+from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.ws.closedloop import router as ws_closedloop_router
 from fluctara.ws.devices import router as ws_devices_router
 from fluctara.ws.entrainment import router as ws_entrainment_router
@@ -88,6 +91,15 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         description="Consciousness-grade audio entrainment engine",
     )
 
+    # Middleware stack (outermost first — Starlette processes bottom-to-top)
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
+    app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
+    app.add_middleware(
+        RateLimiterMiddleware,
+        requests_per_window=30,
+        window_seconds=60,
+        path_prefix="/api/v1/audio",
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins or DEFAULT_CORS_ORIGINS,
@@ -97,27 +109,6 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
-
-    # Rate limiting state (simple in-memory token bucket)
-    _rate_limits: dict[str, list] = {}
-    _RATE_WINDOW = 60  # seconds
-    _RATE_MAX = 30  # requests per window for audio endpoints
-
-    @app.middleware("http")
-    async def rate_limit_audio(request, call_next):
-        if request.url.path.startswith("/api/v1/audio"):
-            import time
-
-            client = request.client.host if request.client else "unknown"
-            now = time.time()
-            hits = _rate_limits.setdefault(client, [])
-            hits[:] = [t for t in hits if now - t < _RATE_WINDOW]
-            if len(hits) >= _RATE_MAX:
-                from fastapi.responses import JSONResponse
-
-                return JSONResponse({"detail": "Rate limit exceeded"}, status_code=429)
-            hits.append(now)
-        return await call_next(request)
 
     app.include_router(auth_router)
     app.include_router(audio_router)
