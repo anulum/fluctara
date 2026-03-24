@@ -95,7 +95,7 @@ class RetryPolicy:
         self.max_delay = max_delay_s
 
     def get_delay(self, attempt: int) -> float:
-        delay = self.base_delay * (2 ** attempt)
+        delay = self.base_delay * (2**attempt)
         return min(delay, self.max_delay)
 
     def should_retry(self, attempt: int) -> bool:

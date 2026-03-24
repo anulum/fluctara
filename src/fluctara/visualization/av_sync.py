@@ -57,21 +57,21 @@ class AudioVisualGenerator:
             color_idx = 0 if is_flash else 1
             color = colors[color_idx]
 
-            frames.append(AVFrame(
-                timestamp_s=round(t, 4),
-                audio_amplitude=round(audio_amp, 3),
-                visual_brightness=round(brightness, 3),
-                visual_color_hex=color,
-                beat_phase=round(phase, 3),
-                is_flash=is_flash,
-            ))
+            frames.append(
+                AVFrame(
+                    timestamp_s=round(t, 4),
+                    audio_amplitude=round(audio_amp, 3),
+                    visual_brightness=round(brightness, 3),
+                    visual_color_hex=color,
+                    beat_phase=round(phase, 3),
+                    is_flash=is_flash,
+                )
+            )
             t += dt
 
         return frames
 
-    def sync_config(
-        self, beat_hz: float, band: str = "alpha", offset_ms: float = 0.0
-    ) -> dict:
+    def sync_config(self, beat_hz: float, band: str = "alpha", offset_ms: float = 0.0) -> dict:
         colors = _BAND_COLORS.get(band, _BAND_COLORS["alpha"])
         return {
             "beat_hz": beat_hz,

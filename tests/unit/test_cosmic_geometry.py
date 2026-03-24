@@ -14,6 +14,7 @@ def test_astrology_engine_init():
 
 def test_all_positions():
     from datetime import datetime
+
     positions = all_positions(datetime(2024, 6, 15, 12, 0))
     assert len(positions) > 0
 

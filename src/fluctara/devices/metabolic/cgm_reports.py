@@ -81,10 +81,7 @@ class CGMReportEngine:
                 buckets[hour].append(r.value_mg_dl)
             except (ValueError, IndexError):
                 continue
-        return {
-            h: round(sum(vals) / len(vals), 1) if vals else 0.0
-            for h, vals in buckets.items()
-        }
+        return {h: round(sum(vals) / len(vals), 1) if vals else 0.0 for h, vals in buckets.items()}
 
     def export_csv(self, readings: list[GlucoseReading]) -> str:
         lines = ["timestamp,value_mg_dl,device"]
