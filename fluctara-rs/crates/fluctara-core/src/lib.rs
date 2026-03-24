@@ -9,6 +9,7 @@
 //! The entire hot path (scoring + gating) must complete in ≤50ms
 //! as specified in the Fluctara Prevention Protocols §2.2.
 
+pub mod bayesian;
 pub mod kernel;
 pub mod knowledge;
 pub mod nli;

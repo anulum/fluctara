@@ -1,0 +1,179 @@
+// Fluctara Engine
+// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+// Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+// ORCID: https://orcid.org/0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// License: GNU AGPL v3 | Commercial licensing available
+
+//! Bayesian optimization via Upper Confidence Bound (UCB) acquisition.
+//! Used by the SCIP adaptive protocol engine for parameter tuning.
+
+/// Single observation: parameter vector + observed score.
+#[derive(Clone, Debug)]
+pub struct Observation {
+    pub params: Vec<f64>,
+    pub score: f64,
+}
+
+/// Parameter bounds: (min, max) per dimension.
+pub type Bounds = Vec<(f64, f64)>;
+
+/// UCB-based Bayesian optimizer.
+pub struct BayesianOptimizer {
+    bounds: Bounds,
+    observations: Vec<Observation>,
+    best_score: f64,
+    best_params: Option<Vec<f64>>,
+}
+
+impl BayesianOptimizer {
+    pub fn new(bounds: Bounds) -> Self {
+        Self {
+            bounds,
+            observations: Vec::new(),
+            best_score: f64::NEG_INFINITY,
+            best_params: None,
+        }
+    }
+
+    pub fn add_observation(&mut self, params: Vec<f64>, score: f64) {
+        if score > self.best_score {
+            self.best_score = score;
+            self.best_params = Some(params.clone());
+        }
+        self.observations.push(Observation { params, score });
+    }
+
+    pub fn observation_count(&self) -> usize {
+        self.observations.len()
+    }
+
+    pub fn best(&self) -> (Option<&[f64]>, f64) {
+        (self.best_params.as_deref(), self.best_score)
+    }
+
+    /// Suggest next parameters using UCB acquisition over random candidates.
+    pub fn suggest(&self, exploration: f64, n_candidates: usize, rng_seed: u64) -> Vec<f64> {
+        if self.observations.len() < 5 {
+            return self.random_sample(rng_seed);
+        }
+
+        let mut best_ucb = f64::NEG_INFINITY;
+        let mut best_candidate = self.random_sample(rng_seed);
+
+        for i in 0..n_candidates {
+            let candidate = self.random_sample(rng_seed.wrapping_add(i as u64 + 1));
+            let (mean, var) = self.predict(&candidate);
+            let ucb = mean + exploration * (var + 0.01).sqrt();
+            if ucb > best_ucb {
+                best_ucb = ucb;
+                best_candidate = candidate;
+            }
+        }
+        best_candidate
+    }
+
+    fn predict(&self, candidate: &[f64]) -> (f64, f64) {
+        if self.observations.is_empty() {
+            return (0.0, 1.0);
+        }
+
+        let mut total_weight = 0.0;
+        let mut weighted_sum = 0.0;
+        for obs in &self.observations {
+            let dist = self.distance(candidate, &obs.params);
+            let w = 1.0 / (dist + 0.1);
+            weighted_sum += w * obs.score;
+            total_weight += w;
+        }
+        let mean = weighted_sum / total_weight;
+
+        let mut weighted_var = 0.0;
+        for obs in &self.observations {
+            let dist = self.distance(candidate, &obs.params);
+            let w = 1.0 / (dist + 0.1);
+            weighted_var += w * (obs.score - mean).powi(2);
+        }
+        let var = weighted_var / total_weight;
+        (mean, var)
+    }
+
+    fn distance(&self, a: &[f64], b: &[f64]) -> f64 {
+        let mut sum = 0.0;
+        for (i, ((lo, hi), (ai, bi))) in self
+            .bounds
+            .iter()
+            .zip(a.iter().zip(b.iter()))
+            .enumerate()
+        {
+            let span = hi - lo;
+            let span = if span > 0.0 { span } else { 1.0 };
+            let diff = (ai - bi) / span;
+            sum += diff * diff;
+        }
+        sum.sqrt()
+    }
+
+    fn random_sample(&self, seed: u64) -> Vec<f64> {
+        // Simple LCG PRNG — deterministic for testing
+        let mut state = seed;
+        self.bounds
+            .iter()
+            .map(|(lo, hi)| {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let t = ((state >> 33) as f64) / (u32::MAX as f64);
+                lo + t * (hi - lo)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_empty_optimizer() {
+        let opt = BayesianOptimizer::new(vec![(0.0, 1.0), (0.0, 10.0)]);
+        assert_eq!(opt.observation_count(), 0);
+        let (best, score) = opt.best();
+        assert!(best.is_none());
+        assert!(score == f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn test_tracks_best() {
+        let mut opt = BayesianOptimizer::new(vec![(0.0, 10.0)]);
+        opt.add_observation(vec![3.0], 0.5);
+        opt.add_observation(vec![7.0], 0.9);
+        opt.add_observation(vec![5.0], 0.7);
+        let (best, score) = opt.best();
+        assert_eq!(score, 0.9);
+        assert_eq!(best.unwrap(), &[7.0]);
+    }
+
+    #[test]
+    fn test_suggest_explores_below_threshold() {
+        let opt = BayesianOptimizer::new(vec![(0.0, 1.0)]);
+        let params = opt.suggest(0.2, 50, 42);
+        assert!(params[0] >= 0.0 && params[0] <= 1.0);
+    }
+
+    #[test]
+    fn test_suggest_exploits_with_data() {
+        let mut opt = BayesianOptimizer::new(vec![(0.0, 10.0)]);
+        for i in 0..10 {
+            opt.add_observation(vec![i as f64], (10.0 - (i as f64 - 7.0).abs()) / 10.0);
+        }
+        let params = opt.suggest(0.1, 100, 99);
+        assert!(params[0] >= 0.0 && params[0] <= 10.0);
+    }
+
+    #[test]
+    fn test_deterministic_with_same_seed() {
+        let opt = BayesianOptimizer::new(vec![(0.0, 1.0), (0.0, 1.0)]);
+        let a = opt.suggest(0.2, 10, 42);
+        let b = opt.suggest(0.2, 10, 42);
+        assert_eq!(a, b);
+    }
+}

@@ -13,6 +13,7 @@ pub mod eeg;
 pub mod fft;
 pub mod filters;
 pub mod hrv;
+pub mod voice_analysis;
 
 pub use coherence::CoherenceEngine;
 pub use eeg::{BandPower, BrainwaveBand, EEGProcessor};
