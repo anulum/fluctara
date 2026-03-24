@@ -13,6 +13,7 @@ pub mod bayesian;
 pub mod kernel;
 pub mod knowledge;
 pub mod nli;
+pub mod predictor;
 pub mod scorer;
 
 pub use kernel::{SafetyKernel, StreamingKernel};
