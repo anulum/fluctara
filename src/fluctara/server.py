@@ -47,6 +47,7 @@ from fluctara.api.v1.multitenant import router as multitenant_router
 from fluctara.api.v1.notifications import router as notifications_router
 from fluctara.api.v1.onboarding import router as onboarding_router
 from fluctara.api.v1.orchestrator import router as orchestrator_router
+from fluctara.api.v1.personalization import router as personalization_router
 from fluctara.api.v1.predictive import router as predictive_router
 from fluctara.api.v1.presets import router as presets_router
 from fluctara.api.v1.profileio import router as profileio_router
@@ -165,6 +166,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(clinicalvalidation_router)
     app.include_router(wellnessai_router)
     app.include_router(orchestrator_router)
+    app.include_router(personalization_router)
     app.include_router(ws_orchestrator_router)
     app.include_router(temporal_router)
     app.include_router(cosmic_router)
