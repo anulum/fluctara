@@ -164,3 +164,135 @@ class ClinicalOutcome(Base):
     severity: Mapped[str | None] = mapped_column(String(32))
     responses_json: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+# --- Batch 1 models: Privacy, Notifications, Tenants, Research, Reports ---
+
+
+class ConsentRecord(Base):
+    __tablename__ = "consent_records"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    purpose: Mapped[str] = mapped_column(String(64), nullable=False)
+    granted: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_text_hash: Mapped[str | None] = mapped_column(String(64))
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditEntry(Base):
+    __tablename__ = "audit_entries"
+    __table_args__ = (Index("ix_audit_user_ts", "user_id", "timestamp"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_type: Mapped[str | None] = mapped_column(String(64))
+    resource_id: Mapped[str | None] = mapped_column(String(16))
+    details_json: Mapped[str | None] = mapped_column(Text)
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notif_user_read", "user_id", "is_read"),)
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    channel: Mapped[str] = mapped_column(String(32), default="in_app")
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    body: Mapped[str | None] = mapped_column(Text)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    plan: Mapped[str] = mapped_column(String(32), default="free")
+    branding_json: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class TenantMember(Base):
+    __tablename__ = "tenant_members"
+    __table_args__ = (Index("ix_tenant_member", "tenant_id", "user_id", unique=True),)
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    tenant_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(32), default="member")
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ResearchStudy(Base):
+    __tablename__ = "research_studies"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    pi_name: Mapped[str | None] = mapped_column(String(128))
+    irb_number: Mapped[str | None] = mapped_column(String(64))
+    phase: Mapped[str] = mapped_column(String(32), default="design")
+    status: Mapped[str] = mapped_column(String(32), default="active")
+    config_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    __table_args__ = (Index("ix_report_user_created", "user_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    user_id: Mapped[str | None] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    report_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(256), nullable=False)
+    content_json: Mapped[str | None] = mapped_column(Text)
+    format: Mapped[str] = mapped_column(String(16), default="json")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class GroupSession(Base):
+    __tablename__ = "group_sessions"
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    host_user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    protocol_id: Mapped[str | None] = mapped_column(String(64))
+    max_participants: Mapped[int] = mapped_column(Integer, default=10)
+    status: Mapped[str] = mapped_column(String(16), default="waiting")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AnalyticsEvent(Base):
+    __tablename__ = "analytics_events"
+    __table_args__ = (Index("ix_analytics_user_ts", "user_id", "timestamp"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    value: Mapped[float | None] = mapped_column(Float)
+    metadata_json: Mapped[str | None] = mapped_column(Text)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -50,6 +50,7 @@ from fluctara.api.v1.orchestrator import router as orchestrator_router
 from fluctara.api.v1.personalization import router as personalization_router
 from fluctara.api.v1.predictive import router as predictive_router
 from fluctara.api.v1.presets import router as presets_router
+from fluctara.api.v1.privacy import router as privacy_router
 from fluctara.api.v1.profileio import router as profileio_router
 from fluctara.api.v1.protocolgen import router as protocolgen_router
 from fluctara.api.v1.protocols import router as protocols_router
@@ -144,6 +145,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(reporting_router)
     app.include_router(collab_router)
     app.include_router(predictive_router)
+    app.include_router(privacy_router)
     app.include_router(notifications_router)
     app.include_router(marketplace_router)
     app.include_router(federated_router)
