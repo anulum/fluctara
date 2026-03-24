@@ -1,0 +1,48 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fluctara.intelligence.content_gen import ContentGenerator
+
+
+def _gen():
+    return ContentGenerator()
+
+
+def test_describe_known_protocol():
+    c = _gen().describe_protocol("deep_sleep")
+    assert "delta" in c.text.lower() or "sleep" in c.text.lower()
+
+
+def test_describe_unknown_protocol():
+    c = _gen().describe_protocol("custom_xyz")
+    assert "custom_xyz" in c.text
+
+
+def test_tips_for_sleep():
+    c = _gen().tips_for_intent("sleep")
+    assert "dim" in c.text.lower() or "screen" in c.text.lower()
+
+
+def test_tips_for_unknown():
+    c = _gen().tips_for_intent("unknown")
+    assert len(c.text) > 0
+
+
+def test_progress_narrative_good():
+    c = _gen().progress_narrative(20, 75.0, "A", "improving")
+    assert "20 sessions" in c.text
+    assert "strong" in c.text.lower()
+    assert "upward" in c.text.lower()
+
+
+def test_progress_narrative_poor():
+    c = _gen().progress_narrative(3, 35.0, "D", "declining")
+    assert "improvement" in c.text.lower()
+    assert "dipped" in c.text.lower()
+
+
+def test_progress_narrative_single():
+    c = _gen().progress_narrative(1, 60.0, "C", "stable")
+    assert "1 session" in c.text

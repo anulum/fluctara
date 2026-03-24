@@ -1,0 +1,169 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""AI brain coach: context-aware session guidance and post-session debrief."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+
+
+class CoachingStyle(StrEnum):
+    SUPPORTIVE = "supportive"
+    ANALYTICAL = "analytical"
+    MOTIVATIONAL = "motivational"
+    EDUCATIONAL = "educational"
+    MINIMAL = "minimal"
+
+
+@dataclass
+class CoachMessage:
+    role: str  # "coach" or "user"
+    text: str
+    timestamp: str = ""
+
+
+@dataclass
+class CoachSession:
+    session_id: str
+    user_id: str
+    style: CoachingStyle
+    messages: list[CoachMessage] = field(default_factory=list)
+    created_at: str = ""
+
+
+@dataclass
+class SessionDebrief:
+    session_id: str
+    evs_summary: str
+    strengths: list[str]
+    improvements: list[str]
+    next_suggestion: str
+
+
+class BrainCoach:
+    """Template-based coaching engine. No external API dependency."""
+
+    def __init__(self):
+        self._sessions: dict[str, CoachSession] = {}
+
+    def start_session(
+        self, user_id: str, style: CoachingStyle = CoachingStyle.SUPPORTIVE
+    ) -> CoachSession:
+        sid = uuid.uuid4().hex[:16]
+        session = CoachSession(
+            session_id=sid,
+            user_id=user_id,
+            style=style,
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        greeting = self._greeting(style)
+        session.messages.append(CoachMessage("coach", greeting, datetime.now(UTC).isoformat()))
+        self._sessions[sid] = session
+        return session
+
+    def process_message(self, session_id: str, text: str) -> CoachMessage | None:
+        session = self._sessions.get(session_id)
+        if session is None:
+            return None
+        session.messages.append(CoachMessage("user", text, datetime.now(UTC).isoformat()))
+        response = self._respond(session, text)
+        msg = CoachMessage("coach", response, datetime.now(UTC).isoformat())
+        session.messages.append(msg)
+        return msg
+
+    def generate_debrief(
+        self,
+        session_id: str,
+        evs_avg: float,
+        evs_peak: float,
+        evs_grade: str,
+        duration_min: float,
+        protocol_id: str,
+    ) -> SessionDebrief:
+        strengths = []
+        improvements = []
+
+        if evs_grade in ("A", "B"):
+            strengths.append(f"Strong entrainment response (grade {evs_grade})")
+        if evs_peak >= 80:
+            strengths.append(f"Peak EVS of {evs_peak:.0f} — deep state achieved")
+        if duration_min >= 20:
+            strengths.append("Full session duration completed")
+
+        if evs_grade in ("D", "F"):
+            improvements.append("Try reducing environmental distractions")
+            improvements.append("Consider a different protocol for your current state")
+        if evs_avg < 50:
+            improvements.append("Headphone quality affects entrainment — over-ear recommended")
+        if duration_min < 15:
+            improvements.append("Longer sessions (20+ min) typically yield better results")
+
+        if not strengths:
+            strengths.append("Session completed — consistency is key")
+        if not improvements:
+            improvements.append("Maintain current approach")
+
+        evs_summary = (
+            f"EVS average {evs_avg:.0f}, peak {evs_peak:.0f}, grade {evs_grade}. "
+            f"Protocol: {protocol_id}, duration: {duration_min:.0f} min."
+        )
+
+        next_suggestion = self._next_suggestion(evs_grade, protocol_id)
+
+        return SessionDebrief(
+            session_id=session_id,
+            evs_summary=evs_summary,
+            strengths=strengths,
+            improvements=improvements,
+            next_suggestion=next_suggestion,
+        )
+
+    def get_session(self, session_id: str) -> CoachSession | None:
+        return self._sessions.get(session_id)
+
+    def _greeting(self, style: CoachingStyle) -> str:
+        greetings = {
+            CoachingStyle.SUPPORTIVE: "Welcome back. How are you feeling today?",
+            CoachingStyle.ANALYTICAL: "Ready for your session. What's your focus today?",
+            CoachingStyle.MOTIVATIONAL: "Great to see you! Every session builds on the last.",
+            CoachingStyle.EDUCATIONAL: "Let's learn something new about your brain today.",
+            CoachingStyle.MINIMAL: "Ready.",
+        }
+        return greetings.get(style, greetings[CoachingStyle.SUPPORTIVE])
+
+    def _respond(self, session: CoachSession, text: str) -> str:
+        lower = text.lower()
+        if any(w in lower for w in ("tired", "exhausted", "sleepy")):
+            return (
+                "Sounds like rest is the priority. A sleep or relaxation protocol would be ideal."
+            )
+        if any(w in lower for w in ("anxious", "stressed", "worried")):
+            return (
+                "Let's work on calming your nervous system. "
+                "Deep breathing + alpha entrainment can help."
+            )
+        if any(w in lower for w in ("focus", "concentrate", "work")):
+            return (
+                "Beta or low-gamma entrainment can sharpen focus. "
+                "Want to try the deep_focus protocol?"
+            )
+        if any(w in lower for w in ("meditat", "calm", "peace")):
+            return (
+                "Theta entrainment supports meditative states. "
+                "The zen_meditation protocol is well-suited."
+            )
+        return "Tell me more about what you'd like to achieve today."
+
+    def _next_suggestion(self, grade: str, protocol_id: str) -> str:
+        if grade in ("A", "B"):
+            return f"Continue with {protocol_id} — it's working well for you"
+        if grade == "C":
+            return "Try adjusting session timing or environment for better results"
+        return "Consider trying a different protocol or recalibrating your IAF"
