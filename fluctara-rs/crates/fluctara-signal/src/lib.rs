@@ -8,6 +8,7 @@
 //! Signal processing: FFT, HRV analysis, EEG band power, coherence, digital filters.
 
 pub mod coherence;
+pub mod correlation;
 pub mod eeg;
 pub mod fft;
 pub mod filters;
