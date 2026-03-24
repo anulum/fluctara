@@ -15,6 +15,15 @@ from fluctara.api.v1.analytics import router as analytics_router
 from fluctara.api.v1.audio import router as audio_router
 from fluctara.api.v1.auth import router as auth_router
 from fluctara.api.v1.biometrics import router as biometrics_router
+from fluctara.api.v1.cgp import (
+    cgm_router,
+    cgp_router,
+    coach_router,
+    edu_router,
+    group_router,
+    kb_router,
+    sw_alerts_router,
+)
 from fluctara.api.v1.clinical import router as clinical_router
 from fluctara.api.v1.clinicalcert import router as clinicalcert_router
 from fluctara.api.v1.clinicalvalidation import router as clinicalvalidation_router
@@ -146,6 +155,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(collab_router)
     app.include_router(predictive_router)
     app.include_router(privacy_router)
+    app.include_router(cgp_router)
+    app.include_router(sw_alerts_router)
+    app.include_router(group_router)
+    app.include_router(edu_router)
+    app.include_router(kb_router)
+    app.include_router(coach_router)
+    app.include_router(cgm_router)
     app.include_router(notifications_router)
     app.include_router(marketplace_router)
     app.include_router(federated_router)

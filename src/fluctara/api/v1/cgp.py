@@ -1,0 +1,255 @@
+# License: GNU AGPL v3 | Commercial licensing available
+"""CGP, space weather alerts, group sessions, educational, knowledge, coach, CGM API."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from fluctara.content.educational import EducationalEngine
+from fluctara.cosmic.cgp import calculate_cgp, calculate_temporal_cgp, interpret_transits
+from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+from fluctara.intelligence.coach import BrainCoach, CoachingStyle
+from fluctara.intelligence.knowledge import KnowledgeBase
+from fluctara.sessions.group import GroupSessionManager
+from fluctara.spaceweather.alerts import correlate_hrv_kp, evaluate_alerts
+
+# --- CGP ---
+cgp_router = APIRouter(prefix="/api/v1/cgp", tags=["cgp"])
+
+
+@cgp_router.get("/score")
+async def cgp_score():
+    return asdict(calculate_cgp())
+
+
+@cgp_router.get("/temporal")
+async def cgp_temporal(hours: int = 24, step: int = 1):
+    scores = calculate_temporal_cgp(datetime.utcnow(), hours, step)
+    return [asdict(s) for s in scores]
+
+
+@cgp_router.get("/transits")
+async def cgp_transits():
+    return [asdict(t) for t in interpret_transits()]
+
+
+# --- Space Weather Alerts ---
+sw_alerts_router = APIRouter(prefix="/api/v1/spaceweather/alerts", tags=["spaceweather"])
+
+
+@sw_alerts_router.get("/evaluate")
+async def sw_evaluate(kp: float = 3.0, solar_wind: float = 400.0):
+    return [asdict(a) for a in evaluate_alerts(kp, solar_wind)]
+
+
+class HRVKpRequest(BaseModel):
+    readings: list[list[float]]
+
+
+@sw_alerts_router.post("/hrv-correlation")
+async def sw_hrv_correlation(req: HRVKpRequest):
+    pairs = [(r[0], r[1]) for r in req.readings if len(r) >= 2]
+    result = correlate_hrv_kp(pairs)
+    return asdict(result) if result else {"error": "Insufficient data (need >= 3 readings)"}
+
+
+# --- Group Sessions ---
+group_router = APIRouter(prefix="/api/v1/sessions/group", tags=["group_sessions"])
+_group_mgr = GroupSessionManager()
+
+
+class CreateRoomRequest(BaseModel):
+    host_user_id: str
+    protocol_id: str | None = None
+    max_participants: int = Field(default=10, ge=2, le=100)
+
+
+class JoinRoomRequest(BaseModel):
+    user_id: str
+    display_name: str
+
+
+@group_router.post("/rooms")
+async def create_room(req: CreateRoomRequest):
+    room = _group_mgr.create_room(req.host_user_id, req.protocol_id, req.max_participants)
+    return asdict(room)
+
+
+@group_router.post("/rooms/{room_id}/join")
+async def join_room(room_id: str, req: JoinRoomRequest):
+    ok = _group_mgr.join_room(room_id, req.user_id, req.display_name)
+    return {"joined": ok}
+
+
+@group_router.post("/rooms/{room_id}/start")
+async def start_room(room_id: str, host_user_id: str):
+    return {"started": _group_mgr.start_room(room_id, host_user_id)}
+
+
+@group_router.post("/rooms/{room_id}/end")
+async def end_room(room_id: str):
+    room = _group_mgr.end_room(room_id)
+    return asdict(room) if room else {"error": "Room not found"}
+
+
+@group_router.get("/rooms/{room_id}")
+async def get_room(room_id: str):
+    room = _group_mgr.get_room(room_id)
+    return asdict(room) if room else {"error": "Room not found"}
+
+
+@group_router.get("/rooms/{room_id}/evs")
+async def group_evs(room_id: str):
+    avg = _group_mgr.group_evs_avg(room_id)
+    return {"evs_avg": avg}
+
+
+# --- Educational ---
+edu_router = APIRouter(prefix="/api/v1/education", tags=["education"])
+_edu = EducationalEngine()
+
+
+@edu_router.get("/lessons")
+async def list_lessons(category: str | None = None, difficulty: str | None = None):
+    return [asdict(ls) for ls in _edu.list_lessons(category, difficulty)]
+
+
+@edu_router.get("/lessons/{lesson_id}")
+async def get_lesson(lesson_id: str):
+    ls = _edu.get_lesson(lesson_id)
+    return asdict(ls) if ls else {"error": "Not found"}
+
+
+@edu_router.post("/lessons/{lesson_id}/complete")
+async def complete_lesson(lesson_id: str, user_id: str, quiz_score: float | None = None):
+    progress = _edu.complete_lesson(user_id, lesson_id, quiz_score)
+    return asdict(progress)
+
+
+@edu_router.get("/progress/{user_id}")
+async def get_progress(user_id: str):
+    return {
+        "progress": [asdict(p) for p in _edu.get_progress(user_id)],
+        "completion_pct": _edu.completion_pct(user_id),
+    }
+
+
+@edu_router.get("/next/{user_id}")
+async def next_lesson(user_id: str):
+    ls = _edu.next_lesson(user_id)
+    return asdict(ls) if ls else {"message": "All lessons completed"}
+
+
+# --- Knowledge Base ---
+kb_router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
+_kb = KnowledgeBase()
+
+
+@kb_router.get("/search")
+async def kb_search(q: str, category: str | None = None, limit: int = 10):
+    return [asdict(e) for e in _kb.search(q, category, limit)]
+
+
+@kb_router.get("/categories")
+async def kb_categories():
+    return _kb.list_categories()
+
+
+@kb_router.get("/{entry_id}")
+async def kb_get(entry_id: str):
+    entry = _kb.get(entry_id)
+    return asdict(entry) if entry else {"error": "Not found"}
+
+
+# --- Brain Coach ---
+coach_router = APIRouter(prefix="/api/v1/coach", tags=["coach"])
+_coach = BrainCoach()
+
+
+class CoachStartRequest(BaseModel):
+    user_id: str
+    style: str = "supportive"
+
+
+class CoachMessageRequest(BaseModel):
+    text: str
+
+
+class DebriefRequest(BaseModel):
+    evs_avg: float
+    evs_peak: float
+    evs_grade: str
+    duration_min: float
+    protocol_id: str
+
+
+@coach_router.post("/start")
+async def coach_start(req: CoachStartRequest):
+    style = CoachingStyle(req.style)
+    session = _coach.start_session(req.user_id, style)
+    return {
+        "session_id": session.session_id,
+        "greeting": session.messages[0].text,
+    }
+
+
+@coach_router.post("/{session_id}/message")
+async def coach_message(session_id: str, req: CoachMessageRequest):
+    msg = _coach.process_message(session_id, req.text)
+    return {"response": msg.text} if msg else {"error": "Session not found"}
+
+
+@coach_router.post("/{session_id}/debrief")
+async def coach_debrief(session_id: str, req: DebriefRequest):
+    debrief = _coach.generate_debrief(
+        session_id,
+        req.evs_avg,
+        req.evs_peak,
+        req.evs_grade,
+        req.duration_min,
+        req.protocol_id,
+    )
+    return asdict(debrief)
+
+
+# --- CGM Reports ---
+cgm_router = APIRouter(prefix="/api/v1/cgm", tags=["cgm"])
+_cgm = CGMReportEngine()
+
+
+class CGMReadingsRequest(BaseModel):
+    readings: list[dict]
+
+
+@cgm_router.post("/summary")
+async def cgm_summary(req: CGMReadingsRequest):
+    readings = [
+        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
+        for r in req.readings
+    ]
+    summary = _cgm.summarize(readings)
+    return asdict(summary) if summary else {"error": "No readings"}
+
+
+@cgm_router.post("/hourly")
+async def cgm_hourly(req: CGMReadingsRequest):
+    readings = [
+        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
+        for r in req.readings
+    ]
+    return _cgm.hourly_profile(readings)
+
+
+@cgm_router.post("/export/csv")
+async def cgm_csv(req: CGMReadingsRequest):
+    readings = [
+        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
+        for r in req.readings
+    ]
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(_cgm.export_csv(readings), media_type="text/csv")
