@@ -11,6 +11,7 @@
 //! HRTF-based spatial positioning, and multi-carrier mixing.
 
 pub mod binaural;
+pub mod cymatics;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;

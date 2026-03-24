@@ -6,6 +6,7 @@
 //! SCPN physics: UPDE Kuramoto integrator, L16 cybernetic closure,
 //! and SEC Lyapunov functional for the 16-layer hierarchy.
 
+pub mod cgp;
 pub mod l16_closure;
 pub mod params;
 pub mod sec_functional;
