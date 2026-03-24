@@ -1,0 +1,76 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fluctara.sessions.group import GroupSessionManager, RoomStatus
+
+
+def _mgr():
+    return GroupSessionManager()
+
+
+def test_create_room():
+    room = _mgr().create_room("host1", "instant_calm", 5)
+    assert room.room_id is not None
+    assert room.status == RoomStatus.WAITING
+
+
+def test_join_room():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    assert mgr.join_room(room.room_id, "u1", "Alice") is True
+    assert len(room.participants) == 1
+
+
+def test_join_full_room():
+    mgr = _mgr()
+    room = mgr.create_room("host1", max_participants=1)
+    mgr.join_room(room.room_id, "u1", "Alice")
+    assert mgr.join_room(room.room_id, "u2", "Bob") is False
+
+
+def test_no_duplicate_join():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    mgr.join_room(room.room_id, "u1", "Alice")
+    assert mgr.join_room(room.room_id, "u1", "Alice") is False
+
+
+def test_start_room():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    assert mgr.start_room(room.room_id, "host1") is True
+    assert room.status == RoomStatus.ACTIVE
+
+
+def test_start_wrong_host():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    assert mgr.start_room(room.room_id, "intruder") is False
+
+
+def test_end_room():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    mgr.start_room(room.room_id, "host1")
+    ended = mgr.end_room(room.room_id)
+    assert ended.status == RoomStatus.ENDED
+
+
+def test_update_evs():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    mgr.join_room(room.room_id, "u1", "Alice")
+    assert mgr.update_evs(room.room_id, "u1", 75.0) is True
+    assert room.participants[0].evs_score == 75.0
+
+
+def test_group_evs_avg():
+    mgr = _mgr()
+    room = mgr.create_room("host1")
+    mgr.join_room(room.room_id, "u1", "A")
+    mgr.join_room(room.room_id, "u2", "B")
+    mgr.update_evs(room.room_id, "u1", 80.0)
+    mgr.update_evs(room.room_id, "u2", 60.0)
+    assert mgr.group_evs_avg(room.room_id) == 70.0
