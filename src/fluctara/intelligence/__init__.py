@@ -5,12 +5,15 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
 
+from fluctara.intelligence.adaptive import AdaptiveProtocolEngine, BayesianOptimizer
 from fluctara.intelligence.effectiveness import score_session
 from fluctara.intelligence.monitor import ContinuousMonitor
 from fluctara.intelligence.optimizer import ProtocolOptimizer
 from fluctara.intelligence.recommender import ProtocolRecommender
 
 __all__ = [
+    "AdaptiveProtocolEngine",
+    "BayesianOptimizer",
     "ContinuousMonitor",
     "ProtocolOptimizer",
     "ProtocolRecommender",

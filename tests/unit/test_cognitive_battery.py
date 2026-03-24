@@ -1,0 +1,71 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+from fluctara.clinical.cognitive_battery import CognitiveBattery, TestType
+
+
+def _battery():
+    return CognitiveBattery()
+
+
+def test_face_name_perfect():
+    r = _battery().score_face_name("u1", 8, 8)
+    assert r.normalized_score == 100.0
+    assert r.interpretation == "excellent"
+
+
+def test_face_name_half():
+    r = _battery().score_face_name("u1", 4, 8)
+    assert r.normalized_score == 50.0
+
+
+def test_digit_span_forward():
+    r = _battery().score_digit_span("u1", 7, "forward")
+    assert r.test_type == TestType.DIGIT_SPAN_FORWARD
+    assert r.interpretation == "excellent"
+
+
+def test_digit_span_backward():
+    r = _battery().score_digit_span("u1", 4, "backward")
+    assert r.test_type == TestType.DIGIT_SPAN_BACKWARD
+    assert r.interpretation == "average"
+
+
+def test_trail_making_a_fast():
+    r = _battery().score_trail_making("u1", 20.0, 0, "A")
+    assert r.normalized_score > 60.0
+
+
+def test_trail_making_b_with_errors():
+    r = _battery().score_trail_making("u1", 80.0, 2, "B")
+    assert r.raw_score == 90.0
+
+
+def test_verbal_fluency_good():
+    r = _battery().score_verbal_fluency("u1", 18, 60.0)
+    assert r.interpretation == "good"
+
+
+def test_verbal_fluency_low():
+    r = _battery().score_verbal_fluency("u1", 5, 60.0)
+    assert r.interpretation == "below average"
+
+
+def test_baseline_tracking():
+    bat = _battery()
+    r1 = bat.score_face_name("u1", 5, 8)
+    assert r1.baseline_score is None
+    r2 = bat.score_face_name("u1", 7, 8)
+    assert r2.baseline_score == r1.normalized_score
+    assert r2.change_pct is not None
+    assert r2.change_pct > 0
+
+
+def test_get_results():
+    bat = _battery()
+    bat.score_face_name("u1", 6, 8)
+    bat.score_digit_span("u1", 6, "forward")
+    assert len(bat.get_results("u1")) == 2
+    assert len(bat.get_results("u2")) == 0

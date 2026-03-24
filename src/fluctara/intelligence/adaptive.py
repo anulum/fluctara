@@ -1,0 +1,165 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Adaptive protocol engine: Bayesian optimization of entrainment parameters."""
+
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass
+from enum import StrEnum
+
+
+class OptimizationGoal(StrEnum):
+    MAXIMIZE_ENTRAINMENT = "maximize_entrainment"
+    MINIMIZE_TIME = "minimize_time"
+    MAXIMIZE_COHERENCE = "maximize_coherence"
+    BALANCE_COMFORT = "balance_comfort"
+    DEEP_STATE = "deep_state"
+    QUICK_RECOVERY = "quick_recovery"
+
+
+@dataclass
+class SessionRecord:
+    params: dict[str, float]
+    peak_entrainment: float = 0.0
+    avg_entrainment: float = 0.0
+    peak_coherence: float = 0.0
+    user_rating: float = 0.0
+    user_comfort: float = 0.0
+    duration_min: float = 0.0
+
+
+@dataclass
+class Suggestion:
+    params: dict[str, float]
+    predicted_score: float
+    confidence: float
+    rationale: str
+
+
+class BayesianOptimizer:
+    """UCB-based parameter optimizer with inverse-distance weighting."""
+
+    def __init__(self, param_bounds: dict[str, tuple[float, float]]):
+        self._bounds = param_bounds
+        self._observations: list[tuple[dict[str, float], float]] = []
+        self._best_params: dict[str, float] | None = None
+        self._best_score: float = float("-inf")
+
+    @property
+    def observation_count(self) -> int:
+        return len(self._observations)
+
+    @property
+    def best(self) -> tuple[dict[str, float] | None, float]:
+        return self._best_params, self._best_score
+
+    def add_observation(self, params: dict[str, float], score: float) -> None:
+        self._observations.append((params, score))
+        if score > self._best_score:
+            self._best_score = score
+            self._best_params = dict(params)
+
+    def suggest(self, exploration: float = 0.2) -> Suggestion:
+        if len(self._observations) < 5:
+            params = self._random_sample()
+            return Suggestion(params, 0.0, 0.0, "exploration (insufficient data)")
+
+        best_ucb = float("-inf")
+        best_candidate = self._random_sample()
+        for _ in range(50):
+            candidate = self._random_sample()
+            ucb = self._ucb(candidate, exploration)
+            if ucb > best_ucb:
+                best_ucb = ucb
+                best_candidate = candidate
+
+        mean, var = self._predict(best_candidate)
+        confidence = 1.0 / (1.0 + var)
+        rationale = f"UCB={best_ucb:.3f}, mean={mean:.3f}, var={var:.3f}"
+        return Suggestion(best_candidate, mean, round(confidence, 3), rationale)
+
+    def _random_sample(self) -> dict[str, float]:
+        return {k: random.uniform(lo, hi) for k, (lo, hi) in self._bounds.items()}
+
+    def _predict(self, candidate: dict[str, float]) -> tuple[float, float]:
+        if not self._observations:
+            return 0.0, 1.0
+        weights = []
+        scores = []
+        for params, score in self._observations:
+            dist = self._distance(candidate, params)
+            weights.append(1.0 / (dist + 0.1))
+            scores.append(score)
+        total_w = sum(weights)
+        mean = sum(w * s for w, s in zip(weights, scores, strict=False)) / total_w
+        var = sum(w * (s - mean) ** 2 for w, s in zip(weights, scores, strict=False)) / total_w
+        return mean, var
+
+    def _ucb(self, candidate: dict[str, float], exploration: float) -> float:
+        mean, var = self._predict(candidate)
+        return mean + exploration * math.sqrt(var + 0.01)
+
+    def _distance(self, a: dict[str, float], b: dict[str, float]) -> float:
+        total = 0.0
+        for k in a:
+            lo, hi = self._bounds[k]
+            span = hi - lo if hi > lo else 1.0
+            diff = (a[k] - b.get(k, 0.0)) / span
+            total += diff * diff
+        return math.sqrt(total)
+
+
+class AdaptiveProtocolEngine:
+    """Wraps BayesianOptimizer with entrainment-specific parameter bounds."""
+
+    DEFAULT_BOUNDS: dict[str, tuple[float, float]] = {
+        "beat_hz": (0.5, 40.0),
+        "carrier_hz": (100.0, 1000.0),
+        "intensity": (0.1, 0.9),
+        "duration_min": (10.0, 60.0),
+        "noise_ratio": (0.0, 0.5),
+    }
+
+    def __init__(self, goal: OptimizationGoal = OptimizationGoal.MAXIMIZE_ENTRAINMENT):
+        self._goal = goal
+        self._optimizer = BayesianOptimizer(self.DEFAULT_BOUNDS)
+        self._history: list[SessionRecord] = []
+
+    @property
+    def goal(self) -> OptimizationGoal:
+        return self._goal
+
+    @property
+    def sessions_analyzed(self) -> int:
+        return len(self._history)
+
+    def record_session(self, record: SessionRecord) -> None:
+        self._history.append(record)
+        score = self._score(record)
+        self._optimizer.add_observation(record.params, score)
+
+    def suggest_next(self, exploration: float = 0.2) -> Suggestion:
+        return self._optimizer.suggest(exploration)
+
+    def get_best(self) -> tuple[dict[str, float] | None, float]:
+        return self._optimizer.best
+
+    def _score(self, record: SessionRecord) -> float:
+        if self._goal == OptimizationGoal.MAXIMIZE_ENTRAINMENT:
+            return record.peak_entrainment * 0.6 + record.avg_entrainment * 0.4
+        if self._goal == OptimizationGoal.MAXIMIZE_COHERENCE:
+            return record.peak_coherence
+        if self._goal == OptimizationGoal.BALANCE_COMFORT:
+            return record.avg_entrainment * 0.5 + record.user_comfort * 0.5
+        if self._goal == OptimizationGoal.MINIMIZE_TIME:
+            eff = record.avg_entrainment / max(record.duration_min, 1.0)
+            return eff * 100.0
+        if self._goal == OptimizationGoal.DEEP_STATE:
+            return record.peak_entrainment * 0.8 + record.peak_coherence * 0.2
+        return record.avg_entrainment
