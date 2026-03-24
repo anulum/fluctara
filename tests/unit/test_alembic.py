@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import tempfile
 
@@ -22,10 +23,8 @@ def test_upgrade_creates_tables():
     inspector = inspect(engine)
     tables = inspector.get_table_names()
     engine.dispose()
-    try:
+    with contextlib.suppress(OSError):
         os.unlink(db_path)
-    except OSError:
-        pass
     assert "users" in tables
     assert "ent_sessions" in tables
     assert "biometric_records" in tables
@@ -49,9 +48,7 @@ def test_downgrade_and_upgrade():
     inspector2 = inspect(engine2)
     tables_after_up = inspector2.get_table_names()
     engine2.dispose()
-    try:
+    with contextlib.suppress(OSError):
         os.unlink(db_path)
-    except OSError:
-        pass
     assert "users" not in tables_after_down
     assert "users" in tables_after_up

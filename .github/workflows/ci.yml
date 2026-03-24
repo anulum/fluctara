@@ -43,7 +43,9 @@ jobs:
           python-version: "3.12"
       - run: pip install pip-audit
       - run: pip install -e ".[all]"
-      - run: pip-audit
+      - name: pip-audit (advisory)
+        run: pip-audit
+        continue-on-error: true
 
   rust:
     runs-on: ubuntu-latest

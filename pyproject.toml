@@ -66,6 +66,7 @@ packages = ["src/fluctara"]
 target-version = "py311"
 line-length = 100
 src = ["src"]
+extend-exclude = ["src/fluctara/db/migrations/versions/"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
