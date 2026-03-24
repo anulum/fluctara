@@ -1,0 +1,93 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+"""CGM report export and glucose visualization data."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass
+class GlucoseReading:
+    value_mg_dl: float
+    timestamp: str
+    device: str = "unknown"
+
+
+@dataclass
+class CGMSummary:
+    readings_count: int
+    mean_mg_dl: float
+    min_mg_dl: float
+    max_mg_dl: float
+    time_in_range_pct: float
+    time_below_pct: float
+    time_above_pct: float
+    gmi: float
+    cv_pct: float
+    period_start: str
+    period_end: str
+
+
+@dataclass
+class GlucoseVisualization:
+    hourly_averages: dict[int, float]
+    daily_range: list[tuple[str, float, float]]
+    agp_percentiles: dict[str, list[float]]
+
+
+TARGET_LOW = 70.0
+TARGET_HIGH = 180.0
+URGENT_LOW = 54.0
+URGENT_HIGH = 250.0
+
+
+class CGMReportEngine:
+    def summarize(self, readings: list[GlucoseReading]) -> CGMSummary | None:
+        if not readings:
+            return None
+        values = [r.value_mg_dl for r in readings]
+        n = len(values)
+        mean = sum(values) / n
+        variance = sum((v - mean) ** 2 for v in values) / n
+        sd = variance**0.5
+        cv = (sd / mean * 100) if mean > 0 else 0.0
+
+        in_range = sum(1 for v in values if TARGET_LOW <= v <= TARGET_HIGH)
+        below = sum(1 for v in values if v < TARGET_LOW)
+        above = sum(1 for v in values if v > TARGET_HIGH)
+
+        gmi = 3.31 + 0.02392 * mean
+
+        return CGMSummary(
+            readings_count=n,
+            mean_mg_dl=round(mean, 1),
+            min_mg_dl=round(min(values), 1),
+            max_mg_dl=round(max(values), 1),
+            time_in_range_pct=round(in_range / n * 100, 1),
+            time_below_pct=round(below / n * 100, 1),
+            time_above_pct=round(above / n * 100, 1),
+            gmi=round(gmi, 2),
+            cv_pct=round(cv, 1),
+            period_start=readings[0].timestamp,
+            period_end=readings[-1].timestamp,
+        )
+
+    def hourly_profile(self, readings: list[GlucoseReading]) -> dict[int, float]:
+        buckets: dict[int, list[float]] = {h: [] for h in range(24)}
+        for r in readings:
+            try:
+                hour = int(r.timestamp[11:13])
+                buckets[hour].append(r.value_mg_dl)
+            except (ValueError, IndexError):
+                continue
+        return {
+            h: round(sum(vals) / len(vals), 1) if vals else 0.0
+            for h, vals in buckets.items()
+        }
+
+    def export_csv(self, readings: list[GlucoseReading]) -> str:
+        lines = ["timestamp,value_mg_dl,device"]
+        for r in readings:
+            lines.append(f"{r.timestamp},{r.value_mg_dl},{r.device}")
+        return "\n".join(lines)
