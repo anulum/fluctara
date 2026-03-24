@@ -9,6 +9,7 @@
 
 pub mod coherence;
 pub mod correlation;
+pub mod edf;
 pub mod eeg;
 pub mod fft;
 pub mod filters;
