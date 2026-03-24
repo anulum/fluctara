@@ -1,0 +1,57 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+import os
+import tempfile
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+
+def test_upgrade_creates_tables():
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    tables = inspector.get_table_names()
+    engine.dispose()
+    try:
+        os.unlink(db_path)
+    except OSError:
+        pass
+    assert "users" in tables
+    assert "ent_sessions" in tables
+    assert "biometric_records" in tables
+    assert "alembic_version" in tables
+
+
+def test_downgrade_and_upgrade():
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    tables_after_down = inspector.get_table_names()
+    engine.dispose()
+    command.upgrade(cfg, "head")
+    engine2 = create_engine(db_url)
+    inspector2 = inspect(engine2)
+    tables_after_up = inspector2.get_table_names()
+    engine2.dispose()
+    try:
+        os.unlink(db_path)
+    except OSError:
+        pass
+    assert "users" not in tables_after_down
+    assert "users" in tables_after_up

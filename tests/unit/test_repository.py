@@ -1,0 +1,66 @@
+# Fluctara Engine
+# License: GNU AGPL v3 | Commercial licensing available
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.db.models import Base, User
+from fluctara.db.repository import BaseRepository
+
+
+class UserRepository(BaseRepository[User]):
+    model_class = User
+
+
+@pytest.fixture
+def db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def _enable_fk(dbapi_conn, _):
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield session
+    session.close()
+
+
+def test_create_and_get(db: Session):
+    repo = UserRepository(db)
+    user = User(email="r@test.com", display_name="R", password_hash="h")
+    created = repo.create(user)
+    assert created.id is not None
+    found = repo.get(created.id)
+    assert found is not None
+    assert found.email == "r@test.com"
+
+
+def test_list_all(db: Session):
+    repo = UserRepository(db)
+    repo.create(User(email="a@t.com", display_name="A", password_hash="h"))
+    repo.create(User(email="b@t.com", display_name="B", password_hash="h"))
+    users = repo.list_all()
+    assert len(users) == 2
+
+
+def test_delete(db: Session):
+    repo = UserRepository(db)
+    user = repo.create(User(email="d@t.com", display_name="D", password_hash="h"))
+    assert repo.delete(user.id) is True
+    assert repo.get(user.id) is None
+
+
+def test_delete_nonexistent(db: Session):
+    repo = UserRepository(db)
+    assert repo.delete("nope") is False
+
+
+def test_list_with_limit(db: Session):
+    repo = UserRepository(db)
+    for i in range(5):
+        repo.create(User(email=f"u{i}@t.com", display_name=f"U{i}", password_hash="h"))
+    assert len(repo.list_all(limit=3)) == 3
