@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for research collaboration — ORM-backed."""
+"""REST endpoints for research collaboration ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -78,9 +78,7 @@ def list_dsas(
 
 
 @router.get("/dsa/{dsa_id}")
-def get_dsa(
-    dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
-):
+def get_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
     d = eng.get_dsa(dsa_id)
     if not d:
         raise HTTPException(404, "DSA not found")
@@ -88,9 +86,7 @@ def get_dsa(
 
 
 @router.post("/dsa/{dsa_id}/activate")
-def activate_dsa(
-    dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
-):
+def activate_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
     d = eng.activate_dsa(dsa_id)
     if not d:
         raise HTTPException(400, "Cannot activate DSA")
@@ -144,9 +140,7 @@ def add_comment(
 
 
 @router.get("/studies/{study_id}/comments")
-def list_comments(
-    study_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
-):
+def list_comments(study_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
     return {"comments": eng.list_comments(study_id)}
 
 
@@ -205,9 +199,7 @@ def list_sites(
 
 
 @router.get("/sites/{site_id}")
-def get_site(
-    site_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
-):
+def get_site(site_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
     s = eng.get_site(site_id)
     if not s:
         raise HTTPException(404, "Site not found")

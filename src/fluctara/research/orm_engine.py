@@ -70,3 +70,137 @@ class ORMResearchEngine(PersistentEngineMixin):
 
     def get_protocol(self, protocol_id: str) -> dict | None:
         return self._load("protocol", protocol_id)
+
+    def register_institution(
+        self, name: str, country: str, irb_name: str = "", irb_contact: str = ""
+    ) -> dict:
+        iid = uuid.uuid4().hex[:16]
+        data = {
+            "institution_id": iid,
+            "name": name,
+            "country": country,
+            "irb_name": irb_name,
+            "irb_contact": irb_contact,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("institution", iid, data)
+        return data
+
+    def list_institutions(self) -> list[dict]:
+        return self._list_entities("institution", limit=100)
+
+    def register_researcher(
+        self, name: str, email: str, institution_id: str, orcid: str = "", role: str = ""
+    ) -> dict:
+        rid = uuid.uuid4().hex[:16]
+        data = {
+            "researcher_id": rid,
+            "name": name,
+            "email": email,
+            "institution_id": institution_id,
+            "orcid": orcid,
+            "role": role,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("researcher", rid, data)
+        return data
+
+    def list_researchers(self, institution_id: str | None = None) -> list[dict]:
+        researchers = self._list_entities("researcher", limit=200)
+        if institution_id:
+            researchers = [r for r in researchers if r.get("institution_id") == institution_id]
+        return researchers
+
+    def advance_status(self, study_id: str, new_status: str) -> dict | None:
+        s = self._load("study", study_id)
+        if not s:
+            return None
+        s["status"] = new_status
+        s["updated_at"] = datetime.now(UTC).isoformat()
+        self._store("study", study_id, s)
+        return s
+
+    def set_irb(self, study_id: str, protocol_number: str, approved_date: str) -> dict:
+        key = f"irb_{study_id}"
+        data = {
+            "study_id": study_id,
+            "protocol_number": protocol_number,
+            "approved_date": approved_date,
+        }
+        self._store("irb", key, data)
+        return data
+
+    def withdraw_participant(self, participant_id: str) -> dict:
+        return {"participant_id": participant_id, "status": "withdrawn"}
+
+    def record_adverse_event(self, participant_id: str, description: str, severity: str) -> dict:
+        eid = uuid.uuid4().hex[:16]
+        data = {
+            "event_id": eid,
+            "participant_id": participant_id,
+            "description": description,
+            "severity": severity,
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("adverse_event", eid, data)
+        return data
+
+    def record_datapoint(
+        self, study_id: str, participant_id: str, metric: str, value: float
+    ) -> dict:
+        did = uuid.uuid4().hex[:16]
+        data = {
+            "datapoint_id": did,
+            "study_id": study_id,
+            "participant_id": participant_id,
+            "metric": metric,
+            "value": value,
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("datapoint", did, data)
+        return data
+
+    def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict]:
+        dps = self._list_entities("datapoint", limit=500)
+        dps = [d for d in dps if d.get("study_id") == study_id]
+        if metric:
+            dps = [d for d in dps if d.get("metric") == metric]
+        return dps
+
+    def get_study_statistics(self, study_id: str) -> dict:
+        return {"study_id": study_id, "statistics": {}}
+
+    def export_study_data(self, study_id: str, format: str = "json") -> dict:
+        return {"study_id": study_id, "format": format, "data": []}
+
+    def create_publication(
+        self, study_id: str, title: str, journal: str = "", doi: str = "", pmid: str = ""
+    ) -> dict:
+        pid = uuid.uuid4().hex[:16]
+        data = {
+            "publication_id": pid,
+            "study_id": study_id,
+            "title": title,
+            "journal": journal,
+            "doi": doi,
+            "pmid": pmid,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("publication", pid, data)
+        return data
+
+    def list_publications(self, study_id: str | None = None) -> list[dict]:
+        pubs = self._list_entities("publication", limit=200)
+        if study_id:
+            pubs = [p for p in pubs if p.get("study_id") == study_id]
+        return pubs
+
+    def list_templates(self) -> list[dict]:
+        return self._list_entities("template", limit=50)
+
+    def get_template(self, template_id: str) -> dict | None:
+        return self._load("template", template_id)
+
+    def get_dashboard(self) -> dict:
+        studies = self.list_studies()
+        return {"total_studies": len(studies), "studies": studies}

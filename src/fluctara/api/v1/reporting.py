@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for reporting and compliance — ORM-backed."""
+"""REST endpoints for reporting and compliance ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -43,12 +43,8 @@ def list_types(eng: ORMReportingEngine = Depends(_engine)):
 
 
 @router.post("/reports")
-def generate_report(
-    req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)
-):
-    return eng.generate_report(
-        req.report_type, req.title, req.tenant_id, req.metadata
-    )
+def generate_report(req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)):
+    return eng.generate_report(req.report_type, req.title, req.tenant_id, req.metadata)
 
 
 @router.get("/reports")
@@ -61,9 +57,7 @@ def list_reports(
 
 
 @router.get("/reports/{report_id}")
-def get_report(
-    report_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def get_report(report_id: str, eng: ORMReportingEngine = Depends(_engine)):
     r = eng.get_report(report_id)
     if not r:
         raise HTTPException(404, "Report not found")
@@ -71,9 +65,7 @@ def get_report(
 
 
 @router.post("/schedules")
-def create_schedule(
-    req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)
-):
+def create_schedule(req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)):
     return eng.create_schedule(req.report_type, req.frequency, req.tenant_id)
 
 
@@ -86,9 +78,7 @@ def list_schedules(
 
 
 @router.get("/schedules/{schedule_id}")
-def get_schedule(
-    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def get_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
     s = eng.get_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -96,9 +86,7 @@ def get_schedule(
 
 
 @router.patch("/schedules/{schedule_id}/toggle")
-def toggle_schedule(
-    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def toggle_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
     s = eng.toggle_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -106,18 +94,14 @@ def toggle_schedule(
 
 
 @router.delete("/schedules/{schedule_id}")
-def delete_schedule(
-    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def delete_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
     if not eng.delete_schedule(schedule_id):
         raise HTTPException(404, "Schedule not found")
     return {"deleted": True}
 
 
 @router.post("/submissions")
-def create_submission(
-    req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)
-):
+def create_submission(req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)):
     s = eng.create_submission(req.report_id, req.authority, req.notes)
     if not s:
         raise HTTPException(404, "Report not found")
@@ -125,9 +109,7 @@ def create_submission(
 
 
 @router.post("/submissions/{submission_id}/submit")
-def submit(
-    submission_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def submit(submission_id: str, eng: ORMReportingEngine = Depends(_engine)):
     s = eng.submit(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -155,9 +137,7 @@ def list_submissions(
 
 
 @router.get("/submissions/{submission_id}")
-def get_submission(
-    submission_id: str, eng: ORMReportingEngine = Depends(_engine)
-):
+def get_submission(submission_id: str, eng: ORMReportingEngine = Depends(_engine)):
     s = eng.get_submission(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -165,7 +145,5 @@ def get_submission(
 
 
 @router.get("/dashboard")
-def dashboard(
-    tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)
-):
+def dashboard(tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)):
     return eng.dashboard_metrics(tenant_id)

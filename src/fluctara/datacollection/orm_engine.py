@@ -71,9 +71,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
     def delete_data_point(self, data_point_id: str) -> bool:
         return self._delete("data_point", data_point_id)
 
-    def grant_consent(
-        self, user_id: str, purpose: str, ip_address: str = ""
-    ) -> dict:
+    def grant_consent(self, user_id: str, purpose: str, ip_address: str = "") -> dict:
         cid = uuid.uuid4().hex[:16]
         data = {
             "consent_id": cid,
@@ -86,9 +84,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("consent", cid, data, user_id=user_id)
         return data
 
-    def revoke_consent_by_purpose(
-        self, user_id: str, purpose: str
-    ) -> bool:
+    def revoke_consent_by_purpose(self, user_id: str, purpose: str) -> bool:
         consents = self._list_entities("consent", user_id=user_id, limit=200)
         for c in consents:
             if c.get("purpose") == purpose and c.get("granted"):
@@ -103,10 +99,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
 
     def has_consent(self, user_id: str, purpose: str) -> bool:
         consents = self._list_entities("consent", user_id=user_id, limit=200)
-        for c in consents:
-            if c.get("purpose") == purpose and c.get("granted"):
-                return True
-        return False
+        return any(c.get("purpose") == purpose and c.get("granted") for c in consents)
 
     def record_outcome(
         self,

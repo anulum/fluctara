@@ -1,7 +1,7 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for clinical validation — ORM-backed."""
+"""REST endpoints for clinical validation ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -14,9 +14,7 @@ from sqlalchemy.orm import Session
 from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
 from fluctara.db.deps import get_db
 
-router = APIRouter(
-    prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidation"]
-)
+router = APIRouter(prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidation"])
 
 
 def _engine(
@@ -178,9 +176,7 @@ def list_study_participants(
     if not s:
         raise HTTPException(404, f"Study not found: {study_id}")
     all_p = eng.list_participants()
-    return {
-        "participants": [p for p in all_p if p.get("study_id") == study_id]
-    }
+    return {"participants": [p for p in all_p if p.get("study_id") == study_id]}
 
 
 @router.post("/assessments/record")
@@ -188,9 +184,7 @@ def record_assessment(
     req: AssessmentRequest,
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ):
-    return eng.record_assessment(
-        req.participant_id, req.instrument_id, req.responses
-    )
+    return eng.record_assessment(req.participant_id, req.instrument_id, req.responses)
 
 
 @router.get("/instruments")
@@ -225,9 +219,7 @@ def report_ae(
     req: AERequest,
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ):
-    return eng.report_adverse_event(
-        "unknown", req.participant_id, req.severity, req.description
-    )
+    return eng.report_adverse_event("unknown", req.participant_id, req.severity, req.description)
 
 
 @router.get("/studies/{study_id}/adverse-events")
@@ -239,9 +231,7 @@ def list_aes(
     if not s:
         raise HTTPException(404, f"Study not found: {study_id}")
     aes = eng.list_adverse_events()
-    return {
-        "adverse_events": [a for a in aes if a.get("study_id") == study_id]
-    }
+    return {"adverse_events": [a for a in aes if a.get("study_id") == study_id]}
 
 
 @router.post("/compliance/register")
@@ -257,9 +247,7 @@ def update_compliance(
     req: UpdateStatusRequest,
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ):
-    return eng.update_compliance_status(
-        req.study_id, req.requirement, req.status
-    )
+    return eng.update_compliance_status(req.study_id, req.requirement, req.status)
 
 
 @router.get("/compliance/{study_id}/report")

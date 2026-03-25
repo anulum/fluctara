@@ -114,12 +114,8 @@ class ORMClinicalCertEngine(PersistentEngineMixin):
     def assess_compliance_gap(self, completed_items: list[str]) -> dict:
         return {"completed": len(completed_items), "total": 0, "gaps": []}
 
-    def calculate_reimbursement(
-        self, code: str, units: float, payer: str
-    ) -> dict:
+    def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict:
         return {"code": code, "units": units, "payer": payer, "amount": 0.0}
 
-    def list_submissions(
-        self, user_id: str | None = None, limit: int = 50
-    ) -> list[dict]:
+    def list_all_submissions(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
         return self._list_entities("submission", user_id=user_id, limit=limit)

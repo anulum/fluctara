@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for GDPR-compliant data collection — ORM-backed."""
+"""REST endpoints for GDPR-compliant data collection ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -45,16 +45,12 @@ class ReportRequest(BaseModel):
 
 
 @router.post("/consent/grant")
-def grant_consent(
-    req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def grant_consent(req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)):
     return eng.grant_consent(req.user_id, req.purpose, req.ip_address)
 
 
 @router.post("/consent/revoke")
-def revoke_consent(
-    req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def revoke_consent(req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)):
     ok = eng.revoke_consent_by_purpose(req.user_id, req.purpose)
     if not ok:
         raise HTTPException(404, "Active consent not found")
@@ -62,9 +58,7 @@ def revoke_consent(
 
 
 @router.get("/consent/{user_id}")
-def get_consents(
-    user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def get_consents(user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)):
     return {"consents": eng.get_consents(user_id)}
 
 
@@ -78,9 +72,7 @@ def check_consent(
 
 
 @router.post("/outcomes")
-def record_outcome(
-    req: OutcomeRequest, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def record_outcome(req: OutcomeRequest, eng: ORMDataCollectionEngine = Depends(_engine)):
     return eng.record_outcome(
         req.user_id,
         req.session_id,
@@ -101,9 +93,7 @@ def get_outcomes(
 
 
 @router.post("/reports")
-def submit_report(
-    req: ReportRequest, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def submit_report(req: ReportRequest, eng: ORMDataCollectionEngine = Depends(_engine)):
     return eng.submit_report(
         req.user_id,
         req.session_id,
@@ -135,7 +125,5 @@ def export_data(
 
 
 @router.delete("/user/{user_id}")
-def delete_user_data(
-    user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)
-):
+def delete_user_data(user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)):
     return eng.delete_user_data(user_id)

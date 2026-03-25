@@ -95,9 +95,7 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
     def get_instrument(self, instrument_id: str) -> dict | None:
         return None
 
-    def score_instrument(
-        self, instrument_id: str, responses: list[int]
-    ) -> dict:
+    def score_instrument(self, instrument_id: str, responses: list[int]) -> dict:
         return {"instrument_id": instrument_id, "score": sum(responses)}
 
     def register_compliance(self, study_id: str, region: str) -> dict:
@@ -111,9 +109,7 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("compliance", key, data)
         return data
 
-    def update_compliance_status(
-        self, study_id: str, requirement: str, status: str
-    ) -> dict:
+    def update_compliance_status(self, study_id: str, requirement: str, status: str) -> dict:
         key = f"{study_id}_{requirement}"
         data = {
             "study_id": study_id,

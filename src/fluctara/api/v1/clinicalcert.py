@@ -77,9 +77,7 @@ def create_submission(
 
 
 @router.get("/regulatory/submissions/{submission_id}")
-def get_submission(
-    submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
-):
+def get_submission(submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
     result = eng.get_submission(submission_id)
     if not result:
         raise HTTPException(404, "Submission not found")
@@ -118,9 +116,7 @@ def list_trials(eng: ORMClinicalCertEngine = Depends(_engine)):
 
 
 @router.get("/trials/{trial_id}")
-def get_trial(
-    trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
-):
+def get_trial(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
     result = eng.get_trial(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
@@ -152,9 +148,7 @@ def report_adverse_event(
 
 
 @router.get("/trials/{trial_id}/metrics")
-def get_trial_metrics(
-    trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
-):
+def get_trial_metrics(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
     result = eng.get_trial_metrics(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
@@ -167,9 +161,7 @@ def get_all_codes(eng: ORMClinicalCertEngine = Depends(_engine)):
 
 
 @router.get("/insurance/codes/{service_type}")
-def get_applicable_codes(
-    service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)
-):
+def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)):
     codes = eng.list_insurance_codes()
     return {"codes": [c for c in codes if c.get("category") == service_type]}
 

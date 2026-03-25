@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for research platform — ORM-backed."""
+"""REST endpoints for research platform ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -75,9 +75,7 @@ class PublicationRequest(BaseModel):
 
 
 @router.post("/institutions")
-def register_institution(
-    req: InstitutionRequest, eng: ORMResearchEngine = Depends(_engine)
-):
+def register_institution(req: InstitutionRequest, eng: ORMResearchEngine = Depends(_engine)):
     return eng.register_institution(req.name, req.country)
 
 
@@ -87,9 +85,7 @@ def list_institutions(eng: ORMResearchEngine = Depends(_engine)):
 
 
 @router.post("/researchers")
-def register_researcher(
-    req: ResearcherRequest, eng: ORMResearchEngine = Depends(_engine)
-):
+def register_researcher(req: ResearcherRequest, eng: ORMResearchEngine = Depends(_engine)):
     return eng.register_researcher(req.name, req.email, req.institution_id)
 
 
@@ -102,16 +98,12 @@ def list_researchers(
 
 
 @router.post("/studies")
-def create_study(
-    req: StudyRequest, eng: ORMResearchEngine = Depends(_engine)
-):
+def create_study(req: StudyRequest, eng: ORMResearchEngine = Depends(_engine)):
     return eng.create_study(req.title, "", req.pi_id)
 
 
 @router.get("/studies")
-def list_studies(
-    status: str | None = None, eng: ORMResearchEngine = Depends(_engine)
-):
+def list_studies(status: str | None = None, eng: ORMResearchEngine = Depends(_engine)):
     studies = eng.list_studies()
     if status:
         studies = [s for s in studies if s.get("status") == status]
@@ -157,16 +149,12 @@ def enroll_participant(
 
 
 @router.get("/studies/{study_id}/participants")
-def list_participants(
-    study_id: str, eng: ORMResearchEngine = Depends(_engine)
-):
+def list_participants(study_id: str, eng: ORMResearchEngine = Depends(_engine)):
     return {"participants": eng.list_participants()}
 
 
 @router.post("/participants/{participant_id}/withdraw")
-def withdraw(
-    participant_id: str, eng: ORMResearchEngine = Depends(_engine)
-):
+def withdraw(participant_id: str, eng: ORMResearchEngine = Depends(_engine)):
     return eng.withdraw_participant(participant_id)
 
 
@@ -176,9 +164,7 @@ def adverse_event(
     req: AdverseEventRequest,
     eng: ORMResearchEngine = Depends(_engine),
 ):
-    return eng.record_adverse_event(
-        participant_id, req.description, req.severity
-    )
+    return eng.record_adverse_event(participant_id, req.description, req.severity)
 
 
 @router.post("/studies/{study_id}/data")
@@ -187,9 +173,7 @@ def record_data(
     req: DataPointRequest,
     eng: ORMResearchEngine = Depends(_engine),
 ):
-    return eng.record_datapoint(
-        study_id, req.participant_id, req.metric, req.value
-    )
+    return eng.record_datapoint(study_id, req.participant_id, req.metric, req.value)
 
 
 @router.get("/studies/{study_id}/data")
@@ -202,9 +186,7 @@ def get_data(
 
 
 @router.get("/studies/{study_id}/statistics")
-def study_stats(
-    study_id: str, eng: ORMResearchEngine = Depends(_engine)
-):
+def study_stats(study_id: str, eng: ORMResearchEngine = Depends(_engine)):
     return eng.get_study_statistics(study_id)
 
 
@@ -240,9 +222,7 @@ def list_templates(eng: ORMResearchEngine = Depends(_engine)):
 
 
 @router.get("/templates/{template_id}")
-def get_template(
-    template_id: str, eng: ORMResearchEngine = Depends(_engine)
-):
+def get_template(template_id: str, eng: ORMResearchEngine = Depends(_engine)):
     t = eng.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")

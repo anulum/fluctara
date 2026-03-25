@@ -79,9 +79,7 @@ class ORMReportingEngine(PersistentEngineMixin):
         self._store("report", rid, data, user_id=tenant_id or None)
         return data
 
-    def create_schedule(
-        self, report_type: str, frequency: str, tenant_id: str
-    ) -> dict:
+    def create_schedule(self, report_type: str, frequency: str, tenant_id: str) -> dict:
         sid = uuid.uuid4().hex[:16]
         data = {
             "schedule_id": sid,
@@ -114,9 +112,7 @@ class ORMReportingEngine(PersistentEngineMixin):
     def delete_schedule(self, schedule_id: str) -> bool:
         return self._delete("schedule", schedule_id)
 
-    def create_submission(
-        self, report_id: str, authority: str, notes: str = ""
-    ) -> dict | None:
+    def create_submission(self, report_id: str, authority: str, notes: str = "") -> dict | None:
         r = self._load("report", report_id)
         if not r:
             return None
@@ -141,9 +137,7 @@ class ORMReportingEngine(PersistentEngineMixin):
         self._store("submission", submission_id, s)
         return s
 
-    def update_submission_status(
-        self, submission_id: str, status: str
-    ) -> dict | None:
+    def update_submission_status(self, submission_id: str, status: str) -> dict | None:
         s = self._load("submission", submission_id)
         if not s:
             return None
