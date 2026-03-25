@@ -202,13 +202,13 @@ Per GOTM checklist (14 sections):
 
 Fluctara is elite when:
 
-1. ~~Zero in-memory engines~~ — **DONE**: 36/36 engines have ORM-backed alternatives via GenericStore
-2. All compute in Rust — **DONE**: 7 Rust perf modules (347 tests), Python is orchestration
-3. ~~≥1,500 tests total~~ — **DONE**: 1,564 total (1,217 Python + 347 Rust). Coverage TBD
+1. ~~Zero in-memory engines~~ — **DONE**: 36/36 engines have ORM-backed alternatives, 38/44 API routes wired to ORM
+2. ~~All compute in Rust~~ — **DONE**: 7 Rust perf modules (347 tests), Python is orchestration
+3. ~~≥1,500 tests total~~ — **DONE**: 1,622 total (1,275 Python + 347 Rust)
 4. ~~Full CI pipeline~~ — **DONE**: lint, test, coverage gate (75%), security scan, pre-commit
 5. ~~Docker-deployable~~ — **DONE**: multi-stage Dockerfile, docker-compose, /health with DB check
-6. SvelteKit frontend covers every user flow — PENDING (separate repo)
-7. ~~Enterprise repo hardening checklist~~ — **DONE**: 15+ files (ARCHITECTURE, CONTRIBUTING, SECURITY, etc.)
-8. OpenAPI docs auto-published — PENDING (needs GitHub Pages workflow update)
-9. `fluctara serve` starts a production-ready server in <2s — PENDING (needs benchmarking)
+6. SvelteKit frontend covers every user flow — PENDING (separate repo: fluctara.com)
+7. ~~Enterprise repo hardening checklist~~ — **DONE**: 15+ files
+8. ~~OpenAPI docs auto-published~~ — **DONE**: pages.yml generates openapi.json on push
+9. Server startup: create_app() ~2.7s (748 routes). Import chain ~25s on Windows (cold). — PARTIAL
 10. ~~No TODO/FIXME/HACK in codebase~~ — **DONE**: verified zero occurrences

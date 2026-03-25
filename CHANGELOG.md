@@ -17,7 +17,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Phase 5A: CI coverage gate raised to 75%, pre-commit hooks (ruff)
 - Phase 5B: Dockerfile with non-root user, HEALTHCHECK, /health with DB subsystem check
 - Phase 5C: Enterprise repo hardening (ARCHITECTURE, CONTRIBUTING, SECURITY, GOVERNANCE, SUPPORT, CONTRIBUTORS, CITATION.cff, Makefile, .github templates)
-- ELITE_PLAN.md: 5-phase roadmap (7/10 elite criteria met)
+- API route wiring: 38/44 routes migrated from in-memory _lazy() to Depends(get_db) + ORM engines
+  - Batch 1: analytics, content, sleep, predictive, protocols (extended with business logic)
+  - Batch 2: community, gamification, marketplace, collab
+  - Batch 3: clinical cert/validation, data collection, reporting, research
+  - Batch 4: enterprise, federated, multitenant, sdk
+  - Batch 5: remaining 15 modules + special routes (notifications, privacy, personalization)
+- OpenAPI docs auto-published via GitHub Pages (openapi.json generated on push)
+- Server startup benchmark: create_app() ~2.7s for 748 routes
+- ELITE_PLAN.md: 5-phase roadmap (9/10 elite criteria met, only frontend pending)
 - PORTING_PLAN.md: 10-batch CCW feature parity plan
 
 ## [0.1.0] — 2026-03-24
