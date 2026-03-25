@@ -30,25 +30,25 @@ def _db() -> Session:
 def test_community_share_protocol():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    p = eng.share_protocol("u1", "My Focus Protocol", config={"hz": 10.0})
-    assert p["title"] == "My Focus Protocol"
-    assert p["author_id"] == "u1"
+    p = eng.share_protocol("u1", "alice", {"name": "My Focus Protocol", "parameters": {"hz": 10.0}})
+    assert p["name"] == "My Focus Protocol"
+    assert p["creator_id"] == "u1"
     db.close()
 
 
 def test_community_list_protocols():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    eng.share_protocol("u1", "A")
-    eng.share_protocol("u2", "B")
-    assert len(eng.list_protocols()) == 2
+    eng.share_protocol("u1", "alice", {"name": "A"})
+    eng.share_protocol("u2", "bob", {"name": "B"})
+    assert len(eng.browse_protocols()) == 2
     db.close()
 
 
 def test_community_group_session():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    s = eng.create_group_session("u1", "protocol_focus")
+    s = eng.create_group_session("u1", "alice", {"title": "protocol_focus"})
     assert s["host_id"] == "u1"
     assert "u1" in s["participants"]
     db.close()
@@ -57,7 +57,7 @@ def test_community_group_session():
 def test_community_join_group():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    s = eng.create_group_session("u1")
+    s = eng.create_group_session("u1", "alice", {})
     result = eng.join_group_session(s["session_id"], "u2")
     assert result is not None
     assert "u2" in result["participants"]
@@ -67,8 +67,8 @@ def test_community_join_group():
 def test_community_challenge():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    c = eng.create_challenge("7-Day Streak", target=7)
-    assert c["target"] == 7
+    c = eng.create_challenge("u1", {"title": "7-Day Streak", "goal_value": 7})
+    assert c["goal_value"] == 7
     result = eng.join_challenge(c["challenge_id"], "u1")
     assert "u1" in result["participants"]
     db.close()
@@ -77,12 +77,11 @@ def test_community_challenge():
 def test_community_profile_and_follow():
     db = _db()
     eng = ORMCommunityEngine(db=db)
-    eng.set_profile("u1", "Alice", bio="Meditator")
+    eng.create_profile("u1", "Alice", extras={"bio": "Meditator"})
     p = eng.get_profile("u1")
     assert p["display_name"] == "Alice"
-    eng.follow("u1", "u2")
-    following = eng.get_following("u1")
-    assert len(following) == 1
+    result = eng.follow_user("u1", "u2")
+    assert result["status"] == "followed"
     db.close()
 
 
@@ -122,7 +121,8 @@ def test_gamification_achievement():
 def test_gamification_streak():
     db = _db()
     eng = ORMGamificationEngine(db=db)
-    p = eng.update_streak("u1", 5)
+    for _ in range(5):
+        p = eng.update_streak("u1")
     assert p["streak_days"] == 5
     db.close()
 
@@ -130,45 +130,52 @@ def test_gamification_streak():
 # --- ORMMarketplaceEngine ---
 
 
-def test_marketplace_register_plugin():
-    db = _db()
+def _marketplace_with_dev(db: Session) -> tuple:
     eng = ORMMarketplaceEngine(db=db)
-    p = eng.register_plugin("dev1", "Focus Boost", "focus-boost", category="entrainment")
+    dev = eng.register_developer("u1", "Dev One")
+    return eng, dev["developer_id"]
+
+
+def test_marketplace_publish_plugin():
+    db = _db()
+    eng, dev_id = _marketplace_with_dev(db)
+    p = eng.publish_plugin(dev_id, "Focus Boost", "boost focus", category="entrainment")
+    assert p is not None
     assert p["name"] == "Focus Boost"
-    assert p["status"] == "draft"
+    assert p["status"] == "published"
     db.close()
 
 
 def test_marketplace_list_plugins():
     db = _db()
-    eng = ORMMarketplaceEngine(db=db)
-    eng.register_plugin("dev1", "A", "a", category="audio")
-    eng.register_plugin("dev2", "B", "b", category="visual")
-    all_plugins = eng.list_plugins()
+    eng, dev_id = _marketplace_with_dev(db)
+    eng.publish_plugin(dev_id, "A", "desc a", category="audio")
+    eng.publish_plugin(dev_id, "B", "desc b", category="visual")
+    all_plugins = eng.search_plugins()
     assert len(all_plugins) == 2
-    audio_only = eng.list_plugins(category="audio")
+    audio_only = eng.search_plugins(category="audio")
     assert len(audio_only) == 1
     db.close()
 
 
 def test_marketplace_install():
     db = _db()
-    eng = ORMMarketplaceEngine(db=db)
-    p = eng.register_plugin("dev1", "X", "x")
-    inst = eng.install_plugin("u1", p["plugin_id"])
+    eng, dev_id = _marketplace_with_dev(db)
+    p = eng.publish_plugin(dev_id, "X", "desc x")
+    inst = eng.install_plugin(p["plugin_id"], "u1")
     assert inst["user_id"] == "u1"
-    installs = eng.get_installs("u1")
+    installs = eng.list_user_installs("u1")
     assert len(installs) == 1
     db.close()
 
 
 def test_marketplace_review():
     db = _db()
-    eng = ORMMarketplaceEngine(db=db)
-    p = eng.register_plugin("dev1", "Y", "y")
-    r = eng.add_review("u1", p["plugin_id"], 5, "Great plugin")
+    eng, dev_id = _marketplace_with_dev(db)
+    p = eng.publish_plugin(dev_id, "Y", "desc y")
+    r = eng.add_review(p["plugin_id"], "u1", 5, "Great plugin")
     assert r["rating"] == 5
-    reviews = eng.get_reviews(p["plugin_id"])
+    reviews = eng.list_reviews(p["plugin_id"])
     assert len(reviews) == 1
     db.close()
 
