@@ -1,0 +1,257 @@
+Python Packages
+===============
+
+The Python layer at ``src/fluctara/`` contains 62 domain packages, each
+encapsulating a self-contained area of functionality. This page provides
+a complete inventory.
+
+Engine Architecture
+--------------------
+
+Most domain packages follow a two-engine pattern:
+
+- **In-memory engine** (``engine.py``) — Stateless or session-scoped
+  logic. Fast, no database dependency. Used for computation and
+  real-time processing.
+- **ORM engine** (``orm_engine.py``) — Persistent variant inheriting
+  from ``PersistentEngineMixin``. Stores entities in the
+  ``GenericStore`` table with transparent JSON serialisation.
+
+The ``PersistentEngineMixin`` provides:
+
+- ``_store(entity_type, entity_id, data, user_id=None)`` — persist a
+  dict as JSON
+- ``_load(entity_type, entity_id)`` — load by type and ID
+- ``_delete(entity_type, entity_id)`` — remove an entity
+- ``_list_entities(entity_type, user_id=None, limit=100)`` — list with
+  optional user filter
+
+This pattern lets the API layer choose between ephemeral and persistent
+operation based on whether a database is configured.
+
+Core Infrastructure
+--------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``server``
+     - FastAPI application factory (``create_app()``)
+   * - ``config``
+     - Runtime configuration management
+   * - ``cli``
+     - Command-line interface (``serve``, ``generate``, ``calibrate``)
+   * - ``db``
+     - SQLAlchemy ORM: 16 models, Alembic migrations, ``GenericStore``
+   * - ``middleware``
+     - Security headers, input validation, rate limiting, CORS, logging
+   * - ``platform``
+     - Auth, membership, onboarding, presets
+
+Signal Processing & Physics
+-----------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``audio``
+     - Audio synthesis facade (wraps Rust binaural/isochronic/noise)
+   * - ``biometrics``
+     - HRV analysis, EEG band powers, coherence metrics, closed-loop engine
+   * - ``closedloop``
+     - Closed-loop adaptation coordinator (bridges EVS + biometrics)
+   * - ``entrainment``
+     - Protocol management, phase sequencing, adaptive transitions
+   * - ``evs``
+     - Entrainment Verification Score computation (0–100)
+   * - ``scpn``
+     - SCPN bridge: Python↔Rust UPDE interface, parameter management
+   * - ``cymatics``
+     - Cymatics visualisation: Chladni, Faraday, Lissajous patterns
+   * - ``immersive``
+     - Immersive audio environments (noise types, spatial scenes)
+   * - ``temporal``
+     - Signal-level temporal analysis: cycle detection (FFT), trend,
+       prediction, cross-correlation, template matching
+   * - ``vibrana``
+     - Sacred geometry entrainment patterns
+
+Clinical & Protocols
+---------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``clinical``
+     - Outcome tracking (PHQ-9, GAD-7, ISI instruments), FHIR R4 export
+   * - ``clinicalcert``
+     - FDA/CE regulatory pathways, clinical trials, insurance codes
+   * - ``clinicalvalidation``
+     - Instruments, randomisation, adverse events, statistical analysis
+   * - ``protocols``
+     - 10+ protocol definitions (gamma, vagus, HRV, tinnitus, ANS,
+       breath, chronotype, cross-modal, IAF, theta-gamma)
+   * - ``protocolgen``
+     - Dynamic protocol generation/synthesis engine
+   * - ``sleep``
+     - Sleep stage analysis, sleep protocols
+   * - ``therapy``
+     - 6 therapy frameworks: CBT, ACT, DBT, MI, MBCT, SF
+   * - ``fnirs``
+     - fNIRS (near-infrared spectroscopy) signal processing
+
+Intelligence & Analytics
+--------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``intelligence``
+     - Analytics core, recommender, optimiser, coach, knowledge layer
+   * - ``analytics``
+     - Session metrics, goals, trends, personalised insights
+   * - ``advancedai``
+     - Biorhythm prediction, adaptive protocols, AI coaching
+   * - ``predictive``
+     - Predictive models, health forecasting
+   * - ``personalization``
+     - User personalisation engine, SCIP (personalisation protocol)
+   * - ``reporting``
+     - Report generation and export (JSON, CSV, PDF)
+   * - ``wellnessai``
+     - Wellness recommendations engine
+
+Devices & Hardware
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``devices``
+     - 30+ device adapters, device manager, discovery. Supports:
+       Muse 2/S, OpenBCI Cyton, Neurosity Crown, Emotiv EPOC X/Insight,
+       FocusCalm (EEG); Polar H10/Verity, Oura Ring, WHOOP, Apple Watch,
+       Fitbit, Garmin, Samsung, Huawei, Withings, Eight Sleep (HR/HRV);
+       EmotiBit, HeartMath, Lief, Spire, Apollo Neuro (biofeedback);
+       Dexcom, FreeStyle Libre (CGM).
+   * - ``hardwarev2``
+     - Hardware integration v2 (next-gen adapter framework)
+   * - ``mobile``
+     - Mobile-specific optimisations and features
+
+Social & Platform
+------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``community``
+     - Protocol sharing, group sessions, challenges, social profiles
+   * - ``collab``
+     - Real-time collaboration channels and messaging
+   * - ``gamification``
+     - XP, levels, achievements, streaks, leaderboards, challenges,
+       skill trees, rewards
+   * - ``marketplace``
+     - Developer registration, plugin publishing, installs, reviews,
+       collections
+   * - ``notifications``
+     - Multi-channel notifications (in-app, email, push)
+   * - ``hub``
+     - Hub/platform coordination
+
+Enterprise & Research
+----------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``enterprise``
+     - Enterprise feature orchestration
+   * - ``multitenant``
+     - Multi-tenant SaaS support (tenants, memberships, branding)
+   * - ``research``
+     - Research framework (studies, protocols, data collection)
+   * - ``researchcollab``
+     - Research collaboration across institutions
+   * - ``federated``
+     - Federated learning coordination
+   * - ``datacollection``
+     - Data collection pipeline orchestration
+
+Global & Localisation
+----------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``i18n``
+     - Internationalisation engine
+   * - ``globalexp``
+     - Global expansion framework
+   * - ``voice``
+     - Voice analysis and synthesis
+   * - ``voiceai``
+     - Voice AI features
+   * - ``sdk``
+     - Third-party SDK integration layer
+
+Privacy & Security
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``privacy``
+     - GDPR/HIPAA consent management, data anonymisation, audit logging
+   * - ``content``
+     - Content library, educational materials
+
+Experimental
+-------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Package
+     - Description
+   * - ``cosmic``
+     - Astrology, sacred geometry, CGP orbital mechanics
+   * - ``spaceweather``
+     - Space weather integration: Kp index, Schumann resonance,
+       solar wind, cosmic ray flux correlation (experimental,
+       unvalidated)
+   * - ``lazarus``
+     - Kuramoto healing engine (16-layer architecture)
+   * - ``webxr``
+     - WebXR/AR/VR support for immersive entrainment
+   * - ``expansion``
+     - Feature expansion engine

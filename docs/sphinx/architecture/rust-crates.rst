@@ -1,0 +1,126 @@
+Rust Workspace
+==============
+
+The Rust workspace at ``fluctara-rs/`` contains 11 crates that handle
+all numerical computation. The workspace uses Rust 2024 edition with
+release-profile LTO, single codegen unit, and stripped binaries for
+minimal deployment size.
+
+Shared dependencies: ``ndarray``, ``num-complex``, ``rand``, ``serde``,
+``serde_json``, ``thiserror``, ``pyo3``, ``criterion``.
+
+Crate Map
+---------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Crate
+     - Purpose
+   * - ``fluctara-types``
+     - Shared types, error definitions, and configuration structs used by
+       all other crates. Defines ``FluctuaraError``, ``BandPowers``,
+       ``Position3D``, and protocol-level configuration types.
+   * - ``fluctara-core``
+     - Scoring engine, token gating, and safety kernel. Provides the
+       foundational computation primitives that other crates depend on.
+   * - ``fluctara-physics``
+     - SCPN physics engine: UPDE Kuramoto integrator (Euler–Maruyama),
+       L16 cybernetic closure, SEC Lyapunov functional. See
+       :doc:`../theory/scpn`.
+   * - ``fluctara-signal``
+     - Signal processing: HRV time-domain and frequency-domain analysis,
+       EEG FFT with Welch's method, coherence metrics, band-pass
+       filters, artifact rejection (150 µV threshold).
+   * - ``fluctara-audio``
+     - Audio synthesis: binaural beat generation, isochronic tone
+       modulation with raised cosine edges, 5-colour noise generators,
+       HRTF-based spatial mixing. See :doc:`../theory/audio-synthesis`.
+   * - ``fluctara-entrainment``
+     - Protocol engine: brainwave target management, phase sequencing
+       with smooth transitions, adaptive parameter adjustment based on
+       real-time EVS feedback.
+   * - ``fluctara-evs``
+     - Entrainment Verification Score: real-time composite EEG-audio
+       correlation scoring (0–100), baseline calibration, session
+       grading (A–F). See :doc:`../theory/evs`.
+   * - ``fluctara-ssgf``
+     - Spectral Sampling Gradient Field: decoder (gram-softplus / RBF),
+       micro-cycle engine, spectral bridge (Jacobi eigensolver), 8-term
+       cost function, 10-step outer orchestrator. See
+       :doc:`../theory/ssgf`.
+   * - ``fluctara-consciousness``
+     - Consciousness gating: TCBO (topological boundary via persistent
+       homology / H1 cycles), PGBO (phase→geometry bridge operator).
+       See :doc:`../theory/consciousness-gates`.
+   * - ``fluctara-closedloop``
+     - Closed-loop controller: biometric→audio feedback pipeline, PID
+       controllers with anti-windup, prediction model, session state
+       machine (calibration → active → cooldown).
+   * - ``fluctara-python``
+     - PyO3 bindings: exposes all crate functions to Python via
+       ``maturin``. This is the only crate with I/O — it handles the
+       Python ↔ Rust serialisation boundary.
+
+Dependency Graph
+-----------------
+
+::
+
+   fluctara-python ─┬── fluctara-physics ────── fluctara-types
+                    ├── fluctara-signal ─────── fluctara-types
+                    ├── fluctara-audio ──────── fluctara-types
+                    ├── fluctara-entrainment ─┬─ fluctara-types
+                    │                         └─ fluctara-signal
+                    ├── fluctara-evs ─────────┬─ fluctara-signal
+                    │                         └─ fluctara-types
+                    ├── fluctara-ssgf ────────┬─ fluctara-physics
+                    │                         └─ fluctara-types
+                    ├── fluctara-consciousness ── fluctara-types
+                    ├── fluctara-closedloop ──┬─ fluctara-signal
+                    │                         ├─ fluctara-entrainment
+                    │                         └─ fluctara-types
+                    └── fluctara-core ────────── fluctara-types
+
+All crates depend on ``fluctara-types`` for shared type definitions.
+The ``fluctara-python`` crate is the only leaf that depends on all
+others — it aggregates the entire workspace for the Python bridge.
+
+Building
+---------
+
+The Rust extension is built with ``maturin``:
+
+.. code-block:: bash
+
+   # Development build (debug, faster compile)
+   maturin develop
+
+   # Release build (LTO, optimised)
+   maturin develop --release
+
+   # Build wheel for distribution
+   maturin build --release
+
+The resulting Python extension module is importable as
+``fluctara._fluctara_rs`` (or via the facade modules that wrap it).
+
+Testing
+--------
+
+.. code-block:: bash
+
+   # Run all Rust tests
+   cd fluctara-rs && cargo test
+
+   # Run benchmarks
+   cd fluctara-rs && cargo bench
+
+Benchmarks use ``criterion`` with configurable sample sizes and
+warm-up periods. Key benchmarks:
+
+- UPDE integrator throughput (phases/second)
+- Audio synthesis latency (samples/second)
+- EVS scoring throughput (snapshots/second)
+- SSGF outer-cycle wall time

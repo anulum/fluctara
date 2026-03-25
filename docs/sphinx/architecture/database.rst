@@ -1,0 +1,187 @@
+Database Layer
+==============
+
+Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models
+are defined in ``src/fluctara/db/models.py``. The database is optional —
+when not configured, engines operate in-memory only.
+
+Models
+------
+
+**User & Profile**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``User``
+     - ``id`` (UUID), ``email``, ``display_name``, ``password_hash``,
+       ``is_active``, ``created_at``
+   * - ``Profile``
+     - ``id`` (UUID), ``user_id`` (FK), ``birth_date``, ``birth_time``,
+       ``birth_lat``, ``birth_lon``, ``iaf`` (Individual Alpha
+       Frequency), ``chronotype``, ``preferences`` (JSON)
+   * - ``Preset``
+     - ``id`` (UUID), ``user_id`` (FK), ``name``, ``carrier_hz``,
+       ``beat_hz``, ``noise_type``, ``noise_amp``, ``params`` (JSON)
+
+**Session & Biometrics**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``EntSession``
+     - ``id`` (UUID), ``user_id`` (FK), ``protocol_type``,
+       ``duration_s``, ``evs_grade`` (A–F), ``evs_avg``, ``state_json``,
+       ``started_at``, ``ended_at``
+   * - ``BiometricRecord``
+     - ``id`` (UUID), ``session_id`` (FK), ``timestamp``, ``hr`` (bpm),
+       ``hrv_rmssd`` (ms), ``eeg_delta``, ``eeg_theta``, ``eeg_alpha``,
+       ``eeg_beta``, ``eeg_gamma``, ``evs_score``, ``device_type``
+   * - ``GroupSession``
+     - ``id`` (UUID), ``host_id``, ``title``, ``max_participants``,
+       ``status``, ``started_at``, ``ended_at``
+
+**Clinical**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``ClinicalOutcome``
+     - ``id`` (UUID), ``user_id`` (FK), ``instrument`` (PHQ-9, GAD-7,
+       ISI), ``score``, ``severity``, ``recorded_at``
+   * - ``ResearchStudy``
+     - ``id`` (UUID), ``title``, ``pi`` (principal investigator),
+       ``irb_number``, ``phase``, ``config`` (JSON), ``created_at``
+
+**Privacy & Admin**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``ConsentRecord``
+     - ``id`` (UUID), ``user_id`` (FK), ``purpose``, ``granted``,
+       ``granted_at``, ``withdrawn_at``
+   * - ``AuditEntry``
+     - ``id`` (UUID), ``user_id``, ``action``, ``resource``,
+       ``details`` (JSON), ``ip_address``, ``timestamp``
+   * - ``Notification``
+     - ``id`` (UUID), ``user_id`` (FK), ``channel`` (in_app, email,
+       push), ``title``, ``body``, ``is_read``, ``created_at``
+
+**Multi-Tenant**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``Tenant``
+     - ``id`` (UUID), ``slug``, ``name``, ``plan``, ``branding``
+       (JSON), ``is_active``, ``created_at``
+   * - ``TenantMember``
+     - ``id`` (UUID), ``tenant_id`` (FK), ``user_id`` (FK), ``role``
+       (member, admin), ``joined_at``
+
+**Analytics & Reporting**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Model
+     - Fields
+   * - ``AnalyticsEvent``
+     - ``id`` (UUID), ``user_id``, ``event_type``, ``value``,
+       ``metadata`` (JSON), ``timestamp``
+   * - ``Report``
+     - ``id`` (UUID), ``user_id``, ``report_type``, ``title``,
+       ``content`` (JSON), ``format`` (json, csv, pdf), ``created_at``
+
+GenericStore — Flexible Entity Storage
+---------------------------------------
+
+The ``GenericStore`` table is the backbone of all 37 ORM engines. It
+provides engine-agnostic key-value storage with JSON payloads:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Column
+     - Type
+     - Description
+   * - ``id``
+     - UUID (16-char hex)
+     - Auto-generated primary key
+   * - ``engine``
+     - String
+     - Engine name (e.g., ``"community"``, ``"gamification"``)
+   * - ``entity_type``
+     - String
+     - Entity category (e.g., ``"profile"``, ``"challenge"``)
+   * - ``entity_id``
+     - String
+     - Unique identifier within the (engine, entity_type) namespace
+   * - ``user_id``
+     - String (nullable)
+     - Optional user association for filtered queries
+   * - ``data_json``
+     - Text
+     - JSON-serialised entity payload
+   * - ``created_at``
+     - DateTime (UTC)
+     - Creation timestamp
+   * - ``updated_at``
+     - DateTime (UTC)
+     - Last modification timestamp
+
+**Indices:**
+
+- ``(engine, entity_type, entity_id)`` — unique lookup
+- ``(engine, entity_type, user_id)`` — user-scoped listing
+- ``(user_id, created_at)`` — chronological user activity
+
+This design trades query flexibility for schema simplicity: any engine
+can persist arbitrary JSON documents without requiring table migrations.
+The ``PersistentEngineMixin`` (``src/fluctara/db/persistent.py``)
+provides the CRUD interface that all ORM engines inherit.
+
+Migrations
+-----------
+
+Alembic migrations live in ``src/fluctara/db/migrations/``. To generate
+a new migration after modifying models:
+
+.. code-block:: bash
+
+   cd src/fluctara/db
+   alembic revision --autogenerate -m "description"
+   alembic upgrade head
+
+Connection
+-----------
+
+By default, Fluctara uses SQLite for development:
+
+.. code-block:: python
+
+   # Default (in-memory or file-based SQLite)
+   DATABASE_URL = "sqlite:///fluctara.db"
+
+   # PostgreSQL for production
+   DATABASE_URL = "postgresql://user:pass@host/fluctara"
+
+The connection is managed via SQLAlchemy's ``sessionmaker`` with
+scoped sessions for request isolation.
