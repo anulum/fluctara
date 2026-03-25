@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for white-label SDK — ORM-backed."""
+"""REST endpoints for white-label SDK ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -73,10 +73,9 @@ class ApiKeyRequest(BaseModel):
 @router.post("/organizations")
 def register_org(req: OrgRequest):
     from dataclasses import asdict
+
     return asdict(
-        _get_inmem().register_organization(
-            req.name, req.contact_email, req.tier, req.branding
-        )
+        _get_inmem().register_organization(req.name, req.contact_email, req.tier, req.branding)
     )
 
 
@@ -112,6 +111,7 @@ def get_license(org_id: str):
 @router.post("/organizations/{org_id}/license/upgrade")
 def upgrade_license(org_id: str, tier: str):
     from dataclasses import asdict
+
     lic = _get_inmem().upgrade_license(org_id, tier)
     if not lic:
         raise HTTPException(404, "Organization not found")
@@ -126,6 +126,7 @@ def validate_key(req: ApiKeyRequest):
 @router.post("/organizations/{org_id}/clinicians")
 def add_clinician(org_id: str, req: ClinicianRequest):
     from dataclasses import asdict
+
     c = _get_inmem().add_clinician(org_id, req.name, req.email, req.specialty)
     if not c:
         raise HTTPException(400, "Organization not found or clinician limit reached")
@@ -140,6 +141,7 @@ def list_clinicians(org_id: str):
 @router.post("/clinicians/{clinician_id}/deactivate")
 def deactivate_clinician(clinician_id: str):
     from dataclasses import asdict
+
     c = _get_inmem().deactivate_clinician(clinician_id)
     if not c:
         raise HTTPException(404, "Clinician not found")
@@ -149,9 +151,8 @@ def deactivate_clinician(clinician_id: str):
 @router.post("/organizations/{org_id}/patients")
 def add_patient(org_id: str, req: PatientRequest):
     from dataclasses import asdict
-    p = _get_inmem().add_patient(
-        org_id, req.clinician_id, req.identifier, req.protocol_ids
-    )
+
+    p = _get_inmem().add_patient(org_id, req.clinician_id, req.identifier, req.protocol_ids)
     if not p:
         raise HTTPException(400, "Organization/clinician not found or patient limit reached")
     return asdict(p)
@@ -165,6 +166,7 @@ def list_patients(org_id: str, clinician_id: str | None = None):
 @router.post("/patients/{patient_id}/assign-protocol")
 def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
     from dataclasses import asdict
+
     p = _get_inmem().assign_protocol(patient_id, req.protocol_id)
     if not p:
         raise HTTPException(404, "Patient not found")
@@ -174,6 +176,7 @@ def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
 @router.post("/organizations/{org_id}/usage")
 def record_usage(org_id: str, req: UsageRequest):
     from dataclasses import asdict
+
     return asdict(_get_inmem().record_usage(org_id, req.event_type, req.metadata))
 
 
@@ -185,6 +188,7 @@ def usage_summary(org_id: str):
 @router.post("/organizations/{org_id}/widgets")
 def create_widget(org_id: str, req: WidgetRequest):
     from dataclasses import asdict
+
     w = _get_inmem().create_widget(org_id, req.widget_type, req.title, req.config)
     if not w:
         raise HTTPException(404, "Organization not found")

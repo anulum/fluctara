@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for federated privacy — ORM-backed."""
+"""REST endpoints for federated privacy ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -61,9 +61,7 @@ class PrivateStatRequest(BaseModel):
 def register_participant(req: ParticipantRequest):
     from dataclasses import asdict
 
-    p = _get_inmem().register_participant(
-        req.user_id, req.display_name, req.data_samples
-    )
+    p = _get_inmem().register_participant(req.user_id, req.display_name, req.data_samples)
     return asdict(p)
 
 
@@ -92,8 +90,13 @@ def create_experiment(req: ExperimentRequest):
     from dataclasses import asdict
 
     exp = _get_inmem().create_experiment(
-        req.name, req.description, req.aggregation, req.privacy_mechanism,
-        req.epsilon_total, req.delta, req.min_participants,
+        req.name,
+        req.description,
+        req.aggregation,
+        req.privacy_mechanism,
+        req.epsilon_total,
+        req.delta,
+        req.min_participants,
     )
     return asdict(exp)
 
@@ -138,9 +141,7 @@ def submit_update(round_id: str, req: UpdateRequest):
         round_id, req.participant_id, req.weights, req.num_samples, req.loss
     )
     if not u:
-        raise HTTPException(
-            400, "Cannot submit (round not collecting or participant not enrolled)"
-        )
+        raise HTTPException(400, "Cannot submit (round not collecting or participant not enrolled)")
     return asdict(u)
 
 
@@ -177,6 +178,4 @@ def privacy_report(experiment_id: str):
 
 @router.post("/stats/private")
 def private_statistic(req: PrivateStatRequest):
-    return _get_inmem().compute_private_statistic(
-        req.values, req.epsilon, req.mechanism
-    )
+    return _get_inmem().compute_private_statistic(req.values, req.epsilon, req.mechanism)

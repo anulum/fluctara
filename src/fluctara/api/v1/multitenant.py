@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for multi-tenant management — ORM-backed."""
+"""REST endpoints for multi-tenant management ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -48,9 +48,7 @@ class AddMemberRequest(BaseModel):
 
 
 @router.post("/")
-def create_tenant(
-    req: CreateTenantRequest, eng: ORMMultitenantEngine = Depends(_engine)
-):
+def create_tenant(req: CreateTenantRequest, eng: ORMMultitenantEngine = Depends(_engine)):
     return eng.create_tenant(req.name, req.owner_user_id or "system")
 
 
@@ -60,9 +58,7 @@ def list_tenants(eng: ORMMultitenantEngine = Depends(_engine)):
 
 
 @router.get("/{tenant_id}")
-def get_tenant(
-    tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)
-):
+def get_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
     t = eng.get_tenant(tenant_id)
     if not t:
         raise HTTPException(404, "Tenant not found")
@@ -84,10 +80,7 @@ def update_tenant(
 
 
 @router.delete("/{tenant_id}")
-def delete_tenant(
-    tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)
-):
-    from fluctara.db.persistent import PersistentEngineMixin
+def delete_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
 
     ok = eng._delete("tenant", tenant_id)
     if not ok:
@@ -108,9 +101,7 @@ def add_member(
 
 
 @router.get("/{tenant_id}/members")
-def list_members(
-    tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)
-):
+def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
     return {"members": eng.list_members()}
 
 

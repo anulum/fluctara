@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Enterprise & Telehealth — ORM-backed."""
+"""REST endpoints for Enterprise & Telehealth ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -79,16 +79,12 @@ class EHRExportRequest(BaseModel):
 
 
 @router.post("/organization")
-def create_organization(
-    req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)
-):
+def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)):
     return eng.create_organization(req.name, req.admin_email, req.org_type)
 
 
 @router.get("/organization/{org_id}")
-def get_organization(
-    org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)
-):
+def get_organization(org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)):
     org = eng.get_organization(org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")
@@ -101,8 +97,12 @@ def create_provider(req: CreateProviderRequest):
 
     try:
         p = _get_inmem().create_provider(
-            req.org_id, req.name, req.email,
-            req.credentials, req.npi_number, req.specialties,
+            req.org_id,
+            req.name,
+            req.email,
+            req.credentials,
+            req.npi_number,
+            req.specialties,
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
@@ -125,8 +125,11 @@ def create_telehealth_session(req: TelehealthSessionRequest):
 
     try:
         s = _get_inmem().create_telehealth_session(
-            req.provider_id, req.patient_id, req.session_type,
-            req.scheduled_time, req.duration_minutes,
+            req.provider_id,
+            req.patient_id,
+            req.session_type,
+            req.scheduled_time,
+            req.duration_minutes,
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
@@ -160,8 +163,11 @@ def connect_ehr(req: EHRConnectRequest):
 
     try:
         conn = _get_inmem().connect_ehr(
-            req.org_id, req.ehr_system, req.client_id,
-            req.client_secret, req.fhir_endpoint,
+            req.org_id,
+            req.ehr_system,
+            req.client_id,
+            req.client_secret,
+            req.fhir_endpoint,
         )
     except ValueError as e:
         raise HTTPException(400, str(e)) from None

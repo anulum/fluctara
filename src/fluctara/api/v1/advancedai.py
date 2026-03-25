@@ -1,6 +1,6 @@
 # Fluctara Engine
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Advanced AI & Personalization — ORM-backed."""
+"""REST endpoints for Advanced AI & Personalization ï¿½ ORM-backed."""
 
 from __future__ import annotations
 
@@ -95,9 +95,7 @@ def get_forecast(user_id: str, days: int = 7):
 def recommend(req: RecommendRequest):
     from dataclasses import asdict
 
-    result = _get_inmem().get_recommendation(
-        req.user_id, req.biometrics, req.goals
-    )
+    result = _get_inmem().get_recommendation(req.user_id, req.biometrics, req.goals)
     return asdict(result)
 
 
