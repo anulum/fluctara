@@ -1,0 +1,37 @@
+.PHONY: lint format test test-rust test-all build clean preflight
+
+lint:
+	ruff check src/ tests/
+	cd fluctara-rs && cargo clippy --all-targets -- -D warnings
+
+format:
+	ruff format src/ tests/
+	cd fluctara-rs && cargo fmt --all
+
+test:
+	pytest tests/ --tb=short -q
+
+test-rust:
+	cd fluctara-rs && cargo test --all
+
+test-all: test test-rust
+
+build:
+	cd fluctara-rs && maturin build --release -m crates/fluctara-python/Cargo.toml
+
+clean:
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	rm -rf .pytest_cache build dist *.egg-info
+	cd fluctara-rs && cargo clean
+
+preflight: format lint test-rust test
+	@echo "Preflight complete — ready to commit"
+
+coverage:
+	pytest tests/ --cov=fluctara --cov-report=term-missing --cov-fail-under=75
+
+serve:
+	uvicorn fluctara.server:create_app --factory --reload --host 0.0.0.0 --port 8000
+
+migrate:
+	alembic upgrade head
