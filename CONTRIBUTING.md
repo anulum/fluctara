@@ -11,6 +11,10 @@
 # Python
 pip install -e ".[dev,all]"
 
+# Pre-commit hooks (ruff lint + format)
+pip install pre-commit
+pre-commit install
+
 # Rust
 cd fluctara-rs
 cargo build
