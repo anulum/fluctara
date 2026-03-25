@@ -305,7 +305,7 @@ def test_protocols_list_sessions():
     eng = ORMClinicalProtocolEngine(db=db)
     eng.start_gamma_session()
     eng.start_gamma_session()
-    sessions = eng.list_sessions("gamma")
+    sessions = eng.list_sessions_by_type("gamma")
     assert len(sessions) == 2
     db.close()
 

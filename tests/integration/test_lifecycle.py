@@ -59,7 +59,7 @@ def test_full_session_lifecycle():
 
     # Award XP for completing session
     gam = ORMGamificationEngine(db=db)
-    gam.add_xp("u1", 100, source="session_complete")
+    gam.add_xp("u1", 100)
     progress = gam.get_progress("u1")
     assert progress["xp"] == 100
 
@@ -124,7 +124,7 @@ def test_group_session_flow():
     db = _shared_db()
 
     community = ORMCommunityEngine(db=db)
-    group = community.create_group_session("host1", "focus_protocol")
+    group = community.create_group_session("host1", "host1", {"title": "focus_protocol"})
     community.join_group_session(group["session_id"], "u2")
     community.join_group_session(group["session_id"], "u3")
 
@@ -134,7 +134,7 @@ def test_group_session_flow():
     # Award XP to all participants
     gam = ORMGamificationEngine(db=db)
     for uid in ["host1", "u2", "u3"]:
-        gam.add_xp(uid, 50, source="group_session")
+        gam.add_xp(uid, 50)
 
     assert gam.get_progress("host1")["xp"] == 50
     assert gam.get_progress("u2")["xp"] == 50
