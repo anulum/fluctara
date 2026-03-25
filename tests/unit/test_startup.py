@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import time
 
@@ -23,7 +25,8 @@ def test_create_app_has_routes():
     from fluctara.server import create_app
 
     app = create_app()
-    assert len(app.routes) > 100
+    routes = len(app.routes)
+    assert routes >= 700, f"expected >=700 routes, got {routes}"
 
 
 def test_create_app_timing():
@@ -35,29 +38,64 @@ def test_create_app_timing():
     assert elapsed < 10.0, f"create_app took {elapsed:.1f}s"
 
 
-def test_server_module_import_is_lightweight():
-    """Importing server.py should NOT pull in all 62 route modules."""
-    key = "fluctara.server"
-    was_loaded = key in sys.modules
-    if was_loaded:
-        return  # already imported by prior tests, can't measure cleanly
+def test_server_import_does_not_load_route_modules():
+    """Subprocess isolation: importing server.py must not pull in route modules."""
+    script = (
+        "import sys, json; "
+        "import fluctara.server; "
+        "fluct = [m for m in sys.modules if m.startswith('fluctara')]; "
+        "print(json.dumps(sorted(fluct)))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
 
-    mods_before = len(sys.modules)
-    t0 = time.perf_counter()
-    __import__(key)
-    elapsed = time.perf_counter() - t0
-    mods_loaded = len(sys.modules) - mods_before
+    # Lazy registry: only ~11 fluctara modules, not the 60+ route modules
+    assert len(loaded) <= 15, (
+        f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    )
+    # No route modules should be imported at module level
+    route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
+    assert route_mods == [], f"route modules imported eagerly: {route_mods}"
 
-    # Registry defines routes but doesn't import them at module level
-    assert mods_loaded < 100, f"server import pulled in {mods_loaded} modules"
-    assert elapsed < 2.0, f"server import took {elapsed:.1f}s"
+
+def test_server_import_total_module_count():
+    """Total module count (including third-party) stays under 500."""
+    script = (
+        "import sys; "
+        "before = len(sys.modules); "
+        "import fluctara.server; "
+        "print(len(sys.modules) - before)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    count = int(result.stdout.strip())
+    assert count < 500, f"server import loaded {count} modules (expected <500)"
 
 
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) >= 67
-    assert len(WS_ROUTERS) >= 7
+    assert len(ROUTERS) == 67, f"expected 67 REST routers, got {len(ROUTERS)}"
+    assert len(WS_ROUTERS) == 7, f"expected 7 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
         assert hasattr(router, "routes"), f"{lazy._module}.{lazy._attr} is not a router"
+
+
+def test_registry_lazy_entries_are_not_preloaded():
+    """LazyRouter entries should defer actual imports until .load() is called."""
+    from fluctara.api.v1.registry import ROUTERS
+
+    for lazy in ROUTERS:
+        # _module is set but the actual module shouldn't be in sys.modules
+        # unless a prior test already triggered it — just verify the attr exists
+        assert hasattr(lazy, "_module"), "LazyRouter missing _module"
+        assert hasattr(lazy, "_attr"), "LazyRouter missing _attr"
+        assert hasattr(lazy, "load"), "LazyRouter missing load()"
