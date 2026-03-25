@@ -1,0 +1,288 @@
+Clinical Protocols
+==================
+
+Fluctara ships with clinically referenced entrainment protocols. Each
+protocol defines target frequencies, session duration, modulation
+parameters, and literature references. All protocol definitions live in
+``src/fluctara/protocols/engine.py``.
+
+.. contents:: Protocols
+   :local:
+   :depth: 1
+
+40 Hz Gamma Stimulation
+-----------------------
+
+**Reference:** Iaccarino et al., *Nature* 2016 — 40 Hz sensory
+stimulation reduces amyloid plaques and improves cognition in
+Alzheimer's mouse models. Subsequent human trials at MIT
+(Cognito Therapeutics) use daily 1-hour sessions of 40 Hz
+audio-visual entrainment.
+
+.. list-table::
+   :widths: 30 70
+
+   * - Target frequency
+     - 40 Hz (gamma band)
+   * - Carrier
+     - 250 Hz (default)
+   * - Modulation depth
+     - 0.8
+   * - Session duration
+     - 60 minutes (MIT standard)
+   * - Ramp time
+     - 30 seconds (raised cosine fade-in/out)
+   * - Modalities
+     - Binaural + isochronic (simultaneous)
+
+The gamma protocol uses both binaural beats (left ear at carrier, right
+ear at carrier + 40 Hz) and isochronic amplitude modulation at 40 Hz
+with configurable duty cycle. The 30-second ramp prevents auditory
+startle artefacts.
+
+**API endpoint:** ``POST /api/v1/protocols/gamma/start``
+
+Vagus Nerve Stimulation (tVNS-Inspired)
+-----------------------------------------
+
+Transcutaneous vagus nerve stimulation protocols are inspired by
+Polyvagal Theory (Porges, 2011). Fluctara implements audio-based
+stimulation targeting vagal afferent pathways through specific frequency
+and modulation parameters.
+
+.. list-table::
+   :widths: 30 70
+
+   * - Base frequency
+     - 20 Hz
+   * - Frequency range
+     - 250–1000 Hz
+   * - Modulation rate
+     - 0.1 Hz
+   * - Session duration
+     - 30 minutes
+   * - Intensity
+     - 0.7 (normalised)
+
+**Modes:**
+
+1. **SSP-inspired** — Safe and Sound Protocol–inspired listening therapy
+   using frequency-modulated carriers that emphasise the speech prosody
+   range (250–1000 Hz), targeting the ventral vagal complex.
+
+2. **Low frequency** — Sub-40 Hz modulation targeting the auricular
+   branch of the vagus nerve.
+
+3. **Anti-stress** — Emphasis on parasympathetic activation via slow
+   modulation (0.1 Hz) synchronised with resonance breathing.
+
+4. **Anti-inflammatory** — Targeting the cholinergic anti-inflammatory
+   pathway through specific pulse-rate modulation.
+
+**API endpoint:** ``POST /api/v1/protocols/vagus/start``
+
+HRV Coherence Training
+-----------------------
+
+Heart rate variability coherence training targets the 0.1 Hz baroreflex
+resonance frequency, inducing maximal heart–brain synchronisation.
+
+**Reference:** Lehrer & Gevirtz, *Applied Psychophysiology and
+Biofeedback*, 2014 — systematic review establishing 0.1 Hz (6 breaths
+per minute) as the optimal resonance frequency for HRV biofeedback
+training. The LF/HF ratio guides sympathetic/parasympathetic balance
+assessment.
+
+.. list-table::
+   :widths: 30 70
+
+   * - Target frequency
+     - 0.1 Hz (baroreflex resonance)
+   * - Breathing rate
+     - 6 breaths/minute
+   * - Session duration
+     - 20 minutes
+   * - Adaptive difficulty
+     - Available (adjusts pacing based on real-time HRV)
+
+The HRV protocol works in conjunction with the biometrics engine,
+consuming RR-interval data from a connected heart-rate sensor. The
+closed-loop controller adjusts audio pacing when the detected
+respiratory sinus arrhythmia drifts from the 0.1 Hz target.
+
+**API endpoint:** ``POST /api/v1/protocols/hrv/start``
+
+Tinnitus Management
+--------------------
+
+Four distinct tinnitus intervention methods, selectable per-session.
+Parameters are personalised based on the patient's tinnitus frequency
+and loudness profile.
+
+**Methods:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 50
+
+   * - Method
+     - Principle
+     - Parameters
+   * - Notched music
+     - Remove energy at tinnitus frequency ± notch width from broadband
+       audio, promoting lateral inhibition in auditory cortex
+     - Default notch width: 500 Hz
+   * - Residual inhibition
+     - Post-stimulus suppression — deliver masking tone, then silence,
+       measuring tinnitus reduction duration
+     - Stimulus duration configurable
+   * - Masking
+     - Amplitude-calibrated broadband masking above tinnitus loudness
+     - Masking level: 0.3 (normalised above perceived tinnitus level)
+   * - Neuromodulation
+     - Frequency-specific neuromodulation targeting auditory cortex
+       plasticity
+     - Session-specific carrier frequencies
+
+Default session duration: 30 minutes.
+
+**API endpoint:** ``POST /api/v1/protocols/tinnitus/start``
+
+Autonomic Nervous System Targeting
+-----------------------------------
+
+Protocol for balancing sympathetic and parasympathetic tone, with
+selectable modes for specific clinical goals.
+
+**Modes:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 50
+
+   * - Mode
+     - Target
+     - Mechanism
+   * - Parasympathetic
+     - 0.1 Hz resonance (6 bpm)
+     - Maximise vagal tone via respiratory coupling
+   * - Sympathetic
+     - Elevated LF power
+     - Controlled sympathetic activation for performance
+   * - Balanced
+     - LF/HF ≈ 1.0
+     - Equilibrium between branches
+   * - Vagal tone
+     - High HF power
+     - Deep parasympathetic engagement
+   * - Stress recovery
+     - Rapid HF recovery
+     - Post-stress parasympathetic rebound protocol
+
+**API endpoint:** ``POST /api/v1/protocols/ans/start``
+
+Breath Pacer
+-------------
+
+Guided resonance breathing with real-time coherence feedback.
+
+**Reference:** Lehrer et al., *Applied Psychophysiology and
+Biofeedback*, 2000 — resonance frequency discovery sweeping
+0.04–0.15 Hz to find individual optimal breathing rate.
+
+**Breathing phases:** idle → inhale → hold_in → exhale → hold_out →
+(repeat)
+
+**Coherence thresholds:**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Level
+     - Threshold
+   * - Excellent
+     - ≥ 0.85
+   * - High
+     - ≥ 0.70
+   * - Medium
+     - ≥ 0.50
+   * - Low
+     - ≥ 0.30
+
+The default coherence breathing rate (HeartMath standard) is 0.1 Hz
+(6 bpm). The resonance-frequency discovery mode sweeps the 0.04–0.15 Hz
+range over a calibration session to find each user's individual
+resonance frequency.
+
+**API endpoint:** ``POST /api/v1/protocols/breath/start``
+
+Chronotype Optimiser
+---------------------
+
+Adapts session timing based on the user's circadian type, using the
+two-process model of sleep regulation.
+
+**Reference:** Horne & Östberg, *International Journal of Chronobiology*,
+1976 — Morningness–Eveningness Questionnaire (MEQ) scoring system.
+
+**Two-process model:**
+
+.. math::
+
+   \text{Process S (sleep pressure):} \quad \tau = 18.2 \text{ hours}
+
+.. math::
+
+   \text{Process C (circadian):} \quad \tau \approx 24.2 \text{ hours}
+
+**Chronotype classifications (MEQ):**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Type
+     - MEQ range
+   * - Definite morning
+     - 70–86
+   * - Moderate morning
+     - 59–69
+   * - Neither
+     - 42–58
+   * - Moderate evening
+     - 31–41
+   * - Definite evening
+     - 16–30
+
+The chronotype engine recommends optimal session windows and adjusts
+carrier frequencies based on predicted alertness curves.
+
+Individual Alpha Frequency (IAF)
+---------------------------------
+
+The IAF protocol detects each user's peak alpha frequency (typically
+8–13 Hz, with individual variation) via EEG spectral analysis. This
+personalised frequency replaces the generic 10 Hz default for
+alpha-targeting protocols.
+
+All frequency-dependent protocols can use IAF as the anchor:
+
+- Alpha training targets IAF ± 0.5 Hz
+- Theta-gamma cross-frequency coupling references IAF/2 (theta) and
+  IAF × 4 (gamma)
+
+**API endpoint:** ``POST /api/v1/protocols/iaf/calibrate``
+
+Cross-Modal Protocol
+---------------------
+
+Combines auditory, visual, and haptic entrainment channels into a
+unified protocol:
+
+- **Auditory:** binaural/isochronic via headphones
+- **Visual:** photic driving via LED goggles or screen flicker
+- **Haptic:** vibrotactile pulsing via Apollo Neuro or similar wearable
+
+Synchronisation across modalities uses a shared phase clock derived from
+the SCPN L2 (neurochemical) layer.
+
+**API endpoints:** ``/api/v1/crossmodal/*``
