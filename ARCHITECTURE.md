@@ -67,3 +67,4 @@ User Request → FastAPI → Middleware Stack → API Route
 2. **Domain-driven layout** — no phase numbering, modules organized by domain.
 3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). All device integrations degrade when hardware absent.
 4. **ORM + in-memory dual** — each engine has both in-memory (fast, test-friendly) and ORM-backed (persistent) implementations.
+5. **OpenAPI auto-published** — `openapi.json` generated on each push to main, available at `fluctara.com/openapi.json`.

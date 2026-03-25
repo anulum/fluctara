@@ -1,8 +1,8 @@
-name: Deploy Site
+name: Deploy Site + OpenAPI Docs
 on:
   push:
     branches: [main]
-    paths: ['docs/site/**', '.github/workflows/pages.yml']
+    paths: ['docs/site/**', 'src/fluctara/**', '.github/workflows/pages.yml']
 permissions:
   contents: read
   pages: write
@@ -15,6 +15,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate OpenAPI JSON
+        run: |
+          pip install -e ".[all]" --quiet
+          python -c "
+          from fluctara.server import create_app
+          import json
+          app = create_app()
+          schema = app.openapi()
+          with open('docs/site/openapi.json', 'w') as f:
+              json.dump(schema, f, indent=2)
+          "
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
