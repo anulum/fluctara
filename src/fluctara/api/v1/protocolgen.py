@@ -1,10 +1,14 @@
 # Fluctara Engine
+# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for protocolgen — ORM-backed."""
+"""REST endpoints for AI protocol generation."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from dataclasses import asdict
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
@@ -12,6 +16,7 @@ from fluctara.protocolgen.engine import ProtocolGenEngine
 from fluctara.protocolgen.orm_engine import ORMProtocolGenEngine
 
 router = APIRouter(prefix="/api/v1/protocolgen", tags=["protocolgen"])
+
 
 _inmem: ProtocolGenEngine | None = None
 
@@ -26,7 +31,115 @@ def _get_inmem() -> ProtocolGenEngine:
 def _engine(db: Session = Depends(get_db)) -> ORMProtocolGenEngine:
     return ORMProtocolGenEngine(db=db)
 
+    return _engine
 
-# Import original route module and re-export its router endpoints
-# by delegating to in-memory engine (preserving all endpoint shapes)
-from fluctara.api.v1._protocolgen_routes import *  # noqa: F401,F403
+
+class BlueprintRequest(BaseModel):
+    goal: str
+    duration_seconds: int = 1800
+    user_id: str = ""
+    template_id: str | None = None
+    metadata: dict | None = None
+
+
+class OutcomeRequest(BaseModel):
+    blueprint_id: str
+    user_id: str
+    completed: bool
+    self_report_score: float = Field(..., ge=0, le=10)
+    evs_score: float | None = None
+    duration_actual: int = 0
+    notes: str = ""
+
+
+class TemplateRequest(BaseModel):
+    name: str
+    goal: str
+    stages: list[dict]
+    description: str = ""
+
+
+@router.get("/goals")
+def list_goals():
+    return {"goals": _get_inmem().available_goals()}
+
+
+@router.post("/blueprints")
+def generate_blueprint(req: BlueprintRequest):
+    bp = _get_inmem().generate_blueprint(
+        req.goal,
+        req.duration_seconds,
+        req.user_id,
+        req.template_id,
+        req.metadata,
+    )
+    return asdict(bp)
+
+
+@router.get("/blueprints")
+def list_blueprints(user_id: str | None = None, limit: int = 20):
+    return {"blueprints": _get_inmem().list_blueprints(user_id, limit)}
+
+
+@router.get("/blueprints/{blueprint_id}")
+def get_blueprint(blueprint_id: str):
+    bp = _get_inmem().get_blueprint(blueprint_id)
+    if not bp:
+        raise HTTPException(404, "Blueprint not found")
+    return bp
+
+
+@router.patch("/blueprints/{blueprint_id}/status")
+def update_status(blueprint_id: str, status: str):
+    bp = _get_inmem().update_status(blueprint_id, status)
+    if not bp:
+        raise HTTPException(404, "Blueprint not found")
+    return bp
+
+
+@router.post("/templates")
+def create_template(req: TemplateRequest):
+    tpl = _get_inmem().create_template(req.name, req.goal, req.stages, req.description)
+    return asdict(tpl)
+
+
+@router.get("/templates")
+def list_templates(goal: str | None = None):
+    return {"templates": _get_inmem().list_templates(goal)}
+
+
+@router.get("/templates/{template_id}")
+def get_template(template_id: str):
+    t = _get_inmem().get_template(template_id)
+    if not t:
+        raise HTTPException(404, "Template not found")
+    return t
+
+
+@router.post("/outcomes")
+def record_outcome(req: OutcomeRequest):
+    rec = _get_inmem().record_outcome(
+        req.blueprint_id,
+        req.user_id,
+        req.completed,
+        req.self_report_score,
+        req.evs_score,
+        req.duration_actual,
+        req.notes,
+    )
+    return asdict(rec)
+
+
+@router.get("/outcomes")
+def list_outcomes(user_id: str | None = None, limit: int = 50):
+    return {"outcomes": _get_inmem().list_outcomes(user_id, limit)}
+
+
+@router.get("/efficacy/{goal}")
+def predict_efficacy(goal: str, user_id: str = ""):
+    return _get_inmem().predict_efficacy(goal, user_id)
+
+
+@router.get("/recommendations/{user_id}")
+def recommend_goals(user_id: str):
+    return {"recommendations": _get_inmem().recommend_goals(user_id)}
