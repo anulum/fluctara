@@ -1,0 +1,104 @@
+# License: GNU AGPL v3 | Commercial licensing available
+"""Lazy router registry — defers module imports until create_app() calls load()."""
+
+from __future__ import annotations
+
+import importlib
+
+
+class LazyRouter:
+    __slots__ = ("_module", "_attr", "_router")
+
+    def __init__(self, module: str, attr: str = "router"):
+        self._module = module
+        self._attr = attr
+        self._router = None
+
+    def load(self):
+        if self._router is None:
+            mod = importlib.import_module(self._module)
+            self._router = getattr(mod, self._attr)
+        return self._router
+
+
+# fmt: off
+ROUTERS: list[LazyRouter] = [
+    LazyRouter("fluctara.api.v1.auth"),
+    LazyRouter("fluctara.api.v1.audio"),
+    LazyRouter("fluctara.api.v1.clinical"),
+    LazyRouter("fluctara.api.v1.closedloop"),
+    LazyRouter("fluctara.api.v1.biometrics"),
+    LazyRouter("fluctara.api.v1.entrainment"),
+    LazyRouter("fluctara.api.v1.evs"),
+    LazyRouter("fluctara.api.v1.intelligence"),
+    LazyRouter("fluctara.api.v1.scpn"),
+    LazyRouter("fluctara.api.v1.sessions"),
+    LazyRouter("fluctara.api.v1.ssgf"),
+    LazyRouter("fluctara.api.v1.devices"),
+    LazyRouter("fluctara.api.v1.protocols"),
+    LazyRouter("fluctara.api.v1.analytics"),
+    LazyRouter("fluctara.api.v1.content"),
+    LazyRouter("fluctara.api.v1.cymatics"),
+    LazyRouter("fluctara.api.v1.sleep"),
+    LazyRouter("fluctara.api.v1.immersive"),
+    LazyRouter("fluctara.api.v1.voiceai"),
+    LazyRouter("fluctara.api.v1.datacollection"),
+    LazyRouter("fluctara.api.v1.hub"),
+    LazyRouter("fluctara.api.v1.multitenant"),
+    LazyRouter("fluctara.api.v1.expansion"),
+    LazyRouter("fluctara.api.v1.protocolgen"),
+    LazyRouter("fluctara.api.v1.reporting"),
+    LazyRouter("fluctara.api.v1.collab"),
+    LazyRouter("fluctara.api.v1.predictive"),
+    LazyRouter("fluctara.api.v1.privacy"),
+    LazyRouter("fluctara.api.v1.cgp", "cgp_router"),
+    LazyRouter("fluctara.api.v1.cgp", "sw_alerts_router"),
+    LazyRouter("fluctara.api.v1.cgp", "group_router"),
+    LazyRouter("fluctara.api.v1.cgp", "edu_router"),
+    LazyRouter("fluctara.api.v1.cgp", "kb_router"),
+    LazyRouter("fluctara.api.v1.cgp", "coach_router"),
+    LazyRouter("fluctara.api.v1.cgp", "cgm_router"),
+    LazyRouter("fluctara.api.v1.notifications"),
+    LazyRouter("fluctara.api.v1.marketplace"),
+    LazyRouter("fluctara.api.v1.federated"),
+    LazyRouter("fluctara.api.v1.webxr"),
+    LazyRouter("fluctara.api.v1.research"),
+    LazyRouter("fluctara.api.v1.sdk"),
+    LazyRouter("fluctara.api.v1.i18n"),
+    LazyRouter("fluctara.api.v1.voice"),
+    LazyRouter("fluctara.api.v1.researchcollab"),
+    LazyRouter("fluctara.api.v1.globalexp"),
+    LazyRouter("fluctara.api.v1.advancedai"),
+    LazyRouter("fluctara.api.v1.community"),
+    LazyRouter("fluctara.api.v1.clinicalcert"),
+    LazyRouter("fluctara.api.v1.hardwarev2"),
+    LazyRouter("fluctara.api.v1.enterprise"),
+    LazyRouter("fluctara.api.v1.mobile"),
+    LazyRouter("fluctara.api.v1.therapy"),
+    LazyRouter("fluctara.api.v1.fnirs"),
+    LazyRouter("fluctara.api.v1.gamification"),
+    LazyRouter("fluctara.api.v1.clinicalvalidation"),
+    LazyRouter("fluctara.api.v1.wellnessai"),
+    LazyRouter("fluctara.api.v1.orchestrator"),
+    LazyRouter("fluctara.api.v1.personalization"),
+    LazyRouter("fluctara.api.v1.temporal"),
+    LazyRouter("fluctara.api.v1.cosmic"),
+    LazyRouter("fluctara.api.v1.spaceweather"),
+    LazyRouter("fluctara.api.v1.crossmodal"),
+    LazyRouter("fluctara.api.v1.membership"),
+    LazyRouter("fluctara.api.v1.sync"),
+    LazyRouter("fluctara.api.v1.presets"),
+    LazyRouter("fluctara.api.v1.onboarding"),
+    LazyRouter("fluctara.api.v1.profileio"),
+]
+
+WS_ROUTERS: list[LazyRouter] = [
+    LazyRouter("fluctara.ws.evs"),
+    LazyRouter("fluctara.ws.entrainment"),
+    LazyRouter("fluctara.ws.scpn"),
+    LazyRouter("fluctara.ws.ssgf"),
+    LazyRouter("fluctara.ws.closedloop"),
+    LazyRouter("fluctara.ws.devices"),
+    LazyRouter("fluctara.ws.orchestrator"),
+]
+# fmt: on
