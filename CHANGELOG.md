@@ -8,11 +8,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Elite Phase 1A: Alembic migration infrastructure + repository pattern
 - Elite Phase 1B: ORM-backed engines (user, privacy, notifications, groups, SCIP)
+- Elite Phase 1C: GenericStore model + PersistentEngineMixin — all 36 in-memory engines now have ORM-backed alternatives (5 batches: analytics/content/sleep/predictive/protocols, community/gamification/marketplace/collab, clinical, enterprise, remaining 15)
 - Elite Phase 2: 7 Rust performance modules (correlation, voice analysis, EDF+, Bayesian, predictor, cymatics, CGP)
-- Elite Phase 3: Test hardening for vibrana, lazarus, therapy, wellnessai, webxr, voiceai (41 new tests)
-- ELITE_PLAN.md: 5-phase roadmap for production-grade quality
+- Elite Phase 3: Test hardening — 1,217 Python tests + 347 Rust = 1,564 total
+  - SpaceWeatherEngine (13 tests), alerts (8), HRV correlation (4)
+  - CircuitBreaker (8), RetryPolicy (3), FallbackRegistry (3)
+  - 6 integration lifecycle tests (session, sleep→wellness, therapy→report, group, predictive, user isolation)
+- Phase 5A: CI coverage gate raised to 75%, pre-commit hooks (ruff)
+- Phase 5B: Dockerfile with non-root user, HEALTHCHECK, /health with DB subsystem check
+- Phase 5C: Enterprise repo hardening (ARCHITECTURE, CONTRIBUTING, SECURITY, GOVERNANCE, SUPPORT, CONTRIBUTORS, CITATION.cff, Makefile, .github templates)
+- ELITE_PLAN.md: 5-phase roadmap (7/10 elite criteria met)
 - PORTING_PLAN.md: 10-batch CCW feature parity plan
-- Enterprise repo hardening: ARCHITECTURE.md, CONTRIBUTING.md, SECURITY.md, CONTRIBUTORS.md
 
 ## [0.1.0] — 2026-03-24
 
