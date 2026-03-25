@@ -98,7 +98,7 @@ class TemporalEngine:
             self._buffers[signal_name] = SignalBuffer()
         buf = self._buffers[signal_name]
         buf.values.append(value)
-        buf.timestamps.append(timestamp or time.monotonic())
+        buf.timestamps.append(timestamp if timestamp is not None else time.monotonic())
 
     def detect_cycles(
         self, signal_name: str, min_freq: float = 0.001, max_freq: float = 1.0
