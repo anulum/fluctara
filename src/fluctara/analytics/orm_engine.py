@@ -4,7 +4,7 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""ORM-backed analytics engine — persists sessions, goals, insights via GenericStore."""
+"""ORM-backed analytics engine — full replacement with persistent storage."""
 
 from __future__ import annotations
 
@@ -64,3 +64,61 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
 
     def session_count(self, user_id: str) -> int:
         return self._count_entities("session", user_id=user_id)
+
+    def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
+        return self._list_entities("session", user_id=user_id, limit=limit)
+
+    def get_metrics(self, user_id: str, time_range: str = "month") -> dict:
+        sessions = self._list_entities("session", user_id=user_id)
+        if not sessions:
+            return {
+                "user_id": user_id,
+                "time_range": time_range,
+                "total_sessions": 0,
+                "completed_sessions": 0,
+                "total_duration_min": 0,
+                "avg_duration_min": 0,
+                "completion_rate": 0,
+            }
+        total = len(sessions)
+        completed = [s for s in sessions if s.get("completed")]
+        durations = [s.get("duration_seconds", 0) for s in sessions]
+        return {
+            "user_id": user_id,
+            "time_range": time_range,
+            "total_sessions": total,
+            "completed_sessions": len(completed),
+            "total_duration_min": round(sum(durations) / 60, 1),
+            "avg_duration_min": round(sum(durations) / len(durations) / 60, 1),
+            "completion_rate": round(len(completed) / total, 2),
+        }
+
+    def get_trends(self, user_id: str, metric: str = "duration") -> dict:
+        sessions = self._list_entities("session", user_id=user_id)
+        values = [s.get("duration_seconds", 0) for s in sessions]
+        if len(values) < 2:
+            return {"metric": metric, "direction": "stable", "data_points": len(values)}
+        avg_first = sum(values[: len(values) // 2]) / max(1, len(values) // 2)
+        avg_second = sum(values[len(values) // 2 :]) / max(1, len(values) - len(values) // 2)
+        if avg_second > avg_first:
+            direction = "improving"
+        elif avg_second < avg_first:
+            direction = "declining"
+        else:
+            direction = "stable"
+        return {"metric": metric, "direction": direction, "data_points": len(values)}
+
+    def update_goal(self, user_id: str, goal_id: str, current_value: float) -> dict | None:
+        goal = self._load("goal", goal_id)
+        if not goal:
+            return None
+        goal["current_value"] = current_value
+        goal["achieved"] = current_value >= goal.get("target_value", 0)
+        self._store("goal", goal_id, goal, user_id=user_id)
+        return goal
+
+    def get_insights(self, user_id: str, limit: int = 10) -> list[dict]:
+        return self._list_entities("insight", user_id=user_id, limit=limit)
+
+    def dismiss_insight(self, user_id: str, insight_id: str) -> bool:
+        return self._delete("insight", insight_id)

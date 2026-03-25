@@ -9,10 +9,12 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from fluctara.content.engine import _DEFAULT_CONTENT, ContentItem
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -27,6 +29,88 @@ class ORMContentLibrary(PersistentEngineMixin):
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
+        self._items: dict[str, ContentItem] = {}
+        self._load_defaults()
+
+    def _load_defaults(self) -> None:
+        for d in _DEFAULT_CONTENT:
+            self._items[d["content_id"]] = ContentItem(**d)
+
+    # --- Catalog (read-only from defaults) ---
+
+    def list_content(
+        self,
+        category: str | None = None,
+        difficulty: str | None = None,
+        featured: bool | None = None,
+        search: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
+        items = list(self._items.values())
+        if category:
+            items = [i for i in items if i.category == category]
+        if difficulty:
+            items = [i for i in items if i.difficulty == difficulty]
+        if featured is not None:
+            items = [i for i in items if i.featured == featured]
+        if search:
+            q = search.lower()
+            items = [
+                i
+                for i in items
+                if q in i.title.lower() or q in i.description.lower() or any(q in t for t in i.tags)
+            ]
+        items.sort(key=lambda i: i.play_count, reverse=True)
+        return [asdict(i) for i in items[:limit]]
+
+    def get_content(self, content_id: str) -> dict | None:
+        item = self._items.get(content_id)
+        return asdict(item) if item else None
+
+    def get_categories(self) -> list[dict]:
+        cats: dict[str, int] = {}
+        for item in self._items.values():
+            cats[item.category] = cats.get(item.category, 0) + 1
+        return [{"category": c, "count": n} for c, n in sorted(cats.items())]
+
+    def get_featured(self) -> list[dict]:
+        return [asdict(i) for i in self._items.values() if i.featured]
+
+    def rate_content(self, content_id: str, rating: int) -> dict | None:
+        item = self._items.get(content_id)
+        if not item:
+            return None
+        total = item.rating * item.rating_count + rating
+        item.rating_count += 1
+        item.rating = round(total / item.rating_count, 2)
+        return {
+            "content_id": content_id,
+            "rating": item.rating,
+            "count": item.rating_count,
+        }
+
+    def get_recommendations(self, user_id: str, limit: int = 5) -> list[dict]:
+        history = self._list_entities("play_history", user_id=user_id)
+        played_ids = {h["content_id"] for h in history}
+        cats: dict[str, int] = {}
+        for h in history:
+            item = self._items.get(h["content_id"])
+            if item:
+                cats[item.category] = cats.get(item.category, 0) + 1
+
+        if not cats:
+            return [asdict(i) for i in self._items.values() if i.featured][:limit]
+
+        top_cat = max(cats, key=cats.get)  # type: ignore[arg-type]
+        recs = [
+            i
+            for i in self._items.values()
+            if i.category == top_cat and i.content_id not in played_ids
+        ]
+        recs.sort(key=lambda i: i.rating, reverse=True)
+        return [asdict(i) for i in recs[:limit]]
+
+    # --- Playlists (persistent) ---
 
     def create_playlist(
         self,
@@ -34,6 +118,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         title: str,
         description: str = "",
         content_ids: list[str] | None = None,
+        is_public: bool = False,
     ) -> dict:
         pid = uuid.uuid4().hex[:16]
         data = {
@@ -42,16 +127,48 @@ class ORMContentLibrary(PersistentEngineMixin):
             "title": title,
             "description": description,
             "content_ids": content_ids or [],
+            "is_public": is_public,
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("playlist", pid, data, user_id=user_id)
         return data
+
+    def list_playlists(self, user_id: str | None = None, public_only: bool = False) -> list[dict]:
+        if user_id:
+            pls = self._list_entities("playlist", user_id=user_id)
+        else:
+            pls = self._list_entities("playlist")
+        if public_only:
+            pls = [p for p in pls if p.get("is_public")]
+        return pls
+
+    def get_playlist(self, playlist_id: str) -> dict | None:
+        pl = self._load("playlist", playlist_id)
+        if not pl:
+            return None
+        items = [
+            asdict(self._items[cid]) for cid in pl.get("content_ids", []) if cid in self._items
+        ]
+        return {**pl, "items": items}
+
+    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict | None:
+        pl = self._load("playlist", playlist_id)
+        if not pl:
+            return None
+        cids = pl.get("content_ids", [])
+        if content_id not in cids:
+            cids.append(content_id)
+            pl["content_ids"] = cids
+        self._store("playlist", playlist_id, pl, user_id=pl.get("user_id"))
+        return pl
 
     def get_playlists(self, user_id: str) -> list[dict]:
         return self._list_entities("playlist", user_id=user_id)
 
     def delete_playlist(self, playlist_id: str) -> bool:
         return self._delete("playlist", playlist_id)
+
+    # --- Play history (persistent) ---
 
     def record_play(
         self,
@@ -70,10 +187,12 @@ class ORMContentLibrary(PersistentEngineMixin):
             "played_at": datetime.now(UTC).isoformat(),
         }
         self._store("play_history", play_id, data, user_id=user_id)
-        return data
+        return {"recorded": True}
 
     def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
         return self._list_entities("play_history", user_id=user_id, limit=limit)
+
+    # --- Favorites (persistent) ---
 
     def toggle_favorite(self, user_id: str, content_id: str) -> dict:
         key = f"{user_id}_{content_id}"

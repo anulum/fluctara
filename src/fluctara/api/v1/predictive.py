@@ -1,27 +1,22 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for predictive health."""
+"""REST endpoints for predictive health — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.predictive.engine import PredictiveEngine
+from fluctara.db.deps import get_db
+from fluctara.predictive.orm_engine import ORMPredictiveEngine
 
 router = APIRouter(prefix="/api/v1/predictive", tags=["predictive"])
 
-_engine: PredictiveEngine | None = None
 
-
-def _lazy() -> PredictiveEngine:
-    global _engine
-    if _engine is None:
-        _engine = PredictiveEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMPredictiveEngine:
+    return ORMPredictiveEngine(db=db)
 
 
 class MetricRequest(BaseModel):
@@ -55,33 +50,50 @@ class EffectivenessRequest(BaseModel):
 
 
 @router.post("/metrics")
-def record_metric(req: MetricRequest):
-    m = _lazy().record_metric(req.user_id, req.metric_type, req.value, req.source)
-    return asdict(m)
+def record_metric(
+    req: MetricRequest,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.record_metric(req.user_id, req.metric_type, req.value, req.source)
 
 
 @router.get("/metrics/{user_id}")
-def get_metrics(user_id: str, metric_type: str | None = None, limit: int = 100):
-    return {"metrics": _lazy().get_metrics(user_id, metric_type, limit)}
+def get_metrics(
+    user_id: str,
+    metric_type: str | None = None,
+    limit: int = 100,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
 @router.get("/trends/{user_id}/{metric_type}")
-def compute_trend(user_id: str, metric_type: str, window: int = 14):
-    return _lazy().compute_trend(user_id, metric_type, window)
+def compute_trend(
+    user_id: str,
+    metric_type: str,
+    window: int = 14,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.compute_trend(user_id, metric_type, window)
 
 
 # --- Risk ---
 
 
 @router.post("/risk/{user_id}")
-def assess_risk(user_id: str):
-    p = _lazy().assess_risk(user_id)
-    return asdict(p)
+def assess_risk(
+    user_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.assess_risk(user_id)
 
 
 @router.get("/risk/{user_id}")
-def get_risk(user_id: str):
-    p = _lazy().get_risk(user_id)
+def get_risk(
+    user_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    p = eng.get_risk(user_id)
     if not p:
         raise HTTPException(404, "No risk profile for user")
     return p
@@ -91,35 +103,48 @@ def get_risk(user_id: str):
 
 
 @router.post("/cohorts")
-def create_cohort(req: CohortRequest):
-    c = _lazy().create_cohort(req.name, req.description, req.criteria)
-    return asdict(c)
+def create_cohort(
+    req: CohortRequest,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.create_cohort(req.name, req.description, req.criteria)
 
 
 @router.get("/cohorts")
-def list_cohorts():
-    return {"cohorts": _lazy().list_cohorts()}
+def list_cohorts(eng: ORMPredictiveEngine = Depends(_engine)):
+    return {"cohorts": eng.list_cohorts()}
 
 
 @router.get("/cohorts/{cohort_id}")
-def get_cohort(cohort_id: str):
-    c = _lazy().get_cohort(cohort_id)
+def get_cohort(
+    cohort_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    c = eng.get_cohort(cohort_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
     return c
 
 
 @router.post("/cohorts/{cohort_id}/members")
-def add_member(cohort_id: str, req: CohortMemberRequest):
-    c = _lazy().add_to_cohort(cohort_id, req.user_id)
+def add_member(
+    cohort_id: str,
+    req: CohortMemberRequest,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    c = eng.add_to_cohort(cohort_id, req.user_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
     return c
 
 
 @router.delete("/cohorts/{cohort_id}/members/{user_id}")
-def remove_member(cohort_id: str, user_id: str):
-    c = _lazy().remove_from_cohort(cohort_id, user_id)
+def remove_member(
+    cohort_id: str,
+    user_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    c = eng.remove_from_cohort(cohort_id, user_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
     return c
@@ -129,43 +154,62 @@ def remove_member(cohort_id: str, user_id: str):
 
 
 @router.post("/interventions")
-def create_intervention(req: InterventionRequest):
-    iv = _lazy().create_intervention(req.user_id, req.name, req.description)
-    return asdict(iv)
+def create_intervention(
+    req: InterventionRequest,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.create_intervention(req.user_id, req.name, req.description)
 
 
 @router.get("/interventions")
-def list_interventions(user_id: str | None = None, status: str | None = None):
-    return {"interventions": _lazy().list_interventions(user_id, status)}
+def list_interventions(
+    user_id: str | None = None,
+    status: str | None = None,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return {"interventions": eng.list_interventions(user_id, status)}
 
 
 @router.get("/interventions/{intervention_id}")
-def get_intervention(intervention_id: str):
-    iv = _lazy().get_intervention(intervention_id)
+def get_intervention(
+    intervention_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    iv = eng.get_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
     return iv
 
 
 @router.post("/interventions/{intervention_id}/start")
-def start_intervention(intervention_id: str):
-    iv = _lazy().start_intervention(intervention_id)
+def start_intervention(
+    intervention_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    iv = eng.start_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
     return iv
 
 
 @router.post("/interventions/{intervention_id}/complete")
-def complete_intervention(intervention_id: str, req: EffectivenessRequest):
-    iv = _lazy().complete_intervention(intervention_id, req.effectiveness)
+def complete_intervention(
+    intervention_id: str,
+    req: EffectivenessRequest,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    iv = eng.complete_intervention(intervention_id, req.effectiveness)
     if not iv:
         raise HTTPException(404, "Intervention not found")
     return iv
 
 
 @router.post("/interventions/{intervention_id}/cancel")
-def cancel_intervention(intervention_id: str):
-    iv = _lazy().cancel_intervention(intervention_id)
+def cancel_intervention(
+    intervention_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    iv = eng.cancel_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
     return iv
@@ -175,14 +219,18 @@ def cancel_intervention(intervention_id: str):
 
 
 @router.get("/forecast/{user_id}/{metric_type}")
-def forecast(user_id: str, metric_type: str, horizon_days: int = 7):
-    fc = _lazy().forecast(user_id, metric_type, horizon_days)
-    return asdict(fc)
+def forecast(
+    user_id: str,
+    metric_type: str,
+    horizon_days: int = 7,
+    eng: ORMPredictiveEngine = Depends(_engine),
+):
+    return eng.forecast(user_id, metric_type, horizon_days)
 
 
 # --- Population ---
 
 
 @router.get("/population")
-def population_summary():
-    return _lazy().population_summary()
+def population_summary(eng: ORMPredictiveEngine = Depends(_engine)):
+    return eng.population_summary()

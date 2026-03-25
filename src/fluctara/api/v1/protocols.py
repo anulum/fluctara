@@ -4,13 +4,15 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for clinical protocols (gamma, vagus, HRV, tinnitus)."""
+"""REST endpoints for clinical protocols (gamma, vagus, HRV, tinnitus) — ORM-backed."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.protocols.engine import (
     ClinicalProtocolEngine,
     GammaConfig,
@@ -18,17 +20,22 @@ from fluctara.protocols.engine import (
     TinnitusConfig,
     VagusConfig,
 )
+from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
-_engine: ClinicalProtocolEngine | None = None
+_audio_engine: ClinicalProtocolEngine | None = None
 
 
-def _lazy() -> ClinicalProtocolEngine:
-    global _engine
-    if _engine is None:
-        _engine = ClinicalProtocolEngine()
-    return _engine
+def _lazy_audio() -> ClinicalProtocolEngine:
+    global _audio_engine
+    if _audio_engine is None:
+        _audio_engine = ClinicalProtocolEngine()
+    return _audio_engine
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMClinicalProtocolEngine:
+    return ORMClinicalProtocolEngine(db=db)
 
 
 class GammaRequest(BaseModel):
@@ -61,6 +68,9 @@ class SessionStartRequest(BaseModel):
     config: dict | None = None
 
 
+# --- Audio generation (delegates to original numpy engine) ---
+
+
 @router.post("/gamma/generate")
 def generate_gamma(req: GammaRequest):
     cfg = GammaConfig(
@@ -68,7 +78,7 @@ def generate_gamma(req: GammaRequest):
         modulation_depth=req.modulation_depth,
         include_binaural=req.include_binaural,
     )
-    return _lazy().generate_gamma(req.duration_s, cfg)
+    return _lazy_audio().generate_gamma(req.duration_s, cfg)
 
 
 @router.post("/vagus/generate")
@@ -76,13 +86,13 @@ def generate_vagus(req: VagusRequest):
     from fluctara.protocols.engine import VagusMode
 
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
-    return _lazy().generate_vagus(req.duration_s, cfg)
+    return _lazy_audio().generate_vagus(req.duration_s, cfg)
 
 
 @router.post("/hrv/generate")
 def generate_hrv(req: HRVRequest):
     cfg = HRVConfig(breathing_rate=req.breathing_rate)
-    return _lazy().generate_hrv_guide(req.duration_s, cfg)
+    return _lazy_audio().generate_hrv_guide(req.duration_s, cfg)
 
 
 @router.post("/tinnitus/generate")
@@ -94,12 +104,18 @@ def generate_tinnitus(req: TinnitusRequest):
         tinnitus_frequency=req.tinnitus_frequency,
         notch_width=req.notch_width,
     )
-    return _lazy().generate_tinnitus(req.duration_s, cfg)
+    return _lazy_audio().generate_tinnitus(req.duration_s, cfg)
+
+
+# --- Protocol info & types (ORM engine has the same data) ---
 
 
 @router.get("/info/{protocol_type}")
-def protocol_info(protocol_type: str):
-    return _lazy().get_protocol_info(protocol_type)
+def protocol_info(
+    protocol_type: str,
+    eng: ORMClinicalProtocolEngine = Depends(_engine),
+):
+    return eng.get_protocol_info(protocol_type)
 
 
 @router.get("/types")
@@ -136,7 +152,11 @@ class IAFFromEEGRequest(BaseModel):
 def iaf_estimate(req: IAFEstimateRequest):
     from dataclasses import asdict
 
-    from fluctara.protocols.iaf import CognitiveState, estimate_iaf, recommend
+    from fluctara.protocols.iaf import (
+        CognitiveState,
+        estimate_iaf,
+        recommend,
+    )
 
     traits = ["meditation_experienced"] if req.meditation_experience else None
     profile = estimate_iaf(req.age, traits)
@@ -145,7 +165,11 @@ def iaf_estimate(req: IAFEstimateRequest):
         rec = asdict(recommend(profile, state))
     except ValueError:
         rec = None
-    return {"iaf_hz": profile.iaf_hz, "bands": profile.bands, "recommendation": rec}
+    return {
+        "iaf_hz": profile.iaf_hz,
+        "bands": profile.bands,
+        "recommendation": rec,
+    }
 
 
 @router.post("/iaf/from-eeg")
@@ -155,7 +179,11 @@ def iaf_from_eeg(req: IAFFromEEGRequest):
     from fluctara.protocols.iaf import detect_iaf_from_eeg
 
     profile = detect_iaf_from_eeg(np.array(req.signal), req.sample_rate)
-    return {"iaf_hz": profile.iaf_hz, "bands": profile.bands, "confidence": profile.confidence}
+    return {
+        "iaf_hz": profile.iaf_hz,
+        "bands": profile.bands,
+        "confidence": profile.confidence,
+    }
 
 
 # --- Theta-Gamma Coupling ---
@@ -246,8 +274,8 @@ def breath_start(req: BreathStartRequest):
 
     from fluctara.protocols.breath_pacer import BreathPacerEngine
 
-    eng = BreathPacerEngine()
-    session = eng.create_session(req.pattern, user_id=req.user_id)
+    bp = BreathPacerEngine()
+    session = bp.create_session(req.pattern, user_id=req.user_id)
     return asdict(session)
 
 
@@ -258,26 +286,31 @@ def breath_patterns():
     return {"patterns": PATTERNS}
 
 
-@router.post("/sessions/start")
-def start_session(req: SessionStartRequest):
-    from dataclasses import asdict
+# --- Session management (ORM-backed) ---
 
-    s = _lazy().start_session(req.protocol_type, req.config)
-    return asdict(s)
+
+@router.post("/sessions/start")
+def start_session(
+    req: SessionStartRequest,
+    eng: ORMClinicalProtocolEngine = Depends(_engine),
+):
+    return eng.start_session(req.protocol_type, req.config)
 
 
 @router.post("/sessions/{session_id}/stop")
-def stop_session(session_id: str):
-    from dataclasses import asdict
-
-    s = _lazy().stop_session(session_id)
+def stop_session(
+    session_id: str,
+    eng: ORMClinicalProtocolEngine = Depends(_engine),
+):
+    s = eng.stop_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
-    return asdict(s)
+    return s
 
 
 @router.get("/sessions")
-def list_sessions(limit: int = 20):
-    from dataclasses import asdict
-
-    return {"sessions": [asdict(s) for s in _lazy().list_sessions(limit)]}
+def list_sessions(
+    limit: int = 20,
+    eng: ORMClinicalProtocolEngine = Depends(_engine),
+):
+    return {"sessions": eng.list_sessions(limit)}

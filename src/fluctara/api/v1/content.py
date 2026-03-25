@@ -4,25 +4,22 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for curated content library."""
+"""REST endpoints for curated content library — ORM-backed."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.content.engine import ContentLibrary
+from fluctara.content.orm_engine import ORMContentLibrary
+from fluctara.db.deps import get_db
 
 router = APIRouter(prefix="/api/v1/content", tags=["content"])
 
-_lib: ContentLibrary | None = None
 
-
-def _lazy() -> ContentLibrary:
-    global _lib
-    if _lib is None:
-        _lib = ContentLibrary()
-    return _lib
+def _engine(db: Session = Depends(get_db)) -> ORMContentLibrary:
+    return ORMContentLibrary(db=db)
 
 
 class PlayRequest(BaseModel):
@@ -50,84 +47,128 @@ def list_content(
     featured: bool | None = None,
     search: str | None = None,
     limit: int = 50,
+    eng: ORMContentLibrary = Depends(_engine),
 ):
-    return {"items": _lazy().list_content(category, difficulty, featured, search, limit)}
+    return {"items": eng.list_content(category, difficulty, featured, search, limit)}
 
 
 @router.get("/items/{content_id}")
-def get_content(content_id: str):
-    item = _lazy().get_content(content_id)
+def get_content(
+    content_id: str,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    item = eng.get_content(content_id)
     if not item:
         raise HTTPException(404, "Content not found")
     return item
 
 
 @router.get("/categories")
-def get_categories():
-    return {"categories": _lazy().get_categories()}
+def get_categories(eng: ORMContentLibrary = Depends(_engine)):
+    return {"categories": eng.get_categories()}
 
 
 @router.get("/featured")
-def get_featured():
-    return {"items": _lazy().get_featured()}
+def get_featured(eng: ORMContentLibrary = Depends(_engine)):
+    return {"items": eng.get_featured()}
 
 
 @router.post("/items/{content_id}/rate")
-def rate_content(content_id: str, req: RateRequest):
-    result = _lazy().rate_content(content_id, req.rating)
+def rate_content(
+    content_id: str,
+    req: RateRequest,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    result = eng.rate_content(content_id, req.rating)
     if not result:
         raise HTTPException(404, "Content not found")
     return result
 
 
 @router.post("/play")
-def record_play(req: PlayRequest):
-    return _lazy().record_play(req.user_id, req.content_id, req.completed)
+def record_play(
+    req: PlayRequest,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return eng.record_play(req.user_id, req.content_id, req.completed)
 
 
 @router.get("/history/{user_id}")
-def get_history(user_id: str, limit: int = 20):
-    return {"history": _lazy().get_history(user_id, limit)}
+def get_history(
+    user_id: str,
+    limit: int = 20,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return {"history": eng.get_history(user_id, limit)}
 
 
 @router.post("/favorites/{user_id}/{content_id}")
-def toggle_favorite(user_id: str, content_id: str):
-    return _lazy().toggle_favorite(user_id, content_id)
+def toggle_favorite(
+    user_id: str,
+    content_id: str,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return eng.toggle_favorite(user_id, content_id)
 
 
 @router.get("/favorites/{user_id}")
-def get_favorites(user_id: str):
-    return {"favorites": _lazy().get_favorites(user_id)}
+def get_favorites(
+    user_id: str,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return {"favorites": eng.get_favorites(user_id)}
 
 
 @router.get("/recommendations/{user_id}")
-def get_recommendations(user_id: str, limit: int = 5):
-    return {"recommendations": _lazy().get_recommendations(user_id, limit)}
+def get_recommendations(
+    user_id: str,
+    limit: int = 5,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return {"recommendations": eng.get_recommendations(user_id, limit)}
 
 
 @router.post("/playlists")
-def create_playlist(req: CreatePlaylistRequest):
-    return _lazy().create_playlist(
-        req.user_id, req.title, req.description, req.content_ids, req.is_public
+def create_playlist(
+    req: CreatePlaylistRequest,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return eng.create_playlist(
+        req.user_id,
+        req.title,
+        req.description,
+        req.content_ids,
+        req.is_public,
     )
 
 
 @router.get("/playlists")
-def list_playlists(user_id: str | None = None, public: bool = False):
-    return {"playlists": _lazy().list_playlists(user_id, public)}
+def list_playlists(
+    user_id: str | None = None,
+    public: bool = False,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    return {"playlists": eng.list_playlists(user_id, public)}
 
 
 @router.get("/playlists/{playlist_id}")
-def get_playlist(playlist_id: str):
-    pl = _lazy().get_playlist(playlist_id)
+def get_playlist(
+    playlist_id: str,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    pl = eng.get_playlist(playlist_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
     return pl
 
 
 @router.post("/playlists/{playlist_id}/add/{content_id}")
-def add_to_playlist(playlist_id: str, content_id: str):
-    pl = _lazy().add_to_playlist(playlist_id, content_id)
+def add_to_playlist(
+    playlist_id: str,
+    content_id: str,
+    eng: ORMContentLibrary = Depends(_engine),
+):
+    pl = eng.add_to_playlist(playlist_id, content_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
     return pl

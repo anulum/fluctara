@@ -14,19 +14,22 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.protocols.engine import TinnitusProtocol, VagusMode
 
 
 class ORMClinicalProtocolEngine(PersistentEngineMixin):
     """Clinical protocol engine with persistent session state.
 
     Stores gamma, vagus, HRV, and tinnitus session records so they survive restarts.
-    Computation (audio generation, coherence scoring) stays in the original engine.
+    Audio generation (numpy/Rust) stays in the original ClinicalProtocolEngine.
     """
 
     _engine_name = "protocols"
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
+
+    # --- Per-protocol sessions (legacy) ---
 
     def start_gamma_session(self, duration_min: int = 60) -> dict:
         sid = uuid.uuid4().hex[:16]
@@ -78,5 +81,71 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
     def get_session(self, protocol_type: str, session_id: str) -> dict | None:
         return self._load(f"{protocol_type}_session", session_id)
 
-    def list_sessions(self, protocol_type: str, limit: int = 50) -> list[dict]:
+    def list_sessions_by_type(self, protocol_type: str, limit: int = 50) -> list[dict]:
         return self._list_entities(f"{protocol_type}_session", limit=limit)
+
+    # --- Generic sessions (used by API start/stop/list) ---
+
+    def start_session(self, protocol_type: str, config: dict | None = None) -> dict:
+        sid = uuid.uuid4().hex[:16]
+        data = {
+            "session_id": sid,
+            "protocol_type": protocol_type,
+            "config": config or {},
+            "started_at": datetime.now(UTC).isoformat(),
+            "ended_at": None,
+            "entrainment_strength": 0.0,
+            "compliance_score": 0.0,
+            "coherence_avg": 0.0,
+            "coherence_peak": 0.0,
+            "notes": "",
+        }
+        self._store("protocol_session", sid, data)
+        return data
+
+    def stop_session(self, session_id: str) -> dict | None:
+        s = self._load("protocol_session", session_id)
+        if not s:
+            return None
+        s["ended_at"] = datetime.now(UTC).isoformat()
+        self._store("protocol_session", session_id, s)
+        return s
+
+    def list_sessions(self, limit: int = 20) -> list[dict]:
+        return self._list_entities("protocol_session", limit=limit)
+
+    def get_protocol_info(self, protocol_type: str) -> dict:
+        protocols = {
+            "gamma": {
+                "name": "40Hz Gamma Stimulation",
+                "duration_minutes": 60,
+                "frequency": "daily",
+                "references": [
+                    "Iaccarino et al., Nature 2016",
+                    "Martorell et al., Cell 2019",
+                ],
+                "contraindications": [
+                    "Photosensitive epilepsy",
+                    "Severe hearing impairment",
+                ],
+            },
+            "vagus": {
+                "name": "Vagus Nerve Audio Stimulation",
+                "duration_minutes": 30,
+                "references": ["Porges, Polyvagal Theory 2011"],
+                "modes": [m.value for m in VagusMode],
+            },
+            "hrv": {
+                "name": "HRV Coherence Training",
+                "duration_minutes": 20,
+                "references": ["McCraty et al., HeartMath Institute"],
+                "target_coherence_hz": 0.1,
+            },
+            "tinnitus": {
+                "name": "Tinnitus Management Suite",
+                "duration_minutes": 30,
+                "protocols": [p.value for p in TinnitusProtocol],
+                "references": ["Okamoto et al., PNAS 2010"],
+            },
+        }
+        return protocols.get(protocol_type, {"error": "unknown protocol"})
