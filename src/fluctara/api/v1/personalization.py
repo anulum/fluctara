@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
+from fluctara.personalization.orm_scip import ORMSCIPEngine
 from fluctara.personalization.questionnaire import QuestionnaireManager
 from fluctara.personalization.research_params import (
     EVIDENCE_PRESETS,
@@ -23,7 +26,21 @@ from fluctara.personalization.research_params import (
 
 router = APIRouter(prefix="/api/v1/personalization", tags=["personalization"])
 
-_engine = PersonalizationEngine()
+
+_inmem: PersonalizationEngine | None = None
+
+
+def _get_inmem() -> PersonalizationEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = PersonalizationEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMSCIPEngine:
+    return ORMSCIPEngine(db=db)
+
+
 _questionnaire_mgr = QuestionnaireManager()
 
 
@@ -77,7 +94,7 @@ async def personalize(req: PersonalizeRequest):
         is_pregnant=req.is_pregnant,
         has_psychiatric_condition=req.has_psychiatric_condition,
     )
-    result = _engine.create_profile(user, req.intent, req.duration_min, req.current_hour)
+    result = _get_inmem().create_profile(user, req.intent, req.duration_min, req.current_hour)
     return asdict(result)
 
 

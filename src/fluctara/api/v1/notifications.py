@@ -7,21 +7,29 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.notifications.engine import NotificationEngine
+from fluctara.notifications.orm_engine import ORMNotificationEngine
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
-_engine: NotificationEngine | None = None
+
+_inmem: NotificationEngine | None = None
 
 
-def _lazy() -> NotificationEngine:
-    global _engine
-    if _engine is None:
-        _engine = NotificationEngine()
-    return _engine
+def _get_inmem() -> NotificationEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = NotificationEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMNotificationEngine:
+    return ORMNotificationEngine(db=db)
 
 
 class SendRequest(BaseModel):
@@ -63,12 +71,12 @@ class EscalationRequest(BaseModel):
 
 @router.get("/templates")
 def list_templates():
-    return {"templates": _lazy().list_templates()}
+    return {"templates": _get_inmem().list_templates()}
 
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str):
-    t = _lazy().get_template(template_id)
+    t = _get_inmem().get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
     return t
@@ -76,7 +84,7 @@ def get_template(template_id: str):
 
 @router.post("/send")
 def send_notification(req: SendRequest):
-    n = _lazy().send(
+    n = _get_inmem().send(
         req.user_id, req.template_id, req.context, req.channels, req.priority, req.category
     )
     return asdict(n)
@@ -84,42 +92,42 @@ def send_notification(req: SendRequest):
 
 @router.get("/{user_id}")
 def list_notifications(user_id: str, limit: int = 50, status: str | None = None):
-    return {"notifications": _lazy().list_notifications(user_id, limit, status)}
+    return {"notifications": _get_inmem().list_notifications(user_id, limit, status)}
 
 
 @router.get("/{user_id}/unread_count")
 def unread_count(user_id: str):
-    return {"unread": _lazy().unread_count(user_id)}
+    return {"unread": _get_inmem().unread_count(user_id)}
 
 
 @router.get("/{user_id}/stats")
 def user_stats(user_id: str):
-    return _lazy().user_stats(user_id)
+    return _get_inmem().user_stats(user_id)
 
 
 @router.post("/{notification_id}/read")
 def mark_read(notification_id: str):
-    if not _lazy().mark_read(notification_id):
+    if not _get_inmem().mark_read(notification_id):
         raise HTTPException(404, "Notification not found")
     return {"read": True}
 
 
 @router.post("/{notification_id}/dismiss")
 def dismiss(notification_id: str):
-    if not _lazy().dismiss(notification_id):
+    if not _get_inmem().dismiss(notification_id):
         raise HTTPException(404, "Notification not found")
     return {"dismissed": True}
 
 
 @router.post("/{user_id}/read_all")
 def mark_all_read(user_id: str):
-    count = _lazy().mark_all_read(user_id)
+    count = _get_inmem().mark_all_read(user_id)
     return {"marked_read": count}
 
 
 @router.post("/rules")
 def create_rule(req: RuleRequest):
-    rule = _lazy().create_rule(
+    rule = _get_inmem().create_rule(
         req.name,
         req.user_id,
         req.conditions,
@@ -133,41 +141,41 @@ def create_rule(req: RuleRequest):
 
 @router.get("/rules/{user_id}")
 def list_rules(user_id: str):
-    return {"rules": _lazy().list_rules(user_id)}
+    return {"rules": _get_inmem().list_rules(user_id)}
 
 
 @router.delete("/rules/{rule_id}")
 def delete_rule(rule_id: str):
-    if not _lazy().delete_rule(rule_id):
+    if not _get_inmem().delete_rule(rule_id):
         raise HTTPException(404, "Rule not found")
     return {"deleted": True}
 
 
 @router.post("/rules/evaluate")
 def evaluate_rules(req: EvaluateRequest):
-    fired = _lazy().evaluate_rules(req.user_id, req.metrics)
+    fired = _get_inmem().evaluate_rules(req.user_id, req.metrics)
     return {"fired": [asdict(n) for n in fired]}
 
 
 @router.post("/escalation")
 def create_escalation(req: EscalationRequest):
-    p = _lazy().create_escalation_policy(req.name, req.stages)
+    p = _get_inmem().create_escalation_policy(req.name, req.stages)
     return asdict(p)
 
 
 @router.get("/escalation")
 def list_escalation():
-    return {"policies": _lazy().list_escalation_policies()}
+    return {"policies": _get_inmem().list_escalation_policies()}
 
 
 @router.get("/preferences/{user_id}")
 def get_preferences(user_id: str):
-    return asdict(_lazy().get_preferences(user_id))
+    return asdict(_get_inmem().get_preferences(user_id))
 
 
 @router.put("/preferences/{user_id}")
 def update_preferences(user_id: str, req: PreferencesRequest):
-    prefs = _lazy().update_preferences(
+    prefs = _get_inmem().update_preferences(
         user_id,
         req.enabled_channels,
         req.digest_frequency,
