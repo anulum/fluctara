@@ -1,0 +1,244 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Tests for temporal engine and immersive engine."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import numpy as np
+
+from fluctara.immersive.engine import ImmersiveEngine, NoiseColor
+from fluctara.temporal.engine import TemporalEngine
+
+
+# --- TemporalEngine ---
+
+
+def test_temporal_ingest_and_buffer_size():
+    eng = TemporalEngine()
+    assert eng.buffer_size("hrv") == 0
+    for i in range(100):
+        eng.ingest("hrv", float(i), timestamp=float(i))
+    assert eng.buffer_size("hrv") == 100
+
+
+def test_temporal_detect_trend_rising():
+    eng = TemporalEngine()
+    for i in range(50):
+        eng.ingest("signal", float(i) * 2.0, timestamp=float(i))
+    trend = eng.detect_trend("signal")
+    assert trend["direction"] == "rising"
+    assert trend["slope"] > 0
+
+
+def test_temporal_detect_trend_falling():
+    eng = TemporalEngine()
+    for i in range(50):
+        eng.ingest("signal", 100.0 - float(i) * 2.0, timestamp=float(i))
+    trend = eng.detect_trend("signal")
+    assert trend["direction"] == "falling"
+
+
+def test_temporal_detect_trend_stable():
+    eng = TemporalEngine()
+    for i in range(50):
+        eng.ingest("signal", 50.0, timestamp=float(i))
+    trend = eng.detect_trend("signal")
+    assert trend["direction"] == "stable"
+
+
+def test_temporal_detect_trend_insufficient_data():
+    eng = TemporalEngine()
+    for i in range(5):
+        eng.ingest("signal", float(i))
+    trend = eng.detect_trend("signal")
+    assert trend["direction"] == "stable"
+    assert trend["strength"] == 0.0
+
+
+def test_temporal_detect_cycles():
+    eng = TemporalEngine()
+    sr = 10.0
+    for i in range(200):
+        t = i / sr
+        value = np.sin(2 * np.pi * 0.5 * t) + np.sin(2 * np.pi * 1.0 * t) * 0.5
+        eng.ingest("osc", float(value), timestamp=t)
+    cycles = eng.detect_cycles("osc")
+    assert len(cycles) >= 1
+
+
+def test_temporal_detect_cycles_insufficient():
+    eng = TemporalEngine()
+    for i in range(10):
+        eng.ingest("short", float(i))
+    assert eng.detect_cycles("short") == []
+
+
+def test_temporal_predict():
+    eng = TemporalEngine()
+    for i in range(100):
+        eng.ingest("pred", float(i) * 0.5 + np.sin(i * 0.1), timestamp=float(i))
+    result = eng.predict("pred", horizon_s=10.0, n_points=20)
+    assert len(result["values"]) == 20
+    assert 0 < result["confidence"] < 1.0
+
+
+def test_temporal_predict_insufficient():
+    eng = TemporalEngine()
+    for i in range(10):
+        eng.ingest("short", float(i))
+    result = eng.predict("short", horizon_s=5.0)
+    assert result["values"] == []
+    assert result["confidence"] == 0.0
+
+
+def test_temporal_correlate():
+    eng = TemporalEngine()
+    for i in range(100):
+        eng.ingest("a", float(np.sin(i * 0.1)), timestamp=float(i))
+        eng.ingest("b", float(np.sin(i * 0.1 + 0.5)), timestamp=float(i))
+    results = eng.correlate(["a", "b"])
+    assert len(results) >= 1
+    assert abs(results[0]["coefficient"]) > 0.3
+
+
+def test_temporal_correlate_insufficient():
+    eng = TemporalEngine()
+    for i in range(10):
+        eng.ingest("x", float(i))
+        eng.ingest("y", float(i))
+    assert eng.correlate(["x", "y"]) == []
+
+
+def test_temporal_match_templates():
+    eng = TemporalEngine()
+    # Feed circadian-like pattern
+    for i in range(200):
+        eng.ingest("circ", float(np.sin(2 * np.pi * i / 100)), timestamp=float(i))
+    matches = eng.match_templates("circ", threshold=0.5)
+    assert len(matches) >= 1
+    templates_found = {m["template"] for m in matches}
+    assert "circadian" in templates_found or "entrainment" in templates_found
+
+
+def test_temporal_match_templates_insufficient():
+    eng = TemporalEngine()
+    for i in range(10):
+        eng.ingest("short", float(i))
+    assert eng.match_templates("short") == []
+
+
+def test_temporal_get_events_near():
+    eng = TemporalEngine()
+    date = datetime(2020, 3, 15)
+    events = eng.get_events_near(date, window_days=30)
+    assert any(e["id"] == "PAN_2020" for e in events)
+
+
+def test_temporal_get_events_anniversary():
+    eng = TemporalEngine()
+    date = datetime(2025, 9, 15)
+    events = eng.get_events_near(date, window_days=5)
+    anniversaries = [e for e in events if e.get("anniversary")]
+    assert any(e["id"] == "EC_2008" for e in anniversaries)
+
+
+# --- ImmersiveEngine ---
+
+
+def test_immersive_generate_noise_pink():
+    eng = ImmersiveEngine(sample_rate=8000)
+    result = eng.generate_noise("pink", duration_s=1.0, amplitude=0.5)
+    assert result["color"] == "pink"
+    assert result["samples"] == 8000
+    assert result["peak"] <= 0.5 + 0.01
+
+
+def test_immersive_generate_noise_white():
+    eng = ImmersiveEngine(sample_rate=8000)
+    result = eng.generate_noise("white", duration_s=0.5)
+    assert result["samples"] == 4000
+
+
+def test_immersive_generate_noise_brown():
+    eng = ImmersiveEngine(sample_rate=8000)
+    result = eng.generate_noise("brown", duration_s=0.5)
+    assert result["color"] == "brown"
+
+
+def test_immersive_generate_noise_blue():
+    eng = ImmersiveEngine(sample_rate=8000)
+    result = eng.generate_noise("blue", duration_s=0.5)
+    assert result["color"] == "blue"
+
+
+def test_immersive_compute_spatial_center():
+    eng = ImmersiveEngine()
+    s = eng.compute_spatial(azimuth=0.0)
+    assert abs(s["itd_us"]) < 1.0
+    assert abs(s["ild_db"]) < 1.0
+
+
+def test_immersive_compute_spatial_left():
+    eng = ImmersiveEngine()
+    s = eng.compute_spatial(azimuth=90.0)
+    assert s["itd_us"] > 0
+    assert s["gain_l"] < s["gain_r"]
+
+
+def test_immersive_compute_spatial_distance():
+    eng = ImmersiveEngine()
+    near = eng.compute_spatial(azimuth=0.0, distance=1.0)
+    far = eng.compute_spatial(azimuth=0.0, distance=5.0)
+    assert near["gain_l"] > far["gain_l"]
+
+
+def test_immersive_list_journeys():
+    eng = ImmersiveEngine()
+    journeys = eng.list_journeys()
+    assert len(journeys) == 4
+    themes = {j["theme"] for j in journeys}
+    assert "ocean" in themes and "forest" in themes
+
+
+def test_immersive_get_journey():
+    eng = ImmersiveEngine()
+    journeys = eng.list_journeys()
+    jid = journeys[0]["journey_id"]
+    j = eng.get_journey(jid)
+    assert j is not None
+    assert j["journey_id"] == jid
+    assert eng.get_journey("fake") is None
+
+
+def test_immersive_start_and_stop_session():
+    eng = ImmersiveEngine()
+    session = eng.start_session()
+    assert session.session_id
+    assert session.started_at
+    assert session.ended_at is None
+
+    stopped = eng.stop_session(session.session_id)
+    assert stopped is not None
+    assert stopped.ended_at is not None
+
+
+def test_immersive_list_sessions():
+    eng = ImmersiveEngine()
+    eng.start_session()
+    eng.start_session()
+    sessions = eng.list_sessions()
+    assert len(sessions) == 2
+
+
+def test_immersive_get_noise_types():
+    eng = ImmersiveEngine()
+    types = eng.get_noise_types()
+    assert len(types) == len(NoiseColor)
+    colors = {t["color"] for t in types}
+    assert "pink" in colors and "brown" in colors

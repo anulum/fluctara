@@ -1,0 +1,331 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Tests for clinical validation framework: instruments, randomization, stats, regulatory."""
+
+from __future__ import annotations
+
+import pytest
+
+from fluctara.clinicalvalidation.engine import (
+    BlindingType,
+    ClinicalValidationEngine,
+    InstrumentLibrary,
+    RandomizationEngine,
+    RandomizationType,
+    RegulatoryStatus,
+    RegulatoryTracker,
+    StatisticalAnalyzer,
+    StudyArm,
+)
+
+
+def test_instrument_library_list_all():
+    lib = InstrumentLibrary()
+    instruments = lib.list()
+    assert len(instruments) == 4
+    ids = {i["instrument_id"] for i in instruments}
+    assert ids == {"PHQ-9", "GAD-7", "PSS-10", "ISI"}
+
+
+def test_instrument_library_filter_by_domain():
+    lib = InstrumentLibrary()
+    depression = lib.list(domain="depression")
+    assert len(depression) == 1
+    assert depression[0]["abbreviation"] == "PHQ-9"
+
+
+def test_instrument_get():
+    lib = InstrumentLibrary()
+    phq = lib.get("PHQ-9")
+    assert phq is not None
+    assert phq.items == 9
+    assert phq.score_range == (0, 27)
+    assert lib.get("NONEXISTENT") is None
+
+
+def test_instrument_score_phq9():
+    lib = InstrumentLibrary()
+    result = lib.score("PHQ-9", [1, 2, 1, 2, 1, 2, 1, 2, 1])
+    assert result["score"] == 13
+    assert result["interpretation"] == "moderate"
+    assert result["mcid"] == 5
+
+
+def test_instrument_score_minimal():
+    lib = InstrumentLibrary()
+    result = lib.score("PHQ-9", [0, 0, 0, 0, 0, 0, 0, 0, 0])
+    assert result["score"] == 0
+    assert result["interpretation"] == "minimal"
+
+
+def test_instrument_score_severe():
+    lib = InstrumentLibrary()
+    result = lib.score("PHQ-9", [3, 3, 3, 3, 3, 3, 3, 3, 3])
+    assert result["score"] == 27
+    assert result["interpretation"] == "severe"
+
+
+def test_instrument_score_unknown_raises():
+    lib = InstrumentLibrary()
+    with pytest.raises(KeyError):
+        lib.score("FAKE", [1, 2, 3])
+
+
+def test_randomization_simple():
+    eng = RandomizationEngine()
+    arms = [
+        StudyArm("a", "Treatment", "", "active", 30),
+        StudyArm("b", "Control", "", "sham", 30),
+    ]
+    assignments = {eng.randomize(RandomizationType.SIMPLE, arms) for _ in range(50)}
+    assert "a" in assignments or "b" in assignments
+
+
+def test_randomization_block():
+    eng = RandomizationEngine()
+    arms = [
+        StudyArm("a", "Treatment", "", "active", 30),
+        StudyArm("b", "Control", "", "sham", 30),
+    ]
+    results = [eng.randomize(RandomizationType.BLOCK, arms) for _ in range(20)]
+    assert "a" in results and "b" in results
+
+
+def test_randomization_stratified():
+    eng = RandomizationEngine()
+    arms = [
+        StudyArm("a", "Treatment", "", "active", 30),
+        StudyArm("b", "Control", "", "sham", 30),
+    ]
+    strata = {"sex": "F", "age_group": "adult"}
+    results = [eng.randomize(RandomizationType.STRATIFIED, arms, strata) for _ in range(10)]
+    assert "a" in results and "b" in results
+
+
+def test_randomization_adaptive():
+    eng = RandomizationEngine()
+    arms = [
+        StudyArm("a", "Treatment", "", "active", 30, current_n=5),
+        StudyArm("b", "Control", "", "sham", 30, current_n=3),
+    ]
+    result = eng.randomize(RandomizationType.ADAPTIVE, arms)
+    assert result == "b"
+
+
+def test_randomization_unknown_raises():
+    eng = RandomizationEngine()
+    arms = [StudyArm("a", "Treatment", "", "active", 30)]
+    with pytest.raises(ValueError):
+        eng.randomize("bogus", arms)
+
+
+def test_stats_effect_size():
+    stats = StatisticalAnalyzer()
+    g1 = [10.0, 12.0, 11.0, 13.0, 14.0]
+    g2 = [8.0, 9.0, 7.0, 10.0, 11.0]
+    result = stats.effect_size(g1, g2)
+    assert "cohens_d" in result
+    assert result["cohens_d"] > 0
+    assert len(result["ci_95"]) == 2
+
+
+def test_stats_independent_t_test():
+    stats = StatisticalAnalyzer()
+    g1 = [15.0, 16.0, 14.0, 17.0, 18.0]
+    g2 = [10.0, 11.0, 12.0, 9.0, 13.0]
+    result = stats.independent_t_test(g1, g2)
+    assert result["t_statistic"] > 0
+    assert result["df"] == 8
+    assert result["mean_diff"] > 0
+
+
+def test_stats_paired_t_test():
+    stats = StatisticalAnalyzer()
+    pre = [20.0, 18.0, 22.0, 19.0, 21.0]
+    post = [15.0, 14.0, 16.0, 13.0, 17.0]
+    result = stats.paired_t_test(pre, post)
+    assert result["t_statistic"] > 0
+    assert result["mean_diff"] > 0
+    assert result["df"] == 4
+
+
+def test_stats_responder_rate():
+    stats = StatisticalAnalyzer()
+    pre = [20.0, 18.0, 15.0, 22.0]
+    post = [10.0, 12.0, 14.0, 8.0]
+    result = stats.responder_rate(pre, post, mcid=5)
+    assert result["total"] == 4
+    assert result["responders"] >= 2
+    assert 0 <= result["responder_rate"] <= 1.0
+
+
+def test_stats_sample_size():
+    stats = StatisticalAnalyzer()
+    result = stats.sample_size(effect_size=0.5)
+    assert result["n_per_arm"] > 0
+    assert result["total_n"] == result["n_per_arm"] * 2
+    assert result["alpha"] == 0.05
+    assert result["power"] == 0.80
+
+
+def test_regulatory_tracker_register_and_report():
+    tracker = RegulatoryTracker()
+    reg = tracker.register_study("S1", "US")
+    assert reg["study_id"] == "S1"
+    assert "IRB approval" in reg["requirements"]
+
+    report = tracker.get_compliance_report("S1")
+    assert report["approved_count"] == 0
+    assert report["compliance_pct"] == 0.0
+
+
+def test_regulatory_tracker_update_status():
+    tracker = RegulatoryTracker()
+    tracker.register_study("S1", "EU")
+    tracker.update_status("S1", "Ethics committee approval", RegulatoryStatus.APPROVED)
+    report = tracker.get_compliance_report("S1")
+    assert report["approved_count"] == 1
+    assert report["compliance_pct"] > 0
+
+
+def test_regulatory_tracker_audit_log():
+    tracker = RegulatoryTracker()
+    tracker.register_study("S1", "CA")
+    tracker.update_status("S1", "REB approval", RegulatoryStatus.UNDER_REVIEW)
+    log = tracker.audit_log("S1")
+    assert len(log) == 2
+    assert log[0]["action"] == "registered"
+    assert log[1]["action"] == "status_update"
+
+
+def test_regulatory_tracker_unknown_study():
+    tracker = RegulatoryTracker()
+    with pytest.raises(KeyError):
+        tracker.update_status("MISSING", "IRB", "approved")
+    with pytest.raises(KeyError):
+        tracker.get_compliance_report("MISSING")
+
+
+def test_regulatory_get_requirements_unknown_region():
+    tracker = RegulatoryTracker()
+    reqs = tracker.get_requirements("XX")
+    assert reqs == ["Ethics approval", "Trial registration"]
+
+
+def test_engine_create_and_get_study():
+    engine = ClinicalValidationEngine()
+    arms = [
+        {"name": "Treatment", "intervention_type": "active"},
+        {"name": "Sham", "intervention_type": "sham"},
+    ]
+    study = engine.create_study(
+        title="Entrainment vs Sham",
+        arms=arms,
+        primary_endpoints=["PHQ-9 change"],
+        blinding=BlindingType.DOUBLE_BLIND,
+        randomization=RandomizationType.SIMPLE,
+        target_n=60,
+    )
+    assert study["title"] == "Entrainment vs Sham"
+    assert len(study["arms"]) == 2
+
+    fetched = engine.get_study(study["study_id"])
+    assert fetched["study_id"] == study["study_id"]
+
+
+def test_engine_enroll_and_assess():
+    engine = ClinicalValidationEngine()
+    study = engine.create_study(
+        title="Test",
+        arms=[{"name": "Active"}, {"name": "Control"}],
+        primary_endpoints=["PHQ-9"],
+        blinding=BlindingType.SINGLE_BLIND,
+        randomization=RandomizationType.BLOCK,
+        target_n=40,
+    )
+    sid = study["study_id"]
+    p = engine.enroll_participant(sid, {"age": 35, "sex": "F"}, consent_version="1.0")
+    assert p["study_id"] == sid
+
+    assessment = engine.record_assessment(p["participant_id"], "PHQ-9", [1] * 9)
+    assert assessment["score"] == 9
+    assert assessment["interpretation"] == "mild"
+
+
+def test_engine_report_ae():
+    engine = ClinicalValidationEngine()
+    study = engine.create_study(
+        title="AE test",
+        arms=[{"name": "Active"}],
+        primary_endpoints=["ISI"],
+        blinding=BlindingType.OPEN_LABEL,
+        randomization=RandomizationType.SIMPLE,
+        target_n=10,
+    )
+    p = engine.enroll_participant(study["study_id"], {"age": 40}, consent_version="2.0")
+    ae = engine.report_ae(
+        p["participant_id"],
+        description="Headache",
+        severity="mild",
+        seriousness="non-serious",
+        relatedness="possibly related",
+    )
+    assert ae["description"] == "Headache"
+    assert ae["severity"] == "mild"
+
+
+def test_engine_analyze_study():
+    engine = ClinicalValidationEngine()
+    study = engine.create_study(
+        title="Analyze",
+        arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
+        primary_endpoints=["GAD-7"],
+        blinding=BlindingType.DOUBLE_BLIND,
+        randomization=RandomizationType.SIMPLE,
+        target_n=20,
+    )
+    sid = study["study_id"]
+    for _ in range(5):
+        p = engine.enroll_participant(sid, {"age": 30}, consent_version="1.0")
+        engine.record_assessment(p["participant_id"], "GAD-7", [2, 1, 2, 1, 2, 1, 2])
+
+    result = engine.analyze_study(sid)
+    assert result["enrolled"] == 5
+    assert "arm_summaries" in result
+    assert "comparisons" in result
+
+
+def test_engine_list_studies():
+    engine = ClinicalValidationEngine()
+    assert engine.list_studies() == []
+    engine.create_study(
+        title="S1",
+        arms=[{"name": "A"}],
+        primary_endpoints=["PHQ-9"],
+        blinding=BlindingType.OPEN_LABEL,
+        randomization=RandomizationType.SIMPLE,
+        target_n=10,
+    )
+    assert len(engine.list_studies()) == 1
+
+
+def test_engine_unknown_study_raises():
+    engine = ClinicalValidationEngine()
+    with pytest.raises(KeyError):
+        engine.get_study("nope")
+    with pytest.raises(KeyError):
+        engine.enroll_participant("nope", {}, "1.0")
+    with pytest.raises(KeyError):
+        engine.analyze_study("nope")
+
+
+def test_engine_unknown_participant_raises():
+    engine = ClinicalValidationEngine()
+    with pytest.raises(KeyError):
+        engine.record_assessment("nope", "PHQ-9", [0] * 9)
+    with pytest.raises(KeyError):
+        engine.report_ae("nope", "x", "mild", "non-serious", "unrelated")
