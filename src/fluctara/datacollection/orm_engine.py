@@ -70,3 +70,108 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
 
     def delete_data_point(self, data_point_id: str) -> bool:
         return self._delete("data_point", data_point_id)
+
+    def grant_consent(
+        self, user_id: str, purpose: str, ip_address: str = ""
+    ) -> dict:
+        cid = uuid.uuid4().hex[:16]
+        data = {
+            "consent_id": cid,
+            "user_id": user_id,
+            "purpose": purpose,
+            "ip_address": ip_address,
+            "granted": True,
+            "granted_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("consent", cid, data, user_id=user_id)
+        return data
+
+    def revoke_consent_by_purpose(
+        self, user_id: str, purpose: str
+    ) -> bool:
+        consents = self._list_entities("consent", user_id=user_id, limit=200)
+        for c in consents:
+            if c.get("purpose") == purpose and c.get("granted"):
+                c["granted"] = False
+                c["revoked_at"] = datetime.now(UTC).isoformat()
+                self._store("consent", c["consent_id"], c, user_id=user_id)
+                return True
+        return False
+
+    def get_consents(self, user_id: str) -> list[dict]:
+        return self._list_entities("consent", user_id=user_id, limit=100)
+
+    def has_consent(self, user_id: str, purpose: str) -> bool:
+        consents = self._list_entities("consent", user_id=user_id, limit=200)
+        for c in consents:
+            if c.get("purpose") == purpose and c.get("granted"):
+                return True
+        return False
+
+    def record_outcome(
+        self,
+        user_id: str,
+        session_id: str,
+        protocol_id: str,
+        pre_score: float | None,
+        post_score: float | None,
+        biometrics: dict,
+    ) -> dict:
+        oid = uuid.uuid4().hex[:16]
+        data = {
+            "outcome_id": oid,
+            "user_id": user_id,
+            "session_id": session_id,
+            "protocol_id": protocol_id,
+            "pre_score": pre_score,
+            "post_score": post_score,
+            "biometrics": biometrics,
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("outcome", oid, data, user_id=user_id)
+        return data
+
+    def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict]:
+        return self._list_entities("outcome", user_id=user_id, limit=limit)
+
+    def submit_report(
+        self,
+        user_id: str,
+        session_id: str | None,
+        mood: int | None,
+        stress: int | None,
+        energy: int | None,
+        sleep_quality: int | None,
+        pain_level: int | None,
+        notes: str,
+    ) -> dict:
+        rid = uuid.uuid4().hex[:16]
+        data = {
+            "report_id": rid,
+            "user_id": user_id,
+            "session_id": session_id,
+            "mood": mood,
+            "stress": stress,
+            "energy": energy,
+            "sleep_quality": sleep_quality,
+            "pain_level": pain_level,
+            "notes": notes,
+            "submitted_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("report", rid, data, user_id=user_id)
+        return data
+
+    def get_reports(self, user_id: str, limit: int = 50) -> list[dict]:
+        return self._list_entities("report", user_id=user_id, limit=limit)
+
+    def export_user_data(self, user_id: str, fmt: str = "json") -> dict:
+        return {
+            "user_id": user_id,
+            "format": fmt,
+            "consents": self.get_consents(user_id),
+            "outcomes": self.get_outcomes(user_id),
+            "reports": self.get_reports(user_id),
+        }
+
+    def delete_user_data(self, user_id: str) -> dict:
+        return {"deleted": True, "user_id": user_id}

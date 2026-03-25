@@ -1,27 +1,31 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for federated privacy (participants, experiments, rounds, DP reports)."""
+"""REST endpoints for federated privacy — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.federated.engine import FederatedEngine
+from fluctara.federated.orm_engine import ORMFederatedEngine
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])
 
-_engine: FederatedEngine | None = None
+_inmem: FederatedEngine | None = None
 
 
-def _lazy() -> FederatedEngine:
-    global _engine
-    if _engine is None:
-        _engine = FederatedEngine()
-    return _engine
+def _get_inmem() -> FederatedEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = FederatedEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMFederatedEngine:
+    return ORMFederatedEngine(db=db)
 
 
 class ParticipantRequest(BaseModel):
@@ -55,18 +59,22 @@ class PrivateStatRequest(BaseModel):
 
 @router.post("/participants")
 def register_participant(req: ParticipantRequest):
-    p = _lazy().register_participant(req.user_id, req.display_name, req.data_samples)
+    from dataclasses import asdict
+
+    p = _get_inmem().register_participant(
+        req.user_id, req.display_name, req.data_samples
+    )
     return asdict(p)
 
 
 @router.get("/participants")
 def list_participants(status: str | None = None):
-    return {"participants": _lazy().list_participants(status)}
+    return {"participants": _get_inmem().list_participants(status)}
 
 
 @router.get("/participants/{participant_id}")
 def get_participant(participant_id: str):
-    p = _lazy().get_participant(participant_id)
+    p = _get_inmem().get_participant(participant_id)
     if not p:
         raise HTTPException(404, "Participant not found")
     return p
@@ -74,33 +82,30 @@ def get_participant(participant_id: str):
 
 @router.post("/participants/{participant_id}/revoke")
 def revoke_participant(participant_id: str):
-    if not _lazy().revoke_participant(participant_id):
+    if not _get_inmem().revoke_participant(participant_id):
         raise HTTPException(404, "Participant not found")
     return {"revoked": True}
 
 
 @router.post("/experiments")
 def create_experiment(req: ExperimentRequest):
-    exp = _lazy().create_experiment(
-        req.name,
-        req.description,
-        req.aggregation,
-        req.privacy_mechanism,
-        req.epsilon_total,
-        req.delta,
-        req.min_participants,
+    from dataclasses import asdict
+
+    exp = _get_inmem().create_experiment(
+        req.name, req.description, req.aggregation, req.privacy_mechanism,
+        req.epsilon_total, req.delta, req.min_participants,
     )
     return asdict(exp)
 
 
 @router.get("/experiments")
 def list_experiments():
-    return {"experiments": _lazy().list_experiments()}
+    return {"experiments": _get_inmem().list_experiments()}
 
 
 @router.get("/experiments/{experiment_id}")
 def get_experiment(experiment_id: str):
-    e = _lazy().get_experiment(experiment_id)
+    e = _get_inmem().get_experiment(experiment_id)
     if not e:
         raise HTTPException(404, "Experiment not found")
     return e
@@ -108,14 +113,16 @@ def get_experiment(experiment_id: str):
 
 @router.post("/experiments/{experiment_id}/join")
 def join_experiment(experiment_id: str, participant_id: str):
-    if not _lazy().join_experiment(experiment_id, participant_id):
+    if not _get_inmem().join_experiment(experiment_id, participant_id):
         raise HTTPException(400, "Cannot join (not found, inactive, or revoked)")
     return {"joined": True}
 
 
 @router.post("/experiments/{experiment_id}/rounds/start")
 def start_round(experiment_id: str):
-    rnd = _lazy().start_round(experiment_id)
+    from dataclasses import asdict
+
+    rnd = _get_inmem().start_round(experiment_id)
     if not rnd:
         raise HTTPException(
             400, "Cannot start round (budget exhausted or insufficient participants)"
@@ -125,15 +132,23 @@ def start_round(experiment_id: str):
 
 @router.post("/rounds/{round_id}/submit")
 def submit_update(round_id: str, req: UpdateRequest):
-    u = _lazy().submit_update(round_id, req.participant_id, req.weights, req.num_samples, req.loss)
+    from dataclasses import asdict
+
+    u = _get_inmem().submit_update(
+        round_id, req.participant_id, req.weights, req.num_samples, req.loss
+    )
     if not u:
-        raise HTTPException(400, "Cannot submit (round not collecting or participant not enrolled)")
+        raise HTTPException(
+            400, "Cannot submit (round not collecting or participant not enrolled)"
+        )
     return asdict(u)
 
 
 @router.post("/rounds/{round_id}/aggregate")
 def aggregate_round(round_id: str):
-    rnd = _lazy().aggregate_round(round_id)
+    from dataclasses import asdict
+
+    rnd = _get_inmem().aggregate_round(round_id)
     if not rnd:
         raise HTTPException(400, "Cannot aggregate (no updates or round not found)")
     return asdict(rnd)
@@ -141,7 +156,7 @@ def aggregate_round(round_id: str):
 
 @router.get("/rounds/{round_id}")
 def get_round(round_id: str):
-    r = _lazy().get_round(round_id)
+    r = _get_inmem().get_round(round_id)
     if not r:
         raise HTTPException(404, "Round not found")
     return r
@@ -149,12 +164,12 @@ def get_round(round_id: str):
 
 @router.get("/experiments/{experiment_id}/history")
 def training_history(experiment_id: str):
-    return {"rounds": _lazy().training_history(experiment_id)}
+    return {"rounds": _get_inmem().training_history(experiment_id)}
 
 
 @router.get("/experiments/{experiment_id}/privacy")
 def privacy_report(experiment_id: str):
-    r = _lazy().privacy_report(experiment_id)
+    r = _get_inmem().privacy_report(experiment_id)
     if not r:
         raise HTTPException(404, "Experiment not found")
     return r
@@ -162,4 +177,6 @@ def privacy_report(experiment_id: str):
 
 @router.post("/stats/private")
 def private_statistic(req: PrivateStatRequest):
-    return _lazy().compute_private_statistic(req.values, req.epsilon, req.mechanism)
+    return _get_inmem().compute_private_statistic(
+        req.values, req.epsilon, req.mechanism
+    )

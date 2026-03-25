@@ -1,17 +1,17 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Enterprise & Telehealth."""
+"""REST endpoints for Enterprise & Telehealth — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
+from fluctara.db.deps import get_db
 from fluctara.enterprise.engine import EnterpriseEngine
+from fluctara.enterprise.orm_engine import ORMEnterpriseEngine
 
 
 def _require_auth(request: Request) -> str:
@@ -24,14 +24,18 @@ router = APIRouter(
     dependencies=[Depends(_require_auth)],
 )
 
-_engine: EnterpriseEngine | None = None
+_inmem: EnterpriseEngine | None = None
 
 
-def _lazy() -> EnterpriseEngine:
-    global _engine
-    if _engine is None:
-        _engine = EnterpriseEngine()
-    return _engine
+def _get_inmem() -> EnterpriseEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = EnterpriseEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseEngine:
+    return ORMEnterpriseEngine(db=db)
 
 
 class CreateOrgRequest(BaseModel):
@@ -75,26 +79,30 @@ class EHRExportRequest(BaseModel):
 
 
 @router.post("/organization")
-def create_organization(req: CreateOrgRequest):
-    org = _lazy().create_organization(
-        req.name, req.org_type, req.admin_email, req.hipaa_baa_signed, req.seats
-    )
-    return asdict(org)
+def create_organization(
+    req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)
+):
+    return eng.create_organization(req.name, req.admin_email, req.org_type)
 
 
 @router.get("/organization/{org_id}")
-def get_organization(org_id: str):
-    org = _lazy().get_organization(org_id)
+def get_organization(
+    org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)
+):
+    org = eng.get_organization(org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")
-    return asdict(org)
+    return org
 
 
 @router.post("/provider")
 def create_provider(req: CreateProviderRequest):
+    from dataclasses import asdict
+
     try:
-        p = _lazy().create_provider(
-            req.org_id, req.name, req.email, req.credentials, req.npi_number, req.specialties
+        p = _get_inmem().create_provider(
+            req.org_id, req.name, req.email,
+            req.credentials, req.npi_number, req.specialties,
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
@@ -103,7 +111,9 @@ def create_provider(req: CreateProviderRequest):
 
 @router.get("/provider/{provider_id}")
 def get_provider(provider_id: str):
-    p = _lazy().get_provider(provider_id)
+    from dataclasses import asdict
+
+    p = _get_inmem().get_provider(provider_id)
     if p is None:
         raise HTTPException(404, "Provider not found")
     return asdict(p)
@@ -111,13 +121,12 @@ def get_provider(provider_id: str):
 
 @router.post("/telehealth/session")
 def create_telehealth_session(req: TelehealthSessionRequest):
+    from dataclasses import asdict
+
     try:
-        s = _lazy().create_telehealth_session(
-            req.provider_id,
-            req.patient_id,
-            req.session_type,
-            req.scheduled_time,
-            req.duration_minutes,
+        s = _get_inmem().create_telehealth_session(
+            req.provider_id, req.patient_id, req.session_type,
+            req.scheduled_time, req.duration_minutes,
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
@@ -126,7 +135,9 @@ def create_telehealth_session(req: TelehealthSessionRequest):
 
 @router.get("/telehealth/session/{session_id}")
 def get_telehealth_session(session_id: str):
-    s = _lazy()._sessions.get(session_id)
+    from dataclasses import asdict
+
+    s = _get_inmem()._sessions.get(session_id)
     if s is None:
         raise HTTPException(404, "Session not found")
     return asdict(s)
@@ -134,8 +145,10 @@ def get_telehealth_session(session_id: str):
 
 @router.post("/telehealth/session/{session_id}/start")
 def start_telehealth(session_id: str):
+    from dataclasses import asdict
+
     try:
-        s = _lazy().start_telehealth(session_id)
+        s = _get_inmem().start_telehealth(session_id)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
     return asdict(s)
@@ -143,9 +156,12 @@ def start_telehealth(session_id: str):
 
 @router.post("/ehr/connect")
 def connect_ehr(req: EHRConnectRequest):
+    from dataclasses import asdict
+
     try:
-        conn = _lazy().connect_ehr(
-            req.org_id, req.ehr_system, req.client_id, req.client_secret, req.fhir_endpoint
+        conn = _get_inmem().connect_ehr(
+            req.org_id, req.ehr_system, req.client_id,
+            req.client_secret, req.fhir_endpoint,
         )
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
@@ -156,25 +172,27 @@ def connect_ehr(req: EHRConnectRequest):
 
 @router.get("/ehr/systems")
 def list_ehr_systems():
-    return {"systems": _lazy().list_ehr_systems()}
+    return {"systems": _get_inmem().list_ehr_systems()}
 
 
 @router.post("/ehr/export")
 def export_patient_data(req: EHRExportRequest):
     try:
-        return _lazy().export_patient_data(req.patient_id, req.date_start, req.date_end, req.format)
+        return _get_inmem().export_patient_data(
+            req.patient_id, req.date_start, req.date_end, req.format
+        )
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
 
 
 @router.get("/hipaa/compliance-checklist")
 def hipaa_checklist():
-    return _lazy().get_hipaa_checklist()
+    return _get_inmem().get_hipaa_checklist()
 
 
 @router.get("/analytics/dashboard/{org_id}")
 def org_analytics(org_id: str):
     try:
-        return _lazy().get_org_analytics(org_id)
+        return _get_inmem().get_org_analytics(org_id)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None

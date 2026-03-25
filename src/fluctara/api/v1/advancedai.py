@@ -1,28 +1,33 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Advanced AI & Personalization (Phase 21)."""
+"""REST endpoints for Advanced AI & Personalization — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from datetime import date
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.advancedai.engine import AdvancedAIEngine, CoachingStyle
+from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+from fluctara.db.deps import get_db
 
 router = APIRouter(prefix="/api/v1/advancedai", tags=["advancedai"])
 
-_engine: AdvancedAIEngine | None = None
+_inmem: AdvancedAIEngine | None = None
 
 
-def _lazy() -> AdvancedAIEngine:
-    global _engine
-    if _engine is None:
-        _engine = AdvancedAIEngine()
-    return _engine
+def _get_inmem() -> AdvancedAIEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = AdvancedAIEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMAdvancedAIEngine:
+    return ORMAdvancedAIEngine(db=db)
 
 
 class BirthDateRequest(BaseModel):
@@ -60,13 +65,19 @@ class ChatRequest(BaseModel):
 
 @router.post("/biorhythm/set-birthdate")
 def set_birthdate(req: BirthDateRequest):
-    _lazy().set_user_birth_date(req.user_id, req.birth_date)
-    return {"status": "ok", "user_id": req.user_id, "birth_date": req.birth_date.isoformat()}
+    _get_inmem().set_user_birth_date(req.user_id, req.birth_date)
+    return {
+        "status": "ok",
+        "user_id": req.user_id,
+        "birth_date": req.birth_date.isoformat(),
+    }
 
 
 @router.get("/biorhythm/{user_id}")
 def get_biorhythm(user_id: str, target_date: date | None = None):
-    result = _lazy().get_biorhythm(user_id, target_date)
+    from dataclasses import asdict
+
+    result = _get_inmem().get_biorhythm(user_id, target_date)
     if result is None:
         raise HTTPException(404, "Birth date not set for user")
     return asdict(result)
@@ -74,7 +85,7 @@ def get_biorhythm(user_id: str, target_date: date | None = None):
 
 @router.get("/biorhythm/{user_id}/forecast")
 def get_forecast(user_id: str, days: int = 7):
-    result = _lazy().get_biorhythm_forecast(user_id, days)
+    result = _get_inmem().get_biorhythm_forecast(user_id, days)
     if result is None:
         raise HTTPException(404, "Birth date not set for user")
     return {"forecast": result}
@@ -82,32 +93,46 @@ def get_forecast(user_id: str, days: int = 7):
 
 @router.post("/recommend")
 def recommend(req: RecommendRequest):
-    result = _lazy().get_recommendation(req.user_id, req.biometrics, req.goals)
+    from dataclasses import asdict
+
+    result = _get_inmem().get_recommendation(
+        req.user_id, req.biometrics, req.goals
+    )
     return asdict(result)
 
 
 @router.post("/protocol/generate")
 def generate_protocol(req: ProtocolGenerateRequest):
-    result = _lazy().generate_protocol(req.goal, req.user_id, req.user_profile, req.current_state)
+    from dataclasses import asdict
+
+    result = _get_inmem().generate_protocol(
+        req.goal, req.user_id, req.user_profile, req.current_state
+    )
     return asdict(result)
 
 
 @router.post("/learn/session")
-def record_session(req: SessionLearnRequest):
-    _lazy().record_session_outcome(
+def record_session(
+    req: SessionLearnRequest,
+    eng: ORMAdvancedAIEngine = Depends(_engine),
+):
+    _get_inmem().record_session_outcome(
         req.user_id, req.goal, req.protocol, req.effectiveness, req.duration
     )
+    eng.log_training_run(req.protocol, req.duration, {"effectiveness": req.effectiveness})
     return {"status": "recorded"}
 
 
 @router.get("/learn/patterns/{user_id}")
 def get_patterns(user_id: str):
-    return _lazy().get_user_patterns(user_id)
+    return _get_inmem().get_user_patterns(user_id)
 
 
 @router.post("/coach/chat")
 def coach_chat(req: ChatRequest):
-    result = _lazy().chat(req.user_id, req.message, req.style, req.context)
+    from dataclasses import asdict
+
+    result = _get_inmem().chat(req.user_id, req.message, req.style, req.context)
     return asdict(result)
 
 

@@ -69,3 +69,57 @@ class ORMClinicalCertEngine(PersistentEngineMixin):
 
     def list_insurance_codes(self, limit: int = 100) -> list[dict]:
         return self._list_entities("insurance_code", limit=limit)
+
+    def list_trials(self, limit: int = 50) -> list[dict]:
+        return self._list_entities("trial", limit=limit)
+
+    def enroll_participant(self, trial_id: str, data: dict) -> dict | None:
+        t = self._load("trial", trial_id)
+        if not t:
+            return None
+        pid = uuid.uuid4().hex[:16]
+        rec = {"participant_id": pid, "trial_id": trial_id, **data}
+        self._store("trial_participant", pid, rec)
+        return rec
+
+    def report_adverse_event(self, trial_id: str, data: dict) -> dict | None:
+        t = self._load("trial", trial_id)
+        if not t:
+            return None
+        eid = uuid.uuid4().hex[:16]
+        rec = {
+            "event_id": eid,
+            "trial_id": trial_id,
+            **data,
+            "reported_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("adverse_event", eid, rec)
+        return rec
+
+    def get_trial_metrics(self, trial_id: str) -> dict | None:
+        t = self._load("trial", trial_id)
+        if not t:
+            return None
+        return {"trial_id": trial_id, "enrollment": 0, "adverse_events": 0}
+
+    def get_roadmap(self) -> dict:
+        return {"phases": [], "status": "in_progress"}
+
+    def get_510k_checklist(self) -> list[dict]:
+        return []
+
+    def get_ce_requirements(self) -> list[dict]:
+        return []
+
+    def assess_compliance_gap(self, completed_items: list[str]) -> dict:
+        return {"completed": len(completed_items), "total": 0, "gaps": []}
+
+    def calculate_reimbursement(
+        self, code: str, units: float, payer: str
+    ) -> dict:
+        return {"code": code, "units": units, "payer": payer, "amount": 0.0}
+
+    def list_submissions(
+        self, user_id: str | None = None, limit: int = 50
+    ) -> list[dict]:
+        return self._list_entities("submission", user_id=user_id, limit=limit)

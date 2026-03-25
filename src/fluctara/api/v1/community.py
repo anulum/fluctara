@@ -1,32 +1,27 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Social & Community (Phase 22)."""
+"""REST endpoints for Social & Community — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.community.engine import (
     ChallengeType,
-    CommunityManager,
     ProtocolVisibility,
     SessionMode,
 )
+from fluctara.community.orm_engine import ORMCommunityEngine
+from fluctara.db.deps import get_db
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
-_engine: CommunityManager | None = None
 
-
-def _lazy() -> CommunityManager:
-    global _engine
-    if _engine is None:
-        _engine = CommunityManager()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMCommunityEngine:
+    return ORMCommunityEngine(db=db)
 
 
 # --- Request models ---
@@ -123,214 +118,300 @@ class AwardBadgeRequest(BaseModel):
 
 
 @router.post("/profiles")
-def create_profile(req: CreateProfileRequest):
-    return asdict(
-        _lazy().create_profile(
-            req.user_id,
-            req.display_name,
-            {"bio": req.bio, "avatar_url": req.avatar_url, "specialties": req.specialties},
-        )
+def create_profile(
+    req: CreateProfileRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return eng.create_profile(
+        req.user_id,
+        req.display_name,
+        {
+            "bio": req.bio,
+            "avatar_url": req.avatar_url,
+            "specialties": req.specialties,
+        },
     )
 
 
 @router.get("/profiles/{user_id}")
-def get_profile(user_id: str):
-    p = _lazy().get_profile(user_id)
+def get_profile(
+    user_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    p = eng.get_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")
     return p
 
 
 @router.patch("/profiles/{user_id}")
-def update_profile(user_id: str, req: UpdateProfileRequest):
+def update_profile(
+    user_id: str,
+    req: UpdateProfileRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    result = _lazy().update_profile(user_id, updates)
+    result = eng.update_profile(user_id, updates)
     if not result:
         raise HTTPException(404, "Profile not found")
     return result
 
 
 @router.post("/profiles/follow")
-def follow_user(req: FollowRequest):
-    return _lazy().follow_user(req.follower_id, req.target_id)
+def follow_user(
+    req: FollowRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return eng.follow_user(req.follower_id, req.target_id)
 
 
 @router.post("/profiles/unfollow")
-def unfollow_user(req: FollowRequest):
-    return _lazy().unfollow_user(req.follower_id, req.target_id)
+def unfollow_user(
+    req: FollowRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return eng.unfollow_user(req.follower_id, req.target_id)
 
 
 @router.post("/profiles/{user_id}/badge")
-def award_badge(user_id: str, req: AwardBadgeRequest):
-    result = _lazy().award_badge(user_id, req.badge)
+def award_badge(
+    user_id: str,
+    req: AwardBadgeRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.award_badge(user_id, req.badge)
     if not result:
         raise HTTPException(404, "Profile not found")
     return result
 
 
 @router.get("/experts")
-def get_experts():
-    return {"experts": _lazy().get_experts()}
+def get_experts(eng: ORMCommunityEngine = Depends(_engine)):
+    return {"experts": eng.get_experts()}
 
 
 # --- Marketplace endpoints ---
 
 
 @router.post("/marketplace/share")
-def share_protocol(req: ShareProtocolRequest):
+def share_protocol(
+    req: ShareProtocolRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
     data = req.model_dump()
     creator_id = data.pop("creator_id")
     creator_name = data.pop("creator_name")
-    return asdict(_lazy().marketplace.share_protocol(creator_id, creator_name, data))
+    return eng.share_protocol(creator_id, creator_name, data)
 
 
 @router.post("/marketplace/browse")
-def browse_protocols(req: BrowseRequest):
+def browse_protocols(
+    req: BrowseRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
     return {
-        "protocols": _lazy().marketplace.browse_protocols(
-            req.goal,
-            req.tags,
-            req.sort_by,
-            req.limit,
-            req.offset,
-        )
+        "protocols": eng.browse_protocols(req.goal, req.tags, req.sort_by, req.limit, req.offset)
     }
 
 
 @router.get("/marketplace/{protocol_id}")
-def get_protocol(protocol_id: str):
-    p = _lazy().marketplace.get_protocol(protocol_id)
+def get_protocol(
+    protocol_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    p = eng.get_shared_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
     return p
 
 
 @router.post("/marketplace/{protocol_id}/download")
-def download_protocol(protocol_id: str, user_id: str):
-    result = _lazy().marketplace.download_protocol(protocol_id, user_id)
+def download_protocol(
+    protocol_id: str,
+    user_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.download_protocol(protocol_id, user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
     return result
 
 
 @router.post("/marketplace/{protocol_id}/like")
-def like_protocol(protocol_id: str):
-    result = _lazy().marketplace.like_protocol(protocol_id)
+def like_protocol(
+    protocol_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.like_protocol(protocol_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
     return result
 
 
 @router.post("/marketplace/{protocol_id}/rate")
-def rate_protocol(protocol_id: str, req: RateRequest):
-    result = _lazy().marketplace.rate_protocol(protocol_id, req.rating)
+def rate_protocol(
+    protocol_id: str,
+    req: RateRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.rate_protocol(protocol_id, req.rating)
     if not result:
         raise HTTPException(404, "Protocol not found")
     return result
 
 
 @router.get("/marketplace/user/{user_id}/library")
-def get_user_library(user_id: str):
-    return {"protocols": _lazy().marketplace.get_user_library(user_id)}
+def get_user_library(
+    user_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"protocols": eng.get_user_library(user_id)}
 
 
 # --- Group session endpoints ---
 
 
 @router.post("/sessions")
-def create_session(req: CreateSessionRequest):
+def create_session(
+    req: CreateSessionRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
     data = req.model_dump()
     host_id = data.pop("host_id")
     host_name = data.pop("host_name")
-    return asdict(_lazy().sessions.create_session(host_id, host_name, data))
+    return eng.create_group_session(host_id, host_name, data)
 
 
 @router.post("/sessions/{session_id}/join")
-def join_session(session_id: str, req: JoinLeaveRequest):
-    result = _lazy().sessions.join_session(session_id, req.user_id)
+def join_session(
+    session_id: str,
+    req: JoinLeaveRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.join_group_session(session_id, req.user_id)
     if result is None:
         raise HTTPException(404, "Session not found or not joinable")
     return result
 
 
 @router.post("/sessions/{session_id}/leave")
-def leave_session(session_id: str, req: JoinLeaveRequest):
-    result = _lazy().sessions.leave_session(session_id, req.user_id)
+def leave_session(
+    session_id: str,
+    req: JoinLeaveRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.leave_group_session(session_id, req.user_id)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
 
 
 @router.post("/sessions/{session_id}/start")
-def start_session(session_id: str, host_id: str):
-    result = _lazy().sessions.start_session(session_id, host_id)
+def start_session(
+    session_id: str,
+    host_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.start_group_session(session_id, host_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
     return result
 
 
 @router.post("/sessions/{session_id}/end")
-def end_session(session_id: str, host_id: str):
-    result = _lazy().sessions.end_session(session_id, host_id)
+def end_session(
+    session_id: str,
+    host_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.end_group_session(session_id, host_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
     return result
 
 
 @router.post("/sessions/{session_id}/messages")
-def send_message(session_id: str, req: SendMessageRequest):
-    result = _lazy().sessions.send_message(session_id, req.user_id, req.user_name, req.content)
+def send_message(
+    session_id: str,
+    req: SendMessageRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.send_message(session_id, req.user_id, req.user_name, req.content)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
 
 
 @router.get("/sessions/{session_id}/messages")
-def get_messages(session_id: str, limit: int = 50):
-    return {"messages": _lazy().sessions.get_messages(session_id, limit)}
+def get_messages(
+    session_id: str,
+    limit: int = 50,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"messages": eng.get_messages(session_id, limit)}
 
 
 @router.get("/sessions/active")
-def list_active_sessions():
-    return {"sessions": _lazy().sessions.list_active_sessions()}
+def list_active_sessions(
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"sessions": eng.list_active_sessions()}
 
 
 @router.get("/sessions/scheduled")
-def list_scheduled_sessions():
-    return {"sessions": _lazy().sessions.list_scheduled_sessions()}
+def list_scheduled_sessions(
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"sessions": eng.list_scheduled_sessions()}
 
 
 # --- Challenge endpoints ---
 
 
 @router.post("/challenges")
-def create_challenge(req: CreateChallengeRequest):
+def create_challenge(
+    req: CreateChallengeRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
     data = req.model_dump()
     creator_id = data.pop("creator_id")
-    return asdict(_lazy().challenges.create_challenge(creator_id, data))
+    return eng.create_challenge(creator_id, data)
 
 
 @router.post("/challenges/{challenge_id}/join")
-def join_challenge(challenge_id: str, req: JoinChallengeRequest):
-    result = _lazy().challenges.join_challenge(challenge_id, req.user_id)
+def join_challenge(
+    challenge_id: str,
+    req: JoinChallengeRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.join_challenge(challenge_id, req.user_id)
     if not result:
         raise HTTPException(404, "Challenge not found")
     return result
 
 
 @router.post("/challenges/{challenge_id}/progress")
-def update_progress(challenge_id: str, req: UpdateProgressRequest):
-    result = _lazy().challenges.update_progress(challenge_id, req.user_id, req.value)
+def update_progress(
+    challenge_id: str,
+    req: UpdateProgressRequest,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    result = eng.update_progress(challenge_id, req.user_id, req.value)
     if not result:
         raise HTTPException(404, "Challenge or participant not found")
     return result
 
 
 @router.get("/challenges/active")
-def get_active_challenges():
-    return {"challenges": _lazy().challenges.get_active_challenges()}
+def get_active_challenges(
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"challenges": eng.get_active_challenges()}
 
 
 @router.get("/challenges/user/{user_id}")
-def get_user_challenges(user_id: str):
-    return {"challenges": _lazy().challenges.get_user_challenges(user_id)}
+def get_user_challenges(
+    user_id: str,
+    eng: ORMCommunityEngine = Depends(_engine),
+):
+    return {"challenges": eng.get_user_challenges(user_id)}

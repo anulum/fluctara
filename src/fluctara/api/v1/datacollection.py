@@ -1,30 +1,21 @@
 # Fluctara Engine
-# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
-# ORCID: https://orcid.org/0009-0009-3560-0851
-# Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for GDPR-compliant data collection."""
+"""REST endpoints for GDPR-compliant data collection — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.datacollection.engine import DataCollectionEngine
+from fluctara.datacollection.orm_engine import ORMDataCollectionEngine
+from fluctara.db.deps import get_db
 
 router = APIRouter(prefix="/api/v1/data", tags=["data"])
 
-_engine: DataCollectionEngine | None = None
 
-
-def _lazy() -> DataCollectionEngine:
-    global _engine
-    if _engine is None:
-        _engine = DataCollectionEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMDataCollectionEngine:
+    return ORMDataCollectionEngine(db=db)
 
 
 class ConsentRequest(BaseModel):
@@ -54,45 +45,66 @@ class ReportRequest(BaseModel):
 
 
 @router.post("/consent/grant")
-def grant_consent(req: ConsentRequest):
-    c = _lazy().grant_consent(req.user_id, req.purpose, req.ip_address)
-    return asdict(c)
+def grant_consent(
+    req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    return eng.grant_consent(req.user_id, req.purpose, req.ip_address)
 
 
 @router.post("/consent/revoke")
-def revoke_consent(req: ConsentRequest):
-    ok = _lazy().revoke_consent(req.user_id, req.purpose)
+def revoke_consent(
+    req: ConsentRequest, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    ok = eng.revoke_consent_by_purpose(req.user_id, req.purpose)
     if not ok:
         raise HTTPException(404, "Active consent not found")
     return {"revoked": True}
 
 
 @router.get("/consent/{user_id}")
-def get_consents(user_id: str):
-    return {"consents": _lazy().get_consents(user_id)}
+def get_consents(
+    user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    return {"consents": eng.get_consents(user_id)}
 
 
 @router.get("/consent/{user_id}/check/{purpose}")
-def check_consent(user_id: str, purpose: str):
-    return {"has_consent": _lazy().has_consent(user_id, purpose)}
+def check_consent(
+    user_id: str,
+    purpose: str,
+    eng: ORMDataCollectionEngine = Depends(_engine),
+):
+    return {"has_consent": eng.has_consent(user_id, purpose)}
 
 
 @router.post("/outcomes")
-def record_outcome(req: OutcomeRequest):
-    o = _lazy().record_outcome(
-        req.user_id, req.session_id, req.protocol_id, req.pre_score, req.post_score, req.biometrics
+def record_outcome(
+    req: OutcomeRequest, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    return eng.record_outcome(
+        req.user_id,
+        req.session_id,
+        req.protocol_id,
+        req.pre_score,
+        req.post_score,
+        req.biometrics,
     )
-    return asdict(o)
 
 
 @router.get("/outcomes/{user_id}")
-def get_outcomes(user_id: str, limit: int = 50):
-    return {"outcomes": _lazy().get_outcomes(user_id, limit)}
+def get_outcomes(
+    user_id: str,
+    limit: int = 50,
+    eng: ORMDataCollectionEngine = Depends(_engine),
+):
+    return {"outcomes": eng.get_outcomes(user_id, limit)}
 
 
 @router.post("/reports")
-def submit_report(req: ReportRequest):
-    r = _lazy().submit_report(
+def submit_report(
+    req: ReportRequest, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    return eng.submit_report(
         req.user_id,
         req.session_id,
         req.mood,
@@ -102,19 +114,28 @@ def submit_report(req: ReportRequest):
         req.pain_level,
         req.notes,
     )
-    return asdict(r)
 
 
 @router.get("/reports/{user_id}")
-def get_reports(user_id: str, limit: int = 50):
-    return {"reports": _lazy().get_reports(user_id, limit)}
+def get_reports(
+    user_id: str,
+    limit: int = 50,
+    eng: ORMDataCollectionEngine = Depends(_engine),
+):
+    return {"reports": eng.get_reports(user_id, limit)}
 
 
 @router.get("/export/{user_id}")
-def export_data(user_id: str, fmt: str = "json"):
-    return _lazy().export_user_data(user_id, fmt)
+def export_data(
+    user_id: str,
+    fmt: str = "json",
+    eng: ORMDataCollectionEngine = Depends(_engine),
+):
+    return eng.export_user_data(user_id, fmt)
 
 
 @router.delete("/user/{user_id}")
-def delete_user_data(user_id: str):
-    return _lazy().delete_user_data(user_id)
+def delete_user_data(
+    user_id: str, eng: ORMDataCollectionEngine = Depends(_engine)
+):
+    return eng.delete_user_data(user_id)

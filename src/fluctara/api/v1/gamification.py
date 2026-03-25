@@ -1,23 +1,23 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Gamification System (Phase 33)."""
+"""REST endpoints for Gamification System — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
+from fluctara.db.deps import get_db
 from fluctara.gamification.engine import (
     LEVEL_XP,
     AchievementCategory,
     AchievementRarity,
-    GamificationEngine,
     SkillTree,
 )
+from fluctara.gamification.orm_engine import ORMGamificationEngine
 
 
 def _require_auth(request: Request) -> str:
@@ -30,14 +30,11 @@ router = APIRouter(
     dependencies=[Depends(_require_auth)],
 )
 
-_engine: GamificationEngine | None = None
 
-
-def _lazy() -> GamificationEngine:
-    global _engine
-    if _engine is None:
-        _engine = GamificationEngine()
-    return _engine
+def _engine(
+    db: Session = Depends(get_db),
+) -> ORMGamificationEngine:
+    return ORMGamificationEngine(db=db)
 
 
 class AddXPRequest(BaseModel):
@@ -108,23 +105,35 @@ class RedeemRequest(BaseModel):
 
 
 @router.post("/xp/add")
-def add_xp(req: AddXPRequest):
-    return _lazy().progression.add_xp(req.user_id, req.amount)
+def add_xp(
+    req: AddXPRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.add_xp(req.user_id, req.amount)
 
 
 @router.post("/coins/add")
-def add_coins(req: AddCoinsRequest):
-    return _lazy().progression.add_coins(req.user_id, req.amount)
+def add_coins(
+    req: AddCoinsRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.add_coins(req.user_id, req.amount)
 
 
 @router.post("/streak/update")
-def update_streak(req: StreakUpdateRequest):
-    return _lazy().progression.update_streak(req.user_id)
+def update_streak(
+    req: StreakUpdateRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.update_streak(req.user_id)
 
 
 @router.get("/progress/{user_id}")
-def get_progress(user_id: str):
-    return asdict(_lazy().progression.get_progress(user_id))
+def get_progress(
+    user_id: str,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.get_progress(user_id)
 
 
 @router.get("/levels")
@@ -145,19 +154,28 @@ def get_levels():
 
 
 @router.post("/achievements/check")
-def check_achievements(req: CheckAchievementsRequest):
-    return {"earned": _lazy().achievements.check_achievements(req.user_id, req.stats)}
+def check_achievements(
+    req: CheckAchievementsRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"earned": eng.check_achievements(req.user_id, req.stats)}
 
 
 @router.get("/achievements/user/{user_id}")
-def get_user_achievements(user_id: str):
-    progress = _lazy().progression.get_progress(user_id)
-    return {"achievements": _lazy().achievements.get_user_achievements(user_id, progress)}
+def get_user_achievements(
+    user_id: str,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    progress = eng.get_progress(user_id)
+    return {"achievements": eng.get_user_achievements(user_id, progress)}
 
 
 @router.get("/achievements/all")
-def get_all_achievements(include_hidden: bool = False):
-    return {"achievements": _lazy().achievements.get_all(include_hidden)}
+def get_all_achievements(
+    include_hidden: bool = False,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"achievements": eng.get_all_achievements(include_hidden)}
 
 
 @router.get("/achievements/categories")
@@ -179,19 +197,26 @@ def list_skill_trees():
 
 
 @router.get("/skill-trees/{tree}")
-def get_skill_tree(tree: str, user_id: str = "default"):
-    progress = _lazy().progression.get_progress(user_id)
-    nodes = _lazy().skill_trees.get_tree(tree, progress.skill_nodes_unlocked)
-    if not nodes:
+def get_skill_tree(
+    tree: str,
+    user_id: str = "default",
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    progress = eng.get_progress(user_id)
+    nodes = eng.get_tree(tree, progress.get("skill_nodes_unlocked", []))
+    if nodes is None:
         raise HTTPException(404, f"Skill tree '{tree}' not found")
     return {"tree": tree, "nodes": nodes}
 
 
 @router.post("/skill-trees/unlock")
-def unlock_skill_node(req: UnlockNodeRequest):
-    progress = _lazy().progression.get_progress(req.user_id)
+def unlock_skill_node(
+    req: UnlockNodeRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    progress = eng.get_progress(req.user_id)
     try:
-        return _lazy().skill_trees.unlock_node(req.user_id, req.node_id, progress)
+        return eng.unlock_node(req.user_id, req.node_id, progress)
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from None
 
@@ -200,40 +225,58 @@ def unlock_skill_node(req: UnlockNodeRequest):
 
 
 @router.post("/challenges/create")
-def create_challenge(req: CreateChallengeRequest):
-    return _lazy().challenges.create_challenge(req.model_dump(exclude_none=True))
+def create_challenge(
+    req: CreateChallengeRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.create_challenge(req.model_dump(exclude_none=True))
 
 
 @router.post("/challenges/{challenge_id}/join")
-def join_challenge(challenge_id: str, req: JoinChallengeRequest):
+def join_challenge(
+    challenge_id: str,
+    req: JoinChallengeRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
     try:
-        return _lazy().challenges.join(challenge_id, req.user_id)
+        return eng.join_challenge(challenge_id, req.user_id)
     except KeyError:
         raise HTTPException(404, "Challenge not found") from None
 
 
 @router.post("/challenges/{challenge_id}/progress")
-def update_challenge_progress(challenge_id: str, req: ChallengeProgressRequest):
+def update_challenge_progress(
+    challenge_id: str,
+    req: ChallengeProgressRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
     try:
-        return _lazy().challenges.update_progress(challenge_id, req.user_id, req.value)
+        return eng.update_challenge_progress(challenge_id, req.user_id, req.value)
     except KeyError:
         raise HTTPException(404, "Challenge not found") from None
 
 
 @router.get("/challenges/active")
-def list_active_challenges():
-    return {"challenges": _lazy().challenges.list_active()}
+def list_active_challenges(
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"challenges": eng.list_active_challenges()}
 
 
 @router.get("/challenges/templates")
-def get_challenge_templates():
-    return {"templates": _lazy().challenges.list_active()}
+def get_challenge_templates(
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"templates": eng.list_active_challenges()}
 
 
 @router.get("/challenges/{challenge_id}")
-def get_challenge(challenge_id: str):
+def get_challenge(
+    challenge_id: str,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
     try:
-        return _lazy().challenges.get(challenge_id)
+        return eng.get_challenge(challenge_id)
     except KeyError:
         raise HTTPException(404, "Challenge not found") from None
 
@@ -242,55 +285,85 @@ def get_challenge(challenge_id: str):
 
 
 @router.post("/leaderboard/update")
-def update_leaderboard(req: LeaderboardUpdateRequest):
-    return _lazy().leaderboard.update(req.user_id, req.score_type, req.value)
+def update_leaderboard(
+    req: LeaderboardUpdateRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.update_leaderboard(req.user_id, req.score_type, req.value)
 
 
 @router.get("/leaderboard/global")
-def get_global_leaderboard(limit: int = 50, offset: int = 0):
-    return {"leaderboard": _lazy().leaderboard.get_global(limit, offset)}
+def get_global_leaderboard(
+    limit: int = 50,
+    offset: int = 0,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"leaderboard": eng.get_global_leaderboard(limit, offset)}
 
 
 @router.post("/leaderboard/friends/{user_id}")
-def add_friend(user_id: str, req: AddFriendRequest):
-    return _lazy().leaderboard.add_friend(user_id, req.friend_id)
+def add_friend(
+    user_id: str,
+    req: AddFriendRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.add_friend(user_id, req.friend_id)
 
 
 @router.get("/leaderboard/friends/{user_id}")
-def get_friends_leaderboard(user_id: str):
-    return {"leaderboard": _lazy().leaderboard.get_friends(user_id)}
+def get_friends_leaderboard(
+    user_id: str,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"leaderboard": eng.get_friends_leaderboard(user_id)}
 
 
 # --- Rewards ---
 
 
 @router.get("/rewards/unlockables")
-def get_unlockables(user_id: str = "default"):
-    progress = _lazy().progression.get_progress(user_id)
-    return {"unlockables": _lazy().rewards.get_unlockables(progress.skill_nodes_unlocked)}
+def get_unlockables(
+    user_id: str = "default",
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    progress = eng.get_progress(user_id)
+    return {"unlockables": eng.get_unlockables(progress.get("skill_nodes_unlocked", []))}
 
 
 @router.post("/rewards/purchase/{unlock_id}")
-def purchase_reward(unlock_id: str, req: PurchaseRequest):
+def purchase_reward(
+    unlock_id: str,
+    req: PurchaseRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
     try:
-        return _lazy().rewards.purchase(req.user_id, unlock_id, req.user_coins)
+        return eng.purchase(req.user_id, unlock_id, req.user_coins)
     except KeyError:
         raise HTTPException(404, "Reward not found") from None
 
 
 @router.get("/rewards/partners")
-def get_partner_rewards():
-    return {"rewards": _lazy().rewards.get_partner_rewards()}
+def get_partner_rewards(
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return {"rewards": eng.get_partner_rewards()}
 
 
 @router.post("/rewards/redeem/{reward_id}")
-def redeem_reward(reward_id: str, req: RedeemRequest):
-    return _lazy().rewards.redeem(req.user_id, reward_id)
+def redeem_reward(
+    reward_id: str,
+    req: RedeemRequest,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.redeem(req.user_id, reward_id)
 
 
 # --- Summary ---
 
 
 @router.get("/summary/{user_id}")
-def get_summary(user_id: str):
-    return _lazy().get_summary(user_id)
+def get_summary(
+    user_id: str,
+    eng: ORMGamificationEngine = Depends(_engine),
+):
+    return eng.get_summary(user_id)

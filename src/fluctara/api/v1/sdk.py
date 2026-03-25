@@ -1,27 +1,31 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for white-label SDK (organizations, licenses, clinicians, patients, widgets)."""
+"""REST endpoints for white-label SDK — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.sdk.engine import SDKEngine
+from fluctara.sdk.orm_engine import ORMSDKEngine
 
 router = APIRouter(prefix="/api/v1/sdk", tags=["sdk"])
 
-_engine: SDKEngine | None = None
+_inmem: SDKEngine | None = None
 
 
-def _lazy() -> SDKEngine:
-    global _engine
-    if _engine is None:
-        _engine = SDKEngine()
-    return _engine
+def _get_inmem() -> SDKEngine:
+    global _inmem
+    if _inmem is None:
+        _inmem = SDKEngine()
+    return _inmem
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMSDKEngine:
+    return ORMSDKEngine(db=db)
 
 
 class OrgRequest(BaseModel):
@@ -68,18 +72,22 @@ class ApiKeyRequest(BaseModel):
 
 @router.post("/organizations")
 def register_org(req: OrgRequest):
-    o = _lazy().register_organization(req.name, req.contact_email, req.tier, req.branding)
-    return asdict(o)
+    from dataclasses import asdict
+    return asdict(
+        _get_inmem().register_organization(
+            req.name, req.contact_email, req.tier, req.branding
+        )
+    )
 
 
 @router.get("/organizations")
 def list_orgs():
-    return {"organizations": _lazy().list_organizations()}
+    return {"organizations": _get_inmem().list_organizations()}
 
 
 @router.get("/organizations/{org_id}")
 def get_org(org_id: str):
-    o = _lazy().get_organization(org_id)
+    o = _get_inmem().get_organization(org_id)
     if not o:
         raise HTTPException(404, "Organization not found")
     return o
@@ -87,7 +95,7 @@ def get_org(org_id: str):
 
 @router.patch("/organizations/{org_id}/branding")
 def update_branding(org_id: str, req: BrandingRequest):
-    b = _lazy().update_branding(org_id, req.branding)
+    b = _get_inmem().update_branding(org_id, req.branding)
     if not b:
         raise HTTPException(404, "Organization not found")
     return {"branding": b}
@@ -95,7 +103,7 @@ def update_branding(org_id: str, req: BrandingRequest):
 
 @router.get("/organizations/{org_id}/license")
 def get_license(org_id: str):
-    lic = _lazy().get_license(org_id)
+    lic = _get_inmem().get_license(org_id)
     if not lic:
         raise HTTPException(404, "Organization not found")
     return lic
@@ -103,7 +111,8 @@ def get_license(org_id: str):
 
 @router.post("/organizations/{org_id}/license/upgrade")
 def upgrade_license(org_id: str, tier: str):
-    lic = _lazy().upgrade_license(org_id, tier)
+    from dataclasses import asdict
+    lic = _get_inmem().upgrade_license(org_id, tier)
     if not lic:
         raise HTTPException(404, "Organization not found")
     return asdict(lic)
@@ -111,12 +120,13 @@ def upgrade_license(org_id: str, tier: str):
 
 @router.post("/validate-key")
 def validate_key(req: ApiKeyRequest):
-    return _lazy().validate_api_key(req.api_key)
+    return _get_inmem().validate_api_key(req.api_key)
 
 
 @router.post("/organizations/{org_id}/clinicians")
 def add_clinician(org_id: str, req: ClinicianRequest):
-    c = _lazy().add_clinician(org_id, req.name, req.email, req.specialty)
+    from dataclasses import asdict
+    c = _get_inmem().add_clinician(org_id, req.name, req.email, req.specialty)
     if not c:
         raise HTTPException(400, "Organization not found or clinician limit reached")
     return asdict(c)
@@ -124,12 +134,13 @@ def add_clinician(org_id: str, req: ClinicianRequest):
 
 @router.get("/organizations/{org_id}/clinicians")
 def list_clinicians(org_id: str):
-    return {"clinicians": _lazy().list_clinicians(org_id)}
+    return {"clinicians": _get_inmem().list_clinicians(org_id)}
 
 
 @router.post("/clinicians/{clinician_id}/deactivate")
 def deactivate_clinician(clinician_id: str):
-    c = _lazy().deactivate_clinician(clinician_id)
+    from dataclasses import asdict
+    c = _get_inmem().deactivate_clinician(clinician_id)
     if not c:
         raise HTTPException(404, "Clinician not found")
     return asdict(c)
@@ -137,7 +148,10 @@ def deactivate_clinician(clinician_id: str):
 
 @router.post("/organizations/{org_id}/patients")
 def add_patient(org_id: str, req: PatientRequest):
-    p = _lazy().add_patient(org_id, req.clinician_id, req.identifier, req.protocol_ids)
+    from dataclasses import asdict
+    p = _get_inmem().add_patient(
+        org_id, req.clinician_id, req.identifier, req.protocol_ids
+    )
     if not p:
         raise HTTPException(400, "Organization/clinician not found or patient limit reached")
     return asdict(p)
@@ -145,12 +159,13 @@ def add_patient(org_id: str, req: PatientRequest):
 
 @router.get("/organizations/{org_id}/patients")
 def list_patients(org_id: str, clinician_id: str | None = None):
-    return {"patients": _lazy().list_patients(org_id, clinician_id)}
+    return {"patients": _get_inmem().list_patients(org_id, clinician_id)}
 
 
 @router.post("/patients/{patient_id}/assign-protocol")
 def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
-    p = _lazy().assign_protocol(patient_id, req.protocol_id)
+    from dataclasses import asdict
+    p = _get_inmem().assign_protocol(patient_id, req.protocol_id)
     if not p:
         raise HTTPException(404, "Patient not found")
     return asdict(p)
@@ -158,17 +173,19 @@ def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
 
 @router.post("/organizations/{org_id}/usage")
 def record_usage(org_id: str, req: UsageRequest):
-    return asdict(_lazy().record_usage(org_id, req.event_type, req.metadata))
+    from dataclasses import asdict
+    return asdict(_get_inmem().record_usage(org_id, req.event_type, req.metadata))
 
 
 @router.get("/organizations/{org_id}/usage")
 def usage_summary(org_id: str):
-    return _lazy().get_usage_summary(org_id)
+    return _get_inmem().get_usage_summary(org_id)
 
 
 @router.post("/organizations/{org_id}/widgets")
 def create_widget(org_id: str, req: WidgetRequest):
-    w = _lazy().create_widget(org_id, req.widget_type, req.title, req.config)
+    from dataclasses import asdict
+    w = _get_inmem().create_widget(org_id, req.widget_type, req.title, req.config)
     if not w:
         raise HTTPException(404, "Organization not found")
     return asdict(w)
@@ -176,17 +193,17 @@ def create_widget(org_id: str, req: WidgetRequest):
 
 @router.get("/organizations/{org_id}/widgets")
 def list_widgets(org_id: str):
-    return {"widgets": _lazy().list_widgets(org_id)}
+    return {"widgets": _get_inmem().list_widgets(org_id)}
 
 
 @router.get("/widget-types")
 def widget_types():
-    return {"types": _lazy().get_widget_types()}
+    return {"types": _get_inmem().get_widget_types()}
 
 
 @router.get("/widgets/{widget_id}/embed")
 def embed_code(widget_id: str):
-    e = _lazy().generate_embed_code(widget_id)
+    e = _get_inmem().generate_embed_code(widget_id)
     if not e:
         raise HTTPException(404, "Widget not found")
     return e
@@ -194,12 +211,12 @@ def embed_code(widget_id: str):
 
 @router.get("/protocols")
 def list_protocols():
-    return {"protocols": _lazy().list_protocols()}
+    return {"protocols": _get_inmem().list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
 def get_protocol(protocol_id: str):
-    p = _lazy().get_protocol(protocol_id)
+    p = _get_inmem().get_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
     return p

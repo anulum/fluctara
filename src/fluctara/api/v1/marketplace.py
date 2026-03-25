@@ -1,27 +1,22 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for plugin marketplace (developers, plugins, installs, reviews, collections)."""
+"""REST endpoints for plugin marketplace — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.marketplace.engine import MarketplaceEngine
+from fluctara.db.deps import get_db
+from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
 
 router = APIRouter(prefix="/api/v1/marketplace", tags=["marketplace"])
 
-_engine: MarketplaceEngine | None = None
 
-
-def _lazy() -> MarketplaceEngine:
-    global _engine
-    if _engine is None:
-        _engine = MarketplaceEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMMarketplaceEngine:
+    return ORMMarketplaceEngine(db=db)
 
 
 class RegisterDevRequest(BaseModel):
@@ -61,35 +56,37 @@ class CollectionRequest(BaseModel):
 
 
 @router.post("/developers")
-def register_developer(req: RegisterDevRequest):
-    dev = _lazy().register_developer(req.user_id, req.display_name, req.tier)
-    return asdict(dev)
+def register_developer(
+    req: RegisterDevRequest,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    return eng.register_developer(req.user_id, req.display_name, req.tier)
 
 
 @router.get("/developers")
-def list_developers():
-    return {"developers": _lazy().list_developers()}
+def list_developers(eng: ORMMarketplaceEngine = Depends(_engine)):
+    return {"developers": eng.list_developers()}
 
 
 @router.get("/developers/{developer_id}")
-def get_developer(developer_id: str):
-    d = _lazy().get_developer(developer_id)
+def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    d = eng.get_developer(developer_id)
     if not d:
         raise HTTPException(404, "Developer not found")
     return d
 
 
 @router.get("/developers/{developer_id}/revenue")
-def developer_revenue(developer_id: str):
-    stats = _lazy().developer_revenue_stats(developer_id)
+def developer_revenue(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    stats = eng.developer_revenue_stats(developer_id)
     if not stats:
         raise HTTPException(404, "Developer not found")
     return stats
 
 
 @router.post("/plugins")
-def publish_plugin(req: PublishRequest):
-    p = _lazy().publish_plugin(
+def publish_plugin(req: PublishRequest, eng: ORMMarketplaceEngine = Depends(_engine)):
+    p = eng.publish_plugin(
         req.developer_id,
         req.name,
         req.description,
@@ -101,28 +98,32 @@ def publish_plugin(req: PublishRequest):
     )
     if not p:
         raise HTTPException(404, "Developer not found")
-    return asdict(p)
+    return p
 
 
 @router.post("/plugins/{plugin_id}/versions")
-def add_version(plugin_id: str, req: VersionRequest):
-    v = _lazy().add_version(plugin_id, req.version, req.changelog)
+def add_version(
+    plugin_id: str,
+    req: VersionRequest,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    v = eng.add_version(plugin_id, req.version, req.changelog)
     if not v:
         raise HTTPException(404, "Plugin not found")
-    return asdict(v)
+    return v
 
 
 @router.get("/plugins/{plugin_id}")
-def get_plugin(plugin_id: str):
-    p = _lazy().get_plugin(plugin_id)
+def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    p = eng.get_plugin(plugin_id)
     if not p:
         raise HTTPException(404, "Plugin not found")
     return p
 
 
 @router.get("/plugins/slug/{slug}")
-def get_plugin_by_slug(slug: str):
-    p = _lazy().get_plugin_by_slug(slug)
+def get_plugin_by_slug(slug: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    p = eng.get_plugin_by_slug(slug)
     if not p:
         raise HTTPException(404, "Plugin not found")
     return p
@@ -135,74 +136,90 @@ def search_plugins(
     pricing: str | None = None,
     sort: str = "installs",
     limit: int = 20,
+    eng: ORMMarketplaceEngine = Depends(_engine),
 ):
-    return {"plugins": _lazy().search_plugins(query, category, pricing, sort, limit)}
+    return {"plugins": eng.search_plugins(query, category, pricing, sort, limit)}
 
 
 @router.get("/featured")
-def featured():
-    return {"plugins": _lazy().featured_plugins()}
+def featured(eng: ORMMarketplaceEngine = Depends(_engine)):
+    return {"plugins": eng.featured_plugins()}
 
 
 @router.get("/trending")
-def trending():
-    return {"plugins": _lazy().trending_plugins()}
+def trending(eng: ORMMarketplaceEngine = Depends(_engine)):
+    return {"plugins": eng.trending_plugins()}
 
 
 @router.post("/plugins/{plugin_id}/install")
-def install_plugin(plugin_id: str, user_id: str):
-    inst = _lazy().install_plugin(plugin_id, user_id)
+def install_plugin(
+    plugin_id: str,
+    user_id: str,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    inst = eng.install_plugin(plugin_id, user_id)
     if not inst:
         raise HTTPException(400, "Cannot install (not found or already installed)")
-    return asdict(inst)
+    return inst
 
 
 @router.post("/plugins/{plugin_id}/uninstall")
-def uninstall_plugin(plugin_id: str, user_id: str):
-    if not _lazy().uninstall_plugin(plugin_id, user_id):
+def uninstall_plugin(
+    plugin_id: str,
+    user_id: str,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    if not eng.uninstall_plugin(plugin_id, user_id):
         raise HTTPException(404, "Install not found")
     return {"uninstalled": True}
 
 
 @router.get("/installs/{user_id}")
-def user_installs(user_id: str):
-    return {"installs": _lazy().list_user_installs(user_id)}
+def user_installs(user_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    return {"installs": eng.list_user_installs(user_id)}
 
 
 @router.post("/plugins/{plugin_id}/reviews")
-def add_review(plugin_id: str, req: ReviewRequest):
-    r = _lazy().add_review(plugin_id, req.user_id, req.rating, req.title, req.body)
+def add_review(
+    plugin_id: str,
+    req: ReviewRequest,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    r = eng.add_review(plugin_id, req.user_id, req.rating, req.title, req.body)
     if not r:
         raise HTTPException(404, "Plugin not found")
-    return asdict(r)
+    return r
 
 
 @router.get("/plugins/{plugin_id}/reviews")
-def list_reviews(plugin_id: str, limit: int = 20):
-    return {"reviews": _lazy().list_reviews(plugin_id, limit)}
+def list_reviews(
+    plugin_id: str,
+    limit: int = 20,
+    eng: ORMMarketplaceEngine = Depends(_engine),
+):
+    return {"reviews": eng.list_reviews(plugin_id, limit)}
 
 
 @router.post("/reviews/{review_id}/helpful")
-def vote_helpful(review_id: str):
-    if not _lazy().vote_helpful(review_id):
+def vote_helpful(review_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    if not eng.vote_helpful(review_id):
         raise HTTPException(404, "Review not found")
     return {"voted": True}
 
 
 @router.post("/collections")
-def create_collection(req: CollectionRequest):
-    c = _lazy().create_collection(req.name, req.description, req.plugin_ids, req.curator_id)
-    return asdict(c)
+def create_collection(req: CollectionRequest, eng: ORMMarketplaceEngine = Depends(_engine)):
+    return eng.create_collection(req.name, req.description, req.plugin_ids, req.curator_id)
 
 
 @router.get("/collections")
-def list_collections():
-    return {"collections": _lazy().list_collections()}
+def list_collections(eng: ORMMarketplaceEngine = Depends(_engine)):
+    return {"collections": eng.list_collections()}
 
 
 @router.get("/collections/{collection_id}")
-def get_collection(collection_id: str):
-    c = _lazy().get_collection(collection_id)
+def get_collection(collection_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+    c = eng.get_collection(collection_id)
     if not c:
         raise HTTPException(404, "Collection not found")
     return c

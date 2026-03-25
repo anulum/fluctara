@@ -1,27 +1,21 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for reporting and compliance."""
+"""REST endpoints for reporting and compliance — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from fluctara.reporting.engine import ReportingEngine
+from fluctara.db.deps import get_db
+from fluctara.reporting.orm_engine import ORMReportingEngine
 
 router = APIRouter(prefix="/api/v1/reporting", tags=["reporting"])
 
-_engine: ReportingEngine | None = None
 
-
-def _lazy() -> ReportingEngine:
-    global _engine
-    if _engine is None:
-        _engine = ReportingEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMReportingEngine:
+    return ORMReportingEngine(db=db)
 
 
 class ReportRequest(BaseModel):
@@ -44,100 +38,134 @@ class SubmissionRequest(BaseModel):
 
 
 @router.get("/types")
-def list_types():
-    return {"types": _lazy().available_types()}
+def list_types(eng: ORMReportingEngine = Depends(_engine)):
+    return {"types": eng.available_types()}
 
 
 @router.post("/reports")
-def generate_report(req: ReportRequest):
-    r = _lazy().generate_report(req.report_type, req.title, req.tenant_id, req.metadata)
-    return asdict(r)
+def generate_report(
+    req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)
+):
+    return eng.generate_report(
+        req.report_type, req.title, req.tenant_id, req.metadata
+    )
 
 
 @router.get("/reports")
-def list_reports(tenant_id: str | None = None, limit: int = 20):
-    return {"reports": _lazy().list_reports(tenant_id, limit)}
+def list_reports(
+    tenant_id: str | None = None,
+    limit: int = 20,
+    eng: ORMReportingEngine = Depends(_engine),
+):
+    return {"reports": eng.list_reports(tenant_id, limit)}
 
 
 @router.get("/reports/{report_id}")
-def get_report(report_id: str):
-    r = _lazy().get_report(report_id)
+def get_report(
+    report_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    r = eng.get_report(report_id)
     if not r:
         raise HTTPException(404, "Report not found")
     return r
 
 
 @router.post("/schedules")
-def create_schedule(req: ScheduleRequest):
-    s = _lazy().create_schedule(req.report_type, req.frequency, req.tenant_id)
-    return asdict(s)
+def create_schedule(
+    req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)
+):
+    return eng.create_schedule(req.report_type, req.frequency, req.tenant_id)
 
 
 @router.get("/schedules")
-def list_schedules(tenant_id: str | None = None):
-    return {"schedules": _lazy().list_schedules(tenant_id)}
+def list_schedules(
+    tenant_id: str | None = None,
+    eng: ORMReportingEngine = Depends(_engine),
+):
+    return {"schedules": eng.list_schedules(tenant_id)}
 
 
 @router.get("/schedules/{schedule_id}")
-def get_schedule(schedule_id: str):
-    s = _lazy().get_schedule(schedule_id)
+def get_schedule(
+    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    s = eng.get_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
     return s
 
 
 @router.patch("/schedules/{schedule_id}/toggle")
-def toggle_schedule(schedule_id: str):
-    s = _lazy().toggle_schedule(schedule_id)
+def toggle_schedule(
+    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    s = eng.toggle_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
     return s
 
 
 @router.delete("/schedules/{schedule_id}")
-def delete_schedule(schedule_id: str):
-    if not _lazy().delete_schedule(schedule_id):
+def delete_schedule(
+    schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    if not eng.delete_schedule(schedule_id):
         raise HTTPException(404, "Schedule not found")
     return {"deleted": True}
 
 
 @router.post("/submissions")
-def create_submission(req: SubmissionRequest):
-    s = _lazy().create_submission(req.report_id, req.authority, req.notes)
+def create_submission(
+    req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)
+):
+    s = eng.create_submission(req.report_id, req.authority, req.notes)
     if not s:
         raise HTTPException(404, "Report not found")
-    return asdict(s)
+    return s
 
 
 @router.post("/submissions/{submission_id}/submit")
-def submit(submission_id: str):
-    s = _lazy().submit(submission_id)
+def submit(
+    submission_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    s = eng.submit(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
 
 
 @router.patch("/submissions/{submission_id}/status")
-def update_submission_status(submission_id: str, status: str):
-    s = _lazy().update_submission_status(submission_id, status)
+def update_submission_status(
+    submission_id: str,
+    status: str,
+    eng: ORMReportingEngine = Depends(_engine),
+):
+    s = eng.update_submission_status(submission_id, status)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
 
 
 @router.get("/submissions")
-def list_submissions(report_id: str | None = None):
-    return {"submissions": _lazy().list_submissions(report_id)}
+def list_submissions(
+    report_id: str | None = None,
+    eng: ORMReportingEngine = Depends(_engine),
+):
+    return {"submissions": eng.list_submissions(report_id)}
 
 
 @router.get("/submissions/{submission_id}")
-def get_submission(submission_id: str):
-    s = _lazy().get_submission(submission_id)
+def get_submission(
+    submission_id: str, eng: ORMReportingEngine = Depends(_engine)
+):
+    s = eng.get_submission(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
 
 
 @router.get("/dashboard")
-def dashboard(tenant_id: str = ""):
-    return _lazy().dashboard_metrics(tenant_id)
+def dashboard(
+    tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)
+):
+    return eng.dashboard_metrics(tenant_id)

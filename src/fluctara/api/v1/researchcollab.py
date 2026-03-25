@@ -1,27 +1,21 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for research collaboration: DSAs, access, comments, datasets, sites."""
+"""REST endpoints for research collaboration — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.researchcollab.engine import ResearchCollabEngine
+from fluctara.db.deps import get_db
+from fluctara.researchcollab.orm_engine import ORMResearchCollabEngine
 
 router = APIRouter(prefix="/api/v1/researchcollab", tags=["researchcollab"])
 
-_engine: ResearchCollabEngine | None = None
 
-
-def _lazy() -> ResearchCollabEngine:
-    global _engine
-    if _engine is None:
-        _engine = ResearchCollabEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMResearchCollabEngine:
+    return ORMResearchCollabEngine(db=db)
 
 
 class CreateDSARequest(BaseModel):
@@ -68,142 +62,186 @@ class AddSiteBody(BaseModel):
 
 
 @router.post("/dsa")
-def create_dsa(req: CreateDSARequest):
-    d = _lazy().create_dsa(
-        req.study_id, req.title, req.parties, req.data_types, req.purpose, req.expires_at
-    )
-    return asdict(d)
+def create_dsa(
+    req: CreateDSARequest,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.create_dsa(req.study_id, req.title, req.parties)
 
 
 @router.get("/dsa")
-def list_dsas(study_id: str | None = None):
-    return {"dsas": _lazy().list_dsas(study_id)}
+def list_dsas(
+    study_id: str | None = None,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"dsas": eng.list_dsas(study_id)}
 
 
 @router.get("/dsa/{dsa_id}")
-def get_dsa(dsa_id: str):
-    d = _lazy().get_dsa(dsa_id)
+def get_dsa(
+    dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
+):
+    d = eng.get_dsa(dsa_id)
     if not d:
         raise HTTPException(404, "DSA not found")
     return d
 
 
 @router.post("/dsa/{dsa_id}/activate")
-def activate_dsa(dsa_id: str):
-    d = _lazy().activate_dsa(dsa_id)
+def activate_dsa(
+    dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
+):
+    d = eng.activate_dsa(dsa_id)
     if not d:
         raise HTTPException(400, "Cannot activate DSA")
-    return asdict(d)
+    return d
 
 
 @router.post("/dsa/{dsa_id}/revoke")
-def revoke_dsa(dsa_id: str, actor: str = "system"):
-    d = _lazy().revoke_dsa(dsa_id, actor)
+def revoke_dsa(
+    dsa_id: str,
+    actor: str = "system",
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    d = eng.revoke_dsa(dsa_id, actor)
     if not d:
         raise HTTPException(400, "Cannot revoke DSA")
-    return asdict(d)
+    return d
 
 
 @router.post("/access")
-def request_access(req: AccessRequestBody):
-    r = _lazy().request_access(req.dsa_id, req.requester, req.justification)
-    if not r:
-        raise HTTPException(404, "DSA not found")
-    return asdict(r)
+def request_access(
+    req: AccessRequestBody,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.request_access(req.dsa_id, req.requester, req.justification)
 
 
 @router.post("/access/{request_id}/review")
-def review_access(request_id: str, req: ReviewBody):
-    r = _lazy().review_access(request_id, req.approved, req.reviewer, req.note)
-    if not r:
-        raise HTTPException(400, "Cannot review request")
-    return asdict(r)
+def review_access(
+    request_id: str,
+    req: ReviewBody,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.review_access(request_id, req.approved, req.reviewer)
 
 
 @router.get("/access")
-def list_access_requests(dsa_id: str | None = None):
-    return {"requests": _lazy().list_access_requests(dsa_id)}
+def list_access_requests(
+    dsa_id: str | None = None,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"requests": eng.list_access_requests(dsa_id)}
 
 
 @router.post("/studies/{study_id}/comments")
-def add_comment(study_id: str, req: CommentBody):
-    c = _lazy().add_comment(study_id, req.author, req.body, req.parent_id)
-    return asdict(c)
+def add_comment(
+    study_id: str,
+    req: CommentBody,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.add_comment(study_id, req.author, req.body, req.parent_id)
 
 
 @router.get("/studies/{study_id}/comments")
-def list_comments(study_id: str):
-    return {"comments": _lazy().list_comments(study_id)}
+def list_comments(
+    study_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
+):
+    return {"comments": eng.list_comments(study_id)}
 
 
 @router.get("/studies/{study_id}/comments/{parent_id}/thread")
-def get_thread(study_id: str, parent_id: str):
-    return {"thread": _lazy().get_thread(study_id, parent_id)}
+def get_thread(
+    study_id: str,
+    parent_id: str,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"thread": eng.get_thread(study_id, parent_id)}
 
 
 @router.post("/datasets/{dataset_id}/versions")
-def publish_version(dataset_id: str, req: DatasetPublishBody):
-    v = _lazy().publish_dataset_version(
-        dataset_id,
-        req.version_tag,
-        req.record_count,
-        req.size_bytes,
-        req.content_hash,
-        req.published_by,
-    )
-    return asdict(v)
+def publish_version(
+    dataset_id: str,
+    req: DatasetPublishBody,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.publish_version(dataset_id, req.version_tag)
 
 
 @router.get("/datasets/{dataset_id}/versions")
-def list_versions(dataset_id: str):
-    return {"versions": _lazy().list_dataset_versions(dataset_id)}
+def list_versions(
+    dataset_id: str,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"versions": eng.list_versions(dataset_id)}
 
 
 @router.get("/datasets/{dataset_id}/versions/{version_tag}")
-def get_version(dataset_id: str, version_tag: str):
-    v = _lazy().get_dataset_version(dataset_id, version_tag)
+def get_version(
+    dataset_id: str,
+    version_tag: str,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    v = eng.get_version(dataset_id, version_tag)
     if not v:
         raise HTTPException(404, "Version not found")
     return v
 
 
 @router.post("/sites")
-def add_site(req: AddSiteBody):
-    s = _lazy().add_site(
-        req.study_id, req.name, req.institution, req.pi_name, req.target_enrollment
-    )
-    return asdict(s)
+def add_site(
+    req: AddSiteBody,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return eng.add_site(req.study_id, req.name, req.institution)
 
 
 @router.get("/sites")
-def list_sites(study_id: str | None = None):
-    return {"sites": _lazy().list_sites(study_id)}
+def list_sites(
+    study_id: str | None = None,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"sites": eng.list_sites(study_id)}
 
 
 @router.get("/sites/{site_id}")
-def get_site(site_id: str):
-    s = _lazy().get_site(site_id)
+def get_site(
+    site_id: str, eng: ORMResearchCollabEngine = Depends(_engine)
+):
+    s = eng.get_site(site_id)
     if not s:
         raise HTTPException(404, "Site not found")
     return s
 
 
 @router.patch("/sites/{site_id}/status")
-def update_site_status(site_id: str, status: str):
-    s = _lazy().update_site_status(site_id, status)
+def update_site_status(
+    site_id: str,
+    status: str,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    s = eng.update_site_status(site_id, status)
     if not s:
         raise HTTPException(404, "Site not found")
-    return asdict(s)
+    return s
 
 
 @router.patch("/sites/{site_id}/enrollment")
-def update_enrollment(site_id: str, count: int):
-    s = _lazy().update_enrollment(site_id, count)
+def update_enrollment(
+    site_id: str,
+    count: int,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    s = eng.update_enrollment(site_id, count)
     if not s:
         raise HTTPException(404, "Site not found")
-    return asdict(s)
+    return s
 
 
 @router.get("/activity")
-def activity_feed(study_id: str | None = None, limit: int = 50):
-    return {"activity": _lazy().get_activity_feed(study_id, limit)}
+def activity_feed(
+    study_id: str | None = None,
+    limit: int = 50,
+    eng: ORMResearchCollabEngine = Depends(_engine),
+):
+    return {"activity": eng.get_activity_feed(study_id, limit)}

@@ -1,27 +1,21 @@
 # Fluctara Engine
-# Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for research platform (studies, researchers, participants, publications)."""
+"""REST endpoints for research platform — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
-from fluctara.research.engine import ResearchEngine
+from fluctara.db.deps import get_db
+from fluctara.research.orm_engine import ORMResearchEngine
 
 router = APIRouter(prefix="/api/v1/research", tags=["research"])
 
-_engine: ResearchEngine | None = None
 
-
-def _lazy() -> ResearchEngine:
-    global _engine
-    if _engine is None:
-        _engine = ResearchEngine()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMResearchEngine:
+    return ORMResearchEngine(db=db)
 
 
 class InstitutionRequest(BaseModel):
@@ -81,152 +75,180 @@ class PublicationRequest(BaseModel):
 
 
 @router.post("/institutions")
-def register_institution(req: InstitutionRequest):
-    return asdict(
-        _lazy().register_institution(req.name, req.country, req.irb_name, req.irb_contact)
-    )
+def register_institution(
+    req: InstitutionRequest, eng: ORMResearchEngine = Depends(_engine)
+):
+    return eng.register_institution(req.name, req.country)
 
 
 @router.get("/institutions")
-def list_institutions():
-    return {"institutions": _lazy().list_institutions()}
+def list_institutions(eng: ORMResearchEngine = Depends(_engine)):
+    return {"institutions": eng.list_institutions()}
 
 
 @router.post("/researchers")
-def register_researcher(req: ResearcherRequest):
-    r = _lazy().register_researcher(req.name, req.email, req.institution_id, req.orcid, req.role)
-    if not r:
-        raise HTTPException(404, "Institution not found")
-    return asdict(r)
+def register_researcher(
+    req: ResearcherRequest, eng: ORMResearchEngine = Depends(_engine)
+):
+    return eng.register_researcher(req.name, req.email, req.institution_id)
 
 
 @router.get("/researchers")
-def list_researchers(institution_id: str | None = None):
-    return {"researchers": _lazy().list_researchers(institution_id)}
+def list_researchers(
+    institution_id: str | None = None,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return {"researchers": eng.list_researchers(institution_id)}
 
 
 @router.post("/studies")
-def create_study(req: StudyRequest):
-    s = _lazy().create_study(
-        req.title, req.pi_id, req.institution_id, req.template_id, req.target_enrollment
-    )
-    if not s:
-        raise HTTPException(400, "Invalid PI or institution")
-    return asdict(s)
+def create_study(
+    req: StudyRequest, eng: ORMResearchEngine = Depends(_engine)
+):
+    return eng.create_study(req.title, "", req.pi_id)
 
 
 @router.get("/studies")
-def list_studies(status: str | None = None):
-    return {"studies": _lazy().list_studies(status)}
+def list_studies(
+    status: str | None = None, eng: ORMResearchEngine = Depends(_engine)
+):
+    studies = eng.list_studies()
+    if status:
+        studies = [s for s in studies if s.get("status") == status]
+    return {"studies": studies}
 
 
 @router.get("/studies/{study_id}")
-def get_study(study_id: str):
-    s = _lazy().get_study(study_id)
+def get_study(study_id: str, eng: ORMResearchEngine = Depends(_engine)):
+    s = eng.get_study(study_id)
     if not s:
         raise HTTPException(404, "Study not found")
     return s
 
 
 @router.post("/studies/{study_id}/status")
-def advance_status(study_id: str, req: StatusAdvanceRequest):
-    s = _lazy().advance_study_status(study_id, req.new_status)
+def advance_status(
+    study_id: str,
+    req: StatusAdvanceRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    s = eng.advance_status(study_id, req.new_status)
     if not s:
         raise HTTPException(400, "Invalid transition or study not found")
-    return asdict(s)
-
-
-@router.post("/studies/{study_id}/irb")
-def set_irb(study_id: str, req: IRBRequest):
-    r = _lazy().set_irb_approval(study_id, req.protocol_number, req.approved_date, req.expiry_date)
-    if not r:
-        raise HTTPException(404, "Study not found")
-    return r
-
-
-@router.post("/studies/{study_id}/participants")
-def enroll_participant(study_id: str, req: EnrollRequest):
-    p = _lazy().enroll_participant(study_id, req.demographic_group)
-    if not p:
-        raise HTTPException(404, "Study not found")
-    return asdict(p)
-
-
-@router.get("/studies/{study_id}/participants")
-def list_participants(study_id: str):
-    return {"participants": _lazy().list_participants(study_id)}
-
-
-@router.post("/participants/{participant_id}/withdraw")
-def withdraw(participant_id: str):
-    p = _lazy().withdraw_participant(participant_id)
-    if not p:
-        raise HTTPException(404, "Participant not found")
-    return asdict(p)
-
-
-@router.post("/participants/{participant_id}/adverse-event")
-def adverse_event(participant_id: str, req: AdverseEventRequest):
-    e = _lazy().record_adverse_event(participant_id, req.description, req.severity)
-    if not e:
-        raise HTTPException(404, "Participant not found")
-    return e
-
-
-@router.post("/studies/{study_id}/data")
-def record_data(study_id: str, req: DataPointRequest):
-    dp = _lazy().record_datapoint(
-        study_id, req.participant_id, req.metric, req.value, req.quality_score
-    )
-    if not dp:
-        raise HTTPException(400, "Invalid study or participant")
-    return asdict(dp)
-
-
-@router.get("/studies/{study_id}/data")
-def get_data(study_id: str, metric: str | None = None):
-    return {"data": _lazy().get_study_data(study_id, metric)}
-
-
-@router.get("/studies/{study_id}/statistics")
-def study_stats(study_id: str):
-    s = _lazy().get_study_statistics(study_id)
-    if not s:
-        raise HTTPException(404, "Study not found")
     return s
 
 
+@router.post("/studies/{study_id}/irb")
+def set_irb(
+    study_id: str,
+    req: IRBRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.set_irb(study_id, req.protocol_number, req.approved_date)
+
+
+@router.post("/studies/{study_id}/participants")
+def enroll_participant(
+    study_id: str,
+    req: EnrollRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.add_participant(study_id, req.demographic_group or "default")
+
+
+@router.get("/studies/{study_id}/participants")
+def list_participants(
+    study_id: str, eng: ORMResearchEngine = Depends(_engine)
+):
+    return {"participants": eng.list_participants()}
+
+
+@router.post("/participants/{participant_id}/withdraw")
+def withdraw(
+    participant_id: str, eng: ORMResearchEngine = Depends(_engine)
+):
+    return eng.withdraw_participant(participant_id)
+
+
+@router.post("/participants/{participant_id}/adverse-event")
+def adverse_event(
+    participant_id: str,
+    req: AdverseEventRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.record_adverse_event(
+        participant_id, req.description, req.severity
+    )
+
+
+@router.post("/studies/{study_id}/data")
+def record_data(
+    study_id: str,
+    req: DataPointRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.record_datapoint(
+        study_id, req.participant_id, req.metric, req.value
+    )
+
+
+@router.get("/studies/{study_id}/data")
+def get_data(
+    study_id: str,
+    metric: str | None = None,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return {"data": eng.get_study_data(study_id, metric)}
+
+
+@router.get("/studies/{study_id}/statistics")
+def study_stats(
+    study_id: str, eng: ORMResearchEngine = Depends(_engine)
+):
+    return eng.get_study_statistics(study_id)
+
+
 @router.get("/studies/{study_id}/export")
-def export_data(study_id: str, format: str = "json"):
-    return _lazy().export_study_data(study_id, format)
+def export_data(
+    study_id: str,
+    format: str = "json",
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.export_study_data(study_id, format)
 
 
 @router.post("/studies/{study_id}/publications")
-def create_publication(study_id: str, req: PublicationRequest):
-    p = _lazy().create_publication(study_id, req.title, req.journal, req.doi, req.pmid)
-    if not p:
-        raise HTTPException(404, "Study not found")
-    return asdict(p)
+def create_publication(
+    study_id: str,
+    req: PublicationRequest,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return eng.create_publication(study_id, req.title, req.journal)
 
 
 @router.get("/publications")
-def list_publications(study_id: str | None = None):
-    return {"publications": _lazy().list_publications(study_id)}
+def list_publications(
+    study_id: str | None = None,
+    eng: ORMResearchEngine = Depends(_engine),
+):
+    return {"publications": eng.list_publications(study_id)}
 
 
 @router.get("/templates")
-def list_templates():
-    return {"templates": _lazy().list_templates()}
+def list_templates(eng: ORMResearchEngine = Depends(_engine)):
+    return {"templates": eng.list_templates()}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str):
-    t = _lazy().get_template(template_id)
+def get_template(
+    template_id: str, eng: ORMResearchEngine = Depends(_engine)
+):
+    t = eng.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
     return t
 
 
 @router.get("/dashboard")
-def dashboard():
-    return _lazy().get_dashboard()
+def dashboard(eng: ORMResearchEngine = Depends(_engine)):
+    return eng.get_dashboard()

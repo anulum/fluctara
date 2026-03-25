@@ -1,31 +1,23 @@
 # Fluctara Engine
 # Copyright (c) 2023-2026 Miroslav Sotek. All rights reserved.
 # License: GNU AGPL v3 | Commercial licensing available
-"""REST endpoints for Clinical Certification (Phase 23)."""
+"""REST endpoints for Clinical Certification — ORM-backed."""
 
 from __future__ import annotations
 
-from dataclasses import asdict
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.clinicalcert.engine import (
-    ClinicalCertificationManager,
-    DeviceClass,
-    RegulatoryRegion,
-)
+from fluctara.clinicalcert.engine import DeviceClass, RegulatoryRegion
+from fluctara.clinicalcert.orm_engine import ORMClinicalCertEngine
+from fluctara.db.deps import get_db
 
 router = APIRouter(prefix="/api/v1/clinicalcert", tags=["clinicalcert"])
 
-_engine: ClinicalCertificationManager | None = None
 
-
-def _lazy() -> ClinicalCertificationManager:
-    global _engine
-    if _engine is None:
-        _engine = ClinicalCertificationManager()
-    return _engine
+def _engine(db: Session = Depends(get_db)) -> ORMClinicalCertEngine:
+    return ORMClinicalCertEngine(db=db)
 
 
 class CreateSubmissionRequest(BaseModel):
@@ -67,115 +59,124 @@ class ReimbursementRequest(BaseModel):
     payer: str
 
 
-# --- Roadmap ---
-
-
 @router.get("/roadmap")
-def get_roadmap():
-    return _lazy().get_certification_roadmap()
-
-
-# --- Regulatory ---
+def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)):
+    return eng.get_roadmap()
 
 
 @router.post("/regulatory/submissions")
-def create_submission(req: CreateSubmissionRequest):
-    result = _lazy().regulatory.create_submission(
-        req.region,
-        req.device_class,
-        req.submission_type,
+def create_submission(
+    req: CreateSubmissionRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    return eng.create_submission(
+        req.region.value,
         req.product_code,
+        f"{req.device_class.value}_{req.submission_type}",
     )
-    return asdict(result)
 
 
 @router.get("/regulatory/submissions/{submission_id}")
-def get_submission(submission_id: str):
-    result = _lazy().regulatory.get_submission(submission_id)
+def get_submission(
+    submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
+):
+    result = eng.get_submission(submission_id)
     if not result:
         raise HTTPException(404, "Submission not found")
     return result
 
 
 @router.get("/regulatory/510k/checklist")
-def get_510k_checklist():
-    return {"checklist": _lazy().regulatory.get_510k_checklist()}
+def get_510k_checklist(eng: ORMClinicalCertEngine = Depends(_engine)):
+    return {"checklist": eng.get_510k_checklist()}
 
 
 @router.get("/regulatory/ce/requirements")
-def get_ce_requirements():
-    return {"requirements": _lazy().regulatory.get_ce_marking_requirements()}
+def get_ce_requirements(eng: ORMClinicalCertEngine = Depends(_engine)):
+    return {"requirements": eng.get_ce_requirements()}
 
 
 @router.post("/regulatory/compliance-gap")
-def assess_compliance_gap(req: ComplianceGapRequest):
-    return _lazy().regulatory.assess_compliance_gap(req.completed_items)
-
-
-# --- Clinical trials ---
+def assess_compliance_gap(
+    req: ComplianceGapRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    return eng.assess_compliance_gap(req.completed_items)
 
 
 @router.post("/trials")
-def create_trial(req: CreateTrialRequest):
-    result = _lazy().trials.create_trial(
-        req.template,
-        req.sponsor,
-        req.principal_investigator,
-        req.sites,
-    )
-    return asdict(result)
+def create_trial(
+    req: CreateTrialRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    return eng.register_trial(req.template, req.sponsor)
 
 
 @router.get("/trials")
-def list_trials():
-    return {"trials": _lazy().trials.list_trials()}
+def list_trials(eng: ORMClinicalCertEngine = Depends(_engine)):
+    return {"trials": eng.list_trials()}
 
 
 @router.get("/trials/{trial_id}")
-def get_trial(trial_id: str):
-    result = _lazy().trials.get_trial(trial_id)
+def get_trial(
+    trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
+):
+    result = eng.get_trial(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result
 
 
 @router.post("/trials/{trial_id}/enroll")
-def enroll_participant(trial_id: str, req: EnrollParticipantRequest):
-    result = _lazy().trials.enroll_participant(trial_id, req.model_dump())
+def enroll_participant(
+    trial_id: str,
+    req: EnrollParticipantRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    result = eng.enroll_participant(trial_id, req.model_dump())
     if result is None:
         raise HTTPException(404, "Trial not found")
     return result
 
 
 @router.post("/trials/{trial_id}/adverse-event")
-def report_adverse_event(trial_id: str, req: AdverseEventRequest):
-    result = _lazy().trials.report_adverse_event(trial_id, req.model_dump())
+def report_adverse_event(
+    trial_id: str,
+    req: AdverseEventRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    result = eng.report_adverse_event(trial_id, req.model_dump())
     if not result:
         raise HTTPException(404, "Trial not found")
     return result
 
 
 @router.get("/trials/{trial_id}/metrics")
-def get_trial_metrics(trial_id: str):
-    result = _lazy().trials.get_trial_metrics(trial_id)
+def get_trial_metrics(
+    trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)
+):
+    result = eng.get_trial_metrics(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result
 
 
-# --- Insurance ---
-
-
 @router.get("/insurance/codes")
-def get_all_codes():
-    return {"codes": _lazy().insurance.get_all_codes()}
+def get_all_codes(eng: ORMClinicalCertEngine = Depends(_engine)):
+    return {"codes": eng.list_insurance_codes()}
 
 
 @router.get("/insurance/codes/{service_type}")
-def get_applicable_codes(service_type: str):
-    return {"codes": _lazy().insurance.get_applicable_codes(service_type)}
+def get_applicable_codes(
+    service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)
+):
+    codes = eng.list_insurance_codes()
+    return {"codes": [c for c in codes if c.get("category") == service_type]}
 
 
 @router.post("/insurance/reimbursement")
-def calculate_reimbursement(req: ReimbursementRequest):
-    return _lazy().insurance.calculate_reimbursement(req.code, req.units, req.payer)
+def calculate_reimbursement(
+    req: ReimbursementRequest,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+):
+    return eng.calculate_reimbursement(req.code, req.units, req.payer)

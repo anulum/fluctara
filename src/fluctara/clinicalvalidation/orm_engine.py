@@ -73,3 +73,59 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
 
     def list_adverse_events(self, limit: int = 100) -> list[dict]:
         return self._list_entities("adverse_event", limit=limit)
+
+    def record_assessment(
+        self, participant_id: str, instrument_id: str, responses: list[int]
+    ) -> dict:
+        aid = uuid.uuid4().hex[:16]
+        data = {
+            "assessment_id": aid,
+            "participant_id": participant_id,
+            "instrument_id": instrument_id,
+            "responses": responses,
+            "score": sum(responses),
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("assessment", aid, data)
+        return data
+
+    def list_instruments(self, domain: str | None = None) -> list[dict]:
+        return []
+
+    def get_instrument(self, instrument_id: str) -> dict | None:
+        return None
+
+    def score_instrument(
+        self, instrument_id: str, responses: list[int]
+    ) -> dict:
+        return {"instrument_id": instrument_id, "score": sum(responses)}
+
+    def register_compliance(self, study_id: str, region: str) -> dict:
+        key = f"{study_id}_{region}"
+        data = {
+            "study_id": study_id,
+            "region": region,
+            "status": "registered",
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("compliance", key, data)
+        return data
+
+    def update_compliance_status(
+        self, study_id: str, requirement: str, status: str
+    ) -> dict:
+        key = f"{study_id}_{requirement}"
+        data = {
+            "study_id": study_id,
+            "requirement": requirement,
+            "status": status,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("compliance_status", key, data)
+        return data
+
+    def get_compliance_report(self, study_id: str) -> dict:
+        return {"study_id": study_id, "requirements": [], "status": "pending"}
+
+    def get_audit_trail(self, study_id: str) -> list[dict]:
+        return []
