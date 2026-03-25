@@ -1,0 +1,62 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed global experience engine — experiences, translations."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
+
+class ORMGlobalExpEngine(PersistentEngineMixin):
+    _engine_name = "globalexp"
+
+    def __init__(self, db: Session | None = None):
+        self._init_persistent(db)
+
+    def create_experience(self, name: str, region: str, description: str = "") -> dict:
+        eid = uuid.uuid4().hex[:16]
+        data = {
+            "experience_id": eid,
+            "name": name,
+            "region": region,
+            "description": description,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("experience", eid, data)
+        return data
+
+    def get_experience(self, experience_id: str) -> dict | None:
+        return self._load("experience", experience_id)
+
+    def list_experiences(self, limit: int = 50) -> list[dict]:
+        return self._list_entities("experience", limit=limit)
+
+    def add_translation(
+        self, experience_id: str, locale: str, translated_name: str, translated_desc: str = ""
+    ) -> dict:
+        tid = uuid.uuid4().hex[:16]
+        data = {
+            "translation_id": tid,
+            "experience_id": experience_id,
+            "locale": locale,
+            "translated_name": translated_name,
+            "translated_desc": translated_desc,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("translation", tid, data)
+        return data
+
+    def list_translations(self, limit: int = 100) -> list[dict]:
+        return self._list_entities("translation", limit=limit)
+
+    def delete_experience(self, experience_id: str) -> bool:
+        return self._delete("experience", experience_id)

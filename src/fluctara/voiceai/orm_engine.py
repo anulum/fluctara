@@ -1,0 +1,61 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed voice AI engine — soundscapes, analyses."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
+
+class ORMVoiceAIEngine(PersistentEngineMixin):
+    _engine_name = "voiceai"
+
+    def __init__(self, db: Session | None = None):
+        self._init_persistent(db)
+
+    def create_soundscape(
+        self, name: str, description: str = "", layers: list[str] | None = None
+    ) -> dict:
+        sid = uuid.uuid4().hex[:16]
+        data = {
+            "soundscape_id": sid,
+            "name": name,
+            "description": description,
+            "layers": layers or [],
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("soundscape", sid, data)
+        return data
+
+    def get_soundscape(self, soundscape_id: str) -> dict | None:
+        return self._load("soundscape", soundscape_id)
+
+    def list_soundscapes(self, limit: int = 50) -> list[dict]:
+        return self._list_entities("soundscape", limit=limit)
+
+    def delete_soundscape(self, soundscape_id: str) -> bool:
+        return self._delete("soundscape", soundscape_id)
+
+    def create_analysis(self, user_id: str, source_id: str, results: dict | None = None) -> dict:
+        aid = uuid.uuid4().hex[:16]
+        data = {
+            "analysis_id": aid,
+            "user_id": user_id,
+            "source_id": source_id,
+            "results": results or {},
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("analysis", aid, data, user_id=user_id)
+        return data
+
+    def get_analysis(self, analysis_id: str) -> dict | None:
+        return self._load("analysis", analysis_id)

@@ -1,0 +1,64 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed fNIRS engine — sessions, readings."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
+
+class ORMFNIRSEngine(PersistentEngineMixin):
+    _engine_name = "fnirs"
+
+    def __init__(self, db: Session | None = None):
+        self._init_persistent(db)
+
+    def start_session(self, user_id: str, device_id: str = "", channels: int = 8) -> dict:
+        sid = uuid.uuid4().hex[:16]
+        data = {
+            "session_id": sid,
+            "user_id": user_id,
+            "device_id": device_id,
+            "channels": channels,
+            "status": "active",
+            "started_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("session", sid, data, user_id=user_id)
+        return data
+
+    def end_session(self, session_id: str) -> dict | None:
+        s = self._load("session", session_id)
+        if not s:
+            return None
+        s["status"] = "completed"
+        s["ended_at"] = datetime.now(UTC).isoformat()
+        self._store("session", session_id, s)
+        return s
+
+    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+        return self._list_entities("session", user_id=user_id, limit=limit)
+
+    def store_reading(self, session_id: str, channel: int, hbo: float, hbr: float) -> dict:
+        rid = uuid.uuid4().hex[:16]
+        data = {
+            "reading_id": rid,
+            "session_id": session_id,
+            "channel": channel,
+            "hbo": hbo,
+            "hbr": hbr,
+            "recorded_at": datetime.now(UTC).isoformat(),
+        }
+        self._store("reading", rid, data)
+        return data
+
+    def list_readings(self, limit: int = 200) -> list[dict]:
+        return self._list_entities("reading", limit=limit)
