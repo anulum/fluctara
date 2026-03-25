@@ -198,7 +198,18 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "version": __version__}
+        checks = {"api": "ok", "version": __version__}
+        try:
+            from fluctara.db.engine import get_engine
+
+            engine = get_engine()
+            with engine.connect() as conn:
+                conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+            checks["database"] = "ok"
+        except Exception:
+            checks["database"] = "unavailable"
+        checks["status"] = "ok" if checks.get("database") == "ok" else "degraded"
+        return checks
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")

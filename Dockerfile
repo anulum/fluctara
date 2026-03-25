@@ -14,6 +14,8 @@ RUN python3 -m venv /opt/venv && \
 # Stage 2: Python runtime
 FROM python:3.12-slim
 
+RUN groupadd -r fluctara && useradd -r -g fluctara fluctara
+
 WORKDIR /app
 
 COPY pyproject.toml .
@@ -24,11 +26,19 @@ RUN pip install --no-cache-dir -e ".[all]"
 COPY --from=rust-builder /wheels/*.whl /tmp/
 RUN pip install --no-cache-dir /tmp/*.whl 2>/dev/null || true && rm -rf /tmp/*.whl
 
+RUN mkdir -p /data && chown fluctara:fluctara /data
+
 EXPOSE 8000
 
 ENV FLUCTARA_DB_PATH=/data/fluctara.db
 ENV FLUCTARA_HOST=0.0.0.0
+ENV FLUCTARA_LOG_LEVEL=INFO
 
 VOLUME ["/data"]
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
+
+USER fluctara
 
 CMD ["uvicorn", "fluctara.server:app", "--host", "0.0.0.0", "--port", "8000"]
