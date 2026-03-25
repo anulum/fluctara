@@ -1,0 +1,231 @@
+Entrainment Verification Score (EVS)
+=====================================
+
+**Module:** ``src/fluctara/api/v1/evs.py``
+**WebSocket:** ``src/fluctara/ws/evs.py``
+**Prefix:** ``/api/v1/evs``
+
+The EVS API quantifies how effectively a user's brainwave activity locks
+to the target entrainment frequency. The pipeline has three phases:
+target configuration, baseline capture, and live scoring. During a
+session, raw EEG voltage samples are streamed in; the Rust-backed
+``EVSEngine`` computes spectral coherence at the target frequency and
+emits snapshot scores on a configurable interval.
+
+For the mathematical formulation of the EVS metric (spectral SNR,
+grade thresholds, and the rolling window algorithm), see
+:doc:`../theory/evs`.
+
+REST Endpoints
+--------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 20 45
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - POST
+     - ``/target``
+     - ``TargetRequest``
+     - Set the target entrainment frequency (Hz) for subsequent
+       scoring. Must be called before starting a session.
+   * - POST
+     - ``/baseline/start``
+     - —
+     - Begin baseline collection. The engine accumulates voltage
+       samples to establish resting-state spectral power.
+   * - POST
+     - ``/baseline/sample``
+     - ``SamplesRequest``
+     - Feed voltage samples into the baseline accumulator.
+   * - POST
+     - ``/baseline/finalize``
+     - —
+     - Finalize the baseline. Computes resting-state band powers and
+       locks them for subsequent EVS computation.
+   * - POST
+     - ``/session/start``
+     - ``TargetRequest``
+     - Start a scored EVS session at the given target frequency.
+       Begins the session timer.
+   * - POST
+     - ``/session/stop``
+     - —
+     - Stop the current session. Returns a summary including duration,
+       average EVS, peak EVS, grade, and sample count.
+   * - POST
+     - ``/sample``
+     - ``SampleRequest``
+     - Feed a single voltage sample into the live scoring pipeline.
+       Returns the latest snapshot if an update interval has elapsed.
+   * - POST
+     - ``/samples``
+     - ``SamplesRequest``
+     - Feed a batch of voltage samples. Returns the last snapshot
+       produced and the total number of samples processed.
+   * - GET
+     - ``/snapshot``
+     - —
+     - Retrieve the most recent EVS snapshot without submitting new
+       data.
+   * - GET
+     - ``/history``
+     - —
+     - Retrieve historical EVS snapshots. Accepts optional ``n`` query
+       parameter (default 50). Also returns the total snapshot count.
+   * - POST
+     - ``/reset``
+     - —
+     - Reset the EVS engine: clear all buffers, baseline data, and
+       session state.
+
+Request Models
+--------------
+
+**TargetRequest:**
+
+.. code-block:: json
+
+   {
+     "hz": 10.0
+   }
+
+``hz`` must be > 0.0 and <= 200.0.
+
+**SampleRequest:**
+
+.. code-block:: json
+
+   {
+     "voltage": 0.42
+   }
+
+**SamplesRequest:**
+
+.. code-block:: json
+
+   {
+     "voltages": [0.12, -0.05, 0.33, 0.21, -0.11]
+   }
+
+WebSocket
+---------
+
+**Path:** ``/ws/evs``
+
+The WebSocket interface is designed for high-throughput, low-latency EVS
+scoring. It supports the full EVS lifecycle (configure, baseline, score,
+stop) over a persistent connection, streaming ``evs_snapshot`` events
+back to the client as they are produced.
+
+**Client messages:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Action
+     - Payload
+     - Description
+   * - ``configure``
+     - ``{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "target_hz": 10.0}``
+     - Create and configure the EVS engine with custom parameters.
+       All fields are optional and have sensible defaults.
+   * - ``baseline_start``
+     - —
+     - Begin baseline collection.
+   * - ``baseline_data``
+     - ``{"voltages": [...]}``
+     - Feed voltage samples into the baseline accumulator.
+   * - ``baseline_finalize``
+     - —
+     - Finalize baseline and lock resting-state band powers.
+   * - ``start``
+     - ``{"target_hz": 10.0}``
+     - Start a scored session. Optionally sets/overrides the target
+       frequency.
+   * - ``samples``
+     - ``{"voltages": [...]}``
+     - Stream voltage samples. The server responds with individual
+       ``evs_snapshot`` messages as they are produced, followed by a
+       ``batch_complete`` summary.
+   * - ``stop``
+     - —
+     - Stop the session and receive a full session summary.
+   * - ``reset``
+     - —
+     - Reset the engine to its initial state.
+
+**Server responses:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Type
+     - Description
+   * - ``configured``
+     - Confirms engine configuration. Includes ``target_hz``.
+   * - ``baseline_started``
+     - Confirms baseline collection has begun.
+   * - ``baseline_data_received``
+     - Confirms receipt of baseline samples. Includes ``count``.
+   * - ``baseline_finalized``
+     - Confirms baseline is locked. Includes ``baseline`` band powers.
+   * - ``session_started``
+     - Confirms the scoring session has started.
+   * - ``evs_snapshot``
+     - A single EVS score snapshot produced during live scoring.
+       Contains ``data`` with EVS value, grade, band powers, and
+       timestamp.
+   * - ``batch_complete``
+     - Sent after all snapshots from a ``samples`` batch. Includes
+       ``snapshots`` count and ``samples`` count.
+   * - ``session_summary``
+     - Sent on ``stop``. Contains ``data`` with duration, average EVS,
+       peak EVS, grade, and total sample count.
+   * - ``reset``
+     - Confirms the engine has been reset.
+   * - ``error``
+     - Contains a ``msg`` field describing the error.
+
+**Example exchange:**
+
+.. code-block:: json
+
+   {"action": "configure", "sample_rate": 256.0, "target_hz": 10.0}
+
+.. code-block:: json
+
+   {"type": "configured", "target_hz": 10.0}
+
+.. code-block:: json
+
+   {"action": "start", "target_hz": 10.0}
+
+.. code-block:: json
+
+   {"type": "session_started"}
+
+.. code-block:: json
+
+   {"action": "samples", "voltages": [0.12, -0.05, 0.33, 0.21]}
+
+.. code-block:: json
+
+   {"type": "evs_snapshot", "data": {"evs": 0.72, "grade": "B", "target_hz": 10.0}}
+
+.. code-block:: json
+
+   {"type": "batch_complete", "snapshots": 1, "samples": 4}
+
+.. code-block:: json
+
+   {"action": "stop"}
+
+.. code-block:: json
+
+   {"type": "session_summary", "data": {"duration_s": 120.0, "evs_avg": 0.68, "evs_peak": 0.91, "grade": "B", "samples": 30720}}

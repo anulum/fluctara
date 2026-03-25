@@ -1,0 +1,261 @@
+Devices & Hardware Integration
+===============================
+
+This page documents both the core device-management API
+(``/api/v1/devices``) and the Hardware Integration v2 API
+(``/api/v1/hardwarev2``), which adds OAuth-based wearable provider
+connections, platform-specific features, and standalone recording
+sessions.
+
+``/api/v1/devices`` — Device Management
+-----------------------------------------
+
+**Module:** ``src/fluctara/api/v1/devices.py``
+**Prefix:** ``/api/v1/devices``
+
+Manages the lifecycle of biometric input devices (EEG headsets, HR
+monitors, fNIRS sensors, synthetic test sources). The ``DeviceManager``
+singleton maintains active connections and streams data to consumers.
+
+REST Endpoints
+^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 20 45
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/catalog``
+     - ---
+     - List every supported device type (EEG headsets, HR monitors,
+       synthetic sources). Returns
+       ``{"devices": [{"type": "...", "name": "...", ...}, ...]}``.
+   * - POST
+     - ``/connect``
+     - ``ConnectRequest``
+     - Connect a device. Provide ``device_type`` (required), plus optional
+       ``serial_port``, ``mac_address``, ``eeg_frequency_hz`` (synthetic
+       EEG), or ``hr_bpm`` (synthetic HR). Returns connection metadata
+       including assigned ``device_id``.
+   * - POST
+     - ``/disconnect``
+     - ``DisconnectRequest``
+     - Disconnect a device by ``device_id``. Returns
+       ``{"status": "disconnected"}``. 404 if the device is not found.
+   * - GET
+     - ``/status``
+     - ---
+     - Summary of all active connections: device IDs, types, connection
+       timestamps, and streaming state.
+   * - GET
+     - ``/data``
+     - ---
+     - Return the latest data frame from all connected devices. Fields
+       include ``eeg_channels``, ``hr_rr_ms``, and ``timestamp``. Returns
+       nulls when no device is streaming.
+
+Request Models
+^^^^^^^^^^^^^^
+
+**ConnectRequest:**
+
+.. code-block:: json
+
+   {
+     "device_type": "synthetic_eeg",
+     "eeg_frequency_hz": 10.0
+   }
+
+**DisconnectRequest:**
+
+.. code-block:: json
+
+   {
+     "device_id": "dev_abc123"
+   }
+
+``/api/v1/hardwarev2`` — Hardware Integration v2
+--------------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/hardwarev2.py``
+**Prefix:** ``/api/v1/hardwarev2``
+
+Extends device management with OAuth-based wearable provider
+connections (Oura, WHOOP, Garmin, Polar, Apple Health), platform-specific
+features (Apple Watch complications), and standalone recording sessions
+for devices that operate without the full orchestrator.
+
+REST Endpoints
+^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 35 20 35
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/providers``
+     - ---
+     - List available hardware providers (Oura, WHOOP, Garmin, Polar,
+       Apple Health, etc.) with their OAuth status and capabilities.
+   * - POST
+     - ``/providers/{provider}/connect``
+     - ``ConnectRequest``
+     - Connect to a wearable provider using OAuth credentials. Requires
+       ``access_token``; ``refresh_token`` and ``user_id`` are optional.
+       Returns connection details including sync status.
+   * - POST
+     - ``/providers/{provider}/disconnect``
+     - Query params
+     - Disconnect a provider for the given ``user_id`` (default
+       ``"default"``). Returns ``{"disconnected": true}``. 404 if no
+       active connection exists.
+   * - GET
+     - ``/status/{provider}``
+     - Query params
+     - Check connection status for a specific provider and ``user_id``.
+       Returns sync timestamps, data freshness, and error state.
+   * - GET
+     - ``/oura/readiness``
+     - Query params
+     - Fetch the latest Oura readiness score for the given ``user_id``.
+       Requires an active Oura connection. 403 if not connected.
+   * - GET
+     - ``/whoop/recovery``
+     - Query params
+     - Fetch the latest WHOOP recovery score for the given ``user_id``.
+       Requires an active WHOOP connection. 403 if not connected.
+   * - POST
+     - ``/apple-watch/complication``
+     - ``ComplicationRequest``
+     - Configure an Apple Watch complication. Specify ``complication_type``
+       (e.g. ``"hrv_gauge"``) and ``data_source`` (e.g. ``"oura"``).
+       Requires an active Apple Health connection.
+   * - POST
+     - ``/standalone-session``
+     - ``StandaloneSessionRequest``
+     - Start a standalone biometric recording session outside the
+       orchestrator. Provide ``device_type`` (e.g. ``"polar_h10"``) and
+       optional ``config`` dict. Returns session metadata with session ID.
+   * - GET
+     - ``/standalone-session/{session_id}``
+     - ---
+     - Retrieve the status and data of a standalone session. 404 if the
+       session does not exist.
+
+Request Models
+^^^^^^^^^^^^^^
+
+**ConnectRequest (hardwarev2):**
+
+.. code-block:: json
+
+   {
+     "user_id": "user_42",
+     "access_token": "oauth_access_token_here",
+     "refresh_token": "oauth_refresh_token_here"
+   }
+
+**ComplicationRequest:**
+
+.. code-block:: json
+
+   {
+     "user_id": "user_42",
+     "complication_type": "hrv_gauge",
+     "data_source": "oura"
+   }
+
+**StandaloneSessionRequest:**
+
+.. code-block:: json
+
+   {
+     "user_id": "user_42",
+     "device_type": "polar_h10",
+     "config": {"sample_rate_hz": 130}
+   }
+
+WebSocket ``/ws/devices``
+--------------------------
+
+**Module:** ``src/fluctara/ws/devices.py``
+
+Full-duplex WebSocket for device control and real-time EEG/HR data
+streaming. Once a device is connected, the server pushes ``eeg_data``
+frames continuously until the device is disconnected.
+
+Connection
+^^^^^^^^^^
+
+.. code-block:: text
+
+   ws://host:port/ws/devices
+
+Actions
+^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 35 50
+
+   * - Action
+     - Parameters
+     - Server Response
+   * - ``connect``
+     - ``device_type`` (required), ``serial_port``, ``mac_address``,
+       ``eeg_frequency_hz``, ``hr_bpm`` (all optional)
+     - ``{"type": "connected", "device_id": "...", ...}``. After
+       connection, the server begins pushing ``{"type": "eeg_data", ...}``
+       frames continuously.
+   * - ``disconnect``
+     - ``device_id``
+     - ``{"type": "disconnected", "device_id": "..."}``. Stops data
+       streaming for the device.
+   * - ``status``
+     - ---
+     - ``{"type": "status", ...}`` with all active connections.
+
+Data Stream
+^^^^^^^^^^^
+
+After a successful ``connect``, the server pushes data frames at the
+device's native sample rate:
+
+.. code-block:: json
+
+   {"type": "eeg_data", "channels": [0.12, -0.34, ...], "timestamp": 1711234567.89}
+
+The stream is managed by an internal listener queue (capacity 100).
+Disconnecting the WebSocket automatically removes the listener and
+cancels the drain task.
+
+Source Files
+------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Component
+     - Location
+   * - Device REST routes
+     - ``src/fluctara/api/v1/devices.py``
+   * - Hardware v2 REST routes
+     - ``src/fluctara/api/v1/hardwarev2.py``
+   * - Device WebSocket
+     - ``src/fluctara/ws/devices.py``
+   * - Device manager
+     - ``src/fluctara/devices/manager.py``
+   * - Device catalog
+     - ``src/fluctara/devices/catalog.py``
+   * - Hardware v2 engine
+     - ``src/fluctara/hardwarev2/engine.py``
+   * - Hardware v2 ORM engine
+     - ``src/fluctara/hardwarev2/orm_engine.py``

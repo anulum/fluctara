@@ -1,0 +1,122 @@
+Biometrics & Closed-Loop Control
+=================================
+
+**Module:** ``src/fluctara/api/v1/biometrics.py``
+**Prefix:** ``/api/v1/biometrics``
+
+The biometrics API processes real-time physiological signals — HRV from
+R-R interval streams and EEG from raw voltage arrays — and exposes a
+closed-loop adaptation controller that adjusts entrainment parameters
+based on incoming metrics. All signal processing is delegated to the
+Rust ``BiometricsEngine`` and ``ClosedLoopEngine`` via PyO3; endpoints
+return HTTP 503 when the Rust backend is unavailable.
+
+Endpoints
+---------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 20 45
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - POST
+     - ``/hrv/add``
+     - ``RRIntervalRequest``
+     - Append a single R-R interval (in milliseconds) to the internal
+       HRV buffer. Returns the current buffer length.
+   * - GET
+     - ``/hrv/analyze``
+     - —
+     - Run HRV analysis on the accumulated R-R buffer. Returns time-
+       and frequency-domain metrics (RMSSD, SDNN, LF/HF ratio, etc.)
+       or ``{"status": "insufficient_data"}`` when the buffer is too
+       short.
+   * - POST
+     - ``/eeg/band_powers``
+     - ``EEGSignalRequest``
+     - Compute absolute and relative band powers (delta, theta, alpha,
+       beta, gamma) from a raw EEG signal array.
+   * - POST
+     - ``/eeg/peak_frequency``
+     - ``EEGSignalRequest``
+     - Detect the dominant spectral peak in the EEG signal. Returns
+       ``{"peak_hz": <float>}``.
+   * - POST
+     - ``/eeg/artifact_check``
+     - ``EEGSignalRequest``
+     - Run artifact detection on the EEG signal. Returns
+       ``{"has_artifact": true|false}``.
+   * - POST
+     - ``/coherence``
+     - ``CoherenceRequest``
+     - Compute a cross-modality coherence index between an HRV signal
+       and an EEG signal. Returns ``{"coherence_index": <float>}``.
+   * - GET
+     - ``/loop/state``
+     - —
+     - Return the current state of the closed-loop controller
+       (e.g. ``idle``, ``running``, ``stopped``).
+   * - POST
+     - ``/loop/start``
+     - —
+     - Start the closed-loop controller. Returns the new state.
+   * - POST
+     - ``/loop/stop``
+     - —
+     - Stop the closed-loop controller. Returns the new state.
+   * - POST
+     - ``/loop/adapt``
+     - ``AdaptationRequest``
+     - Evaluate adaptation rules against the supplied metric vector and
+       elapsed time. Returns a list of adaptation outcomes
+       (parameter adjustments the entrainment engine should apply).
+
+Request Models
+--------------
+
+**RRIntervalRequest:**
+
+.. code-block:: json
+
+   {
+     "rr_ms": 850.0
+   }
+
+``rr_ms`` must be between 200.0 and 2500.0 ms (validated server-side).
+
+**EEGSignalRequest:**
+
+.. code-block:: json
+
+   {
+     "signal": [0.12, -0.05, 0.33, "... 64–65 536 floats ..."]
+   }
+
+The ``signal`` array must contain between 64 and 65 536 floating-point
+voltage samples.
+
+**CoherenceRequest:**
+
+.. code-block:: json
+
+   {
+     "hrv_signal": [820.0, 835.0, 810.0, 850.0],
+     "eeg_signal": [0.12, -0.05, 0.33, 0.21]
+   }
+
+Both arrays require a minimum length of 4.
+
+**AdaptationRequest:**
+
+.. code-block:: json
+
+   {
+     "metrics": [0.72, 0.45, 0.88],
+     "time_s": 120.0
+   }
+
+``metrics`` accepts 1–16 floats representing the current biometric
+feature vector. ``time_s`` is the elapsed session time (defaults to 0).
