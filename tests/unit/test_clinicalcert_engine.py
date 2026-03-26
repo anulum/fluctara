@@ -20,9 +20,7 @@ from fluctara.clinicalcert.engine import (
 
 def test_regulatory_create_submission():
     mgr = RegulatoryPathwayManager()
-    sub = mgr.create_submission(
-        RegulatoryRegion.FDA_USA, DeviceClass.CLASS_II, "510(k)", "QMT"
-    )
+    sub = mgr.create_submission(RegulatoryRegion.FDA_USA, DeviceClass.CLASS_II, "510(k)", "QMT")
     assert sub.region == "fda_usa"
     assert sub.device_class == "class_ii"
     assert sub.status == "pending"

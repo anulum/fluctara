@@ -15,7 +15,6 @@ import numpy as np
 from fluctara.immersive.engine import ImmersiveEngine, NoiseColor
 from fluctara.temporal.engine import TemporalEngine
 
-
 # --- TemporalEngine ---
 
 

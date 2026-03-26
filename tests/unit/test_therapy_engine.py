@@ -21,7 +21,6 @@ from fluctara.therapy.engine import (
     TherapyFramework,
 )
 
-
 # --- EmotionalAnalyzer ---
 
 
@@ -345,10 +344,13 @@ def test_engine_get_profile_creates_default():
 def test_engine_update_profile():
     eng = TherapyEngine()
     eng.get_profile("u1")
-    updated = eng.update_profile("u1", {
-        "preferred_framework": TherapyFramework.ACT,
-        "goals": ["reduce anxiety", "improve sleep"],
-    })
+    updated = eng.update_profile(
+        "u1",
+        {
+            "preferred_framework": TherapyFramework.ACT,
+            "goals": ["reduce anxiety", "improve sleep"],
+        },
+    )
     assert updated["preferred_framework"] == TherapyFramework.ACT
     assert updated["goals"] == ["reduce anxiety", "improve sleep"]
 

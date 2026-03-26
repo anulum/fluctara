@@ -48,15 +48,15 @@ def test_server_import_does_not_load_route_modules():
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
 
     # Lazy registry: ~17 fluctara modules (core + middleware + auth), not the 60+ route modules
-    assert len(loaded) <= 20, (
-        f"server import pulled {len(loaded)} fluctara modules: {loaded}"
-    )
+    assert len(loaded) <= 20, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"
@@ -72,7 +72,9 @@ def test_server_import_total_module_count():
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     count = int(result.stdout.strip())

@@ -4,7 +4,7 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""Unit tests for fNIRS engine — HemodynamicAnalyzer, NeurofeedbackManager, BrainMapper, FNIRSEngine."""
+"""Unit tests for fNIRS engine — HemodynamicAnalyzer, Neurofeedback, BrainMapper."""
 
 from __future__ import annotations
 
@@ -18,11 +18,10 @@ from fluctara.fnirs.engine import (
     FNIRSDevice,
     FNIRSEngine,
     HemodynamicAnalyzer,
-    NeurofeedbackProtocol,
     NeurofeedbackManager,
+    NeurofeedbackProtocol,
     SignalQuality,
 )
-
 
 # ---------------------------------------------------------------------------
 # HemodynamicAnalyzer

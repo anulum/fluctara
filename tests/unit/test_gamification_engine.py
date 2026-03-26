@@ -17,7 +17,6 @@ from fluctara.gamification.engine import (
     UserProgress,
 )
 
-
 # -- AchievementManager -------------------------------------------------------
 
 
@@ -156,9 +155,7 @@ def test_skill_tree_unlock_node_success():
 
 def test_skill_tree_unlock_node_already_unlocked():
     sts = SkillTreeSystem()
-    progress = UserProgress(
-        user_id="u1", level=1, total_xp=500, skill_nodes_unlocked=["focus_1"]
-    )
+    progress = UserProgress(user_id="u1", level=1, total_xp=500, skill_nodes_unlocked=["focus_1"])
     result = sts.unlock_node("u1", "focus_1", progress)
     assert result["error"] == "already_unlocked"
 

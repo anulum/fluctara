@@ -25,7 +25,6 @@ from fluctara.intelligence.optimizer import (
     UCBOptimizer,
 )
 
-
 # --- ContinuousMonitor ---
 
 
@@ -48,9 +47,7 @@ def test_monitor_add_sample_no_alerts():
 def test_monitor_add_sample_triggers_alert():
     mon = ContinuousMonitor()
     session = mon.start_session("u1")
-    sample = BiometricSample(
-        timestamp=time.time(), source="test", hrv_sdnn=8.0, heart_rate=130.0
-    )
+    sample = BiometricSample(timestamp=time.time(), source="test", hrv_sdnn=8.0, heart_rate=130.0)
     alerts = mon.add_sample(session.session_id, sample)
     assert len(alerts) >= 2
     levels = {a.level for a in alerts}
@@ -258,7 +255,9 @@ def test_coach_process_nonexistent_session():
 
 def test_coach_generate_debrief_good():
     coach = BrainCoach()
-    debrief = coach.generate_debrief("s1", evs_avg=75.0, evs_peak=92.0, evs_grade="A", duration_min=25, protocol_id="alpha_relax")
+    debrief = coach.generate_debrief(
+        "s1", evs_avg=75.0, evs_peak=92.0, evs_grade="A", duration_min=25, protocol_id="alpha_relax"
+    )
     assert "Strong entrainment" in debrief.strengths[0]
     assert "deep state" in debrief.strengths[1]
     assert "Continue with alpha_relax" in debrief.next_suggestion
@@ -266,9 +265,12 @@ def test_coach_generate_debrief_good():
 
 def test_coach_generate_debrief_poor():
     coach = BrainCoach()
-    debrief = coach.generate_debrief("s1", evs_avg=30.0, evs_peak=45.0, evs_grade="F", duration_min=8, protocol_id="beta_focus")
+    debrief = coach.generate_debrief(
+        "s1", evs_avg=30.0, evs_peak=45.0, evs_grade="F", duration_min=8, protocol_id="beta_focus"
+    )
     assert len(debrief.improvements) >= 2
-    assert "recalibrating" in debrief.next_suggestion.lower() or "different protocol" in debrief.next_suggestion.lower()
+    ns = debrief.next_suggestion.lower()
+    assert "recalibrating" in ns or "different protocol" in ns
 
 
 def test_coach_get_session():

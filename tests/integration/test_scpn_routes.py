@@ -10,8 +10,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.scpn.bridge import HAS_RUST
 from fluctara.platform.auth import create_token
+from fluctara.scpn.bridge import HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
