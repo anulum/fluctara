@@ -1,0 +1,771 @@
+"""Tests for all device adapters — biofeedback, neuro, wearables."""
+
+from __future__ import annotations
+
+import os
+import time
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+
+from fluctara.devices.catalog import DeviceCategory, DeviceInfo, DeviceType
+
+
+def _make_info(dtype: DeviceType = DeviceType.SYNTHETIC_EEG, **kw) -> DeviceInfo:
+    defaults = {
+        "device_type": dtype,
+        "category": DeviceCategory.EEG,
+        "board_id": -1,
+        "sample_rate": 256,
+        "eeg_channels": (1, 2),
+        "display_name": "Test Device",
+    }
+    defaults.update(kw)
+    return DeviceInfo(**defaults)
+
+
+# ---------------------------------------------------------------------------
+# Biofeedback __init__ re-exports
+# ---------------------------------------------------------------------------
+class TestBiofeedbackInit:
+    def test_exports(self):
+        from fluctara.devices.biofeedback import (
+            ApolloNeuroAdapter,
+            EmotiBitAdapter,
+            HeartMathAdapter,
+            LiefAdapter,
+            SpireAdapter,
+        )
+
+        assert ApolloNeuroAdapter is not None
+        assert EmotiBitAdapter is not None
+        assert HeartMathAdapter is not None
+        assert LiefAdapter is not None
+        assert SpireAdapter is not None
+
+
+# ---------------------------------------------------------------------------
+# ApolloNeuroAdapter
+# ---------------------------------------------------------------------------
+class TestApolloNeuro:
+    def test_init_state(self):
+        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+
+        a = ApolloNeuroAdapter(_make_info())
+        assert a.is_connected is False
+        assert a.active_mode is None
+
+    def test_connect_disconnect(self):
+        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+
+        a = ApolloNeuroAdapter(_make_info())
+        a.connect()
+        assert a.is_connected is True
+        a.disconnect()
+        assert a.is_connected is False
+        assert a.active_mode is None
+
+    def test_start_mode_valid(self):
+        from fluctara.devices.biofeedback.apollo_neuro import (
+            APOLLO_MODES,
+            ApolloNeuroAdapter,
+        )
+
+        a = ApolloNeuroAdapter(_make_info())
+        for mode, label in APOLLO_MODES.items():
+            result = a.start_mode(mode, intensity=75)
+            assert result["mode"] == mode
+            assert result["intensity"] == 75
+            assert result["label"] == label
+            assert a.active_mode == mode
+
+    def test_start_mode_invalid(self):
+        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+
+        a = ApolloNeuroAdapter(_make_info())
+        with pytest.raises(ValueError, match="Unknown mode"):
+            a.start_mode("nonexistent")
+
+    def test_stop_mode(self):
+        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+
+        a = ApolloNeuroAdapter(_make_info())
+        a.start_mode("energy")
+        assert a.active_mode == "energy"
+        a.stop_mode()
+        assert a.active_mode is None
+
+    def test_disconnect_clears_mode(self):
+        from fluctara.devices.biofeedback.apollo_neuro import ApolloNeuroAdapter
+
+        a = ApolloNeuroAdapter(_make_info())
+        a.connect()
+        a.start_mode("focus")
+        a.disconnect()
+        assert a.active_mode is None
+
+
+# ---------------------------------------------------------------------------
+# EmotiBitAdapter
+# ---------------------------------------------------------------------------
+class TestEmotiBit:
+    def test_init_state(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        assert e.is_connected is False
+
+    def test_connect_disconnect(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        e.connect()
+        assert e.is_connected is True
+        e.disconnect()
+        assert e.is_connected is False
+
+    def test_start_stop_stream(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        assert e._callback is cb
+        e.stop_stream()
+        assert e._callback is None
+
+    def test_ingest_no_callback(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        e.ingest({"eda": 1.5})  # should not raise
+
+    def test_ingest_eda(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"eda": 2.3})
+        cb.assert_called_once_with({"eda_us": 2.3})
+
+    def test_ingest_ppg(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"ppg_ir": 1000})
+        cb.assert_called_once_with({"ppg_ir": 1000})
+
+    def test_ingest_temp(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"temp_c": 36.5})
+        cb.assert_called_once_with({"skin_temp_c": 36.5})
+
+    def test_ingest_accel(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"accel": [0.1, 0.2, 9.8]})
+        cb.assert_called_once_with({"accel_g": [0.1, 0.2, 9.8]})
+
+    def test_ingest_multi(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"eda": 1.0, "ppg_ir": 500, "temp_c": 35.0, "accel": [0, 0, 1]})
+        cb.assert_called_once()
+        data = cb.call_args[0][0]
+        assert data["eda_us"] == 1.0
+        assert data["ppg_ir"] == 500
+        assert data["skin_temp_c"] == 35.0
+        assert data["accel_g"] == [0, 0, 1]
+
+    def test_ingest_empty_payload(self):
+        from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
+
+        e = EmotiBitAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        e.ingest({"unknown_key": 42})
+        cb.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# HeartMathAdapter
+# ---------------------------------------------------------------------------
+class TestHeartMath:
+    def test_init_state(self):
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        h = HeartMathAdapter(_make_info())
+        assert h.is_connected is False
+        assert h.coherence == 0.0
+
+    def test_inherits_wearable(self):
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        assert issubclass(HeartMathAdapter, WearableAdapter)
+
+    def test_on_notification_no_callback(self):
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        h = HeartMathAdapter(_make_info())
+        h._on_notification(None, bytes([0x00, 72]))  # should not raise
+
+    def test_on_notification_hr_only(self):
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        h = HeartMathAdapter(_make_info())
+        cb = Mock()
+        h.start_stream(cb)
+        h._coherence = 0.85
+        h._on_notification(None, bytes([0x00, 72]))
+        cb.assert_called_once()
+        data = cb.call_args[0][0]
+        assert data["hr_bpm"] == 72
+        assert data["coherence"] == 0.85
+
+    def test_on_notification_with_rr(self):
+        from fluctara.devices.biofeedback.heartmath import HeartMathAdapter
+
+        h = HeartMathAdapter(_make_info())
+        cb = Mock()
+        h.start_stream(cb)
+        # flags=0x10 (RR present, 8-bit HR), HR=65, RR=800 (raw ~819)
+        rr_raw = int(800 * 1024 / 1000)
+        data = bytes([0x10, 65, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
+        h._on_notification(None, data)
+        cb.assert_called_once()
+        result = cb.call_args[0][0]
+        assert result["hr_bpm"] == 65
+        assert "hr_rr_ms" in result
+
+
+# ---------------------------------------------------------------------------
+# LiefAdapter
+# ---------------------------------------------------------------------------
+class TestLief:
+    def test_init(self):
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+
+        a = LiefAdapter(_make_info())
+        assert a.is_connected is False
+
+    def test_on_notification_no_callback(self):
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+
+        a = LiefAdapter(_make_info())
+        a._on_notification(None, bytes([0x00, 70]))
+
+    def test_on_notification_hr(self):
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+
+        a = LiefAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        a._on_notification(None, bytes([0x00, 80]))
+        cb.assert_called_once()
+        assert cb.call_args[0][0]["hr_bpm"] == 80
+
+    def test_on_notification_with_rr(self):
+        from fluctara.devices.biofeedback.lief import LiefAdapter
+
+        a = LiefAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        rr_raw = int(750 * 1024 / 1000)
+        data = bytes([0x10, 72, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
+        a._on_notification(None, data)
+        cb.assert_called_once()
+        result = cb.call_args[0][0]
+        assert result["hr_bpm"] == 72
+        assert "hr_rr_ms" in result
+
+
+# ---------------------------------------------------------------------------
+# SpireAdapter
+# ---------------------------------------------------------------------------
+class TestSpire:
+    def test_init_state(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        assert s.is_connected is False
+
+    def test_connect_disconnect(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        s.connect()
+        assert s.is_connected is True
+        s.disconnect()
+        assert s.is_connected is False
+
+    def test_start_stop_stream(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        cb = Mock()
+        s.start_stream(cb)
+        s.stop_stream()
+        assert s._callback is None
+
+    def test_ingest_no_callback(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        s.ingest({"breath_rate": 14})
+
+    def test_ingest_breath_rate(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        cb = Mock()
+        s.start_stream(cb)
+        s.ingest({"breath_rate": 14})
+        cb.assert_called_once_with({"breath_rate_bpm": 14})
+
+    def test_ingest_state(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        cb = Mock()
+        s.start_stream(cb)
+        s.ingest({"state": "calm"})
+        cb.assert_called_once_with({"breath_state": "calm"})
+
+    def test_ingest_both(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        cb = Mock()
+        s.start_stream(cb)
+        s.ingest({"breath_rate": 12, "state": "focus"})
+        cb.assert_called_once()
+        data = cb.call_args[0][0]
+        assert data["breath_rate_bpm"] == 12
+        assert data["breath_state"] == "focus"
+
+    def test_ingest_empty(self):
+        from fluctara.devices.biofeedback.spire import SpireAdapter
+
+        s = SpireAdapter(_make_info())
+        cb = Mock()
+        s.start_stream(cb)
+        s.ingest({"unknown": 1})
+        cb.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# EmotivAdapter
+# ---------------------------------------------------------------------------
+class TestEmotiv:
+    def test_init_reads_env(self, monkeypatch):
+        monkeypatch.setenv("EMOTIV_CLIENT_ID", "test_id")
+        monkeypatch.setenv("EMOTIV_CLIENT_SECRET", "test_secret")
+        from fluctara.devices.neuro.emotiv import EmotivAdapter
+
+        e = EmotivAdapter(_make_info())
+        assert e._client_id == "test_id"
+        assert e._client_secret == "test_secret"
+
+    def test_init_default_env(self, monkeypatch):
+        monkeypatch.delenv("EMOTIV_CLIENT_ID", raising=False)
+        monkeypatch.delenv("EMOTIV_CLIENT_SECRET", raising=False)
+        from fluctara.devices.neuro.emotiv import EmotivAdapter
+
+        e = EmotivAdapter(_make_info())
+        assert e._client_id == ""
+        assert e._client_secret == ""
+
+    def test_connect_disconnect(self):
+        from fluctara.devices.neuro.emotiv import EmotivAdapter
+
+        e = EmotivAdapter(_make_info())
+        assert e.is_connected is False
+        e.connect()
+        assert e.is_connected is True
+        e.disconnect()
+        assert e.is_connected is False
+
+    def test_start_stop_stream(self):
+        from fluctara.devices.neuro.emotiv import EmotivAdapter
+
+        e = EmotivAdapter(_make_info())
+        cb = Mock()
+        e.start_stream(cb)
+        assert e._callback is cb
+        e.stop_stream()
+        assert e._callback is None
+
+
+# ---------------------------------------------------------------------------
+# FocusCalmAdapter
+# ---------------------------------------------------------------------------
+class TestFocusCalm:
+    def test_init(self):
+        from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
+
+        f = FocusCalmAdapter(_make_info())
+        assert f.is_connected is False
+        assert f.samples_received == 0
+
+    def test_inherits_brainflow(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+        from fluctara.devices.neuro.focuscalm import FocusCalmAdapter
+
+        assert issubclass(FocusCalmAdapter, BrainFlowAdapter)
+
+
+# ---------------------------------------------------------------------------
+# MendiAdapter
+# ---------------------------------------------------------------------------
+class TestMendi:
+    def test_init_state(self):
+        from fluctara.devices.neuro.mendi import MendiAdapter
+
+        m = MendiAdapter(_make_info())
+        assert m.is_connected is False
+
+    def test_connect_disconnect(self):
+        from fluctara.devices.neuro.mendi import MendiAdapter
+
+        m = MendiAdapter(_make_info())
+        m.connect()
+        assert m.is_connected is True
+        m.connect(mac_address="AA:BB:CC:DD:EE:FF")
+        assert m.is_connected is True
+        m.disconnect()
+        assert m.is_connected is False
+
+    def test_start_stop_stream(self):
+        from fluctara.devices.neuro.mendi import MendiAdapter
+
+        m = MendiAdapter(_make_info())
+        cb = Mock()
+        m.start_stream(cb)
+        assert m._callback is cb
+        m.stop_stream()
+        assert m._callback is None
+
+    def test_fnirs_service_uuid(self):
+        from fluctara.devices.neuro.mendi import MendiAdapter
+
+        assert MendiAdapter.FNIRS_SERVICE == "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+
+
+# ---------------------------------------------------------------------------
+# AppleWatchAdapter
+# ---------------------------------------------------------------------------
+class TestAppleWatch:
+    def test_init(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        assert a.is_connected is False
+
+    def test_ingest_no_callback(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        a.ingest({"hr_bpm": 72})
+
+    def test_ingest_hr(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        a.ingest({"hr_bpm": 72})
+        cb.assert_called_once_with({"hr_bpm": 72})
+
+    def test_ingest_rr(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        a.ingest({"hr_rr_ms": 850})
+        cb.assert_called_once_with({"hr_rr_ms": 850})
+
+    def test_ingest_both(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        a.ingest({"hr_bpm": 65, "hr_rr_ms": 920})
+        cb.assert_called_once()
+        data = cb.call_args[0][0]
+        assert data["hr_bpm"] == 65
+        assert data["hr_rr_ms"] == 920
+
+    def test_ingest_empty(self):
+        from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
+
+        a = AppleWatchAdapter(_make_info())
+        cb = Mock()
+        a.start_stream(cb)
+        a.ingest({"steps": 5000})
+        cb.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# OAuthClient subclasses (EightSleep, Fitbit, Garmin, Huawei, Samsung, Withings)
+# ---------------------------------------------------------------------------
+class TestOAuthClients:
+    def test_eightsleep_attrs(self):
+        from fluctara.devices.wearables.eightsleep import EightSleepClient
+
+        c = EightSleepClient()
+        assert c.ENV_PREFIX == "EIGHTSLEEP"
+        assert "8slp.net" in c.API_BASE
+
+    def test_fitbit_attrs_and_auth_url(self):
+        from fluctara.devices.wearables.fitbit import FitbitClient
+
+        c = FitbitClient()
+        assert c.ENV_PREFIX == "FITBIT"
+        url = c.auth_url("http://localhost/cb", state="xyz")
+        assert "response_type=code" in url
+        assert "scope=" in url
+        assert "state=xyz" in url
+
+    def test_garmin_attrs(self):
+        from fluctara.devices.wearables.garmin import GarminClient
+
+        c = GarminClient()
+        assert c.ENV_PREFIX == "GARMIN"
+        assert "garmin.com" in c.API_BASE
+
+    def test_huawei_attrs(self):
+        from fluctara.devices.wearables.huawei import HuaweiHealthClient
+
+        c = HuaweiHealthClient()
+        assert c.ENV_PREFIX == "HUAWEI_HEALTH"
+        assert "huawei.com" in c.API_BASE
+
+    def test_samsung_attrs(self):
+        from fluctara.devices.wearables.samsung import SamsungHealthClient
+
+        c = SamsungHealthClient()
+        assert c.ENV_PREFIX == "SAMSUNG_HEALTH"
+        assert "samsunghealth.com" in c.API_BASE
+
+    def test_withings_attrs(self):
+        from fluctara.devices.wearables.withings import WithingsClient
+
+        c = WithingsClient()
+        assert c.ENV_PREFIX == "WITHINGS"
+        assert "withings" in c.API_BASE
+
+    def test_polar_cloud_attrs(self):
+        from fluctara.devices.wearables.polar import PolarCloudClient
+
+        c = PolarCloudClient()
+        assert c.ENV_PREFIX == "POLAR"
+        assert "polaraccesslink" in c.API_BASE
+
+    def test_oauth_is_authenticated_false_by_default(self):
+        from fluctara.devices.wearables.fitbit import FitbitClient
+
+        c = FitbitClient()
+        assert c.is_authenticated is False
+
+
+# ---------------------------------------------------------------------------
+# PolarAdapter (BLE)
+# ---------------------------------------------------------------------------
+class TestPolarBLE:
+    def test_init(self):
+        from fluctara.devices.wearables.polar import PolarAdapter
+
+        p = PolarAdapter(_make_info())
+        assert p.is_connected is False
+
+    def test_on_notification_no_callback(self):
+        from fluctara.devices.wearables.polar import PolarAdapter
+
+        p = PolarAdapter(_make_info())
+        p._on_notification(None, bytes([0x00, 60]))
+
+    def test_on_notification_hr(self):
+        from fluctara.devices.wearables.polar import PolarAdapter
+
+        p = PolarAdapter(_make_info())
+        cb = Mock()
+        p.start_stream(cb)
+        p._on_notification(None, bytes([0x00, 68]))
+        cb.assert_called_once()
+        assert cb.call_args[0][0]["hr_bpm"] == 68
+
+    def test_on_notification_with_rr(self):
+        from fluctara.devices.wearables.polar import PolarAdapter
+
+        p = PolarAdapter(_make_info())
+        cb = Mock()
+        p.start_stream(cb)
+        rr_raw = int(900 * 1024 / 1000)
+        data = bytes([0x10, 70, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
+        p._on_notification(None, data)
+        cb.assert_called_once()
+        result = cb.call_args[0][0]
+        assert result["hr_bpm"] == 70
+        assert "hr_rr_ms" in result
+
+
+# ---------------------------------------------------------------------------
+# TerraClient
+# ---------------------------------------------------------------------------
+class TestTerra:
+    def test_not_configured_by_default(self, monkeypatch):
+        monkeypatch.delenv("TERRA_API_KEY", raising=False)
+        monkeypatch.delenv("TERRA_DEV_ID", raising=False)
+        from fluctara.devices.wearables.terra import TerraClient
+
+        t = TerraClient()
+        assert t.is_configured is False
+
+    def test_configured_with_env(self, monkeypatch):
+        monkeypatch.setenv("TERRA_API_KEY", "key123")
+        monkeypatch.setenv("TERRA_DEV_ID", "dev456")
+        from fluctara.devices.wearables.terra import TerraClient
+
+        t = TerraClient()
+        assert t.is_configured is True
+
+    def test_headers(self, monkeypatch):
+        monkeypatch.setenv("TERRA_API_KEY", "mykey")
+        monkeypatch.setenv("TERRA_DEV_ID", "mydev")
+        from fluctara.devices.wearables.terra import TerraClient
+
+        t = TerraClient()
+        h = t._headers()
+        assert h["x-api-key"] == "mykey"
+        assert h["dev-id"] == "mydev"
+        assert h["Content-Type"] == "application/json"
+
+
+# ---------------------------------------------------------------------------
+# OAuthCredentials
+# ---------------------------------------------------------------------------
+class TestOAuthCredentials:
+    def test_default_expired(self):
+        from fluctara.devices.oauth import OAuthCredentials
+
+        c = OAuthCredentials()
+        assert c.is_expired is True
+
+    def test_not_expired(self):
+        from fluctara.devices.oauth import OAuthCredentials
+
+        c = OAuthCredentials(access_token="tok", expires_at=time.time() + 3600)
+        assert c.is_expired is False
+
+    def test_expired(self):
+        from fluctara.devices.oauth import OAuthCredentials
+
+        c = OAuthCredentials(access_token="tok", expires_at=time.time() - 1)
+        assert c.is_expired is True
+
+
+class TestOAuthClient:
+    def test_get_auth_url(self, monkeypatch):
+        monkeypatch.setenv("TEST_CLIENT_ID", "cid")
+        monkeypatch.setenv("TEST_CLIENT_SECRET", "csec")
+        from fluctara.devices.oauth import OAuthClient
+
+        class TestClient(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            TOKEN_URL = "https://example.com/token"
+            API_BASE = "https://api.example.com"
+            ENV_PREFIX = "TEST"
+
+        c = TestClient()
+        url = c.get_auth_url("http://localhost/cb", "read write", "state123")
+        assert "response_type=code" in url
+        assert "client_id=cid" in url
+        assert "redirect_uri=http://localhost/cb" in url
+        assert "scope=read write" in url
+        assert "state=state123" in url
+
+    def test_not_authenticated_by_default(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        c = OAuthClient()
+        assert c.is_authenticated is False
+
+
+# ---------------------------------------------------------------------------
+# WearableAdapter base class (extra coverage for parse_hr_notification)
+# ---------------------------------------------------------------------------
+class TestWearableAdapterBase:
+    def test_parse_hr_8bit(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        result = WearableAdapter.parse_hr_notification(bytes([0x00, 72]))
+        assert result["hr_bpm"] == 72
+        assert result["rr_intervals_ms"] == []
+
+    def test_parse_hr_16bit(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        # flags=0x01 (16-bit HR), HR=300 (little-endian)
+        result = WearableAdapter.parse_hr_notification(bytes([0x01, 0x2C, 0x01]))
+        assert result["hr_bpm"] == 300
+        assert result["rr_intervals_ms"] == []
+
+    def test_parse_hr_with_rr(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        rr_raw = 1024  # exactly 1000ms
+        result = WearableAdapter.parse_hr_notification(
+            bytes([0x10, 72, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
+        )
+        assert result["hr_bpm"] == 72
+        assert len(result["rr_intervals_ms"]) == 1
+        assert abs(result["rr_intervals_ms"][0] - 1000.0) < 0.1
+
+    def test_parse_hr_16bit_with_rr(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        rr_raw = 820
+        result = WearableAdapter.parse_hr_notification(
+            bytes([0x11, 72, 0, rr_raw & 0xFF, (rr_raw >> 8) & 0xFF])
+        )
+        assert result["hr_bpm"] == 72
+        assert len(result["rr_intervals_ms"]) == 1
+
+    def test_parse_hr_multiple_rr(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        rr1 = 1024
+        rr2 = 512
+        data = bytes(
+            [0x10, 72, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF]
+        )
+        result = WearableAdapter.parse_hr_notification(data)
+        assert len(result["rr_intervals_ms"]) == 2
+
+    def test_stream_lifecycle(self):
+        from fluctara.devices.wearables.base import WearableAdapter
+
+        w = WearableAdapter(_make_info())
+        assert w.is_connected is False
+        assert w.device_info is not None
+        cb = Mock()
+        w.start_stream(cb)
+        assert w._callback is cb
+        w.stop_stream()
+        assert w._callback is None
