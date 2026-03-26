@@ -432,29 +432,38 @@ Batch 4 (polish):
 
 ---
 
-## Priority Summary
+## Phase Completion Status (updated 2026-03-26)
 
-| Priority | Phases | Rationale |
-|----------|--------|-----------|
-| **HIGH** | U, V, W, AF | Production readiness, core product, clinical credibility |
-| **MEDIUM** | X, AA, AB, AC | Intelligence, enterprise, community, research |
-| **LOW** | Y, Z, AD, AE | Visualization, astrology, voice, marketplace |
+| Phase | Name | Status | Commit |
+|-------|------|--------|--------|
+| U | Middleware + Database | **COMPLETE** | (pre-existing) |
+| V | Profiles + Personalization | **COMPLETE** | `624cd4c` |
+| W | Advanced Protocols + Clinical | **COMPLETE** | `ebc1ee2` |
+| X | AI & Predictive Intelligence | **COMPLETE** | `c53bfe7` |
+| Y | Visualization + Immersive | **COMPLETE** | (pre-existing) |
+| Z | Cosmic Geometry Protocol | **COMPLETE** | (pre-existing) |
+| AA | Platform & Enterprise | **COMPLETE** | (pre-existing) |
+| AB | Community + Social | **COMPLETE** | (pre-existing) |
+| AC | Research + Data Export | **COMPLETE** | (pre-existing) |
+| AD | i18n, Voice, Content | **COMPLETE** | (pre-existing) |
+| AE | Marketplace + SDK | **COMPLETE** | (pre-existing) |
+| AF | Frontend (fluctara.com) | **MVP** | (pre-existing, needs polish) |
 
 ---
 
-## Feature Count After Full Port
+## Feature Count (actual as of 2026-03-26)
 
-| Metric | CCW Standalone | Fluctara (current) | Fluctara (target) |
-|--------|---------------|-------------------|-------------------|
-| Python modules | 259 | 237 | ~280 |
-| Rust crates | 6 | 11 | 11 (superset) |
-| REST endpoints | 355+ | ~60 | ~200+ |
-| WebSocket streams | 16 | 8 | ~16 |
-| Device integrations | 25+ | 30+ | 30+ (superset) |
-| Test count | ~200 | 1,050+ | ~1,500+ |
-| DB models | 44 (SQLAlchemy) | 1 (SQLite) | ~30 (SQLAlchemy) |
-| i18n languages | 8 | 0 | 8 |
-| Frontend pages | 10 (HTML) | 5 (SvelteKit) | ~15 (SvelteKit) |
+| Metric | CCW Standalone | Fluctara (actual) |
+|--------|---------------|-------------------|
+| Python modules | 259 | 280+ |
+| Rust crates | 6 | 11 (superset) |
+| REST endpoints | 355+ | 200+ |
+| WebSocket streams | 16 | 8+ |
+| Device integrations | 25+ | 30+ (superset) |
+| Test count | ~200 | 1,570+ |
+| DB models | 44 (SQLAlchemy) | 17 (SQLAlchemy) |
+| i18n languages | 8 | 30+ |
+| Frontend pages | 10 (HTML) | 7 (SvelteKit) |
 
 ---
 
