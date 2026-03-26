@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
+from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
 from fluctara.personalization.orm_scip import ORMSCIPEngine
-from fluctara.personalization.questionnaire import QuestionnaireManager
 from fluctara.personalization.research_params import (
     EVIDENCE_PRESETS,
     check_contraindications,
@@ -41,7 +41,8 @@ def _engine(db: Session = Depends(get_db)) -> ORMSCIPEngine:
     return ORMSCIPEngine(db=db)
 
 
-_questionnaire_mgr = QuestionnaireManager()
+def _questionnaire(db: Session = Depends(get_db)) -> ORMQuestionnaireManager:
+    return ORMQuestionnaireManager(db)
 
 
 class PersonalizeRequest(BaseModel):
@@ -124,16 +125,18 @@ async def check_contras(req: ContraindicationRequest):
 
 
 @router.get("/questionnaires")
-async def list_questionnaire_templates():
+async def list_questionnaire_templates(mgr: ORMQuestionnaireManager = Depends(_questionnaire)):
     return [
         {"id": t.id, "name": t.name, "timing": t.timing.value, "question_count": len(t.questions)}
-        for t in _questionnaire_mgr.list_templates()
+        for t in mgr.list_templates()
     ]
 
 
 @router.get("/questionnaires/{template_id}")
-async def get_questionnaire(template_id: str):
-    t = _questionnaire_mgr.get_template(template_id)
+async def get_questionnaire(
+    template_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
+):
+    t = mgr.get_template(template_id)
     if t is None:
         return {"detail": "Not found"}, 404
     return {
@@ -146,8 +149,10 @@ async def get_questionnaire(template_id: str):
 
 
 @router.post("/questionnaires/submit")
-async def submit_questionnaire(req: SubmitQuestionnaireRequest):
-    qr = _questionnaire_mgr.submit(
+async def submit_questionnaire(
+    req: SubmitQuestionnaireRequest, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
+):
+    qr = mgr.submit(
         template_id=req.template_id,
         responses=req.responses,
         session_id=req.session_id,
@@ -157,8 +162,10 @@ async def submit_questionnaire(req: SubmitQuestionnaireRequest):
 
 
 @router.get("/questionnaires/responses/{session_id}")
-async def get_session_responses(session_id: str):
-    responses = _questionnaire_mgr.get_for_session(session_id)
+async def get_session_responses(
+    session_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
+):
+    responses = mgr.get_for_session(session_id)
     return [
         {
             "id": r.id,

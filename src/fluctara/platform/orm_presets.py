@@ -1,0 +1,138 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed preset manager — persists user presets to the database."""
+
+from __future__ import annotations
+
+import json
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.models import Preset as PresetModel
+from fluctara.platform.presets import BUILT_IN, Preset, PresetCategory
+
+
+class ORMPresetManager:
+    """Preset manager that reads/writes user presets via SQLAlchemy."""
+
+    def __init__(self, db: Session):
+        self._db = db
+
+    def get_builtin(self) -> dict[str, Preset]:
+        return dict(BUILT_IN)
+
+    def get_preset(self, preset_id: str) -> Preset | None:
+        if preset_id in BUILT_IN:
+            return BUILT_IN[preset_id]
+        row = self._db.get(PresetModel, preset_id)
+        return _row_to_preset(row) if row else None
+
+    def list_all(
+        self, category: PresetCategory | None = None, user_id: str | None = None
+    ) -> list[Preset]:
+        builtin = list(BUILT_IN.values())
+        if category:
+            builtin = [p for p in builtin if p.category == category]
+
+        query = self._db.query(PresetModel)
+        if user_id:
+            query = query.filter(PresetModel.user_id == user_id)
+        if category:
+            # params_json stores category; filter in Python for simplicity
+            rows = query.all()
+            user_presets = [
+                _row_to_preset(r) for r in rows if _extract_category(r) == category.value
+            ]
+        else:
+            user_presets = [_row_to_preset(r) for r in query.all()]
+        return builtin + user_presets
+
+    def create_user_preset(
+        self,
+        name: str,
+        beat_frequency: float,
+        carrier_frequency: float,
+        duration_min: int,
+        user_id: str,
+        category: str = "custom",
+        **kwargs,
+    ) -> Preset:
+        row = PresetModel(
+            user_id=user_id,
+            name=name,
+            description=kwargs.get("description", ""),
+            carrier_hz=carrier_frequency,
+            beat_hz=beat_frequency,
+            noise_type=kwargs.get("noise_type"),
+            noise_amp=kwargs.get("noise_amp"),
+            params_json=json.dumps(
+                {
+                    "duration_min": duration_min,
+                    "category": category,
+                    "modulation_depth": kwargs.get("modulation_depth", 0.8),
+                    "fade_in_s": kwargs.get("fade_in_s", 10.0),
+                    "fade_out_s": kwargs.get("fade_out_s", 10.0),
+                    "tags": kwargs.get("tags", []),
+                    "contraindications": kwargs.get("contraindications", []),
+                    "references": kwargs.get("references", []),
+                }
+            ),
+        )
+        self._db.add(row)
+        self._db.commit()
+        self._db.refresh(row)
+        return _row_to_preset(row)
+
+    def delete_user_preset(self, preset_id: str) -> bool:
+        if preset_id in BUILT_IN:
+            return False
+        row = self._db.get(PresetModel, preset_id)
+        if row is None:
+            return False
+        self._db.delete(row)
+        self._db.commit()
+        return True
+
+    def search(self, query: str, user_id: str | None = None) -> list[Preset]:
+        q = query.lower()
+        return [
+            p
+            for p in self.list_all(user_id=user_id)
+            if q in p.name.lower() or q in p.description.lower() or any(q in t for t in p.tags)
+        ]
+
+
+def _extract_category(row: PresetModel) -> str:
+    try:
+        params = json.loads(row.params_json or "{}")
+        return params.get("category", "custom")
+    except (json.JSONDecodeError, TypeError):
+        return "custom"
+
+
+def _row_to_preset(row: PresetModel) -> Preset:
+    try:
+        params = json.loads(row.params_json or "{}")
+    except (json.JSONDecodeError, TypeError):
+        params = {}
+
+    return Preset(
+        preset_id=row.id,
+        name=row.name,
+        description=row.description or "",
+        category=PresetCategory(params.get("category", "custom")),
+        beat_frequency=row.beat_hz or 0.0,
+        carrier_frequency=row.carrier_hz or 0.0,
+        duration_min=params.get("duration_min", 30),
+        modulation_depth=params.get("modulation_depth", 0.8),
+        fade_in_s=params.get("fade_in_s", 10.0),
+        fade_out_s=params.get("fade_out_s", 10.0),
+        tags=params.get("tags", []),
+        contraindications=params.get("contraindications", []),
+        references=params.get("references", []),
+        created_by=row.user_id,
+    )

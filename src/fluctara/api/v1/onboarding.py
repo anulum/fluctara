@@ -10,17 +10,19 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from fluctara.db.deps import get_db
 from fluctara.platform.onboarding import (
     CONTRAINDICATIONS,
     GOAL_PRESETS,
     ExperienceLevel,
     OnboardingProfile,
     UserGoal,
-    process_onboarding,
 )
+from fluctara.platform.orm_onboarding import process_and_persist_onboarding
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
 
@@ -36,7 +38,7 @@ class OnboardingRequest(BaseModel):
 
 
 @router.post("/process")
-def process(req: OnboardingRequest):
+def process(req: OnboardingRequest, db: Session = Depends(get_db)):
     profile = OnboardingProfile(
         user_id=req.user_id,
         goals=[UserGoal(g) for g in req.goals if g in UserGoal.__members__.values()],
@@ -46,7 +48,7 @@ def process(req: OnboardingRequest):
         accepts_terms=req.accepts_terms,
         age=req.age,
     )
-    result = process_onboarding(profile)
+    result = process_and_persist_onboarding(profile, db)
     return asdict(result)
 
 

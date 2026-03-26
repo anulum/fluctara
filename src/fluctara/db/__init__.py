@@ -9,6 +9,7 @@ from fluctara.db.models import (
     EntSession,
     Preset,
     Profile,
+    QuestionnaireResponseRecord,
     User,
 )
 
@@ -19,6 +20,7 @@ __all__ = [
     "EntSession",
     "Preset",
     "Profile",
+    "QuestionnaireResponseRecord",
     "User",
     "get_engine",
     "get_session",

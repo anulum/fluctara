@@ -1,0 +1,138 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""ORM-backed questionnaire manager — persists responses to the database."""
+
+from __future__ import annotations
+
+import json
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.models import QuestionnaireResponseRecord
+from fluctara.personalization.questionnaire import (
+    TEMPLATES,
+    QuestionnaireResponse,
+    QuestionnaireTemplate,
+    Timing,
+)
+
+
+class ORMQuestionnaireManager:
+    """Questionnaire manager that persists responses via SQLAlchemy."""
+
+    def __init__(self, db: Session):
+        self._db = db
+
+    def get_template(self, template_id: str) -> QuestionnaireTemplate | None:
+        return TEMPLATES.get(template_id)
+
+    def list_templates(self) -> list[QuestionnaireTemplate]:
+        return list(TEMPLATES.values())
+
+    def submit(
+        self,
+        template_id: str,
+        responses: dict[str, object],
+        session_id: str | None = None,
+        user_id: str | None = None,
+        timing: Timing | None = None,
+    ) -> QuestionnaireResponse:
+        template = TEMPLATES.get(template_id)
+        if timing is None:
+            timing = template.timing if template else Timing.PRE
+
+        row = QuestionnaireResponseRecord(
+            template_id=template_id,
+            session_id=session_id,
+            user_id=user_id,
+            timing=timing.value,
+            responses_json=json.dumps(responses, default=str),
+        )
+        self._db.add(row)
+        self._db.commit()
+        self._db.refresh(row)
+        return _row_to_response(row)
+
+    def get_response(self, response_id: str) -> QuestionnaireResponse | None:
+        row = self._db.get(QuestionnaireResponseRecord, response_id)
+        return _row_to_response(row) if row else None
+
+    def get_for_session(self, session_id: str) -> list[QuestionnaireResponse]:
+        rows = (
+            self._db.query(QuestionnaireResponseRecord)
+            .filter(QuestionnaireResponseRecord.session_id == session_id)
+            .order_by(QuestionnaireResponseRecord.submitted_at.asc())
+            .all()
+        )
+        return [_row_to_response(r) for r in rows]
+
+    def get_for_user(self, user_id: str, limit: int = 100) -> list[QuestionnaireResponse]:
+        rows = (
+            self._db.query(QuestionnaireResponseRecord)
+            .filter(QuestionnaireResponseRecord.user_id == user_id)
+            .order_by(QuestionnaireResponseRecord.submitted_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [_row_to_response(r) for r in rows]
+
+    def compute_statistics(self, session_ids: list[str]) -> dict:
+        rows = (
+            self._db.query(QuestionnaireResponseRecord)
+            .filter(QuestionnaireResponseRecord.session_id.in_(session_ids))
+            .all()
+        )
+        responses = [_row_to_response(r) for r in rows]
+
+        pre_responses = [r for r in responses if r.timing == Timing.PRE]
+        post_responses = [r for r in responses if r.timing == Timing.POST]
+
+        def _avg(resps: list[QuestionnaireResponse], key: str) -> float | None:
+            vals = [r.responses.get(key) for r in resps if key in r.responses]
+            nums = [v for v in vals if isinstance(v, (int, float))]
+            return sum(nums) / len(nums) if nums else None
+
+        scale_keys = ["mood", "stress", "alertness", "focus"]
+        changes = {}
+        for key in scale_keys:
+            pre_avg = _avg(pre_responses, f"{key}_baseline")
+            post_avg = _avg(post_responses, f"{key}_post")
+            if pre_avg is not None and post_avg is not None:
+                changes[key] = round(post_avg - pre_avg, 2)
+
+        quality = _avg(post_responses, "session_quality")
+        repeat_vals = [
+            r.responses.get("would_repeat") for r in post_responses if "would_repeat" in r.responses
+        ]
+        positive = sum(1 for v in repeat_vals if v in ("Definitely yes", "Probably yes"))
+        repeat_pct = (positive / len(repeat_vals) * 100) if repeat_vals else None
+
+        return {
+            "total_sessions": len(session_ids),
+            "pre_count": len(pre_responses),
+            "post_count": len(post_responses),
+            "changes": changes,
+            "avg_session_quality": round(quality, 2) if quality is not None else None,
+            "would_repeat_pct": round(repeat_pct, 1) if repeat_pct is not None else None,
+        }
+
+
+def _row_to_response(row: QuestionnaireResponseRecord) -> QuestionnaireResponse:
+    try:
+        responses = json.loads(row.responses_json or "{}")
+    except (json.JSONDecodeError, TypeError):
+        responses = {}
+
+    return QuestionnaireResponse(
+        id=row.id,
+        template_id=row.template_id,
+        session_id=row.session_id,
+        timing=Timing(row.timing),
+        responses=responses,
+        submitted_at=row.submitted_at.isoformat() if row.submitted_at else "",
+        user_id=row.user_id,
+    )

@@ -10,21 +10,19 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from fluctara.platform.presets import PresetManager
+from fluctara.db.deps import get_db
+from fluctara.platform.orm_presets import ORMPresetManager
+from fluctara.platform.presets import PresetCategory
 
 router = APIRouter(prefix="/api/v1/presets", tags=["presets"])
 
-_mgr: PresetManager | None = None
 
-
-def _lazy() -> PresetManager:
-    global _mgr
-    if _mgr is None:
-        _mgr = PresetManager()
-    return _mgr
+def _mgr(db: Session = Depends(get_db)) -> ORMPresetManager:
+    return ORMPresetManager(db)
 
 
 class CreatePresetRequest(BaseModel):
@@ -40,29 +38,27 @@ class CreatePresetRequest(BaseModel):
 
 
 @router.get("/")
-def list_presets(category: str | None = None):
-    from fluctara.platform.presets import PresetCategory
-
+def list_presets(category: str | None = None, mgr: ORMPresetManager = Depends(_mgr)):
     cat = PresetCategory(category) if category else None
-    return {"presets": [asdict(p) for p in _lazy().list_all(cat)]}
+    return {"presets": [asdict(p) for p in mgr.list_all(cat)]}
 
 
 @router.get("/builtin")
-def list_builtin():
-    return {"presets": {k: asdict(v) for k, v in _lazy().get_builtin().items()}}
+def list_builtin(mgr: ORMPresetManager = Depends(_mgr)):
+    return {"presets": {k: asdict(v) for k, v in mgr.get_builtin().items()}}
 
 
 @router.get("/{preset_id}")
-def get_preset(preset_id: str):
-    p = _lazy().get_preset(preset_id)
+def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
+    p = mgr.get_preset(preset_id)
     if p is None:
         raise HTTPException(404, "Preset not found")
     return asdict(p)
 
 
 @router.post("/")
-def create_preset(req: CreatePresetRequest):
-    p = _lazy().create_user_preset(
+def create_preset(req: CreatePresetRequest, mgr: ORMPresetManager = Depends(_mgr)):
+    p = mgr.create_user_preset(
         name=req.name,
         beat_frequency=req.beat_frequency,
         carrier_frequency=req.carrier_frequency,
@@ -77,12 +73,12 @@ def create_preset(req: CreatePresetRequest):
 
 
 @router.delete("/{preset_id}")
-def delete_preset(preset_id: str):
-    if not _lazy().delete_user_preset(preset_id):
+def delete_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
+    if not mgr.delete_user_preset(preset_id):
         raise HTTPException(404, "Preset not found or is built-in")
     return {"status": "deleted"}
 
 
 @router.get("/search/{query}")
-def search_presets(query: str):
-    return {"results": [asdict(p) for p in _lazy().search(query)]}
+def search_presets(query: str, mgr: ORMPresetManager = Depends(_mgr)):
+    return {"results": [asdict(p) for p in mgr.search(query)]}

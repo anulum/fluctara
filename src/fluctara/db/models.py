@@ -69,6 +69,16 @@ class Profile(Base):
     birth_lon: Mapped[float | None] = mapped_column(Float)
     iaf_hz: Mapped[float | None] = mapped_column(Float)
     chronotype: Mapped[str | None] = mapped_column(String(32))
+    dosha: Mapped[str | None] = mapped_column(String(32))
+    experience_level: Mapped[str | None] = mapped_column(String(32))
+    sound_sensitivity: Mapped[float | None] = mapped_column(Float)
+    has_epilepsy: Mapped[bool] = mapped_column(Boolean, default=False)
+    has_pacemaker: Mapped[bool] = mapped_column(Boolean, default=False)
+    has_heart_condition: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_pregnant: Mapped[bool] = mapped_column(Boolean, default=False)
+    has_psychiatric_condition: Mapped[bool] = mapped_column(Boolean, default=False)
+    goals_json: Mapped[str | None] = mapped_column(Text)
+    onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     preferences: Mapped[dict | None] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
@@ -322,3 +332,28 @@ class GenericStore(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )
+
+
+# --- Phase V: Questionnaire persistence ---
+
+
+class QuestionnaireResponseRecord(Base):
+    """Persisted questionnaire response (pre/post session assessments)."""
+
+    __tablename__ = "questionnaire_responses"
+    __table_args__ = (
+        Index("ix_qr_session", "session_id"),
+        Index("ix_qr_user_ts", "user_id", "submitted_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    template_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    session_id: Mapped[str | None] = mapped_column(
+        String(16), ForeignKey("ent_sessions.id", ondelete="SET NULL")
+    )
+    user_id: Mapped[str | None] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    timing: Mapped[str] = mapped_column(String(8), nullable=False)
+    responses_json: Mapped[str] = mapped_column(Text, default="{}")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
