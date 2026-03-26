@@ -52,6 +52,11 @@ dev = [
     "mypy>=1.13.0",
     "httpx>=0.28.0",
 ]
+docs = [
+    "sphinx>=8.0",
+    "sphinx-rtd-theme>=3.0",
+    "myst-parser>=4.0",
+]
 rust = [
     "maturin>=1.7.0",
 ]
