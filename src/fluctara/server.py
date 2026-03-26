@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -21,7 +22,7 @@ from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-_AUTH_SECRET = "fluctara-dev-secret-change-in-production"  # TODO(gh-AUTH): env var
+_AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "fluctara-dev-secret-change-in-production")
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
