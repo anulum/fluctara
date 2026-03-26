@@ -46,10 +46,10 @@ pub fn cross_correlation_at_lag(x: &[f64], y: &[f64], lag: i32) -> f64 {
 
     let mut sum = 0.0;
     let mut count = 0usize;
-    for i in 0..n {
+    for (i, &xi) in x.iter().enumerate().take(n) {
         let j = i as i32 + lag;
         if j >= 0 && (j as usize) < n {
-            sum += x[i] * y[j as usize];
+            sum += xi * y[j as usize];
             count += 1;
         }
     }

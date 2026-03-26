@@ -10,7 +10,7 @@
 use std::f64::consts::PI;
 
 /// Mean orbital periods in days (J2000 epoch).
-const ORBITAL_PERIODS: &[(&str, f64)] = &[
+const _ORBITAL_PERIODS: &[(&str, f64)] = &[
     ("mercury", 87.969),
     ("venus", 224.701),
     ("earth", 365.256),

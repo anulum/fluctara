@@ -7,8 +7,6 @@
 
 //! EDF+ (European Data Format) binary writer for neurophysiology recordings.
 
-use std::io::Write;
-
 /// EDF signal channel definition.
 #[derive(Clone, Debug)]
 pub struct EDFSignal {

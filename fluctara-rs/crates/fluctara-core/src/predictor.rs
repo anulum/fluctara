@@ -40,7 +40,7 @@ impl LinearPredictor {
         let n = data.len() as f64;
 
         for _ in 0..epochs {
-            let mut grad_w = vec![0.0; 4];
+            let mut grad_w = [0.0; 4];
             let mut grad_b = 0.0;
 
             for (feat, target) in data {

@@ -100,11 +100,10 @@ impl BayesianOptimizer {
 
     fn distance(&self, a: &[f64], b: &[f64]) -> f64 {
         let mut sum = 0.0;
-        for (i, ((lo, hi), (ai, bi))) in self
+        for ((lo, hi), (ai, bi)) in self
             .bounds
             .iter()
             .zip(a.iter().zip(b.iter()))
-            .enumerate()
         {
             let span = hi - lo;
             let span = if span > 0.0 { span } else { 1.0 };

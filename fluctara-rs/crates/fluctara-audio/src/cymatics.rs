@@ -51,7 +51,7 @@ pub fn faraday_pattern(resolution: usize, frequency: f64, damping: f64) -> Vec<f
 
 /// Generate a Lissajous figure as a 2D pattern.
 pub fn lissajous_pattern(
-    resolution: usize,
+    _resolution: usize,
     freq_x: f64,
     freq_y: f64,
     phase_offset: f64,

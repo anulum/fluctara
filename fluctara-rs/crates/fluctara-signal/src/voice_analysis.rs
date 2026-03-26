@@ -7,8 +7,6 @@
 
 //! Voice biomarker analysis: pitch detection, jitter, shimmer, HNR.
 
-use std::f64::consts::PI;
-
 /// Autocorrelation-based pitch detection (simplified YIN-style).
 /// Returns estimated fundamental frequency in Hz, or None if unvoiced.
 pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64) -> Option<f64> {
