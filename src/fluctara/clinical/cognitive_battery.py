@@ -4,7 +4,8 @@
 # ORCID: https://orcid.org/0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
-"""GENUS cognitive battery: face-name, digit span, trail making, verbal fluency."""
+"""GENUS cognitive battery: face-name, digit span, trail making, verbal fluency,
+stroop, n-back, clock drawing, ADAS-Cog composite, CDR-SB."""
 
 from __future__ import annotations
 
@@ -21,6 +22,11 @@ class TestType(StrEnum):
     TRAIL_MAKING_A = "trail_making_a"
     TRAIL_MAKING_B = "trail_making_b"
     VERBAL_FLUENCY = "verbal_fluency"
+    STROOP = "stroop"
+    N_BACK = "n_back"
+    CLOCK_DRAWING = "clock_drawing"
+    ADAS_COG = "adas_cog"
+    CDR_SB = "cdr_sb"
 
 
 # Normative data
@@ -122,6 +128,159 @@ class CognitiveBattery:
             else "below average"
         )
         return self._record(user_id, TestType.VERBAL_FLUENCY, raw, normalized, interp)
+
+    def score_stroop(
+        self,
+        user_id: str,
+        congruent_time_s: float,
+        incongruent_time_s: float,
+        errors: int = 0,
+    ) -> TestResult:
+        """Score Stroop Color-Word test. Interference = incongruent - congruent time."""
+        interference = incongruent_time_s - congruent_time_s
+        # Normative: mean interference ~12s, SD ~5s (Stroop 1935, Jensen & Rohwer 1966)
+        z = (12.0 - interference) / 5.0
+        normalized = max(0.0, min(100.0, 50.0 + 15.0 * z))
+        normalized = max(0.0, normalized - errors * 3.0)
+        interp = (
+            "excellent"
+            if normalized >= 75
+            else "good"
+            if normalized >= 55
+            else "average"
+            if normalized >= 40
+            else "below average"
+        )
+        return self._record(user_id, TestType.STROOP, round(interference, 2), normalized, interp)
+
+    def score_n_back(
+        self,
+        user_id: str,
+        hits: int,
+        misses: int,
+        false_alarms: int,
+        n_level: int = 2,
+    ) -> TestResult:
+        """Score N-Back working memory task. d-prime sensitivity metric."""
+        total_targets = hits + misses
+        total_non = false_alarms + max(1, total_targets)  # approximate
+        hit_rate = min(0.99, max(0.01, hits / max(1, total_targets)))
+        fa_rate = min(0.99, max(0.01, false_alarms / max(1, total_non)))
+        # d' approximation via logit (avoids scipy.stats dependency)
+        import math
+
+        d_prime = math.log(hit_rate / (1 - hit_rate)) - math.log(fa_rate / (1 - fa_rate))
+        # Scale: d'=0 chance, d'=2 good, d'=4 excellent (Haatveit et al. 2010)
+        normalized = max(0.0, min(100.0, d_prime / 4.0 * 100.0))
+        raw = round(d_prime, 2)
+        n_label = f"{n_level}-back"
+        interp = (
+            f"excellent {n_label}"
+            if d_prime >= 3.0
+            else f"good {n_label}"
+            if d_prime >= 2.0
+            else f"average {n_label}"
+            if d_prime >= 1.0
+            else f"below average {n_label}"
+        )
+        return self._record(user_id, TestType.N_BACK, raw, normalized, interp)
+
+    def score_clock_drawing(
+        self,
+        user_id: str,
+        contour_ok: bool,
+        numbers_present: bool,
+        numbers_order: bool,
+        numbers_position: bool,
+        hands_present: bool,
+        hands_correct_time: bool,
+    ) -> TestResult:
+        """Score Clock Drawing Test (Shulman 6-point scale). Target time: 10 past 11."""
+        # Shulman et al. 1993 — 6 binary criteria → 0-6 composite
+        criteria = [
+            contour_ok,
+            numbers_present,
+            numbers_order,
+            numbers_position,
+            hands_present,
+            hands_correct_time,
+        ]
+        raw = sum(criteria)
+        normalized = (raw / 6.0) * 100.0
+        interp = (
+            "normal"
+            if raw >= 5
+            else "mild impairment"
+            if raw >= 3
+            else "moderate impairment"
+            if raw >= 2
+            else "severe impairment"
+        )
+        return self._record(user_id, TestType.CLOCK_DRAWING, float(raw), normalized, interp)
+
+    def score_adas_cog(
+        self,
+        user_id: str,
+        word_recall_errors: int,
+        naming_errors: int,
+        command_errors: int,
+        constructional_errors: int,
+        ideational_errors: int,
+        orientation_errors: int,
+        word_recognition_errors: int,
+    ) -> TestResult:
+        """Score ADAS-Cog 7-subtest composite (Rosen et al. 1984). Range 0-70, lower is better."""
+        raw = (
+            word_recall_errors
+            + naming_errors
+            + command_errors
+            + constructional_errors
+            + ideational_errors
+            + orientation_errors
+            + word_recognition_errors
+        )
+        raw = min(70.0, max(0.0, float(raw)))
+        # Invert: 0 errors = 100%, 70 errors = 0%
+        normalized = ((70.0 - raw) / 70.0) * 100.0
+        interp = (
+            "normal cognition"
+            if raw <= 10
+            else "mild impairment"
+            if raw <= 25
+            else "moderate impairment"
+            if raw <= 45
+            else "severe impairment"
+        )
+        return self._record(user_id, TestType.ADAS_COG, raw, normalized, interp)
+
+    def score_cdr_sb(
+        self,
+        user_id: str,
+        memory: float,
+        orientation: float,
+        judgment: float,
+        community: float,
+        home_hobbies: float,
+        personal_care: float,
+    ) -> TestResult:
+        """Score CDR Sum of Boxes (Morris 1993). Each domain 0-3, total 0-18, lower is better."""
+        raw = memory + orientation + judgment + community + home_hobbies + personal_care
+        raw = min(18.0, max(0.0, raw))
+        normalized = ((18.0 - raw) / 18.0) * 100.0
+        interp = (
+            "no impairment"
+            if raw == 0
+            else "questionable"
+            if raw <= 0.5
+            else "very mild"
+            if raw <= 4.0
+            else "mild"
+            if raw <= 9.0
+            else "moderate"
+            if raw <= 15.0
+            else "severe"
+        )
+        return self._record(user_id, TestType.CDR_SB, raw, normalized, interp)
 
     def get_results(self, user_id: str) -> list[TestResult]:
         return list(self._results.get(user_id, []))
