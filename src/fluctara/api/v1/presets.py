@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,10 @@ def _mgr(db: Session = Depends(get_db)) -> ORMPresetManager:
     return ORMPresetManager(db)
 
 
+def _user_id(request: Request) -> str:
+    return getattr(request.state, "user_id", "anonymous")
+
+
 class CreatePresetRequest(BaseModel):
     name: str
     beat_frequency: float = Field(gt=0)
@@ -32,15 +36,18 @@ class CreatePresetRequest(BaseModel):
     duration_min: int = Field(gt=0)
     category: str = "custom"
     description: str = ""
-    user_id: str = "anonymous"
     modulation_depth: float = 0.8
     tags: list[str] = []
 
 
 @router.get("/")
-def list_presets(category: str | None = None, mgr: ORMPresetManager = Depends(_mgr)):
+def list_presets(
+    category: str | None = None,
+    mgr: ORMPresetManager = Depends(_mgr),
+    uid: str = Depends(_user_id),
+):
     cat = PresetCategory(category) if category else None
-    return {"presets": [asdict(p) for p in mgr.list_all(cat)]}
+    return {"presets": [asdict(p) for p in mgr.list_all(cat, user_id=uid)]}
 
 
 @router.get("/builtin")
@@ -57,14 +64,18 @@ def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
 
 
 @router.post("/")
-def create_preset(req: CreatePresetRequest, mgr: ORMPresetManager = Depends(_mgr)):
+def create_preset(
+    req: CreatePresetRequest,
+    mgr: ORMPresetManager = Depends(_mgr),
+    uid: str = Depends(_user_id),
+):
     p = mgr.create_user_preset(
         name=req.name,
         beat_frequency=req.beat_frequency,
         carrier_frequency=req.carrier_frequency,
         duration_min=req.duration_min,
         category=req.category,
-        user_id=req.user_id,
+        user_id=uid,
         description=req.description,
         modulation_depth=req.modulation_depth,
         tags=req.tags,
@@ -80,5 +91,5 @@ def delete_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
 
 
 @router.get("/search/{query}")
-def search_presets(query: str, mgr: ORMPresetManager = Depends(_mgr)):
-    return {"results": [asdict(p) for p in mgr.search(query)]}
+def search_presets(query: str, mgr: ORMPresetManager = Depends(_mgr), uid: str = Depends(_user_id)):
+    return {"results": [asdict(p) for p in mgr.search(query, user_id=uid)]}
