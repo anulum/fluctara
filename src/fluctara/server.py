@@ -12,12 +12,16 @@ from fastapi.staticfiles import StaticFiles
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import DEFAULT_CORS_ORIGINS
+from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 
 _STATIC_DIR = Path(__file__).parent / "static"
+
+
+_AUTH_SECRET = "fluctara-dev-secret-change-in-production"  # TODO(gh-AUTH): env var
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
@@ -30,6 +34,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
+    app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)
     app.add_middleware(
         RateLimiterMiddleware,
         requests_per_window=30,

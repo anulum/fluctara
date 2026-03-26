@@ -13,11 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.evs.engine import HAS_RUST
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
+_test_token = create_token("test", _AUTH_SECRET)
 client = TestClient(create_app())
+client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
 def _alpha_voltages(n, sr=256.0, amplitude=30.0):

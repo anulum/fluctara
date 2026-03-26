@@ -10,9 +10,12 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from fluctara.middleware.core import REQUEST_ID_HEADER
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
+_test_token = create_token("test", _AUTH_SECRET)
 client = TestClient(create_app())
+client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
 def test_request_id_generated():

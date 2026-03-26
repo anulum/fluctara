@@ -11,12 +11,16 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.devices as devices_mod
 from fluctara.devices.manager import DeviceManager
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _fresh_client():
     devices_mod._manager = DeviceManager()
-    return TestClient(create_app())
+    c = TestClient(create_app())
+    _tok = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {_tok}"
+    return c
 
 
 def test_get_catalog():

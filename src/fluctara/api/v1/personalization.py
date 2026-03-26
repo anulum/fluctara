@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from fluctara.db.deps import get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
-from fluctara.personalization.orm_scip import ORMSCIPEngine
 from fluctara.personalization.research_params import (
     EVIDENCE_PRESETS,
     check_contraindications,
@@ -35,10 +34,6 @@ def _get_inmem() -> PersonalizationEngine:
     if _inmem is None:
         _inmem = PersonalizationEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMSCIPEngine:
-    return ORMSCIPEngine(db=db)
 
 
 def _questionnaire(db: Session = Depends(get_db)) -> ORMQuestionnaireManager:

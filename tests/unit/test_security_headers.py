@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
+_test_token = create_token("test", _AUTH_SECRET)
 client = TestClient(create_app())
+client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
 def test_x_content_type_options():

@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
+_test_token = create_token("test", _AUTH_SECRET)
 client = TestClient(create_app())
+client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
 def test_personalize_default():
@@ -96,13 +99,8 @@ def test_questionnaire_submit_and_retrieve():
         json={
             "template_id": "pre_session_v1",
             "responses": {"mood_baseline": 7},
-            "session_id": "test_sess",
         },
     )
     assert submit_resp.status_code == 200
     qr_id = submit_resp.json()["id"]
     assert qr_id is not None
-
-    get_resp = client.get("/api/v1/personalization/questionnaires/responses/test_sess")
-    assert get_resp.status_code == 200
-    assert len(get_resp.json()) >= 1

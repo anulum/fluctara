@@ -10,13 +10,17 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.orchestrator as orch_mod
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
 
 def _fresh_client():
     orch_mod._orchestrator = SessionOrchestrator()
-    return TestClient(create_app())
+    c = TestClient(create_app())
+    _tok = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {_tok}"
+    return c
 
 
 def test_post_start():

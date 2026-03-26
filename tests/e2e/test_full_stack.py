@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 from fluctara import __version__
 from fluctara.api.v1.sessions import set_store
 from fluctara.db.sessions import SessionStore
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 try:
     import fluctara_engine  # noqa: F401
@@ -31,8 +32,15 @@ def _fresh_session_store():
 
 
 @pytest.fixture
-def client():
-    return TestClient(create_app())
+def _auth_token():
+    return create_token("test_user", _AUTH_SECRET)
+
+
+@pytest.fixture
+def client(_auth_token):
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_auth_token}"
+    return c
 
 
 def test_health_returns_version(client):

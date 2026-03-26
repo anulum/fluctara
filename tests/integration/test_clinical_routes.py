@@ -13,14 +13,18 @@ import fluctara.api.v1.clinical as clinical_mod
 import fluctara.api.v1.intelligence as intelligence_mod
 from fluctara.clinical.outcomes import OutcomeTracker
 from fluctara.intelligence.recommender import ProtocolRecommender
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _fresh_client():
     clinical_mod._tracker = OutcomeTracker(":memory:")
     intelligence_mod._tracker = clinical_mod._tracker
     intelligence_mod._recommender = ProtocolRecommender()
-    return TestClient(create_app())
+    c = TestClient(create_app())
+    _tok = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {_tok}"
+    return c
 
 
 def test_record_outcome():

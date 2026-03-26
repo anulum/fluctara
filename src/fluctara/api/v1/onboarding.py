@@ -41,7 +41,7 @@ class OnboardingRequest(BaseModel):
 def process(req: OnboardingRequest, db: Session = Depends(get_db)):
     profile = OnboardingProfile(
         user_id=req.user_id,
-        goals=[UserGoal(g) for g in req.goals if g in UserGoal.__members__.values()],
+        goals=[UserGoal(g) for g in req.goals if g in {goal.value for goal in UserGoal}],
         experience=ExperienceLevel(req.experience),
         contraindications=req.contraindications,
         uses_headphones=req.uses_headphones,

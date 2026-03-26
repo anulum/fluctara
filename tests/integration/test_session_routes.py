@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.sessions import set_store
 from fluctara.db.sessions import SessionStore
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
@@ -21,7 +22,9 @@ def _fresh_store():
     yield
 
 
+_test_token = create_token("test", _AUTH_SECRET)
 client = TestClient(create_app())
+client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
 def test_create_session():
