@@ -18,7 +18,7 @@ def make_authed_client(app=None):
     return c
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def app():
     return create_app()
 
