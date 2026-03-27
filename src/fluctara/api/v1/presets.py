@@ -12,9 +12,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.platform.orm_presets import ORMPresetManager
 from fluctara.platform.presets import PresetCategory
 

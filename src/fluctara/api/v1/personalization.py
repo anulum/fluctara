@@ -12,9 +12,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
 from fluctara.personalization.research_params import (

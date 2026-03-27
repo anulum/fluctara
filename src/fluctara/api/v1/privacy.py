@@ -8,9 +8,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.privacy.engine import AnonymizationLevel
 from fluctara.privacy.orm_engine import ORMPrivacyEngine
 

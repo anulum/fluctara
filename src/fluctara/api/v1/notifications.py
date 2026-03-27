@@ -9,9 +9,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
 

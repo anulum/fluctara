@@ -9,10 +9,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
 from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidation"])
 

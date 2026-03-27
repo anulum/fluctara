@@ -13,11 +13,10 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
 from fluctara.analytics.engine import SessionRecord
 from fluctara.analytics.orm_engine import ORMAnalyticsEngine
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 

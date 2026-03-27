@@ -9,9 +9,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.voice.engine import VoiceEngine
 from fluctara.voice.orm_engine import ORMVoiceEngine
 

@@ -7,10 +7,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from fluctara.collab.orm_engine import ORMCollabEngine
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
 

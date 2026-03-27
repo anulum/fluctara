@@ -9,9 +9,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.protocolgen.engine import ProtocolGenEngine
 from fluctara.protocolgen.orm_engine import ORMProtocolGenEngine
 

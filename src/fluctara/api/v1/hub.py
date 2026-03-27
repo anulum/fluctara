@@ -12,9 +12,8 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.hub.engine import HubEngine
 from fluctara.hub.orm_engine import ORMHubEngine
 

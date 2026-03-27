@@ -5,13 +5,19 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy.orm import Session
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+else:
+    Session = Any
 
-from fluctara.db.engine import get_session
+__all__ = ["Session", "get_db"]
 
 
 def get_db() -> Generator[Session, None, None]:
+    from fluctara.db.engine import get_session
+
     db = get_session()
     try:
         yield db

@@ -6,10 +6,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
 from fluctara.datacollection.orm_engine import ORMDataCollectionEngine
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/data", tags=["data"])
 

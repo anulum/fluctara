@@ -81,6 +81,52 @@ def test_server_import_total_module_count():
     assert count < 500, f"server import loaded {count} modules (expected <500)"
 
 
+def test_db_deps_import_defers_sqlalchemy_stack():
+    script = (
+        "import sys, json; "
+        "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
+        "import fluctara.db.deps as mod; "
+        "loaded = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps(loaded, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {
+        "fluctara.db.engine": False,
+        "sqlalchemy": False,
+        "sqlalchemy.orm": False,
+    }
+
+
+def test_temporal_route_import_defers_db_stack():
+    script = (
+        "import sys, json; "
+        "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
+        "import fluctara.api.v1.temporal as mod; "
+        "after_import = {name: name in sys.modules for name in targets}; "
+        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
+        "after_inmem = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps("
+        "{'after_import': after_import, 'after_inmem': after_inmem}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert all(not value for value in loaded["after_import"].values())
+    assert all(not value for value in loaded["after_inmem"].values())
+
+
 def test_sessions_route_import_defers_session_store():
     script = (
         "import sys, json; "
@@ -422,7 +468,6 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
     assert loaded["before"] == {"engine": False, "orm": False}
     assert loaded["after"] == {"engine": False, "orm": True}
     assert loaded["name"] == "ORMTemporalEngine"
-
 
 
 def test_registry_load_produces_all_routers():

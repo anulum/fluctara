@@ -6,9 +6,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
-from fluctara.db.deps import get_db
+from fluctara.db.deps import Session, get_db
 from fluctara.sdk.engine import SDKEngine
 from fluctara.sdk.orm_engine import ORMSDKEngine
 
