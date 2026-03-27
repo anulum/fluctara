@@ -415,6 +415,123 @@ class TestPredictiveEngine:
         summary = eng.population_summary()
         assert summary["total_users"] == 1
 
+    def test_get_metrics_filtered(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "heart_rate", 72)
+        eng.record_metric("u1", "hrv", 50)
+        result = eng.get_metrics("u1", metric_type="heart_rate")
+        assert all(m["metric_type"] == "heart_rate" for m in result)
+
+    def test_get_metrics_all(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "heart_rate", 72)
+        result = eng.get_metrics("u1")
+        assert len(result) >= 1
+
+    def test_compute_trend_improving(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 30.0 + i * 5)
+        trend = eng.compute_trend("u1", "hrv")
+        assert trend["trend"] == TrendDirection.IMPROVING.value
+
+    def test_compute_trend_stable(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 50.0)
+        trend = eng.compute_trend("u1", "hrv")
+        assert trend["trend"] == TrendDirection.STABLE.value
+
+    def test_assess_risk_stable_moderate(self):
+        eng = PredictiveEngine()
+        for i in range(5):
+            eng.record_metric("u1", "heart_rate", 70.0)
+        risk = eng.assess_risk("u1")
+        assert risk.overall_risk in ("low", "moderate", "high", "critical")
+
+    def test_get_risk(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "heart_rate", 72)
+        eng.assess_risk("u1")
+        result = eng.get_risk("u1")
+        assert result is not None
+        assert "overall_risk" in result
+
+    def test_get_risk_nonexistent(self):
+        eng = PredictiveEngine()
+        assert eng.get_risk("nope") is None
+
+    def test_add_to_cohort_dedup(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        eng.add_to_cohort(c.cohort_id, "u1")
+        eng.add_to_cohort(c.cohort_id, "u1")  # duplicate
+        result = eng.get_cohort(c.cohort_id)
+        assert result["member_ids"].count("u1") == 1
+
+    def test_get_cohort(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        result = eng.get_cohort(c.cohort_id)
+        assert result["name"] == "c1"
+
+    def test_get_cohort_nonexistent(self):
+        eng = PredictiveEngine()
+        assert eng.get_cohort("nope") is None
+
+    def test_list_cohorts(self):
+        eng = PredictiveEngine()
+        eng.create_cohort("a")
+        eng.create_cohort("b")
+        result = eng.list_cohorts()
+        assert len(result) >= 2
+
+    def test_start_intervention(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        result = eng.start_intervention(iv.intervention_id)
+        assert result["status"] == "active"
+        assert result["started_at"] is not None
+
+    def test_start_intervention_nonexistent(self):
+        eng = PredictiveEngine()
+        assert eng.start_intervention("nope") is None
+
+    def test_complete_intervention(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        eng.start_intervention(iv.intervention_id)
+        result = eng.complete_intervention(iv.intervention_id, 0.85)
+        assert result["status"] == "completed"
+        assert result["effectiveness"] == 0.85
+
+    def test_complete_intervention_nonexistent(self):
+        eng = PredictiveEngine()
+        assert eng.complete_intervention("nope", 0.5) is None
+
+    def test_list_interventions_by_status(self):
+        eng = PredictiveEngine()
+        iv1 = eng.create_intervention("u1", "A")
+        iv2 = eng.create_intervention("u1", "B")
+        eng.start_intervention(iv1.intervention_id)
+        result = eng.list_interventions(status="active")
+        assert all(i["status"] == "active" for i in result)
+
+    def test_forecast_improving(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 30.0 + i * 5)
+        fc = eng.forecast("u1", "hrv")
+        assert fc.trend == TrendDirection.IMPROVING.value
+        assert len(fc.predicted_values) > 0
+
+    def test_forecast_stable(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 50.0)
+        fc = eng.forecast("u1", "hrv")
+        assert fc.trend == TrendDirection.STABLE.value
+
 
 # ---------------------------------------------------------------------------
 # 5. collab/engine.py
