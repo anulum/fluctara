@@ -8,17 +8,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.protocols.cross_modal import (
-    PATTERNS,
-    SCHUMANN_HARMONICS,
-    SOLFEGGIO,
-    CrossModalEngine,
-    SyncMode,
-    golden_ratio_set,
-)
+if TYPE_CHECKING:
+    from fluctara.protocols.cross_modal import CrossModalEngine
 
 router = APIRouter(prefix="/api/v1/crossmodal", tags=["crossmodal"])
 
@@ -28,6 +24,8 @@ _engine: CrossModalEngine | None = None
 def _lazy() -> CrossModalEngine:
     global _engine
     if _engine is None:
+        from fluctara.protocols.cross_modal import CrossModalEngine
+
         _engine = CrossModalEngine()
     return _engine
 
@@ -66,6 +64,8 @@ def register_modality(req: RegisterModalityRequest):
 
 @router.post("/master")
 def set_master(req: SetMasterRequest):
+    from fluctara.protocols.cross_modal import SyncMode
+
     eng = _lazy()
     try:
         mode = SyncMode(req.mode)
@@ -94,6 +94,8 @@ def get_state():
 
 @router.post("/pattern")
 def apply_pattern(req: ApplyPatternRequest):
+    from fluctara.protocols.cross_modal import PATTERNS, SyncMode
+
     if req.pattern_name not in PATTERNS:
         raise HTTPException(404, f"Unknown pattern: {req.pattern_name}")
     pattern = PATTERNS[req.pattern_name]
@@ -108,19 +110,27 @@ def apply_pattern(req: ApplyPatternRequest):
 
 @router.get("/patterns")
 def list_patterns():
+    from fluctara.protocols.cross_modal import PATTERNS
+
     return {"patterns": list(PATTERNS.keys())}
 
 
 @router.get("/frequencies/schumann")
 def schumann():
+    from fluctara.protocols.cross_modal import SCHUMANN_HARMONICS
+
     return {"harmonics": SCHUMANN_HARMONICS}
 
 
 @router.get("/frequencies/solfeggio")
 def solfeggio():
+    from fluctara.protocols.cross_modal import SOLFEGGIO
+
     return {"frequencies": SOLFEGGIO}
 
 
 @router.get("/frequencies/golden")
 def golden(base_hz: float = 8.0, count: int = 8):
+    from fluctara.protocols.cross_modal import golden_ratio_set
+
     return {"frequencies": golden_ratio_set(base_hz, count)}

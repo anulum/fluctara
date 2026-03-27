@@ -5,16 +5,29 @@
 from __future__ import annotations
 
 from datetime import date
+from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from fluctara.advancedai.engine import AdvancedAIEngine, CoachingStyle
-from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
 from fluctara.db.deps import get_db
 
+if TYPE_CHECKING:
+    from fluctara.advancedai.engine import AdvancedAIEngine
+    from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+
 router = APIRouter(prefix="/api/v1/advancedai", tags=["advancedai"])
+
+
+class CoachingStyleRequest(StrEnum):
+    ENCOURAGING = "encouraging"
+    ANALYTICAL = "analytical"
+    MEDITATIVE = "meditative"
+    SCIENTIFIC = "scientific"
+    HOLISTIC = "holistic"
+
 
 _inmem: AdvancedAIEngine | None = None
 
@@ -22,11 +35,15 @@ _inmem: AdvancedAIEngine | None = None
 def _get_inmem() -> AdvancedAIEngine:
     global _inmem
     if _inmem is None:
+        from fluctara.advancedai.engine import AdvancedAIEngine
+
         _inmem = AdvancedAIEngine()
     return _inmem
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMAdvancedAIEngine:
+    from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+
     return ORMAdvancedAIEngine(db=db)
 
 
@@ -59,7 +76,7 @@ class SessionLearnRequest(BaseModel):
 class ChatRequest(BaseModel):
     user_id: str
     message: str
-    style: CoachingStyle = CoachingStyle.ENCOURAGING
+    style: CoachingStyleRequest = CoachingStyleRequest.ENCOURAGING
     context: dict | None = None
 
 
@@ -130,10 +147,17 @@ def get_patterns(user_id: str):
 def coach_chat(req: ChatRequest):
     from dataclasses import asdict
 
-    result = _get_inmem().chat(req.user_id, req.message, req.style, req.context)
+    from fluctara.advancedai.engine import CoachingStyle
+
+    result = _get_inmem().chat(
+        req.user_id,
+        req.message,
+        CoachingStyle(req.style.value),
+        req.context,
+    )
     return asdict(result)
 
 
 @router.get("/coach/styles")
 def list_styles():
-    return {"styles": [s.value for s in CoachingStyle]}
+    return {"styles": [s.value for s in CoachingStyleRequest]}

@@ -6,14 +6,17 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
-from fluctara.mobile.engine import MobileEngine
-from fluctara.mobile.orm_engine import ORMMobileEngine
+
+if TYPE_CHECKING:
+    from fluctara.mobile.engine import MobileEngine
+    from fluctara.mobile.orm_engine import ORMMobileEngine
 
 router = APIRouter(prefix="/api/v1/mobile", tags=["mobile"])
 
@@ -24,14 +27,16 @@ _inmem: MobileEngine | None = None
 def _get_inmem() -> MobileEngine:
     global _inmem
     if _inmem is None:
+        from fluctara.mobile.engine import MobileEngine
+
         _inmem = MobileEngine()
     return _inmem
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMMobileEngine:
-    return ORMMobileEngine(db=db)
+    from fluctara.mobile.orm_engine import ORMMobileEngine
 
-    return _engine
+    return ORMMobileEngine(db=db)
 
 
 class RegisterDeviceRequest(BaseModel):

@@ -9,14 +9,17 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
-from fluctara.immersive.engine import ImmersiveEngine
-from fluctara.immersive.orm_engine import ORMImmersiveEngine
+
+if TYPE_CHECKING:
+    from fluctara.immersive.engine import ImmersiveEngine
+    from fluctara.immersive.orm_engine import ORMImmersiveEngine
 
 router = APIRouter(prefix="/api/v1/immersive", tags=["immersive"])
 
@@ -27,14 +30,16 @@ _inmem: ImmersiveEngine | None = None
 def _get_inmem() -> ImmersiveEngine:
     global _inmem
     if _inmem is None:
+        from fluctara.immersive.engine import ImmersiveEngine
+
         _inmem = ImmersiveEngine()
     return _inmem
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMImmersiveEngine:
-    return ORMImmersiveEngine(db=db)
+    from fluctara.immersive.orm_engine import ORMImmersiveEngine
 
-    return _engine
+    return ORMImmersiveEngine(db=db)
 
 
 class NoiseRequest(BaseModel):

@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import asyncio
 from queue import Queue
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.devices.catalog import DeviceType
-from fluctara.devices.manager import DeviceManager
-from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+if TYPE_CHECKING:
+    from fluctara.devices.manager import DeviceManager
 
 router = APIRouter()
 
@@ -25,6 +25,8 @@ _manager: DeviceManager | None = None
 def _lazy_manager() -> DeviceManager:
     global _manager
     if _manager is None:
+        from fluctara.devices.manager import DeviceManager
+
         _manager = DeviceManager()
     return _manager
 
@@ -56,6 +58,9 @@ async def devices_stream(ws: WebSocket):
             action = msg.get("action")
 
             if action == "connect":
+                from fluctara.devices.catalog import DeviceType
+                from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+
                 raw_type = msg.get("device_type", "")
                 try:
                     dt = DeviceType(raw_type)

@@ -9,14 +9,17 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
-from fluctara.voiceai.engine import SoundscapeConfig, VoiceAIEngine
-from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
+
+if TYPE_CHECKING:
+    from fluctara.voiceai.engine import VoiceAIEngine
+    from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
 
 router = APIRouter(prefix="/api/v1/voiceai", tags=["voiceai"])
 
@@ -27,14 +30,16 @@ _inmem: VoiceAIEngine | None = None
 def _get_inmem() -> VoiceAIEngine:
     global _inmem
     if _inmem is None:
+        from fluctara.voiceai.engine import VoiceAIEngine
+
         _inmem = VoiceAIEngine()
     return _inmem
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMVoiceAIEngine:
-    return ORMVoiceAIEngine(db=db)
+    from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
 
-    return _engine
+    return ORMVoiceAIEngine(db=db)
 
 
 class AnalyzeRequest(BaseModel):
@@ -71,6 +76,8 @@ def voice_history(user_id: str, limit: int = 20):
 
 @router.post("/soundscape/generate")
 def generate_soundscape(req: SoundscapeRequest):
+    from fluctara.voiceai.engine import SoundscapeConfig
+
     cfg = SoundscapeConfig(
         soundscape_type=req.soundscape_type,
         intensity=req.intensity,

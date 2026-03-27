@@ -8,10 +8,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from fluctara.cymatics.engine import CymaticsEngine
+if TYPE_CHECKING:
+    from fluctara.cymatics.engine import CymaticsEngine
 
 router = APIRouter(prefix="/api/v1/cymatics", tags=["cymatics"])
 
@@ -21,6 +24,8 @@ _engine: CymaticsEngine | None = None
 def _lazy() -> CymaticsEngine:
     global _engine
     if _engine is None:
+        from fluctara.cymatics.engine import CymaticsEngine
+
         _engine = CymaticsEngine()
     return _engine
 
@@ -52,6 +57,8 @@ class SpectrumRequest(BaseModel):
 
 @router.post("/chladni")
 def generate_chladni(req: ChladniRequest):
+    from fluctara.cymatics.engine import CymaticsEngine
+
     e = CymaticsEngine(resolution=req.resolution)
     return e.chladni(req.m, req.n, req.frequency)
 
