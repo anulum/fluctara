@@ -20,9 +20,14 @@ pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
 _test_token = create_token("test", _AUTH_SECRET)
 
+_app = None
+
 
 def _fresh_client():
-    c = TestClient(create_app())
+    global _app
+    if _app is None:
+        _app = create_app()
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
 

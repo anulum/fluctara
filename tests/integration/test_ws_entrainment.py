@@ -16,9 +16,14 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
+_app = None
+
 
 def _fresh_client():
-    c = TestClient(create_app())
+    global _app
+    if _app is None:
+        _app = create_app()
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
     return c
 
