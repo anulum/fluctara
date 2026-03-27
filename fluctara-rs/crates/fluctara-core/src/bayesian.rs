@@ -100,11 +100,7 @@ impl BayesianOptimizer {
 
     fn distance(&self, a: &[f64], b: &[f64]) -> f64 {
         let mut sum = 0.0;
-        for ((lo, hi), (ai, bi)) in self
-            .bounds
-            .iter()
-            .zip(a.iter().zip(b.iter()))
-        {
+        for ((lo, hi), (ai, bi)) in self.bounds.iter().zip(a.iter().zip(b.iter())) {
             let span = hi - lo;
             let span = if span > 0.0 { span } else { 1.0 };
             let diff = (ai - bi) / span;
@@ -119,7 +115,9 @@ impl BayesianOptimizer {
         self.bounds
             .iter()
             .map(|(lo, hi)| {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 let t = ((state >> 33) as f64) / (u32::MAX as f64);
                 lo + t * (hi - lo)
             })

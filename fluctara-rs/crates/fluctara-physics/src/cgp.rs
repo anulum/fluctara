@@ -62,11 +62,7 @@ fn moon_longitude(jd: f64) -> f64 {
 /// Compute angular separation between two ecliptic longitudes.
 pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
     let diff = (lon1 - lon2).abs() % 360.0;
-    if diff > 180.0 {
-        360.0 - diff
-    } else {
-        diff
-    }
+    if diff > 180.0 { 360.0 - diff } else { diff }
 }
 
 /// Map a planetary frequency to Hz using the Kepler-based octave reduction.
@@ -92,20 +88,20 @@ mod tests {
     #[test]
     fn test_sun_longitude_range() {
         let lon = sun_longitude(2460000.0);
-        assert!(lon >= 0.0 && lon < 360.0);
+        assert!((0.0..360.0).contains(&lon));
     }
 
     #[test]
     fn test_moon_longitude_range() {
         let lon = moon_longitude(2460000.0);
-        assert!(lon >= 0.0 && lon < 360.0);
+        assert!((0.0..360.0).contains(&lon));
     }
 
     #[test]
     fn test_ecliptic_known_planet() {
         let lon = ecliptic_longitude("mars", 2460000.0);
         assert!(lon.is_some());
-        assert!(lon.unwrap() >= 0.0 && lon.unwrap() < 360.0);
+        assert!((0.0..360.0).contains(&lon.unwrap()));
     }
 
     #[test]
@@ -123,12 +119,12 @@ mod tests {
     #[test]
     fn test_planetary_frequency_audible() {
         let freq = planetary_frequency_hz(365.256); // Earth
-        assert!(freq >= 100.0 && freq <= 1000.0);
+        assert!((100.0..=1000.0).contains(&freq));
     }
 
     #[test]
     fn test_planetary_frequency_mercury() {
         let freq = planetary_frequency_hz(87.969);
-        assert!(freq >= 100.0 && freq <= 1000.0);
+        assert!((100.0..=1000.0).contains(&freq));
     }
 }

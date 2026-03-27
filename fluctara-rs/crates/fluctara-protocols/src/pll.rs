@@ -39,7 +39,12 @@ pub struct PhaseLockLoop {
 
 impl PhaseLockLoop {
     pub fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
-        Self { kp, ki, bandwidth, integral: 0.0 }
+        Self {
+            kp,
+            ki,
+            bandwidth,
+            integral: 0.0,
+        }
     }
 
     /// Compute phase correction given target and actual phase.
@@ -82,7 +87,10 @@ pub struct FrequencyTracker {
 
 impl FrequencyTracker {
     pub fn new(window: usize) -> Self {
-        Self { window, samples: VecDeque::with_capacity(window) }
+        Self {
+            window,
+            samples: VecDeque::with_capacity(window),
+        }
     }
 
     pub fn add(&mut self, phase: f64, timestamp: f64) {

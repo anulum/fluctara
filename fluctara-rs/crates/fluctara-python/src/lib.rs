@@ -1854,8 +1854,8 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
 use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
-use fluctara_signal::voice_analysis as rust_voice;
 use fluctara_protocols::{breath, iaf, pac, pll};
+use fluctara_signal::voice_analysis as rust_voice;
 
 #[pyclass(name = "RustPhaseLockLoop")]
 struct PyPhaseLockLoop {
@@ -1867,7 +1867,9 @@ impl PyPhaseLockLoop {
     #[new]
     #[pyo3(signature = (kp=0.3, ki=0.05, bandwidth=1.0))]
     fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
-        Self { inner: pll::PhaseLockLoop::new(kp, ki, bandwidth) }
+        Self {
+            inner: pll::PhaseLockLoop::new(kp, ki, bandwidth),
+        }
     }
 
     fn update(&mut self, target_phase: f64, actual_phase: f64, dt: f64) -> f64 {
@@ -1894,7 +1896,9 @@ impl PyFrequencyTracker {
     #[new]
     #[pyo3(signature = (window=20))]
     fn new(window: usize) -> Self {
-        Self { inner: pll::FrequencyTracker::new(window) }
+        Self {
+            inner: pll::FrequencyTracker::new(window),
+        }
     }
 
     fn add(&mut self, phase: f64, timestamp: f64) {
@@ -1918,8 +1922,7 @@ impl PyFrequencyTracker {
 /// Compute HRV coherence (RMSSD, SDNN, coherence ratio) from RR intervals.
 #[pyfunction]
 fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
-    breath::compute_hrv_coherence(&rr_intervals_ms)
-        .map(|r| (r.rmssd, r.sdnn, r.coherence))
+    breath::compute_hrv_coherence(&rr_intervals_ms).map(|r| (r.rmssd, r.sdnn, r.coherence))
 }
 
 /// Pearson correlation coefficient between two float lists.
@@ -1941,7 +1944,13 @@ fn py_lagged_correlation(x: Vec<f64>, y: Vec<f64>, max_lag: i32) -> Vec<(i32, f6
 #[pyo3(signature = (weighted, outlier_z=2.5))]
 fn py_fuse_weighted(weighted: Vec<(f64, f64)>, outlier_z: f64) -> (f64, f64, usize, f64, usize) {
     let r = rust_fusion::fuse_weighted(&weighted, outlier_z);
-    (r.value, r.confidence, r.source_count, r.agreement, r.outliers_rejected)
+    (
+        r.value,
+        r.confidence,
+        r.source_count,
+        r.agreement,
+        r.outliers_rejected,
+    )
 }
 
 /// Measure phase-amplitude coupling between theta and gamma bands.
@@ -1978,7 +1987,12 @@ fn py_detect_iaf(eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
 #[pyo3(signature = (samples, sample_rate=44100.0))]
 fn py_analyze_voice(samples: Vec<f64>, sample_rate: f64) -> (Option<f64>, f64, f64, f64) {
     let bio = rust_voice::analyze_voice(&samples, sample_rate);
-    (bio.pitch_hz, bio.jitter_relative, bio.shimmer_relative, bio.hnr_db)
+    (
+        bio.pitch_hz,
+        bio.jitter_relative,
+        bio.shimmer_relative,
+        bio.hnr_db,
+    )
 }
 
 // ─── Module Registration ────────────────────────────────────────────

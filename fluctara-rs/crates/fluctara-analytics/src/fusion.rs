@@ -31,18 +31,34 @@ pub struct FusedResult {
 /// ```
 pub fn fuse_weighted(weighted: &[(f64, f64)], outlier_z: f64) -> FusedResult {
     if weighted.is_empty() {
-        return FusedResult { value: 0.0, confidence: 0.0, source_count: 0, agreement: 0.0, outliers_rejected: 0 };
+        return FusedResult {
+            value: 0.0,
+            confidence: 0.0,
+            source_count: 0,
+            agreement: 0.0,
+            outliers_rejected: 0,
+        };
     }
 
     if weighted.len() == 1 {
         let (v, w) = weighted[0];
-        return FusedResult { value: v, confidence: w, source_count: 1, agreement: 1.0, outliers_rejected: 0 };
+        return FusedResult {
+            value: v,
+            confidence: w,
+            source_count: 1,
+            agreement: 1.0,
+            outliers_rejected: 0,
+        };
     }
 
     // Weighted mean and std
     let total_w: f64 = weighted.iter().map(|(_, w)| w).sum();
     let w_mean = weighted.iter().map(|(v, w)| v * w).sum::<f64>() / total_w.max(1e-9);
-    let w_var = weighted.iter().map(|(v, w)| w * (v - w_mean).powi(2)).sum::<f64>() / total_w.max(1e-9);
+    let w_var = weighted
+        .iter()
+        .map(|(v, w)| w * (v - w_mean).powi(2))
+        .sum::<f64>()
+        / total_w.max(1e-9);
     let w_std = if w_var > 0.0 { w_var.sqrt() } else { 0.0 };
 
     // Outlier rejection
@@ -68,8 +84,17 @@ pub fn fuse_weighted(weighted: &[(f64, f64)], outlier_z: f64) -> FusedResult {
     let fused_val = kept.iter().map(|(v, w)| v * w).sum::<f64>() / kept_w.max(1e-9);
 
     // Agreement: 1 - CV
-    let spread = (kept.iter().map(|(v, w)| w * (v - fused_val).powi(2)).sum::<f64>() / kept_w.max(1e-9)).sqrt();
-    let cv = if fused_val.abs() > 1e-6 { spread / fused_val.abs() } else { 0.0 };
+    let spread = (kept
+        .iter()
+        .map(|(v, w)| w * (v - fused_val).powi(2))
+        .sum::<f64>()
+        / kept_w.max(1e-9))
+    .sqrt();
+    let cv = if fused_val.abs() > 1e-6 {
+        spread / fused_val.abs()
+    } else {
+        0.0
+    };
     let agreement = (1.0 - cv).clamp(0.0, 1.0);
 
     // Aggregate confidence
@@ -118,7 +143,13 @@ mod tests {
     #[test]
     fn outlier_rejected() {
         // Large cluster of agreeing readings + one extreme outlier
-        let mut readings = vec![(72.0, 0.9), (73.0, 0.85), (71.0, 0.8), (72.5, 0.9), (71.5, 0.85)];
+        let mut readings = vec![
+            (72.0, 0.9),
+            (73.0, 0.85),
+            (71.0, 0.8),
+            (72.5, 0.9),
+            (71.5, 0.85),
+        ];
         readings.push((500.0, 0.5)); // extreme outlier
         let r = fuse_weighted(&readings, 2.5);
         assert!(r.outliers_rejected >= 1);

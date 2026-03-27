@@ -49,13 +49,21 @@ pub fn compute_hrv_coherence(rr_intervals_ms: &[f64]) -> Option<HRVCoherence> {
 
     // SDNN: standard deviation of all intervals
     let mean = rr_intervals_ms.iter().sum::<f64>() / n as f64;
-    let variance = rr_intervals_ms.iter().map(|&r| (r - mean).powi(2)).sum::<f64>() / n as f64;
+    let variance = rr_intervals_ms
+        .iter()
+        .map(|&r| (r - mean).powi(2))
+        .sum::<f64>()
+        / n as f64;
     let sdnn = variance.sqrt();
 
     // Coherence ratio (clamped 0–1)
     let coherence = (rmssd / (sdnn + 1e-6)).clamp(0.0, 1.0);
 
-    Some(HRVCoherence { rmssd, sdnn, coherence })
+    Some(HRVCoherence {
+        rmssd,
+        sdnn,
+        coherence,
+    })
 }
 
 #[cfg(test)]
@@ -123,7 +131,7 @@ mod tests {
         let result = compute_hrv_coherence(&rr).unwrap();
 
         // Manual calculation
-        let diffs = vec![10.0, 15.0, 10.0, 10.0];
+        let diffs = [10.0, 15.0, 10.0, 10.0];
         let expected_rmssd = (diffs.iter().map(|d| d * d).sum::<f64>() / 4.0).sqrt();
         assert!((result.rmssd - expected_rmssd).abs() < 0.01);
     }

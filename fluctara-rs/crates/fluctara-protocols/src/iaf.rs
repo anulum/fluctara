@@ -47,7 +47,11 @@ const ALPHA_HIGH: f64 = 13.0;
 pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
     let n = eeg_data.len();
     if n < 4 {
-        return IAFResult { peak_hz: POPULATION_IAF, confidence: 0.3, detected: false };
+        return IAFResult {
+            peak_hz: POPULATION_IAF,
+            confidence: 0.3,
+            detected: false,
+        };
     }
 
     // Pad to next power of 2
@@ -72,7 +76,11 @@ pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
     let alpha_end = (ALPHA_HIGH / freq_resolution).floor() as usize;
 
     if alpha_start >= half || alpha_end >= half || alpha_start >= alpha_end {
-        return IAFResult { peak_hz: POPULATION_IAF, confidence: 0.3, detected: false };
+        return IAFResult {
+            peak_hz: POPULATION_IAF,
+            confidence: 0.3,
+            detected: false,
+        };
     }
 
     // Find peak in alpha band
@@ -81,7 +89,12 @@ pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
     let mut sum_power = 0.0;
     let count = alpha_end - alpha_start + 1;
 
-    for (i, sample) in windowed.iter().enumerate().take(alpha_end + 1).skip(alpha_start) {
+    for (i, sample) in windowed
+        .iter()
+        .enumerate()
+        .take(alpha_end + 1)
+        .skip(alpha_start)
+    {
         let power = sample.norm_sqr();
         sum_power += power;
         if power > max_power {
@@ -92,7 +105,11 @@ pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
 
     let mean_power = sum_power / count as f64;
     if mean_power < 1e-20 {
-        return IAFResult { peak_hz: POPULATION_IAF, confidence: 0.3, detected: false };
+        return IAFResult {
+            peak_hz: POPULATION_IAF,
+            confidence: 0.3,
+            detected: false,
+        };
     }
 
     let peak_hz = max_idx as f64 * freq_resolution;
@@ -151,7 +168,9 @@ mod tests {
     use super::*;
 
     fn sine_signal(freq: f64, sample_rate: f64, n: usize) -> Vec<f64> {
-        (0..n).map(|i| (2.0 * PI * freq * i as f64 / sample_rate).sin()).collect()
+        (0..n)
+            .map(|i| (2.0 * PI * freq * i as f64 / sample_rate).sin())
+            .collect()
     }
 
     #[test]
@@ -183,7 +202,7 @@ mod tests {
     fn no_alpha_in_delta() {
         // 2 Hz signal — outside alpha band
         let signal = sine_signal(2.0, 256.0, 512);
-        let result = detect_iaf(&signal, 256.0);
+        let _result = detect_iaf(&signal, 256.0);
         // Should still detect something in alpha or fall back
         // The 2 Hz signal has no alpha-band energy, but noise floor may trigger
     }
@@ -223,8 +242,8 @@ mod tests {
         let mut data = vec![Complex64::new(1.0, 0.0); 8];
         fft_in_place(&mut data);
         assert!((data[0].re - 8.0).abs() < 1e-10);
-        for i in 1..8 {
-            assert!(data[i].norm() < 1e-10);
+        for d in &data[1..8] {
+            assert!(d.norm() < 1e-10);
         }
     }
 }

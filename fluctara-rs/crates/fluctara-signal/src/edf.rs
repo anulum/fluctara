@@ -179,7 +179,14 @@ mod tests {
     fn test_write_edf_header_size() {
         let signals = vec![EDFSignal::new("EEG Fp1", 256)];
         let data = vec![vec![vec![0.0; 256]]]; // 1 record, 1 channel, 256 samples
-        let buf = write_edf(&signals, &data, "Patient", "Recording", "01.01.26", "12.00.00");
+        let buf = write_edf(
+            &signals,
+            &data,
+            "Patient",
+            "Recording",
+            "01.01.26",
+            "12.00.00",
+        );
         // Header: 256 + 1*256 = 512 bytes
         // Data: 1 record * 1 channel * 256 samples * 2 bytes = 512 bytes
         assert_eq!(buf.len(), 512 + 512);

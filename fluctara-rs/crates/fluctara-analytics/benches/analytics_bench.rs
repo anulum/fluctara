@@ -10,7 +10,9 @@ fn bench_pearson_r(c: &mut Criterion) {
 fn bench_lagged(c: &mut Criterion) {
     let x: Vec<f64> = (0..100).map(|i| (i as f64 * 0.1).sin()).collect();
     let y: Vec<f64> = (0..100).map(|i| (i as f64 * 0.1).cos()).collect();
-    c.bench_function("lagged_correlation_7", |b| b.iter(|| lagged_correlation(&x, &y, 7)));
+    c.bench_function("lagged_correlation_7", |b| {
+        b.iter(|| lagged_correlation(&x, &y, 7))
+    });
 }
 
 criterion_group!(benches, bench_pearson_r, bench_lagged);

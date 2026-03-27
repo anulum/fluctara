@@ -92,7 +92,9 @@ pub fn lagged_correlation(x: &[f64], y: &[f64], max_lag: i32) -> Vec<(i32, f64)>
 /// Find the lag with the strongest absolute correlation.
 pub fn best_lag(x: &[f64], y: &[f64], max_lag: i32) -> Option<(i32, f64)> {
     let results = lagged_correlation(x, y, max_lag);
-    results.into_iter().max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
+    results
+        .into_iter()
+        .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
 }
 
 #[cfg(test)]
@@ -149,7 +151,10 @@ mod tests {
         y.extend_from_slice(&x[..18]); // y is x shifted by 2
         let results = lagged_correlation(&x, &y, 5);
         assert!(!results.is_empty());
-        let best = results.iter().max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap()).unwrap();
+        let best = results
+            .iter()
+            .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
+            .unwrap();
         assert_eq!(best.0, 2);
     }
 

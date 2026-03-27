@@ -63,10 +63,7 @@ pub fn jitter(periods: &[f64]) -> f64 {
     if mean_period < 1e-15 {
         return 0.0;
     }
-    let abs_diffs: f64 = periods
-        .windows(2)
-        .map(|w| (w[1] - w[0]).abs())
-        .sum();
+    let abs_diffs: f64 = periods.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
     abs_diffs / ((periods.len() - 1) as f64 * mean_period)
 }
 
@@ -80,10 +77,7 @@ pub fn shimmer(amplitudes: &[f64]) -> f64 {
     if mean_amp < 1e-15 {
         return 0.0;
     }
-    let abs_diffs: f64 = amplitudes
-        .windows(2)
-        .map(|w| (w[1] - w[0]).abs())
-        .sum();
+    let abs_diffs: f64 = amplitudes.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
     abs_diffs / ((amplitudes.len() - 1) as f64 * mean_amp)
 }
 
@@ -161,6 +155,7 @@ pub fn analyze_voice(samples: &[f64], sample_rate: f64) -> VoiceBiomarkers {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::PI;
 
     fn sine_wave(freq: f64, sample_rate: f64, duration: f64) -> Vec<f64> {
         let n = (sample_rate * duration) as usize;

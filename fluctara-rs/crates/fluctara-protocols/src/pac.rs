@@ -73,8 +73,10 @@ pub fn measure_pac(
 
     let freq_res = sample_rate / fft_size as f64;
 
-    let theta_analytic = extract_analytic(&spectrum, fft_size, freq_res, theta_band.0, theta_band.1);
-    let gamma_analytic = extract_analytic(&spectrum, fft_size, freq_res, gamma_band.0, gamma_band.1);
+    let theta_analytic =
+        extract_analytic(&spectrum, fft_size, freq_res, theta_band.0, theta_band.1);
+    let gamma_analytic =
+        extract_analytic(&spectrum, fft_size, freq_res, gamma_band.0, gamma_band.1);
 
     // Theta phase, gamma amplitude
     let mut z_sum = Complex64::new(0.0, 0.0);
