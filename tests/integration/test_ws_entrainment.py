@@ -16,13 +16,15 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
-_test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    return c
 
 
 def test_ws_entrainment_start():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         resp = ws.receive_json()
         assert resp["type"] == "started"
@@ -31,7 +33,7 @@ def test_ws_entrainment_start():
 
 
 def test_ws_entrainment_tick():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
 
@@ -44,7 +46,7 @@ def test_ws_entrainment_tick():
 
 
 def test_ws_entrainment_pause_resume():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
 
@@ -58,7 +60,7 @@ def test_ws_entrainment_pause_resume():
 
 
 def test_ws_entrainment_stop():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
 
@@ -68,7 +70,7 @@ def test_ws_entrainment_stop():
 
 
 def test_ws_entrainment_snapshot():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "start", "protocol_id": "instant_calm"})
         ws.receive_json()
 
@@ -82,14 +84,14 @@ def test_ws_entrainment_snapshot():
 
 
 def test_ws_entrainment_error_before_start():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "tick", "dt_s": 1.0})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_entrainment_unknown_action():
-    with client.websocket_connect("/ws/entrainment") as ws:
+    with _fresh_client().websocket_connect("/ws/entrainment") as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

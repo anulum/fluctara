@@ -16,13 +16,15 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
-_test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    return c
 
 
 def test_ws_ssgf_init():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "init"})
         resp = ws.receive_json()
         assert resp["type"] == "initialized"
@@ -30,7 +32,7 @@ def test_ws_ssgf_init():
 
 
 def test_ws_ssgf_step():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "init", "seed": 42})
         ws.receive_json()
 
@@ -50,7 +52,7 @@ def test_ws_ssgf_step():
 
 
 def test_ws_ssgf_audio():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -60,7 +62,7 @@ def test_ws_ssgf_audio():
 
 
 def test_ws_ssgf_reset():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -70,14 +72,14 @@ def test_ws_ssgf_reset():
 
 
 def test_ws_ssgf_error_before_init():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "step", "n_outer": 1})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_ssgf_unknown_action():
-    with client.websocket_connect("/ws/ssgf") as ws:
+    with _fresh_client().websocket_connect("/ws/ssgf") as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

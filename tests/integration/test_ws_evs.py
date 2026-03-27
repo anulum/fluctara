@@ -18,9 +18,11 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
-_test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    return c
 
 
 def _alpha_voltages(n, sr=256.0, amplitude=30.0):
@@ -28,7 +30,7 @@ def _alpha_voltages(n, sr=256.0, amplitude=30.0):
 
 
 def test_ws_evs_configure():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         resp = ws.receive_json()
         assert resp["type"] == "configured"
@@ -36,7 +38,7 @@ def test_ws_evs_configure():
 
 
 def test_ws_evs_baseline_flow():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
 
@@ -58,7 +60,7 @@ def test_ws_evs_baseline_flow():
 
 
 def test_ws_evs_sample_streaming():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json(
             {
                 "action": "configure",
@@ -96,7 +98,7 @@ def test_ws_evs_sample_streaming():
 
 
 def test_ws_evs_session_stop():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "start"})
@@ -108,7 +110,7 @@ def test_ws_evs_session_stop():
 
 
 def test_ws_evs_reset():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "configure", "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "reset"})
@@ -117,14 +119,14 @@ def test_ws_evs_reset():
 
 
 def test_ws_evs_error_on_unknown_action():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_evs_error_before_configure():
-    with client.websocket_connect("/ws/evs") as ws:
+    with _fresh_client().websocket_connect("/ws/evs") as ws:
         ws.send_json({"action": "samples", "voltages": [1.0, 2.0]})
         resp = ws.receive_json()
         assert resp["type"] == "error"

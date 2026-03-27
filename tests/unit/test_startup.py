@@ -50,7 +50,7 @@ def test_server_import_does_not_load_route_modules():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -74,7 +74,7 @@ def test_server_import_total_module_count():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     count = int(result.stdout.strip())
@@ -93,7 +93,7 @@ def test_db_deps_import_defers_sqlalchemy_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -119,7 +119,7 @@ def test_temporal_route_import_defers_db_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -140,7 +140,7 @@ def test_sessions_route_import_defers_session_store():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -168,7 +168,7 @@ def test_intelligence_route_import_defers_heavy_modules():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -196,7 +196,7 @@ def test_devices_route_import_defers_device_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -221,7 +221,7 @@ def test_protocols_route_import_defers_protocol_engine():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -245,7 +245,7 @@ def test_cymatics_route_import_defers_engine():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -266,7 +266,7 @@ def test_immersive_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -289,7 +289,7 @@ def test_mobile_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -311,7 +311,7 @@ def test_voiceai_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -333,7 +333,7 @@ def test_advancedai_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -354,7 +354,7 @@ def test_crossmodal_route_import_defers_engine_module():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -380,7 +380,7 @@ def test_ws_devices_module_import_defers_device_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -411,7 +411,7 @@ def test_cgp_module_import_defers_helper_stacks():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -434,7 +434,7 @@ def test_temporal_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -461,7 +461,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=20,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
