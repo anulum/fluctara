@@ -18,6 +18,28 @@ import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+try:
+    from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
+
+    HAS_RUST_BREATH = True
+except ImportError:
+    HAS_RUST_BREATH = False
+
+
+def _compute_coherence(rr_intervals_ms: list[float]) -> float:
+    """Compute coherence from RR intervals. Delegates to Rust when available."""
+    if HAS_RUST_BREATH:
+        result = _rust_hrv_coherence(rr_intervals_ms)
+        return result[2] if result is not None else 0.0
+    n = len(rr_intervals_ms)
+    if n < 2:
+        return 0.0
+    diffs = [abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i]) for i in range(n - 1)]
+    rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
+    mean_rr = sum(rr_intervals_ms) / n
+    sdnn = (sum((r - mean_rr) ** 2 for r in rr_intervals_ms) / n) ** 0.5
+    return min(1.0, rmssd / (sdnn + 1e-6))
+
 
 class BreathPhase(StrEnum):
     IDLE = "idle"
@@ -138,20 +160,14 @@ class BreathPacerEngine:
         return {"phase": "hold_out", "progress": pos / max(ho, 0.01), "cycle": s.cycle_count}
 
     def add_hrv(self, session_id: str, rr_intervals_ms: list[float]) -> float:
-        """Add RR intervals, return coherence score (0–1)."""
+        """Add RR intervals, return coherence score (0–1).
+
+        Delegates RMSSD/SDNN computation to Rust when available.
+        """
         s = self._sessions.get(session_id)
         if not s or len(rr_intervals_ms) < 2:
             return 0.0
-        diffs = [
-            abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i])
-            for i in range(len(rr_intervals_ms) - 1)
-        ]
-        rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
-        sdnn = (
-            sum((r - sum(rr_intervals_ms) / len(rr_intervals_ms)) ** 2 for r in rr_intervals_ms)
-            / len(rr_intervals_ms)
-        ) ** 0.5
-        coherence = min(1.0, rmssd / (sdnn + 1e-6))
+        coherence = _compute_coherence(rr_intervals_ms)
         s.coherence_scores.append(round(coherence, 3))
         return round(coherence, 3)
 
@@ -193,23 +209,15 @@ class BreathPacerEngine:
         return test
 
     def add_resonance_hrv(self, test_id: str, rr_intervals_ms: list[float]) -> dict:
+        """Add HRV data during resonance frequency test.
+
+        Delegates coherence computation to Rust when available.
+        """
         test = self._tests.get(test_id)
         if not test or test.is_complete:
             return {"error": "no active test"}
         freq = test.frequencies[test.current_idx]
-        diffs = [
-            abs(rr_intervals_ms[i + 1] - rr_intervals_ms[i])
-            for i in range(len(rr_intervals_ms) - 1)
-        ]
-        rmssd = (sum(d**2 for d in diffs) / max(len(diffs), 1)) ** 0.5
-        sdnn = (
-            sum(
-                (r - sum(rr_intervals_ms) / max(len(rr_intervals_ms), 1)) ** 2
-                for r in rr_intervals_ms
-            )
-            / max(len(rr_intervals_ms), 1)
-        ) ** 0.5
-        coherence = min(1.0, rmssd / (sdnn + 1e-6))
+        coherence = _compute_coherence(rr_intervals_ms)
         test.coherence_by_freq[freq].append(round(coherence, 3))
         return {
             "frequency": freq,

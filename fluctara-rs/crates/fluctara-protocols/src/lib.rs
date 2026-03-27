@@ -11,4 +11,5 @@
 //! through `fluctara-python`, falling back to pure-Python when Rust
 //! is not compiled.
 
+pub mod breath;
 pub mod pll;

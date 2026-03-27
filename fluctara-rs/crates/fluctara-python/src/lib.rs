@@ -1853,7 +1853,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_protocols::pll;
+use fluctara_protocols::{breath, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
 struct PyPhaseLockLoop {
@@ -1913,6 +1913,13 @@ impl PyFrequencyTracker {
     }
 }
 
+/// Compute HRV coherence (RMSSD, SDNN, coherence ratio) from RR intervals.
+#[pyfunction]
+fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
+    breath::compute_hrv_coherence(&rr_intervals_ms)
+        .map(|r| (r.rmssd, r.sdnn, r.coherence))
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -1960,5 +1967,6 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Protocol computation
     m.add_class::<PyPhaseLockLoop>()?;
     m.add_class::<PyFrequencyTracker>()?;
+    m.add_function(wrap_pyfunction!(py_compute_hrv_coherence, m)?)?;
     Ok(())
 }
