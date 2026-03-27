@@ -1,0 +1,16 @@
+[package]
+name = "fluctara-protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Protocol computation — PLL, breath analysis, IAF detection, phase-amplitude coupling"
+
+[dependencies]
+num-complex = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "protocols_bench"
+harness = false

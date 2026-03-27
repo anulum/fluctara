@@ -1851,6 +1851,68 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
     Ok(dict.into())
 }
 
+// ─── Protocol Computation (PLL, frequency tracking) ─────────────────
+
+use fluctara_protocols::pll;
+
+#[pyclass(name = "RustPhaseLockLoop")]
+struct PyPhaseLockLoop {
+    inner: pll::PhaseLockLoop,
+}
+
+#[pymethods]
+impl PyPhaseLockLoop {
+    #[new]
+    #[pyo3(signature = (kp=0.3, ki=0.05, bandwidth=1.0))]
+    fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
+        Self { inner: pll::PhaseLockLoop::new(kp, ki, bandwidth) }
+    }
+
+    fn update(&mut self, target_phase: f64, actual_phase: f64, dt: f64) -> f64 {
+        self.inner.update(target_phase, actual_phase, dt)
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    #[getter]
+    fn integral(&self) -> f64 {
+        self.inner.integral()
+    }
+}
+
+#[pyclass(name = "RustFrequencyTracker")]
+struct PyFrequencyTracker {
+    inner: pll::FrequencyTracker,
+}
+
+#[pymethods]
+impl PyFrequencyTracker {
+    #[new]
+    #[pyo3(signature = (window=20))]
+    fn new(window: usize) -> Self {
+        Self { inner: pll::FrequencyTracker::new(window) }
+    }
+
+    fn add(&mut self, phase: f64, timestamp: f64) {
+        self.inner.add(phase, timestamp);
+    }
+
+    fn estimate(&self) -> Option<f64> {
+        self.inner.estimate()
+    }
+
+    fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[getter]
+    fn len(&self) -> usize {
+        self.inner.len()
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -1895,5 +1957,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_classify_frequency, m)?)?;
     // EVS engine
     m.add_class::<PyEVSEngine>()?;
+    // Protocol computation
+    m.add_class::<PyPhaseLockLoop>()?;
+    m.add_class::<PyFrequencyTracker>()?;
     Ok(())
 }

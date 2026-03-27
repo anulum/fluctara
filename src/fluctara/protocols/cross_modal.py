@@ -18,6 +18,13 @@ from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
 
+try:
+    from fluctara_engine import RustFrequencyTracker, RustPhaseLockLoop
+
+    HAS_RUST_PLL = True
+except ImportError:
+    HAS_RUST_PLL = False
+
 PHI = 1.6180339887498949
 
 
@@ -40,15 +47,25 @@ class ModalityState:
 
 
 class PhaseLockLoop:
-    """Digital PLL with PI controller and bandwidth limiting."""
+    """Digital PLL with PI controller and bandwidth limiting.
+
+    Delegates to Rust ``RustPhaseLockLoop`` when the compiled extension
+    is available, falling back to pure-Python otherwise.
+    """
 
     def __init__(self, kp: float = 0.3, ki: float = 0.05, bandwidth: float = 1.0):
         self.kp = kp
         self.ki = ki
         self.bandwidth = bandwidth
+        if HAS_RUST_PLL:
+            self._rust = RustPhaseLockLoop(kp, ki, bandwidth)
+        else:
+            self._rust = None
         self._integral = 0.0
 
     def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
+        if self._rust is not None:
+            return self._rust.update(target_phase, actual_phase, dt)
         error = target_phase - actual_phase
         error = (error + math.pi) % (2 * math.pi) - math.pi
         self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
@@ -56,17 +73,33 @@ class PhaseLockLoop:
         return max(-self.bandwidth, min(self.bandwidth, correction))
 
     def reset(self):
+        if self._rust is not None:
+            self._rust.reset()
         self._integral = 0.0
 
 
 class FrequencyTracker:
+    """Frequency estimator via phase unwrapping over a sliding window.
+
+    Delegates to Rust ``RustFrequencyTracker`` when available.
+    """
+
     def __init__(self, window: int = 20):
+        if HAS_RUST_PLL:
+            self._rust = RustFrequencyTracker(window)
+        else:
+            self._rust = None
         self._phases: deque[tuple[float, float]] = deque(maxlen=window)
 
     def add(self, phase: float, timestamp: float):
+        if self._rust is not None:
+            self._rust.add(phase, timestamp)
+            return
         self._phases.append((timestamp, phase))
 
     def estimate(self) -> float | None:
+        if self._rust is not None:
+            return self._rust.estimate()
         if len(self._phases) < 3:
             return None
         times = [t for t, _ in self._phases]

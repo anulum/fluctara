@@ -11,6 +11,7 @@ members = [
     "crates/fluctara-entrainment",
     "crates/fluctara-closedloop",
     "crates/fluctara-evs",
+    "crates/fluctara-protocols",
     "crates/fluctara-python",
 ]
 
@@ -32,6 +33,7 @@ fluctara-entrainment = { path = "crates/fluctara-entrainment" }
 fluctara-core = { path = "crates/fluctara-core" }
 fluctara-closedloop = { path = "crates/fluctara-closedloop" }
 fluctara-evs = { path = "crates/fluctara-evs" }
+fluctara-protocols = { path = "crates/fluctara-protocols" }
 
 ndarray = "0.16"
 num-complex = "0.4"
