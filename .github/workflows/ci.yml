@@ -17,10 +17,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev,all]"
+      - run: pip install -e ".[dev,all]" pytest-timeout
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
-      - run: pytest tests/ --tb=short -q --cov=fluctara --cov-report=term-missing --cov-fail-under=75
+      - run: pytest tests/ --tb=short -q --timeout=30 --cov=fluctara --cov-report=term-missing --cov-fail-under=75
+        timeout-minutes: 15
 
   mypy:
     runs-on: ubuntu-latest
