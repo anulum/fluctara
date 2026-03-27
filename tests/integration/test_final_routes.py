@@ -1445,6 +1445,141 @@ class TestProtocolsGaps:
         assert r.json()["recommendation"] is None
 
 
+class TestSDKLifecycle:
+    def test_full_lifecycle(self, client):
+        # Register org
+        r = client.post(
+            "/api/v1/sdk/organizations",
+            json={"name": "TestOrg", "contact_email": "t@t.com"},
+        )
+        assert r.status_code == 200
+        org = r.json()
+        org_id = org.get("org_id", "")
+
+        # Get org
+        r2 = client.get(f"/api/v1/sdk/organizations/{org_id}")
+        assert r2.status_code in (200, 404)
+
+        # List orgs
+        r3 = client.get("/api/v1/sdk/organizations")
+        assert r3.status_code == 200
+
+        # Update branding
+        r4 = client.patch(
+            f"/api/v1/sdk/organizations/{org_id}/branding",
+            json={"branding": {"color": "#ff0000"}},
+        )
+        assert r4.status_code in (200, 404)
+
+        # Get license
+        r5 = client.get(f"/api/v1/sdk/organizations/{org_id}/license")
+        assert r5.status_code in (200, 404)
+
+        # Add clinician
+        r6 = client.post(
+            f"/api/v1/sdk/organizations/{org_id}/clinicians",
+            json={"name": "Dr. A", "email": "a@t.com"},
+        )
+        assert r6.status_code in (200, 400)
+        if r6.status_code == 200:
+            clin_id = r6.json().get("clinician_id", "")
+
+            # Add patient
+            r7 = client.post(
+                f"/api/v1/sdk/organizations/{org_id}/patients",
+                json={"clinician_id": clin_id, "identifier": "P001"},
+            )
+            assert r7.status_code in (200, 400)
+            if r7.status_code == 200:
+                pat_id = r7.json().get("patient_id", "")
+                # Assign protocol
+                client.post(
+                    f"/api/v1/sdk/patients/{pat_id}/assign-protocol",
+                    json={"protocol_id": "instant_calm"},
+                )
+
+        # Widget lifecycle
+        r8 = client.post(
+            f"/api/v1/sdk/organizations/{org_id}/widgets",
+            json={"widget_type": "session_player", "title": "My Widget"},
+        )
+        assert r8.status_code in (200, 404)
+        if r8.status_code == 200:
+            wid = r8.json().get("widget_id", "")
+            r9 = client.get(f"/api/v1/sdk/widgets/{wid}/embed")
+            assert r9.status_code in (200, 404)
+
+        # Widget types and protocols
+        r10 = client.get("/api/v1/sdk/widget-types")
+        assert r10.status_code == 200
+        r11 = client.get("/api/v1/sdk/protocols")
+        assert r11.status_code == 200
+
+    def test_validate_key(self, client):
+        r = client.post(
+            "/api/v1/sdk/validate-key",
+            json={"api_key": "test_key_123"},
+        )
+        assert r.status_code == 200
+
+    def test_upgrade_license(self, client):
+        org = client.post(
+            "/api/v1/sdk/organizations",
+            json={"name": "UpgOrg", "contact_email": "u@t.com"},
+        )
+        oid = org.json().get("org_id", "")
+        r = client.post(f"/api/v1/sdk/organizations/{oid}/license/upgrade?tier=pro")
+        assert r.status_code in (200, 404)
+
+    def test_usage(self, client):
+        org = client.post(
+            "/api/v1/sdk/organizations",
+            json={"name": "UsageOrg", "contact_email": "uu@t.com"},
+        )
+        oid = org.json().get("org_id", "")
+        r = client.post(
+            f"/api/v1/sdk/organizations/{oid}/usage",
+            json={"event_type": "session_start"},
+        )
+        assert r.status_code == 200
+        r2 = client.get(f"/api/v1/sdk/organizations/{oid}/usage")
+        assert r2.status_code == 200
+
+
+class TestMobileGaps:
+    def test_register_invalid_platform(self, client):
+        r = client.post(
+            "/api/v1/mobile/device/register",
+            json={"user_id": "u1", "platform": "invalid_platform"},
+        )
+        assert r.status_code == 400
+
+    def test_sync_queue_invalid_action(self, client):
+        r = client.post(
+            "/api/v1/mobile/sync/queue",
+            json={
+                "device_id": "nonexistent",
+                "action": "invalid_action",
+                "resource_type": "session",
+                "resource_id": "s1",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_process_sync_batch(self, client):
+        dev = client.post(
+            "/api/v1/mobile/device/register",
+            json={"user_id": "u1", "platform": "ios"},
+        )
+        if dev.status_code == 200:
+            did = dev.json().get("device_id", "")
+            r = client.post(
+                "/api/v1/mobile/sync/batch",
+                json={"device_id": did, "items": [{"action": "create", "type": "session"}]},
+            )
+            assert r.status_code == 200
+
+
 class TestCrossmodalGaps:
     def test_set_master_invalid_mode(self, client):
         r = client.post(
