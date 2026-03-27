@@ -1854,6 +1854,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
 use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
+use fluctara_signal::voice_analysis as rust_voice;
 use fluctara_protocols::{breath, iaf, pac, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
@@ -1971,6 +1972,15 @@ fn py_detect_iaf(eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
     (result.peak_hz, result.confidence, result.detected)
 }
 
+/// Analyze voice biomarkers from raw audio samples.
+/// Returns (pitch_hz_or_none, jitter, shimmer, hnr_db).
+#[pyfunction]
+#[pyo3(signature = (samples, sample_rate=44100.0))]
+fn py_analyze_voice(samples: Vec<f64>, sample_rate: f64) -> (Option<f64>, f64, f64, f64) {
+    let bio = rust_voice::analyze_voice(&samples, sample_rate);
+    (bio.pitch_hz, bio.jitter_relative, bio.shimmer_relative, bio.hnr_db)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2025,5 +2035,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
+    // Voice analysis
+    m.add_function(wrap_pyfunction!(py_analyze_voice, m)?)?;
     Ok(())
 }

@@ -81,8 +81,8 @@ pub fn detect_iaf(eeg_data: &[f64], sample_rate: f64) -> IAFResult {
     let mut sum_power = 0.0;
     let count = alpha_end - alpha_start + 1;
 
-    for i in alpha_start..=alpha_end {
-        let power = windowed[i].norm_sqr();
+    for (i, sample) in windowed.iter().enumerate().take(alpha_end + 1).skip(alpha_start) {
+        let power = sample.norm_sqr();
         sum_power += power;
         if power > max_power {
             max_power = power;

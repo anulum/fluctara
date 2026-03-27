@@ -15,6 +15,13 @@ from enum import StrEnum
 
 import numpy as np
 
+try:
+    from fluctara_engine import py_analyze_voice as _rust_analyze_voice
+
+    HAS_RUST_VOICE = True
+except ImportError:
+    HAS_RUST_VOICE = False
+
 
 class SoundscapeType(StrEnum):
     RAIN = "rain"
@@ -84,21 +91,42 @@ class VoiceAIEngine:
     def analyze_voice(
         self, audio_samples: list[float] | None = None, user_id: str = "anon"
     ) -> VoiceBiomarkerResult:
+        """Analyze voice biomarkers from raw audio.
+
+        Delegates pitch/jitter/shimmer/HNR to Rust autocorrelation-based
+        analysis when the compiled extension is available, falling back to
+        ZCR heuristic otherwise.
+        """
         aid = uuid.uuid4().hex[:12]
         if audio_samples and len(audio_samples) > 100:
             arr = np.array(audio_samples)
             rms = float(np.sqrt(np.mean(arr**2)))
+
+            if HAS_RUST_VOICE:
+                pitch_hz, jitter_rel, shimmer_rel, hnr_val = _rust_analyze_voice(
+                    audio_samples, float(self._sr)
+                )
+                pitch_est = pitch_hz if pitch_hz is not None else 120.0
+                jitter_pct = round(jitter_rel * 100, 2)
+                shimmer_pct = round(shimmer_rel * 100, 2)
+                hnr_db = round(hnr_val, 1)
+            else:
+                zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
+                pitch_est = 100 + zcr * 300
+                jitter_pct = round(float(np.random.uniform(0.5, 3.0)), 2)
+                shimmer_pct = round(float(np.random.uniform(1.0, 5.0)), 2)
+                hnr_db = round(10 + rms * 20, 1)
+
             zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
-            pitch_est = 100 + zcr * 300
             result = VoiceBiomarkerResult(
                 analysis_id=aid,
                 pitch_mean_hz=round(pitch_est, 1),
                 pitch_std_hz=round(pitch_est * 0.1, 1),
-                jitter_pct=round(np.random.uniform(0.5, 3.0), 2),
-                shimmer_pct=round(np.random.uniform(1.0, 5.0), 2),
-                hnr_db=round(10 + rms * 20, 1),
-                speaking_rate_sps=round(3.0 + np.random.uniform(-0.5, 0.5), 1),
-                pause_ratio=round(np.random.uniform(0.1, 0.3), 2),
+                jitter_pct=jitter_pct,
+                shimmer_pct=shimmer_pct,
+                hnr_db=hnr_db,
+                speaking_rate_sps=round(3.0 + float(np.random.uniform(-0.5, 0.5)), 1),
+                pause_ratio=round(float(np.random.uniform(0.1, 0.3)), 2),
                 stress_indicator=round(min(1.0, zcr * 2), 2),
                 fatigue_indicator=round(min(1.0, max(0, 1 - rms * 5)), 2),
                 mood_estimate="stressed" if zcr > 0.3 else "relaxed" if zcr < 0.15 else "neutral",

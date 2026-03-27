@@ -53,7 +53,7 @@ pub fn compute_hrv_coherence(rr_intervals_ms: &[f64]) -> Option<HRVCoherence> {
     let sdnn = variance.sqrt();
 
     // Coherence ratio (clamped 0–1)
-    let coherence = (rmssd / (sdnn + 1e-6)).min(1.0).max(0.0);
+    let coherence = (rmssd / (sdnn + 1e-6)).clamp(0.0, 1.0);
 
     Some(HRVCoherence { rmssd, sdnn, coherence })
 }

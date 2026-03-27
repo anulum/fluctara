@@ -179,6 +179,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
 
 [[package]]
+name = "fluctara-analytics"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+]
+
+[[package]]
 name = "fluctara-audio"
 version = "0.1.0"
 dependencies = [
@@ -234,9 +241,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluctara-protocols"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "num-complex",
+]
+
+[[package]]
 name = "fluctara-python"
 version = "0.1.0"
 dependencies = [
+ "fluctara-analytics",
  "fluctara-audio",
  "fluctara-closedloop",
  "fluctara-consciousness",
@@ -244,6 +260,7 @@ dependencies = [
  "fluctara-entrainment",
  "fluctara-evs",
  "fluctara-physics",
+ "fluctara-protocols",
  "fluctara-signal",
  "fluctara-ssgf",
  "fluctara-types",
