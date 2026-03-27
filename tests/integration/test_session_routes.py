@@ -23,11 +23,16 @@ def _fresh_store():
 
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
 
 
-def test_create_session():
+@pytest.fixture()
+def client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
+
+
+def test_create_session(client):
     resp = client.post("/api/v1/sessions", json={"protocol_id": "instant_calm"})
     assert resp.status_code == 200
     data = resp.json()
@@ -35,19 +40,19 @@ def test_create_session():
     assert "id" in data
 
 
-def test_get_session():
+def test_get_session(client):
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.get(f"/api/v1/sessions/{created['id']}")
     assert resp.status_code == 200
     assert resp.json()["id"] == created["id"]
 
 
-def test_get_session_not_found():
+def test_get_session_not_found(client):
     resp = client.get("/api/v1/sessions/nonexistent")
     assert resp.status_code == 404
 
 
-def test_list_sessions():
+def test_list_sessions(client):
     for _ in range(3):
         client.post("/api/v1/sessions", json={})
     resp = client.get("/api/v1/sessions")
@@ -55,7 +60,7 @@ def test_list_sessions():
     assert len(resp.json()) == 3
 
 
-def test_update_session():
+def test_update_session(client):
     created = client.post("/api/v1/sessions", json={"protocol_id": "deep_focus"}).json()
     resp = client.patch(
         f"/api/v1/sessions/{created['id']}",
@@ -67,12 +72,12 @@ def test_update_session():
     assert data["evs_grade"] == "A"
 
 
-def test_update_session_not_found():
+def test_update_session_not_found(client):
     resp = client.patch("/api/v1/sessions/nonexistent", json={"duration_s": 1.0})
     assert resp.status_code == 404
 
 
-def test_delete_session():
+def test_delete_session(client):
     created = client.post("/api/v1/sessions", json={}).json()
     resp = client.delete(f"/api/v1/sessions/{created['id']}")
     assert resp.status_code == 200
@@ -80,12 +85,12 @@ def test_delete_session():
     assert client.get(f"/api/v1/sessions/{created['id']}").status_code == 404
 
 
-def test_delete_session_not_found():
+def test_delete_session_not_found(client):
     resp = client.delete("/api/v1/sessions/nonexistent")
     assert resp.status_code == 404
 
 
-def test_create_with_state():
+def test_create_with_state(client):
     resp = client.post(
         "/api/v1/sessions",
         json={"state": {"phase": "baseline", "step": 0}},

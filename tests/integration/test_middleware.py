@@ -14,11 +14,16 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
 
 
 def test_request_id_generated():
+    client = _fresh_client()
     resp = client.get("/health")
     assert resp.status_code == 200
     rid = resp.headers.get(REQUEST_ID_HEADER)
@@ -27,11 +32,13 @@ def test_request_id_generated():
 
 
 def test_request_id_echo():
+    client = _fresh_client()
     resp = client.get("/health", headers={REQUEST_ID_HEADER: "test-rid-12345"})
     assert resp.headers[REQUEST_ID_HEADER] == "test-rid-12345"
 
 
 def test_cors_allowed_origin():
+    client = _fresh_client()
     resp = client.options(
         "/health",
         headers={
@@ -43,6 +50,7 @@ def test_cors_allowed_origin():
 
 
 def test_cors_disallowed_origin():
+    client = _fresh_client()
     resp = client.options(
         "/health",
         headers={
@@ -68,6 +76,7 @@ def test_cors_custom_origins():
 def test_access_log_emitted(caplog):
     import logging
 
+    client = _fresh_client()
     with caplog.at_level(logging.INFO, logger="fluctara.access"):
         client.get("/health")
     assert any("GET /health 200" in msg for msg in caplog.messages)

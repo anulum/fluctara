@@ -13,11 +13,16 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
 
 
 def test_normal_json_passes():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
         json={"protocol_id": "instant_calm"},
@@ -27,6 +32,7 @@ def test_normal_json_passes():
 
 
 def test_script_tag_rejected():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
         json={"protocol_id": "<script>alert(1)</script>"},
@@ -36,6 +42,7 @@ def test_script_tag_rejected():
 
 
 def test_event_handler_rejected():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
         json={"protocol_id": "test onload=alert(1)"},
@@ -45,6 +52,7 @@ def test_event_handler_rejected():
 
 
 def test_sql_injection_rejected():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/sessions",
         json={"protocol_id": "x UNION SELECT * FROM users"},
@@ -54,6 +62,7 @@ def test_sql_injection_rejected():
 
 
 def test_oversized_body_rejected():
+    client = _fresh_client()
     big_payload = "x" * (1_048_577)
     resp = client.post(
         "/api/v1/sessions",
@@ -64,5 +73,6 @@ def test_oversized_body_rejected():
 
 
 def test_get_requests_not_validated():
+    client = _fresh_client()
     resp = client.get("/health")
     assert resp.status_code == 200

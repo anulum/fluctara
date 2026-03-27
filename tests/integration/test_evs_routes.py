@@ -19,8 +19,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
 
 
 def _alpha_voltages(n, sr=256.0, amplitude=30.0):
@@ -28,12 +32,14 @@ def _alpha_voltages(n, sr=256.0, amplitude=30.0):
 
 
 def test_set_target():
+    client = _fresh_client()
     r = client.post("/api/v1/evs/target", json={"hz": 10.0})
     assert r.status_code == 200
     assert r.json()["target_hz"] == 10.0
 
 
 def test_baseline_flow():
+    client = _fresh_client()
     r = client.post("/api/v1/evs/baseline/start")
     assert r.status_code == 200
 
@@ -50,6 +56,7 @@ def test_baseline_flow():
 
 
 def test_session_start_stop():
+    client = _fresh_client()
     r = client.post("/api/v1/evs/session/start", json={"hz": 10.0})
     assert r.status_code == 200
     assert r.json()["status"] == "running"
@@ -61,6 +68,7 @@ def test_session_start_stop():
 
 
 def test_add_samples_and_snapshot():
+    client = _fresh_client()
     # Reset engine state
     client.post("/api/v1/evs/reset")
 
@@ -86,6 +94,7 @@ def test_add_samples_and_snapshot():
 
 
 def test_single_sample():
+    client = _fresh_client()
     client.post("/api/v1/evs/reset")
     client.post("/api/v1/evs/target", json={"hz": 10.0})
     r = client.post("/api/v1/evs/sample", json={"voltage": 1.0})
@@ -93,6 +102,7 @@ def test_single_sample():
 
 
 def test_history():
+    client = _fresh_client()
     r = client.get("/api/v1/evs/history", params={"n": 10})
     assert r.status_code == 200
     assert "history" in r.json()
@@ -100,6 +110,7 @@ def test_history():
 
 
 def test_reset():
+    client = _fresh_client()
     r = client.post("/api/v1/evs/reset")
     assert r.status_code == 200
     assert r.json()["status"] == "reset"

@@ -17,11 +17,16 @@ from fluctara.server import _AUTH_SECRET, create_app
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
 
 
 def test_list_protocols():
+    client = _fresh_client()
     r = client.get("/api/v1/entrainment/protocols")
     assert r.status_code == 200
     protos = r.json()["protocols"]
@@ -29,6 +34,7 @@ def test_list_protocols():
 
 
 def test_brainwave_bands():
+    client = _fresh_client()
     r = client.get("/api/v1/entrainment/bands")
     assert r.status_code == 200
     bands = r.json()["bands"]
@@ -36,18 +42,21 @@ def test_brainwave_bands():
 
 
 def test_classify_frequency():
+    client = _fresh_client()
     r = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
     assert r.status_code == 200
     assert r.json()["band"] == "alpha"
 
 
 def test_classify_out_of_range():
+    client = _fresh_client()
     r = client.post("/api/v1/entrainment/classify", json={"hz": 150.0})
     assert r.status_code == 200
     assert r.json()["band"] is None
 
 
 def test_start_session():
+    client = _fresh_client()
     r = client.post("/api/v1/entrainment/start", json={"protocol_id": "deep_focus"})
     assert r.status_code == 200
     data = r.json()
@@ -57,6 +66,7 @@ def test_start_session():
 
 
 def test_tick_and_snapshot():
+    client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-snap"}
     client.post("/api/v1/entrainment/start", json=body)
     r = client.post(
@@ -75,6 +85,7 @@ def test_tick_and_snapshot():
 
 
 def test_pause_resume_stop():
+    client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-prs"}
     client.post("/api/v1/entrainment/start", json=body)
     r = client.post("/api/v1/entrainment/pause/test-prs")
@@ -86,6 +97,7 @@ def test_pause_resume_stop():
 
 
 def test_current_target():
+    client = _fresh_client()
     body = {"protocol_id": "instant_calm", "session_id": "test-tgt"}
     client.post("/api/v1/entrainment/start", json=body)
     r = client.get("/api/v1/entrainment/target/test-tgt")
@@ -95,6 +107,7 @@ def test_current_target():
 
 
 def test_invalid_protocol():
+    client = _fresh_client()
     r = client.post(
         "/api/v1/entrainment/start",
         json={"protocol_id": "nonexistent"},

@@ -13,11 +13,16 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
-client = TestClient(create_app())
-client.headers["Authorization"] = f"Bearer {_test_token}"
+
+
+def _fresh_client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {_test_token}"
+    return c
 
 
 def test_personalize_default():
+    client = _fresh_client()
     resp = client.post("/api/v1/personalization/personalize", json={"intent": "relaxation"})
     assert resp.status_code == 200
     data = resp.json()
@@ -26,6 +31,7 @@ def test_personalize_default():
 
 
 def test_personalize_with_profile():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
         json={
@@ -43,6 +49,7 @@ def test_personalize_with_profile():
 
 
 def test_personalize_safety():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
         json={"intent": "focus", "has_pacemaker": True},
@@ -54,6 +61,7 @@ def test_personalize_safety():
 
 
 def test_research_presets_list():
+    client = _fresh_client()
     resp = client.get("/api/v1/personalization/research-presets")
     assert resp.status_code == 200
     data = resp.json()
@@ -62,6 +70,7 @@ def test_research_presets_list():
 
 
 def test_validate_params():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 300.0, "beat_hz": 10.0}
     )
@@ -70,6 +79,7 @@ def test_validate_params():
 
 
 def test_validate_invalid_params():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 50.0, "beat_hz": 50.0}
     )
@@ -78,6 +88,7 @@ def test_validate_invalid_params():
 
 
 def test_contraindications_check():
+    client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/contraindications",
         json={"conditions": {"active_seizure_disorder": True}},
@@ -87,6 +98,7 @@ def test_contraindications_check():
 
 
 def test_questionnaire_templates():
+    client = _fresh_client()
     resp = client.get("/api/v1/personalization/questionnaires")
     assert resp.status_code == 200
     data = resp.json()
@@ -94,6 +106,7 @@ def test_questionnaire_templates():
 
 
 def test_questionnaire_submit_and_retrieve():
+    client = _fresh_client()
     submit_resp = client.post(
         "/api/v1/personalization/questionnaires/submit",
         json={
