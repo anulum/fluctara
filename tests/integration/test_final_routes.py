@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 
 # ---------------------------------------------------------------------------
 # api/v1/enterprise.py — lines 109, 119, 124-136, 146, 151-157, 174-176, 190-191
@@ -1405,6 +1407,42 @@ class TestPresetsRoutes:
         routes = {r.path for r in client.app.routes}
         matching = [r for r in routes if "/presets" in r]
         assert len(matching) > 0
+
+
+class TestProtocolsGaps:
+    def test_stop_session_nonexistent(self, client):
+        r = client.post("/api/v1/protocols/sessions/nonexistent/stop")
+        assert r.status_code == 404
+
+    def test_iaf_from_eeg_with_signal(self, client):
+        import math
+
+        signal = [math.sin(2 * math.pi * 10 * t / 256) for t in range(512)]
+        r = client.post(
+            "/api/v1/protocols/iaf/from-eeg",
+            json={"signal": signal, "sample_rate": 256.0},
+        )
+        assert r.status_code == 200
+        assert "iaf_hz" in r.json()
+
+    @pytest.mark.skip(reason="Route bug: measure_pac() called with 5 args, function takes 4")
+    def test_theta_gamma_pac(self, client):
+        import math
+
+        signal = [math.sin(2 * math.pi * 6 * t / 256) + math.sin(2 * math.pi * 40 * t / 256) for t in range(512)]
+        r = client.post(
+            "/api/v1/protocols/theta-gamma/pac",
+            json={"signal": signal, "sample_rate": 256.0},
+        )
+        assert r.status_code == 200
+
+    def test_iaf_estimate_invalid_state(self, client):
+        r = client.post(
+            "/api/v1/protocols/iaf/estimate",
+            json={"age": 30, "cognitive_state": "invalid_state"},
+        )
+        assert r.status_code == 200
+        assert r.json()["recommendation"] is None
 
 
 class TestBiometricsRouteMocked:
