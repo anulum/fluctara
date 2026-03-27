@@ -1405,3 +1405,110 @@ class TestPresetsRoutes:
         routes = {r.path for r in client.app.routes}
         matching = [r for r in routes if "/presets" in r]
         assert len(matching) > 0
+
+
+class TestBiometricsRouteMocked:
+    """Test biometrics routes with mocked engines to cover success paths."""
+
+    def _mock_bio(self):
+        from unittest.mock import MagicMock
+
+        eng = MagicMock()
+        eng.hrv_buffer_len.return_value = 1
+        eng.analyze_hrv.return_value = {"rmssd": 50.0, "sdnn": 45.0}
+        eng.eeg_band_powers.return_value = {"alpha": 0.5, "beta": 0.3}
+        eng.eeg_peak_frequency.return_value = 10.5
+        eng.eeg_has_artifact.return_value = False
+        eng.coherence_index.return_value = 0.85
+        return eng
+
+    def _mock_loop(self):
+        from unittest.mock import MagicMock
+
+        eng = MagicMock()
+        eng.session_state = "idle"
+        eng.evaluate_rules.return_value = [{"action": "adjust", "value": 0.1}]
+        return eng
+
+    def test_hrv_add(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        r = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 800})
+        assert r.status_code == 200
+        assert "buffer_len" in r.json()
+
+    def test_hrv_analyze(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        r = client.get("/api/v1/biometrics/hrv/analyze")
+        assert r.status_code == 200
+        assert "rmssd" in r.json()
+
+    def test_hrv_analyze_insufficient(self, client, monkeypatch):
+        bio = self._mock_bio()
+        bio.analyze_hrv.return_value = None
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        r = client.get("/api/v1/biometrics/hrv/analyze")
+        assert r.status_code == 200
+        assert r.json()["status"] == "insufficient_data"
+
+    def test_eeg_band_powers(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        signal = [0.1] * 256
+        r = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": signal})
+        assert r.status_code == 200
+
+    def test_eeg_peak_frequency(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        signal = [0.1] * 256
+        r = client.post("/api/v1/biometrics/eeg/peak_frequency", json={"signal": signal})
+        assert r.status_code == 200
+        assert "peak_hz" in r.json()
+
+    def test_eeg_artifact_check(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        signal = [0.1] * 256
+        r = client.post("/api/v1/biometrics/eeg/artifact_check", json={"signal": signal})
+        assert r.status_code == 200
+        assert "has_artifact" in r.json()
+
+    def test_coherence(self, client, monkeypatch):
+        bio = self._mock_bio()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_bio", lambda: bio)
+        r = client.post(
+            "/api/v1/biometrics/coherence",
+            json={"hrv_signal": [0.1] * 10, "eeg_signal": [0.1] * 10},
+        )
+        assert r.status_code == 200
+        assert "coherence_index" in r.json()
+
+    def test_loop_state(self, client, monkeypatch):
+        loop = self._mock_loop()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
+        r = client.get("/api/v1/biometrics/loop/state")
+        assert r.status_code == 200
+
+    def test_loop_start(self, client, monkeypatch):
+        loop = self._mock_loop()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
+        r = client.post("/api/v1/biometrics/loop/start")
+        assert r.status_code == 200
+
+    def test_loop_stop(self, client, monkeypatch):
+        loop = self._mock_loop()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
+        r = client.post("/api/v1/biometrics/loop/stop")
+        assert r.status_code == 200
+
+    def test_loop_adapt(self, client, monkeypatch):
+        loop = self._mock_loop()
+        monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
+        r = client.post(
+            "/api/v1/biometrics/loop/adapt",
+            json={"metrics": [0.5, 0.6], "time_s": 10.0},
+        )
+        assert r.status_code == 200
+        assert "outcomes" in r.json()
