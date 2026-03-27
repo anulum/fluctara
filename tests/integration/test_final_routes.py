@@ -1445,6 +1445,128 @@ class TestProtocolsGaps:
         assert r.json()["recommendation"] is None
 
 
+class TestCrossmodalGaps:
+    def test_set_master_invalid_mode(self, client):
+        r = client.post(
+            "/api/v1/crossmodal/master",
+            json={"frequency": 10.0, "mode": "invalid_mode"},
+        )
+        assert r.status_code == 400
+
+    def test_apply_pattern(self, client):
+        patterns_resp = client.get("/api/v1/crossmodal/patterns")
+        patterns = patterns_resp.json()["patterns"]
+        if patterns:
+            r = client.post(
+                "/api/v1/crossmodal/pattern",
+                json={"pattern_name": patterns[0]},
+            )
+            assert r.status_code == 200
+            assert r.json()["status"] == "applied"
+
+    def test_apply_pattern_not_found(self, client):
+        r = client.post(
+            "/api/v1/crossmodal/pattern",
+            json={"pattern_name": "nonexistent_pattern"},
+        )
+        assert r.status_code == 404
+
+    def test_golden_frequencies(self, client):
+        r = client.get("/api/v1/crossmodal/frequencies/golden?base_hz=10.0&count=5")
+        assert r.status_code == 200
+        assert len(r.json()["frequencies"]) == 5
+
+
+class TestEntrainmentMocked:
+    def _mock_eng(self):
+        from unittest.mock import MagicMock
+
+        eng = MagicMock()
+        eng.state = "running"
+        eng.protocol_id = "instant_calm"
+        eng.name = "Instant Calm"
+        eng.category = "relaxation"
+        eng.phase_count = 3
+        eng.duration_s = 300.0
+        eng.progress = 0.5
+        eng.snapshot.return_value = {"phase": 1, "freq": 10.0}
+        eng.current_target.return_value = {"hz": 10.0, "band": "alpha"}
+        return eng
+
+    def test_start_session(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_or_create_engine",
+            lambda sid, pid="instant_calm": eng,
+        )
+        r = client.post("/api/v1/entrainment/start", json={"session_id": "s1"})
+        assert r.status_code == 200
+        assert r.json()["state"] == "running"
+
+    def test_tick_session(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.post("/api/v1/entrainment/tick", json={"session_id": "s1", "dt_s": 1.0})
+        assert r.status_code == 200
+
+    def test_snapshot(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.get("/api/v1/entrainment/snapshot/s1")
+        assert r.status_code == 200
+        assert r.json()["snapshot"] is not None
+
+    def test_snapshot_none(self, client, monkeypatch):
+        eng = self._mock_eng()
+        eng.snapshot.return_value = None
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.get("/api/v1/entrainment/snapshot/s1")
+        assert r.status_code == 200
+        assert r.json()["snapshot"] is None
+
+    def test_target(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.get("/api/v1/entrainment/target/s1")
+        assert r.status_code == 200
+
+    def test_pause(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.post("/api/v1/entrainment/pause/s1")
+        assert r.status_code == 200
+
+    def test_resume(self, client, monkeypatch):
+        eng = self._mock_eng()
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.post("/api/v1/entrainment/resume/s1")
+        assert r.status_code == 200
+
+    def test_stop(self, client, monkeypatch):
+        from fluctara.api.v1 import entrainment as ent_mod
+
+        eng = self._mock_eng()
+        ent_mod._sessions["s1"] = eng
+        monkeypatch.setattr(
+            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
+        )
+        r = client.post("/api/v1/entrainment/stop/s1")
+        assert r.status_code == 200
+        assert r.json()["state"] == "stopped"
+
+
 class TestCollabGaps:
     def test_get_channel_not_found(self, client):
         r = client.get("/api/v1/collab/channels/nonexistent")
