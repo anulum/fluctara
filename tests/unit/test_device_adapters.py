@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import time
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock
 
 import pytest
 
@@ -752,9 +751,7 @@ class TestWearableAdapterBase:
 
         rr1 = 1024
         rr2 = 512
-        data = bytes(
-            [0x10, 72, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF]
-        )
+        data = bytes([0x10, 72, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF])
         result = WearableAdapter.parse_hr_notification(data)
         assert len(result["rr_intervals_ms"]) == 2
 

@@ -88,8 +88,7 @@ def _normalized_templates():
         ),
         "recovery": 1 - np.exp(-np.linspace(0, 4, 100)),
         "entrainment": (
-            np.sin(np.linspace(0, 2 * np.pi, 100))
-            * (1 - np.exp(-np.linspace(0, 4, 100)))
+            np.sin(np.linspace(0, 2 * np.pi, 100)) * (1 - np.exp(-np.linspace(0, 4, 100)))
         ),
     }
     return {

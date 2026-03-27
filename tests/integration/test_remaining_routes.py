@@ -59,9 +59,7 @@ class TestCommunityGaps:
             },
         )
         pid = shared.json().get("protocol_id") or shared.json().get("id", "")
-        r = client.post(
-            f"/api/v1/community/marketplace/{pid}/download?user_id=u_dl"
-        )
+        r = client.post(f"/api/v1/community/marketplace/{pid}/download?user_id=u_dl")
         assert r.status_code in (200, 404)
 
     def test_marketplace_like(self, client):
@@ -141,14 +139,10 @@ class TestCommunityGaps:
         r4 = client.get(f"/api/v1/community/sessions/{sid}/messages")
         assert r4.status_code == 200
 
-        r5 = client.post(
-            f"/api/v1/community/sessions/{sid}/start?host_id=host1"
-        )
+        r5 = client.post(f"/api/v1/community/sessions/{sid}/start?host_id=host1")
         assert r5.status_code in (200, 403)
 
-        r6 = client.post(
-            f"/api/v1/community/sessions/{sid}/end?host_id=host1"
-        )
+        r6 = client.post(f"/api/v1/community/sessions/{sid}/end?host_id=host1")
         assert r6.status_code in (200, 403)
 
     def test_session_join_not_found(self, client):
@@ -166,15 +160,11 @@ class TestCommunityGaps:
         assert r.status_code == 404
 
     def test_session_start_not_found(self, client):
-        r = client.post(
-            "/api/v1/community/sessions/nonexistent999/start?host_id=nobody"
-        )
+        r = client.post("/api/v1/community/sessions/nonexistent999/start?host_id=nobody")
         assert r.status_code == 403
 
     def test_session_end_not_found(self, client):
-        r = client.post(
-            "/api/v1/community/sessions/nonexistent999/end?host_id=nobody"
-        )
+        r = client.post("/api/v1/community/sessions/nonexistent999/end?host_id=nobody")
         assert r.status_code == 403
 
     def test_session_message_not_found(self, client):
@@ -251,9 +241,7 @@ class TestCommunityGaps:
         assert r.status_code in (200, 404)
 
     def test_marketplace_download_not_found(self, client):
-        r = client.post(
-            "/api/v1/community/marketplace/nonexistent999/download?user_id=u1"
-        )
+        r = client.post("/api/v1/community/marketplace/nonexistent999/download?user_id=u1")
         assert r.status_code == 404
 
 
@@ -1469,7 +1457,9 @@ class TestNotificationsGaps:
 
     def test_dismiss(self, client):
         templates = client.get("/api/v1/notifications/templates").json().get("templates", [])
-        tid = templates[0].get("template_id", "session_reminder") if templates else "session_reminder"
+        tid = (
+            templates[0].get("template_id", "session_reminder") if templates else "session_reminder"
+        )
         sent = client.post(
             "/api/v1/notifications/send",
             json={"user_id": "nu_d", "template_id": tid},
@@ -1488,7 +1478,9 @@ class TestNotificationsGaps:
 
     def test_delete_rule(self, client):
         templates = client.get("/api/v1/notifications/templates").json().get("templates", [])
-        tid = templates[0].get("template_id", "session_reminder") if templates else "session_reminder"
+        tid = (
+            templates[0].get("template_id", "session_reminder") if templates else "session_reminder"
+        )
         rule = client.post(
             "/api/v1/notifications/rules",
             json={

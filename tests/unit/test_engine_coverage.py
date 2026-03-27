@@ -8,19 +8,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import time
 from datetime import UTC, datetime
-from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 # ── breath_pacer ──────────────────────────────────────────────────────────────
-
 from fluctara.protocols.breath_pacer import (
-    COHERENCE_THRESHOLDS,
-    PATTERNS,
     RESONANCE_TEST_FREQS,
     BreathPacerEngine,
     BreathPhase,
@@ -482,8 +479,8 @@ class TestChronotype:
         assert isinstance(state, CircadianState)
         assert 0 <= state.alertness <= 1
         assert 0 <= state.sleep_pressure <= 1
-        assert 0 <= state.melatonin
-        assert 0 <= state.cortisol
+        assert state.melatonin >= 0
+        assert state.cortisol >= 0
 
     def test_estimate_state_with_sleep_debt(self):
         p = profile_from_meq(50)
@@ -497,7 +494,7 @@ class TestChronotype:
 
     def test_estimate_state_sleep_onset(self):
         p = profile_from_meq(50)
-        state = estimate_state(p, (p.wake_hour + 20) % 24, sleep_debt_h=10.0)
+        estimate_state(p, (p.wake_hour + 20) % 24, sleep_debt_h=10.0)
         # Should have high sleep pressure
 
     def test_get_frequencies_all_phases(self):
@@ -591,6 +588,8 @@ class TestChronotype:
 
 from fluctara.protocols.cross_modal import (
     PATTERNS as CM_PATTERNS,
+)
+from fluctara.protocols.cross_modal import (
     SCHUMANN_HARMONICS,
     SOLFEGGIO,
     CrossModalEngine,
@@ -797,9 +796,6 @@ class TestCrossModalStandalone:
 # ── iaf ───────────────────────────────────────────────────────────────────────
 
 from fluctara.protocols.iaf import (
-    BAND_RATIOS,
-    POPULATION_IAF,
-    STATE_OFFSETS,
     CognitiveState,
     EntrainmentTarget,
     IAFProfile,
@@ -941,7 +937,6 @@ from fluctara.protocols.ans import (
     ANSMode,
     ANSProtocol,
     HRVMetrics,
-    PROTOCOLS as ANS_PROTOCOLS,
     get_protocol,
     select_protocol,
 )
@@ -1092,9 +1087,7 @@ class TestTrendAnalyzer:
     def test_analyze_trend_improving(self):
         now = datetime.now(UTC)
         pts = [
-            WellnessDataPoint(
-                timestamp=now.isoformat(), metric="mood", value=3 + i * 0.5
-            )
+            WellnessDataPoint(timestamp=now.isoformat(), metric="mood", value=3 + i * 0.5)
             for i in range(5)
         ]
         result = self.analyzer.analyze_trend(pts, "mood")
@@ -1104,8 +1097,7 @@ class TestTrendAnalyzer:
     def test_analyze_trend_stable(self):
         now = datetime.now(UTC)
         pts = [
-            WellnessDataPoint(timestamp=now.isoformat(), metric="mood", value=5.0)
-            for _ in range(5)
+            WellnessDataPoint(timestamp=now.isoformat(), metric="mood", value=5.0) for _ in range(5)
         ]
         result = self.analyzer.analyze_trend(pts, "mood")
         assert result["direction"] == "stable"
@@ -1113,9 +1105,7 @@ class TestTrendAnalyzer:
     def test_analyze_trend_declining(self):
         now = datetime.now(UTC)
         pts = [
-            WellnessDataPoint(
-                timestamp=now.isoformat(), metric="mood", value=8 - i * 0.5
-            )
+            WellnessDataPoint(timestamp=now.isoformat(), metric="mood", value=8 - i * 0.5)
             for i in range(5)
         ]
         result = self.analyzer.analyze_trend(pts, "mood")
@@ -1175,6 +1165,7 @@ class TestPredictiveModel:
 
     def test_predict_all_types(self):
         from fluctara.wellnessai.engine import PredictionType
+
         for ptype in PredictionType:
             results = self.model.predict([ptype], {"sleep_quality": 5.0})
             assert len(results) == 1
@@ -1189,9 +1180,7 @@ class TestPredictiveModel:
         assert "stress" in trajectory[0]["predictions"]
 
     def test_predict_trajectory_regression_to_mean(self):
-        trajectory = self.model.predict_trajectory(
-            ["mood"], {"sleep_quality": 9.0}, days_ahead=7
-        )
+        trajectory = self.model.predict_trajectory(["mood"], {"sleep_quality": 9.0}, days_ahead=7)
         first = trajectory[0]["predictions"]["mood"]
         last = trajectory[-1]["predictions"]["mood"]
         assert abs(last - 5.0) <= abs(first - 5.0) + 0.1
@@ -1230,15 +1219,11 @@ class TestRiskAssessor:
         assert result.risk_score > 0
 
     def test_assess_crisis(self):
-        result = self.assessor.assess_risk(
-            "crisis", {"distress_level": 9, "hopelessness": 9}
-        )
+        result = self.assessor.assess_risk("crisis", {"distress_level": 9, "hopelessness": 9})
         assert result.risk_level in (RiskLevel.CRITICAL, RiskLevel.HIGH)
 
     def test_assess_crisis_low(self):
-        result = self.assessor.assess_risk(
-            "crisis", {"distress_level": 1, "hopelessness": 1}
-        )
+        result = self.assessor.assess_risk("crisis", {"distress_level": 1, "hopelessness": 1})
         assert result.risk_level in (RiskLevel.LOW, RiskLevel.MODERATE)
 
     def test_assess_unknown_risk_type(self):
@@ -1255,9 +1240,7 @@ class TestRiskAssessor:
         assert len(r.recommendations) > 0
 
     def test_recommendations_critical(self):
-        r = self.assessor.assess_risk(
-            "crisis", {"distress_level": 10, "hopelessness": 10}
-        )
+        r = self.assessor.assess_risk("crisis", {"distress_level": 10, "hopelessness": 10})
         if r.risk_level == RiskLevel.CRITICAL:
             assert any("immediate" in s.lower() for s in r.recommendations)
 
@@ -1431,7 +1414,7 @@ class TestWellnessAIEngine:
         assert len(trends) == 1
 
     def test_get_trends_multiple_metrics(self):
-        for i in range(5):
+        for _i in range(5):
             self.engine.record_data("u1", "mood", 5.0)
             self.engine.record_data("u1", "stress", 3.0)
         trends = self.engine.get_trends("u1", ["mood", "stress"])
@@ -1470,10 +1453,13 @@ class TestWellnessAIEngine:
         assert "mood" in dash["latest_values"]
 
     def test_get_dashboard_data_span(self):
-        self.engine.record_batch("u1", [
-            {"metric": "mood", "value": 5, "timestamp": "2025-01-01T00:00:00+00:00"},
-            {"metric": "mood", "value": 6, "timestamp": "2025-01-10T00:00:00+00:00"},
-        ])
+        self.engine.record_batch(
+            "u1",
+            [
+                {"metric": "mood", "value": 5, "timestamp": "2025-01-01T00:00:00+00:00"},
+                {"metric": "mood", "value": 6, "timestamp": "2025-01-10T00:00:00+00:00"},
+            ],
+        )
         dash = self.engine.get_dashboard("u1")
         assert dash["data_span_days"] >= 0
 
@@ -1493,7 +1479,6 @@ class TestWellnessAIEngine:
 
 from fluctara.webxr.engine import (
     ENVIRONMENT_PRESETS,
-    VisualizationType,
     WebXREngine,
     XRSession,
 )
@@ -1795,7 +1780,6 @@ class TestHardwareV2Engine:
 from fluctara.mobile.engine import (
     DeviceRegistration,
     MobileEngine,
-    MobilePlatform,
     OfflineQueueItem,
     SyncStatus,
 )
@@ -1992,8 +1976,14 @@ class TestExpansionEngine:
         assert p["id"] == "pain_gate"
 
     def test_get_protocol_all(self):
-        for pid in ["pain_gate", "psychedelic_support", "addiction_recovery",
-                     "ptsd_bilateral", "autism_sensory", "parkinson_gait"]:
+        for pid in [
+            "pain_gate",
+            "psychedelic_support",
+            "addiction_recovery",
+            "ptsd_bilateral",
+            "autism_sensory",
+            "parkinson_gait",
+        ]:
             p = self.engine.get_protocol(pid)
             assert p is not None
 
@@ -2297,10 +2287,19 @@ class TestCLI:
     def test_generate_with_noise(self, tmp_path):
         out_path = str(tmp_path / "out.wav")
         try:
-            ret = cli_main([
-                "generate", "-o", out_path, "-d", "1",
-                "--noise", "pink", "--noise-amp", "0.2",
-            ])
+            ret = cli_main(
+                [
+                    "generate",
+                    "-o",
+                    out_path,
+                    "-d",
+                    "1",
+                    "--noise",
+                    "pink",
+                    "--noise-amp",
+                    "0.2",
+                ]
+            )
             assert ret == 0
         except (ImportError, RuntimeError):
             pytest.skip("Audio engine or Rust backend not available")
@@ -2308,10 +2307,19 @@ class TestCLI:
     def test_generate_custom_carrier_beat(self, tmp_path):
         out_path = str(tmp_path / "out.wav")
         try:
-            ret = cli_main([
-                "generate", "-o", out_path, "-d", "1",
-                "--carrier", "300", "--beat", "7.5",
-            ])
+            ret = cli_main(
+                [
+                    "generate",
+                    "-o",
+                    out_path,
+                    "-d",
+                    "1",
+                    "--carrier",
+                    "300",
+                    "--beat",
+                    "7.5",
+                ]
+            )
             assert ret == 0
         except (ImportError, RuntimeError):
             pytest.skip("Audio engine or Rust backend not available")
@@ -2326,7 +2334,5 @@ class TestCLI:
             raise
 
     def test_serve_command_import(self):
-        try:
+        with contextlib.suppress(ImportError, SystemExit, Exception):
             cli_main(["serve"])
-        except (ImportError, SystemExit, Exception):
-            pass

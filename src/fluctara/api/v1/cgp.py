@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from fluctara.intelligence.knowledge import KnowledgeBase
     from fluctara.sessions.group import GroupSessionManager
 
+
 def _get_group_mgr() -> GroupSessionManager:
     global _group_mgr
     if _group_mgr is None:
@@ -313,8 +314,9 @@ async def cgm_hourly(req: CGMReadingsRequest):
 
 @cgm_router.post("/export/csv")
 async def cgm_csv(req: CGMReadingsRequest):
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
     from fastapi.responses import PlainTextResponse
+
+    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
 
     readings = [
         GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))

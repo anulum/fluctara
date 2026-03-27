@@ -1055,8 +1055,9 @@ class TestORMSmallEngines:
         assert got is not None
 
     def test_notifications(self):
-        from fluctara.notifications.orm_engine import ORMNotificationEngine
         from unittest.mock import MagicMock
+
+        from fluctara.notifications.orm_engine import ORMNotificationEngine
 
         db = MagicMock()
         notif_mock = MagicMock()
@@ -1065,7 +1066,13 @@ class TestORMSmallEngines:
         notif_mock.channel = "in_app"
         db.add = MagicMock()
         db.commit = MagicMock()
-        db.refresh = MagicMock(side_effect=lambda n: setattr(n, 'id', 'n1') or setattr(n, 'title', 'Welcome!') or setattr(n, 'channel', 'in_app'))
+        db.refresh = MagicMock(
+            side_effect=lambda n: (
+                setattr(n, "id", "n1")
+                or setattr(n, "title", "Welcome!")
+                or setattr(n, "channel", "in_app")
+            )
+        )
 
         e = ORMNotificationEngine(db=db)
         n = e.send("u1", "Welcome!")

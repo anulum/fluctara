@@ -73,11 +73,13 @@ class TestWSDevices:
 
     def test_connect_synthetic(self, client):
         with client.websocket_connect("/ws/devices") as ws:
-            ws.send_json({
-                "action": "connect",
-                "device_type": "synthetic_eeg",
-                "eeg_frequency_hz": 10.0,
-            })
+            ws.send_json(
+                {
+                    "action": "connect",
+                    "device_type": "synthetic_eeg",
+                    "eeg_frequency_hz": 10.0,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] in ("connected", "error")
             if resp["type"] == "connected":
@@ -90,10 +92,12 @@ class TestWSDevices:
 
     def test_connect_invalid_device(self, client):
         with client.websocket_connect("/ws/devices") as ws:
-            ws.send_json({
-                "action": "connect",
-                "device_type": "nonexistent_device_type",
-            })
+            ws.send_json(
+                {
+                    "action": "connect",
+                    "device_type": "nonexistent_device_type",
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
@@ -112,11 +116,13 @@ class TestWSDevices:
 
     def test_connect_with_hr_config(self, client):
         with client.websocket_connect("/ws/devices") as ws:
-            ws.send_json({
-                "action": "connect",
-                "device_type": "synthetic_hr",
-                "hr_bpm": 72.0,
-            })
+            ws.send_json(
+                {
+                    "action": "connect",
+                    "device_type": "synthetic_hr",
+                    "hr_bpm": 72.0,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] in ("connected", "error")
 
@@ -236,11 +242,13 @@ class TestWSEVS:
 
     def test_full_flow(self, client):
         with client.websocket_connect("/ws/evs") as ws:
-            ws.send_json({
-                "action": "configure",
-                "sample_rate": 256.0,
-                "target_hz": 10.0,
-            })
+            ws.send_json(
+                {
+                    "action": "configure",
+                    "sample_rate": 256.0,
+                    "target_hz": 10.0,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "configured"
 
@@ -283,11 +291,13 @@ class TestWSOrchestrator:
 
     def test_start_then_abort(self, client):
         with client.websocket_connect("/ws/orchestrator") as ws:
-            ws.send_json({
-                "action": "start",
-                "goal": "relax",
-                "device_type": "synthetic_eeg",
-            })
+            ws.send_json(
+                {
+                    "action": "start",
+                    "goal": "relax",
+                    "device_type": "synthetic_eeg",
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] in ("session_started", "error")
             if resp["type"] == "session_started":
@@ -392,12 +402,14 @@ class TestWSSSGF:
 
     def test_full_lifecycle(self, client):
         with client.websocket_connect("/ws/ssgf") as ws:
-            ws.send_json({
-                "action": "init",
-                "n": 16,
-                "lr_z": 0.01,
-                "seed": 42,
-            })
+            ws.send_json(
+                {
+                    "action": "init",
+                    "n": 16,
+                    "lr_z": 0.01,
+                    "seed": 42,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "initialized"
 
@@ -445,11 +457,13 @@ class TestServer:
 class TestDBEngine:
     def test_get_engine(self):
         from fluctara.db.engine import get_engine
+
         engine = get_engine()
         assert engine is not None
 
     def test_get_session(self):
         from fluctara.db.engine import get_session
+
         session = get_session()
         assert session is not None
         session.close()
@@ -462,18 +476,22 @@ class TestDBEngine:
 
 class TestDBRepository:
     def test_delete_nonexistent(self):
-        from fluctara.db.engine import get_session
-        from fluctara.db.repository import BaseRepository
-        from fluctara.db.models import Base
-
         # Find any model to test with
         from fluctara.db import models
+        from fluctara.db.engine import get_session
+        from fluctara.db.models import Base
+        from fluctara.db.repository import BaseRepository
+
         model_classes = [
-            cls for cls in vars(models).values()
-            if isinstance(cls, type) and issubclass(cls, Base) and cls is not Base
+            cls
+            for cls in vars(models).values()
+            if isinstance(cls, type)
+            and issubclass(cls, Base)
+            and cls is not Base
             and hasattr(cls, "id")
         ]
         if model_classes:
+
             class TestRepo(BaseRepository):
                 model_class = model_classes[0]
 
@@ -486,17 +504,21 @@ class TestDBRepository:
                 session.close()
 
     def test_list_all(self):
-        from fluctara.db.engine import get_session
-        from fluctara.db.repository import BaseRepository
-        from fluctara.db.models import Base
-
         from fluctara.db import models
+        from fluctara.db.engine import get_session
+        from fluctara.db.models import Base
+        from fluctara.db.repository import BaseRepository
+
         model_classes = [
-            cls for cls in vars(models).values()
-            if isinstance(cls, type) and issubclass(cls, Base) and cls is not Base
+            cls
+            for cls in vars(models).values()
+            if isinstance(cls, type)
+            and issubclass(cls, Base)
+            and cls is not Base
             and hasattr(cls, "id")
         ]
         if model_classes:
+
             class TestRepo(BaseRepository):
                 model_class = model_classes[0]
 
@@ -509,17 +531,21 @@ class TestDBRepository:
                 session.close()
 
     def test_get_nonexistent(self):
-        from fluctara.db.engine import get_session
-        from fluctara.db.repository import BaseRepository
-        from fluctara.db.models import Base
-
         from fluctara.db import models
+        from fluctara.db.engine import get_session
+        from fluctara.db.models import Base
+        from fluctara.db.repository import BaseRepository
+
         model_classes = [
-            cls for cls in vars(models).values()
-            if isinstance(cls, type) and issubclass(cls, Base) and cls is not Base
+            cls
+            for cls in vars(models).values()
+            if isinstance(cls, type)
+            and issubclass(cls, Base)
+            and cls is not Base
             and hasattr(cls, "id")
         ]
         if model_classes:
+
             class TestRepo(BaseRepository):
                 model_class = model_classes[0]
 

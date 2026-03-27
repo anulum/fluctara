@@ -4,8 +4,7 @@
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime, date
-from unittest.mock import patch, MagicMock, AsyncMock
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
@@ -29,12 +28,22 @@ from fluctara.protocols.adaptive import (
     AdaptiveProtocolEngine,
     OptimizationGoal,
     ResponsePattern,
+)
+from fluctara.protocols.adaptive import (
     SessionRecord as APSessionRecord,
 )
 
 
-def _make_session_record(user_id, protocol, hour, avg_ent, modality_scores=None,
-                         user_comfort=None, eeg_alpha_peak=None, params=None):
+def _make_session_record(
+    user_id,
+    protocol,
+    hour,
+    avg_ent,
+    modality_scores=None,
+    user_comfort=None,
+    eeg_alpha_peak=None,
+    params=None,
+):
     return APSessionRecord(
         session_id=f"s_{hour}",
         user_id=user_id,
@@ -107,7 +116,12 @@ class TestAdaptiveProtocol:
     def test_classify_audio_dominant(self):
         """Lines 283-288: classify response pattern."""
         eng = AdaptiveProtocolEngine()
-        scores = {"audio_binaural": 0.9, "audio_isochronic": 0.85, "visual_photic": 0.2, "haptic": 0.1}
+        scores = {
+            "audio_binaural": 0.9,
+            "audio_isochronic": 0.85,
+            "visual_photic": 0.2,
+            "haptic": 0.1,
+        }
         rec = _make_session_record("u1", "relax", 10, 60.0, modality_scores=scores)
         eng.record_session(rec)
         profile = eng.get_profile("u1")
@@ -116,7 +130,12 @@ class TestAdaptiveProtocol:
     def test_classify_multimodal_low_variance(self):
         """Line 287: low variance returns MULTIMODAL."""
         eng = AdaptiveProtocolEngine()
-        scores = {"audio_binaural": 0.5, "visual_photic": 0.5, "haptic": 0.5, "neurofeedback_eeg": 0.5}
+        scores = {
+            "audio_binaural": 0.5,
+            "visual_photic": 0.5,
+            "haptic": 0.5,
+            "neurofeedback_eeg": 0.5,
+        }
         rec = _make_session_record("u1", "relax", 10, 60.0, modality_scores=scores)
         eng.record_session(rec)
         profile = eng.get_profile("u1")
@@ -142,7 +161,12 @@ class TestAdaptiveProtocol:
     def test_optimize_with_enough_sessions(self):
         """Line 166: best_observed used when enough sessions exist."""
         eng = AdaptiveProtocolEngine()
-        params = {"intensity": 0.7, "ramp_s": 25.0, "freq_offset_hz": 0.5, "phase_duration_mult": 1.1}
+        params = {
+            "intensity": 0.7,
+            "ramp_s": 25.0,
+            "freq_offset_hz": 0.5,
+            "phase_duration_mult": 1.1,
+        }
         for i in range(5):
             rec = _make_session_record("u1", "deep_relaxation", 10, 50.0 + i * 5, params=params)
             eng.record_session(rec)
@@ -196,8 +220,8 @@ class TestAdaptiveProtocol:
 from fluctara.cosmic.geometry import (
     CosmicGeometry,
     EclipticCoord,
-    equatorial_to_galactic,
     EquatorialCoord,
+    equatorial_to_galactic,
 )
 
 
@@ -242,8 +266,8 @@ class TestCosmicGeometry:
 # 3. intelligence/recommender.py
 # ---------------------------------------------------------------------------
 
-from fluctara.intelligence.recommender import ProtocolRecommender
 from fluctara.clinical.outcomes import SessionOutcome
+from fluctara.intelligence.recommender import ProtocolRecommender
 
 
 def _make_outcome(grade, evs_peak=50.0, dur=600, adaptation_count=0, hrv=None, protocol_id="p1"):
@@ -398,7 +422,11 @@ class TestPredictiveEngine:
         for i in range(10):
             eng.record_metric("u1", "stress_index", 90.0 - i * 5)
         fc = eng.forecast("u1", "stress_index")
-        assert fc.trend in (TrendDirection.DECLINING.value, TrendDirection.STABLE.value, TrendDirection.IMPROVING.value)
+        assert fc.trend in (
+            TrendDirection.DECLINING.value,
+            TrendDirection.STABLE.value,
+            TrendDirection.IMPROVING.value,
+        )
         assert len(fc.predicted_values) > 0
 
     def test_list_interventions_filter(self):
@@ -437,14 +465,14 @@ class TestPredictiveEngine:
 
     def test_compute_trend_stable(self):
         eng = PredictiveEngine()
-        for i in range(10):
+        for _i in range(10):
             eng.record_metric("u1", "hrv", 50.0)
         trend = eng.compute_trend("u1", "hrv")
         assert trend["trend"] == TrendDirection.STABLE.value
 
     def test_assess_risk_stable_moderate(self):
         eng = PredictiveEngine()
-        for i in range(5):
+        for _i in range(5):
             eng.record_metric("u1", "heart_rate", 70.0)
         risk = eng.assess_risk("u1")
         assert risk.overall_risk in ("low", "moderate", "high", "critical")
@@ -512,7 +540,7 @@ class TestPredictiveEngine:
     def test_list_interventions_by_status(self):
         eng = PredictiveEngine()
         iv1 = eng.create_intervention("u1", "A")
-        iv2 = eng.create_intervention("u1", "B")
+        eng.create_intervention("u1", "B")
         eng.start_intervention(iv1.intervention_id)
         result = eng.list_interventions(status="active")
         assert all(i["status"] == "active" for i in result)
@@ -527,7 +555,7 @@ class TestPredictiveEngine:
 
     def test_forecast_stable(self):
         eng = PredictiveEngine()
-        for i in range(10):
+        for _i in range(10):
             eng.record_metric("u1", "hrv", 50.0)
         fc = eng.forecast("u1", "hrv")
         assert fc.trend == TrendDirection.STABLE.value
@@ -544,7 +572,7 @@ class TestCollabEngine:
     def test_list_channels_user_filter(self):
         """Lines 114-118: filter channels by user membership."""
         eng = CollabEngine()
-        ch = eng.create_channel("general", "public", "u1")
+        eng.create_channel("general", "public", "u1")
         channels = eng.list_channels(user_id="u2")
         assert any(c["name"] == "general" for c in channels)
 
@@ -724,6 +752,7 @@ from fluctara.community.engine import get_engine as get_community_engine
 def test_community_get_engine_singleton():
     """Lines 530-532."""
     import fluctara.community.engine as ce
+
     ce._instance = None
     e1 = get_community_engine()
     e2 = get_community_engine()
@@ -887,7 +916,7 @@ class TestTemporalEngine:
 # 9. spaceweather/engine.py
 # ---------------------------------------------------------------------------
 
-from fluctara.spaceweather.engine import SpaceWeatherEngine, KpIndex
+from fluctara.spaceweather.engine import KpIndex, SpaceWeatherEngine
 
 
 class TestSpaceWeather:
@@ -911,6 +940,7 @@ class TestSpaceWeather:
         eng = SpaceWeatherEngine()
         kp = KpIndex(6.0, time.time())
         from fluctara.spaceweather.engine import SchumannResonance, SolarWind
+
         sch = SchumannResonance(7.83, 0.4, 0.3, time.time())
         wind = SolarWind(400, 5, 1.2e5, time.time())
         recs = eng._build_recommendations(kp, sch, wind)
@@ -921,7 +951,7 @@ class TestSpaceWeather:
 # 10-17. Platform files
 # ---------------------------------------------------------------------------
 
-from fluctara.platform.store import UserStore, _verify_hash, hash_password
+from fluctara.platform.store import UserStore, _verify_hash
 
 
 class TestUserStore:
@@ -944,6 +974,7 @@ class TestUserStore:
     def test_legacy_hash_verify(self):
         """Lines 52-53: legacy SHA-256 path."""
         import hashlib
+
         legacy = hashlib.sha256(b"test").hexdigest()
         assert _verify_hash("test", legacy) is True
         assert _verify_hash("wrong", legacy) is False
@@ -974,7 +1005,7 @@ class TestUserStore:
             store.create_user("a@b.com", "B", "p")
 
 
-from fluctara.platform.profile_io import export_profile, import_profile, ExportFormat, ImportMode
+from fluctara.platform.profile_io import ExportFormat, ImportMode, export_profile, import_profile
 
 
 class TestProfileIO:
@@ -1000,6 +1031,7 @@ class TestProfileIO:
     def test_import_unknown_sections(self):
         """Lines 93-95: unknown sections warning."""
         import json
+
         data = json.dumps({"identity": {}, "unknown_section": {}})
         result = import_profile(data)
         assert any("unknown" in w.lower() for w in result.warnings)
@@ -1007,6 +1039,7 @@ class TestProfileIO:
     def test_import_replace_mode(self):
         """Lines 103-105: replace mode clears existing."""
         import json
+
         data = json.dumps({"identity": {"name": "Bob"}})
         existing = {"preferences": {"old": True}}
         result = import_profile(data, mode=ImportMode.REPLACE, existing=existing)
@@ -1016,6 +1049,7 @@ class TestProfileIO:
     def test_import_merge_dict(self):
         """Lines 98-102: merge mode updates dict sections."""
         import json
+
         data = json.dumps({"identity": {"name": "Bob"}})
         existing = {"identity": {"age": 30}}
         result = import_profile(data, mode=ImportMode.MERGE, existing=existing)
@@ -1030,8 +1064,12 @@ class TestProfileIO:
 
 
 from fluctara.platform.membership import (
-    Tier, check_feature, check_api_path, parse_tier, get_tier_info,
-    get_frontend_gates, get_limits, can_access,
+    Tier,
+    check_api_path,
+    check_feature,
+    get_frontend_gates,
+    get_tier_info,
+    parse_tier,
 )
 
 
@@ -1106,7 +1144,7 @@ class TestAuth:
 # 18-20. Middleware
 # ---------------------------------------------------------------------------
 
-from fluctara.middleware.input_validator import _contains_suspicious, InputValidatorMiddleware
+from fluctara.middleware.input_validator import InputValidatorMiddleware, _contains_suspicious
 
 
 class TestInputValidator:
@@ -1114,7 +1152,7 @@ class TestInputValidator:
         assert _contains_suspicious("<script>alert(1)</script>") is not None
 
     def test_event_handler_detected(self):
-        assert _contains_suspicious('onclick=alert(1)') is not None
+        assert _contains_suspicious("onclick=alert(1)") is not None
 
     def test_sql_injection_detected(self):
         assert _contains_suspicious("UNION SELECT * FROM users") is not None
@@ -1125,10 +1163,10 @@ class TestInputValidator:
     @pytest.mark.anyio
     async def test_oversized_body_rejection(self):
         """Lines 56-63: body exceeds max_body_bytes."""
-        from starlette.testclient import TestClient
         from starlette.applications import Starlette
-        from starlette.routing import Route
         from starlette.responses import JSONResponse
+        from starlette.routing import Route
+        from starlette.testclient import TestClient
 
         async def endpoint(request):
             return JSONResponse({"ok": True})
@@ -1147,10 +1185,10 @@ class TestAuthMiddleware:
     @pytest.mark.anyio
     async def test_invalid_token_401(self):
         """Lines 32, 37."""
-        from starlette.testclient import TestClient
         from starlette.applications import Starlette
-        from starlette.routing import Route
         from starlette.responses import JSONResponse
+        from starlette.routing import Route
+        from starlette.testclient import TestClient
 
         async def endpoint(request):
             return JSONResponse({"ok": True})
@@ -1171,10 +1209,10 @@ class TestResponseCache:
     @pytest.mark.anyio
     async def test_etag_304(self):
         """Lines 42, 47: ETag matching returns 304."""
-        from starlette.testclient import TestClient
         from starlette.applications import Starlette
-        from starlette.routing import Route
         from starlette.responses import JSONResponse
+        from starlette.routing import Route
+        from starlette.testclient import TestClient
 
         async def endpoint(request):
             return JSONResponse({"data": "test"})
@@ -1193,7 +1231,7 @@ class TestResponseCache:
 # 21-23. Sessions
 # ---------------------------------------------------------------------------
 
-from fluctara.sessions.group import GroupSessionManager, RoomStatus
+from fluctara.sessions.group import GroupSessionManager
 
 
 class TestGroupSession:
@@ -1247,8 +1285,8 @@ class TestGroupSession:
         assert mgr.group_evs_avg(room.room_id) is None
 
 
+from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
-from fluctara.sessions.models import SessionState, StartSessionRequest, SessionGoal
 
 
 class TestOrchestrator:
@@ -1305,11 +1343,12 @@ class TestOrchestrator:
 # ---------------------------------------------------------------------------
 
 from fluctara.advancedai.engine import (
-    AdvancedAIEngine,
     AdaptiveProtocolGenerator,
-    BiorhythmCalculator,
+    AdvancedAIEngine,
     BiorhythmState,
     CoachingStyle,
+)
+from fluctara.advancedai.engine import (
     get_engine as get_ai_engine,
 )
 
@@ -1346,8 +1385,11 @@ class TestAdvancedAI:
         """Lines 367-368: low biorhythm composite."""
         gen = AdaptiveProtocolGenerator()
         br = BiorhythmState(
-            physical=-0.5, emotional=-0.5, intellectual=-0.3,
-            intuitive=-0.4, composite=-0.5,
+            physical=-0.5,
+            emotional=-0.5,
+            intellectual=-0.3,
+            intuitive=-0.4,
+            composite=-0.5,
         )
         result = gen.generate("focus", biorhythm=br)
         assert any("biorhythm" in a.lower() for a in result.adaptations)
@@ -1362,6 +1404,7 @@ class TestAdvancedAI:
 
     def test_singleton(self):
         import fluctara.advancedai.engine as aie
+
         aie._instance = None
         e1 = get_ai_engine()
         e2 = get_ai_engine()
@@ -1509,8 +1552,13 @@ class TestNotifications:
     def test_evaluate_rules_cooldown(self):
         """Lines 343-345."""
         eng = NotificationEngine()
-        eng.create_rule("test", "u1", [{"metric": "hr", "operator": "gt", "threshold": 100}],
-                        "session_complete", cooldown_seconds=9999)
+        eng.create_rule(
+            "test",
+            "u1",
+            [{"metric": "hr", "operator": "gt", "threshold": 100}],
+            "session_complete",
+            cooldown_seconds=9999,
+        )
         fired = eng.evaluate_rules("u1", {"hr": 110})
         assert len(fired) == 1
         fired2 = eng.evaluate_rules("u1", {"hr": 110})
@@ -1519,6 +1567,7 @@ class TestNotifications:
     def test_check_condition_missing_metric(self):
         """Lines 358."""
         from fluctara.notifications.engine import AlertCondition
+
         result = NotificationEngine._check_condition(
             AlertCondition(metric="hr", operator="gt", threshold=100), {}
         )
@@ -1527,6 +1576,7 @@ class TestNotifications:
     def test_check_condition_unknown_operator(self):
         """Line 360: unknown operator."""
         from fluctara.notifications.engine import AlertCondition
+
         result = NotificationEngine._check_condition(
             AlertCondition(metric="hr", operator="unknown", threshold=100), {"hr": 110}
         )
@@ -1554,7 +1604,8 @@ class TestNotifications:
 # 28. analytics/engine.py
 # ---------------------------------------------------------------------------
 
-from fluctara.analytics.engine import AnalyticsEngine, SessionRecord as AnalyticsSessionRecord
+from fluctara.analytics.engine import AnalyticsEngine
+from fluctara.analytics.engine import SessionRecord as AnalyticsSessionRecord
 
 
 class TestAnalytics:
@@ -1562,10 +1613,16 @@ class TestAnalytics:
         """Lines 218-231: milestone at 5 sessions."""
         eng = AnalyticsEngine()
         for i in range(5):
-            eng.record_session(AnalyticsSessionRecord(
-                session_id=f"s{i}", user_id="u1", protocol_type="focus",
-                started_at=f"2026-03-{20+i}T10:00:00Z", duration_seconds=1800, completed=True,
-            ))
+            eng.record_session(
+                AnalyticsSessionRecord(
+                    session_id=f"s{i}",
+                    user_id="u1",
+                    protocol_type="focus",
+                    started_at=f"2026-03-{20 + i}T10:00:00Z",
+                    duration_seconds=1800,
+                    completed=True,
+                )
+            )
         insights = eng.get_insights("u1")
         assert any("5 Sessions" in i["title"] for i in insights)
 
@@ -1573,10 +1630,16 @@ class TestAnalytics:
         """Lines 233-246."""
         eng = AnalyticsEngine()
         for i in range(3):
-            eng.record_session(AnalyticsSessionRecord(
-                session_id=f"s{i}", user_id="u1", protocol_type="focus",
-                started_at=f"2026-03-{20+i}T10:00:00Z", duration_seconds=600, completed=False,
-            ))
+            eng.record_session(
+                AnalyticsSessionRecord(
+                    session_id=f"s{i}",
+                    user_id="u1",
+                    protocol_type="focus",
+                    started_at=f"2026-03-{20 + i}T10:00:00Z",
+                    duration_seconds=600,
+                    completed=False,
+                )
+            )
         insights = eng.get_insights("u1")
         assert any("dropping" in i["title"].lower() for i in insights)
 
@@ -1584,10 +1647,16 @@ class TestAnalytics:
         """Lines 154-155: completion trend."""
         eng = AnalyticsEngine()
         for i in range(10):
-            eng.record_session(AnalyticsSessionRecord(
-                session_id=f"s{i}", user_id="u1", protocol_type="focus",
-                started_at=f"2026-03-{10+i}T10:00:00Z", duration_seconds=1800, completed=(i > 5),
-            ))
+            eng.record_session(
+                AnalyticsSessionRecord(
+                    session_id=f"s{i}",
+                    user_id="u1",
+                    protocol_type="focus",
+                    started_at=f"2026-03-{10 + i}T10:00:00Z",
+                    duration_seconds=1800,
+                    completed=(i > 5),
+                )
+            )
         result = eng.get_trends("u1", "completion")
         assert result["metric"] == "completion"
 
@@ -1596,21 +1665,33 @@ class TestAnalytics:
         eng = AnalyticsEngine()
         # Use a future timestamp so it's after the goal's start_date
         future_ts = datetime.now(UTC).isoformat()
-        eng.record_session(AnalyticsSessionRecord(
-            session_id="s1", user_id="u1", protocol_type="focus",
-            started_at=future_ts, duration_seconds=3600, completed=True,
-        ))
-        goal = eng.create_goal("u1", "focus", 30.0, unit="minutes")
+        eng.record_session(
+            AnalyticsSessionRecord(
+                session_id="s1",
+                user_id="u1",
+                protocol_type="focus",
+                started_at=future_ts,
+                duration_seconds=3600,
+                completed=True,
+            )
+        )
+        eng.create_goal("u1", "focus", 30.0, unit="minutes")
         goals = eng.get_goals("u1")
         assert goals[0]["current_value"] >= 60.0
 
     def test_dismiss_insight(self):
         eng = AnalyticsEngine()
         for i in range(5):
-            eng.record_session(AnalyticsSessionRecord(
-                session_id=f"s{i}", user_id="u1", protocol_type="focus",
-                started_at=f"2026-03-{20+i}T10:00:00Z", duration_seconds=1800, completed=True,
-            ))
+            eng.record_session(
+                AnalyticsSessionRecord(
+                    session_id=f"s{i}",
+                    user_id="u1",
+                    protocol_type="focus",
+                    started_at=f"2026-03-{20 + i}T10:00:00Z",
+                    duration_seconds=1800,
+                    completed=True,
+                )
+            )
         insights = eng.get_insights("u1")
         if insights:
             assert eng.dismiss_insight("u1", insights[0]["insight_id"]) is True
@@ -1620,8 +1701,10 @@ class TestAnalytics:
 # 29-30. personalization
 # ---------------------------------------------------------------------------
 
-from fluctara.personalization.engine import PersonalizationEngine, UserProfile as PersUserProfile
-from fluctara.personalization.scip import SCIPEngine, SessionOutcome as SCIPOutcome
+from fluctara.personalization.engine import PersonalizationEngine
+from fluctara.personalization.engine import UserProfile as PersUserProfile
+from fluctara.personalization.scip import SCIPEngine
+from fluctara.personalization.scip import SessionOutcome as SCIPOutcome
 
 
 class TestPersonalization:
@@ -1695,7 +1778,8 @@ class TestSCIP:
 # 31-32. audio/biometrics (Rust-dependent, test fallback paths only)
 # ---------------------------------------------------------------------------
 
-from fluctara.audio.engine import stereo_to_wav_bytes, HAS_RUST as AUDIO_HAS_RUST
+from fluctara.audio.engine import HAS_RUST as AUDIO_HAS_RUST
+from fluctara.audio.engine import stereo_to_wav_bytes
 
 
 class TestAudio:
@@ -1710,6 +1794,7 @@ class TestAudio:
     @pytest.mark.skipif(AUDIO_HAS_RUST, reason="Only test fallback when Rust is absent")
     def test_audio_engine_requires_rust(self):
         from fluctara.audio.engine import AudioEngine
+
         with pytest.raises(RuntimeError):
             AudioEngine()
 
@@ -1721,12 +1806,14 @@ class TestBiometrics:
     @pytest.mark.skipif(BIO_HAS_RUST, reason="Only test fallback when Rust is absent")
     def test_biometrics_requires_rust(self):
         from fluctara.biometrics.engine import BiometricsEngine
+
         with pytest.raises(RuntimeError):
             BiometricsEngine()
 
     @pytest.mark.skipif(BIO_HAS_RUST, reason="Only test fallback when Rust is absent")
     def test_closed_loop_requires_rust(self):
         from fluctara.biometrics.engine import ClosedLoopEngine
+
         with pytest.raises(RuntimeError):
             ClosedLoopEngine()
 
@@ -1743,7 +1830,7 @@ class TestEducational:
         """Line 117: filter by category."""
         eng = EducationalEngine()
         lessons = eng.list_lessons(category="brainwaves")
-        assert all(l.category == "brainwaves" for l in lessons)
+        assert all(ls.category == "brainwaves" for ls in lessons)
 
     def test_next_lesson_with_prerequisites(self):
         """Lines 150-153: next lesson respects prerequisites."""
@@ -1770,7 +1857,7 @@ class TestEducational:
         """Line 117."""
         eng = EducationalEngine()
         lessons = eng.list_lessons(difficulty="advanced")
-        assert all(l.difficulty == "advanced" for l in lessons)
+        assert all(ls.difficulty == "advanced" for ls in lessons)
 
 
 # ---------------------------------------------------------------------------
@@ -1780,8 +1867,6 @@ class TestEducational:
 from fluctara.clinicalvalidation.export import (
     BIDSMetadata,
     ConsentLedger,
-    EDFHeader,
-    EDFSignal,
 )
 
 
@@ -1923,9 +2008,9 @@ class TestCorrelation:
 # ---------------------------------------------------------------------------
 
 from fluctara.intelligence.effectiveness import (
-    score_session,
     BiometricBaseline,
     SessionMeasurements,
+    score_session,
 )
 
 
@@ -1934,9 +2019,16 @@ class TestEffectiveness:
         """Lines 119-120: goal-specific weights."""
         b = BiometricBaseline(hrv_rmssd=40, stress_index=0.6, alpha_power=10)
         m = SessionMeasurements(
-            hrv_rmssd_avg=50, stress_index_avg=0.3, coherence_ratio_avg=0.7,
-            coherence_peak=0.9, entrainment_ratio_avg=1.0, entrained_pct=80,
-            completion_pct=1.0, alpha_power_avg=20, duration_s=1800, target_duration_s=1800,
+            hrv_rmssd_avg=50,
+            stress_index_avg=0.3,
+            coherence_ratio_avg=0.7,
+            coherence_peak=0.9,
+            entrainment_ratio_avg=1.0,
+            entrained_pct=80,
+            completion_pct=1.0,
+            alpha_power_avg=20,
+            duration_s=1800,
+            target_duration_s=1800,
         )
         result = score_session(b, m, goal="focus")
         assert result.total > 0
@@ -1946,7 +2038,9 @@ class TestEffectiveness:
         b = BiometricBaseline(hrv_rmssd=50)
         m = SessionMeasurements(
             hrv_rmssd_avg=30,  # Decrease in HRV => low improvement score
-            completion_pct=0.5, duration_s=100, target_duration_s=1800,
+            completion_pct=0.5,
+            duration_s=100,
+            target_duration_s=1800,
         )
         result = score_session(b, m)
         assert any("HRV" in r for r in result.recommendations)
@@ -1955,8 +2049,10 @@ class TestEffectiveness:
         """Lines 176: short duration penalty."""
         b = BiometricBaseline()
         m = SessionMeasurements(
-            completion_pct=0.5, pause_count=5,
-            duration_s=100, target_duration_s=1800,
+            completion_pct=0.5,
+            pause_count=5,
+            duration_s=100,
+            target_duration_s=1800,
         )
         result = score_session(b, m)
         assert any("Complete" in r for r in result.recommendations)
@@ -1975,8 +2071,14 @@ class TestEffectiveness:
 
 from fluctara.intelligence.adaptive import (
     AdaptiveProtocolEngine as IntAdaptiveEngine,
+)
+from fluctara.intelligence.adaptive import (
     BayesianOptimizer,
+)
+from fluctara.intelligence.adaptive import (
     OptimizationGoal as IntOptGoal,
+)
+from fluctara.intelligence.adaptive import (
     SessionRecord as IntSessionRecord,
 )
 
@@ -1985,26 +2087,38 @@ class TestIntelAdaptive:
     def test_maximize_coherence(self):
         """Line 156-157."""
         eng = IntAdaptiveEngine(goal=IntOptGoal.MAXIMIZE_COHERENCE)
-        eng.record_session(IntSessionRecord(
-            params={"beat_hz": 10}, peak_coherence=0.9, avg_entrainment=50,
-        ))
+        eng.record_session(
+            IntSessionRecord(
+                params={"beat_hz": 10},
+                peak_coherence=0.9,
+                avg_entrainment=50,
+            )
+        )
         assert eng.sessions_analyzed == 1
 
     def test_minimize_time(self):
         """Lines 160-162."""
         eng = IntAdaptiveEngine(goal=IntOptGoal.MINIMIZE_TIME)
-        eng.record_session(IntSessionRecord(
-            params={"beat_hz": 10}, avg_entrainment=80, duration_min=20,
-        ))
+        eng.record_session(
+            IntSessionRecord(
+                params={"beat_hz": 10},
+                avg_entrainment=80,
+                duration_min=20,
+            )
+        )
         _, score = eng.get_best()
         assert score > 0
 
     def test_deep_state(self):
         """Lines 163-164."""
         eng = IntAdaptiveEngine(goal=IntOptGoal.DEEP_STATE)
-        eng.record_session(IntSessionRecord(
-            params={"beat_hz": 10}, peak_entrainment=90, peak_coherence=0.8,
-        ))
+        eng.record_session(
+            IntSessionRecord(
+                params={"beat_hz": 10},
+                peak_entrainment=90,
+                peak_coherence=0.8,
+            )
+        )
         _, score = eng.get_best()
         assert score > 0
 
@@ -2021,7 +2135,7 @@ class TestIntelAdaptive:
 # 39. intelligence/sensor_fusion.py
 # ---------------------------------------------------------------------------
 
-from fluctara.intelligence.sensor_fusion import SignatureAggregator, SensorReading
+from fluctara.intelligence.sensor_fusion import SensorReading, SignatureAggregator
 
 
 class TestSensorFusion:
@@ -2089,16 +2203,16 @@ class TestKnowledge:
 # 41-50. ORM engines
 # ---------------------------------------------------------------------------
 
-from fluctara.community.orm_engine import ORMCommunityEngine
-from fluctara.research.orm_engine import ORMResearchEngine
-from fluctara.gamification.orm_engine import ORMGamificationEngine
-from fluctara.researchcollab.orm_engine import ORMResearchCollabEngine
-from fluctara.predictive.orm_engine import ORMPredictiveEngine
-from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
 from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
+from fluctara.community.orm_engine import ORMCommunityEngine
 from fluctara.datacollection.orm_engine import ORMDataCollectionEngine
-from fluctara.sleep.orm_engine import ORMSleepEngine
+from fluctara.gamification.orm_engine import ORMGamificationEngine
+from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
+from fluctara.predictive.orm_engine import ORMPredictiveEngine
 from fluctara.protocolgen.orm_engine import ORMProtocolGenEngine
+from fluctara.research.orm_engine import ORMResearchEngine
+from fluctara.researchcollab.orm_engine import ORMResearchCollabEngine
+from fluctara.sleep.orm_engine import ORMSleepEngine
 
 
 class TestORMCommunity:
@@ -2533,9 +2647,9 @@ class TestORMProtocolGen:
 # ORM stores that need coverage
 # ---------------------------------------------------------------------------
 
-from fluctara.platform.orm_store import ORMUserStore
+from fluctara.platform.onboarding import ExperienceLevel, OnboardingProfile, UserGoal
 from fluctara.platform.orm_onboarding import process_and_persist_onboarding
-from fluctara.platform.onboarding import OnboardingProfile, ExperienceLevel, UserGoal
+from fluctara.platform.orm_store import ORMUserStore
 
 
 class TestORMUserStore:

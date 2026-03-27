@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import sys
 import time
-from queue import Full, Queue
-from types import ModuleType
+from queue import Queue
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -172,7 +171,7 @@ class TestBrainFlowAdapter:
             adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
 
             assert adapter.is_connected is True
-            mock_params_instance.serial_port  # ensure it was set
+            assert mock_params_instance.serial_port is not None
             mock_board_instance.prepare_session.assert_called_once()
         finally:
             brainflow_adapter.HAS_BRAINFLOW = original_has
@@ -309,9 +308,7 @@ class TestLibreLinkClient:
     async def test_get_connections(self):
         from fluctara.devices.metabolic.freestyle_libre import LibreLinkClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"data": [{"patientId": "p1"}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"patientId": "p1"}]})
 
         c = LibreLinkClient()
         c._token = "tok"
@@ -404,7 +401,7 @@ class TestBLETransport:
             assert results[0]["address"] == "AA:BB:CC:DD:EE:FF"
 
             # connect
-            client = await t.connect("AA:BB:CC:DD:EE:FF")
+            await t.connect("AA:BB:CC:DD:EE:FF")
             assert t.is_connected is True
 
             # disconnect
@@ -550,9 +547,7 @@ class TestGenericHRAdapter:
         a.start_stream(cb)
         rr1 = int(800 * 1024 / 1000)
         rr2 = int(900 * 1024 / 1000)
-        data = bytes(
-            [0x10, 70, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF]
-        )
+        data = bytes([0x10, 70, rr1 & 0xFF, (rr1 >> 8) & 0xFF, rr2 & 0xFF, (rr2 >> 8) & 0xFF])
         a._on_notification(None, data)
         cb.assert_called_once()
         result = cb.call_args[0][0]
@@ -685,9 +680,7 @@ class TestOAuthClientAsync:
     async def test_api_get_with_valid_token(self):
         from fluctara.devices.oauth import OAuthClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"result": "data"}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"result": "data"})
 
         class TestOAuth(OAuthClient):
             AUTH_URL = "https://example.com/auth"
@@ -730,7 +723,7 @@ class TestOAuthClientAsync:
         c.credentials.expires_at = time.time() - 100  # expired
 
         with patch.dict(sys.modules, {"aiohttp": mock_aiohttp_mod}):
-            result = await c.api_get("/v1/data")
+            await c.api_get("/v1/data")
 
         assert c.credentials.access_token == "new_token"
 
@@ -826,9 +819,7 @@ class TestTerraClientAsync:
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"data": [{"steps": 5000}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"steps": 5000}]})
 
         c = TerraClient()
         with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
@@ -841,9 +832,7 @@ class TestTerraClientAsync:
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"data": [{"duration_s": 28800}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"duration_s": 28800}]})
 
         c = TerraClient()
         with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
@@ -856,9 +845,7 @@ class TestTerraClientAsync:
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"data": [{"weight_kg": 75.0}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"weight_kg": 75.0}]})
 
         c = TerraClient()
         with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
@@ -871,9 +858,7 @@ class TestTerraClientAsync:
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"data": [{"calories": 2200}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"data": [{"calories": 2200}]})
 
         c = TerraClient()
         with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
@@ -1054,9 +1039,7 @@ class TestWithingsClient:
     async def test_get_measure(self):
         from fluctara.devices.wearables.withings import WithingsClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"body": {"measuregrps": []}}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"measuregrps": []}})
 
         c = WithingsClient()
         c.credentials.access_token = "tok"
@@ -1070,9 +1053,7 @@ class TestWithingsClient:
     async def test_get_sleep(self):
         from fluctara.devices.wearables.withings import WithingsClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"body": {"series": []}}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"body": {"series": []}})
 
         c = WithingsClient()
         c.credentials.access_token = "tok"
@@ -1093,9 +1074,7 @@ class TestEightSleepClient:
     async def test_get_user_device(self):
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"devices": ["pod_pro"]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": ["pod_pro"]})
 
         c = EightSleepClient()
         c.credentials.access_token = "tok"
@@ -1123,9 +1102,7 @@ class TestEightSleepClient:
     async def test_get_intervals(self):
         from fluctara.devices.wearables.eightsleep import EightSleepClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"intervals": []}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"intervals": []})
 
         c = EightSleepClient()
         c.credentials.access_token = "tok"
@@ -1244,9 +1221,7 @@ class TestDexcomClient:
     async def test_get_egvs(self):
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"egvs": [{"value": 120}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"egvs": [{"value": 120}]})
 
         c = DexcomClient()
         c.credentials.access_token = "tok"
@@ -1260,9 +1235,7 @@ class TestDexcomClient:
     async def test_get_events(self):
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"events": []}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"events": []})
 
         c = DexcomClient()
         c.credentials.access_token = "tok"
@@ -1276,9 +1249,7 @@ class TestDexcomClient:
     async def test_get_devices(self):
         from fluctara.devices.metabolic.dexcom import DexcomClient
 
-        mock_aiohttp, mock_resp = _mock_aiohttp_session(
-            200, {"devices": [{"model": "G7"}]}
-        )
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"devices": [{"model": "G7"}]})
 
         c = DexcomClient()
         c.credentials.access_token = "tok"
@@ -1460,12 +1431,17 @@ class TestDeviceManagerExtended:
 
     def test_connect_real_device_fails_without_hardware(self):
         from fluctara.devices.manager import DeviceManager
-        from fluctara.devices.neuro import brainflow_adapter
 
         mgr = DeviceManager()
         # If brainflow is installed, connecting without hardware raises BrainFlowError.
         # If not installed, it raises RuntimeError. Either is expected.
-        with pytest.raises(Exception):
+        try:
+            from brainflow.exit_codes import BrainFlowError
+
+            exc_types = (RuntimeError, OSError, BrainFlowError)
+        except ImportError:
+            exc_types = (RuntimeError, OSError)
+        with pytest.raises(exc_types):
             mgr.connect(DeviceType.OPENBCI_CYTON)
 
     def test_on_device_data_eeg_to_biometrics_engine_band_powers(self):

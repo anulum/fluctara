@@ -122,15 +122,11 @@ class TestWebXR:
         assert r.status_code == 404
 
     def test_join_room_not_found(self, client):
-        r = client.post(
-            "/api/v1/webxr/rooms/nonexistent/join", json={"session_id": "s1"}
-        )
+        r = client.post("/api/v1/webxr/rooms/nonexistent/join", json={"session_id": "s1"})
         assert r.status_code == 404
 
     def test_leave_room_not_found(self, client):
-        r = client.post(
-            "/api/v1/webxr/rooms/nonexistent/leave", json={"session_id": "s1"}
-        )
+        r = client.post("/api/v1/webxr/rooms/nonexistent/leave", json={"session_id": "s1"})
         assert r.status_code == 404
 
     def test_hand_tracking_not_found(self, client):
@@ -190,23 +186,17 @@ class TestExpansion:
     def test_session_lifecycle(self, client):
         protos = client.get("/api/v1/expansion/protocols").json()["protocols"]
         pid = protos[0]["id"] if protos else "pain_management"
-        r = client.post(
-            "/api/v1/expansion/sessions/start", json={"protocol": pid}
-        )
+        r = client.post("/api/v1/expansion/sessions/start", json={"protocol": pid})
         assert r.status_code == 200
         sid = r.json()["session_id"]
 
         r2 = client.get(f"/api/v1/expansion/sessions/{sid}")
         assert r2.status_code == 200
 
-        r3 = client.post(
-            f"/api/v1/expansion/sessions/{sid}/pain", json={"score": 5.0}
-        )
+        r3 = client.post(f"/api/v1/expansion/sessions/{sid}/pain", json={"score": 5.0})
         assert r3.status_code == 200
 
-        r4 = client.post(
-            f"/api/v1/expansion/sessions/{sid}/anxiety", json={"score": 3.0}
-        )
+        r4 = client.post(f"/api/v1/expansion/sessions/{sid}/anxiety", json={"score": 3.0})
         assert r4.status_code == 200
 
         r5 = client.post(f"/api/v1/expansion/sessions/{sid}/stop")
@@ -221,9 +211,7 @@ class TestExpansion:
         assert r.status_code == 404
 
     def test_pain_not_found(self, client):
-        r = client.post(
-            "/api/v1/expansion/sessions/nonexistent/pain", json={"score": 5.0}
-        )
+        r = client.post("/api/v1/expansion/sessions/nonexistent/pain", json={"score": 5.0})
         assert r.status_code == 404
 
     def test_stop_not_found(self, client):
@@ -281,8 +269,12 @@ class TestFederated:
         r3 = client.get(f"/api/v1/federated/experiments/{eid}")
         assert r3.status_code == 200
 
-        client.post(f"/api/v1/federated/experiments/{eid}/join?participant_id={p['participant_id']}")
-        client.post(f"/api/v1/federated/experiments/{eid}/join?participant_id={p2['participant_id']}")
+        client.post(
+            f"/api/v1/federated/experiments/{eid}/join?participant_id={p['participant_id']}"
+        )
+        client.post(
+            f"/api/v1/federated/experiments/{eid}/join?participant_id={p2['participant_id']}"
+        )
 
         rnd = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start")
         assert rnd.status_code == 200
@@ -351,9 +343,7 @@ class TestSDK:
         r5 = client.get(f"/api/v1/sdk/organizations/{oid}/license")
         assert r5.status_code == 200
 
-        r6 = client.post(
-            f"/api/v1/sdk/organizations/{oid}/license/upgrade?tier=pro"
-        )
+        r6 = client.post(f"/api/v1/sdk/organizations/{oid}/license/upgrade?tier=pro")
         assert r6.status_code == 200
 
     def test_org_not_found(self, client):
@@ -486,9 +476,7 @@ class TestCollab:
         assert r.status_code == 404
 
     def test_messages(self, client):
-        ch = client.post(
-            "/api/v1/collab/channels", json={"name": "msgs"}
-        ).json()
+        ch = client.post("/api/v1/collab/channels", json={"name": "msgs"}).json()
         ch_id = ch["channel_id"]
 
         r = client.post(
@@ -501,9 +489,7 @@ class TestCollab:
         r2 = client.get(f"/api/v1/collab/channels/{ch_id}/messages")
         assert r2.status_code == 200
 
-        r3 = client.patch(
-            f"/api/v1/collab/messages/{msg_id}", json={"content": "Updated"}
-        )
+        r3 = client.patch(f"/api/v1/collab/messages/{msg_id}", json={"content": "Updated"})
         assert r3.status_code == 200
 
         r4 = client.post(
@@ -512,9 +498,7 @@ class TestCollab:
         )
         assert r4.status_code == 200
 
-        r5 = client.delete(
-            f"/api/v1/collab/messages/{msg_id}/reactions?user_id=u1&emoji=thumbsup"
-        )
+        r5 = client.delete(f"/api/v1/collab/messages/{msg_id}/reactions?user_id=u1&emoji=thumbsup")
         assert r5.status_code == 200
 
         r6 = client.post(f"/api/v1/collab/messages/{msg_id}/pin")
@@ -531,9 +515,7 @@ class TestCollab:
         assert r.status_code == 200
 
     def test_presence(self, client):
-        r = client.post(
-            "/api/v1/collab/presence", json={"user_id": "u1", "status": "online"}
-        )
+        r = client.post("/api/v1/collab/presence", json={"user_id": "u1", "status": "online"})
         assert r.status_code == 200
 
         r2 = client.get("/api/v1/collab/presence/u1")
@@ -543,28 +525,20 @@ class TestCollab:
         assert r3.status_code == 200
 
     def test_typing(self, client):
-        ch = client.post(
-            "/api/v1/collab/channels", json={"name": "typing_ch"}
-        ).json()
+        ch = client.post("/api/v1/collab/channels", json={"name": "typing_ch"}).json()
         ch_id = ch["channel_id"]
 
-        r = client.post(
-            f"/api/v1/collab/channels/{ch_id}/typing", json={"user_id": "u1"}
-        )
+        r = client.post(f"/api/v1/collab/channels/{ch_id}/typing", json={"user_id": "u1"})
         assert r.status_code == 200
 
         r2 = client.get(f"/api/v1/collab/channels/{ch_id}/typing")
         assert r2.status_code == 200
 
-        r3 = client.delete(
-            f"/api/v1/collab/channels/{ch_id}/typing?user_id=u1"
-        )
+        r3 = client.delete(f"/api/v1/collab/channels/{ch_id}/typing?user_id=u1")
         assert r3.status_code == 200
 
     def test_notification_prefs(self, client):
-        ch = client.post(
-            "/api/v1/collab/channels", json={"name": "notif_ch"}
-        ).json()
+        ch = client.post("/api/v1/collab/channels", json={"name": "notif_ch"}).json()
         ch_id = ch["channel_id"]
 
         r = client.post(
@@ -608,14 +582,16 @@ class TestHub:
         assert r.status_code == 404
 
     def test_webhooks(self, client):
-        p = client.post(
-            "/api/v1/hub/partners", json={"name": "WHPartner"}
-        ).json()
+        p = client.post("/api/v1/hub/partners", json={"name": "WHPartner"}).json()
         pid = p["partner_id"]
 
         r = client.post(
             "/api/v1/hub/webhooks",
-            json={"partner_id": pid, "url": "https://example.com/hook", "events": ["session.start"]},
+            json={
+                "partner_id": pid,
+                "url": "https://example.com/hook",
+                "events": ["session.start"],
+            },
         )
         assert r.status_code == 200
         wh_id = r.json()["webhook_id"]
@@ -696,9 +672,7 @@ class TestReporting:
         r2 = client.post(f"/api/v1/reporting/submissions/{sub_id}/submit")
         assert r2.status_code == 200
 
-        r3 = client.patch(
-            f"/api/v1/reporting/submissions/{sub_id}/status?status=acknowledged"
-        )
+        r3 = client.patch(f"/api/v1/reporting/submissions/{sub_id}/status?status=acknowledged")
         assert r3.status_code == 200
 
         r4 = client.get("/api/v1/reporting/submissions")
@@ -805,17 +779,13 @@ class TestMarketplace:
         )
         assert r3.status_code == 200
 
-        r4 = client.post(
-            f"/api/v1/marketplace/plugins/{plugin_id}/install?user_id=user1"
-        )
+        r4 = client.post(f"/api/v1/marketplace/plugins/{plugin_id}/install?user_id=user1")
         assert r4.status_code == 200
 
         r5 = client.get("/api/v1/marketplace/installs/user1")
         assert r5.status_code == 200
 
-        r6 = client.post(
-            f"/api/v1/marketplace/plugins/{plugin_id}/uninstall?user_id=user1"
-        )
+        r6 = client.post(f"/api/v1/marketplace/plugins/{plugin_id}/uninstall?user_id=user1")
         assert r6.status_code == 200
 
         r7 = client.post(
@@ -1110,9 +1080,7 @@ class TestCommunity:
         )
         assert r.status_code == 200
 
-        r2 = client.post(
-            "/api/v1/community/marketplace/browse", json={"limit": 10}
-        )
+        r2 = client.post("/api/v1/community/marketplace/browse", json={"limit": 10})
         assert r2.status_code == 200
 
     def test_sessions_active_scheduled(self, client):
@@ -1156,9 +1124,7 @@ class TestMultitenant:
         r3 = client.get(f"/api/v1/tenants/{tid}")
         assert r3.status_code == 200
 
-        r4 = client.patch(
-            f"/api/v1/tenants/{tid}", json={"name": "Updated"}
-        )
+        r4 = client.patch(f"/api/v1/tenants/{tid}", json={"name": "Updated"})
         assert r4.status_code == 200
 
         r5 = client.post(
@@ -1177,9 +1143,7 @@ class TestMultitenant:
         assert r8.status_code == 200
 
     def test_usage(self, client):
-        t = client.post(
-            "/api/v1/tenants/", json={"name": "UsageTenant", "slug": "ut"}
-        ).json()
+        t = client.post("/api/v1/tenants/", json={"name": "UsageTenant", "slug": "ut"}).json()
         tid = t["tenant_id"]
 
         r = client.post(f"/api/v1/tenants/{tid}/usage?metric=sessions&value=1")
@@ -1189,9 +1153,7 @@ class TestMultitenant:
         assert r2.status_code == 200
 
     def test_audit(self, client):
-        t = client.post(
-            "/api/v1/tenants/", json={"name": "AuditTenant", "slug": "at"}
-        ).json()
+        t = client.post("/api/v1/tenants/", json={"name": "AuditTenant", "slug": "at"}).json()
         r = client.get(f"/api/v1/tenants/{t['tenant_id']}/audit")
         assert r.status_code == 200
 
@@ -1566,9 +1528,7 @@ class TestProtocolGen:
         assert r2.status_code == 200
 
     def test_outcomes(self, client):
-        bp = client.post(
-            "/api/v1/protocolgen/blueprints", json={"goal": "sleep"}
-        ).json()
+        bp = client.post("/api/v1/protocolgen/blueprints", json={"goal": "sleep"}).json()
         r = client.post(
             "/api/v1/protocolgen/outcomes",
             json={
@@ -1658,9 +1618,7 @@ class TestClinicalCert:
 
 class TestFNIRS:
     def test_device_operations(self, client):
-        r = client.post(
-            "/api/v1/fnirs/device/connect", json={"device": "generic"}
-        )
+        r = client.post("/api/v1/fnirs/device/connect", json={"device": "generic"})
         assert r.status_code == 200
 
         r2 = client.get("/api/v1/fnirs/device/list")
@@ -1865,9 +1823,7 @@ class TestProtocols:
         assert r.status_code == 200
 
     def test_iaf_estimate(self, client):
-        r = client.post(
-            "/api/v1/protocols/iaf/estimate", json={"age": 30}
-        )
+        r = client.post("/api/v1/protocols/iaf/estimate", json={"age": 30})
         assert r.status_code == 200
 
     def test_theta_gamma_modes(self, client):
@@ -2013,9 +1969,7 @@ class TestSleep:
         r2 = client.post(f"/api/v1/sleep/dreams/{sid}/cue")
         assert r2.status_code == 200
 
-        r3 = client.post(
-            f"/api/v1/sleep/dreams/{sid}/stop", json={"dream_report": "Vivid dream"}
-        )
+        r3 = client.post(f"/api/v1/sleep/dreams/{sid}/stop", json={"dream_report": "Vivid dream"})
         assert r3.status_code == 200
 
         r4 = client.get("/api/v1/sleep/dreams")
@@ -2029,9 +1983,7 @@ class TestSleep:
 
 class TestTemporal:
     def test_ingest(self, client):
-        r = client.post(
-            "/api/v1/temporal/ingest", json={"channel": "test", "value": 1.0}
-        )
+        r = client.post("/api/v1/temporal/ingest", json={"channel": "test", "value": 1.0})
         assert r.status_code == 200
 
     def test_ingest_batch(self, client):
@@ -2053,15 +2005,11 @@ class TestTemporal:
         assert r.status_code == 200
 
     def test_predict(self, client):
-        r = client.post(
-            "/api/v1/temporal/predict", json={"channel": "test"}
-        )
+        r = client.post("/api/v1/temporal/predict", json={"channel": "test"})
         assert r.status_code == 200
 
     def test_correlate(self, client):
-        r = client.post(
-            "/api/v1/temporal/correlate", json={"channels": ["test"]}
-        )
+        r = client.post("/api/v1/temporal/correlate", json={"channels": ["test"]})
         assert r.status_code == 200
 
     def test_templates_match(self, client):
@@ -2084,9 +2032,7 @@ class TestTherapy:
         assert r.status_code == 200
         sid = r.json()["id"]
 
-        r2 = client.post(
-            f"/api/v1/therapy/session/{sid}/message", json={"text": "Hello"}
-        )
+        r2 = client.post(f"/api/v1/therapy/session/{sid}/message", json={"text": "Hello"})
         assert r2.status_code == 200
 
         r3 = client.get(f"/api/v1/therapy/session/{sid}")
@@ -2096,9 +2042,7 @@ class TestTherapy:
         assert r4.status_code == 200
 
     def test_analyze_text(self, client):
-        r = client.post(
-            "/api/v1/therapy/analyze/text", json={"text": "I feel anxious"}
-        )
+        r = client.post("/api/v1/therapy/analyze/text", json={"text": "I feel anxious"})
         assert r.status_code == 200
 
     def test_exercises(self, client):
@@ -2136,9 +2080,7 @@ class TestTherapy:
         r = client.get("/api/v1/therapy/profile/default")
         assert r.status_code == 200
 
-        r2 = client.patch(
-            "/api/v1/therapy/profile/default", json={"goals": ["reduce_anxiety"]}
-        )
+        r2 = client.patch("/api/v1/therapy/profile/default", json={"goals": ["reduce_anxiety"]})
         assert r2.status_code == 200
 
     def test_frameworks(self, client):
@@ -2251,9 +2193,7 @@ class TestWellnessAI:
 
 class TestContent:
     def test_rate_content(self, client):
-        r = client.post(
-            "/api/v1/content/items/nonexistent/rate", json={"rating": 5}
-        )
+        r = client.post("/api/v1/content/items/nonexistent/rate", json={"rating": 5})
         assert r.status_code == 404
 
     def test_play(self, client):
@@ -2391,9 +2331,7 @@ class TestVoiceAI:
         assert r2.status_code == 200
 
     def test_twin(self, client):
-        r = client.post(
-            "/api/v1/voiceai/twin/vu1", json={"stress": 0.3, "energy": 0.7}
-        )
+        r = client.post("/api/v1/voiceai/twin/vu1", json={"stress": 0.3, "energy": 0.7})
         assert r.status_code == 200
 
         r2 = client.get("/api/v1/voiceai/twin/vu1")
@@ -2647,9 +2585,7 @@ class TestKnowledge:
 
 class TestCoach:
     def test_start(self, client):
-        r = client.post(
-            "/api/v1/coach/start", json={"user_id": "cu1"}
-        )
+        r = client.post("/api/v1/coach/start", json={"user_id": "cu1"})
         assert r.status_code == 200
         assert "session_id" in r.json()
 
@@ -2717,7 +2653,11 @@ class TestResearch:
 
         r = client.post(
             "/api/v1/research/studies",
-            json={"title": "Study1", "pi_id": res["researcher_id"], "institution_id": inst["institution_id"]},
+            json={
+                "title": "Study1",
+                "pi_id": res["researcher_id"],
+                "institution_id": inst["institution_id"],
+            },
         )
         assert r.status_code == 200
 

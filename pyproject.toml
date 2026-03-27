@@ -77,6 +77,10 @@ extend-exclude = ["src/fluctara/db/migrations/versions/"]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["B008"]  # Depends() in FastAPI defaults is standard pattern
 
+[tool.ruff.lint.per-file-ignores]
+"tests/unit/test_engine_coverage.py" = ["E402"]
+"tests/unit/test_remaining_engines.py" = ["E402"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import pytest
 
-
 # ---------------------------------------------------------------------------
 # api/v1/enterprise.py — lines 109, 119, 124-136, 146, 151-157, 174-176, 190-191
 # ---------------------------------------------------------------------------
@@ -15,11 +14,14 @@ import pytest
 class TestEnterpriseRoutes:
     def test_create_provider_no_org(self, client):
         """Cover line 109 (ValueError -> 404)."""
-        resp = client.post("/api/v1/enterprise/provider", json={
-            "org_id": "nonexistent",
-            "name": "Dr. Test",
-            "email": "dr@test.com",
-        })
+        resp = client.post(
+            "/api/v1/enterprise/provider",
+            json={
+                "org_id": "nonexistent",
+                "name": "Dr. Test",
+                "email": "dr@test.com",
+            },
+        )
         assert resp.status_code == 404
 
     def test_get_provider_not_found(self, client):
@@ -29,10 +31,13 @@ class TestEnterpriseRoutes:
 
     def test_create_telehealth_session_no_provider(self, client):
         """Cover lines 124-136 (telehealth ValueError)."""
-        resp = client.post("/api/v1/enterprise/telehealth/session", json={
-            "provider_id": "nonexistent",
-            "patient_id": "p1",
-        })
+        resp = client.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={
+                "provider_id": "nonexistent",
+                "patient_id": "p1",
+            },
+        )
         assert resp.status_code == 404
 
     def test_get_telehealth_session_not_found(self, client):
@@ -47,22 +52,28 @@ class TestEnterpriseRoutes:
 
     def test_connect_ehr_no_org(self, client):
         """Cover lines 174-176 (PermissionError or ValueError)."""
-        resp = client.post("/api/v1/enterprise/ehr/connect", json={
-            "org_id": "nonexistent",
-            "ehr_system": "epic",
-            "client_id": "c",
-            "client_secret": "s",
-            "fhir_endpoint": "https://example.com/fhir",
-        })
+        resp = client.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": "nonexistent",
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://example.com/fhir",
+            },
+        )
         assert resp.status_code in (400, 403, 404)
 
     def test_export_patient_data_no_patient(self, client):
         """Cover lines 190-191."""
-        resp = client.post("/api/v1/enterprise/ehr/export", json={
-            "patient_id": "nonexistent",
-            "date_start": "2024-01-01",
-            "date_end": "2024-12-31",
-        })
+        resp = client.post(
+            "/api/v1/enterprise/ehr/export",
+            json={
+                "patient_id": "nonexistent",
+                "date_start": "2024-01-01",
+                "date_end": "2024-12-31",
+            },
+        )
         assert resp.status_code in (200, 400)
 
     def test_list_ehr_systems(self, client):
@@ -120,9 +131,13 @@ class TestAudioRoutes:
     def test_mix_mocked(self, client, monkeypatch):
         eng = self._mock_engine()
         monkeypatch.setattr("fluctara.api.v1.audio._lazy_engine", lambda sr: eng)
-        resp = client.post("/api/v1/audio/mix", json={
-            "duration_s": 0.1, "carriers": [],
-        })
+        resp = client.post(
+            "/api/v1/audio/mix",
+            json={
+                "duration_s": 0.1,
+                "carriers": [],
+            },
+        )
         assert resp.status_code == 200
 
 
@@ -149,9 +164,12 @@ class TestTherapyRoutes:
 
     def test_score_assessment_not_found(self, client):
         """Cover lines 233-236."""
-        resp = client.post("/api/v1/therapy/assessments/nonexistent/score", json={
-            "responses": [1, 2, 3],
-        })
+        resp = client.post(
+            "/api/v1/therapy/assessments/nonexistent/score",
+            json={
+                "responses": [1, 2, 3],
+            },
+        )
         assert resp.status_code == 404
 
     def test_get_progress_not_found(self, client):
@@ -161,16 +179,22 @@ class TestTherapyRoutes:
 
     def test_session_flow(self, client):
         """Cover lines 39, start/message/end."""
-        resp = client.post("/api/v1/therapy/session/start", json={
-            "user_id": "test_user",
-            "framework": "cbt",
-        })
+        resp = client.post(
+            "/api/v1/therapy/session/start",
+            json={
+                "user_id": "test_user",
+                "framework": "cbt",
+            },
+        )
         assert resp.status_code == 200
         session_id = resp.json().get("session_id")
         if session_id:
-            resp2 = client.post(f"/api/v1/therapy/session/{session_id}/message", json={
-                "text": "hello",
-            })
+            resp2 = client.post(
+                f"/api/v1/therapy/session/{session_id}/message",
+                json={
+                    "text": "hello",
+                },
+            )
             assert resp2.status_code == 200
             client.post(f"/api/v1/therapy/session/{session_id}/end")
 
@@ -206,31 +230,43 @@ class TestBiometricsRoutes:
 
     def test_eeg_band_powers_503(self, client):
         """Cover line 86."""
-        resp = client.post("/api/v1/biometrics/eeg/band_powers", json={
-            "signal": [0.1] * 256,
-        })
+        resp = client.post(
+            "/api/v1/biometrics/eeg/band_powers",
+            json={
+                "signal": [0.1] * 256,
+            },
+        )
         assert resp.status_code in (200, 503)
 
     def test_eeg_peak_503(self, client):
         """Cover line 94."""
-        resp = client.post("/api/v1/biometrics/eeg/peak_frequency", json={
-            "signal": [0.1] * 256,
-        })
+        resp = client.post(
+            "/api/v1/biometrics/eeg/peak_frequency",
+            json={
+                "signal": [0.1] * 256,
+            },
+        )
         assert resp.status_code in (200, 503)
 
     def test_eeg_artifact_503(self, client):
         """Cover line 103."""
-        resp = client.post("/api/v1/biometrics/eeg/artifact_check", json={
-            "signal": [0.1] * 256,
-        })
+        resp = client.post(
+            "/api/v1/biometrics/eeg/artifact_check",
+            json={
+                "signal": [0.1] * 256,
+            },
+        )
         assert resp.status_code in (200, 503)
 
     def test_coherence_503(self, client):
         """Cover line 111."""
-        resp = client.post("/api/v1/biometrics/coherence", json={
-            "hrv_signal": [0.1, 0.2, 0.3, 0.4],
-            "eeg_signal": [0.1, 0.2, 0.3, 0.4],
-        })
+        resp = client.post(
+            "/api/v1/biometrics/coherence",
+            json={
+                "hrv_signal": [0.1, 0.2, 0.3, 0.4],
+                "eeg_signal": [0.1, 0.2, 0.3, 0.4],
+            },
+        )
         assert resp.status_code in (200, 503)
 
     def test_loop_state_503(self, client):
@@ -250,10 +286,13 @@ class TestBiometricsRoutes:
 
     def test_loop_adapt_503(self, client):
         """Cover line 146."""
-        resp = client.post("/api/v1/biometrics/loop/adapt", json={
-            "metrics": [0.5],
-            "time_s": 1.0,
-        })
+        resp = client.post(
+            "/api/v1/biometrics/loop/adapt",
+            json={
+                "metrics": [0.5],
+                "time_s": 1.0,
+            },
+        )
         assert resp.status_code in (200, 503)
 
 
@@ -270,10 +309,13 @@ class TestProtocolRoutes:
 
     def test_iaf_from_eeg(self, client):
         """Cover lines 177-182."""
-        resp = client.post("/api/v1/protocols/iaf/from-eeg", json={
-            "signal": [0.5] * 256,
-            "sample_rate": 256.0,
-        })
+        resp = client.post(
+            "/api/v1/protocols/iaf/from-eeg",
+            json={
+                "signal": [0.5] * 256,
+                "sample_rate": 256.0,
+            },
+        )
         assert resp.status_code == 200
 
     def test_pac_measure_route_exists(self, client):
@@ -361,7 +403,7 @@ class TestCollabRoutes:
     collab engine unit tests in test_final_coverage.py)."""
 
     def test_routes_registered(self, client):
-        """Cover collab route registration — ORM lines 93,105,113,125,136,148,155,177,190,198,206,232."""
+        """Cover collab route registration."""
         routes = {r.path for r in client.app.routes}
         assert "/api/v1/collab/channels/{channel_id}/join" in routes
         assert "/api/v1/collab/channels/{channel_id}/leave" in routes
@@ -382,9 +424,13 @@ class TestCollabRoutes:
 class TestWellnessAIRoutes:
     def test_record_data(self, client):
         """Cover line 38 (dead code after return) and basic endpoint."""
-        resp = client.post("/api/v1/wellnessai/data/record", json={
-            "metric": "mood", "value": 7.0,
-        })
+        resp = client.post(
+            "/api/v1/wellnessai/data/record",
+            json={
+                "metric": "mood",
+                "value": 7.0,
+            },
+        )
         assert resp.status_code == 200
 
     def test_predict(self, client):
@@ -394,9 +440,12 @@ class TestWellnessAIRoutes:
 
     def test_risk_assess_invalid(self, client):
         """Cover lines 139-140."""
-        resp = client.post("/api/v1/wellnessai/risk/assess", json={
-            "risk_type": "burnout",
-        })
+        resp = client.post(
+            "/api/v1/wellnessai/risk/assess",
+            json={
+                "risk_type": "burnout",
+            },
+        )
         assert resp.status_code == 200
 
     def test_risk_monitor(self, client):
@@ -435,9 +484,13 @@ class TestWellnessAIRoutes:
 class TestCrossmodalRoutes:
     def test_set_master_invalid_mode(self, client):
         """Cover lines 72-73."""
-        resp = client.post("/api/v1/crossmodal/master", json={
-            "frequency": 10.0, "mode": "invalid_mode",
-        })
+        resp = client.post(
+            "/api/v1/crossmodal/master",
+            json={
+                "frequency": 10.0,
+                "mode": "invalid_mode",
+            },
+        )
         assert resp.status_code == 400
 
     def test_apply_pattern(self, client):
@@ -446,15 +499,21 @@ class TestCrossmodalRoutes:
         data = resp.json()
         if data.get("patterns"):
             pattern = data["patterns"][0]
-            resp2 = client.post("/api/v1/crossmodal/pattern", json={
-                "pattern_name": pattern,
-            })
+            resp2 = client.post(
+                "/api/v1/crossmodal/pattern",
+                json={
+                    "pattern_name": pattern,
+                },
+            )
             assert resp2.status_code == 200
 
     def test_apply_pattern_not_found(self, client):
-        resp = client.post("/api/v1/crossmodal/pattern", json={
-            "pattern_name": "nonexistent_pattern",
-        })
+        resp = client.post(
+            "/api/v1/crossmodal/pattern",
+            json={
+                "pattern_name": "nonexistent_pattern",
+            },
+        )
         assert resp.status_code == 404
 
 
@@ -493,9 +552,14 @@ class TestHubRoutes:
 
     def test_create_webhook_no_partner(self, client):
         """Cover line 83."""
-        resp = client.post("/api/v1/hub/webhooks", json={
-            "partner_id": "nonexistent", "url": "http://test", "events": ["test"],
-        })
+        resp = client.post(
+            "/api/v1/hub/webhooks",
+            json={
+                "partner_id": "nonexistent",
+                "url": "http://test",
+                "events": ["test"],
+            },
+        )
         assert resp.status_code == 404
 
     def test_delete_webhook_not_found(self, client):
@@ -535,28 +599,49 @@ class TestAuthRoutes:
     def test_register_and_login(self, client):
         """Cover lines 27, 34-46 (_secret ephemeral)."""
         import uuid
+
         email = f"test{uuid.uuid4().hex[:8]}@test.com"
-        resp = client.post("/api/v1/auth/register", json={
-            "email": email, "password": "test123456", "display_name": "Test",
-        })
+        resp = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": email,
+                "password": "test123456",
+                "display_name": "Test",
+            },
+        )
         assert resp.status_code == 201
 
     def test_register_duplicate(self, client):
         import uuid
+
         email = f"dup{uuid.uuid4().hex[:8]}@test.com"
-        client.post("/api/v1/auth/register", json={
-            "email": email, "password": "test123456", "display_name": "Test",
-        })
-        resp = client.post("/api/v1/auth/register", json={
-            "email": email, "password": "test123456", "display_name": "Test",
-        })
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": email,
+                "password": "test123456",
+                "display_name": "Test",
+            },
+        )
+        resp = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": email,
+                "password": "test123456",
+                "display_name": "Test",
+            },
+        )
         assert resp.status_code == 409
 
     def test_login_invalid(self, client):
         """Cover line 110."""
-        resp = client.post("/api/v1/auth/login", json={
-            "email": "nobody@test.com", "password": "wrong",
-        })
+        resp = client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "nobody@test.com",
+                "password": "wrong",
+            },
+        )
         assert resp.status_code == 401
 
     def test_get_me_user_not_found(self, client):
@@ -566,9 +651,12 @@ class TestAuthRoutes:
 
     def test_update_preferences(self, client):
         """Cover line 139. May return 401 if ephemeral secret differs."""
-        resp = client.patch("/api/v1/auth/preferences", json={
-            "preferences": {"theme": "dark"},
-        })
+        resp = client.patch(
+            "/api/v1/auth/preferences",
+            json={
+                "preferences": {"theme": "dark"},
+            },
+        )
         assert resp.status_code in (200, 401, 404)
 
 
@@ -614,24 +702,33 @@ class TestReportingRoutes:
 class TestDeviceRoutes:
     def test_connect_unknown_type(self, client):
         """Cover line 56 (unknown device type)."""
-        resp = client.post("/api/v1/devices/connect", json={
-            "device_type": "nonexistent_device",
-        })
+        resp = client.post(
+            "/api/v1/devices/connect",
+            json={
+                "device_type": "nonexistent_device",
+            },
+        )
         assert resp.status_code == 400
 
     def test_connect_with_eeg_config(self, client):
         """Cover line 60 (eeg_frequency_hz)."""
-        resp = client.post("/api/v1/devices/connect", json={
-            "device_type": "synthetic_eeg",
-            "eeg_frequency_hz": 10.0,
-        })
+        resp = client.post(
+            "/api/v1/devices/connect",
+            json={
+                "device_type": "synthetic_eeg",
+                "eeg_frequency_hz": 10.0,
+            },
+        )
         assert resp.status_code == 200
 
     def test_disconnect_not_found(self, client):
         """Cover lines 70-71."""
-        resp = client.post("/api/v1/devices/disconnect", json={
-            "device_id": "nonexistent",
-        })
+        resp = client.post(
+            "/api/v1/devices/disconnect",
+            json={
+                "device_id": "nonexistent",
+            },
+        )
         assert resp.status_code == 404
 
     def test_get_data_empty(self, client):
@@ -653,9 +750,13 @@ class TestI18nRoutes:
 
     def test_batch_get_translations(self, client):
         """Cover line 89."""
-        resp = client.post("/api/v1/i18n/translations/batch", json={
-            "keys": ["test_key"], "locale": "en",
-        })
+        resp = client.post(
+            "/api/v1/i18n/translations/batch",
+            json={
+                "keys": ["test_key"],
+                "locale": "en",
+            },
+        )
         assert resp.status_code == 200
 
     def test_translation_coverage(self, client):
@@ -704,38 +805,57 @@ class TestImmersiveRoutes:
 class TestMobileRoutes:
     def test_register_invalid_platform(self, client):
         """Cover lines 87-88."""
-        resp = client.post("/api/v1/mobile/device/register", json={
-            "user_id": "u1", "platform": "invalid_platform",
-        })
+        resp = client.post(
+            "/api/v1/mobile/device/register",
+            json={
+                "user_id": "u1",
+                "platform": "invalid_platform",
+            },
+        )
         assert resp.status_code in (200, 400)
 
     def test_update_push_token_not_found(self, client):
         """Cover lines 96-97."""
-        resp = client.patch("/api/v1/mobile/device/nonexistent/push-token", json={
-            "push_token": "token123",
-        })
+        resp = client.patch(
+            "/api/v1/mobile/device/nonexistent/push-token",
+            json={
+                "push_token": "token123",
+            },
+        )
         assert resp.status_code == 404
 
     def test_queue_sync_invalid(self, client):
         """Cover lines 111-112."""
-        resp = client.post("/api/v1/mobile/sync/queue", json={
-            "device_id": "nonexistent", "resource_type": "session",
-            "resource_id": "s1",
-        })
+        resp = client.post(
+            "/api/v1/mobile/sync/queue",
+            json={
+                "device_id": "nonexistent",
+                "resource_type": "session",
+                "resource_id": "s1",
+            },
+        )
         assert resp.status_code in (200, 400)
 
     def test_sync_batch(self, client):
         """Cover line 118."""
-        resp = client.post("/api/v1/mobile/sync/batch", json={
-            "device_id": "dev1", "items": [],
-        })
+        resp = client.post(
+            "/api/v1/mobile/sync/batch",
+            json={
+                "device_id": "dev1",
+                "items": [],
+            },
+        )
         assert resp.status_code == 200
 
     def test_healthkit_authorize_invalid(self, client):
         """Cover lines 135-136."""
-        resp = client.post("/api/v1/mobile/healthkit/authorize", json={
-            "user_id": "u1", "types": ["invalid"],
-        })
+        resp = client.post(
+            "/api/v1/mobile/healthkit/authorize",
+            json={
+                "user_id": "u1",
+                "types": ["invalid"],
+            },
+        )
         assert resp.status_code in (200, 400)
 
 
@@ -762,9 +882,13 @@ class TestEntrainmentRoutes:
 
     def test_start_no_rust(self, client):
         """Cover line 90."""
-        resp = client.post("/api/v1/entrainment/start", json={
-            "protocol_id": "instant_calm", "session_id": "test_sess_rt",
-        })
+        resp = client.post(
+            "/api/v1/entrainment/start",
+            json={
+                "protocol_id": "instant_calm",
+                "session_id": "test_sess_rt",
+            },
+        )
         assert resp.status_code in (200, 503)
 
 
@@ -776,9 +900,12 @@ class TestEntrainmentRoutes:
 class TestSDKRoutes:
     def test_update_branding_not_found(self, client):
         """Cover line 99."""
-        resp = client.patch("/api/v1/sdk/organizations/fake/branding", json={
-            "branding": {"color": "blue"},
-        })
+        resp = client.patch(
+            "/api/v1/sdk/organizations/fake/branding",
+            json={
+                "branding": {"color": "blue"},
+            },
+        )
         assert resp.status_code == 404
 
     def test_get_license_not_found(self, client):
@@ -793,9 +920,13 @@ class TestSDKRoutes:
 
     def test_add_clinician_not_found(self, client):
         """Cover line 132."""
-        resp = client.post("/api/v1/sdk/organizations/fake/clinicians", json={
-            "name": "Dr. X", "email": "x@test.com",
-        })
+        resp = client.post(
+            "/api/v1/sdk/organizations/fake/clinicians",
+            json={
+                "name": "Dr. X",
+                "email": "x@test.com",
+            },
+        )
         assert resp.status_code == 400
 
     def test_deactivate_clinician_not_found(self, client):
@@ -805,23 +936,33 @@ class TestSDKRoutes:
 
     def test_add_patient_not_found(self, client):
         """Cover line 157."""
-        resp = client.post("/api/v1/sdk/organizations/fake/patients", json={
-            "clinician_id": "c1", "identifier": "p1",
-        })
+        resp = client.post(
+            "/api/v1/sdk/organizations/fake/patients",
+            json={
+                "clinician_id": "c1",
+                "identifier": "p1",
+            },
+        )
         assert resp.status_code == 400
 
     def test_assign_protocol_not_found(self, client):
         """Cover line 172."""
-        resp = client.post("/api/v1/sdk/patients/fake/assign-protocol", json={
-            "protocol_id": "p1",
-        })
+        resp = client.post(
+            "/api/v1/sdk/patients/fake/assign-protocol",
+            json={
+                "protocol_id": "p1",
+            },
+        )
         assert resp.status_code == 404
 
     def test_create_widget_not_found(self, client):
         """Cover line 194."""
-        resp = client.post("/api/v1/sdk/organizations/fake/widgets", json={
-            "widget_type": "session_player",
-        })
+        resp = client.post(
+            "/api/v1/sdk/organizations/fake/widgets",
+            json={
+                "widget_type": "session_player",
+            },
+        )
         assert resp.status_code == 404
 
     def test_embed_code_not_found(self, client):
@@ -838,9 +979,12 @@ class TestSDKRoutes:
 class TestHardwareV2Routes:
     def test_connect_unknown_provider(self, client):
         """Cover lines 62-63."""
-        resp = client.post("/api/v1/hardwarev2/providers/unknown/connect", json={
-            "access_token": "tok",
-        })
+        resp = client.post(
+            "/api/v1/hardwarev2/providers/unknown/connect",
+            json={
+                "access_token": "tok",
+            },
+        )
         assert resp.status_code == 404
 
     def test_disconnect_not_found(self, client):
@@ -879,37 +1023,52 @@ class TestWebXRRoutes:
 
     def test_join_room_not_found(self, client):
         """Cover line 123."""
-        resp = client.post("/api/v1/webxr/rooms/fake/join", json={
-            "session_id": "s1",
-        })
+        resp = client.post(
+            "/api/v1/webxr/rooms/fake/join",
+            json={
+                "session_id": "s1",
+            },
+        )
         assert resp.status_code == 404
 
     def test_leave_room_not_found(self, client):
         """Cover line 131."""
-        resp = client.post("/api/v1/webxr/rooms/fake/leave", json={
-            "session_id": "s1",
-        })
+        resp = client.post(
+            "/api/v1/webxr/rooms/fake/leave",
+            json={
+                "session_id": "s1",
+            },
+        )
         assert resp.status_code == 404
 
     def test_hand_tracking_not_found(self, client):
         """Cover line 147."""
-        resp = client.post("/api/v1/webxr/sessions/fake/hand-tracking", json={
-            "data": {},
-        })
+        resp = client.post(
+            "/api/v1/webxr/sessions/fake/hand-tracking",
+            json={
+                "data": {},
+            },
+        )
         assert resp.status_code == 404
 
     def test_eye_tracking_not_found(self, client):
         """Cover line 155."""
-        resp = client.post("/api/v1/webxr/sessions/fake/eye-tracking", json={
-            "data": {},
-        })
+        resp = client.post(
+            "/api/v1/webxr/sessions/fake/eye-tracking",
+            json={
+                "data": {},
+            },
+        )
         assert resp.status_code == 404
 
     def test_biometrics_not_found(self, client):
         """Cover line 163."""
-        resp = client.post("/api/v1/webxr/sessions/fake/biometrics", json={
-            "data": {},
-        })
+        resp = client.post(
+            "/api/v1/webxr/sessions/fake/biometrics",
+            json={
+                "data": {},
+            },
+        )
         assert resp.status_code == 404
 
     def test_audio_sources_not_found(self, client):
@@ -919,9 +1078,12 @@ class TestWebXRRoutes:
 
     def test_update_audio_source_not_found(self, client):
         """Cover line 179."""
-        resp = client.patch("/api/v1/webxr/sessions/fake/audio-sources/src1", json={
-            "updates": {},
-        })
+        resp = client.patch(
+            "/api/v1/webxr/sessions/fake/audio-sources/src1",
+            json={
+                "updates": {},
+            },
+        )
         assert resp.status_code == 404
 
     def test_room_state_not_found(self, client):
@@ -956,9 +1118,13 @@ class TestFederatedRoutes:
 
     def test_submit_update_bad(self, client):
         """Cover line 144."""
-        resp = client.post("/api/v1/federated/rounds/fake/submit", json={
-            "participant_id": "p1", "weights": [1.0],
-        })
+        resp = client.post(
+            "/api/v1/federated/rounds/fake/submit",
+            json={
+                "participant_id": "p1",
+                "weights": [1.0],
+            },
+        )
         assert resp.status_code == 400
 
     def test_aggregate_bad(self, client):
@@ -1154,9 +1320,12 @@ class TestExpansionRoutes:
 
     def test_record_anxiety_not_found(self, client):
         """Cover line 85."""
-        resp = client.post("/api/v1/expansion/sessions/fake/anxiety", json={
-            "score": 5.0,
-        })
+        resp = client.post(
+            "/api/v1/expansion/sessions/fake/anxiety",
+            json={
+                "score": 5.0,
+            },
+        )
         assert resp.status_code == 404
 
 
@@ -1200,9 +1369,13 @@ class TestSyncRoutes:
 
     def test_rate_not_found(self, client):
         """Cover line 99."""
-        resp = client.post("/api/v1/sync/rate", json={
-            "protocol_id": "nonexistent", "rating": 4.0,
-        })
+        resp = client.post(
+            "/api/v1/sync/rate",
+            json={
+                "protocol_id": "nonexistent",
+                "rating": 4.0,
+            },
+        )
         assert resp.status_code == 404
 
 
@@ -1429,7 +1602,10 @@ class TestProtocolsGaps:
     def test_theta_gamma_pac(self, client):
         import math
 
-        signal = [math.sin(2 * math.pi * 6 * t / 256) + math.sin(2 * math.pi * 40 * t / 256) for t in range(512)]
+        signal = [
+            math.sin(2 * math.pi * 6 * t / 256) + math.sin(2 * math.pi * 40 * t / 256)
+            for t in range(512)
+        ]
         r = client.post(
             "/api/v1/protocols/theta-gamma/pac",
             json={"signal": signal, "sample_rate": 256.0},
@@ -1640,17 +1816,13 @@ class TestEntrainmentMocked:
 
     def test_tick_session(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/tick", json={"session_id": "s1", "dt_s": 1.0})
         assert r.status_code == 200
 
     def test_snapshot(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.get("/api/v1/entrainment/snapshot/s1")
         assert r.status_code == 200
         assert r.json()["snapshot"] is not None
@@ -1658,34 +1830,26 @@ class TestEntrainmentMocked:
     def test_snapshot_none(self, client, monkeypatch):
         eng = self._mock_eng()
         eng.snapshot.return_value = None
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.get("/api/v1/entrainment/snapshot/s1")
         assert r.status_code == 200
         assert r.json()["snapshot"] is None
 
     def test_target(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.get("/api/v1/entrainment/target/s1")
         assert r.status_code == 200
 
     def test_pause(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/pause/s1")
         assert r.status_code == 200
 
     def test_resume(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/resume/s1")
         assert r.status_code == 200
 
@@ -1694,9 +1858,7 @@ class TestEntrainmentMocked:
 
         eng = self._mock_eng()
         ent_mod._sessions["s1"] = eng
-        monkeypatch.setattr(
-            "fluctara.api.v1.entrainment._get_engine", lambda sid: eng
-        )
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/stop/s1")
         assert r.status_code == 200
         assert r.json()["state"] == "stopped"
@@ -1742,9 +1904,7 @@ class TestCollabGaps:
         assert r.status_code == 404
 
     def test_remove_reaction_not_found(self, client):
-        r = client.delete(
-            "/api/v1/collab/messages/nonexistent/reactions?user_id=u1&emoji=👍"
-        )
+        r = client.delete("/api/v1/collab/messages/nonexistent/reactions?user_id=u1&emoji=👍")
         assert r.status_code == 404
 
     def test_pin_message_not_found(self, client):
