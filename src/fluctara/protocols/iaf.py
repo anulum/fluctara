@@ -17,6 +17,13 @@ from enum import StrEnum
 
 import numpy as np
 
+try:
+    from fluctara_engine import py_detect_iaf as _rust_detect_iaf
+
+    HAS_RUST_IAF = True
+except ImportError:
+    HAS_RUST_IAF = False
+
 POPULATION_IAF = 10.0  # Hz — Klimesch 1999
 IAF_MIN, IAF_MAX = 7.5, 13.0
 AGE_DECLINE = 0.015  # Hz/year after age 20 — Grandy et al. 2013
@@ -94,7 +101,15 @@ def estimate_iaf(age: int, traits: list[str] | None = None) -> IAFProfile:
 
 
 def detect_iaf_from_eeg(eeg_data: np.ndarray, sample_rate: float = 256.0) -> IAFProfile:
-    """Peak frequency in 7–13 Hz via Welch PSD."""
+    """Peak frequency in 7–13 Hz via windowed FFT.
+
+    Delegates to Rust ``py_detect_iaf`` when the compiled extension is
+    available, falling back to numpy otherwise.
+    """
+    if HAS_RUST_IAF:
+        peak_hz, confidence, detected = _rust_detect_iaf(eeg_data.tolist(), sample_rate)
+        source = "eeg_measured" if detected else "default"
+        return IAFProfile(peak_hz, confidence, source)
     freqs = np.fft.rfftfreq(len(eeg_data), d=1.0 / sample_rate)
     power = np.abs(np.fft.rfft(eeg_data * np.hanning(len(eeg_data)))) ** 2
     alpha_mask = (freqs >= 7.0) & (freqs <= 13.0)

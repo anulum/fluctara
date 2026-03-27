@@ -12,4 +12,5 @@
 //! is not compiled.
 
 pub mod breath;
+pub mod iaf;
 pub mod pll;

@@ -1853,7 +1853,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_protocols::{breath, pll};
+use fluctara_protocols::{breath, iaf, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
 struct PyPhaseLockLoop {
@@ -1920,6 +1920,14 @@ fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)
         .map(|r| (r.rmssd, r.sdnn, r.coherence))
 }
 
+/// Detect Individual Alpha Frequency from EEG signal.
+/// Returns (peak_hz, confidence, detected) or None if signal too short.
+#[pyfunction]
+fn py_detect_iaf(eeg_data: Vec<f64>, sample_rate: f64) -> (f64, f64, bool) {
+    let result = iaf::detect_iaf(&eeg_data, sample_rate);
+    (result.peak_hz, result.confidence, result.detected)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -1968,5 +1976,6 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyPhaseLockLoop>()?;
     m.add_class::<PyFrequencyTracker>()?;
     m.add_function(wrap_pyfunction!(py_compute_hrv_coherence, m)?)?;
+    m.add_function(wrap_pyfunction!(py_detect_iaf, m)?)?;
     Ok(())
 }
