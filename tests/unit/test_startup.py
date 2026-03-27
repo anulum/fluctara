@@ -234,7 +234,8 @@ def test_mobile_route_import_defers_engine_stack():
         "targets = ['fluctara.mobile.engine', 'fluctara.mobile.orm_engine']; "
         "import fluctara.api.v1.mobile as mod; "
         "before = {name: name in sys.modules for name in targets}; "
-        "mod.register_device(mod.RegisterDeviceRequest(user_id='u1', platform='ios')); mod._engine(None); "
+        "mod.register_device(mod.RegisterDeviceRequest(user_id='u1', platform='ios')); "
+        "mod._engine(None); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
@@ -370,6 +371,58 @@ def test_cgp_module_import_defers_helper_stacks():
     loaded = json.loads(result.stdout)
     assert all(not value for value in loaded["before"].values())
     assert all(loaded["after"].values())
+
+
+def test_temporal_route_import_defers_engine_stack():
+    script = (
+        "import sys, json; "
+        "targets = ['fluctara.temporal.engine', 'fluctara.temporal.orm_engine']; "
+        "import fluctara.api.v1.temporal as mod; "
+        "before = {name: name in sys.modules for name in targets}; "
+        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
+        "mod._engine(None); "
+        "after = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert all(not value for value in loaded["before"].values())
+    assert all(loaded["after"].values())
+
+
+def test_temporal_orm_import_does_not_pull_signal_engine():
+    script = (
+        "import sys, json; "
+        "before = {"
+        "'engine': 'fluctara.temporal.engine' in sys.modules, "
+        "'orm': 'fluctara.temporal.orm_engine' in sys.modules"
+        "}; "
+        "from fluctara.temporal.orm_engine import ORMTemporalEngine; "
+        "after = {"
+        "'engine': 'fluctara.temporal.engine' in sys.modules, "
+        "'orm': 'fluctara.temporal.orm_engine' in sys.modules"
+        "}; "
+        "print(json.dumps({'before': before, 'after': after, "
+        "'name': ORMTemporalEngine.__name__}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded["before"] == {"engine": False, "orm": False}
+    assert loaded["after"] == {"engine": False, "orm": True}
+    assert loaded["name"] == "ORMTemporalEngine"
+
 
 
 def test_registry_load_produces_all_routers():

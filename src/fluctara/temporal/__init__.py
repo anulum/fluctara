@@ -5,6 +5,19 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # License: GNU AGPL v3 | Commercial licensing available
 
-from fluctara.temporal.engine import TemporalEngine
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from fluctara.temporal.engine import TemporalEngine
 
 __all__ = ["TemporalEngine"]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "TemporalEngine":
+        from fluctara.temporal.engine import TemporalEngine
+
+        return TemporalEngine
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

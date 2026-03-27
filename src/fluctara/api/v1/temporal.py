@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
-from fluctara.temporal.engine import TemporalEngine
-from fluctara.temporal.orm_engine import ORMTemporalEngine
+
+if TYPE_CHECKING:
+    from fluctara.temporal.engine import TemporalEngine
+    from fluctara.temporal.orm_engine import ORMTemporalEngine
 
 router = APIRouter(prefix="/api/v1/temporal", tags=["temporal"])
 
@@ -28,14 +31,16 @@ _inmem: TemporalEngine | None = None
 def _get_inmem() -> TemporalEngine:
     global _inmem
     if _inmem is None:
+        from fluctara.temporal.engine import TemporalEngine
+
         _inmem = TemporalEngine()
     return _inmem
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMTemporalEngine:
-    return ORMTemporalEngine(db=db)
+    from fluctara.temporal.orm_engine import ORMTemporalEngine
 
-    return _engine
+    return ORMTemporalEngine(db=db)
 
 
 class IngestRequest(BaseModel):

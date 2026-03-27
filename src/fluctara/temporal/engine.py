@@ -17,8 +17,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
-
-import numpy as np
+from functools import lru_cache
 
 HISTORICAL_EVENTS = [
     {
@@ -65,20 +64,43 @@ HISTORICAL_EVENTS = [
     },
 ]
 
-TEMPLATES = {
-    "circadian": np.sin(np.linspace(0, 2 * np.pi, 100)),
-    "weekly": (
-        np.sin(np.linspace(0, 2 * np.pi, 100)) * 0.7 + np.sin(np.linspace(0, 4 * np.pi, 100)) * 0.3
-    ),
-    "stress_response": np.concatenate(
-        [
-            np.linspace(0, 1, 20),
-            np.exp(-np.linspace(0, 3, 80)),
-        ]
-    ),
-    "recovery": 1 - np.exp(-np.linspace(0, 4, 100)),
-    "entrainment": (np.sin(np.linspace(0, 2 * np.pi, 100)) * (1 - np.exp(-np.linspace(0, 4, 100)))),
-}
+
+def _np():
+    import numpy as np
+
+    return np
+
+
+@lru_cache(maxsize=1)
+def _normalized_templates():
+    np = _np()
+    templates = {
+        "circadian": np.sin(np.linspace(0, 2 * np.pi, 100)),
+        "weekly": (
+            np.sin(np.linspace(0, 2 * np.pi, 100)) * 0.7
+            + np.sin(np.linspace(0, 4 * np.pi, 100)) * 0.3
+        ),
+        "stress_response": np.concatenate(
+            [
+                np.linspace(0, 1, 20),
+                np.exp(-np.linspace(0, 3, 80)),
+            ]
+        ),
+        "recovery": 1 - np.exp(-np.linspace(0, 4, 100)),
+        "entrainment": (
+            np.sin(np.linspace(0, 2 * np.pi, 100))
+            * (1 - np.exp(-np.linspace(0, 4, 100)))
+        ),
+    }
+    return {
+        name: (template - template.mean()) / (template.std() + 1e-10)
+        for name, template in templates.items()
+    }
+
+
+@lru_cache(maxsize=1)
+def _historical_event_dates():
+    return [(evt, datetime.strptime(evt["date"], "%Y-%m-%d")) for evt in HISTORICAL_EVENTS]
 
 
 @dataclass
@@ -104,6 +126,7 @@ class TemporalEngine:
         self, signal_name: str, min_freq: float = 0.001, max_freq: float = 1.0
     ) -> list[dict]:
         """FFT-based cycle detection with Hann windowing."""
+        np = _np()
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 64:
             return []
@@ -120,6 +143,7 @@ class TemporalEngine:
         if not np.any(mask):
             return []
 
+        masked_spectrum = spectrum[mask]
         p, f = power[mask], freqs[mask]
         threshold = np.mean(p) * 2
         cycles = []
@@ -131,7 +155,7 @@ class TemporalEngine:
                         "frequency_hz": round(float(f[i]), 6),
                         "period_s": round(period, 2),
                         "amplitude": round(float(np.sqrt(2 * p[i] / len(centered))), 4),
-                        "phase": round(float(np.angle(spectrum[mask][i])), 4),
+                        "phase": round(float(np.angle(masked_spectrum[i])), 4),
                         "power": round(float(p[i]), 2),
                         "time_scale": _classify_timescale(period),
                     }
@@ -140,6 +164,7 @@ class TemporalEngine:
         return cycles[:10]
 
     def detect_trend(self, signal_name: str) -> dict:
+        np = _np()
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 10:
             return {"direction": "stable", "strength": 0.0}
@@ -161,6 +186,7 @@ class TemporalEngine:
 
     def predict(self, signal_name: str, horizon_s: float, n_points: int = 50) -> dict:
         """Ensemble prediction: degree-2 polynomial trend + top-3 cycle overlay."""
+        np = _np()
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 30:
             return {"values": [], "confidence": 0.0}
@@ -191,6 +217,7 @@ class TemporalEngine:
 
     def correlate(self, signal_names: list[str], max_lag: int = 100) -> list[dict]:
         """Pairwise cross-correlation between buffered signals."""
+        np = _np()
         results = []
         for i, s1 in enumerate(signal_names):
             for s2 in signal_names[i + 1 :]:
@@ -225,20 +252,20 @@ class TemporalEngine:
 
     def match_templates(self, signal_name: str, threshold: float = 0.7) -> list[dict]:
         """Sliding-window template matching against canonical waveforms."""
+        np = _np()
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 100:
             return []
         data = np.array(buf.values)
         data_norm = (data - data.mean()) / (data.std() + 1e-10)
         matches = []
-        for name, template in TEMPLATES.items():
+        for name, template in _normalized_templates().items():
             n = len(template)
             if len(data_norm) < n:
                 continue
-            t_norm = (template - template.mean()) / (template.std() + 1e-10)
             best_corr, best_pos = 0.0, 0
             for start in range(0, len(data_norm) - n + 1, max(1, n // 4)):
-                r = float(np.corrcoef(data_norm[start : start + n], t_norm)[0, 1])
+                r = float(np.corrcoef(data_norm[start : start + n], template)[0, 1])
                 if abs(r) > abs(best_corr):
                     best_corr, best_pos = r, start
             if abs(best_corr) >= threshold:
@@ -251,8 +278,7 @@ class TemporalEngine:
         """Historical events within window or on anniversary."""
         target = date.replace(tzinfo=None) if date.tzinfo else date
         results = []
-        for evt in HISTORICAL_EVENTS:
-            evt_date = datetime.strptime(evt["date"], "%Y-%m-%d")
+        for evt, evt_date in _historical_event_dates():
             delta = abs((target - evt_date).days)
             if delta <= window_days:
                 results.append({**evt, "distance_days": delta})
