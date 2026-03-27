@@ -1853,6 +1853,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
+use fluctara_analytics::correlation as rust_corr;
 use fluctara_protocols::{breath, iaf, pac, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
@@ -1918,6 +1919,19 @@ impl PyFrequencyTracker {
 fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)> {
     breath::compute_hrv_coherence(&rr_intervals_ms)
         .map(|r| (r.rmssd, r.sdnn, r.coherence))
+}
+
+/// Pearson correlation coefficient between two float lists.
+#[pyfunction]
+fn py_pearson_r(x: Vec<f64>, y: Vec<f64>) -> f64 {
+    rust_corr::pearson_r(&x, &y)
+}
+
+/// Lagged cross-correlation. Returns list of (lag, r) tuples.
+#[pyfunction]
+#[pyo3(signature = (x, y, max_lag=7))]
+fn py_lagged_correlation(x: Vec<f64>, y: Vec<f64>, max_lag: i32) -> Vec<(i32, f64)> {
+    rust_corr::lagged_correlation(&x, &y, max_lag)
 }
 
 /// Measure phase-amplitude coupling between theta and gamma bands.
@@ -1998,5 +2012,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_compute_hrv_coherence, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_iaf, m)?)?;
     m.add_function(wrap_pyfunction!(py_measure_pac, m)?)?;
+    // Analytics
+    m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
+    m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     Ok(())
 }

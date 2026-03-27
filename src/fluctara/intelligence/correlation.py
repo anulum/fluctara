@@ -15,6 +15,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+try:
+    from fluctara_engine import py_pearson_r as _rust_pearson_r
+
+    HAS_RUST_CORR = True
+except ImportError:
+    HAS_RUST_CORR = False
+
 
 @dataclass
 class CorrelationResult:
@@ -37,7 +44,12 @@ class CorrelationInsight:
 
 
 def pearson_r(x: list[float], y: list[float]) -> float:
-    """Pearson correlation coefficient. Returns 0.0 if insufficient data."""
+    """Pearson correlation coefficient. Returns 0.0 if insufficient data.
+
+    Delegates to Rust when the compiled extension is available.
+    """
+    if HAS_RUST_CORR:
+        return _rust_pearson_r(x, y)
     n = min(len(x), len(y))
     if n < 3:
         return 0.0
