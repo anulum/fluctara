@@ -1853,7 +1853,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_protocols::{breath, iaf, pll};
+use fluctara_protocols::{breath, iaf, pac, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
 struct PyPhaseLockLoop {
@@ -1920,6 +1920,26 @@ fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)
         .map(|r| (r.rmssd, r.sdnn, r.coherence))
 }
 
+/// Measure phase-amplitude coupling between theta and gamma bands.
+/// Returns (modulation_index, preferred_phase, coupling_strength, theta_power, gamma_power).
+#[pyfunction]
+#[pyo3(signature = (eeg_data, sample_rate=256.0, theta_band=(4.0, 8.0), gamma_band=(30.0, 100.0)))]
+fn py_measure_pac(
+    eeg_data: Vec<f64>,
+    sample_rate: f64,
+    theta_band: (f64, f64),
+    gamma_band: (f64, f64),
+) -> (f64, f64, f64, f64, f64) {
+    let result = pac::measure_pac(&eeg_data, sample_rate, theta_band, gamma_band);
+    (
+        result.modulation_index,
+        result.preferred_phase,
+        result.coupling_strength,
+        result.theta_power,
+        result.gamma_power,
+    )
+}
+
 /// Detect Individual Alpha Frequency from EEG signal.
 /// Returns (peak_hz, confidence, detected) or None if signal too short.
 #[pyfunction]
@@ -1977,5 +1997,6 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFrequencyTracker>()?;
     m.add_function(wrap_pyfunction!(py_compute_hrv_coherence, m)?)?;
     m.add_function(wrap_pyfunction!(py_detect_iaf, m)?)?;
+    m.add_function(wrap_pyfunction!(py_measure_pac, m)?)?;
     Ok(())
 }

@@ -18,6 +18,13 @@ from enum import StrEnum
 
 import numpy as np
 
+try:
+    from fluctara_engine import py_measure_pac as _rust_measure_pac
+
+    HAS_RUST_PAC = True
+except ImportError:
+    HAS_RUST_PAC = False
+
 
 class CouplingMode(StrEnum):
     MEMORY_ENCODING = "memory_encoding"
@@ -81,7 +88,17 @@ def measure_pac(
     theta_band: tuple[float, float] = (4, 8),
     gamma_band: tuple[float, float] = (30, 100),
 ) -> PACResult:
-    """Phase-amplitude coupling via mean vector length."""
+    """Phase-amplitude coupling via mean vector length (Canolty et al. 2006).
+
+    Delegates to Rust ``py_measure_pac`` when the compiled extension is
+    available, falling back to numpy otherwise.
+    """
+    if HAS_RUST_PAC:
+        mi, pref, cs, tp, gp = _rust_measure_pac(
+            eeg_data.tolist(), sample_rate, theta_band, gamma_band
+        )
+        return PACResult(mi, pref, cs, tp, gp)
+
     n = len(eeg_data)
     freqs = np.fft.fftfreq(n, d=1.0 / sample_rate)
     spectrum = np.fft.fft(eeg_data)
@@ -90,7 +107,6 @@ def measure_pac(
         mask = (np.abs(freqs) >= lo) & (np.abs(freqs) <= hi)
         filtered = np.zeros_like(spectrum)
         filtered[mask] = spectrum[mask]
-        # Zero negative frequencies → analytic signal
         pos_mask = mask & (freqs >= 0)
         analytic = np.zeros_like(spectrum)
         analytic[pos_mask] = 2 * filtered[pos_mask]

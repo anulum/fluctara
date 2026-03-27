@@ -199,6 +199,8 @@ class PACRequest(BaseModel):
 
 @router.post("/theta-gamma/pac")
 def measure_pac(req: PACRequest):
+    from dataclasses import asdict
+
     import numpy as np
 
     from fluctara.protocols.theta_gamma import measure_pac
@@ -206,11 +208,10 @@ def measure_pac(req: PACRequest):
     result = measure_pac(
         np.array(req.signal),
         req.sample_rate,
-        req.theta_hz,
-        req.gamma_hz,
-        req.bandwidth,
+        (req.theta_hz - req.bandwidth, req.theta_hz + req.bandwidth),
+        (req.gamma_hz - req.bandwidth, req.gamma_hz + req.bandwidth),
     )
-    return result
+    return asdict(result)
 
 
 @router.get("/theta-gamma/modes")
