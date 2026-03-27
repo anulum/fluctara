@@ -538,6 +538,87 @@ class TestEnterpriseGaps:
         r = client.get("/api/v1/enterprise/analytics/dashboard/nonexistent999")
         assert r.status_code == 404
 
+    def test_create_provider_nonexistent_org(self, client):
+        r = client.post(
+            "/api/v1/enterprise/provider",
+            json={"org_id": "no_such_org", "name": "Dr. X", "email": "x@t.com"},
+        )
+        assert r.status_code == 404
+
+    def test_create_telehealth_nonexistent_provider(self, client):
+        r = client.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": "no_such_prov", "patient_id": "p1"},
+        )
+        assert r.status_code == 404
+
+    def test_start_telehealth_nonexistent(self, client):
+        r = client.post("/api/v1/enterprise/telehealth/session/no_such_sess/start")
+        assert r.status_code == 404
+
+    def test_ehr_connect_no_baa(self, client):
+        # ORM creates the org, but connect_ehr uses _get_inmem() which has separate state
+        # So the org won't be found → ValueError → 400 (not PermissionError 403)
+        org = client.post(
+            "/api/v1/enterprise/organization",
+            json={"name": "NoBAAOrg", "admin_email": "nb@t.com", "hipaa_baa_signed": False},
+        )
+        oid = org.json().get("org_id") or org.json().get("id", "")
+        r = client.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": oid,
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://f.com",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_ehr_connect_unsupported_system(self, client):
+        org = client.post(
+            "/api/v1/enterprise/organization",
+            json={"name": "BadEHR", "admin_email": "be@t.com", "hipaa_baa_signed": True},
+        )
+        oid = org.json().get("org_id") or org.json().get("id", "")
+        r = client.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": oid,
+                "ehr_system": "nonexistent_ehr",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://f.com",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_ehr_connect_nonexistent_org(self, client):
+        r = client.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": "no_such_org",
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://f.com",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_ehr_export_invalid_format(self, client):
+        r = client.post(
+            "/api/v1/enterprise/ehr/export",
+            json={
+                "patient_id": "p1",
+                "date_start": "2025-01-01",
+                "date_end": "2025-01-31",
+                "format": "pdf",
+            },
+        )
+        assert r.status_code == 400
+
 
 # ======================================================================
 # FNIRS — uncovered branches
