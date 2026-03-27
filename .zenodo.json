@@ -1,0 +1,35 @@
+{
+  "title": "Fluctara: Consciousness-Grade Audio Entrainment Engine",
+  "description": "Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. Generates personalized binaural/isochronic protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics.",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Šotek, Miroslav",
+      "orcid": "0009-0009-3560-0851",
+      "affiliation": "Anulum"
+    }
+  ],
+  "license": {
+    "id": "AGPL-3.0-or-later"
+  },
+  "keywords": [
+    "audio-entrainment",
+    "binaural-beats",
+    "neuroscience",
+    "rust",
+    "python",
+    "scpn",
+    "consciousness",
+    "biometrics",
+    "closed-loop",
+    "evs"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/anulum/fluctara",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ],
+  "version": "0.1.0"
+}

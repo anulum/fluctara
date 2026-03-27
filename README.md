@@ -1,70 +1,124 @@
 # Fluctara
 
-Consciousness-grade audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics.
+<p align="center">
+  <img src="docs/assets/fluctara_repo_header.png" width="1280" alt="Fluctara — Consciousness-Grade Audio Entrainment Engine">
+</p>
 
-Rust-first computation with Python orchestration. 11 Rust crates, 60+ Python modules, 30+ device integrations, 1,050+ tests.
+[![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
+[![Tests](https://img.shields.io/badge/tests-3904_passing-brightgreen)](https://github.com/anulum/fluctara)
+[![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
-**Status:** Pre-Alpha (v0.1.0)
+**Version:** 0.1.0
+**Status:** 3,492 Python tests + 412 Rust tests passing | 13 Rust crates | 325 Python modules | 734 REST routes + 7 WebSocket endpoints | 48 Sphinx documentation pages | 30+ device integrations
+
+Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalized binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 734 versioned REST endpoints and 7 real-time WebSocket streams.
+
+## Feature Highlights
+
+| Capability | Detail |
+|-----------|--------|
+| **SCPN Physics** | 16-layer coupled oscillator model, Euler-Maruyama stochastic integrator (UPDE), phase-amplitude coupling |
+| **Audio Synthesis** | Binaural beats, isochronic tones, spatial audio, noise generators — all in Rust |
+| **Closed-Loop Control** | Real-time PID feedback from EEG/HRV/fNIRS to entrainment parameters |
+| **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
+| **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
+| **Device Integrations** | 30+ devices: EEG (Muse, OpenBCI, Emotiv), HR (Polar, Oura, Whoop), fNIRS (Mendi), metabolic (Dexcom, Libre) |
+| **Rust Engine** | 13 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics |
+| **API Surface** | 67 REST routers (734 routes), 7 WebSocket streams, Pydantic request/response models |
+| **ORM Layer** | 36 SQLAlchemy-backed engines, Alembic migrations, repository pattern |
+| **Test Coverage** | 3,904 tests (3,492 Python + 412 Rust), 75%+ coverage gate in CI |
 
 ## Architecture
 
+```mermaid
+graph TD
+    subgraph "Rust Workspace (fluctara-rs/) — All Computation"
+        A[fluctara-types] --> B[fluctara-core]
+        B --> C[fluctara-physics<br/>UPDE Solver · CGP Orbital]
+        B --> D[fluctara-signal<br/>FFT · EDF+ · Voice Analysis]
+        B --> E[fluctara-audio<br/>Binaural · Isochronic · Cymatics]
+        C --> F[fluctara-entrainment<br/>Phase Sequencing · 6 Protocols]
+        D --> G[fluctara-evs<br/>EVS Scoring Engine]
+        C --> H[fluctara-ssgf<br/>Micro/Macro Cycle Engine]
+        C --> I[fluctara-consciousness<br/>PGBO · TCBO Metrics]
+        G --> J[fluctara-closedloop<br/>PID · Adaptation · State]
+        F --> J
+        B --> K[fluctara-protocols<br/>PLL · IAF · PAC · Breath]
+        B --> L[fluctara-analytics<br/>Correlation · Sensor Fusion]
+    end
+
+    subgraph "PyO3 Bridge"
+        J --> M[fluctara-python<br/>Rust → Python FFI via maturin]
+    end
+
+    subgraph "Python Package (src/fluctara/) — Orchestration"
+        M --> N[FastAPI Server<br/>734 REST + 7 WS endpoints]
+        N --> O[36 Domain Engines<br/>ORM-backed · In-memory fallback]
+        N --> P[30+ Device Adapters<br/>EEG · HR · fNIRS · Metabolic]
+        N --> Q[Clinical Stack<br/>PHQ-9 · GAD-7 · FHIR R4]
+    end
+
+    style C fill:#b5651d,color:#fff
+    style E fill:#2d6a4f,color:#fff
+    style J fill:#1a237e,color:#fff
+    style N fill:#4a148c,color:#fff
 ```
-fluctara-rs/          Rust workspace — all computation
-  crates/
-    fluctara-types        Shared types and constants
-    fluctara-core         Core data structures
-    fluctara-physics      UPDE solver (Euler-Maruyama stochastic integrator)
-    fluctara-signal       DSP: FFT, band-power, spectral analysis
-    fluctara-audio        Binaural/isochronic waveform synthesis
-    fluctara-entrainment  6 protocol definitions and phase sequencing
-    fluctara-evs          Evoked Vibrational State scoring
-    fluctara-ssgf         SSGF micro/macro cycle engine
-    fluctara-consciousness  Consciousness metrics and field computation
-    fluctara-closedloop   Real-time feedback control loops
-    fluctara-python       PyO3 bridge (Rust → Python FFI via maturin)
 
-src/fluctara/         Python package — FastAPI server, orchestration
-  api/v1/               60+ versioned REST endpoints
-  audio/                Audio engine (wraps Rust synthesis)
-  biometrics/           Biometric ingestion and normalization
-  closedloop/           Closed-loop coordinator
-  clinical/             Outcome tracking (PHQ-9, GAD-7, ISI), FHIR R4 export
-  devices/              30+ device adapters (EEG, HR, wearables, biofeedback)
-  entrainment/          Protocol management
-  evs/                  EVS orchestration
-  intelligence/         Analytics, recommendations, monitoring
-  scpn/                 SCPN bridge and knowledge layer
-  ...                   Additional domain modules
+### Module Tiers
 
-tests/                pytest suites (unit, integration, e2e)
-validation/           Smoke tests and validation scripts
-docs/site/            Static landing page (GitHub Pages → fluctara.com)
-```
+| Tier | Contents | Notes |
+|------|----------|-------|
+| **Rust Crates** (13) | Audio synthesis, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics | All computation. PyO3 bindings via `fluctara-python`. |
+| **Python Core** (325 modules) | FastAPI server, 36 ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
+| **API Layer** | 67 REST routers, 7 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
+| **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | 16 models, lazy imports, deferred startup. |
 
-## Quickstart
+### Rust Crates
+
+| Crate | Purpose | Key Algorithms |
+|-------|---------|----------------|
+| `fluctara-types` | Shared types, error definitions | — |
+| `fluctara-core` | Data structures, Bayesian optimizer, session predictor | UCB optimization, linear gradient models |
+| `fluctara-physics` | UPDE solver, CGP orbital mechanics | Euler-Maruyama stochastic integration, planetary frequency octave reduction |
+| `fluctara-signal` | DSP pipeline | FFT, cross-correlation, EDF+ binary writer, voice analysis (pitch, jitter, shimmer, HNR) |
+| `fluctara-audio` | Waveform synthesis | Binaural beats, isochronic tones, Chladni/Faraday cymatics, noise generators, spatial audio |
+| `fluctara-entrainment` | Protocol engine | 6 protocol definitions, phase sequencing, target state management |
+| `fluctara-evs` | Entrainment scoring | Composite EVS metric from spectral band powers |
+| `fluctara-ssgf` | Spectral sampling | Micro/macro cycle engine, spectral bridging, decoder, cost functions |
+| `fluctara-consciousness` | Consciousness metrics | Phase-gradient binding operator (PGBO), topological complexity (TCBO) |
+| `fluctara-closedloop` | Feedback control | PID controller, adaptation mapper, state machine |
+| `fluctara-protocols` | Signal analysis protocols | Phase-lock loop, IAF detection, phase-amplitude coupling, HRV coherence |
+| `fluctara-analytics` | Data analysis | Cross-correlation, time-lagged analysis, confidence-weighted sensor fusion |
+| `fluctara-python` | FFI bridge | PyO3 bindings exposing all crates to Python |
+
+## Quick Start
 
 ### Requirements
 
 - Python 3.11+
-- Rust toolchain (for building the native extension)
+- Rust toolchain (optional — Python fallbacks exist for all Rust modules)
 
 ### Install
 
 ```bash
-# Clone
 git clone https://github.com/anulum/fluctara.git
 cd fluctara
 
-# Install Python package with all optional dependencies
+# Install Python package with all dependencies
 pip install -e ".[all,dev]"
 
-# Build the Rust extension (optional — Python fallbacks exist)
-cd fluctara-rs
-maturin develop --release
-cd ..
+# Build the Rust extension (optional, recommended for production)
+cd fluctara-rs && maturin develop --release && cd ..
+
+# Verify setup
+make preflight
 ```
 
-### Run the API server
+### Run the API Server
 
 ```bash
 fluctara serve
@@ -72,18 +126,7 @@ fluctara serve
 uvicorn fluctara.server:app --reload
 ```
 
-### Run tests
-
-```bash
-# Python tests
-pytest
-
-# Rust tests
-cd fluctara-rs && cargo test
-
-# Full suite with coverage
-pytest --cov=fluctara --cov-report=term-missing
-```
+API docs at `http://localhost:8000/docs` (Swagger UI) and `http://localhost:8000/redoc` (ReDoc).
 
 ### CLI
 
@@ -93,70 +136,136 @@ fluctara evs --input eeg_data.csv
 fluctara health
 ```
 
-## Key Concepts
+### Run Tests
 
-**SCPN** — Self-Consistent Phenomenological Network. A 16-layer coupled oscillator framework that models neural synchronization dynamics. The Unified Phase Dynamics Equation (UPDE) governs layer evolution using Euler-Maruyama stochastic integration.
+```bash
+# Full Python suite
+pytest
 
-**EVS** — Evoked Vibrational State. A composite metric derived from spectral analysis of neural/biometric signals that quantifies entrainment depth.
+# Rust tests
+cd fluctura-rs && cargo test --all
 
-**SSGF** — A micro/macro cycle engine that alternates between fast phase updates (micro-steps) and slow spectral bridging (macro-steps) to maintain numerical stability across timescales.
+# Everything with coverage
+make test-all
+```
 
-## Test Suite
+## Docker
 
-1,050+ tests across two languages:
+```bash
+# Build
+docker build -t fluctara:latest .
 
-| Layer | Count | Framework |
-|-------|-------|-----------|
-| Rust unit tests | 304 | `cargo test` |
-| Python unit tests | ~606 | pytest |
-| Python integration | ~134 | pytest |
-| Python e2e | 6 | pytest |
-| Validation/smoke | 7 | pytest |
+# Run
+docker run -p 8000:8000 fluctara:latest
 
-CI runs the full suite on every push.
+# Docker Compose (app + PostgreSQL)
+docker compose up
+```
 
 ## Device Integrations
 
-30+ devices across four categories:
+30+ devices across four categories, all with graceful degradation when hardware SDKs are absent:
 
-- **EEG & Neuroimaging** — Muse, OpenBCI, Neurosity Crown, Emotiv, FocusCalm, Mendi (fNIRS)
-- **Heart Rate & Wearables** — Polar, Oura, Whoop, Fitbit, Garmin, Samsung, Huawei, Apple Watch, Withings, Eight Sleep, Terra
-- **Biofeedback** — EmotiBit, HeartMath, Lief, Spire, Apollo Neuro
-- **Metabolic** — Dexcom G6/G7, FreeStyle Libre
+| Category | Devices |
+|----------|---------|
+| **EEG & Neuroimaging** | Muse, OpenBCI (Cyton/Ganglion), Neurosity Crown, Emotiv (EPOC/Insight), FocusCalm, Mendi (fNIRS) |
+| **Heart Rate & Wearables** | Polar (H10/Verity), Oura, Whoop, Fitbit, Garmin, Samsung, Huawei, Apple Watch, Withings, Eight Sleep, Terra |
+| **Biofeedback** | EmotiBit, HeartMath, Lief, Spire, Apollo Neuro |
+| **Metabolic** | Dexcom G6/G7, FreeStyle Libre (CGM) |
 
-All device adapters degrade gracefully when hardware SDKs are unavailable.
+## Key Concepts
 
-## API
+**SCPN** — Self-Consistent Phenomenological Network. A 16-layer coupled oscillator framework that models neural synchronization dynamics. The Unified Phase Dynamics Equation (UPDE) governs layer evolution using Euler-Maruyama stochastic integration. Each layer represents a distinct timescale of neural oscillation, from fast gamma (~40 Hz) through slow delta (~1 Hz) to ultra-slow circadian rhythms.
 
-60+ REST endpoints under `/api/v1/`. Key domains:
+**EVS** — Evoked Vibrational State. A composite metric derived from spectral analysis of neural/biometric signals that quantifies entrainment depth. Computed from alpha power, phase coherence, and cross-frequency coupling. The EVS engine runs in Rust for real-time scoring during active sessions.
 
-- `/audio/*` — generate, stream, configure audio
-- `/biometrics/*` — ingest and query biometric data
-- `/entrainment/*` — protocol CRUD and session management
-- `/evs/*` — EVS scoring and history
-- `/scpn/*` — SCPN state inspection
-- `/clinical/*` — outcome tracking, FHIR R4 export
-- `/devices/*` — device catalog, connection management
-- `/sessions/*` — session persistence and replay
+**SSGF** — Spectral Sampling Gradient Field. A micro/macro cycle engine that alternates between fast phase updates (micro-steps) and slow spectral bridging (macro-steps) to maintain numerical stability across timescales. The spectral decoder reconstructs continuous signals from the discrete SSGF state.
 
-Health check: `GET /api/v1/health`
+**Closed-Loop Control** — Real-time PID feedback from biometric sensors to entrainment parameters. The adaptation mapper translates EVS scores into protocol adjustments (frequency, intensity, modality mix) within clinically safe bounds.
+
+**CGP** — Cosmic Geometry Protocol. Orbital mechanics computations for planetary frequency derivation, implemented in Rust with sub-arcsecond precision.
+
+## Test Suite
+
+3,904 tests across two languages:
+
+| Layer | Count | Framework |
+|-------|------:|-----------|
+| Rust unit + doc tests | 412 | `cargo test` |
+| Python unit tests | ~2,400 | pytest |
+| Python integration | ~960 | pytest |
+| Python e2e | ~130 | pytest |
+| **Total** | **3,904** | |
+
+CI runs the full suite on Python 3.11/3.12/3.13 + Rust (fmt, clippy, test) on every push.
+Coverage gate: 75% minimum (enforced in CI).
+
+## Documentation
+
+48 Sphinx RST pages organized by topic:
+
+| Section | Pages | Covers |
+|---------|------:|--------|
+| Getting Started | 3 | Installation, quickstart, first session |
+| Theory & Science | 6 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis |
+| Architecture | 6 | Overview, Rust crates, Python packages, database, middleware, lazy registry |
+| API Reference | 22 | All 67 REST routers + WebSocket endpoints |
+| User Guides | 4 | CLI, configuration, devices, protocols |
+| Tutorials | 4 | Binaural session, closed-loop, clinical protocol, SCPN exploration |
+| Benchmarks | 2 | Startup profiling, audio generation |
+
+Build docs: `cd docs/sphinx && make html`
+
+## API Overview
+
+734 REST endpoints under `/api/v1/` across 67 routers. Key domains:
+
+| Domain | Endpoints | Purpose |
+|--------|----------:|---------|
+| Audio | ~20 | Generate, stream, configure entrainment audio |
+| Biometrics | ~15 | Ingest and query biometric data from devices |
+| Entrainment | ~18 | Protocol CRUD, session management, phase tracking |
+| EVS | ~12 | EVS scoring, baseline calibration, history |
+| SCPN | ~15 | Live physics bridge, state inspection, parameter tuning |
+| Clinical | ~25 | Outcome tracking (PHQ-9, GAD-7, ISI), FHIR R4, reports |
+| Devices | ~20 | Device catalog, connection management, data streams |
+| Sessions | ~15 | Session persistence, replay, debrief |
+| Intelligence | ~30 | Analytics, recommendations, monitoring, predictions |
+| Community | ~25 | Group sessions, challenges, gamification |
+| Enterprise | ~40 | Multi-tenant, marketplace, SDK, federated learning |
+
+7 WebSocket streams: `/ws/scpn`, `/ws/entrainment`, `/ws/evs`, `/ws/ssgf`, `/ws/devices`, `/ws/closedloop`, `/ws/orchestrator`
+
+Health check: `GET /health`
+
+## CI/CD
+
+| Job | What it checks |
+|-----|---------------|
+| `python (3.11/3.12/3.13)` | ruff lint, ruff format, pytest with 75% coverage gate |
+| `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
+| `mypy` | Strict type checking (advisory) |
+| `security-python` | pip-audit dependency scan (advisory) |
+| `security-rust` | cargo-audit dependency scan |
+| `pages` | OpenAPI spec generation, GitHub Pages deploy |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, commit conventions, and the preflight checklist.
 
 ## License
 
-GNU Affero General Public License v3.0 (AGPL-3.0-or-later).
+GNU Affero General Public License v3.0 ([AGPL-3.0-or-later](LICENSE)).
 
-Commercial licensing available for proprietary use, OEM embedding, and closed-source derivatives. Contact: licensing@fluctara.com
-
-See [LICENSE](LICENSE) for the full text.
+Commercial licensing available for proprietary use, OEM embedding, and closed-source derivatives.
+Contact: licensing@fluctara.com | www.anulum.li
 
 ## Citation
-
-If you use Fluctara in your research, please cite:
 
 ```bibtex
 @software{fluctara,
   author = {Sotek, Miroslav},
-  title = {Fluctara},
+  title = {Fluctara: Consciousness-Grade Audio Entrainment Engine},
   year = {2026},
   url = {https://github.com/anulum/fluctara},
   license = {AGPL-3.0-or-later}
@@ -168,3 +277,9 @@ See [CITATION.cff](CITATION.cff) for the machine-readable format.
 ## Disclaimer
 
 Fluctara is a research tool and audio engine. It is **not** FDA-cleared, CE-marked, or intended to diagnose, treat, or prevent any medical condition. Clinical outcome tracking features (PHQ-9, GAD-7, ISI) are for research data collection only. Always consult qualified healthcare professionals for medical decisions.
+
+---
+
+© 1996–2026 Miroslav Šotek. All rights reserved.
+Contact: [www.anulum.li](https://www.anulum.li) | protoscience@anulum.li
+ORCID: [0009-0009-3560-0851](https://orcid.org/0009-0009-3560-0851)
