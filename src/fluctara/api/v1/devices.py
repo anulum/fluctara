@@ -8,12 +8,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from fluctara.devices.catalog import DeviceType
-from fluctara.devices.manager import DeviceManager
-from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+if TYPE_CHECKING:
+    from fluctara.devices.manager import DeviceManager
 
 router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
 
@@ -23,6 +24,8 @@ _manager: DeviceManager | None = None
 def _lazy_manager() -> DeviceManager:
     global _manager
     if _manager is None:
+        from fluctara.devices.manager import DeviceManager
+
         _manager = DeviceManager()
     return _manager
 
@@ -46,6 +49,9 @@ def get_catalog():
 
 @router.post("/connect")
 def connect_device(req: ConnectRequest):
+    from fluctara.devices.catalog import DeviceType
+    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+
     try:
         dt = DeviceType(req.device_type)
     except ValueError:

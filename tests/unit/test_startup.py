@@ -81,6 +81,111 @@ def test_server_import_total_module_count():
     assert count < 500, f"server import loaded {count} modules (expected <500)"
 
 
+def test_sessions_route_import_defers_session_store():
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.sessions as mod; "
+        "before = 'fluctara.db.sessions' in sys.modules; "
+        "mod.get_store(); "
+        "after = 'fluctara.db.sessions' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_intelligence_route_import_defers_heavy_modules():
+    script = (
+        "import sys, json; "
+        "targets = ["
+        "'fluctara.clinical.outcomes', "
+        "'fluctara.intelligence.recommender', "
+        "'fluctara.intelligence.optimizer', "
+        "'fluctara.intelligence.monitor', "
+        "'fluctara.intelligence.effectiveness'"
+        "]; "
+        "import fluctara.api.v1.intelligence as mod; "
+        "before = {name: name in sys.modules for name in targets}; "
+        "mod._lazy_tracker(); mod._lazy_recommender(); mod._lazy_optimizer(); mod._lazy_monitor(); "
+        "mod.effectiveness(mod.EffectivenessRequest()); "
+        "after = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert all(not value for value in loaded["before"].values())
+    assert all(loaded["after"].values())
+
+
+def test_devices_route_import_defers_device_stack():
+    script = (
+        "import sys, json; "
+        "targets = ["
+        "'fluctara.devices.catalog', "
+        "'fluctara.devices.manager', "
+        "'fluctara.devices.neuro', "
+        "'fluctara.devices.neuro.synthetic', "
+        "'fluctara.devices.neuro.brainflow_adapter'"
+        "]; "
+        "import fluctara.api.v1.devices as mod; "
+        "before = {name: name in sys.modules for name in targets}; "
+        "mod.get_catalog(); "
+        "after = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert all(not value for value in loaded["before"].values())
+    assert all(loaded["after"].values())
+
+
+def test_protocols_route_import_defers_protocol_engine():
+    script = (
+        "import sys, json; "
+        "targets = ["
+        "'fluctara.protocols.engine', "
+        "'fluctara.protocols.orm_engine'"
+        "]; "
+        "import fluctara.api.v1.protocols as mod; "
+        "before = {name: name in sys.modules for name in targets}; "
+        "mod.generate_gamma(mod.GammaRequest(duration_s=1.0)); "
+        "after = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded["before"] == {
+        "fluctara.protocols.engine": False,
+        "fluctara.protocols.orm_engine": False,
+    }
+    assert loaded["after"]["fluctara.protocols.engine"] is True
+
+
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 

@@ -8,17 +8,25 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from fluctara.db.sessions import SessionStore
+if TYPE_CHECKING:
+    from fluctara.db.sessions import SessionStore
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
-_store = SessionStore()
+_store: SessionStore | None = None
 
 
 def get_store() -> SessionStore:
+    global _store
+    if _store is None:
+        from fluctara.db.sessions import SessionStore
+
+        _store = SessionStore()
     return _store
 
 

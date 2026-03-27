@@ -8,19 +8,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
-from fluctara.protocols.engine import (
-    ClinicalProtocolEngine,
-    GammaConfig,
-    HRVConfig,
-    TinnitusConfig,
-    VagusConfig,
-)
-from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+
+if TYPE_CHECKING:
+    from fluctara.protocols.engine import ClinicalProtocolEngine
+    from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
@@ -30,11 +28,15 @@ _audio_engine: ClinicalProtocolEngine | None = None
 def _lazy_audio() -> ClinicalProtocolEngine:
     global _audio_engine
     if _audio_engine is None:
+        from fluctara.protocols.engine import ClinicalProtocolEngine
+
         _audio_engine = ClinicalProtocolEngine()
     return _audio_engine
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMClinicalProtocolEngine:
+    from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+
     return ORMClinicalProtocolEngine(db=db)
 
 
@@ -73,6 +75,8 @@ class SessionStartRequest(BaseModel):
 
 @router.post("/gamma/generate")
 def generate_gamma(req: GammaRequest):
+    from fluctara.protocols.engine import GammaConfig
+
     cfg = GammaConfig(
         carrier_frequency=req.carrier_frequency,
         modulation_depth=req.modulation_depth,
@@ -83,7 +87,7 @@ def generate_gamma(req: GammaRequest):
 
 @router.post("/vagus/generate")
 def generate_vagus(req: VagusRequest):
-    from fluctara.protocols.engine import VagusMode
+    from fluctara.protocols.engine import VagusConfig, VagusMode
 
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
     return _lazy_audio().generate_vagus(req.duration_s, cfg)
@@ -91,13 +95,15 @@ def generate_vagus(req: VagusRequest):
 
 @router.post("/hrv/generate")
 def generate_hrv(req: HRVRequest):
+    from fluctara.protocols.engine import HRVConfig
+
     cfg = HRVConfig(breathing_rate=req.breathing_rate)
     return _lazy_audio().generate_hrv_guide(req.duration_s, cfg)
 
 
 @router.post("/tinnitus/generate")
 def generate_tinnitus(req: TinnitusRequest):
-    from fluctara.protocols.engine import TinnitusProtocol
+    from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
 
     cfg = TinnitusConfig(
         protocol=TinnitusProtocol(req.protocol),

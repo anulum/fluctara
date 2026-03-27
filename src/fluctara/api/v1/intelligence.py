@@ -9,15 +9,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.clinical.outcomes import OutcomeTracker
-from fluctara.intelligence.effectiveness import score_session
-from fluctara.intelligence.monitor import ContinuousMonitor
-from fluctara.intelligence.optimizer import ProtocolOptimizer
-from fluctara.intelligence.recommender import ProtocolRecommender
+if TYPE_CHECKING:
+    from fluctara.clinical.outcomes import OutcomeTracker
+    from fluctara.intelligence.monitor import ContinuousMonitor
+    from fluctara.intelligence.optimizer import ProtocolOptimizer
+    from fluctara.intelligence.recommender import ProtocolRecommender
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
 
@@ -30,6 +31,8 @@ _monitor: ContinuousMonitor | None = None
 def _lazy_tracker() -> OutcomeTracker:
     global _tracker
     if _tracker is None:
+        from fluctara.clinical.outcomes import OutcomeTracker
+
         _tracker = OutcomeTracker()
     return _tracker
 
@@ -37,6 +40,8 @@ def _lazy_tracker() -> OutcomeTracker:
 def _lazy_recommender() -> ProtocolRecommender:
     global _recommender
     if _recommender is None:
+        from fluctara.intelligence.recommender import ProtocolRecommender
+
         _recommender = ProtocolRecommender()
     return _recommender
 
@@ -44,6 +49,8 @@ def _lazy_recommender() -> ProtocolRecommender:
 def _lazy_optimizer() -> ProtocolOptimizer:
     global _optimizer
     if _optimizer is None:
+        from fluctara.intelligence.optimizer import ProtocolOptimizer
+
         _optimizer = ProtocolOptimizer()
     return _optimizer
 
@@ -51,6 +58,8 @@ def _lazy_optimizer() -> ProtocolOptimizer:
 def _lazy_monitor() -> ContinuousMonitor:
     global _monitor
     if _monitor is None:
+        from fluctara.intelligence.monitor import ContinuousMonitor
+
         _monitor = ContinuousMonitor()
     return _monitor
 
@@ -136,7 +145,11 @@ class EffectivenessRequest(BaseModel):
 
 @router.post("/effectiveness")
 def effectiveness(req: EffectivenessRequest):
-    from fluctara.intelligence.effectiveness import BiometricBaseline, SessionMeasurements
+    from fluctara.intelligence.effectiveness import (
+        BiometricBaseline,
+        SessionMeasurements,
+        score_session,
+    )
 
     baseline = BiometricBaseline(
         **{k: v for k, v in req.baseline.items() if hasattr(BiometricBaseline, k)}
