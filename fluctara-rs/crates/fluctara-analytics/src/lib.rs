@@ -6,3 +6,4 @@
 //! Analytics computation crate — correlation, sensor fusion, UCB optimization.
 
 pub mod correlation;
+pub mod fusion;

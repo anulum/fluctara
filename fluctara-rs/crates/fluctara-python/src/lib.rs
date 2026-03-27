@@ -1853,7 +1853,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_analytics::correlation as rust_corr;
+use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
 use fluctara_protocols::{breath, iaf, pac, pll};
 
 #[pyclass(name = "RustPhaseLockLoop")]
@@ -1932,6 +1932,15 @@ fn py_pearson_r(x: Vec<f64>, y: Vec<f64>) -> f64 {
 #[pyo3(signature = (x, y, max_lag=7))]
 fn py_lagged_correlation(x: Vec<f64>, y: Vec<f64>, max_lag: i32) -> Vec<(i32, f64)> {
     rust_corr::lagged_correlation(&x, &y, max_lag)
+}
+
+/// Fuse weighted sensor readings. Input: list of (value, weight) tuples.
+/// Returns (fused_value, confidence, source_count, agreement, outliers_rejected).
+#[pyfunction]
+#[pyo3(signature = (weighted, outlier_z=2.5))]
+fn py_fuse_weighted(weighted: Vec<(f64, f64)>, outlier_z: f64) -> (f64, f64, usize, f64, usize) {
+    let r = rust_fusion::fuse_weighted(&weighted, outlier_z);
+    (r.value, r.confidence, r.source_count, r.agreement, r.outliers_rejected)
 }
 
 /// Measure phase-amplitude coupling between theta and gamma bands.
@@ -2015,5 +2024,6 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Analytics
     m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
+    m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     Ok(())
 }

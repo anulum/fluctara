@@ -16,6 +16,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+try:
+    from fluctara_engine import py_fuse_weighted as _rust_fuse
+
+    HAS_RUST_FUSION = True
+except ImportError:
+    HAS_RUST_FUSION = False
+
 # Device reliability priors (0-1), based on peer-reviewed validation studies
 _DEVICE_CONFIDENCE: dict[str, float] = {
     "polar": 0.95,  # Gilgen-Ammann et al. 2019 — gold-standard HRV
@@ -79,6 +86,10 @@ class SignatureAggregator:
         return _DEVICE_CONFIDENCE.get(device.lower(), _DEVICE_CONFIDENCE["generic"])
 
     def _fuse_group(self, metric: str, group: list[SensorReading]) -> FusedReading:
+        """Fuse a group of readings for one metric.
+
+        Delegates the weighted fusion math to Rust when available.
+        """
         if not group:
             return FusedReading(metric, 0.0, 0.0, 0, 0.0, 0)
 
@@ -87,15 +98,18 @@ class SignatureAggregator:
             conf = r.confidence if r.confidence is not None else self.device_confidence(r.device)
             return FusedReading(metric, r.value, conf, 1, 1.0, 0)
 
-        # Assign weights = device confidence × reading confidence
+        # Build weighted pairs: (value, device_conf × reading_conf)
         weighted: list[tuple[float, float]] = []
         for r in group:
             dev_conf = self.device_confidence(r.device)
             read_conf = r.confidence if r.confidence is not None else 1.0
-            w = dev_conf * read_conf
-            weighted.append((r.value, w))
+            weighted.append((r.value, dev_conf * read_conf))
 
-        # Outlier rejection (Z-score on values, weighted mean/std)
+        if HAS_RUST_FUSION:
+            val, conf, count, agree, rej = _rust_fuse(weighted, self._outlier_z)
+            return FusedReading(metric, val, conf, count, agree, rej)
+
+        # Python fallback
         weights = [w for _, w in weighted]
         w_mean = sum(v * w for v, w in weighted) / max(sum(weights), 1e-9)
         w_var = sum(w * (v - w_mean) ** 2 for v, w in weighted) / max(sum(weights), 1e-9)
@@ -110,19 +124,16 @@ class SignatureAggregator:
                 kept.append((v, w))
 
         if not kept:
-            kept = weighted  # fallback: keep all if everything rejected
+            kept = weighted
             rejected = 0
 
-        # Confidence-weighted average
         total_w = sum(w for _, w in kept)
         fused_val = sum(v * w for v, w in kept) / max(total_w, 1e-9)
 
-        # Agreement: 1 - normalized spread (CV)
         spread = math.sqrt(sum(w * (v - fused_val) ** 2 for v, w in kept) / max(total_w, 1e-9))
         cv = spread / abs(fused_val) if abs(fused_val) > 1e-6 else 0.0
         agreement = max(0.0, min(1.0, 1.0 - cv))
 
-        # Aggregate confidence
         mean_conf = total_w / len(kept) if kept else 0.0
         multi_device_bonus = min(0.1, 0.03 * (len(kept) - 1))
         confidence = min(0.99, mean_conf + multi_device_bonus)
