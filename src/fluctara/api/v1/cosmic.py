@@ -53,7 +53,7 @@ def get_bodies():
     bodies = _lazy_geo().get_all_bodies()
     return {
         "bodies": {
-            k: {"name": v.name, "scale": v.scale, "freq_hz": v.ccw_freq_hz}
+            k: {"name": v.name, "scale": v.scale, "freq_hz": v.frequency_hz}
             for k, v in bodies.items()
         }
     }
@@ -64,7 +64,7 @@ def get_body(name: str):
     body = _lazy_geo().get_body(name)
     if body is None:
         return {"error": f"Unknown body: {name}"}
-    return {"name": body.name, "scale": body.scale, "freq_hz": body.ccw_freq_hz}
+    return {"name": body.name, "scale": body.scale, "freq_hz": body.frequency_hz}
 
 
 @router.get("/alignments")

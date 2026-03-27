@@ -1039,6 +1039,7 @@ from fluctara.wellnessai.engine import (
     WellnessAIEngine,
     WellnessDataPoint,
     _linear_regression,
+    _normalize_timestamp,
 )
 
 
@@ -1067,6 +1068,17 @@ class TestLinearRegression:
         slope, intercept, r2 = _linear_regression([], [])
         assert slope == 0.0
         assert intercept == 0.0
+
+
+class TestNormalizeTimestamp:
+    def test_none_defaults_to_now(self):
+        ts = _normalize_timestamp(None)
+        assert isinstance(ts, str)
+        assert ts
+
+    def test_datetime_defaults_to_utc_isoformat(self):
+        ts = _normalize_timestamp(datetime(2025, 1, 1, 12, 0))
+        assert ts == "2025-01-01T12:00:00+00:00"
 
 
 class TestTrendAnalyzer:
@@ -1362,6 +1374,16 @@ class TestWellnessAIEngine:
         result = self.engine.record_batch("u1", batch)
         assert result["added"] == 1
 
+    def test_record_batch_with_null_timestamp_defaults_to_isoformat(self):
+        result = self.engine.record_batch(
+            "u1",
+            [{"metric": "stress", "value": 5, "timestamp": None}],
+        )
+        assert result["added"] == 1
+        history = self.engine.get_history("u1")
+        assert isinstance(history[0]["timestamp"], str)
+        assert history[0]["timestamp"]
+
     def test_get_history(self):
         self.engine.record_data("u1", "stress", 5.0)
         self.engine.record_data("u1", "mood", 7.0)
@@ -1415,6 +1437,18 @@ class TestWellnessAIEngine:
         trends = self.engine.get_trends("u1", ["mood", "stress"])
         assert len(trends) == 2
 
+    def test_get_trends_with_null_batch_timestamp(self):
+        self.engine.record_batch(
+            "u1",
+            [
+                {"metric": "mood", "value": 5, "timestamp": None},
+                {"metric": "mood", "value": 6, "timestamp": None},
+            ],
+        )
+        trends = self.engine.get_trends("u1", ["mood"])
+        assert len(trends) == 1
+        assert trends[0]["metric"] == "mood"
+
     def test_get_patterns(self):
         result = self.engine.get_patterns("u1", "mood")
         assert result["metric"] == "mood"
@@ -1442,6 +1476,17 @@ class TestWellnessAIEngine:
         ])
         dash = self.engine.get_dashboard("u1")
         assert dash["data_span_days"] >= 0
+
+    def test_get_dashboard_with_null_batch_timestamp(self):
+        self.engine.record_batch(
+            "u1",
+            [
+                {"metric": "mood", "value": 5, "timestamp": None},
+                {"metric": "stress", "value": 3, "timestamp": None},
+            ],
+        )
+        dash = self.engine.get_dashboard("u1")
+        assert dash["total_data_points"] == 2
 
 
 # ── webxr/engine.py ──────────────────────────────────────────────────────────

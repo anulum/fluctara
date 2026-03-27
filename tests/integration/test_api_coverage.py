@@ -889,11 +889,9 @@ class TestEnterprise:
 
 class TestCosmic:
     def test_bodies(self, client):
-        try:
-            r = client.get("/api/v1/cosmic/bodies")
-            assert r.status_code == 200
-        except AttributeError:
-            pytest.skip("CosmicBody attribute mismatch in source")
+        r = client.get("/api/v1/cosmic/bodies")
+        assert r.status_code == 200
+        assert "freq_hz" in r.json()["bodies"]["sirius"]
 
     def test_body_unknown(self, client):
         r = client.get("/api/v1/cosmic/bodies/nonexistent")
@@ -2202,11 +2200,22 @@ class TestWellnessAI:
         assert r3.status_code == 200
 
     def test_trends(self, client):
-        try:
-            r = client.post("/api/v1/wellnessai/trends", json={})
-            assert r.status_code == 200
-        except TypeError:
-            pytest.skip("WellnessAI trends timestamp bug in source")
+        seeded = client.post(
+            "/api/v1/wellnessai/data/batch",
+            json={
+                "user_id": "coverage-trends",
+                "data_points": [
+                    {"metric": "mood", "value": 6.0, "timestamp": None},
+                    {"metric": "mood", "value": 7.0, "timestamp": None},
+                ],
+            },
+        )
+        assert seeded.status_code == 200
+        r = client.post(
+            "/api/v1/wellnessai/trends",
+            json={"user_id": "coverage-trends", "metrics": ["mood"]},
+        )
+        assert r.status_code == 200
 
     def test_insights(self, client):
         r = client.post("/api/v1/wellnessai/insights/daily", json={})
@@ -2216,11 +2225,19 @@ class TestWellnessAI:
         assert r2.status_code == 200
 
     def test_dashboard(self, client):
-        try:
-            r = client.get("/api/v1/wellnessai/dashboard/default")
-            assert r.status_code == 200
-        except (AttributeError, TypeError):
-            pytest.skip("WellnessAI dashboard timestamp bug in source")
+        seeded = client.post(
+            "/api/v1/wellnessai/data/batch",
+            json={
+                "user_id": "coverage-dashboard",
+                "data_points": [
+                    {"metric": "mood", "value": 6.0, "timestamp": None},
+                    {"metric": "stress", "value": 3.0, "timestamp": None},
+                ],
+            },
+        )
+        assert seeded.status_code == 200
+        r = client.get("/api/v1/wellnessai/dashboard/coverage-dashboard")
+        assert r.status_code == 200
 
     def test_model_info(self, client):
         r = client.get("/api/v1/wellnessai/model/info")

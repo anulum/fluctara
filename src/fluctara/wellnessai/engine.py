@@ -83,6 +83,16 @@ class PersonalizedRecommendation:
     duration_minutes: int
 
 
+def _normalize_timestamp(value: Any) -> str:
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC).isoformat()
+        return value.astimezone(UTC).isoformat()
+    if isinstance(value, str) and value.strip():
+        return value
+    return datetime.now(UTC).isoformat()
+
+
 # Feature weight tables per prediction type
 _FEATURE_WEIGHTS: dict[str, dict[str, float]] = {
     PredictionType.MOOD: {
@@ -529,7 +539,7 @@ class WellnessAIEngine:
         added = 0
         for item in data_points:
             dp = WellnessDataPoint(
-                timestamp=item.get("timestamp", datetime.now(UTC).isoformat()),
+                timestamp=_normalize_timestamp(item.get("timestamp")),
                 metric=item["metric"],
                 value=float(item["value"]),
                 source=item.get("source", "manual"),

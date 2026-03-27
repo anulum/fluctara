@@ -1880,11 +1880,21 @@ class TestWellnessAIGaps:
         assert r.status_code == 200
         assert "assessments" in r.json()
 
-    @pytest.mark.skip(reason="Source bug: None timestamp comparison in get_trends")
     def test_trends(self, client):
+        seeded = client.post(
+            "/api/v1/wellnessai/data/batch",
+            json={
+                "user_id": "final-trends",
+                "data_points": [
+                    {"metric": "mood", "value": 7, "timestamp": None},
+                    {"metric": "mood", "value": 6, "timestamp": None},
+                ],
+            },
+        )
+        assert seeded.status_code == 200
         r = client.post(
             "/api/v1/wellnessai/trends",
-            json={"user_id": "u1", "metrics": ["mood"]},
+            json={"user_id": "final-trends", "metrics": ["mood"]},
         )
         assert r.status_code == 200
 
@@ -1903,9 +1913,19 @@ class TestWellnessAIGaps:
         r = client.get("/api/v1/wellnessai/insights/u1/summary")
         assert r.status_code == 200
 
-    @pytest.mark.skip(reason="Source bug: None timestamp .replace() in get_dashboard")
     def test_dashboard(self, client):
-        r = client.get("/api/v1/wellnessai/dashboard/u1")
+        seeded = client.post(
+            "/api/v1/wellnessai/data/batch",
+            json={
+                "user_id": "final-dashboard",
+                "data_points": [
+                    {"metric": "mood", "value": 7, "timestamp": None},
+                    {"metric": "stress", "value": 3, "timestamp": None},
+                ],
+            },
+        )
+        assert seeded.status_code == 200
+        r = client.get("/api/v1/wellnessai/dashboard/final-dashboard")
         assert r.status_code == 200
 
     def test_model_info(self, client):
