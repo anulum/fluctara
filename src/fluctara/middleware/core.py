@@ -8,15 +8,15 @@
 
 from __future__ import annotations
 
-import logging
 import time
 import uuid
 
+import structlog
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
-logger = logging.getLogger("fluctara.access")
+logger = structlog.get_logger("fluctara.access")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -41,11 +41,11 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         elapsed_ms = (time.monotonic() - start) * 1000
         rid = getattr(request.state, "request_id", "-")
         logger.info(
-            "%s %s %d %.1fms rid=%s",
-            request.method,
-            request.url.path,
-            response.status_code,
-            elapsed_ms,
-            rid,
+            "request",
+            method=request.method,
+            path=request.url.path,
+            status=response.status_code,
+            duration_ms=round(elapsed_ms, 1),
+            request_id=rid,
         )
         return response

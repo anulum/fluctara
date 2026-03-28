@@ -32,6 +32,9 @@ _AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "fluctara-dev-secret-chang
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
+    from fluctara.logging import configure_logging
+
+    configure_logging()
     cfg = load_config()
     app = FastAPI(
         title="Fluctara",
