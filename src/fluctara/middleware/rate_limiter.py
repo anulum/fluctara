@@ -9,8 +9,9 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -20,12 +21,12 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app,
+        app: Any,
         *,
         requests_per_window: int = 120,
         window_seconds: int = 60,
         path_prefix: str | None = None,
-    ):
+    ) -> None:
         super().__init__(app)
         self._max = requests_per_window
         self._window = window_seconds
@@ -38,7 +39,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if self._prefix and not request.url.path.startswith(self._prefix):
             return await call_next(request)
 

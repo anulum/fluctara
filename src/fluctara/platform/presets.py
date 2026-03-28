@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 
 class PresetCategory(StrEnum):
@@ -130,7 +131,7 @@ BUILT_IN: dict[str, Preset] = {
 
 
 class PresetManager:
-    def __init__(self):
+    def __init__(self) -> None:
         self._user_presets: dict[str, Preset] = {}
 
     def get_builtin(self) -> dict[str, Preset]:
@@ -153,7 +154,7 @@ class PresetManager:
         duration_min: int,
         category: str = "custom",
         user_id: str = "anonymous",
-        **kwargs,
+        **kwargs: Any,
     ) -> Preset:
         preset = Preset(
             preset_id=uuid.uuid4().hex[:12],

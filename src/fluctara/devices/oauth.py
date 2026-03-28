@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -37,7 +38,7 @@ class OAuthClient:
     API_BASE: str = ""
     ENV_PREFIX: str = ""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._client_id = os.environ.get(f"{self.ENV_PREFIX}_CLIENT_ID", "")
         self._client_secret = os.environ.get(f"{self.ENV_PREFIX}_CLIENT_SECRET", "")
         self.credentials = OAuthCredentials()
@@ -83,7 +84,7 @@ class OAuthClient:
             )
             return self.credentials
 
-    async def api_get(self, endpoint: str) -> dict:
+    async def api_get(self, endpoint: str) -> dict[str, Any]:
         try:
             import aiohttp
         except ImportError as exc:
@@ -100,7 +101,8 @@ class OAuthClient:
             ) as resp,
         ):
             resp.raise_for_status()
-            return await resp.json()
+            result: dict[str, Any] = await resp.json()
+            return result
 
     async def _refresh(self) -> None:
         if not self.credentials.refresh_token:

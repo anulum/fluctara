@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 
@@ -23,7 +24,7 @@ class MendiAdapter:
         self._info = device_info
         self._connected = False
         self._stop_event = threading.Event()
-        self._callback: Callable[[dict], None] | None = None
+        self._callback: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -36,7 +37,7 @@ class MendiAdapter:
         self._stop_event.set()
         self._connected = False
 
-    def start_stream(self, callback: Callable[[dict], None]) -> None:
+    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
         self._callback = callback
 
     def stop_stream(self) -> None:

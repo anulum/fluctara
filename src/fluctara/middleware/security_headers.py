@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from typing import Any
+
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -38,12 +40,12 @@ CSP_DEFAULT = (
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Inject security headers into every response."""
 
-    def __init__(self, app, *, enable_hsts: bool = True, csp: str | None = None):
+    def __init__(self, app: Any, *, enable_hsts: bool = True, csp: str | None = None) -> None:
         super().__init__(app)
         self._enable_hsts = enable_hsts
         self._csp = csp or CSP_DEFAULT
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response: Response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers[name] = value

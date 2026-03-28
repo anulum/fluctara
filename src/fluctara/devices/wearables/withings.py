@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.oauth import OAuthClient
 
 
@@ -17,12 +19,12 @@ class WithingsClient(OAuthClient):
     API_BASE = "https://wbsapi.withings.net"
     ENV_PREFIX = "WITHINGS"
 
-    async def get_measure(self, start_ts: int, end_ts: int, meas_type: int = 1) -> dict:
+    async def get_measure(self, start_ts: int, end_ts: int, meas_type: int = 1) -> dict[str, Any]:
         return await self.api_get(
             f"/measure?action=getmeas&startdate={start_ts}&enddate={end_ts}&meastype={meas_type}"
         )
 
-    async def get_sleep(self, start_ts: int, end_ts: int) -> dict:
+    async def get_sleep(self, start_ts: int, end_ts: int) -> dict[str, Any]:
         return await self.api_get(
             f"/v2/sleep?action=getsummary&startdateymd={start_ts}&enddateymd={end_ts}"
         )

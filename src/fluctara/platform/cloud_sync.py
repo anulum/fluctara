@@ -55,7 +55,7 @@ class SharedProtocol:
 
 
 class CloudSyncEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._backups: dict[str, SessionBackup] = {}
         self._protocols: dict[str, SharedProtocol] = {}
 

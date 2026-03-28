@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.wearables.base import WearableAdapter
@@ -16,10 +18,10 @@ from fluctara.devices.wearables.base import WearableAdapter
 class PolarAdapter(WearableAdapter):
     """BLE heart rate from Polar H10/Verity via standard HR Service."""
 
-    def __init__(self, device_info: DeviceInfo):
+    def __init__(self, device_info: DeviceInfo) -> None:
         super().__init__(device_info)
 
-    def _on_notification(self, _sender, data: bytes) -> None:
+    def _on_notification(self, _sender: Any, data: bytes) -> None:
         if self._callback is None:
             return
         parsed = self.parse_hr_notification(data)
@@ -37,11 +39,11 @@ class PolarCloudClient(OAuthClient):
     API_BASE = "https://www.polaraccesslink.com/v3"
     ENV_PREFIX = "POLAR"
 
-    async def get_daily_activity(self, date_str: str) -> dict:
+    async def get_daily_activity(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/users/daily-activity/{date_str}")
 
-    async def get_sleep(self, date_str: str) -> dict:
+    async def get_sleep(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/users/sleep/{date_str}")
 
-    async def get_heart_rate(self, date_str: str) -> dict:
+    async def get_heart_rate(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/users/continuous-heart-rate/{date_str}")

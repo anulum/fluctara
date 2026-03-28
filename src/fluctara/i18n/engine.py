@@ -147,7 +147,7 @@ DEFAULT_ARIA_CONFIG = {
 
 
 class I18nEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._translations: dict[str, dict[str, Translation]] = {}
         self._profiles: dict[str, AccessibilityProfile] = {}
         self._audits: list[WCAGAuditResult] = []

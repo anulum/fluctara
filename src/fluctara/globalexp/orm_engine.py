@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMGlobalExpEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_experience(self, name: str, region: str, description: str = "") -> dict:
+    def create_experience(self, name: str, region: str, description: str = "") -> dict[str, Any]:
         eid = uuid.uuid4().hex[:16]
         data = {
             "experience_id": eid,
@@ -34,15 +35,15 @@ class ORMGlobalExpEngine(PersistentEngineMixin):
         self._store("experience", eid, data)
         return data
 
-    def get_experience(self, experience_id: str) -> dict | None:
+    def get_experience(self, experience_id: str) -> dict[str, Any] | None:
         return self._load("experience", experience_id)
 
-    def list_experiences(self, limit: int = 50) -> list[dict]:
+    def list_experiences(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("experience", limit=limit)
 
     def add_translation(
         self, experience_id: str, locale: str, translated_name: str, translated_desc: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         tid = uuid.uuid4().hex[:16]
         data = {
             "translation_id": tid,
@@ -55,7 +56,7 @@ class ORMGlobalExpEngine(PersistentEngineMixin):
         self._store("translation", tid, data)
         return data
 
-    def list_translations(self, limit: int = 100) -> list[dict]:
+    def list_translations(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("translation", limit=limit)
 
     def delete_experience(self, experience_id: str) -> bool:

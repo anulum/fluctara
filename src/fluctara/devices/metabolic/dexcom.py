@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.oauth import OAuthClient
 
 
@@ -17,12 +19,12 @@ class DexcomClient(OAuthClient):
     API_BASE = "https://api.dexcom.com/v3"
     ENV_PREFIX = "DEXCOM"
 
-    async def get_egvs(self, start: str, end: str) -> dict:
+    async def get_egvs(self, start: str, end: str) -> dict[str, Any]:
         """Estimated glucose values."""
         return await self.api_get(f"/users/self/egvs?startDate={start}&endDate={end}")
 
-    async def get_events(self, start: str, end: str) -> dict:
+    async def get_events(self, start: str, end: str) -> dict[str, Any]:
         return await self.api_get(f"/users/self/events?startDate={start}&endDate={end}")
 
-    async def get_devices(self) -> dict:
+    async def get_devices(self) -> dict[str, Any]:
         return await self.api_get("/users/self/devices")

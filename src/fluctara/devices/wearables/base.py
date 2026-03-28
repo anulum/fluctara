@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
+from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 
@@ -31,7 +33,7 @@ class WearableAdapter:
     def device_info(self) -> DeviceInfo:
         return self._info
 
-    def start_stream(self, callback) -> None:
+    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
         self._callback = callback
 
     def stop_stream(self) -> None:
@@ -39,7 +41,7 @@ class WearableAdapter:
         self._callback = None
 
     @staticmethod
-    def parse_hr_notification(data: bytes) -> dict:
+    def parse_hr_notification(data: bytes) -> dict[str, Any]:
         """Parse standard BLE Heart Rate Measurement characteristic (0x2A37)."""
         flags = data[0]
         hr_16bit = flags & 0x01

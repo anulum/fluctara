@@ -80,7 +80,7 @@ _BAA_FEATURES = ["ehr_integration", "hipaa_audit_log", "phi_export", "clinical_n
 
 
 class EnterpriseEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._orgs: dict[str, Organization] = {}
         self._providers: dict[str, Provider] = {}
         self._sessions: dict[str, TelehealthSession] = {}
@@ -195,7 +195,7 @@ class EnterpriseEngine:
             ehr_system=ehr_system,
             fhir_endpoint=fhir_endpoint,
             status="connected",
-            capabilities=caps,
+            capabilities=list(caps),
         )
         self._ehr_connections[conn.connection_id] = conn
         return conn

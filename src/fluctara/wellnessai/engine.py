@@ -197,7 +197,7 @@ class TrendAnalyzer:
                 "n": len(pts),
             }
         pts.sort(key=lambda p: p.timestamp)
-        x = list(range(len(pts)))
+        x = [float(i) for i in range(len(pts))]
         y = [p.value for p in pts]
         slope, _, r2 = _linear_regression(x, y)
         direction = "improving" if slope > 0.02 else "declining" if slope < -0.02 else "stable"

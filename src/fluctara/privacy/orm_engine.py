@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -108,9 +109,9 @@ class ORMPrivacyEngine:
             )
         return result
 
-    def export_user_data(self, user_id: str, profile: dict | None = None) -> DataExport:
+    def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
         self._log("data_exported", user_id, "user", user_id)
-        sections: dict = {"consents": [asdict(c) for c in self.get_consents(user_id)]}
+        sections: dict[str, Any] = {"consents": [asdict(c) for c in self.get_consents(user_id)]}
         if profile:
             sections["profile"] = profile
         return DataExport(
@@ -119,7 +120,7 @@ class ORMPrivacyEngine:
             sections=sections,
         )
 
-    def delete_user_data(self, user_id: str) -> dict:
+    def delete_user_data(self, user_id: str) -> dict[str, Any]:
         consents = self._db.query(ConsentORM).filter(ConsentORM.user_id == user_id).all()
         count_c = len(consents)
         for c in consents:
@@ -132,7 +133,7 @@ class ORMPrivacyEngine:
         self._log("data_deleted", None, "user", user_id)
         return {"consents": count_c, "audit_entries": count_a}
 
-    def anonymize_record(self, record: dict, level: AnonymizationLevel) -> dict:
+    def anonymize_record(self, record: dict[str, Any], level: AnonymizationLevel) -> dict[str, Any]:
         if level == AnonymizationLevel.IDENTIFIED:
             return dict(record)
         result = dict(record)

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 try:
     from bleak import BleakClient, BleakScanner  # noqa: F401
 
@@ -28,7 +30,7 @@ class BLETransport:
         self._service_uuid = service_uuid
         self._client = None
 
-    async def scan(self, timeout_s: float = 5.0) -> list[dict]:
+    async def scan(self, timeout_s: float = 5.0) -> list[dict[str, Any]]:
         devices = await BleakScanner.discover(timeout=timeout_s)
         results = []
         for d in devices:
@@ -37,7 +39,7 @@ class BLETransport:
             results.append({"name": d.name or "", "address": d.address, "rssi": d.rssi})
         return results
 
-    async def connect(self, address: str):
+    async def connect(self, address: str) -> Any:
         self._client = BleakClient(address)
         await self._client.connect()
         return self._client

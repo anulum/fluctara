@@ -38,7 +38,7 @@ class GroupRoom:
 
 
 class GroupSessionManager:
-    def __init__(self):
+    def __init__(self) -> None:
         self._rooms: dict[str, GroupRoom] = {}
 
     def create_room(

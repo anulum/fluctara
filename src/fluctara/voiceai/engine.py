@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -150,10 +151,10 @@ class VoiceAIEngine:
         self._biomarkers.setdefault(user_id, []).append(result)
         return result
 
-    def get_biomarker_history(self, user_id: str, limit: int = 20) -> list[dict]:
+    def get_biomarker_history(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
         return [asdict(b) for b in self._biomarkers.get(user_id, [])[-limit:]]
 
-    def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict:
+    def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict[str, Any]:
         cfg = config or SoundscapeConfig()
         n = int(self._sr * 10)  # 10-second preview
         base = np.random.randn(n) * cfg.intensity
@@ -180,7 +181,7 @@ class VoiceAIEngine:
             "binaural_hz": cfg.binaural_hz,
         }
 
-    def get_soundscape_types(self) -> list[dict]:
+    def get_soundscape_types(self) -> list[dict[str, Any]]:
         descriptions = {
             "rain": "Gentle to heavy rainfall with thunder options",
             "ocean": "Waves, surf, underwater ambience",
@@ -223,7 +224,7 @@ class VoiceAIEngine:
         self._twins[user_id] = twin
         return twin
 
-    def get_twin(self, user_id: str) -> dict | None:
+    def get_twin(self, user_id: str) -> dict[str, Any] | None:
         t = self._twins.get(user_id)
         return asdict(t) if t else None
 

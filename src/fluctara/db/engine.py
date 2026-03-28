@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import create_engine, event
+from typing import Any
+
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 _engine = None
@@ -24,7 +26,7 @@ def init_db(db_url: str = "sqlite:///fluctara.db") -> None:
     if db_url.startswith("sqlite"):
 
         @event.listens_for(_engine, "connect")
-        def _enable_fk(dbapi_conn, _connection_record):
+        def _enable_fk(dbapi_conn: Any, _connection_record: Any) -> None:
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
@@ -41,7 +43,9 @@ def get_session() -> Session:
     return _SessionLocal()
 
 
-def get_engine():
+def get_engine() -> Engine:
+    global _engine
     if _engine is None:
         init_db()
+    assert _engine is not None
     return _engine

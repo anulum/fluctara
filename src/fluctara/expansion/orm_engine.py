@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMExpansionEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_pack(self, name: str, version: str, description: str = "") -> dict:
+    def create_pack(self, name: str, version: str, description: str = "") -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "pack_id": pid,
@@ -34,13 +35,13 @@ class ORMExpansionEngine(PersistentEngineMixin):
         self._store("pack", pid, data)
         return data
 
-    def get_pack(self, pack_id: str) -> dict | None:
+    def get_pack(self, pack_id: str) -> dict[str, Any] | None:
         return self._load("pack", pack_id)
 
-    def list_packs(self, limit: int = 50) -> list[dict]:
+    def list_packs(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("pack", limit=limit)
 
-    def install_pack(self, pack_id: str, user_id: str) -> dict:
+    def install_pack(self, pack_id: str, user_id: str) -> dict[str, Any]:
         iid = uuid.uuid4().hex[:16]
         data = {
             "installation_id": iid,
@@ -54,5 +55,5 @@ class ORMExpansionEngine(PersistentEngineMixin):
     def uninstall_pack(self, installation_id: str) -> bool:
         return self._delete("installation", installation_id)
 
-    def list_installations(self, user_id: str, limit: int = 50) -> list[dict]:
+    def list_installations(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("installation", user_id=user_id, limit=limit)

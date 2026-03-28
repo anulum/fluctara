@@ -50,7 +50,7 @@ class SessionDebrief:
 class BrainCoach:
     """Template-based coaching engine. No external API dependency."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, CoachSession] = {}
 
     def start_session(

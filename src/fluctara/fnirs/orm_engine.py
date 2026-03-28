@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMFNIRSEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def start_session(self, user_id: str, device_id: str = "", channels: int = 8) -> dict:
+    def start_session(self, user_id: str, device_id: str = "", channels: int = 8) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -35,7 +36,7 @@ class ORMFNIRSEngine(PersistentEngineMixin):
         self._store("session", sid, data, user_id=user_id)
         return data
 
-    def end_session(self, session_id: str) -> dict | None:
+    def end_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("session", session_id)
         if not s:
             return None
@@ -44,10 +45,12 @@ class ORMFNIRSEngine(PersistentEngineMixin):
         self._store("session", session_id, s)
         return s
 
-    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)
 
-    def store_reading(self, session_id: str, channel: int, hbo: float, hbr: float) -> dict:
+    def store_reading(
+        self, session_id: str, channel: int, hbo: float, hbr: float
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "reading_id": rid,
@@ -60,5 +63,5 @@ class ORMFNIRSEngine(PersistentEngineMixin):
         self._store("reading", rid, data)
         return data
 
-    def list_readings(self, limit: int = 200) -> list[dict]:
+    def list_readings(self, limit: int = 200) -> list[dict[str, Any]]:
         return self._list_entities("reading", limit=limit)

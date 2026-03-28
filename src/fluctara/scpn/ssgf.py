@@ -89,12 +89,15 @@ class SSGFBridge:
         ]
 
     def audio_mapping(self) -> dict[str, Any]:
-        return self._engine.audio_mapping()
+        result: dict[str, Any] = self._engine.audio_mapping()
+        return result
 
     @property
     def r_global(self) -> float:
-        return self._engine.r_global()
+        val: float = self._engine.r_global()
+        return val
 
     @property
     def step_count(self) -> int:
-        return self._engine.step_count()
+        val: int = self._engine.step_count()
+        return val

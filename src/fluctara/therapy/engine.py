@@ -750,7 +750,7 @@ class TherapyEngine:
             ConversationPhase.SKILL_PRACTICE: ConversationPhase.REFLECTION,
             ConversationPhase.REFLECTION: ConversationPhase.CLOSING,
         }
-        session.phase = next_phases.get(session.phase, ConversationPhase.CLOSING)
+        session.phase = next_phases.get(ConversationPhase(session.phase), ConversationPhase.CLOSING)
 
         assistant_msg = TherapyMessage(
             id=uuid.uuid4().hex[:12],

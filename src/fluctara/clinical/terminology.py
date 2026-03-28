@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ ICD10_MAPPINGS: dict[str, ICD10Mapping] = {
 }
 
 # CPT billing codes for biofeedback/neurofeedback
-CPT_CODES: dict[str, dict] = {
+CPT_CODES: dict[str, dict[str, Any]] = {
     "90901": {"description": "Biofeedback training, any modality", "rate_usd": 45.0},
     "90875": {"description": "Psychophysio therapy + biofeedback, 30min", "rate_usd": 75.0},
     "90876": {"description": "Psychophysio therapy + biofeedback, 45min", "rate_usd": 95.0},
@@ -72,7 +73,7 @@ def map_icd10(code: str) -> ICD10Mapping | None:
     return ICD10_MAPPINGS.get(code)
 
 
-def condition_profile(icd10_code: str) -> dict | None:
+def condition_profile(icd10_code: str) -> dict[str, Any] | None:
     mapping = ICD10_MAPPINGS.get(icd10_code)
     if mapping is None:
         return None
@@ -83,7 +84,7 @@ def condition_profile(icd10_code: str) -> dict | None:
     }
 
 
-def applicable_cpt_codes(session_duration_min: float) -> list[dict]:
+def applicable_cpt_codes(session_duration_min: float) -> list[dict[str, Any]]:
     codes = []
     if session_duration_min >= 15:
         codes.append({"code": "90901", **CPT_CODES["90901"]})

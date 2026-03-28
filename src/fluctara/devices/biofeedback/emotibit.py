@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 
@@ -21,7 +22,7 @@ class EmotiBitAdapter:
         self._info = device_info
         self._connected = False
         self._stop_event = threading.Event()
-        self._callback: Callable[[dict], None] | None = None
+        self._callback: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -34,18 +35,18 @@ class EmotiBitAdapter:
         self._stop_event.set()
         self._connected = False
 
-    def start_stream(self, callback: Callable[[dict], None]) -> None:
+    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
         self._callback = callback
 
     def stop_stream(self) -> None:
         self._stop_event.set()
         self._callback = None
 
-    def ingest(self, payload: dict) -> None:
+    def ingest(self, payload: dict[str, Any]) -> None:
         """Process incoming EmotiBit OSC data into normalised format."""
         if self._callback is None:
             return
-        out: dict = {}
+        out: dict[str, Any] = {}
         if "eda" in payload:
             out["eda_us"] = payload["eda"]
         if "ppg_ir" in payload:

@@ -127,7 +127,7 @@ def _make_slug(name: str) -> str:
 
 
 class MarketplaceEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._developers: dict[str, DeveloperAccount] = {}
         self._plugins: dict[str, Plugin] = {}
         self._slug_index: dict[str, str] = {}

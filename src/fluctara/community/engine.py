@@ -405,8 +405,12 @@ class ChallengeManager:
                 challenge_id=cid,
                 start_date=today,
                 end_date=end_30,
-                rewards=seed.get("rewards", []),
-                **{k: v for k, v in seed.items() if k != "rewards"},
+                rewards=list(seed.get("rewards", [])),
+                creator_id=str(seed["creator_id"]),
+                title=str(seed["title"]),
+                description=str(seed["description"]),
+                challenge_type=str(seed["challenge_type"]),
+                goal_value=float(seed["goal_value"]),
             )
             self._challenges[cid] = c
 

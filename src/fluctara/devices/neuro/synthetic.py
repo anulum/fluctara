@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -45,7 +46,7 @@ class SyntheticDevice:
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, callback: Callable[[dict], None]) -> None:
+    def start(self, callback: Callable[[dict[str, Any]], None]) -> None:
         if self.is_running:
             return
         self._stop_event.clear()
@@ -59,7 +60,7 @@ class SyntheticDevice:
             self._thread.join(timeout=2.0)
             self._thread = None
 
-    def _run(self, callback: Callable[[dict], None]) -> None:
+    def _run(self, callback: Callable[[dict[str, Any]], None]) -> None:
         eeg_rng = np.random.default_rng(self.eeg_config.seed if self.eeg_config else 42)
         hr_rng = np.random.default_rng(self.hr_config.seed if self.hr_config else 43)
 
@@ -70,7 +71,7 @@ class SyntheticDevice:
 
         while not self._stop_event.is_set():
             now = time.monotonic()
-            data: dict = {"timestamp": time.time()}
+            data: dict[str, Any] = {"timestamp": time.time()}
 
             if self.eeg_config:
                 cfg = self.eeg_config

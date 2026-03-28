@@ -105,7 +105,7 @@ class UCBOptimizer:
 class QTable:
     """Discretized Q-table for real-time session adaptation."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._q: dict[tuple[int, ...], dict[int, float]] = defaultdict(lambda: defaultdict(float))
 
     def get_action(self, state: np.ndarray) -> dict[str, float]:
@@ -129,7 +129,7 @@ class QTable:
 
 
 class ProtocolOptimizer:
-    def __init__(self):
+    def __init__(self) -> None:
         self._profiles: dict[str, UserProfile] = {}
         self._ucb: dict[str, UCBOptimizer] = {}
         self._qtable = QTable()

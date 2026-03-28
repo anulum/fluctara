@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.oauth import OAuthClient
 
 
@@ -17,11 +19,11 @@ class EightSleepClient(OAuthClient):
     API_BASE = "https://client-api.8slp.net/v1"
     ENV_PREFIX = "EIGHTSLEEP"
 
-    async def get_user_device(self) -> dict:
+    async def get_user_device(self) -> dict[str, Any]:
         return await self.api_get("/users/me/devices")
 
-    async def get_sleep_fitness(self, date_str: str) -> dict:
+    async def get_sleep_fitness(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/users/me/sleepFitness/{date_str}")
 
-    async def get_intervals(self, date_str: str) -> dict:
+    async def get_intervals(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/users/me/intervals/{date_str}")

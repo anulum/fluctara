@@ -15,7 +15,7 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -71,12 +71,12 @@ class SpatialParams:
 
 @dataclass(frozen=True)
 class MixerParams:
-    carriers: list[dict] = field(default_factory=list)
+    carriers: list[dict[str, Any]] = field(default_factory=list)
     master_amplitude: float = 0.85
     ramp_seconds: float = 2.0
 
 
-def _require_rust():
+def _require_rust() -> None:
     if not HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"

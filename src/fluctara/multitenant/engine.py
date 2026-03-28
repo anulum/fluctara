@@ -76,7 +76,7 @@ PLAN_LIMITS = {
 
 
 class MultitenantEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._tenants: dict[str, Tenant] = {}
         self._members: dict[str, list[TenantMember]] = {}
         self._audit: dict[str, list[AuditEntry]] = {}
@@ -91,7 +91,7 @@ class MultitenantEngine:
             name=name,
             slug=slug,
             plan=plan,
-            max_members=limits["max_members"],
+            max_members=int(limits["max_members"]),
             created_at=datetime.now(UTC).isoformat(),
         )
         self._tenants[tid] = tenant
@@ -124,7 +124,7 @@ class MultitenantEngine:
             t.name = name
         if plan:
             t.plan = plan
-            t.max_members = PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])["max_members"]
+            t.max_members = int(PLAN_LIMITS.get(plan, PLAN_LIMITS["free"])["max_members"])
         if branding:
             t.branding.update(branding)
         if custom_domain is not None:

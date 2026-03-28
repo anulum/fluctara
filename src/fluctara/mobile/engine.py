@@ -80,7 +80,7 @@ class OfflineQueueItem:
 
 
 class MobileEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._devices: dict[str, DeviceRegistration] = {}
         self._user_devices: dict[str, list[str]] = {}
         self._queue: dict[str, list[OfflineQueueItem]] = {}

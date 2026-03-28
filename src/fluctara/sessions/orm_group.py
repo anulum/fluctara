@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMGroupSessionManager:
         host_user_id: str,
         protocol_id: str | None = None,
         max_participants: int = 10,
-    ) -> dict:
+    ) -> dict[str, Any]:
         room = GroupORM(
             host_user_id=host_user_id,
             protocol_id=protocol_id,
@@ -51,7 +52,7 @@ class ORMGroupSessionManager:
         self._db.commit()
         return True
 
-    def end_room(self, room_id: str) -> dict | None:
+    def end_room(self, room_id: str) -> dict[str, Any] | None:
         room = self._db.get(GroupORM, room_id)
         if room is None:
             return None
@@ -60,7 +61,7 @@ class ORMGroupSessionManager:
         self._db.commit()
         return {"room_id": room.id, "status": room.status}
 
-    def get_room(self, room_id: str) -> dict | None:
+    def get_room(self, room_id: str) -> dict[str, Any] | None:
         room = self._db.get(GroupORM, room_id)
         if room is None:
             return None
@@ -73,7 +74,7 @@ class ORMGroupSessionManager:
             "created_at": room.created_at.isoformat() if room.created_at else None,
         }
 
-    def list_active(self, limit: int = 20) -> list[dict]:
+    def list_active(self, limit: int = 20) -> list[dict[str, Any]]:
         rows = (
             self._db.query(GroupORM)
             .filter(GroupORM.status.in_(["waiting", "active"]))

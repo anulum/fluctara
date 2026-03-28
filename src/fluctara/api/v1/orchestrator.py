@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -36,7 +38,7 @@ class StartRequest(BaseModel):
 
 
 @router.post("/start")
-def start_session(req: StartRequest):
+def start_session(req: StartRequest) -> Any:
     orch = _lazy_orchestrator()
     try:
         goal = SessionGoal(req.goal)
@@ -57,15 +59,15 @@ def start_session(req: StartRequest):
 
 
 @router.post("/abort")
-def abort_session():
+def abort_session() -> Any:
     return _lazy_orchestrator().abort()
 
 
 @router.get("/status")
-def get_status():
+def get_status() -> Any:
     return _lazy_orchestrator().status()
 
 
 @router.get("/telemetry")
-def get_telemetry(n: int = 50):
+def get_telemetry(n: int = 50) -> Any:
     return {"events": _lazy_orchestrator().telemetry(n)}

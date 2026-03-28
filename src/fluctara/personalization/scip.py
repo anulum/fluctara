@@ -14,6 +14,7 @@ with data-driven protocol sequencing.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -54,7 +55,7 @@ class ProtocolRecommendation:
 class SCIPEngine:
     """Adaptive protocol selection from session history."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._history: dict[str, list[SessionOutcome]] = {}
         self._profiles: dict[str, SensitivityProfile] = {}
 
@@ -110,7 +111,7 @@ class SCIPEngine:
             alternatives=alternatives,
         )
 
-    def get_learning_curve(self, user_id: str) -> list[dict]:
+    def get_learning_curve(self, user_id: str) -> list[dict[str, Any]]:
         history = self._history.get(user_id, [])
         curve = []
         running_sum = 0.0
@@ -172,7 +173,7 @@ class SCIPEngine:
         }
 
         if profile.protocol_scores:
-            best = max(profile.protocol_scores, key=profile.protocol_scores.get)
+            best = max(profile.protocol_scores, key=lambda k: profile.protocol_scores[k])
             profile.best_protocol = best
             profile.best_evs = profile.protocol_scores[best]
 

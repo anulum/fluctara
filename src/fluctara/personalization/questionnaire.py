@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class QuestionType(StrEnum):
@@ -169,7 +170,7 @@ TEMPLATES: dict[str, QuestionnaireTemplate] = {
 class QuestionnaireManager:
     """In-memory questionnaire response storage."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._responses: dict[str, QuestionnaireResponse] = {}
 
     def get_template(self, template_id: str) -> QuestionnaireTemplate | None:
@@ -207,7 +208,7 @@ class QuestionnaireManager:
     def get_for_session(self, session_id: str) -> list[QuestionnaireResponse]:
         return [r for r in self._responses.values() if r.session_id == session_id]
 
-    def compute_statistics(self, session_ids: list[str]) -> dict:
+    def compute_statistics(self, session_ids: list[str]) -> dict[str, Any]:
         pre_responses = [
             r
             for r in self._responses.values()

@@ -9,8 +9,9 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -37,11 +38,11 @@ def _contains_suspicious(text: str) -> str | None:
 class InputValidatorMiddleware(BaseHTTPMiddleware):
     """Reject requests with oversized bodies or XSS/injection patterns."""
 
-    def __init__(self, app, *, max_body_bytes: int = MAX_BODY_BYTES):
+    def __init__(self, app: Any, *, max_body_bytes: int = MAX_BODY_BYTES) -> None:
         super().__init__(app)
         self._max_body_bytes = max_body_bytes
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.method in ("POST", "PUT", "PATCH"):
             content_length = request.headers.get("content-length")
             if content_length and int(content_length) > self._max_body_bytes:

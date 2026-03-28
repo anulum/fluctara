@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -37,7 +38,7 @@ class OnboardingRequest(BaseModel):
 
 
 @router.post("/process")
-def process(req: OnboardingRequest, db: Session = Depends(get_db)):
+def process(req: OnboardingRequest, db: Session = Depends(get_db)) -> Any:
     profile = OnboardingProfile(
         user_id=req.user_id,
         goals=[UserGoal(g) for g in req.goals if g in {goal.value for goal in UserGoal}],
@@ -52,15 +53,15 @@ def process(req: OnboardingRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/goals")
-def available_goals():
+def available_goals() -> Any:
     return {"goals": {g.value: GOAL_PRESETS[g] for g in UserGoal}}
 
 
 @router.get("/contraindications")
-def known_contraindications():
+def known_contraindications() -> Any:
     return {"contraindications": CONTRAINDICATIONS}
 
 
 @router.get("/experience-levels")
-def experience_levels():
+def experience_levels() -> Any:
     return {"levels": [e.value for e in ExperienceLevel]}

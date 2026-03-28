@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.oauth import OAuthClient
 
 
@@ -17,17 +19,17 @@ class GarminClient(OAuthClient):
     API_BASE = "https://connect.garmin.com/modern/proxy"
     ENV_PREFIX = "GARMIN"
 
-    async def get_stress(self, date_str: str) -> dict:
+    async def get_stress(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/userstats-service/stats/stress/daily/{date_str}")
 
-    async def get_body_battery(self, date_str: str) -> dict:
+    async def get_body_battery(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/userstats-service/stats/body-battery/daily/{date_str}")
 
-    async def get_sleep(self, date_str: str) -> dict:
+    async def get_sleep(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/wellness-service/wellness/dailySleep/{date_str}")
 
-    async def get_activity(self, date_str: str) -> dict:
+    async def get_activity(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/usersummary-service/usersummary/daily/{date_str}")
 
-    async def get_heart_rate(self, date_str: str) -> dict:
+    async def get_heart_rate(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/wellness-service/wellness/dailyHeartRate/{date_str}")

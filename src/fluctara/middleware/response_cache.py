@@ -9,8 +9,9 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -20,18 +21,18 @@ class ResponseCacheMiddleware(BaseHTTPMiddleware):
 
     def __init__(
         self,
-        app,
+        app: Any,
         *,
         max_age: int = 0,
         path_prefix: str | None = None,
         private: bool = True,
-    ):
+    ) -> None:
         super().__init__(app)
         self._max_age = max_age
         self._prefix = path_prefix
         self._private = private
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response: Response = await call_next(request)
 
         if request.method != "GET":
@@ -42,7 +43,7 @@ class ResponseCacheMiddleware(BaseHTTPMiddleware):
             return response
 
         body = b""
-        async for chunk in response.body_iterator:
+        async for chunk in response.body_iterator:  # type: ignore[union-attr]
             if isinstance(chunk, str):
                 chunk = chunk.encode()
             body += chunk

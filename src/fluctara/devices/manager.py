@@ -41,7 +41,7 @@ class DeviceConnection:
 
 
 class DeviceManager:
-    def __init__(self):
+    def __init__(self) -> None:
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
         self._listeners: list[Queue[Any]] = []
@@ -101,12 +101,14 @@ class DeviceManager:
                 hr_config = hr_config or SyntheticHRConfig()
                 eeg_config = None
             conn.synthetic = SyntheticDevice(eeg_config=eeg_config, hr_config=hr_config)
-            conn.synthetic.start(lambda data, did=conn.device_id: self._on_device_data(did, data))
+            cb_did = conn.device_id
+            conn.synthetic.start(lambda data, did=cb_did: self._on_device_data(did, data))
         else:
             adapter = BrainFlowAdapter(info)
             adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
-            adapter.start_stream(lambda data, did=conn.device_id: self._on_device_data(did, data))
+            stream_did = conn.device_id
+            adapter.start_stream(lambda data, did=stream_did: self._on_device_data(did, data))
 
         with self._lock:
             self._connections[conn.device_id] = conn

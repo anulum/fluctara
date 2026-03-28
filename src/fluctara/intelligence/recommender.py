@@ -8,21 +8,23 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.clinical.outcomes import SessionOutcome
 
 DEFAULT_PROTOCOL = "instant_calm"
 
-PROGRESSIVE_PROTOCOLS = [
+PROGRESSIVE_PROTOCOLS: list[dict[str, Any]] = [
     {"protocol_id": "deep_focus", "reason": "Strong EVS", "confidence": 0.8},
     {"protocol_id": "gamma_boost", "reason": "Advance to gamma", "confidence": 0.7},
 ]
 
-EASIER_PROTOCOLS = [
+EASIER_PROTOCOLS: list[dict[str, Any]] = [
     {"protocol_id": "gentle_relax", "reason": "Lower difficulty", "confidence": 0.8},
     {"protocol_id": "instant_calm", "reason": "Baseline recovery", "confidence": 0.7},
 ]
 
-COHERENCE_PROTOCOLS = [
+COHERENCE_PROTOCOLS: list[dict[str, Any]] = [
     {"protocol_id": "hrv_coherence", "reason": "HRV improving", "confidence": 0.75},
 ]
 
@@ -31,8 +33,8 @@ class ProtocolRecommender:
     def recommend(
         self,
         recent_outcomes: list[SessionOutcome],
-        user_preferences: dict | None = None,
-    ) -> list[dict]:
+        user_preferences: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
         if not recent_outcomes:
             return [
                 {
@@ -77,7 +79,7 @@ class ProtocolRecommender:
 
         return recommendations
 
-    def session_insights(self, outcome: SessionOutcome) -> dict:
+    def session_insights(self, outcome: SessionOutcome) -> dict[str, Any]:
         strengths = []
         improvements = []
         next_steps = []
@@ -117,4 +119,4 @@ class ProtocolRecommender:
                 rmssd_values.append(o.hrv_metrics["rmssd"])
         if len(rmssd_values) < 2:
             return False
-        return rmssd_values[0] > rmssd_values[-1]
+        return bool(rmssd_values[0] > rmssd_values[-1])

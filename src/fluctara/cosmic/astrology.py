@@ -21,6 +21,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class Planet(StrEnum):
@@ -388,7 +389,7 @@ class AstrologyEngine:
             patterns=patterns,
         )
 
-    def current_positions(self) -> dict[str, dict]:
+    def current_positions(self) -> dict[str, dict[str, Any]]:
         now = datetime.utcnow()
         return {
             p.value: {
@@ -402,7 +403,7 @@ class AstrologyEngine:
 
     def fixed_star_conjunctions(
         self, positions: dict[Planet, PlanetPosition], orb: float = 1.5
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         results = []
         for star, (lon, nature, meaning) in FIXED_STARS.items():
             for planet, pos in positions.items():
@@ -421,7 +422,7 @@ class AstrologyEngine:
                     )
         return results
 
-    def chart_to_dict(self, chart: NatalChart) -> dict:
+    def chart_to_dict(self, chart: NatalChart) -> dict[str, Any]:
         return {
             "datetime": chart.dt.isoformat(),
             "latitude": chart.latitude,

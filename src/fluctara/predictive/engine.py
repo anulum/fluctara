@@ -119,7 +119,7 @@ _METRIC_UNITS: dict[str, str] = {
 
 
 class PredictiveEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._metrics: dict[str, list[HealthMetric]] = {}
         self._risks: dict[str, RiskProfile] = {}
         self._cohorts: dict[str, Cohort] = {}

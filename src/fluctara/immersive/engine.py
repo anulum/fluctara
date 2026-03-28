@@ -143,7 +143,12 @@ class ImmersiveEngine:
         for j in _DEFAULT_JOURNEYS:
             jid = f"{j['theme']}-{uuid.uuid4().hex[:6]}"
             self._journeys[jid] = Journey(
-                journey_id=jid, created_at=datetime.now(UTC).isoformat(), **j
+                journey_id=jid,
+                created_at=datetime.now(UTC).isoformat(),
+                theme=str(j["theme"]),
+                title=str(j["title"]),
+                duration_minutes=int(j["duration_minutes"]),
+                waypoints=list(j["waypoints"]),
             )
 
     def generate_noise(

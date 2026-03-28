@@ -66,7 +66,8 @@ class PhaseLockLoop:
 
     def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
         if self._rust is not None:
-            return self._rust.update(target_phase, actual_phase, dt)
+            result: float = self._rust.update(target_phase, actual_phase, dt)
+            return result
         error = target_phase - actual_phase
         error = (error + math.pi) % (2 * math.pi) - math.pi
         self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
@@ -100,7 +101,8 @@ class FrequencyTracker:
 
     def estimate(self) -> float | None:
         if self._rust is not None:
-            return self._rust.estimate()
+            val: float | None = self._rust.estimate()
+            return val
         if len(self._phases) < 3:
             return None
         times = [t for t, _ in self._phases]
@@ -119,7 +121,7 @@ class FrequencyTracker:
 class CrossModalEngine:
     UPDATE_RATE = 50.0  # Hz
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._modalities: dict[str, ModalityState] = {}
         self._plls: dict[str, PhaseLockLoop] = {}
         self._trackers: dict[str, FrequencyTracker] = {}

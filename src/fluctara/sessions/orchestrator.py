@@ -31,7 +31,7 @@ GOAL_PROTOCOL_MAP = {
 class SessionOrchestrator:
     MAX_TELEMETRY = 2000
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._state = SessionState.IDLE
         self._session_id: str | None = None
         self._config: StartSessionRequest | None = None
@@ -334,7 +334,7 @@ class SessionOrchestrator:
         evs_snapshot: dict[str, Any] | None = None,
         adaptation: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        event = {
+        event: dict[str, Any] = {
             "timestamp": time.time(),
             "state": state.value,
             "session_id": self._session_id,

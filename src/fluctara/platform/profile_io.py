@@ -13,6 +13,7 @@ import gzip
 import hashlib
 import json
 from dataclasses import dataclass, field
+from typing import Any
 from enum import StrEnum
 
 
@@ -53,7 +54,7 @@ SECTIONS = [
 
 
 def export_profile(
-    profile_data: dict, fmt: ExportFormat = ExportFormat.JSON, sections: list[str] | None = None
+    profile_data: dict[str, Any], fmt: ExportFormat = ExportFormat.JSON, sections: list[str] | None = None
 ) -> ExportResult:
     included = sections or SECTIONS
     filtered = {k: v for k, v in profile_data.items() if k in included}
@@ -73,7 +74,7 @@ def import_profile(
     data: str,
     fmt: ExportFormat = ExportFormat.JSON,
     mode: ImportMode = ImportMode.MERGE,
-    existing: dict | None = None,
+    existing: dict[str, Any] | None = None,
 ) -> ImportResult:
     warnings = []
     try:

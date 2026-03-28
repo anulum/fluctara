@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -21,14 +22,14 @@ class ORMNotificationEngine:
 
     def send(
         self, user_id: str, title: str, body: str | None = None, channel: str = "in_app"
-    ) -> dict:
+    ) -> dict[str, Any]:
         notif = NotifORM(user_id=user_id, title=title, body=body, channel=channel)
         self._db.add(notif)
         self._db.commit()
         self._db.refresh(notif)
         return {"id": notif.id, "title": notif.title, "channel": notif.channel}
 
-    def list_for_user(self, user_id: str, limit: int = 50) -> list[dict]:
+    def list_for_user(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         rows = (
             self._db.query(NotifORM)
             .filter(NotifORM.user_id == user_id)
@@ -58,7 +59,7 @@ class ORMNotificationEngine:
         return True
 
     def unread_count(self, user_id: str) -> int:
-        return (
+        return int(
             self._db.query(NotifORM)
             .filter(NotifORM.user_id == user_id, NotifORM.is_read == False)  # noqa: E712
             .count()

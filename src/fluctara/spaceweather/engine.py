@@ -21,6 +21,7 @@ import math
 import random
 import time
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -64,13 +65,13 @@ class SpaceWeatherSnapshot:
     schumann: SchumannResonance
     cosmic_ray_flux: float
     geomagnetic_activity: str
-    recommendations: dict
+    recommendations: dict[str, Any]
 
 
 class SpaceWeatherEngine:
     CACHE_TTL = 300.0  # seconds
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._cache: SpaceWeatherSnapshot | None = None
         self._cache_time: float = 0.0
 
@@ -136,7 +137,9 @@ class SpaceWeatherEngine:
             return "unsettled"
         return "quiet"
 
-    def _build_recommendations(self, kp: KpIndex, sch: SchumannResonance, wind: SolarWind) -> dict:
+    def _build_recommendations(
+        self, kp: KpIndex, sch: SchumannResonance, wind: SolarWind
+    ) -> dict[str, Any]:
         schumann_q = max(0, 1.0 - abs(sch.primary_hz - 7.83) / 0.5)
         kp_factor = max(0, 1.0 - kp.value / 9.0)
         score = round(schumann_q * 0.5 + kp_factor * 0.3 + sch.amplitude * 0.2, 3)

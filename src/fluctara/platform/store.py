@@ -16,6 +16,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from fluctara.platform.models import User
 
@@ -99,7 +100,9 @@ class UserStore:
             conn.commit()
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"Email already exists: {email}") from exc
-        return self.get_user(uid)
+        user = self.get_user(uid)
+        assert user is not None
+        return user
 
     def get_user(self, user_id: str) -> User | None:
         conn = self._get_conn()
@@ -111,7 +114,7 @@ class UserStore:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         return _row_to_user(row) if row else None
 
-    def update_preferences(self, user_id: str, prefs: dict) -> User | None:
+    def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
         conn = self._get_conn()
         cur = conn.execute(
             "UPDATE users SET preferences_json = ? WHERE id = ?",
@@ -144,7 +147,7 @@ class UserStore:
         ).fetchall()
         return [_row_to_user(r) for r in rows]
 
-    def close(self):
+    def close(self) -> None:
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()

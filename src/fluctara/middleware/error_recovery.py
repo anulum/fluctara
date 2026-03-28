@@ -95,7 +95,7 @@ class RetryPolicy:
         self.max_delay = max_delay_s
 
     def get_delay(self, attempt: int) -> float:
-        delay = self.base_delay * (2**attempt)
+        delay: float = self.base_delay * (2**attempt)
         return min(delay, self.max_delay)
 
     def should_retry(self, attempt: int) -> bool:
@@ -105,7 +105,7 @@ class RetryPolicy:
 class FallbackRegistry:
     """Register and invoke fallback functions by service name."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._fallbacks: dict[str, object] = {}
 
     def register(self, service: str, fallback_value: object) -> None:

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter
 
 from fluctara.platform.membership import (
@@ -23,12 +25,12 @@ router = APIRouter(prefix="/api/v1/membership", tags=["membership"])
 
 
 @router.get("/tiers")
-def list_tiers():
+def list_tiers() -> Any:
     return {"tiers": get_tier_info()}
 
 
 @router.get("/limits/{tier_name}")
-def tier_limits(tier_name: str):
+def tier_limits(tier_name: str) -> Any:
     try:
         tier = Tier[tier_name.upper()]
     except KeyError:
@@ -45,7 +47,7 @@ def tier_limits(tier_name: str):
 
 
 @router.get("/check/feature/{feature}")
-def check_feature_access(feature: str, tier: str = "FREE"):
+def check_feature_access(feature: str, tier: str = "FREE") -> Any:
     try:
         t = Tier[tier.upper()]
     except KeyError:
@@ -54,7 +56,7 @@ def check_feature_access(feature: str, tier: str = "FREE"):
 
 
 @router.get("/check/path")
-def check_path_access(path: str, tier: str = "FREE"):
+def check_path_access(path: str, tier: str = "FREE") -> Any:
     try:
         t = Tier[tier.upper()]
     except KeyError:
@@ -63,5 +65,5 @@ def check_path_access(path: str, tier: str = "FREE"):
 
 
 @router.get("/gates")
-def frontend_gates():
+def frontend_gates() -> Any:
     return {"gates": get_frontend_gates()}

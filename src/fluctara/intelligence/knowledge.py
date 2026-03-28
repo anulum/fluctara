@@ -20,7 +20,7 @@ class KnowledgeEntry:
 class KnowledgeBase:
     """In-memory searchable knowledge base. No external RAG dependency."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._entries: dict[str, KnowledgeEntry] = {}
         self._load_defaults()
 

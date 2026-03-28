@@ -91,7 +91,7 @@ def calculate_cgp(dt: datetime | None = None) -> CGPScore:
                     planet_scores[name_a] = planet_scores.get(name_a, 0) + abs(score)
                     planet_scores[name_b] = planet_scores.get(name_b, 0) + abs(score)
 
-    dominant = max(planet_scores, key=planet_scores.get) if planet_scores else "sun"
+    dominant = max(planet_scores, key=lambda k: planet_scores[k]) if planet_scores else "sun"
     element = _PLANET_ELEMENT.get(dominant, "fire")
     total = round(harmony - tension * 0.5, 2)
 

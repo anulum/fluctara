@@ -8,9 +8,11 @@
 
 from __future__ import annotations
 
-from starlette.middleware.base import BaseHTTPMiddleware
+from typing import Any
+
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from fluctara.platform.auth import verify_token
 
@@ -18,11 +20,11 @@ EXEMPT_PREFIXES = ("/health", "/api/v1/auth/", "/ws/", "/docs", "/openapi.json")
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, secret: str):
+    def __init__(self, app: Any, secret: str) -> None:
         super().__init__(app)
         self._secret = secret
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
         if any(path.startswith(p) for p in EXEMPT_PREFIXES):
             return await call_next(request)

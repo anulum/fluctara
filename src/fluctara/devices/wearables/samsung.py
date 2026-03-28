@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.oauth import OAuthClient
 
 
@@ -17,11 +19,11 @@ class SamsungHealthClient(OAuthClient):
     API_BASE = "https://data.samsunghealth.com/api"
     ENV_PREFIX = "SAMSUNG_HEALTH"
 
-    async def get_steps(self, date_str: str) -> dict:
+    async def get_steps(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/v1/steps/{date_str}")
 
-    async def get_sleep(self, date_str: str) -> dict:
+    async def get_sleep(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/v1/sleep/{date_str}")
 
-    async def get_heart_rate(self, date_str: str) -> dict:
+    async def get_heart_rate(self, date_str: str) -> dict[str, Any]:
         return await self.api_get(f"/v1/heart-rate/{date_str}")

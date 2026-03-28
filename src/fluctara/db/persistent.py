@@ -50,7 +50,7 @@ class PersistentEngineMixin:
         self,
         entity_type: str,
         entity_id: str,
-        data: dict,
+        data: dict[str, Any],
         user_id: str | None = None,
     ) -> None:
         """Persist an entity. DB-first, in-memory fallback."""
@@ -81,7 +81,7 @@ class PersistentEngineMixin:
             key = f"{entity_type}:{entity_id}"
             self._mem[key] = data
 
-    def _load(self, entity_type: str, entity_id: str) -> dict | None:
+    def _load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         """Load an entity by type and ID."""
         if self._db is not None:
             row = (
@@ -122,7 +122,7 @@ class PersistentEngineMixin:
         entity_type: str,
         user_id: str | None = None,
         limit: int = 100,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """List all entities of a given type, optionally filtered by user."""
         if self._db is not None:
             q = self._db.query(GenericStore).filter(
@@ -151,7 +151,7 @@ class PersistentEngineMixin:
             )
             if user_id is not None:
                 q = q.filter(GenericStore.user_id == user_id)
-            return q.count()
+            return int(q.count())
         prefix = f"{entity_type}:"
         count = 0
         for k, v in self._mem.items():

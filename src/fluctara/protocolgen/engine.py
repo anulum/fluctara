@@ -143,7 +143,7 @@ _DEFAULT_DURATION = 1800  # 30 min
 
 
 class ProtocolGenEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._blueprints: dict[str, SessionBlueprint] = {}
         self._templates: dict[str, GenerationTemplate] = {}
         self._outcomes: dict[str, OutcomeRecord] = {}

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
@@ -25,7 +27,7 @@ def _lazy_coordinator() -> ClosedLoopCoordinator:
 
 
 @router.post("/start")
-def start_closedloop():
+def start_closedloop() -> Any:
     coord = _lazy_coordinator()
     try:
         from fluctara.biometrics.engine import ClosedLoopEngine
@@ -39,17 +41,17 @@ def start_closedloop():
 
 
 @router.post("/stop")
-def stop_closedloop():
+def stop_closedloop() -> Any:
     coord = _lazy_coordinator()
     coord.stop()
     return {"status": "stopped"}
 
 
 @router.get("/status")
-def get_status():
+def get_status() -> Any:
     return _lazy_coordinator().status()
 
 
 @router.get("/history")
-def get_history(n: int = 20):
+def get_history(n: int = 20) -> Any:
     return {"events": _lazy_coordinator().history(n)}

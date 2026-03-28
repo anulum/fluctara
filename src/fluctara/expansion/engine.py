@@ -110,7 +110,9 @@ class ExpansionEngine:
         info = PROTOCOL_INFO.get(protocol)
         if not info:
             return {"error": "unknown protocol"}
-        low, high = info["frequency_range"]
+        freq_range = info["frequency_range"]
+        low: float = float(freq_range[0])
+        high: float = float(freq_range[1])
         target_hz = low + (high - low) * intensity
         return {
             "protocol": protocol,

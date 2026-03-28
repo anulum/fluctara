@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable
+from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 
@@ -26,7 +27,7 @@ class EmotivAdapter:
         self._client_secret = os.environ.get("EMOTIV_CLIENT_SECRET", "")
         self._connected = False
         self._stop_event = threading.Event()
-        self._callback: Callable[[dict], None] | None = None
+        self._callback: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -39,7 +40,7 @@ class EmotivAdapter:
         self._stop_event.set()
         self._connected = False
 
-    def start_stream(self, callback: Callable[[dict], None]) -> None:
+    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
         self._callback = callback
 
     def stop_stream(self) -> None:

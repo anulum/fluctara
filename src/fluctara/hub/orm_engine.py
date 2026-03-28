@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMHubEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_hub(self, name: str, owner_id: str, description: str = "") -> dict:
+    def create_hub(self, name: str, owner_id: str, description: str = "") -> dict[str, Any]:
         hid = uuid.uuid4().hex[:16]
         data = {
             "hub_id": hid,
@@ -34,16 +35,16 @@ class ORMHubEngine(PersistentEngineMixin):
         self._store("hub", hid, data, user_id=owner_id)
         return data
 
-    def get_hub(self, hub_id: str) -> dict | None:
+    def get_hub(self, hub_id: str) -> dict[str, Any] | None:
         return self._load("hub", hub_id)
 
-    def list_hubs(self, limit: int = 50) -> list[dict]:
+    def list_hubs(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("hub", limit=limit)
 
     def delete_hub(self, hub_id: str) -> bool:
         return self._delete("hub", hub_id)
 
-    def connect(self, hub_id: str, device_id: str, user_id: str = "") -> dict:
+    def connect(self, hub_id: str, device_id: str, user_id: str = "") -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         data = {
             "connection_id": cid,
@@ -58,5 +59,5 @@ class ORMHubEngine(PersistentEngineMixin):
     def disconnect(self, connection_id: str) -> bool:
         return self._delete("connection", connection_id)
 
-    def list_connections(self, limit: int = 100) -> list[dict]:
+    def list_connections(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("connection", limit=limit)

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/api/v1/profile", tags=["profile"])
 
 
 class ExportRequest(BaseModel):
-    profile_data: dict
+    profile_data: dict[str, Any]
     format: str = "json"
     sections: list[str] | None = None
 
@@ -34,18 +35,18 @@ class ImportRequest(BaseModel):
     data: str
     format: str = "json"
     mode: str = "merge"
-    existing: dict | None = None
+    existing: dict[str, Any] | None = None
 
 
 @router.post("/export")
-def do_export(req: ExportRequest):
+def do_export(req: ExportRequest) -> Any:
     fmt = ExportFormat(req.format)
     result = export_profile(req.profile_data, fmt, req.sections)
     return asdict(result)
 
 
 @router.post("/import")
-def do_import(req: ImportRequest):
+def do_import(req: ImportRequest) -> Any:
     fmt = ExportFormat(req.format)
     mode = ImportMode(req.mode)
     result = import_profile(req.data, fmt, mode, req.existing)
@@ -53,5 +54,5 @@ def do_import(req: ImportRequest):
 
 
 @router.get("/sections")
-def available_sections():
+def available_sections() -> Any:
     return {"sections": SECTIONS}

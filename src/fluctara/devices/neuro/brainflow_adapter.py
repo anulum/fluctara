@@ -11,6 +11,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from typing import Any
 
 try:
     from brainflow.board_shim import BoardShim, BrainFlowInputParams
@@ -67,7 +68,7 @@ class BrainFlowAdapter:
         self._connected = False
         self._board = None
 
-    def start_stream(self, callback: Callable[[dict], None]) -> None:
+    def start_stream(self, callback: Callable[[dict[str, Any]], None]) -> None:
         if not self._connected or self._board is None:
             raise RuntimeError("Not connected")
         self._board.start_stream()
@@ -85,10 +86,12 @@ class BrainFlowAdapter:
             self._board.stop_stream()
         self._streaming = False
 
-    def _poll_loop(self, callback: Callable[[dict], None]) -> None:
+    def _poll_loop(self, callback: Callable[[dict[str, Any]], None]) -> None:
         eeg_ch = list(self._info.eeg_channels)
+        board = self._board
+        assert board is not None
         while not self._stop_event.is_set():
-            data = self._board.get_board_data()
+            data = board.get_board_data()
             n_samples = data.shape[1] if data.ndim == 2 else 0
             if n_samples > 0:
                 self._samples_received += n_samples

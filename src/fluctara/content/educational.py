@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class Difficulty(StrEnum):
@@ -33,7 +34,7 @@ class Lesson:
     body: str
     duration_min: int = 5
     prerequisites: list[str] = field(default_factory=list)
-    quiz_questions: list[dict] = field(default_factory=list)
+    quiz_questions: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -103,7 +104,7 @@ BUILT_IN_LESSONS: list[Lesson] = [
 
 
 class EducationalEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._lessons = {lesson.lesson_id: lesson for lesson in BUILT_IN_LESSONS}
         self._progress: dict[str, dict[str, LessonProgress]] = {}
 

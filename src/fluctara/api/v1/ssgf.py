@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter
 
@@ -34,7 +35,7 @@ async def ssgf_init(
     noise_amp: float = 0.02,
     pgbo_enabled: bool = True,
     seed: int = 42,
-):
+) -> Any:
     global _bridge
     _bridge = SSGFBridge(
         n=n,
@@ -48,7 +49,7 @@ async def ssgf_init(
 
 
 @router.post("/step")
-async def ssgf_step(n_outer: int = 1):
+async def ssgf_step(n_outer: int = 1) -> Any:
     b = _get_bridge()
     logs = b.step(n_outer)
     return {
@@ -58,7 +59,7 @@ async def ssgf_step(n_outer: int = 1):
 
 
 @router.get("/state")
-async def ssgf_state():
+async def ssgf_state() -> Any:
     b = _get_bridge()
     return {
         "r_global": b.r_global,
@@ -67,13 +68,13 @@ async def ssgf_state():
 
 
 @router.get("/audio")
-async def ssgf_audio():
+async def ssgf_audio() -> Any:
     b = _get_bridge()
     return b.audio_mapping()
 
 
 @router.post("/reset")
-async def ssgf_reset():
+async def ssgf_reset() -> Any:
     global _bridge
     _bridge = None
     return {"status": "reset"}

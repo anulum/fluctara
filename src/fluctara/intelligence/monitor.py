@@ -32,7 +32,7 @@ class TrendDirection(StrEnum):
     DECLINING = "declining"
 
 
-THRESHOLDS = {
+THRESHOLDS: dict[str, dict[str, float | str]] = {
     "hrv_sdnn": {"warning": 20.0, "critical": 10.0, "direction": "below"},
     "heart_rate": {"warning": 100.0, "critical": 120.0, "direction": "above"},
     "stress_level": {"warning": 70.0, "critical": 85.0, "direction": "above"},
@@ -92,7 +92,7 @@ class MonitoringSession:
 
 
 class ContinuousMonitor:
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, MonitoringSession] = {}
         self._callbacks: list[Callable[[str, BiometricSample, list[Alert]], Any]] = []
 
@@ -206,7 +206,7 @@ class ContinuousMonitor:
             if value is None or value == 0:
                 continue
             for level_name in ("critical", "warning"):
-                threshold = config[level_name]
+                threshold = float(config[level_name])
                 triggered = (
                     value < threshold if config["direction"] == "below" else value > threshold
                 )

@@ -161,7 +161,7 @@ VALID_STATUS_TRANSITIONS = {
 
 
 class ResearchEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._studies: dict[str, ResearchStudy] = {}
         self._researchers: dict[str, Researcher] = {}
         self._institutions: dict[str, Institution] = {}

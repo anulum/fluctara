@@ -62,8 +62,8 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         app.include_router(lazy.load())
 
     @app.get("/health")
-    async def health():
-        checks = {"api": "ok", "version": __version__}
+    async def health() -> dict[str, str]:
+        checks: dict[str, str] = {"api": "ok", "version": __version__}
         try:
             from fluctara.db.engine import get_engine
 
@@ -80,7 +80,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")
 
         @app.get("/", include_in_schema=False)
-        async def root():
+        async def root() -> RedirectResponse:
             return RedirectResponse("/static/index.html")
 
     return app
