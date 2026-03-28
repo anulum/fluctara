@@ -173,7 +173,7 @@ def _render(pattern: str, ctx: dict) -> str:
 
 
 class NotificationEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._templates: dict[str, NotificationTemplate] = {
             t.template_id: t for t in _BUILTIN_TEMPLATES
         }
