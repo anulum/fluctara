@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -52,7 +54,7 @@ class StreakUpdateRequest(BaseModel):
 
 class CheckAchievementsRequest(BaseModel):
     user_id: str = "default"
-    stats: dict = Field(default_factory=dict)
+    stats: dict[str, Any] = Field(default_factory=dict)
 
 
 class UnlockNodeRequest(BaseModel):
@@ -64,7 +66,7 @@ class CreateChallengeRequest(BaseModel):
     name: str
     description: str = ""
     type: str = "weekly"
-    goal: dict = Field(default_factory=dict)
+    goal: dict[str, Any] = Field(default_factory=dict)
     xp_reward: int = Field(100, ge=0)
     coin_reward: int = Field(20, ge=0)
     badge_reward: str | None = None
@@ -107,7 +109,7 @@ class RedeemRequest(BaseModel):
 def add_xp(
     req: AddXPRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.add_xp(req.user_id, req.amount)
 
 
@@ -115,7 +117,7 @@ def add_xp(
 def add_coins(
     req: AddCoinsRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.add_coins(req.user_id, req.amount)
 
 
@@ -123,7 +125,7 @@ def add_coins(
 def update_streak(
     req: StreakUpdateRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.update_streak(req.user_id)
 
 
@@ -131,12 +133,12 @@ def update_streak(
 def get_progress(
     user_id: str,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.get_progress(user_id)
 
 
 @router.get("/levels")
-def get_levels():
+def get_levels() -> dict[str, Any]:
     return {
         "levels": [
             {
@@ -156,7 +158,7 @@ def get_levels():
 def check_achievements(
     req: CheckAchievementsRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"earned": eng.check_achievements(req.user_id, req.stats)}
 
 
@@ -164,7 +166,7 @@ def check_achievements(
 def get_user_achievements(
     user_id: str,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     progress = eng.get_progress(user_id)
     return {"achievements": eng.get_user_achievements(user_id, progress)}
 
@@ -173,17 +175,17 @@ def get_user_achievements(
 def get_all_achievements(
     include_hidden: bool = False,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"achievements": eng.get_all_achievements(include_hidden)}
 
 
 @router.get("/achievements/categories")
-def get_achievement_categories():
+def get_achievement_categories() -> dict[str, Any]:
     return {"categories": [{"id": c.value, "name": c.name} for c in AchievementCategory]}
 
 
 @router.get("/achievements/rarities")
-def get_achievement_rarities():
+def get_achievement_rarities() -> dict[str, Any]:
     return {"rarities": [{"id": r.value, "name": r.name} for r in AchievementRarity]}
 
 
@@ -191,7 +193,7 @@ def get_achievement_rarities():
 
 
 @router.get("/skill-trees")
-def list_skill_trees():
+def list_skill_trees() -> dict[str, Any]:
     return {"trees": [{"id": t.value, "name": t.name} for t in SkillTree]}
 
 
@@ -200,7 +202,7 @@ def get_skill_tree(
     tree: str,
     user_id: str = "default",
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     progress = eng.get_progress(user_id)
     nodes = eng.get_tree(tree, progress.get("skill_nodes_unlocked", []))
     if nodes is None:
@@ -212,7 +214,7 @@ def get_skill_tree(
 def unlock_skill_node(
     req: UnlockNodeRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     progress = eng.get_progress(req.user_id)
     try:
         return eng.unlock_node(req.user_id, req.node_id, progress)
@@ -227,7 +229,7 @@ def unlock_skill_node(
 def create_challenge(
     req: CreateChallengeRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.create_challenge(req.model_dump(exclude_none=True))
 
 
@@ -236,7 +238,7 @@ def join_challenge(
     challenge_id: str,
     req: JoinChallengeRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     try:
         return eng.join_challenge(challenge_id, req.user_id)
     except KeyError:
@@ -248,7 +250,7 @@ def update_challenge_progress(
     challenge_id: str,
     req: ChallengeProgressRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     try:
         return eng.update_challenge_progress(challenge_id, req.user_id, req.value)
     except KeyError:
@@ -258,14 +260,14 @@ def update_challenge_progress(
 @router.get("/challenges/active")
 def list_active_challenges(
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"challenges": eng.list_active_challenges()}
 
 
 @router.get("/challenges/templates")
 def get_challenge_templates(
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"templates": eng.list_active_challenges()}
 
 
@@ -273,7 +275,7 @@ def get_challenge_templates(
 def get_challenge(
     challenge_id: str,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     try:
         return eng.get_challenge(challenge_id)
     except KeyError:
@@ -287,7 +289,7 @@ def get_challenge(
 def update_leaderboard(
     req: LeaderboardUpdateRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.update_leaderboard(req.user_id, req.score_type, req.value)
 
 
@@ -296,7 +298,7 @@ def get_global_leaderboard(
     limit: int = 50,
     offset: int = 0,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"leaderboard": eng.get_global_leaderboard(limit, offset)}
 
 
@@ -305,7 +307,7 @@ def add_friend(
     user_id: str,
     req: AddFriendRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.add_friend(user_id, req.friend_id)
 
 
@@ -313,7 +315,7 @@ def add_friend(
 def get_friends_leaderboard(
     user_id: str,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"leaderboard": eng.get_friends_leaderboard(user_id)}
 
 
@@ -324,7 +326,7 @@ def get_friends_leaderboard(
 def get_unlockables(
     user_id: str = "default",
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     progress = eng.get_progress(user_id)
     return {"unlockables": eng.get_unlockables(progress.get("skill_nodes_unlocked", []))}
 
@@ -334,7 +336,7 @@ def purchase_reward(
     unlock_id: str,
     req: PurchaseRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     try:
         return eng.purchase(req.user_id, unlock_id, req.user_coins)
     except KeyError:
@@ -344,7 +346,7 @@ def purchase_reward(
 @router.get("/rewards/partners")
 def get_partner_rewards(
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return {"rewards": eng.get_partner_rewards()}
 
 
@@ -353,7 +355,7 @@ def redeem_reward(
     reward_id: str,
     req: RedeemRequest,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.redeem(req.user_id, reward_id)
 
 
@@ -364,5 +366,5 @@ def redeem_reward(
 def get_summary(
     user_id: str,
     eng: ORMGamificationEngine = Depends(_engine),
-):
+) -> dict[str, Any]:
     return eng.get_summary(user_id)

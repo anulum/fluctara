@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,9 @@ class ORMCommunityEngine(PersistentEngineMixin):
 
     # --- Profile ---
 
-    def create_profile(self, user_id: str, display_name: str, extras: dict | None = None) -> dict:
+    def create_profile(
+        self, user_id: str, display_name: str, extras: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         data = {
             "user_id": user_id,
             "display_name": display_name,
@@ -41,10 +44,10 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("profile", user_id, data, user_id=user_id)
         return data
 
-    def get_profile(self, user_id: str) -> dict | None:
+    def get_profile(self, user_id: str) -> dict[str, Any] | None:
         return self._load("profile", user_id)
 
-    def update_profile(self, user_id: str, updates: dict) -> dict | None:
+    def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
         p = self._load("profile", user_id)
         if not p:
             return None
@@ -52,7 +55,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("profile", user_id, p, user_id=user_id)
         return p
 
-    def follow_user(self, follower_id: str, target_id: str) -> dict:
+    def follow_user(self, follower_id: str, target_id: str) -> dict[str, Any]:
         key = f"{follower_id}_{target_id}"
         data = {
             "follower_id": follower_id,
@@ -62,12 +65,12 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("follow", key, data, user_id=follower_id)
         return {"status": "followed", **data}
 
-    def unfollow_user(self, follower_id: str, target_id: str) -> dict:
+    def unfollow_user(self, follower_id: str, target_id: str) -> dict[str, Any]:
         key = f"{follower_id}_{target_id}"
         self._delete("follow", key)
         return {"status": "unfollowed"}
 
-    def award_badge(self, user_id: str, badge: str) -> dict | None:
+    def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
         p = self._load("profile", user_id)
         if not p:
             return None
@@ -75,13 +78,15 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("profile", user_id, p, user_id=user_id)
         return p
 
-    def get_experts(self) -> list[dict]:
+    def get_experts(self) -> list[dict[str, Any]]:
         profiles = self._list_entities("profile", limit=100)
         return [p for p in profiles if p.get("specialties")]
 
     # --- Marketplace ---
 
-    def share_protocol(self, creator_id: str, creator_name: str, data: dict) -> dict:
+    def share_protocol(
+        self, creator_id: str, creator_name: str, data: dict[str, Any]
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         rec = {
             "protocol_id": pid,
@@ -109,7 +114,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         sort_by: str = "downloads",
         limit: int = 20,
         offset: int = 0,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         all_p = self._list_entities("shared_protocol", limit=200)
         if goal:
             all_p = [p for p in all_p if p.get("goal") == goal]
@@ -117,10 +122,10 @@ class ORMCommunityEngine(PersistentEngineMixin):
             all_p = [p for p in all_p if set(tags) & set(p.get("tags", []))]
         return all_p[offset : offset + limit]
 
-    def get_shared_protocol(self, protocol_id: str) -> dict | None:
+    def get_shared_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         return self._load("shared_protocol", protocol_id)
 
-    def download_protocol(self, protocol_id: str, user_id: str) -> dict | None:
+    def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
         p = self._load("shared_protocol", protocol_id)
         if not p:
             return None
@@ -128,7 +133,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("shared_protocol", protocol_id, p)
         return p
 
-    def like_protocol(self, protocol_id: str) -> dict | None:
+    def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         p = self._load("shared_protocol", protocol_id)
         if not p:
             return None
@@ -136,7 +141,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("shared_protocol", protocol_id, p)
         return p
 
-    def rate_protocol(self, protocol_id: str, rating: float) -> dict | None:
+    def rate_protocol(self, protocol_id: str, rating: float) -> dict[str, Any] | None:
         p = self._load("shared_protocol", protocol_id)
         if not p:
             return None
@@ -148,12 +153,14 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("shared_protocol", protocol_id, p)
         return p
 
-    def get_user_library(self, user_id: str) -> list[dict]:
+    def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("shared_protocol", user_id=user_id, limit=100)
 
     # --- Group sessions ---
 
-    def create_group_session(self, host_id: str, host_name: str, data: dict) -> dict:
+    def create_group_session(
+        self, host_id: str, host_name: str, data: dict[str, Any]
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         rec = {
             "session_id": sid,
@@ -173,7 +180,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("group_session", sid, rec, user_id=host_id)
         return rec
 
-    def join_group_session(self, session_id: str, user_id: str) -> dict | None:
+    def join_group_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         s = self._load("group_session", session_id)
         if not s or s.get("status") not in ("waiting", "scheduled"):
             return None
@@ -182,7 +189,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("group_session", session_id, s)
         return s
 
-    def leave_group_session(self, session_id: str, user_id: str) -> dict | None:
+    def leave_group_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         s = self._load("group_session", session_id)
         if not s:
             return None
@@ -191,7 +198,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("group_session", session_id, s)
         return s
 
-    def start_group_session(self, session_id: str, host_id: str) -> dict | None:
+    def start_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
         s = self._load("group_session", session_id)
         if not s or s.get("host_id") != host_id:
             return None
@@ -199,7 +206,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("group_session", session_id, s)
         return s
 
-    def end_group_session(self, session_id: str, host_id: str) -> dict | None:
+    def end_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
         s = self._load("group_session", session_id)
         if not s or s.get("host_id") != host_id:
             return None
@@ -210,7 +217,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
 
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         s = self._load("group_session", session_id)
         if not s:
             return None
@@ -225,23 +232,23 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("group_session", session_id, s)
         return msg
 
-    def get_messages(self, session_id: str, limit: int = 50) -> list[dict]:
+    def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
         s = self._load("group_session", session_id)
         if not s:
             return []
         return s.get("messages", [])[-limit:]
 
-    def list_active_sessions(self) -> list[dict]:
+    def list_active_sessions(self) -> list[dict[str, Any]]:
         all_s = self._list_entities("group_session", limit=200)
         return [s for s in all_s if s.get("status") == "active"]
 
-    def list_scheduled_sessions(self) -> list[dict]:
+    def list_scheduled_sessions(self) -> list[dict[str, Any]]:
         all_s = self._list_entities("group_session", limit=200)
         return [s for s in all_s if s.get("status") in ("waiting", "scheduled")]
 
     # --- Challenges ---
 
-    def create_challenge(self, creator_id: str, data: dict) -> dict:
+    def create_challenge(self, creator_id: str, data: dict[str, Any]) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         rec = {
             "challenge_id": cid,
@@ -260,7 +267,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("challenge", cid, rec, user_id=creator_id)
         return rec
 
-    def join_challenge(self, challenge_id: str, user_id: str) -> dict | None:
+    def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._load("challenge", challenge_id)
         if not c:
             return None
@@ -269,7 +276,9 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("challenge", challenge_id, c)
         return c
 
-    def update_progress(self, challenge_id: str, user_id: str, value: float) -> dict | None:
+    def update_progress(
+        self, challenge_id: str, user_id: str, value: float
+    ) -> dict[str, Any] | None:
         c = self._load("challenge", challenge_id)
         if not c:
             return None
@@ -278,10 +287,10 @@ class ORMCommunityEngine(PersistentEngineMixin):
         self._store("challenge", challenge_id, c)
         return c
 
-    def get_active_challenges(self) -> list[dict]:
+    def get_active_challenges(self) -> list[dict[str, Any]]:
         all_c = self._list_entities("challenge", limit=200)
         return [c for c in all_c if c.get("status") == "active"]
 
-    def get_user_challenges(self, user_id: str) -> list[dict]:
+    def get_user_challenges(self, user_id: str) -> list[dict[str, Any]]:
         all_c = self._list_entities("challenge", limit=200)
         return [c for c in all_c if user_id in c.get("participants", [])]

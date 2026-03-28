@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMResearchEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_study(self, title: str, description: str = "", owner_id: str = "") -> dict:
+    def create_study(self, title: str, description: str = "", owner_id: str = "") -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "study_id": sid,
@@ -35,13 +36,13 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("study", sid, data, user_id=owner_id or None)
         return data
 
-    def get_study(self, study_id: str) -> dict | None:
+    def get_study(self, study_id: str) -> dict[str, Any] | None:
         return self._load("study", study_id)
 
-    def list_studies(self, limit: int = 50) -> list[dict]:
+    def list_studies(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("study", limit=limit)
 
-    def add_participant(self, study_id: str, user_id: str, role: str = "subject") -> dict:
+    def add_participant(self, study_id: str, user_id: str, role: str = "subject") -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "participant_id": pid,
@@ -53,10 +54,14 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("participant", pid, data, user_id=user_id)
         return data
 
-    def list_participants(self, user_id: str | None = None, limit: int = 100) -> list[dict]:
+    def list_participants(
+        self, user_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
         return self._list_entities("participant", user_id=user_id, limit=limit)
 
-    def create_protocol(self, study_id: str, name: str, parameters: dict | None = None) -> dict:
+    def create_protocol(
+        self, study_id: str, name: str, parameters: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "protocol_id": pid,
@@ -68,12 +73,12 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("protocol", pid, data)
         return data
 
-    def get_protocol(self, protocol_id: str) -> dict | None:
+    def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         return self._load("protocol", protocol_id)
 
     def register_institution(
         self, name: str, country: str, irb_name: str = "", irb_contact: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         iid = uuid.uuid4().hex[:16]
         data = {
             "institution_id": iid,
@@ -86,12 +91,12 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("institution", iid, data)
         return data
 
-    def list_institutions(self) -> list[dict]:
+    def list_institutions(self) -> list[dict[str, Any]]:
         return self._list_entities("institution", limit=100)
 
     def register_researcher(
         self, name: str, email: str, institution_id: str, orcid: str = "", role: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "researcher_id": rid,
@@ -105,13 +110,13 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("researcher", rid, data)
         return data
 
-    def list_researchers(self, institution_id: str | None = None) -> list[dict]:
+    def list_researchers(self, institution_id: str | None = None) -> list[dict[str, Any]]:
         researchers = self._list_entities("researcher", limit=200)
         if institution_id:
             researchers = [r for r in researchers if r.get("institution_id") == institution_id]
         return researchers
 
-    def advance_status(self, study_id: str, new_status: str) -> dict | None:
+    def advance_status(self, study_id: str, new_status: str) -> dict[str, Any] | None:
         s = self._load("study", study_id)
         if not s:
             return None
@@ -120,7 +125,7 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("study", study_id, s)
         return s
 
-    def set_irb(self, study_id: str, protocol_number: str, approved_date: str) -> dict:
+    def set_irb(self, study_id: str, protocol_number: str, approved_date: str) -> dict[str, Any]:
         key = f"irb_{study_id}"
         data = {
             "study_id": study_id,
@@ -130,10 +135,12 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("irb", key, data)
         return data
 
-    def withdraw_participant(self, participant_id: str) -> dict:
+    def withdraw_participant(self, participant_id: str) -> dict[str, Any]:
         return {"participant_id": participant_id, "status": "withdrawn"}
 
-    def record_adverse_event(self, participant_id: str, description: str, severity: str) -> dict:
+    def record_adverse_event(
+        self, participant_id: str, description: str, severity: str
+    ) -> dict[str, Any]:
         eid = uuid.uuid4().hex[:16]
         data = {
             "event_id": eid,
@@ -147,7 +154,7 @@ class ORMResearchEngine(PersistentEngineMixin):
 
     def record_datapoint(
         self, study_id: str, participant_id: str, metric: str, value: float
-    ) -> dict:
+    ) -> dict[str, Any]:
         did = uuid.uuid4().hex[:16]
         data = {
             "datapoint_id": did,
@@ -160,22 +167,22 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("datapoint", did, data)
         return data
 
-    def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict]:
+    def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict[str, Any]]:
         dps = self._list_entities("datapoint", limit=500)
         dps = [d for d in dps if d.get("study_id") == study_id]
         if metric:
             dps = [d for d in dps if d.get("metric") == metric]
         return dps
 
-    def get_study_statistics(self, study_id: str) -> dict:
+    def get_study_statistics(self, study_id: str) -> dict[str, Any]:
         return {"study_id": study_id, "statistics": {}}
 
-    def export_study_data(self, study_id: str, format: str = "json") -> dict:
+    def export_study_data(self, study_id: str, format: str = "json") -> dict[str, Any]:
         return {"study_id": study_id, "format": format, "data": []}
 
     def create_publication(
         self, study_id: str, title: str, journal: str = "", doi: str = "", pmid: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "publication_id": pid,
@@ -189,18 +196,18 @@ class ORMResearchEngine(PersistentEngineMixin):
         self._store("publication", pid, data)
         return data
 
-    def list_publications(self, study_id: str | None = None) -> list[dict]:
+    def list_publications(self, study_id: str | None = None) -> list[dict[str, Any]]:
         pubs = self._list_entities("publication", limit=200)
         if study_id:
             pubs = [p for p in pubs if p.get("study_id") == study_id]
         return pubs
 
-    def list_templates(self) -> list[dict]:
+    def list_templates(self) -> list[dict[str, Any]]:
         return self._list_entities("template", limit=50)
 
-    def get_template(self, template_id: str) -> dict | None:
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
         return self._load("template", template_id)
 
-    def get_dashboard(self) -> dict:
+    def get_dashboard(self) -> dict[str, Any]:
         studies = self.list_studies()
         return {"total_studies": len(studies), "studies": studies}

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -73,14 +73,14 @@ cgp_router = APIRouter(prefix="/api/v1/cgp", tags=["cgp"])
 
 
 @cgp_router.get("/score")
-async def cgp_score():
+async def cgp_score() -> dict[str, Any]:
     from fluctara.cosmic.cgp import calculate_cgp
 
     return asdict(calculate_cgp())
 
 
 @cgp_router.get("/temporal")
-async def cgp_temporal(hours: int = 24, step: int = 1):
+async def cgp_temporal(hours: int = 24, step: int = 1) -> list[dict[str, Any]]:
     from fluctara.cosmic.cgp import calculate_temporal_cgp
 
     scores = calculate_temporal_cgp(datetime.utcnow(), hours, step)
@@ -88,7 +88,7 @@ async def cgp_temporal(hours: int = 24, step: int = 1):
 
 
 @cgp_router.get("/transits")
-async def cgp_transits():
+async def cgp_transits() -> list[dict[str, Any]]:
     from fluctara.cosmic.cgp import interpret_transits
 
     return [asdict(t) for t in interpret_transits()]
@@ -99,7 +99,7 @@ sw_alerts_router = APIRouter(prefix="/api/v1/spaceweather/alerts", tags=["spacew
 
 
 @sw_alerts_router.get("/evaluate")
-async def sw_evaluate(kp: float = 3.0, solar_wind: float = 400.0):
+async def sw_evaluate(kp: float = 3.0, solar_wind: float = 400.0) -> list[dict[str, Any]]:
     from fluctara.spaceweather.alerts import evaluate_alerts
 
     return [asdict(a) for a in evaluate_alerts(kp, solar_wind)]
@@ -110,7 +110,7 @@ class HRVKpRequest(BaseModel):
 
 
 @sw_alerts_router.post("/hrv-correlation")
-async def sw_hrv_correlation(req: HRVKpRequest):
+async def sw_hrv_correlation(req: HRVKpRequest) -> dict[str, Any]:
     from fluctara.spaceweather.alerts import correlate_hrv_kp
 
     pairs = [(r[0], r[1]) for r in req.readings if len(r) >= 2]
@@ -135,36 +135,36 @@ class JoinRoomRequest(BaseModel):
 
 
 @group_router.post("/rooms")
-async def create_room(req: CreateRoomRequest):
+async def create_room(req: CreateRoomRequest) -> dict[str, Any]:
     room = _get_group_mgr().create_room(req.host_user_id, req.protocol_id, req.max_participants)
     return asdict(room)
 
 
 @group_router.post("/rooms/{room_id}/join")
-async def join_room(room_id: str, req: JoinRoomRequest):
+async def join_room(room_id: str, req: JoinRoomRequest) -> dict[str, Any]:
     ok = _get_group_mgr().join_room(room_id, req.user_id, req.display_name)
     return {"joined": ok}
 
 
 @group_router.post("/rooms/{room_id}/start")
-async def start_room(room_id: str, host_user_id: str):
+async def start_room(room_id: str, host_user_id: str) -> dict[str, Any]:
     return {"started": _get_group_mgr().start_room(room_id, host_user_id)}
 
 
 @group_router.post("/rooms/{room_id}/end")
-async def end_room(room_id: str):
+async def end_room(room_id: str) -> dict[str, Any]:
     room = _get_group_mgr().end_room(room_id)
     return asdict(room) if room else {"error": "Room not found"}
 
 
 @group_router.get("/rooms/{room_id}")
-async def get_room(room_id: str):
+async def get_room(room_id: str) -> dict[str, Any]:
     room = _get_group_mgr().get_room(room_id)
     return asdict(room) if room else {"error": "Room not found"}
 
 
 @group_router.get("/rooms/{room_id}/evs")
-async def group_evs(room_id: str):
+async def group_evs(room_id: str) -> dict[str, Any]:
     avg = _get_group_mgr().group_evs_avg(room_id)
     return {"evs_avg": avg}
 
@@ -175,24 +175,28 @@ _edu: EducationalEngine | None = None
 
 
 @edu_router.get("/lessons")
-async def list_lessons(category: str | None = None, difficulty: str | None = None):
+async def list_lessons(
+    category: str | None = None, difficulty: str | None = None
+) -> list[dict[str, Any]]:
     return [asdict(ls) for ls in _get_edu().list_lessons(category, difficulty)]
 
 
 @edu_router.get("/lessons/{lesson_id}")
-async def get_lesson(lesson_id: str):
+async def get_lesson(lesson_id: str) -> dict[str, Any]:
     ls = _get_edu().get_lesson(lesson_id)
     return asdict(ls) if ls else {"error": "Not found"}
 
 
 @edu_router.post("/lessons/{lesson_id}/complete")
-async def complete_lesson(lesson_id: str, user_id: str, quiz_score: float | None = None):
+async def complete_lesson(
+    lesson_id: str, user_id: str, quiz_score: float | None = None
+) -> dict[str, Any]:
     progress = _get_edu().complete_lesson(user_id, lesson_id, quiz_score)
     return asdict(progress)
 
 
 @edu_router.get("/progress/{user_id}")
-async def get_progress(user_id: str):
+async def get_progress(user_id: str) -> dict[str, Any]:
     edu = _get_edu()
     return {
         "progress": [asdict(p) for p in edu.get_progress(user_id)],
@@ -201,7 +205,7 @@ async def get_progress(user_id: str):
 
 
 @edu_router.get("/next/{user_id}")
-async def next_lesson(user_id: str):
+async def next_lesson(user_id: str) -> dict[str, Any]:
     ls = _get_edu().next_lesson(user_id)
     return asdict(ls) if ls else {"message": "All lessons completed"}
 
@@ -212,17 +216,17 @@ _kb: KnowledgeBase | None = None
 
 
 @kb_router.get("/search")
-async def kb_search(q: str, category: str | None = None, limit: int = 10):
+async def kb_search(q: str, category: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     return [asdict(e) for e in _get_kb().search(q, category, limit)]
 
 
 @kb_router.get("/categories")
-async def kb_categories():
+async def kb_categories() -> list[str]:
     return _get_kb().list_categories()
 
 
 @kb_router.get("/{entry_id}")
-async def kb_get(entry_id: str):
+async def kb_get(entry_id: str) -> dict[str, Any]:
     entry = _get_kb().get(entry_id)
     return asdict(entry) if entry else {"error": "Not found"}
 
@@ -250,7 +254,7 @@ class DebriefRequest(BaseModel):
 
 
 @coach_router.post("/start")
-async def coach_start(req: CoachStartRequest):
+async def coach_start(req: CoachStartRequest) -> dict[str, Any]:
     from fluctara.intelligence.coach import CoachingStyle
 
     style = CoachingStyle(req.style)
@@ -262,13 +266,13 @@ async def coach_start(req: CoachStartRequest):
 
 
 @coach_router.post("/{session_id}/message")
-async def coach_message(session_id: str, req: CoachMessageRequest):
+async def coach_message(session_id: str, req: CoachMessageRequest) -> dict[str, Any]:
     msg = _get_coach().process_message(session_id, req.text)
     return {"response": msg.text} if msg else {"error": "Session not found"}
 
 
 @coach_router.post("/{session_id}/debrief")
-async def coach_debrief(session_id: str, req: DebriefRequest):
+async def coach_debrief(session_id: str, req: DebriefRequest) -> dict[str, Any]:
     debrief = _get_coach().generate_debrief(
         session_id,
         req.evs_avg,
@@ -286,11 +290,11 @@ _cgm: CGMReportEngine | None = None
 
 
 class CGMReadingsRequest(BaseModel):
-    readings: list[dict]
+    readings: list[dict[str, Any]]
 
 
 @cgm_router.post("/summary")
-async def cgm_summary(req: CGMReadingsRequest):
+async def cgm_summary(req: CGMReadingsRequest) -> dict[str, Any]:
     from fluctara.devices.metabolic.cgm_reports import GlucoseReading
 
     readings = [
@@ -302,7 +306,7 @@ async def cgm_summary(req: CGMReadingsRequest):
 
 
 @cgm_router.post("/hourly")
-async def cgm_hourly(req: CGMReadingsRequest):
+async def cgm_hourly(req: CGMReadingsRequest) -> dict[str, Any]:
     from fluctara.devices.metabolic.cgm_reports import GlucoseReading
 
     readings = [
@@ -313,7 +317,7 @@ async def cgm_hourly(req: CGMReadingsRequest):
 
 
 @cgm_router.post("/export/csv")
-async def cgm_csv(req: CGMReadingsRequest):
+async def cgm_csv(req: CGMReadingsRequest) -> Any:
     from fastapi.responses import PlainTextResponse
 
     from fluctara.devices.metabolic.cgm_reports import GlucoseReading

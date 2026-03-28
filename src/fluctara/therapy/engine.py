@@ -10,6 +10,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class TherapyFramework(StrEnum):
@@ -178,7 +179,7 @@ class UserTherapyProfile:
     strengths: list[str] = field(default_factory=list)
     coping_strategies: list[str] = field(default_factory=list)
     session_count: int = 0
-    mood_entries: list[dict] = field(default_factory=list)
+    mood_entries: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -352,7 +353,7 @@ _EXERCISES: list[TherapeuticExercise] = [
 
 
 class EmotionalAnalyzer:
-    def analyze_text(self, text: str) -> dict:
+    def analyze_text(self, text: str) -> dict[str, Any]:
         lower = text.lower()
         words = set(lower.split())
 
@@ -395,7 +396,7 @@ class InterventionEngine:
         emotional_state: str,
         framework: str,
         context: str | None = None,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         matches = [e for e in _EXERCISES if e.framework == framework]
         if emotional_state in (EmotionalState.VERY_LOW, EmotionalState.LOW):
             matches = [
@@ -440,19 +441,19 @@ class ContentGenerator:
         ],
     }
 
-    def generate_affirmation(self, category: str, context: str | None = None) -> dict:
+    def generate_affirmation(self, category: str, context: str | None = None) -> dict[str, str]:
         pool = self._AFFIRMATIONS.get(category, self._AFFIRMATIONS["self_worth"])
         import random
 
         return {"category": category, "affirmation": random.choice(pool)}
 
-    def generate_journaling_prompt(self, category: str) -> dict:
+    def generate_journaling_prompt(self, category: str) -> dict[str, str]:
         pool = self._JOURNAL_PROMPTS.get(category, self._JOURNAL_PROMPTS["gratitude"])
         import random
 
         return {"category": category, "prompt": random.choice(pool)}
 
-    def generate_meditation_script(self, theme: str, duration: int) -> dict:
+    def generate_meditation_script(self, theme: str, duration: int) -> dict[str, Any]:
         scripts = {
             "breath": (
                 f"Settle into a comfortable position. For the next"
@@ -481,7 +482,7 @@ class ContentGenerator:
             "script": scripts.get(theme, scripts["breath"]),
         }
 
-    def generate_cognitive_reframe(self, thought: str, distortions: list[str]) -> dict:
+    def generate_cognitive_reframe(self, thought: str, distortions: list[str]) -> dict[str, Any]:
         reframes = {
             "all_or_nothing": "Consider what a middle-ground version of this situation looks like.",
             "catastrophizing": "What is the realistic most likely outcome, not the worst case?",
@@ -501,7 +502,7 @@ class ContentGenerator:
         }
 
 
-_MEASURES: dict[str, dict] = {
+_MEASURES: dict[str, dict[str, Any]] = {
     "phq9": {
         "name": "PHQ-9",
         "full_name": "Patient Health Questionnaire-9",
@@ -621,15 +622,17 @@ _MEASURES: dict[str, dict] = {
 
 class OutcomeSystem:
     def __init__(self) -> None:
-        self._scores: dict[str, list[dict]] = {}
+        self._scores: dict[str, list[dict[str, Any]]] = {}
 
-    def get_assessment(self, measure_id: str) -> dict:
+    def get_assessment(self, measure_id: str) -> dict[str, Any]:
         m = _MEASURES.get(measure_id)
         if not m:
             raise KeyError(measure_id)
         return m
 
-    def score_assessment(self, measure_id: str, responses: list[int], user_id: str) -> dict:
+    def score_assessment(
+        self, measure_id: str, responses: list[int], user_id: str
+    ) -> dict[str, Any]:
         m = _MEASURES.get(measure_id)
         if not m:
             raise KeyError(measure_id)
@@ -649,7 +652,7 @@ class OutcomeSystem:
         self._scores.setdefault(user_id, []).append(record)
         return record
 
-    def get_progress(self, user_id: str, measure_id: str) -> dict:
+    def get_progress(self, user_id: str, measure_id: str) -> dict[str, Any]:
         entries = [e for e in self._scores.get(user_id, []) if e["measure_id"] == measure_id]
         if len(entries) < 2:
             return {"entries": entries, "trend": "insufficient_data"}
@@ -671,7 +674,7 @@ class TherapyEngine:
         self._content = ContentGenerator()
         self._outcomes = OutcomeSystem()
 
-    def start_session(self, user_id: str, framework: str) -> dict:
+    def start_session(self, user_id: str, framework: str) -> dict[str, Any]:
         session = TherapySession(
             id=uuid.uuid4().hex[:16],
             user_id=user_id,
@@ -697,7 +700,7 @@ class TherapyEngine:
         session.messages.append(greeting)
         return asdict(session)
 
-    def process_message(self, session_id: str, text: str) -> dict:
+    def process_message(self, session_id: str, text: str) -> dict[str, Any]:
         session = self._sessions.get(session_id)
         if not session:
             raise KeyError(session_id)
@@ -764,7 +767,7 @@ class TherapyEngine:
             "crisis_level": session.crisis_level,
         }
 
-    def end_session(self, session_id: str) -> dict:
+    def end_session(self, session_id: str) -> dict[str, Any]:
         session = self._sessions.get(session_id)
         if not session:
             raise KeyError(session_id)
@@ -772,16 +775,16 @@ class TherapyEngine:
         session.phase = ConversationPhase.CLOSING
         return asdict(session)
 
-    def get_session(self, session_id: str) -> dict:
+    def get_session(self, session_id: str) -> dict[str, Any]:
         s = self._sessions.get(session_id)
         if not s:
             raise KeyError(session_id)
         return asdict(s)
 
-    def get_profile(self, user_id: str) -> dict:
+    def get_profile(self, user_id: str) -> dict[str, Any]:
         return asdict(self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id)))
 
-    def update_profile(self, user_id: str, updates: dict) -> dict:
+    def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         profile = self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id))
         for k, v in updates.items():
             if hasattr(profile, k):
@@ -790,8 +793,8 @@ class TherapyEngine:
 
     def log_mood(
         self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float
-    ) -> dict:
-        entry = {
+    ) -> dict[str, Any]:
+        entry: dict[str, Any] = {
             "id": uuid.uuid4().hex[:12],
             "score": max(1, min(10, score)),
             "energy": max(1, min(10, energy)),
@@ -803,13 +806,13 @@ class TherapyEngine:
         profile.mood_entries.append(entry)
         return entry
 
-    def get_mood_entries(self, user_id: str, limit: int = 30) -> list[dict]:
+    def get_mood_entries(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
         profile = self._profiles.get(user_id)
         if not profile:
             return []
         return profile.mood_entries[-limit:]
 
-    def get_mood_summary(self, user_id: str, days: int = 7) -> dict:
+    def get_mood_summary(self, user_id: str, days: int = 7) -> dict[str, Any]:
         profile = self._profiles.get(user_id)
         if not profile:
             return {"user_id": user_id, "period_days": days, "entries": 0}

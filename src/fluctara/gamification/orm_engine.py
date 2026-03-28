@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Progression ---
 
-    def get_progress(self, user_id: str) -> dict:
+    def get_progress(self, user_id: str) -> dict[str, Any]:
         existing = self._load("progress", user_id)
         if existing:
             return existing
@@ -44,7 +45,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("progress", user_id, data, user_id=user_id)
         return data
 
-    def add_xp(self, user_id: str, amount: int) -> dict:
+    def add_xp(self, user_id: str, amount: int) -> dict[str, Any]:
         progress = self.get_progress(user_id)
         progress["xp"] = progress.get("xp", 0) + amount
         progress["level"] = 1 + progress["xp"] // 1000
@@ -52,14 +53,14 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("progress", user_id, progress, user_id=user_id)
         return progress
 
-    def add_coins(self, user_id: str, amount: int) -> dict:
+    def add_coins(self, user_id: str, amount: int) -> dict[str, Any]:
         progress = self.get_progress(user_id)
         progress["coins"] = progress.get("coins", 0) + amount
         progress["updated_at"] = datetime.now(UTC).isoformat()
         self._store("progress", user_id, progress, user_id=user_id)
         return progress
 
-    def update_streak(self, user_id: str) -> dict:
+    def update_streak(self, user_id: str) -> dict[str, Any]:
         progress = self.get_progress(user_id)
         progress["streak_days"] = progress.get("streak_days", 0) + 1
         best = progress.get("streak_best", 0)
@@ -71,17 +72,17 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Achievements ---
 
-    def check_achievements(self, user_id: str, stats: dict) -> list[dict]:
+    def check_achievements(self, user_id: str, stats: dict[str, Any]) -> list[dict[str, Any]]:
         # Simplified: return empty list (real logic in in-memory engine)
         return []
 
-    def get_user_achievements(self, user_id: str, progress: dict) -> list[dict]:
+    def get_user_achievements(self, user_id: str, progress: dict[str, Any]) -> list[dict[str, Any]]:
         return self._list_entities("achievement", user_id=user_id, limit=100)
 
-    def get_all_achievements(self, include_hidden: bool = False) -> list[dict]:
+    def get_all_achievements(self, include_hidden: bool = False) -> list[dict[str, Any]]:
         return self._list_entities("achievement_def", limit=200)
 
-    def award_achievement(self, user_id: str, achievement_id: str, name: str) -> dict:
+    def award_achievement(self, user_id: str, achievement_id: str, name: str) -> dict[str, Any]:
         aid = uuid.uuid4().hex[:16]
         data = {
             "id": aid,
@@ -93,15 +94,15 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("achievement", aid, data, user_id=user_id)
         return data
 
-    def get_achievements(self, user_id: str) -> list[dict]:
+    def get_achievements(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("achievement", user_id=user_id, limit=100)
 
     # --- Skill trees ---
 
-    def get_tree(self, tree: str, unlocked: list[str]) -> list[dict] | None:
+    def get_tree(self, tree: str, unlocked: list[str]) -> list[dict[str, Any]] | None:
         return []
 
-    def unlock_node(self, user_id: str, node_id: str, progress: dict) -> dict:
+    def unlock_node(self, user_id: str, node_id: str, progress: dict[str, Any]) -> dict[str, Any]:
         unlocked = progress.get("skill_nodes_unlocked", [])
         if node_id not in unlocked:
             unlocked.append(node_id)
@@ -111,7 +112,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Challenges ---
 
-    def create_challenge(self, data: dict) -> dict:
+    def create_challenge(self, data: dict[str, Any]) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         rec = {
             "challenge_id": cid,
@@ -129,7 +130,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("challenge", cid, rec)
         return rec
 
-    def join_challenge(self, challenge_id: str, user_id: str) -> dict:
+    def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any]:
         c = self._load("challenge", challenge_id)
         if not c:
             raise KeyError("Challenge not found")
@@ -138,7 +139,9 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("challenge", challenge_id, c)
         return c
 
-    def update_challenge_progress(self, challenge_id: str, user_id: str, value: float) -> dict:
+    def update_challenge_progress(
+        self, challenge_id: str, user_id: str, value: float
+    ) -> dict[str, Any]:
         c = self._load("challenge", challenge_id)
         if not c:
             raise KeyError("Challenge not found")
@@ -147,11 +150,11 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("challenge", challenge_id, c)
         return c
 
-    def list_active_challenges(self) -> list[dict]:
+    def list_active_challenges(self) -> list[dict[str, Any]]:
         all_c = self._list_entities("challenge", limit=200)
         return [c for c in all_c if c.get("status") == "active"]
 
-    def get_challenge(self, challenge_id: str) -> dict:
+    def get_challenge(self, challenge_id: str) -> dict[str, Any]:
         c = self._load("challenge", challenge_id)
         if not c:
             raise KeyError("Challenge not found")
@@ -159,7 +162,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Leaderboard ---
 
-    def update_leaderboard(self, user_id: str, score_type: str, value: float) -> dict:
+    def update_leaderboard(self, user_id: str, score_type: str, value: float) -> dict[str, Any]:
         key = f"{user_id}_{score_type}"
         data = {
             "user_id": user_id,
@@ -170,12 +173,12 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("leaderboard", key, data, user_id=user_id)
         return data
 
-    def get_global_leaderboard(self, limit: int = 50, offset: int = 0) -> list[dict]:
+    def get_global_leaderboard(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         entries = self._list_entities("leaderboard", limit=200)
         entries.sort(key=lambda e: e.get("value", 0), reverse=True)
         return entries[offset : offset + limit]
 
-    def add_friend(self, user_id: str, friend_id: str) -> dict:
+    def add_friend(self, user_id: str, friend_id: str) -> dict[str, Any]:
         key = f"{user_id}_{friend_id}"
         data = {
             "user_id": user_id,
@@ -185,7 +188,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
         self._store("friend", key, data, user_id=user_id)
         return data
 
-    def get_friends_leaderboard(self, user_id: str) -> list[dict]:
+    def get_friends_leaderboard(self, user_id: str) -> list[dict[str, Any]]:
         friends = self._list_entities("friend", user_id=user_id, limit=100)
         friend_ids = {f.get("friend_id") for f in friends}
         friend_ids.add(user_id)
@@ -194,19 +197,19 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Rewards ---
 
-    def get_unlockables(self, unlocked: list[str]) -> list[dict]:
+    def get_unlockables(self, unlocked: list[str]) -> list[dict[str, Any]]:
         return self._list_entities("unlockable", limit=100)
 
-    def purchase(self, user_id: str, unlock_id: str, user_coins: int) -> dict:
+    def purchase(self, user_id: str, unlock_id: str, user_coins: int) -> dict[str, Any]:
         item = self._load("unlockable", unlock_id)
         if not item:
             raise KeyError("Reward not found")
         return {"purchased": True, "unlock_id": unlock_id}
 
-    def get_partner_rewards(self) -> list[dict]:
+    def get_partner_rewards(self) -> list[dict[str, Any]]:
         return self._list_entities("partner_reward", limit=100)
 
-    def redeem(self, user_id: str, reward_id: str) -> dict:
+    def redeem(self, user_id: str, reward_id: str) -> dict[str, Any]:
         return {
             "redeemed": True,
             "reward_id": reward_id,
@@ -215,7 +218,7 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Summary ---
 
-    def get_summary(self, user_id: str) -> dict:
+    def get_summary(self, user_id: str) -> dict[str, Any]:
         progress = self.get_progress(user_id)
         achievements = self.get_achievements(user_id)
         return {

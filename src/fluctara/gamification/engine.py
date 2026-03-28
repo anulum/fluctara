@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class AchievementCategory(StrEnum):
@@ -93,7 +94,7 @@ class Achievement:
     xp_reward: int
     coin_reward: int
     icon: str
-    requirement: dict
+    requirement: dict[str, Any]
     hidden: bool = False
     repeatable: bool = False
 
@@ -126,14 +127,14 @@ class Challenge:
     name: str
     description: str
     type: str
-    goal: dict
+    goal: dict[str, Any]
     xp_reward: int
     coin_reward: int
     badge_reward: str | None
     start_time: str
     end_time: str
     participants: list[str] = field(default_factory=list)
-    leaderboard: list[dict] = field(default_factory=list)
+    leaderboard: list[dict[str, Any]] = field(default_factory=list)
     is_active: bool = True
 
 
@@ -152,7 +153,7 @@ class UserProgress:
     active_challenges: list[str] = field(default_factory=list)
     completed_challenges: list[str] = field(default_factory=list)
     badges: list[str] = field(default_factory=list)
-    statistics: dict = field(default_factory=dict)
+    statistics: dict[str, Any] = field(default_factory=dict)
 
 
 _ACHIEVEMENTS: list[Achievement] = [
@@ -437,7 +438,7 @@ _SKILL_NODES: list[SkillNode] = [
     ),
 ]
 
-_UNLOCKABLES: list[dict] = [
+_UNLOCKABLES: list[dict[str, Any]] = [
     {
         "id": "premium_pack_1",
         "name": "Premium Protocol Pack",
@@ -478,7 +479,7 @@ def _xp_to_level(total_xp: int) -> tuple[int, int]:
 
 
 class AchievementManager:
-    def check_achievements(self, user_id: str, stats: dict) -> list[dict]:
+    def check_achievements(self, user_id: str, stats: dict[str, Any]) -> list[dict[str, Any]]:
         earned = []
         for ach in _ACHIEVEMENTS:
             req = ach.requirement
@@ -506,7 +507,7 @@ class AchievementManager:
                 )
         return earned
 
-    def get_user_achievements(self, user_id: str, progress: UserProgress) -> list[dict]:
+    def get_user_achievements(self, user_id: str, progress: UserProgress) -> list[dict[str, Any]]:
         earned_ids = {ua.achievement_id for ua in progress.achievements}
         return [
             {**asdict(a), "earned": a.id in earned_ids}
@@ -514,7 +515,7 @@ class AchievementManager:
             if not a.hidden or a.id in earned_ids
         ]
 
-    def get_all(self, include_hidden: bool = False) -> list[dict]:
+    def get_all(self, include_hidden: bool = False) -> list[dict[str, Any]]:
         return [asdict(a) for a in _ACHIEVEMENTS if include_hidden or not a.hidden]
 
 
@@ -527,7 +528,7 @@ class ProgressionSystem:
             self._users[user_id] = UserProgress(user_id=user_id)
         return self._users[user_id]
 
-    def add_xp(self, user_id: str, amount: int) -> dict:
+    def add_xp(self, user_id: str, amount: int) -> dict[str, Any]:
         progress = self._get_or_create(user_id)
         old_level = progress.level
         progress.total_xp += amount
@@ -543,12 +544,12 @@ class ProgressionSystem:
             "next_level_xp": LEVEL_XP[min(progress.level, len(LEVEL_XP) - 1)],
         }
 
-    def add_coins(self, user_id: str, amount: int) -> dict:
+    def add_coins(self, user_id: str, amount: int) -> dict[str, Any]:
         progress = self._get_or_create(user_id)
         progress.wellness_coins += amount
         return {"user_id": user_id, "coins_added": amount, "total_coins": progress.wellness_coins}
 
-    def update_streak(self, user_id: str) -> dict:
+    def update_streak(self, user_id: str) -> dict[str, Any]:
         progress = self._get_or_create(user_id)
         now = datetime.now(UTC)
         last = progress.last_activity
@@ -578,14 +579,16 @@ class ProgressionSystem:
 
 
 class SkillTreeSystem:
-    def get_tree(self, tree: str, user_unlocked: list[str]) -> list[dict]:
+    def get_tree(self, tree: str, user_unlocked: list[str]) -> list[dict[str, Any]]:
         nodes = [asdict(n) for n in _SKILL_NODES if n.skill_tree == tree]
         for n in nodes:
             n["unlocked"] = n["id"] in user_unlocked
             n["available"] = all(p in user_unlocked for p in n["prerequisites"])
         return nodes
 
-    def unlock_node(self, user_id: str, node_id: str, user_progress: UserProgress) -> dict:
+    def unlock_node(
+        self, user_id: str, node_id: str, user_progress: UserProgress
+    ) -> dict[str, Any]:
         node = next((n for n in _SKILL_NODES if n.id == node_id), None)
         if not node:
             raise KeyError(f"Unknown node: {node_id}")
@@ -660,7 +663,7 @@ class ChallengeEngine:
         for c in templates:
             self._challenges[c.id] = c
 
-    def create_challenge(self, data: dict) -> dict:
+    def create_challenge(self, data: dict[str, Any]) -> dict[str, Any]:
         c = Challenge(
             id=uuid.uuid4().hex[:16],
             name=data["name"],
@@ -676,7 +679,7 @@ class ChallengeEngine:
         self._challenges[c.id] = c
         return asdict(c)
 
-    def join(self, challenge_id: str, user_id: str) -> dict:
+    def join(self, challenge_id: str, user_id: str) -> dict[str, Any]:
         c = self._challenges.get(challenge_id)
         if not c:
             raise KeyError(challenge_id)
@@ -684,7 +687,7 @@ class ChallengeEngine:
             c.participants.append(user_id)
         return {"joined": True, "challenge_id": challenge_id, "participants": len(c.participants)}
 
-    def update_progress(self, challenge_id: str, user_id: str, value: float) -> dict:
+    def update_progress(self, challenge_id: str, user_id: str, value: float) -> dict[str, Any]:
         c = self._challenges.get(challenge_id)
         if not c:
             raise KeyError(challenge_id)
@@ -698,23 +701,23 @@ class ChallengeEngine:
             e["rank"] = i + 1
         return {"challenge_id": challenge_id, "user_id": user_id, "value": value}
 
-    def get(self, challenge_id: str) -> dict:
+    def get(self, challenge_id: str) -> dict[str, Any]:
         c = self._challenges.get(challenge_id)
         if not c:
             raise KeyError(challenge_id)
         return asdict(c)
 
-    def list_active(self) -> list[dict]:
+    def list_active(self) -> list[dict[str, Any]]:
         now = datetime.now(UTC).isoformat()
         return [asdict(c) for c in self._challenges.values() if c.is_active and c.end_time >= now]
 
 
 class LeaderboardManager:
     def __init__(self) -> None:
-        self._global: list[dict] = []
+        self._global: list[dict[str, Any]] = []
         self._friendships: dict[str, list[str]] = {}
 
-    def update(self, user_id: str, score_type: str, value: float) -> dict:
+    def update(self, user_id: str, score_type: str, value: float) -> dict[str, Any]:
         entry = next((e for e in self._global if e["user_id"] == user_id), None)
         if entry:
             entry[score_type] = value
@@ -736,16 +739,16 @@ class LeaderboardManager:
             "rank": next((e["rank"] for e in self._global if e["user_id"] == user_id), 0),
         }
 
-    def get_global(self, limit: int = 50, offset: int = 0) -> list[dict]:
+    def get_global(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         return self._global[offset : offset + limit]
 
-    def add_friend(self, user_id: str, friend_id: str) -> dict:
+    def add_friend(self, user_id: str, friend_id: str) -> dict[str, Any]:
         self._friendships.setdefault(user_id, [])
         if friend_id not in self._friendships[user_id]:
             self._friendships[user_id].append(friend_id)
         return {"user_id": user_id, "friend_id": friend_id, "added": True}
 
-    def get_friends(self, user_id: str) -> list[dict]:
+    def get_friends(self, user_id: str) -> list[dict[str, Any]]:
         friends = self._friendships.get(user_id, [])
         return [e for e in self._global if e["user_id"] in friends]
 
@@ -754,10 +757,10 @@ class RewardSystem:
     def __init__(self) -> None:
         self._redeemed: dict[str, list[str]] = {}
 
-    def get_unlockables(self, user_unlocked: list[str]) -> list[dict]:
+    def get_unlockables(self, user_unlocked: list[str]) -> list[dict[str, Any]]:
         return [{**u, "owned": u["id"] in user_unlocked} for u in _UNLOCKABLES]
 
-    def purchase(self, user_id: str, unlock_id: str, user_coins: int) -> dict:
+    def purchase(self, user_id: str, unlock_id: str, user_coins: int) -> dict[str, Any]:
         item = next((u for u in _UNLOCKABLES if u["id"] == unlock_id), None)
         if not item:
             raise KeyError(unlock_id)
@@ -775,7 +778,7 @@ class RewardSystem:
             "remaining_coins": user_coins - item["cost"],
         }
 
-    def get_partner_rewards(self) -> list[dict]:
+    def get_partner_rewards(self) -> list[dict[str, Any]]:
         return [
             {
                 "id": "partner_headspace",
@@ -800,7 +803,7 @@ class RewardSystem:
             },
         ]
 
-    def redeem(self, user_id: str, reward_id: str) -> dict:
+    def redeem(self, user_id: str, reward_id: str) -> dict[str, Any]:
         self._redeemed.setdefault(user_id, []).append(reward_id)
         return {
             "redeemed": True,
@@ -819,7 +822,7 @@ class GamificationEngine:
         self._leaderboard = LeaderboardManager()
         self._rewards = RewardSystem()
 
-    def get_summary(self, user_id: str) -> dict:
+    def get_summary(self, user_id: str) -> dict[str, Any]:
         progress = self._progression.get_progress(user_id)
         return {
             "user_id": user_id,

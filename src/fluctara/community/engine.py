@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class CommunityRole(StrEnum):
@@ -65,7 +66,7 @@ class SharedProtocol:
     name: str
     description: str
     goal: str
-    parameters: dict
+    parameters: dict[str, Any]
     visibility: str = ProtocolVisibility.PUBLIC.value
     created_at: str = ""
     updated_at: str = ""
@@ -74,7 +75,7 @@ class SharedProtocol:
     rating: float = 0.0
     rating_count: int = 0
     tags: list[str] = field(default_factory=list)
-    reviews: list[dict] = field(default_factory=list)
+    reviews: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -85,7 +86,7 @@ class GroupSession:
     title: str
     description: str
     mode: str
-    protocol: dict
+    protocol: dict[str, Any]
     max_participants: int
     participants: list[str] = field(default_factory=list)
     status: str = "scheduled"
@@ -105,9 +106,9 @@ class Challenge:
     goal_value: float
     start_date: str
     end_date: str
-    participants: dict = field(default_factory=dict)
+    participants: dict[str, float] = field(default_factory=dict)
     rewards: list[str] = field(default_factory=list)
-    leaderboard: list[dict] = field(default_factory=list)
+    leaderboard: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -217,7 +218,7 @@ class ProtocolMarketplace:
         for seed in _SEED_PROTOCOLS:
             self._seed(seed)
 
-    def _seed(self, data: dict) -> None:
+    def _seed(self, data: dict[str, Any]) -> None:
         pid = _uid()
         p = SharedProtocol(
             protocol_id=pid,
@@ -231,7 +232,9 @@ class ProtocolMarketplace:
         )
         self._protocols[pid] = p
 
-    def share_protocol(self, creator_id: str, creator_name: str, data: dict) -> SharedProtocol:
+    def share_protocol(
+        self, creator_id: str, creator_name: str, data: dict[str, Any]
+    ) -> SharedProtocol:
         pid = _uid()
         p = SharedProtocol(
             protocol_id=pid,
@@ -256,7 +259,7 @@ class ProtocolMarketplace:
         sort_by: str = "downloads",
         limit: int = 20,
         offset: int = 0,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         results = [
             p for p in self._protocols.values() if p.visibility == ProtocolVisibility.PUBLIC.value
         ]
@@ -273,11 +276,11 @@ class ProtocolMarketplace:
         results.sort(key=key_fn, reverse=True)
         return [asdict(p) for p in results[offset : offset + limit]]
 
-    def get_protocol(self, protocol_id: str) -> dict | None:
+    def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         p = self._protocols.get(protocol_id)
         return asdict(p) if p else None
 
-    def download_protocol(self, protocol_id: str, user_id: str) -> dict | None:
+    def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
         p = self._protocols.get(protocol_id)
         if not p:
             return None
@@ -285,14 +288,14 @@ class ProtocolMarketplace:
         self._user_libraries.setdefault(user_id, set()).add(protocol_id)
         return asdict(p)
 
-    def like_protocol(self, protocol_id: str) -> dict | None:
+    def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         p = self._protocols.get(protocol_id)
         if not p:
             return None
         p.likes += 1
         return asdict(p)
 
-    def rate_protocol(self, protocol_id: str, rating: float) -> dict | None:
+    def rate_protocol(self, protocol_id: str, rating: float) -> dict[str, Any] | None:
         p = self._protocols.get(protocol_id)
         if not p:
             return None
@@ -302,7 +305,7 @@ class ProtocolMarketplace:
         p.rating = round(total / p.rating_count, 2)
         return asdict(p)
 
-    def get_user_library(self, user_id: str) -> list[dict]:
+    def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
         pids = self._user_libraries.get(user_id, set())
         return [asdict(self._protocols[pid]) for pid in pids if pid in self._protocols]
 
@@ -312,7 +315,7 @@ class GroupSessionManager:
         self._sessions: dict[str, GroupSession] = {}
         self._messages: dict[str, list[ChatMessage]] = {}
 
-    def create_session(self, host_id: str, host_name: str, data: dict) -> GroupSession:
+    def create_session(self, host_id: str, host_name: str, data: dict[str, Any]) -> GroupSession:
         sid = _uid()
         s = GroupSession(
             session_id=sid,
@@ -330,7 +333,7 @@ class GroupSessionManager:
         self._messages[sid] = []
         return s
 
-    def join_session(self, session_id: str, user_id: str) -> dict | None:
+    def join_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s or s.status not in ("scheduled", "active"):
             return None
@@ -340,7 +343,7 @@ class GroupSessionManager:
             s.participants.append(user_id)
         return asdict(s)
 
-    def leave_session(self, session_id: str, user_id: str) -> dict | None:
+    def leave_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
@@ -348,7 +351,7 @@ class GroupSessionManager:
             s.participants.remove(user_id)
         return asdict(s)
 
-    def start_session(self, session_id: str, host_id: str) -> dict | None:
+    def start_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s or s.host_id != host_id:
             return None
@@ -356,7 +359,7 @@ class GroupSessionManager:
         s.started_at = _now()
         return asdict(s)
 
-    def end_session(self, session_id: str, host_id: str) -> dict | None:
+    def end_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s or s.host_id != host_id:
             return None
@@ -366,7 +369,7 @@ class GroupSessionManager:
 
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         if session_id not in self._sessions:
             return None
         msg = ChatMessage(
@@ -380,14 +383,14 @@ class GroupSessionManager:
         self._messages[session_id].append(msg)
         return asdict(msg)
 
-    def get_messages(self, session_id: str, limit: int = 50) -> list[dict]:
+    def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
         msgs = self._messages.get(session_id, [])
         return [asdict(m) for m in msgs[-limit:]]
 
-    def list_active_sessions(self) -> list[dict]:
+    def list_active_sessions(self) -> list[dict[str, Any]]:
         return [asdict(s) for s in self._sessions.values() if s.status == "active"]
 
-    def list_scheduled_sessions(self) -> list[dict]:
+    def list_scheduled_sessions(self) -> list[dict[str, Any]]:
         return [asdict(s) for s in self._sessions.values() if s.status == "scheduled"]
 
 
@@ -407,7 +410,7 @@ class ChallengeManager:
             )
             self._challenges[cid] = c
 
-    def create_challenge(self, creator_id: str, data: dict) -> Challenge:
+    def create_challenge(self, creator_id: str, data: dict[str, Any]) -> Challenge:
         cid = _uid()
         c = Challenge(
             challenge_id=cid,
@@ -423,7 +426,7 @@ class ChallengeManager:
         self._challenges[cid] = c
         return c
 
-    def join_challenge(self, challenge_id: str, user_id: str) -> dict | None:
+    def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._challenges.get(challenge_id)
         if not c:
             return None
@@ -431,7 +434,9 @@ class ChallengeManager:
             c.participants[user_id] = 0.0
         return asdict(c)
 
-    def update_progress(self, challenge_id: str, user_id: str, value: float) -> dict | None:
+    def update_progress(
+        self, challenge_id: str, user_id: str, value: float
+    ) -> dict[str, Any] | None:
         c = self._challenges.get(challenge_id)
         if not c or user_id not in c.participants:
             return None
@@ -443,11 +448,11 @@ class ChallengeManager:
         )
         return asdict(c)
 
-    def get_active_challenges(self) -> list[dict]:
+    def get_active_challenges(self) -> list[dict[str, Any]]:
         today = datetime.now(UTC).date().isoformat()
         return [asdict(c) for c in self._challenges.values() if c.end_date >= today]
 
-    def get_user_challenges(self, user_id: str) -> list[dict]:
+    def get_user_challenges(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._challenges.values() if user_id in c.participants]
 
 
@@ -460,7 +465,7 @@ class CommunityManager:
         self.challenges = ChallengeManager()
 
     def create_profile(
-        self, user_id: str, display_name: str, data: dict | None = None
+        self, user_id: str, display_name: str, data: dict[str, Any] | None = None
     ) -> UserProfile:
         data = data or {}
         p = UserProfile(
@@ -474,11 +479,11 @@ class CommunityManager:
         self._profiles[user_id] = p
         return p
 
-    def get_profile(self, user_id: str) -> dict | None:
+    def get_profile(self, user_id: str) -> dict[str, Any] | None:
         p = self._profiles.get(user_id)
         return asdict(p) if p else None
 
-    def update_profile(self, user_id: str, updates: dict) -> dict | None:
+    def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
         p = self._profiles.get(user_id)
         if not p:
             return None
@@ -487,7 +492,7 @@ class CommunityManager:
                 setattr(p, k, updates[k])
         return asdict(p)
 
-    def follow_user(self, follower_id: str, target_id: str) -> dict:
+    def follow_user(self, follower_id: str, target_id: str) -> dict[str, str]:
         self._following.setdefault(follower_id, set()).add(target_id)
         if target_id in self._profiles:
             self._profiles[target_id].followers += 1
@@ -495,7 +500,7 @@ class CommunityManager:
             self._profiles[follower_id].following += 1
         return {"follower": follower_id, "following": target_id}
 
-    def unfollow_user(self, follower_id: str, target_id: str) -> dict:
+    def unfollow_user(self, follower_id: str, target_id: str) -> dict[str, str]:
         self._following.get(follower_id, set()).discard(target_id)
         if target_id in self._profiles:
             self._profiles[target_id].followers = max(0, self._profiles[target_id].followers - 1)
@@ -505,7 +510,7 @@ class CommunityManager:
             )
         return {"unfollowed": target_id}
 
-    def award_badge(self, user_id: str, badge: str) -> dict | None:
+    def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
         p = self._profiles.get(user_id)
         if not p:
             return None
@@ -513,7 +518,7 @@ class CommunityManager:
             p.badges.append(badge)
         return asdict(p)
 
-    def get_experts(self) -> list[dict]:
+    def get_experts(self) -> list[dict[str, Any]]:
         experts = [
             p
             for p in self._profiles.values()

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -31,11 +33,11 @@ class OrgRequest(BaseModel):
     name: str
     contact_email: str
     tier: str = "trial"
-    branding: dict | None = None
+    branding: dict[str, Any] | None = None
 
 
 class BrandingRequest(BaseModel):
-    branding: dict
+    branding: dict[str, Any]
 
 
 class ClinicianRequest(BaseModel):
@@ -57,12 +59,12 @@ class ProtocolAssignRequest(BaseModel):
 class WidgetRequest(BaseModel):
     widget_type: str
     title: str = ""
-    config: dict | None = None
+    config: dict[str, Any] | None = None
 
 
 class UsageRequest(BaseModel):
     event_type: str
-    metadata: dict | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class ApiKeyRequest(BaseModel):
@@ -70,7 +72,7 @@ class ApiKeyRequest(BaseModel):
 
 
 @router.post("/organizations")
-def register_org(req: OrgRequest):
+def register_org(req: OrgRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     return asdict(
@@ -79,12 +81,12 @@ def register_org(req: OrgRequest):
 
 
 @router.get("/organizations")
-def list_orgs():
+def list_orgs() -> dict[str, Any]:
     return {"organizations": _get_inmem().list_organizations()}
 
 
 @router.get("/organizations/{org_id}")
-def get_org(org_id: str):
+def get_org(org_id: str) -> dict[str, Any]:
     o = _get_inmem().get_organization(org_id)
     if not o:
         raise HTTPException(404, "Organization not found")
@@ -92,7 +94,7 @@ def get_org(org_id: str):
 
 
 @router.patch("/organizations/{org_id}/branding")
-def update_branding(org_id: str, req: BrandingRequest):
+def update_branding(org_id: str, req: BrandingRequest) -> dict[str, Any]:
     b = _get_inmem().update_branding(org_id, req.branding)
     if not b:
         raise HTTPException(404, "Organization not found")
@@ -100,7 +102,7 @@ def update_branding(org_id: str, req: BrandingRequest):
 
 
 @router.get("/organizations/{org_id}/license")
-def get_license(org_id: str):
+def get_license(org_id: str) -> dict[str, Any]:
     lic = _get_inmem().get_license(org_id)
     if not lic:
         raise HTTPException(404, "Organization not found")
@@ -108,7 +110,7 @@ def get_license(org_id: str):
 
 
 @router.post("/organizations/{org_id}/license/upgrade")
-def upgrade_license(org_id: str, tier: str):
+def upgrade_license(org_id: str, tier: str) -> dict[str, Any]:
     from dataclasses import asdict
 
     lic = _get_inmem().upgrade_license(org_id, tier)
@@ -118,12 +120,12 @@ def upgrade_license(org_id: str, tier: str):
 
 
 @router.post("/validate-key")
-def validate_key(req: ApiKeyRequest):
+def validate_key(req: ApiKeyRequest) -> dict[str, Any]:
     return _get_inmem().validate_api_key(req.api_key)
 
 
 @router.post("/organizations/{org_id}/clinicians")
-def add_clinician(org_id: str, req: ClinicianRequest):
+def add_clinician(org_id: str, req: ClinicianRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     c = _get_inmem().add_clinician(org_id, req.name, req.email, req.specialty)
@@ -133,12 +135,12 @@ def add_clinician(org_id: str, req: ClinicianRequest):
 
 
 @router.get("/organizations/{org_id}/clinicians")
-def list_clinicians(org_id: str):
+def list_clinicians(org_id: str) -> dict[str, Any]:
     return {"clinicians": _get_inmem().list_clinicians(org_id)}
 
 
 @router.post("/clinicians/{clinician_id}/deactivate")
-def deactivate_clinician(clinician_id: str):
+def deactivate_clinician(clinician_id: str) -> dict[str, Any]:
     from dataclasses import asdict
 
     c = _get_inmem().deactivate_clinician(clinician_id)
@@ -148,7 +150,7 @@ def deactivate_clinician(clinician_id: str):
 
 
 @router.post("/organizations/{org_id}/patients")
-def add_patient(org_id: str, req: PatientRequest):
+def add_patient(org_id: str, req: PatientRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     p = _get_inmem().add_patient(org_id, req.clinician_id, req.identifier, req.protocol_ids)
@@ -158,12 +160,12 @@ def add_patient(org_id: str, req: PatientRequest):
 
 
 @router.get("/organizations/{org_id}/patients")
-def list_patients(org_id: str, clinician_id: str | None = None):
+def list_patients(org_id: str, clinician_id: str | None = None) -> dict[str, Any]:
     return {"patients": _get_inmem().list_patients(org_id, clinician_id)}
 
 
 @router.post("/patients/{patient_id}/assign-protocol")
-def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
+def assign_protocol(patient_id: str, req: ProtocolAssignRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     p = _get_inmem().assign_protocol(patient_id, req.protocol_id)
@@ -173,19 +175,19 @@ def assign_protocol(patient_id: str, req: ProtocolAssignRequest):
 
 
 @router.post("/organizations/{org_id}/usage")
-def record_usage(org_id: str, req: UsageRequest):
+def record_usage(org_id: str, req: UsageRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     return asdict(_get_inmem().record_usage(org_id, req.event_type, req.metadata))
 
 
 @router.get("/organizations/{org_id}/usage")
-def usage_summary(org_id: str):
+def usage_summary(org_id: str) -> dict[str, Any]:
     return _get_inmem().get_usage_summary(org_id)
 
 
 @router.post("/organizations/{org_id}/widgets")
-def create_widget(org_id: str, req: WidgetRequest):
+def create_widget(org_id: str, req: WidgetRequest) -> dict[str, Any]:
     from dataclasses import asdict
 
     w = _get_inmem().create_widget(org_id, req.widget_type, req.title, req.config)
@@ -195,17 +197,17 @@ def create_widget(org_id: str, req: WidgetRequest):
 
 
 @router.get("/organizations/{org_id}/widgets")
-def list_widgets(org_id: str):
+def list_widgets(org_id: str) -> dict[str, Any]:
     return {"widgets": _get_inmem().list_widgets(org_id)}
 
 
 @router.get("/widget-types")
-def widget_types():
+def widget_types() -> dict[str, Any]:
     return {"types": _get_inmem().get_widget_types()}
 
 
 @router.get("/widgets/{widget_id}/embed")
-def embed_code(widget_id: str):
+def embed_code(widget_id: str) -> dict[str, Any]:
     e = _get_inmem().generate_embed_code(widget_id)
     if not e:
         raise HTTPException(404, "Widget not found")
@@ -213,12 +215,12 @@ def embed_code(widget_id: str):
 
 
 @router.get("/protocols")
-def list_protocols():
+def list_protocols() -> dict[str, Any]:
     return {"protocols": _get_inmem().list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
-def get_protocol(protocol_id: str):
+def get_protocol(protocol_id: str) -> dict[str, Any]:
     p = _get_inmem().get_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")

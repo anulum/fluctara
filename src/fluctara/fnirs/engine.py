@@ -11,6 +11,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class FNIRSDevice(StrEnum):
@@ -73,7 +74,7 @@ EXTINCTION_COEFFICIENTS: dict[str, dict[int, float]] = {
     "hbr": {760: 3.843, 850: 0.694, 940: 0.693},
 }
 
-_DEVICE_CONFIGS: dict[str, dict] = {
+_DEVICE_CONFIGS: dict[str, dict[str, Any]] = {
     FNIRSDevice.MENDI: {
         "wavelengths": [660, 940],
         "channels": 1,
@@ -118,7 +119,7 @@ _DEVICE_CONFIGS: dict[str, dict] = {
     },
 }
 
-_PROTOCOL_CONFIGS: dict[str, dict] = {
+_PROTOCOL_CONFIGS: dict[str, dict[str, Any]] = {
     NeurofeedbackProtocol.PFC_UPREGULATION: {
         "target_measure": HemodynamicMeasure.HbO,
         "target_region": BrainRegion.LEFT_PFC,
@@ -218,10 +219,10 @@ class NeurofeedbackTarget:
 @dataclass
 class MultiModalFusion:
     timestamp: str
-    fnirs_state: dict
-    eeg_state: dict | None
-    hrv_state: dict | None
-    unified_state: dict
+    fnirs_state: dict[str, Any]
+    eeg_state: dict[str, Any] | None
+    hrv_state: dict[str, Any] | None
+    unified_state: dict[str, Any]
     coherence_score: float
     confidence: float
 
@@ -233,7 +234,7 @@ class HemodynamicAnalyzer:
         baseline_intensities: list[float],
         wavelengths: list[int] | None = None,
         separation_mm: int = 30,
-    ) -> dict:
+    ) -> dict[str, Any]:
         if wavelengths is None:
             wavelengths = [760, 850]
         if len(raw_intensities) < 2 or len(baseline_intensities) < 2:
@@ -290,7 +291,9 @@ class HemodynamicAnalyzer:
             return SignalQuality.POOR
         return SignalQuality.UNUSABLE
 
-    def detect_activation(self, baseline: float, current: float, threshold_sd: float = 2.0) -> dict:
+    def detect_activation(
+        self, baseline: float, current: float, threshold_sd: float = 2.0
+    ) -> dict[str, Any]:
         delta = current - baseline
         z = delta / (abs(baseline) * 0.1 + 1e-9)
         return {
@@ -300,7 +303,7 @@ class HemodynamicAnalyzer:
             "deactivated": z < -threshold_sd,
         }
 
-    def calculate_laterality_index(self, left: float, right: float) -> dict:
+    def calculate_laterality_index(self, left: float, right: float) -> dict[str, Any]:
         total = abs(left) + abs(right) + 1e-9
         li = (left - right) / total
         return {
@@ -313,11 +316,11 @@ class HemodynamicAnalyzer:
 
 class NeurofeedbackManager:
     def __init__(self) -> None:
-        self._trainings: dict[str, dict] = {}
+        self._trainings: dict[str, dict[str, Any]] = {}
 
     def start_training(
         self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
-    ) -> dict:
+    ) -> dict[str, Any]:
         cfg = _PROTOCOL_CONFIGS.get(
             protocol, _PROTOCOL_CONFIGS[NeurofeedbackProtocol.FOCUS_TRAINING]
         )
@@ -340,7 +343,7 @@ class NeurofeedbackManager:
         self._trainings[training_id] = training
         return {k: v for k, v in training.items() if k != "samples"}
 
-    def process_feedback(self, training_id: str, values: dict) -> dict:
+    def process_feedback(self, training_id: str, values: dict[str, Any]) -> dict[str, Any]:
         t = self._trainings.get(training_id)
         if not t:
             raise KeyError(training_id)
@@ -380,7 +383,7 @@ class NeurofeedbackManager:
             "audio": audio,
         }
 
-    def end_training(self, training_id: str) -> dict:
+    def end_training(self, training_id: str) -> dict[str, Any]:
         t = self._trainings.get(training_id)
         if not t:
             raise KeyError(training_id)
@@ -397,17 +400,21 @@ class NeurofeedbackManager:
 
 
 class BrainMapper:
-    def create_activation_map(self, channel_values: dict[str, float]) -> dict:
+    def create_activation_map(self, channel_values: dict[str, float]) -> dict[str, Any]:
         return {
             "regions": {
                 region: {"value": val, "normalized": min(1.0, max(-1.0, val / 10.0))}
                 for region, val in channel_values.items()
             },
-            "peak_region": max(channel_values, key=channel_values.get) if channel_values else None,
+            "peak_region": max(channel_values, key=lambda k: channel_values[k])
+            if channel_values
+            else None,
             "generated_at": datetime.now(UTC).isoformat(),
         }
 
-    def create_heatmap(self, activation_map: dict, resolution: int = 50) -> dict:
+    def create_heatmap(
+        self, activation_map: dict[str, Any], resolution: int = 50
+    ) -> dict[str, Any]:
         regions = activation_map.get("regions", {})
         grid = [[0.0] * resolution for _ in range(resolution)]
         region_coords = {
@@ -442,12 +449,12 @@ class BrainMapper:
 class FNIRSEngine:
     def __init__(self) -> None:
         self._sessions: dict[str, FNIRSSession] = {}
-        self._connected_devices: dict[str, dict] = {}
+        self._connected_devices: dict[str, dict[str, Any]] = {}
         self._analyzer = HemodynamicAnalyzer()
         self._neurofeedback = NeurofeedbackManager()
         self._mapper = BrainMapper()
 
-    def connect_device(self, device: str, user_id: str, port: str | None = None) -> dict:
+    def connect_device(self, device: str, user_id: str, port: str | None = None) -> dict[str, Any]:
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         device_id = uuid.uuid4().hex[:12]
         self._connected_devices[device_id] = {
@@ -460,13 +467,15 @@ class FNIRSEngine:
         }
         return self._connected_devices[device_id]
 
-    def disconnect_device(self, device_id: str) -> dict:
+    def disconnect_device(self, device_id: str) -> dict[str, Any]:
         if device_id not in self._connected_devices:
             raise KeyError(device_id)
         info = self._connected_devices.pop(device_id)
         return {"disconnected": True, "device_id": device_id, "device": info["device"]}
 
-    def start_session(self, user_id: str, device: str, protocol: str | None = None) -> dict:
+    def start_session(
+        self, user_id: str, device: str, protocol: str | None = None
+    ) -> dict[str, Any]:
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         channels = [
             FNIRSChannel(
@@ -495,7 +504,7 @@ class FNIRSEngine:
         result.pop("_samples", None)
         return result
 
-    def stop_session(self, session_id: str) -> dict:
+    def stop_session(self, session_id: str) -> dict[str, Any]:
         s = self._sessions.get(session_id)
         if not s:
             raise KeyError(session_id)
@@ -504,7 +513,7 @@ class FNIRSEngine:
         result.pop("_samples", None)
         return result
 
-    def get_session(self, session_id: str) -> dict:
+    def get_session(self, session_id: str) -> dict[str, Any]:
         s = self._sessions.get(session_id)
         if not s:
             raise KeyError(session_id)
@@ -512,18 +521,21 @@ class FNIRSEngine:
         result.pop("_samples", None)
         return result
 
-    def list_devices(self) -> list[dict]:
+    def list_devices(self) -> list[dict[str, Any]]:
         return list(self._connected_devices.values())
 
-    def list_protocols(self) -> list[dict]:
+    def list_protocols(self) -> list[dict[str, Any]]:
         return [
             {"id": k, **{kk: vv for kk, vv in v.items() if kk != "threshold_sd"}}
             for k, v in _PROTOCOL_CONFIGS.items()
         ]
 
     def fuse_modalities(
-        self, fnirs: dict, eeg: dict | None = None, hrv: dict | None = None
-    ) -> dict:
+        self,
+        fnirs: dict[str, Any],
+        eeg: dict[str, Any] | None = None,
+        hrv: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         hbo = fnirs.get("hbo", 0.0)
         fnirs_state = {
             "hbo": hbo,

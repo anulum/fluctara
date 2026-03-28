@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class RegulatoryRegion(StrEnum):
@@ -55,7 +56,7 @@ class RegulatorySubmission:
     product_code: str
     submission_date: str
     status: str = "pending"
-    deficiency_letters: list[dict] = field(default_factory=list)
+    deficiency_letters: list[dict[str, Any]] = field(default_factory=list)
     approval_date: str | None = None
     clearance_number: str | None = None
 
@@ -76,9 +77,9 @@ class ClinicalTrial:
     estimated_end_date: str = ""
     primary_endpoints: list[str] = field(default_factory=list)
     secondary_endpoints: list[str] = field(default_factory=list)
-    irb_approvals: list[dict] = field(default_factory=list)
-    adverse_events: list[dict] = field(default_factory=list)
-    interim_results: dict = field(default_factory=dict)
+    irb_approvals: list[dict[str, Any]] = field(default_factory=list)
+    adverse_events: list[dict[str, Any]] = field(default_factory=list)
+    interim_results: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -89,7 +90,7 @@ class InsuranceCode:
     unit: str
     rate: float
     effective_date: str
-    payer_coverage: dict = field(default_factory=dict)
+    payer_coverage: dict[str, float] = field(default_factory=dict)
 
 
 _510K_CHECKLIST = [
@@ -307,13 +308,13 @@ class RegulatoryPathwayManager:
         self._submissions[sid] = sub
         return sub
 
-    def get_510k_checklist(self) -> list[dict]:
+    def get_510k_checklist(self) -> list[dict[str, Any]]:
         return list(_510K_CHECKLIST)
 
-    def get_ce_marking_requirements(self) -> list[dict]:
+    def get_ce_marking_requirements(self) -> list[dict[str, str]]:
         return list(_CE_REQUIREMENTS)
 
-    def assess_compliance_gap(self, completed_items: list[str]) -> dict:
+    def assess_compliance_gap(self, completed_items: list[str]) -> dict[str, Any]:
         checklist = self.get_510k_checklist()
         done = set(completed_items)
         gaps = [item for item in checklist if item["required"] and item["item"] not in done]
@@ -326,7 +327,7 @@ class RegulatoryPathwayManager:
             "ready_to_submit": len(gaps) == 0,
         }
 
-    def get_submission(self, submission_id: str) -> dict | None:
+    def get_submission(self, submission_id: str) -> dict[str, Any] | None:
         s = self._submissions.get(submission_id)
         return asdict(s) if s else None
 
@@ -365,7 +366,9 @@ class ClinicalTrialManager:
         self._trials[tid] = trial
         return trial
 
-    def enroll_participant(self, trial_id: str, participant_data: dict) -> dict | None:
+    def enroll_participant(
+        self, trial_id: str, participant_data: dict[str, Any]
+    ) -> dict[str, Any] | None:
         trial = self._trials.get(trial_id)
         if not trial:
             return None
@@ -378,7 +381,7 @@ class ClinicalTrialManager:
             "enrolled_at": _now(),
         }
 
-    def report_adverse_event(self, trial_id: str, event: dict) -> dict | None:
+    def report_adverse_event(self, trial_id: str, event: dict[str, Any]) -> dict[str, Any] | None:
         trial = self._trials.get(trial_id)
         if not trial:
             return None
@@ -386,7 +389,7 @@ class ClinicalTrialManager:
         trial.adverse_events.append(ae)
         return ae
 
-    def get_trial_metrics(self, trial_id: str) -> dict | None:
+    def get_trial_metrics(self, trial_id: str) -> dict[str, Any] | None:
         trial = self._trials.get(trial_id)
         if not trial:
             return None
@@ -401,20 +404,20 @@ class ClinicalTrialManager:
             "status": trial.status,
         }
 
-    def get_trial(self, trial_id: str) -> dict | None:
+    def get_trial(self, trial_id: str) -> dict[str, Any] | None:
         t = self._trials.get(trial_id)
         return asdict(t) if t else None
 
-    def list_trials(self) -> list[dict]:
+    def list_trials(self) -> list[dict[str, Any]]:
         return [asdict(t) for t in self._trials.values()]
 
 
 class InsuranceCodeManager:
-    def get_applicable_codes(self, service_type: str) -> list[dict]:
+    def get_applicable_codes(self, service_type: str) -> list[dict[str, Any]]:
         code_ids = _SERVICE_CODE_MAP.get(service_type, [])
         return [asdict(_INSURANCE_CODES[cid]) for cid in code_ids if cid in _INSURANCE_CODES]
 
-    def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict:
+    def calculate_reimbursement(self, code: str, units: float, payer: str) -> dict[str, Any]:
         ic = _INSURANCE_CODES.get(code)
         if not ic:
             return {"error": "unknown code"}
@@ -431,7 +434,7 @@ class InsuranceCodeManager:
             "patient_responsibility": round(gross - reimbursed, 2),
         }
 
-    def get_all_codes(self) -> list[dict]:
+    def get_all_codes(self) -> list[dict[str, Any]]:
         return [asdict(ic) for ic in _INSURANCE_CODES.values()]
 
 
@@ -441,7 +444,7 @@ class ClinicalCertificationManager:
         self.trials = ClinicalTrialManager()
         self.insurance = InsuranceCodeManager()
 
-    def get_certification_roadmap(self) -> dict:
+    def get_certification_roadmap(self) -> dict[str, Any]:
         total_min = sum(p["estimated_cost_usd"] for p in _CERTIFICATION_ROADMAP_PHASES)
         return {
             "timeline_months": "18-24",

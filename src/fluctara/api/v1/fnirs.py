@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -85,9 +87,9 @@ class FeedbackRequest(BaseModel):
 
 
 class FusionRequest(BaseModel):
-    fnirs: dict
-    eeg: dict | None = None
-    hrv: dict | None = None
+    fnirs: dict[str, Any]
+    eeg: dict[str, Any] | None = None
+    hrv: dict[str, Any] | None = None
 
 
 class ActivationMapRequest(BaseModel):
@@ -95,7 +97,7 @@ class ActivationMapRequest(BaseModel):
 
 
 class HeatmapRequest(BaseModel):
-    activation_map: dict
+    activation_map: dict[str, Any]
     resolution: int = Field(50, ge=10, le=200)
 
 
@@ -103,12 +105,12 @@ class HeatmapRequest(BaseModel):
 
 
 @router.post("/device/connect")
-def connect_device(req: ConnectDeviceRequest):
+def connect_device(req: ConnectDeviceRequest) -> dict[str, Any]:
     return _get_inmem().connect_device(req.device, req.user_id, req.port)
 
 
 @router.delete("/device/{device_id}/disconnect")
-def disconnect_device(device_id: str):
+def disconnect_device(device_id: str) -> dict[str, Any]:
     try:
         return _get_inmem().disconnect_device(device_id)
     except KeyError:
@@ -116,7 +118,7 @@ def disconnect_device(device_id: str):
 
 
 @router.get("/device/{device_id}/status")
-def device_status(device_id: str):
+def device_status(device_id: str) -> dict[str, Any]:
     devices = {d["id"]: d for d in _get_inmem().list_devices()}
     if device_id not in devices:
         raise HTTPException(404, "Device not found")
@@ -124,12 +126,12 @@ def device_status(device_id: str):
 
 
 @router.get("/device/list")
-def list_connected_devices():
+def list_connected_devices() -> dict[str, Any]:
     return {"devices": _get_inmem().list_devices()}
 
 
 @router.get("/device/supported")
-def supported_devices():
+def supported_devices() -> dict[str, Any]:
     return {
         "devices": [
             {"id": d.value, "name": d.name, "config": _DEVICE_CONFIGS.get(d.value, {})}
@@ -142,12 +144,12 @@ def supported_devices():
 
 
 @router.post("/session/start")
-def start_session(req: StartSessionRequest):
+def start_session(req: StartSessionRequest) -> dict[str, Any]:
     return _get_inmem().start_session(req.user_id, req.device, req.protocol)
 
 
 @router.post("/session/{session_id}/stop")
-def stop_session(session_id: str):
+def stop_session(session_id: str) -> dict[str, Any]:
     try:
         return _get_inmem().stop_session(session_id)
     except KeyError:
@@ -155,7 +157,7 @@ def stop_session(session_id: str):
 
 
 @router.get("/session/{session_id}")
-def get_session(session_id: str):
+def get_session(session_id: str) -> dict[str, Any]:
     try:
         return _get_inmem().get_session(session_id)
     except KeyError:
@@ -163,7 +165,7 @@ def get_session(session_id: str):
 
 
 @router.get("/session/active")
-def list_active_sessions():
+def list_active_sessions() -> dict[str, Any]:
     sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
     active = [s for s in sessions if not s.get("ended_at")]
     return {"sessions": active}
@@ -173,25 +175,25 @@ def list_active_sessions():
 
 
 @router.post("/analyze/hemodynamics")
-def analyze_hemodynamics(req: HemodynamicsRequest):
+def analyze_hemodynamics(req: HemodynamicsRequest) -> dict[str, Any]:
     return _get_inmem().analyzer.calculate_hemodynamics(
         req.raw_intensities, req.baseline_intensities, req.wavelengths, req.separation_mm
     )
 
 
 @router.post("/analyze/signal-quality")
-def analyze_signal_quality(req: SignalQualityRequest):
+def analyze_signal_quality(req: SignalQualityRequest) -> dict[str, Any]:
     quality = _get_inmem().analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
     return {"quality": quality}
 
 
 @router.post("/analyze/activation")
-def analyze_activation(req: ActivationRequest):
+def analyze_activation(req: ActivationRequest) -> dict[str, Any]:
     return _get_inmem().analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
 
 
 @router.post("/analyze/laterality")
-def analyze_laterality(req: LateralityRequest):
+def analyze_laterality(req: LateralityRequest) -> dict[str, Any]:
     return _get_inmem().analyzer.calculate_laterality_index(req.left, req.right)
 
 
@@ -199,14 +201,14 @@ def analyze_laterality(req: LateralityRequest):
 
 
 @router.post("/training/start")
-def start_training(req: StartTrainingRequest):
+def start_training(req: StartTrainingRequest) -> dict[str, Any]:
     return _get_inmem().neurofeedback.start_training(
         req.session_id, req.protocol, req.user_id, req.difficulty
     )
 
 
 @router.post("/training/{training_id}/feedback")
-def process_feedback(training_id: str, req: FeedbackRequest):
+def process_feedback(training_id: str, req: FeedbackRequest) -> dict[str, Any]:
     try:
         return _get_inmem().neurofeedback.process_feedback(training_id, req.values)
     except KeyError:
@@ -214,7 +216,7 @@ def process_feedback(training_id: str, req: FeedbackRequest):
 
 
 @router.post("/training/{training_id}/end")
-def end_training(training_id: str):
+def end_training(training_id: str) -> dict[str, Any]:
     try:
         return _get_inmem().neurofeedback.end_training(training_id)
     except KeyError:
@@ -225,12 +227,12 @@ def end_training(training_id: str):
 
 
 @router.get("/protocols")
-def list_protocols():
+def list_protocols() -> dict[str, Any]:
     return {"protocols": _get_inmem().list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
-def get_protocol(protocol_id: str):
+def get_protocol(protocol_id: str) -> dict[str, Any]:
     cfg = _PROTOCOL_CONFIGS.get(protocol_id)
     if not cfg:
         raise HTTPException(404, "Protocol not found")
@@ -241,12 +243,12 @@ def get_protocol(protocol_id: str):
 
 
 @router.post("/fusion/analyze")
-def fuse_modalities(req: FusionRequest):
+def fuse_modalities(req: FusionRequest) -> dict[str, Any]:
     return _get_inmem().fuse_modalities(req.fnirs, req.eeg, req.hrv)
 
 
 @router.post("/fusion/validate")
-def validate_fusion(req: FusionRequest):
+def validate_fusion(req: FusionRequest) -> dict[str, Any]:
     has_fnirs = bool(req.fnirs)
     has_eeg = bool(req.eeg)
     has_hrv = bool(req.hrv)
@@ -265,12 +267,12 @@ def validate_fusion(req: FusionRequest):
 
 
 @router.post("/mapping/activation")
-def create_activation_map(req: ActivationMapRequest):
+def create_activation_map(req: ActivationMapRequest) -> dict[str, Any]:
     return _get_inmem().mapper.create_activation_map(req.channel_values)
 
 
 @router.post("/mapping/heatmap")
-def create_heatmap(req: HeatmapRequest):
+def create_heatmap(req: HeatmapRequest) -> dict[str, Any]:
     return _get_inmem().mapper.create_heatmap(req.activation_map, req.resolution)
 
 
@@ -278,12 +280,12 @@ def create_heatmap(req: HeatmapRequest):
 
 
 @router.get("/regions")
-def list_regions():
+def list_regions() -> dict[str, Any]:
     return {"regions": [{"id": r.value, "name": r.name} for r in BrainRegion]}
 
 
 @router.get("/info")
-def fnirs_info():
+def fnirs_info() -> dict[str, Any]:
     return {
         "dpf_values": __import__("fluctara.fnirs.engine", fromlist=["DPF_VALUES"]).DPF_VALUES,
         "extinction_coefficients": __import__(
