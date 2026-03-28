@@ -82,9 +82,8 @@ jobs:
       - name: Run Rust-path tests
         run: |
           . .venv/bin/activate
-          pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/ -k "rust or scpn or evs or entrainment or ssgf"
-        timeout-minutes: 10
-        continue-on-error: true
+          pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/ -k "rust or scpn or evs or entrainment or ssgf or biometrics or audio"
+        timeout-minutes: 15
 
   security-rust:
     runs-on: ubuntu-latest
