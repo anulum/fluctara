@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -38,37 +39,37 @@ class CommandRequest(BaseModel):
 
 
 @router.post("/command")
-def process_command(req: CommandRequest):
+def process_command(req: CommandRequest) -> Any:
     cmd = _get_inmem().process(req.text)
     return asdict(cmd)
 
 
 @router.post("/detect-wake")
-def detect_wake_word(req: CommandRequest):
+def detect_wake_word(req: CommandRequest) -> Any:
     return {"detected": _get_inmem().detect_wake_word(req.text)}
 
 
 @router.get("/history")
-def command_history(limit: int = 50):
+def command_history(limit: int = 50) -> Any:
     return {"history": _get_inmem().get_history(limit)}
 
 
 @router.delete("/history")
-def clear_history():
+def clear_history() -> Any:
     n = _get_inmem().clear_history()
     return {"cleared": n}
 
 
 @router.get("/intents")
-def list_intents():
+def list_intents() -> Any:
     return {"intents": _get_inmem().list_intents()}
 
 
 @router.get("/categories")
-def list_categories():
+def list_categories() -> Any:
     return {"categories": _get_inmem().list_categories()}
 
 
 @router.get("/suggest")
-def suggestions():
+def suggestions() -> Any:
     return {"suggestions": _get_inmem().suggest()}

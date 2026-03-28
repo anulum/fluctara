@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMMultitenantEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_tenant(self, name: str, owner_id: str) -> dict:
+    def create_tenant(self, name: str, owner_id: str) -> dict[str, Any]:
         tid = uuid.uuid4().hex[:16]
         data = {
             "tenant_id": tid,
@@ -33,13 +34,13 @@ class ORMMultitenantEngine(PersistentEngineMixin):
         self._store("tenant", tid, data, user_id=owner_id)
         return data
 
-    def get_tenant(self, tenant_id: str) -> dict | None:
+    def get_tenant(self, tenant_id: str) -> dict[str, Any] | None:
         return self._load("tenant", tenant_id)
 
-    def list_tenants(self, limit: int = 50) -> list[dict]:
+    def list_tenants(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("tenant", limit=limit)
 
-    def add_member(self, tenant_id: str, user_id: str, role: str = "member") -> dict:
+    def add_member(self, tenant_id: str, user_id: str, role: str = "member") -> dict[str, Any]:
         mid = uuid.uuid4().hex[:16]
         data = {
             "member_id": mid,
@@ -51,10 +52,10 @@ class ORMMultitenantEngine(PersistentEngineMixin):
         self._store("member", mid, data, user_id=user_id)
         return data
 
-    def list_members(self, user_id: str | None = None, limit: int = 100) -> list[dict]:
+    def list_members(self, user_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("member", user_id=user_id, limit=limit)
 
-    def set_tenant_config(self, tenant_id: str, config: dict) -> dict:
+    def set_tenant_config(self, tenant_id: str, config: dict[str, Any]) -> dict[str, Any]:
         data = {
             "tenant_id": tenant_id,
             "config": config,
@@ -63,5 +64,5 @@ class ORMMultitenantEngine(PersistentEngineMixin):
         self._store("tenant_config", tenant_id, data)
         return data
 
-    def get_tenant_config(self, tenant_id: str) -> dict | None:
+    def get_tenant_config(self, tenant_id: str) -> dict[str, Any] | None:
         return self._load("tenant_config", tenant_id)

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -30,14 +30,14 @@ def get_store() -> SessionStore:
     return _store
 
 
-def set_store(store: SessionStore):
+def set_store(store: SessionStore) -> None:
     global _store
     _store = store
 
 
 class CreateSessionRequest(BaseModel):
     protocol_id: str | None = None
-    state: dict | None = None
+    state: dict[str, Any] | None = None
 
 
 class UpdateSessionRequest(BaseModel):
@@ -45,24 +45,24 @@ class UpdateSessionRequest(BaseModel):
     evs_grade: str | None = None
     evs_avg: float | None = None
     evs_peak: float | None = None
-    state: dict | None = None
+    state: dict[str, Any] | None = None
 
 
 @router.post("")
-async def create_session(body: CreateSessionRequest):
+async def create_session(body: CreateSessionRequest) -> Any:
     s = get_store()
     session = s.create(protocol_id=body.protocol_id, state=body.state)
     return s.to_dict(session)
 
 
 @router.get("")
-async def list_sessions(limit: int = 20):
+async def list_sessions(limit: int = 20) -> Any:
     s = get_store()
     return [s.to_dict(sess) for sess in s.list_recent(limit)]
 
 
 @router.get("/{session_id}")
-async def get_session(session_id: str):
+async def get_session(session_id: str) -> Any:
     s = get_store()
     session = s.get(session_id)
     if session is None:
@@ -71,7 +71,7 @@ async def get_session(session_id: str):
 
 
 @router.patch("/{session_id}")
-async def update_session(session_id: str, body: UpdateSessionRequest):
+async def update_session(session_id: str, body: UpdateSessionRequest) -> Any:
     s = get_store()
     session = s.update(
         session_id,
@@ -87,7 +87,7 @@ async def update_session(session_id: str, body: UpdateSessionRequest):
 
 
 @router.delete("/{session_id}")
-async def delete_session(session_id: str):
+async def delete_session(session_id: str) -> Any:
     s = get_store()
     deleted = s.delete(session_id)
     if not deleted:

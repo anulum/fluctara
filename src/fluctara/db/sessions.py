@@ -14,6 +14,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -40,7 +41,7 @@ class Session:
     evs_grade: str | None = None
     evs_avg: float | None = None
     evs_peak: float | None = None
-    state: dict = field(default_factory=dict)
+    state: dict[str, Any] = field(default_factory=dict)
 
 
 def _row_to_session(row: sqlite3.Row) -> Session:
@@ -69,7 +70,7 @@ class SessionStore:
     def create(
         self,
         protocol_id: str | None = None,
-        state: dict | None = None,
+        state: dict[str, Any] | None = None,
     ) -> Session:
         now = datetime.now(UTC).isoformat()
         sid = uuid.uuid4().hex[:16]
@@ -98,14 +99,14 @@ class SessionStore:
         evs_grade: str | None = None,
         evs_avg: float | None = None,
         evs_peak: float | None = None,
-        state: dict | None = None,
+        state: dict[str, Any] | None = None,
     ) -> Session | None:
         existing = self.get(session_id)
         if existing is None:
             return None
 
         sets = ["updated_at = ?"]
-        vals: list = [datetime.now(UTC).isoformat()]
+        vals: list[Any] = [datetime.now(UTC).isoformat()]
 
         if duration_s is not None:
             sets.append("duration_s = ?")
@@ -136,11 +137,11 @@ class SessionStore:
         self._conn.commit()
         return cur.rowcount > 0
 
-    def to_dict(self, session: Session) -> dict:
+    def to_dict(self, session: Session) -> dict[str, Any]:
         d = asdict(session)
         d.pop("state", None)
         d["state"] = session.state
         return d
 
-    def close(self):
+    def close(self) -> None:
         self._conn.close()

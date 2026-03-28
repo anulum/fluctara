@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMTherapyEngine(PersistentEngineMixin):
 
     def create_session(
         self, user_id: str, protocol_id: str = "", duration_min: float = 30.0
-    ) -> dict:
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -37,10 +38,10 @@ class ORMTherapyEngine(PersistentEngineMixin):
         self._store("session", sid, data, user_id=user_id)
         return data
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         return self._load("session", session_id)
 
-    def complete_session(self, session_id: str) -> dict | None:
+    def complete_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("session", session_id)
         if not s:
             return None
@@ -49,10 +50,10 @@ class ORMTherapyEngine(PersistentEngineMixin):
         self._store("session", session_id, s)
         return s
 
-    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)
 
-    def log_mood(self, user_id: str, score: float, notes: str = "") -> dict:
+    def log_mood(self, user_id: str, score: float, notes: str = "") -> dict[str, Any]:
         mid = uuid.uuid4().hex[:16]
         data = {
             "mood_id": mid,
@@ -64,5 +65,5 @@ class ORMTherapyEngine(PersistentEngineMixin):
         self._store("mood_log", mid, data, user_id=user_id)
         return data
 
-    def list_mood_logs(self, user_id: str, limit: int = 100) -> list[dict]:
+    def list_mood_logs(self, user_id: str, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("mood_log", user_id=user_id, limit=limit)

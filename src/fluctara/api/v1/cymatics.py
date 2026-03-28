@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -56,7 +56,7 @@ class SpectrumRequest(BaseModel):
 
 
 @router.post("/chladni")
-def generate_chladni(req: ChladniRequest):
+def generate_chladni(req: ChladniRequest) -> Any:
     from fluctara.cymatics.engine import CymaticsEngine
 
     e = CymaticsEngine(resolution=req.resolution)
@@ -64,30 +64,30 @@ def generate_chladni(req: ChladniRequest):
 
 
 @router.post("/faraday")
-def generate_faraday(frequency: float = 80.0, amplitude: float = 0.8):
+def generate_faraday(frequency: float = 80.0, amplitude: float = 0.8) -> Any:
     return _lazy().faraday(frequency, amplitude)
 
 
 @router.post("/lissajous")
-def generate_lissajous(req: LissajousRequest):
+def generate_lissajous(req: LissajousRequest) -> Any:
     return _lazy().lissajous(req.freq_x, req.freq_y, req.phase, req.n_points)
 
 
 @router.post("/oscilloscope")
-def generate_oscilloscope(req: OscilloscopeRequest):
+def generate_oscilloscope(req: OscilloscopeRequest) -> Any:
     return _lazy().oscilloscope(req.frequencies, req.amplitudes, req.duration_ms)
 
 
 @router.post("/spectrum")
-def generate_spectrum(req: SpectrumRequest):
+def generate_spectrum(req: SpectrumRequest) -> Any:
     return _lazy().spectrum(frequencies=req.frequencies, sample_rate=req.sample_rate)
 
 
 @router.get("/scpn/{layer}")
-def scpn_pattern(layer: int, phase: float = 0.0):
+def scpn_pattern(layer: int, phase: float = 0.0) -> Any:
     return _lazy().scpn_mapped_pattern(layer, phase)
 
 
 @router.get("/types")
-def pattern_types():
+def pattern_types() -> Any:
     return {"types": ["chladni", "faraday", "lissajous", "oscilloscope", "spectrum"]}

@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 
 class AlertLevel(StrEnum):
@@ -92,7 +94,7 @@ class MonitoringSession:
 class ContinuousMonitor:
     def __init__(self):
         self._sessions: dict[str, MonitoringSession] = {}
-        self._callbacks: list = []
+        self._callbacks: list[Callable[[str, BiometricSample, list[Alert]], Any]] = []
 
     def start_session(self, user_id: str) -> MonitoringSession:
         session = MonitoringSession(
@@ -140,7 +142,7 @@ class ContinuousMonitor:
             )
         return results
 
-    def get_state(self, session_id: str) -> dict:
+    def get_state(self, session_id: str) -> dict[str, Any]:
         session = self._sessions.get(session_id)
         if not session:
             return {"error": "not found"}
@@ -166,7 +168,7 @@ class ContinuousMonitor:
             "elapsed_s": round(time.monotonic() - session.started_at, 1),
         }
 
-    def stop_session(self, session_id: str) -> dict:
+    def stop_session(self, session_id: str) -> dict[str, Any]:
         session = self._sessions.get(session_id)
         if not session:
             return {"error": "not found"}
@@ -194,7 +196,7 @@ class ContinuousMonitor:
                 return True
         return False
 
-    def on_sample(self, callback):
+    def on_sample(self, callback: Callable[[str, BiometricSample, list[Alert]], Any]) -> None:
         self._callbacks.append(callback)
 
     def _check_thresholds(self, sample: BiometricSample) -> list[Alert]:

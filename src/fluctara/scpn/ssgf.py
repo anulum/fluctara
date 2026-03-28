@@ -13,6 +13,7 @@ stateful bridge with audio-parameter mapping.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 try:
     from fluctara_engine import RustSSGFEngine
@@ -22,7 +23,7 @@ except ImportError:
     HAS_RUST = False
 
 
-def _require_rust():
+def _require_rust() -> None:
     if not HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
@@ -87,7 +88,7 @@ class SSGFBridge:
             for log in logs
         ]
 
-    def audio_mapping(self) -> dict:
+    def audio_mapping(self) -> dict[str, Any]:
         return self._engine.audio_mapping()
 
     @property

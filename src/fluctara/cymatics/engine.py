@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -25,7 +26,7 @@ class CymaticsEngine:
     def __init__(self, resolution: int = 128):
         self._res = resolution
 
-    def chladni(self, m: int = 3, n: int = 5, frequency: float = 440.0) -> dict:
+    def chladni(self, m: int = 3, n: int = 5, frequency: float = 440.0) -> dict[str, Any]:
         """Chladni plate pattern: cos(m*pi*x)*cos(n*pi*y) - cos(n*pi*x)*cos(m*pi*y) = 0"""
         x = np.linspace(0, 1, self._res)
         y = np.linspace(0, 1, self._res)
@@ -46,7 +47,7 @@ class CymaticsEngine:
 
     def faraday(
         self, frequency: float = 80.0, amplitude: float = 0.8, viscosity: float = 0.1
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Faraday wave pattern on circular domain."""
         r = np.linspace(0, 1, self._res)
         theta = np.linspace(0, 2 * np.pi, self._res)
@@ -66,7 +67,7 @@ class CymaticsEngine:
 
     def lissajous(
         self, freq_x: float = 3.0, freq_y: float = 4.0, phase: float = 0.0, n_points: int = 1000
-    ) -> dict:
+    ) -> dict[str, Any]:
         t = np.linspace(0, 2 * np.pi, n_points)
         x = np.sin(freq_x * t + phase)
         y = np.sin(freq_y * t)
@@ -85,7 +86,7 @@ class CymaticsEngine:
         amplitudes: list[float] | None = None,
         duration_ms: float = 50.0,
         sample_rate: int = 44100,
-    ) -> dict:
+    ) -> dict[str, Any]:
         n = int(sample_rate * duration_ms / 1000)
         t = np.linspace(0, duration_ms / 1000, n)
         amps = amplitudes or [1.0 / len(frequencies)] * len(frequencies)
@@ -106,7 +107,7 @@ class CymaticsEngine:
         signal: list[float] | None = None,
         frequencies: list[float] | None = None,
         sample_rate: int = 44100,
-    ) -> dict:
+    ) -> dict[str, Any]:
         if signal:
             arr = np.array(signal)
         elif frequencies:
@@ -129,7 +130,7 @@ class CymaticsEngine:
             "peak_magnitude_db": float(fft_db[peak_idx]),
         }
 
-    def scpn_mapped_pattern(self, layer: int, phase: float = 0.0) -> dict:
+    def scpn_mapped_pattern(self, layer: int, phase: float = 0.0) -> dict[str, Any]:
         """Map SCPN layer to cymatics visualization."""
         layer_map = {
             1: (2, 3, 1.0),

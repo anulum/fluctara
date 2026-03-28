@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from queue import Queue
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -32,14 +32,14 @@ def _lazy_manager() -> DeviceManager:
 
 
 @router.websocket("/ws/devices")
-async def devices_stream(ws: WebSocket):
+async def devices_stream(ws: WebSocket) -> None:
     await ws.accept()
     mgr = _lazy_manager()
-    queue: Queue = Queue(maxsize=100)
+    queue: Queue[dict[str, Any]] = Queue(maxsize=100)
     mgr.add_listener(queue)
     loop = asyncio.get_running_loop()
 
-    async def _drain_queue():
+    async def _drain_queue() -> None:
         while True:
             try:
                 data = await asyncio.wait_for(
@@ -50,7 +50,7 @@ async def devices_stream(ws: WebSocket):
             except Exception:
                 await asyncio.sleep(0.05)
 
-    drain_task: asyncio.Task | None = None
+    drain_task: asyncio.Task[None] | None = None
 
     try:
         while True:

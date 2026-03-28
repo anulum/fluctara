@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -23,8 +24,8 @@ class ORMImmersiveEngine(PersistentEngineMixin):
         self._init_persistent(db)
 
     def create_scene(
-        self, name: str, scene_type: str = "visual", config: dict | None = None
-    ) -> dict:
+        self, name: str, scene_type: str = "visual", config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "scene_id": sid,
@@ -36,13 +37,13 @@ class ORMImmersiveEngine(PersistentEngineMixin):
         self._store("scene", sid, data)
         return data
 
-    def get_scene(self, scene_id: str) -> dict | None:
+    def get_scene(self, scene_id: str) -> dict[str, Any] | None:
         return self._load("scene", scene_id)
 
-    def list_scenes(self, limit: int = 50) -> list[dict]:
+    def list_scenes(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("scene", limit=limit)
 
-    def start_session(self, user_id: str, scene_id: str) -> dict:
+    def start_session(self, user_id: str, scene_id: str) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -54,7 +55,7 @@ class ORMImmersiveEngine(PersistentEngineMixin):
         self._store("session", sid, data, user_id=user_id)
         return data
 
-    def end_session(self, session_id: str) -> dict | None:
+    def end_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("session", session_id)
         if not s:
             return None
@@ -63,5 +64,5 @@ class ORMImmersiveEngine(PersistentEngineMixin):
         self._store("session", session_id, s)
         return s
 
-    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_sessions(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)

@@ -9,6 +9,7 @@ import hashlib
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 
 @dataclass
@@ -199,7 +200,7 @@ class EnterpriseEngine:
         self._ehr_connections[conn.connection_id] = conn
         return conn
 
-    def list_ehr_systems(self) -> list[dict]:
+    def list_ehr_systems(self) -> list[dict[str, Any]]:
         return [{"system": k, **v} for k, v in _EHR_SYSTEMS.items()]
 
     def export_patient_data(
@@ -208,7 +209,7 @@ class EnterpriseEngine:
         date_start: str,
         date_end: str,
         fmt: str = "fhir",
-    ) -> dict:
+    ) -> dict[str, Any]:
         supported = {"fhir", "hl7", "ccda"}
         if fmt not in supported:
             raise ValueError(f"Format must be one of {supported}")
@@ -222,7 +223,7 @@ class EnterpriseEngine:
             "download_url": f"https://api.fluctara.io/exports/{uuid.uuid4().hex[:16]}.{fmt}",
         }
 
-    def get_hipaa_checklist(self) -> dict:
+    def get_hipaa_checklist(self) -> dict[str, Any]:
         return {
             "administrative": [
                 "Assign Security Officer",
@@ -252,7 +253,7 @@ class EnterpriseEngine:
             ],
         }
 
-    def get_org_analytics(self, org_id: str) -> dict:
+    def get_org_analytics(self, org_id: str) -> dict[str, Any]:
         org = self._orgs.get(org_id)
         if org is None:
             raise ValueError(f"Organization {org_id} not found")

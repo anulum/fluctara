@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 
 class SyncStatus(StrEnum):
@@ -34,7 +35,7 @@ class SessionBackup:
     backup_id: str
     user_id: str
     session_id: str
-    data: dict
+    data: dict[str, Any]
     status: SyncStatus = SyncStatus.PENDING
     created_at: float = 0.0
     checksum: str = ""
@@ -45,7 +46,7 @@ class SharedProtocol:
     protocol_id: str
     name: str
     description: str
-    parameters: dict
+    parameters: dict[str, Any]
     author_id: str
     privacy: PrivacyLevel = PrivacyLevel.PRIVATE
     tags: list[str] = field(default_factory=list)
@@ -58,7 +59,7 @@ class CloudSyncEngine:
         self._backups: dict[str, SessionBackup] = {}
         self._protocols: dict[str, SharedProtocol] = {}
 
-    def backup_session(self, user_id: str, session_id: str, data: dict) -> SessionBackup:
+    def backup_session(self, user_id: str, session_id: str, data: dict[str, Any]) -> SessionBackup:
         raw = json.dumps(data, sort_keys=True)
         backup = SessionBackup(
             backup_id=uuid.uuid4().hex[:12],
@@ -77,7 +78,7 @@ class CloudSyncEngine:
         user_backups.sort(key=lambda b: b.created_at, reverse=True)
         return user_backups[:limit]
 
-    def restore_backup(self, backup_id: str) -> dict | None:
+    def restore_backup(self, backup_id: str) -> dict[str, Any] | None:
         backup = self._backups.get(backup_id)
         return dict(backup.data) if backup else None
 
@@ -86,7 +87,7 @@ class CloudSyncEngine:
         author_id: str,
         name: str,
         description: str,
-        parameters: dict,
+        parameters: dict[str, Any],
         privacy: str = "private",
         tags: list[str] | None = None,
     ) -> SharedProtocol:
@@ -109,7 +110,7 @@ class CloudSyncEngine:
         public.sort(key=lambda p: p.rating, reverse=True)
         return public[:limit]
 
-    def download_protocol(self, protocol_id: str) -> dict | None:
+    def download_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         p = self._protocols.get(protocol_id)
         if not p or p.privacy == PrivacyLevel.PRIVATE:
             return None

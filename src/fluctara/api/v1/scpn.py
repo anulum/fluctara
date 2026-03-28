@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter
 
@@ -31,7 +32,7 @@ async def scpn_init(
     dt: float = 0.01,
     field_pressure: float = 0.1,
     noise_amplitude: float = 0.05,
-):
+) -> Any:
     global _bridge
     _bridge = SCPNBridge(
         dt=dt,
@@ -42,14 +43,14 @@ async def scpn_init(
 
 
 @router.post("/step")
-async def scpn_step(n_steps: int = 1):
+async def scpn_step(n_steps: int = 1) -> Any:
     b = _get_bridge()
     snap = b.step(n_steps)
     return {"snapshot": asdict(snap), "audio_mapping": b.audio_mapping()}
 
 
 @router.get("/state")
-async def scpn_state():
+async def scpn_state() -> Any:
     b = _get_bridge()
     return {
         "theta": b.theta,
@@ -59,20 +60,20 @@ async def scpn_state():
 
 
 @router.get("/audio")
-async def scpn_audio():
+async def scpn_audio() -> Any:
     b = _get_bridge()
     return b.audio_mapping()
 
 
 @router.get("/sec")
-async def scpn_sec(dt: float = 0.01):
+async def scpn_sec(dt: float = 0.01) -> Any:
     b = _get_bridge()
     sec = b.evaluate_sec(dt)
     return asdict(sec)
 
 
 @router.post("/reset")
-async def scpn_reset():
+async def scpn_reset() -> Any:
     global _bridge
     if _bridge is not None:
         _bridge.reset()

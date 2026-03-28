@@ -96,7 +96,7 @@ class UCBOptimizer:
                 best_ucb, best_idx = ucb, i
         return _indexed_params(best_idx, self._n)
 
-    def update(self, params: dict[str, float], reward: float):
+    def update(self, params: dict[str, float], reward: float) -> None:
         idx = _params_to_index(params, self._n)
         self._counts[idx] += 1
         self._rewards[idx] += reward
@@ -115,12 +115,12 @@ class QTable:
         actions = self._q[s]
         if not actions:
             return _random_params()
-        best_a = max(actions, key=actions.get)
+        best_a = max(actions, key=lambda k: actions[k])
         return _indexed_params(best_a, STATE_BINS**2)
 
     def update(
         self, state: np.ndarray, action: dict[str, float], reward: float, next_state: np.ndarray
-    ):
+    ) -> None:
         s = _discretize(state)
         a = _params_to_index(action, STATE_BINS**2)
         ns = _discretize(next_state)
@@ -166,7 +166,7 @@ class ProtocolOptimizer:
         reward: float,
         biometric_state: np.ndarray | None = None,
         next_state: np.ndarray | None = None,
-    ):
+    ) -> None:
         key = f"{user_id}:{goal.value}"
         if key in self._ucb:
             self._ucb[key].update(params, reward)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMTemporalEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_timeline(self, user_id: str, name: str, description: str = "") -> dict:
+    def create_timeline(self, user_id: str, name: str, description: str = "") -> dict[str, Any]:
         tid = uuid.uuid4().hex[:16]
         data = {
             "timeline_id": tid,
@@ -34,15 +35,15 @@ class ORMTemporalEngine(PersistentEngineMixin):
         self._store("timeline", tid, data, user_id=user_id)
         return data
 
-    def get_timeline(self, timeline_id: str) -> dict | None:
+    def get_timeline(self, timeline_id: str) -> dict[str, Any] | None:
         return self._load("timeline", timeline_id)
 
-    def list_timelines(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_timelines(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("timeline", user_id=user_id, limit=limit)
 
     def add_event(
-        self, timeline_id: str, label: str, timestamp: str = "", data: dict | None = None
-    ) -> dict:
+        self, timeline_id: str, label: str, timestamp: str = "", data: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         eid = uuid.uuid4().hex[:16]
         event = {
             "event_id": eid,
@@ -54,7 +55,7 @@ class ORMTemporalEngine(PersistentEngineMixin):
         self._store("event", eid, event)
         return event
 
-    def get_event(self, event_id: str) -> dict | None:
+    def get_event(self, event_id: str) -> dict[str, Any] | None:
         return self._load("event", event_id)
 
     def delete_event(self, event_id: str) -> bool:

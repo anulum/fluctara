@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -84,7 +85,7 @@ class TinnitusConfig:
 class ProtocolSession:
     session_id: str
     protocol_type: str
-    config: dict
+    config: dict[str, Any]
     started_at: str
     ended_at: str | None = None
     entrainment_strength: float = 0.0
@@ -102,7 +103,9 @@ class ClinicalProtocolEngine:
         self._sr = sample_rate
         self._sessions: dict[str, ProtocolSession] = {}
 
-    def generate_gamma(self, duration_s: float, config: GammaConfig | None = None) -> dict:
+    def generate_gamma(
+        self, duration_s: float, config: GammaConfig | None = None
+    ) -> dict[str, Any]:
         cfg = config or GammaConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
         carrier = np.sin(2 * np.pi * cfg.carrier_frequency * t)
@@ -123,7 +126,9 @@ class ClinicalProtocolEngine:
 
         return result
 
-    def generate_vagus(self, duration_s: float, config: VagusConfig | None = None) -> dict:
+    def generate_vagus(
+        self, duration_s: float, config: VagusConfig | None = None
+    ) -> dict[str, Any]:
         cfg = config or VagusConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
         low, high = cfg.frequency_range
@@ -138,7 +143,9 @@ class ClinicalProtocolEngine:
             "peak": float(np.max(np.abs(audio))),
         }
 
-    def generate_hrv_guide(self, duration_s: float, config: HRVConfig | None = None) -> dict:
+    def generate_hrv_guide(
+        self, duration_s: float, config: HRVConfig | None = None
+    ) -> dict[str, Any]:
         cfg = config or HRVConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
         breath_hz = cfg.breathing_rate / 60.0
@@ -151,7 +158,9 @@ class ClinicalProtocolEngine:
             "peak": float(np.max(guide)),
         }
 
-    def generate_tinnitus(self, duration_s: float, config: TinnitusConfig | None = None) -> dict:
+    def generate_tinnitus(
+        self, duration_s: float, config: TinnitusConfig | None = None
+    ) -> dict[str, Any]:
         cfg = config or TinnitusConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
         if cfg.protocol == TinnitusProtocol.NOTCHED_MUSIC:
@@ -171,7 +180,9 @@ class ClinicalProtocolEngine:
             **info,
         }
 
-    def start_session(self, protocol_type: str, config: dict | None = None) -> ProtocolSession:
+    def start_session(
+        self, protocol_type: str, config: dict[str, Any] | None = None
+    ) -> ProtocolSession:
         sid = uuid.uuid4().hex[:16]
         session = ProtocolSession(
             session_id=sid,
@@ -194,7 +205,7 @@ class ClinicalProtocolEngine:
     def list_sessions(self, limit: int = 20) -> list[ProtocolSession]:
         return sorted(self._sessions.values(), key=lambda s: s.started_at, reverse=True)[:limit]
 
-    def get_protocol_info(self, protocol_type: str) -> dict:
+    def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
         protocols = {
             "gamma": {
                 "name": "40Hz Gamma Stimulation",

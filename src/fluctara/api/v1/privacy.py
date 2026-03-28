@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -28,18 +29,18 @@ class ConsentRequest(BaseModel):
 
 
 class AnonymizeRequest(BaseModel):
-    record: dict
+    record: dict[str, Any]
     level: str = "pseudonymized"
 
 
 @router.post("/consent")
-async def record_consent(req: ConsentRequest, eng: ORMPrivacyEngine = Depends(_engine)):
+async def record_consent(req: ConsentRequest, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
     status = eng.record_consent(req.user_id, req.purpose, req.granted, req.consent_text)
     return asdict(status)
 
 
 @router.get("/consent/{user_id}")
-async def get_consents(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)):
+async def get_consents(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
     return [asdict(c) for c in eng.get_consents(user_id)]
 
 
@@ -48,24 +49,24 @@ async def withdraw_consent(
     user_id: str,
     purpose: str,
     eng: ORMPrivacyEngine = Depends(_engine),
-):
+) -> Any:
     ok = eng.withdraw_consent(user_id, purpose)
     return {"withdrawn": ok}
 
 
 @router.get("/export/{user_id}")
-async def export_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)):
+async def export_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
     export = eng.export_user_data(user_id)
     return asdict(export)
 
 
 @router.delete("/data/{user_id}")
-async def delete_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)):
+async def delete_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
     return eng.delete_user_data(user_id)
 
 
 @router.post("/anonymize")
-async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyEngine = Depends(_engine)):
+async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
     level = AnonymizationLevel(req.level)
     return eng.anonymize_record(req.record, level)
 
@@ -75,5 +76,5 @@ async def audit_log(
     user_id: str,
     limit: int = 100,
     eng: ORMPrivacyEngine = Depends(_engine),
-):
+) -> Any:
     return [asdict(a) for a in eng.get_audit_log(user_id, limit)]
