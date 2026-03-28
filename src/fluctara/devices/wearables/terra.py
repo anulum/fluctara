@@ -14,12 +14,13 @@ When available, this is the preferred integration path.
 from __future__ import annotations
 
 import os
+from typing import Any
 
 
 class TerraClient:
     API_BASE = "https://api.tryterra.co/v2"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._api_key = os.environ.get("TERRA_API_KEY", "")
         self._dev_id = os.environ.get("TERRA_DEV_ID", "")
 
@@ -27,16 +28,16 @@ class TerraClient:
     def is_configured(self) -> bool:
         return bool(self._api_key and self._dev_id)
 
-    def _headers(self) -> dict:
+    def _headers(self) -> dict[str, str]:
         return {
             "x-api-key": self._api_key,
             "dev-id": self._dev_id,
             "Content-Type": "application/json",
         }
 
-    async def generate_widget_session(self, reference_id: str) -> dict:
+    async def generate_widget_session(self, reference_id: str) -> dict[str, Any]:
         try:
-            import aiohttp
+            import aiohttp  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError("aiohttp required") from exc
 
@@ -49,21 +50,21 @@ class TerraClient:
             ) as resp,
         ):
             resp.raise_for_status()
-            return await resp.json()
+            return await resp.json()  # type: ignore[no-any-return]
 
-    async def get_activity(self, user_id: str, start: str, end: str) -> dict:
+    async def get_activity(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         return await self._get(f"/activity?user_id={user_id}&start_date={start}&end_date={end}")
 
-    async def get_sleep(self, user_id: str, start: str, end: str) -> dict:
+    async def get_sleep(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         return await self._get(f"/sleep?user_id={user_id}&start_date={start}&end_date={end}")
 
-    async def get_body(self, user_id: str, start: str, end: str) -> dict:
+    async def get_body(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         return await self._get(f"/body?user_id={user_id}&start_date={start}&end_date={end}")
 
-    async def get_daily(self, user_id: str, start: str, end: str) -> dict:
+    async def get_daily(self, user_id: str, start: str, end: str) -> dict[str, Any]:
         return await self._get(f"/daily?user_id={user_id}&start_date={start}&end_date={end}")
 
-    async def _get(self, endpoint: str) -> dict:
+    async def _get(self, endpoint: str) -> dict[str, Any]:
         try:
             import aiohttp
         except ImportError as exc:
@@ -77,4 +78,4 @@ class TerraClient:
             ) as resp,
         ):
             resp.raise_for_status()
-            return await resp.json()
+            return await resp.json()  # type: ignore[no-any-return]

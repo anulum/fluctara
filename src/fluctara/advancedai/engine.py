@@ -279,7 +279,7 @@ class BiorhythmCalculator:
         )
 
     @classmethod
-    def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict]:
+    def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict[str, Any]]:
         today = date.today()
         return [
             {
@@ -292,9 +292,9 @@ class BiorhythmCalculator:
 
 class PredictiveEngine:
     def __init__(self) -> None:
-        self._history: dict[str, list[dict]] = {}
+        self._history: dict[str, list[dict[str, Any]]] = {}
 
-    def record_session(self, user_id: str, session_data: dict) -> None:
+    def record_session(self, user_id: str, session_data: dict[str, Any]) -> None:
         self._history.setdefault(user_id, []).append(
             {"timestamp": datetime.now(UTC).isoformat(), **session_data}
         )
@@ -303,7 +303,7 @@ class PredictiveEngine:
         self,
         user_id: str,
         biorhythm: BiorhythmState | None = None,
-        biometrics: dict | None = None,
+        biometrics: dict[str, Any] | None = None,
         goals: list[str] | None = None,
     ) -> PredictiveRecommendation:
         history = self._history.get(user_id, [])
@@ -351,8 +351,8 @@ class AdaptiveProtocolGenerator:
     def generate(
         self,
         goal: str,
-        user_profile: dict | None = None,
-        current_state: dict | None = None,
+        user_profile: dict[str, Any] | None = None,
+        current_state: dict[str, Any] | None = None,
         biorhythm: BiorhythmState | None = None,
     ) -> AdaptiveProtocol:
         tmpl = _GOAL_TEMPLATES.get(goal, _GOAL_TEMPLATES["meditation"])
@@ -405,7 +405,7 @@ class AICoachEngine:
         user_id: str,
         message: str,
         style: CoachingStyle,
-        context: dict | None = None,
+        context: dict[str, Any] | None = None,
     ) -> CoachingResponse:
         mood = _detect_mood(message)
         style_map = _COACH_RESPONSES.get(style, _COACH_RESPONSES[CoachingStyle.ENCOURAGING])
@@ -448,7 +448,9 @@ class AdvancedAIEngine:
             return None
         return BiorhythmCalculator.calculate(bd, target_date)
 
-    def get_biorhythm_forecast(self, user_id: str, days_ahead: int = 7) -> list[dict] | None:
+    def get_biorhythm_forecast(
+        self, user_id: str, days_ahead: int = 7
+    ) -> list[dict[str, Any]] | None:
         bd = self._birth_dates.get(user_id)
         if not bd:
             return None
@@ -457,7 +459,7 @@ class AdvancedAIEngine:
     def get_recommendation(
         self,
         user_id: str,
-        biometrics: dict | None = None,
+        biometrics: dict[str, Any] | None = None,
         goals: list[str] | None = None,
     ) -> PredictiveRecommendation:
         biorhythm = self.get_biorhythm(user_id)
@@ -467,8 +469,8 @@ class AdvancedAIEngine:
         self,
         goal: str,
         user_id: str | None = None,
-        user_profile: dict | None = None,
-        current_state: dict | None = None,
+        user_profile: dict[str, Any] | None = None,
+        current_state: dict[str, Any] | None = None,
     ) -> AdaptiveProtocol:
         biorhythm = self.get_biorhythm(user_id) if user_id else None
         return self._protocol_gen.generate(goal, user_profile, current_state, biorhythm)
@@ -486,7 +488,7 @@ class AdvancedAIEngine:
             },
         )
 
-    def get_user_patterns(self, user_id: str) -> dict:
+    def get_user_patterns(self, user_id: str) -> dict[str, Any]:
         history = self._predictive._history.get(user_id, [])
         if not history:
             return {"sessions": 0, "patterns": []}
@@ -500,7 +502,11 @@ class AdvancedAIEngine:
         }
 
     def chat(
-        self, user_id: str, message: str, style: CoachingStyle, context: dict | None = None
+        self,
+        user_id: str,
+        message: str,
+        style: CoachingStyle,
+        context: dict[str, Any] | None = None,
     ) -> CoachingResponse:
         return self._coach.get_coaching_response(user_id, message, style, context)
 

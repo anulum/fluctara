@@ -13,6 +13,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class AggregationStrategy(StrEnum):
@@ -143,7 +144,7 @@ def _add_noise(
 
 
 class FederatedEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}
         self._rounds: dict[str, FLRound] = {}
@@ -160,11 +161,11 @@ class FederatedEngine:
         self._participants[pid] = p
         return p
 
-    def get_participant(self, participant_id: str) -> dict | None:
+    def get_participant(self, participant_id: str) -> dict[str, Any] | None:
         p = self._participants.get(participant_id)
         return asdict(p) if p else None
 
-    def list_participants(self, status: str | None = None) -> list[dict]:
+    def list_participants(self, status: str | None = None) -> list[dict[str, Any]]:
         out = list(self._participants.values())
         if status:
             out = [p for p in out if p.status == status]
@@ -204,11 +205,11 @@ class FederatedEngine:
         self._experiments[eid] = exp
         return exp
 
-    def get_experiment(self, experiment_id: str) -> dict | None:
+    def get_experiment(self, experiment_id: str) -> dict[str, Any] | None:
         e = self._experiments.get(experiment_id)
         return asdict(e) if e else None
 
-    def list_experiments(self) -> list[dict]:
+    def list_experiments(self) -> list[dict[str, Any]]:
         return [asdict(e) for e in self._experiments.values()]
 
     def join_experiment(self, experiment_id: str, participant_id: str) -> bool:
@@ -315,11 +316,11 @@ class FederatedEngine:
                 avg[i] += u.weights[i]
         return [v / len(updates) for v in avg]
 
-    def get_round(self, round_id: str) -> dict | None:
+    def get_round(self, round_id: str) -> dict[str, Any] | None:
         r = self._rounds.get(round_id)
         return asdict(r) if r else None
 
-    def training_history(self, experiment_id: str) -> list[dict]:
+    def training_history(self, experiment_id: str) -> list[dict[str, Any]]:
         exp = self._experiments.get(experiment_id)
         if not exp:
             return []
@@ -327,7 +328,7 @@ class FederatedEngine:
 
     # --- Privacy ---
 
-    def privacy_report(self, experiment_id: str) -> dict | None:
+    def privacy_report(self, experiment_id: str) -> dict[str, Any] | None:
         exp = self._experiments.get(experiment_id)
         if not exp:
             return None
@@ -346,7 +347,7 @@ class FederatedEngine:
 
     def compute_private_statistic(
         self, values: list[float], epsilon: float = 1.0, mechanism: str = "gaussian"
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Compute mean with DP noise applied."""
         if not values:
             return {"mean": 0.0, "noised_mean": 0.0, "epsilon": epsilon, "n": 0}

@@ -195,7 +195,7 @@ _SERVICE_CODE_MAP: dict[str, list[str]] = {
     "wellness": ["S9470"],
 }
 
-_EFFICACY_TRIAL_TEMPLATE = {
+_EFFICACY_TRIAL_TEMPLATE: dict[str, Any] = {
     "phase": ClinicalTrialPhase.PHASE_2.value,
     "target_enrollment": 120,
     "primary_endpoints": [
@@ -212,7 +212,7 @@ _EFFICACY_TRIAL_TEMPLATE = {
     "status": TrialStatus.PLANNING.value,
 }
 
-_CERTIFICATION_ROADMAP_PHASES = [
+_CERTIFICATION_ROADMAP_PHASES: list[dict[str, Any]] = [
     {
         "phase": 1,
         "name": "Regulatory Strategy",

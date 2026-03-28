@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -31,7 +32,7 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
 
     # --- Per-protocol sessions (legacy) ---
 
-    def start_gamma_session(self, duration_min: int = 60) -> dict:
+    def start_gamma_session(self, duration_min: int = 60) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -43,7 +44,9 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store("gamma_session", sid, data)
         return data
 
-    def start_vagus_session(self, mode: str = "ssp_inspired", duration_min: int = 30) -> dict:
+    def start_vagus_session(
+        self, mode: str = "ssp_inspired", duration_min: int = 30
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -56,7 +59,7 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store("vagus_session", sid, data)
         return data
 
-    def start_hrv_session(self, target_hz: float = 0.1, duration_min: int = 20) -> dict:
+    def start_hrv_session(self, target_hz: float = 0.1, duration_min: int = 20) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -69,7 +72,7 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store("hrv_session", sid, data)
         return data
 
-    def end_session(self, protocol_type: str, session_id: str) -> dict | None:
+    def end_session(self, protocol_type: str, session_id: str) -> dict[str, Any] | None:
         s = self._load(f"{protocol_type}_session", session_id)
         if not s:
             return None
@@ -78,15 +81,17 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store(f"{protocol_type}_session", session_id, s)
         return s
 
-    def get_session(self, protocol_type: str, session_id: str) -> dict | None:
+    def get_session(self, protocol_type: str, session_id: str) -> dict[str, Any] | None:
         return self._load(f"{protocol_type}_session", session_id)
 
-    def list_sessions_by_type(self, protocol_type: str, limit: int = 50) -> list[dict]:
+    def list_sessions_by_type(self, protocol_type: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities(f"{protocol_type}_session", limit=limit)
 
     # --- Generic sessions (used by API start/stop/list) ---
 
-    def start_session(self, protocol_type: str, config: dict | None = None) -> dict:
+    def start_session(
+        self, protocol_type: str, config: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -103,7 +108,7 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store("protocol_session", sid, data)
         return data
 
-    def stop_session(self, session_id: str) -> dict | None:
+    def stop_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("protocol_session", session_id)
         if not s:
             return None
@@ -111,10 +116,10 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
         self._store("protocol_session", session_id, s)
         return s
 
-    def list_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return self._list_entities("protocol_session", limit=limit)
 
-    def get_protocol_info(self, protocol_type: str) -> dict:
+    def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
         protocols = {
             "gamma": {
                 "name": "40Hz Gamma Stimulation",

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -26,7 +26,7 @@ def _lazy() -> CrossModalEngine:
     if _engine is None:
         from fluctara.protocols.cross_modal import CrossModalEngine
 
-        _engine = CrossModalEngine()
+        _engine = CrossModalEngine()  # type: ignore[no-untyped-call]
     return _engine
 
 
@@ -52,7 +52,7 @@ class ApplyPatternRequest(BaseModel):
 
 
 @router.post("/register")
-def register_modality(req: RegisterModalityRequest):
+def register_modality(req: RegisterModalityRequest) -> Any:
     _lazy().register(
         req.modality,
         req.frequency,
@@ -63,7 +63,7 @@ def register_modality(req: RegisterModalityRequest):
 
 
 @router.post("/master")
-def set_master(req: SetMasterRequest):
+def set_master(req: SetMasterRequest) -> Any:
     from fluctara.protocols.cross_modal import SyncMode
 
     eng = _lazy()
@@ -77,23 +77,23 @@ def set_master(req: SetMasterRequest):
 
 
 @router.post("/update")
-def update_phase(req: UpdatePhaseRequest):
+def update_phase(req: UpdatePhaseRequest) -> Any:
     _lazy().update_phase(req.modality, req.phase)
     return {"status": "ok"}
 
 
 @router.post("/tick")
-def tick():
+def tick() -> Any:
     return _lazy().tick()
 
 
 @router.get("/state")
-def get_state():
+def get_state() -> Any:
     return _lazy().get_status()
 
 
 @router.post("/pattern")
-def apply_pattern(req: ApplyPatternRequest):
+def apply_pattern(req: ApplyPatternRequest) -> Any:
     from fluctara.protocols.cross_modal import PATTERNS, SyncMode
 
     if req.pattern_name not in PATTERNS:
@@ -109,28 +109,28 @@ def apply_pattern(req: ApplyPatternRequest):
 
 
 @router.get("/patterns")
-def list_patterns():
+def list_patterns() -> Any:
     from fluctara.protocols.cross_modal import PATTERNS
 
     return {"patterns": list(PATTERNS.keys())}
 
 
 @router.get("/frequencies/schumann")
-def schumann():
+def schumann() -> Any:
     from fluctara.protocols.cross_modal import SCHUMANN_HARMONICS
 
     return {"harmonics": SCHUMANN_HARMONICS}
 
 
 @router.get("/frequencies/solfeggio")
-def solfeggio():
+def solfeggio() -> Any:
     from fluctara.protocols.cross_modal import SOLFEGGIO
 
     return {"frequencies": SOLFEGGIO}
 
 
 @router.get("/frequencies/golden")
-def golden(base_hz: float = 8.0, count: int = 8):
+def golden(base_hz: float = 8.0, count: int = 8) -> Any:
     from fluctara.protocols.cross_modal import golden_ratio_set
 
     return {"frequencies": golden_ratio_set(base_hz, count)}

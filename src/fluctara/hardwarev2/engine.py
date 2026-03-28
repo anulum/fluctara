@@ -9,6 +9,7 @@ import hashlib
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 
 @dataclass
@@ -18,7 +19,7 @@ class DeviceProvider:
     features: list[str]
     auth_method: str
     accuracy: float
-    extra_caps: dict = field(default_factory=dict)
+    extra_caps: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -74,11 +75,11 @@ _PROVIDERS: dict[str, DeviceProvider] = {
 
 
 class HardwareV2Engine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._connections: dict[str, DeviceConnection] = {}
-        self._sessions: dict[str, dict] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
 
-    def list_providers(self) -> list[dict]:
+    def list_providers(self) -> list[dict[str, Any]]:
         return [asdict(p) for p in _PROVIDERS.values()]
 
     def connect(
@@ -109,14 +110,14 @@ class HardwareV2Engine:
         self._connections[key].status = "disconnected"
         return True
 
-    def get_status(self, provider: str, user_id: str) -> dict:
+    def get_status(self, provider: str, user_id: str) -> dict[str, Any]:
         key = f"{user_id}:{provider}"
         conn = self._connections.get(key)
         if conn is None:
             return {"provider": provider, "user_id": user_id, "status": "not_connected"}
         return asdict(conn)
 
-    def get_oura_readiness(self, user_id: str) -> dict:
+    def get_oura_readiness(self, user_id: str) -> dict[str, Any]:
         self._require_connection("oura", user_id)
         seed = int(
             hashlib.md5(f"oura:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
@@ -133,7 +134,7 @@ class HardwareV2Engine:
             "sleep_balance": round(0.7 + (seed % 3) * 0.1, 2),
         }
 
-    def get_whoop_recovery(self, user_id: str) -> dict:
+    def get_whoop_recovery(self, user_id: str) -> dict[str, Any]:
         self._require_connection("whoop", user_id)
         seed = int(
             hashlib.md5(f"whoop:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
@@ -152,7 +153,7 @@ class HardwareV2Engine:
 
     def configure_complication(
         self, user_id: str, complication_type: str, data_source: str
-    ) -> dict:
+    ) -> dict[str, Any]:
         self._require_connection("apple_watch", user_id)
         valid = {"hrv_gauge", "readiness_ring", "strain_bar", "recovery_score", "sleep_quality"}
         if complication_type not in valid:
@@ -166,7 +167,9 @@ class HardwareV2Engine:
             "refresh_rate_minutes": 15,
         }
 
-    def start_standalone_session(self, user_id: str, device_type: str, config: dict) -> dict:
+    def start_standalone_session(
+        self, user_id: str, device_type: str, config: dict[str, Any]
+    ) -> dict[str, Any]:
         session_id = uuid.uuid4().hex[:16]
         session = {
             "session_id": session_id,
@@ -180,7 +183,7 @@ class HardwareV2Engine:
         self._sessions[session_id] = session
         return session
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         return self._sessions.get(session_id)
 
     def _require_connection(self, provider: str, user_id: str) -> None:

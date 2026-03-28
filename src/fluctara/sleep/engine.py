@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class SleepStage(StrEnum):
@@ -52,7 +53,7 @@ class SleepSession:
     started_at: str
     target_stage: str = "n3"
     current_stage: str = "awake"
-    stages_history: list[dict] = field(default_factory=list)
+    stages_history: list[dict[str, Any]] = field(default_factory=list)
     total_deep_min: float = 0.0
     total_rem_min: float = 0.0
     sleep_score: float = 0.0
@@ -83,7 +84,7 @@ class DreamSession:
 
 
 class SleepEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, SleepSession] = {}
         self._dream_sessions: dict[str, DreamSession] = {}
         self._profiles: dict[str, CircadianProfile] = {}
@@ -100,7 +101,9 @@ class SleepEngine:
         self._sessions[sid] = session
         return session
 
-    def update_stage(self, session_id: str, stage: str, duration_min: float = 0.0) -> dict | None:
+    def update_stage(
+        self, session_id: str, stage: str, duration_min: float = 0.0
+    ) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
@@ -133,11 +136,11 @@ class SleepEngine:
         s.sleep_score = round(min(100, deep_pct * 50 + rem_pct * 30 + 20), 1)
         return s
 
-    def get_sleep_session(self, session_id: str) -> dict | None:
+    def get_sleep_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         return asdict(s) if s else None
 
-    def list_sleep_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sleep_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return [
             asdict(s)
             for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
@@ -169,11 +172,11 @@ class SleepEngine:
         self._profiles[user_id] = profile
         return profile
 
-    def get_circadian_profile(self, user_id: str) -> dict | None:
+    def get_circadian_profile(self, user_id: str) -> dict[str, Any] | None:
         p = self._profiles.get(user_id)
         return asdict(p) if p else None
 
-    def get_circadian_recommendation(self, user_id: str, current_hour: int) -> dict:
+    def get_circadian_recommendation(self, user_id: str, current_hour: int) -> dict[str, Any]:
         profile = self._profiles.get(user_id)
         if not profile:
             profile = self.set_circadian_profile(user_id)
@@ -238,7 +241,7 @@ class SleepEngine:
         self._dream_sessions[sid] = session
         return session
 
-    def send_lucidity_cue(self, session_id: str) -> dict | None:
+    def send_lucidity_cue(self, session_id: str) -> dict[str, Any] | None:
         s = self._dream_sessions.get(session_id)
         if not s:
             return None
@@ -257,7 +260,7 @@ class SleepEngine:
         s.dream_report = dream_report
         return s
 
-    def list_dream_sessions(self, limit: int = 20) -> list[dict]:
+    def list_dream_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return [
             asdict(s)
             for s in sorted(

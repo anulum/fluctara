@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -46,16 +48,16 @@ class ComplicationRequest(BaseModel):
 class StandaloneSessionRequest(BaseModel):
     user_id: str = "default"
     device_type: str = "polar_h10"
-    config: dict = Field(default_factory=dict)
+    config: dict[str, Any] = Field(default_factory=dict)
 
 
 @router.get("/providers")
-def list_providers():
+def list_providers() -> Any:
     return {"providers": _get_inmem().list_providers()}
 
 
 @router.post("/providers/{provider}/connect")
-def connect(provider: str, req: ConnectRequest):
+def connect(provider: str, req: ConnectRequest) -> Any:
     try:
         conn = _get_inmem().connect(provider, req.user_id, req.access_token, req.refresh_token)
     except ValueError as e:
@@ -66,7 +68,7 @@ def connect(provider: str, req: ConnectRequest):
 
 
 @router.post("/providers/{provider}/disconnect")
-def disconnect(provider: str, user_id: str = "default"):
+def disconnect(provider: str, user_id: str = "default") -> Any:
     ok = _get_inmem().disconnect(provider, user_id)
     if not ok:
         raise HTTPException(404, "Connection not found")
@@ -74,12 +76,12 @@ def disconnect(provider: str, user_id: str = "default"):
 
 
 @router.get("/status/{provider}")
-def get_status(provider: str, user_id: str = "default"):
+def get_status(provider: str, user_id: str = "default") -> Any:
     return _get_inmem().get_status(provider, user_id)
 
 
 @router.get("/oura/readiness")
-def oura_readiness(user_id: str = "default"):
+def oura_readiness(user_id: str = "default") -> Any:
     try:
         return _get_inmem().get_oura_readiness(user_id)
     except PermissionError as e:
@@ -87,7 +89,7 @@ def oura_readiness(user_id: str = "default"):
 
 
 @router.get("/whoop/recovery")
-def whoop_recovery(user_id: str = "default"):
+def whoop_recovery(user_id: str = "default") -> Any:
     try:
         return _get_inmem().get_whoop_recovery(user_id)
     except PermissionError as e:
@@ -95,7 +97,7 @@ def whoop_recovery(user_id: str = "default"):
 
 
 @router.post("/apple-watch/complication")
-def configure_complication(req: ComplicationRequest):
+def configure_complication(req: ComplicationRequest) -> Any:
     try:
         return _get_inmem().configure_complication(
             req.user_id, req.complication_type, req.data_source
@@ -107,12 +109,12 @@ def configure_complication(req: ComplicationRequest):
 
 
 @router.post("/standalone-session")
-def start_standalone_session(req: StandaloneSessionRequest):
+def start_standalone_session(req: StandaloneSessionRequest) -> Any:
     return _get_inmem().start_standalone_session(req.user_id, req.device_type, req.config)
 
 
 @router.get("/standalone-session/{session_id}")
-def get_session(session_id: str):
+def get_session(session_id: str) -> Any:
     session = _get_inmem().get_session(session_id)
     if session is None:
         raise HTTPException(404, "Session not found")

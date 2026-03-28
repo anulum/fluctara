@@ -16,6 +16,7 @@ import math
 import time
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 PHI = 1.6180339887498949
 THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
@@ -75,7 +76,7 @@ class VIBRANAState:
 
 
 class VIBRANAEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._state = VIBRANAState()
 
     @property
@@ -96,7 +97,7 @@ class VIBRANAEngine:
         self._state.session_start = time.monotonic()
         return self._state
 
-    def stop_session(self) -> dict:
+    def stop_session(self) -> dict[str, Any]:
         elapsed = time.monotonic() - self._state.session_start if self._state.session_start else 0
         summary = {
             "mode": self._state.mode.value,
@@ -108,7 +109,7 @@ class VIBRANAEngine:
         self._state.session_start = 0.0
         return summary
 
-    def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict:
+    def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
         """Map audio entrainment → visual parameters with safety clamping."""
         visual_freq = min(audio_freq, MAX_VISUAL_FREQ)
         self._state.sync_frequency = visual_freq
@@ -129,7 +130,7 @@ class VIBRANAEngine:
         self._state.active_petals = valid
         return valid
 
-    def calculate_geometry(self, pattern: str | None = None) -> dict:
+    def calculate_geometry(self, pattern: str | None = None) -> dict[str, Any]:
         p = GeometryPattern(pattern) if pattern else self._state.pattern
         if p == GeometryPattern.THIRTEEN_FOLD:
             return self._calc_thirteen_fold()
@@ -143,21 +144,21 @@ class VIBRANAEngine:
             return self._calc_merkaba()
         return self._calc_sri_yantra()
 
-    def _calc_thirteen_fold(self) -> dict:
+    def _calc_thirteen_fold(self) -> dict[str, Any]:
         points = []
         for i in range(13):
             angle = i * THIRTEEN_FOLD_ANGLE
             points.append({"x": math.cos(angle), "y": math.sin(angle), "petal": i})
         return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
 
-    def _calc_flower_of_life(self) -> dict:
+    def _calc_flower_of_life(self) -> dict[str, Any]:
         circles = [{"cx": 0.0, "cy": 0.0, "r": 1.0}]
         for i in range(6):
             angle = i * math.pi / 3
             circles.append({"cx": math.cos(angle), "cy": math.sin(angle), "r": 1.0})
         return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
 
-    def _calc_torus(self) -> dict:
+    def _calc_torus(self) -> dict[str, Any]:
         points = []
         for i in range(36):
             theta = i * math.pi / 18
@@ -173,7 +174,7 @@ class VIBRANAEngine:
                 )
         return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
 
-    def _calc_metatron_cube(self) -> dict:
+    def _calc_metatron_cube(self) -> dict[str, Any]:
         verts = [{"x": 0.0, "y": 0.0}]
         for ring, r in [(6, 1.0), (6, 2.0)]:
             for i in range(ring):
@@ -181,7 +182,7 @@ class VIBRANAEngine:
                 verts.append({"x": r * math.cos(angle), "y": r * math.sin(angle)})
         return {"pattern": "metatron_cube", "vertices": verts, "symmetry": 6}
 
-    def _calc_merkaba(self) -> dict:
+    def _calc_merkaba(self) -> dict[str, Any]:
         s = 1.0
         up_tri = [
             {"x": 0, "y": s, "z": 0},
@@ -191,7 +192,7 @@ class VIBRANAEngine:
         down_tri = [{"x": -v["x"], "y": -v["y"], "z": v["z"]} for v in up_tri]
         return {"pattern": "merkaba", "up_triangle": up_tri, "down_triangle": down_tri}
 
-    def _calc_sri_yantra(self) -> dict:
+    def _calc_sri_yantra(self) -> dict[str, Any]:
         triangles = []
         for i in range(9):
             angle = i * 2 * math.pi / 9

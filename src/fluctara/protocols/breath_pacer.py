@@ -17,6 +17,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 try:
     from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
@@ -29,8 +30,8 @@ except ImportError:
 def _compute_coherence(rr_intervals_ms: list[float]) -> float:
     """Compute coherence from RR intervals. Delegates to Rust when available."""
     if HAS_RUST_BREATH:
-        result = _rust_hrv_coherence(rr_intervals_ms)
-        return result[2] if result is not None else 0.0
+        result: Any = _rust_hrv_coherence(rr_intervals_ms)
+        return float(result[2]) if result is not None else 0.0
     n = len(rr_intervals_ms)
     if n < 2:
         return 0.0
@@ -38,7 +39,7 @@ def _compute_coherence(rr_intervals_ms: list[float]) -> float:
     rmssd = (sum(d**2 for d in diffs) / len(diffs)) ** 0.5
     mean_rr = sum(rr_intervals_ms) / n
     sdnn = (sum((r - mean_rr) ** 2 for r in rr_intervals_ms) / n) ** 0.5
-    return min(1.0, rmssd / (sdnn + 1e-6))
+    return float(min(1.0, rmssd / (sdnn + 1e-6)))
 
 
 class BreathPhase(StrEnum):
@@ -52,7 +53,7 @@ class BreathPhase(StrEnum):
 COHERENCE_THRESHOLDS = {"excellent": 0.85, "high": 0.70, "medium": 0.50, "low": 0.30}
 
 # (inhale_s, hold_in_s, exhale_s, hold_out_s, freq_hz, description)
-PATTERNS: dict[str, dict] = {
+PATTERNS: dict[str, dict[str, Any]] = {
     "coherence": {"timings": (5.0, 0, 5.0, 0), "freq_hz": 0.1, "desc": "HeartMath 6 bpm coherence"},
     "box": {"timings": (4.0, 4.0, 4.0, 4.0), "freq_hz": 0.0625, "desc": "Navy SEAL box breathing"},
     "relaxation_478": {
@@ -103,12 +104,12 @@ class ResonanceTest:
 
 
 class BreathPacerEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, BreathSession] = {}
         self._tests: dict[str, ResonanceTest] = {}
         self._user_resonance: dict[str, float] = {}
 
-    def get_patterns(self) -> dict[str, dict]:
+    def get_patterns(self) -> dict[str, dict[str, Any]]:
         return dict(PATTERNS)
 
     def create_session(
@@ -135,7 +136,7 @@ class BreathPacerEngine:
         self._sessions[session.session_id] = session
         return session
 
-    def get_phase(self, session_id: str) -> dict:
+    def get_phase(self, session_id: str) -> dict[str, Any]:
         """Current breath phase and progress within phase."""
         s = self._sessions.get(session_id)
         if not s or not s.is_active:
@@ -171,7 +172,7 @@ class BreathPacerEngine:
         s.coherence_scores.append(round(coherence, 3))
         return round(coherence, 3)
 
-    def stop_session(self, session_id: str) -> dict:
+    def stop_session(self, session_id: str) -> dict[str, Any]:
         s = self._sessions.get(session_id)
         if not s:
             return {"error": "not found"}
@@ -208,7 +209,7 @@ class BreathPacerEngine:
         self._tests[test.test_id] = test
         return test
 
-    def add_resonance_hrv(self, test_id: str, rr_intervals_ms: list[float]) -> dict:
+    def add_resonance_hrv(self, test_id: str, rr_intervals_ms: list[float]) -> dict[str, Any]:
         """Add HRV data during resonance frequency test.
 
         Delegates coherence computation to Rust when available.
@@ -225,7 +226,7 @@ class BreathPacerEngine:
             "samples": len(test.coherence_by_freq[freq]),
         }
 
-    def advance_resonance_test(self, test_id: str) -> dict:
+    def advance_resonance_test(self, test_id: str) -> dict[str, Any]:
         test = self._tests.get(test_id)
         if not test or test.is_complete:
             return {"error": "no active test"}
@@ -233,7 +234,7 @@ class BreathPacerEngine:
         if test.current_idx >= len(test.frequencies):
             test.is_complete = True
             averages = {f: sum(c) / max(len(c), 1) for f, c in test.coherence_by_freq.items()}
-            test.optimal_frequency = max(averages, key=averages.get) if averages else 0.1
+            test.optimal_frequency = max(averages, key=lambda f: averages[f]) if averages else 0.1
             return {
                 "complete": True,
                 "optimal_frequency": test.optimal_frequency,
@@ -241,7 +242,7 @@ class BreathPacerEngine:
             }
         return {"complete": False, "next_frequency": test.frequencies[test.current_idx]}
 
-    def set_user_resonance(self, user_id: str, freq: float):
+    def set_user_resonance(self, user_id: str, freq: float) -> None:
         self._user_resonance[user_id] = max(0.04, min(0.15, freq))
 
     def get_user_resonance(self, user_id: str) -> float:

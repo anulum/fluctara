@@ -54,34 +54,34 @@ class BiometricsEngine:
         self._hrv.add_rr_interval(rr_ms)
 
     def hrv_buffer_len(self) -> int:
-        return self._hrv.buffer_len()
+        return self._hrv.buffer_len()  # type: ignore[no-any-return]
 
     def analyze_hrv(self) -> dict[str, Any] | None:
-        return self._hrv.analyze()
+        return self._hrv.analyze()  # type: ignore[no-any-return]
 
     def eeg_band_powers(self, signal: list[float]) -> dict[str, Any]:
-        return self._eeg.band_powers(signal)
+        return self._eeg.band_powers(signal)  # type: ignore[no-any-return]
 
     def eeg_peak_frequency(self, signal: list[float]) -> float | None:
-        return self._eeg.peak_frequency(signal)
+        return self._eeg.peak_frequency(signal)  # type: ignore[no-any-return]
 
     def eeg_has_artifact(self, signal: list[float]) -> bool:
-        return self._eeg.has_artifact(signal)
+        return self._eeg.has_artifact(signal)  # type: ignore[no-any-return]
 
     @staticmethod
     def coherence_index(hrv: list[float], eeg: list[float]) -> float:
         _require_rust("coherence_index")
-        return RustCoherenceEngine.coherence_index(hrv, eeg)
+        return RustCoherenceEngine.coherence_index(hrv, eeg)  # type: ignore[no-any-return]
 
     @staticmethod
     def pearson_correlation(x: list[float], y: list[float]) -> float:
         _require_rust("pearson_correlation")
-        return RustCoherenceEngine.pearson_correlation(x, y)
+        return RustCoherenceEngine.pearson_correlation(x, y)  # type: ignore[no-any-return]
 
     @staticmethod
     def phi_approximation(channels: list[list[float]]) -> float:
         _require_rust("phi_approximation")
-        return RustCoherenceEngine.phi_approximation(channels)
+        return RustCoherenceEngine.phi_approximation(channels)  # type: ignore[no-any-return]
 
     @staticmethod
     def biquad_filter(
@@ -108,7 +108,7 @@ class ClosedLoopEngine:
 
     @property
     def session_state(self) -> str:
-        return self._state.state
+        return self._state.state  # type: ignore[no-any-return]
 
     def tick(self, dt_s: float) -> None:
         self._state.tick(dt_s)
@@ -135,10 +135,10 @@ class ClosedLoopEngine:
         self._state.reset()
 
     def evaluate_rules(self, metrics: list[float], time_s: float) -> list[dict[str, Any]]:
-        return self._adaptation.evaluate(metrics, time_s)
+        return self._adaptation.evaluate(metrics, time_s)  # type: ignore[no-any-return]
 
     def rule_count(self) -> int:
-        return self._adaptation.rule_count()
+        return self._adaptation.rule_count()  # type: ignore[no-any-return]
 
     @staticmethod
     def pid_controller(

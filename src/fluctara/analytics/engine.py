@@ -13,6 +13,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class MetricType(StrEnum):
@@ -63,7 +64,7 @@ class SessionRecord:
     completed: bool
     pre_rating: int | None = None
     post_rating: int | None = None
-    biometrics: dict = field(default_factory=dict)
+    biometrics: dict[str, Any] = field(default_factory=dict)
     tags: list[str] = field(default_factory=list)
 
 
@@ -94,17 +95,17 @@ class Insight:
 
 
 class AnalyticsEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, list[SessionRecord]] = {}
         self._goals: dict[str, list[Goal]] = {}
         self._insights: dict[str, list[Insight]] = {}
 
-    def record_session(self, rec: SessionRecord) -> dict:
+    def record_session(self, rec: SessionRecord) -> dict[str, Any]:
         self._sessions.setdefault(rec.user_id, []).append(rec)
         self._generate_insights(rec)
         return {"recorded": True, "session_id": rec.session_id}
 
-    def get_metrics(self, user_id: str, time_range: str = "month") -> dict:
+    def get_metrics(self, user_id: str, time_range: str = "month") -> dict[str, Any]:
         sessions = self._filter_by_range(user_id, time_range)
         if not sessions:
             return self._empty_metrics(user_id, time_range)
@@ -132,13 +133,13 @@ class AnalyticsEngine:
             "favorite_protocols": self._top_protocols(sessions),
         }
 
-    def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_history(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         sessions = self._sessions.get(user_id, [])
         return [
             asdict(s) for s in sorted(sessions, key=lambda s: s.started_at, reverse=True)[:limit]
         ]
 
-    def get_trends(self, user_id: str, metric: str = "duration") -> dict:
+    def get_trends(self, user_id: str, metric: str = "duration") -> dict[str, Any]:
         sessions = self._sessions.get(user_id, [])
         if len(sessions) < 2:
             return {"metric": metric, "direction": "stable", "change_pct": 0.0, "data_points": []}
@@ -181,7 +182,7 @@ class AnalyticsEngine:
         self._goals.setdefault(user_id, []).append(goal)
         return goal
 
-    def get_goals(self, user_id: str) -> list[dict]:
+    def get_goals(self, user_id: str) -> list[dict[str, Any]]:
         goals = self._goals.get(user_id, [])
         for g in goals:
             g.current_value = self._goal_progress(g)
@@ -198,7 +199,7 @@ class AnalyticsEngine:
 
     # --- Insights ---
 
-    def get_insights(self, user_id: str, limit: int = 10) -> list[dict]:
+    def get_insights(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
         return [asdict(i) for i in self._insights.get(user_id, [])[:limit] if not i.dismissed]
 
     def dismiss_insight(self, user_id: str, insight_id: str) -> bool:
@@ -210,7 +211,7 @@ class AnalyticsEngine:
 
     # --- Internal ---
 
-    def _generate_insights(self, rec: SessionRecord):
+    def _generate_insights(self, rec: SessionRecord) -> None:
         sessions = self._sessions.get(rec.user_id, [])
         insights = self._insights.setdefault(rec.user_id, [])
 
@@ -274,7 +275,7 @@ class AnalyticsEngine:
         counts: dict[str, int] = {}
         for s in sessions:
             counts[s.protocol_type] = counts.get(s.protocol_type, 0) + 1
-        return sorted(counts, key=counts.get, reverse=True)[:3]
+        return sorted(counts, key=lambda k: counts[k], reverse=True)[:3]
 
     def _goal_progress(self, goal: Goal) -> float:
         sessions = self._sessions.get(goal.user_id, [])
@@ -286,7 +287,7 @@ class AnalyticsEngine:
             )
         return goal.current_value
 
-    def _empty_metrics(self, user_id: str, time_range: str) -> dict:
+    def _empty_metrics(self, user_id: str, time_range: str) -> dict[str, Any]:
         return {
             "user_id": user_id,
             "time_range": time_range,
