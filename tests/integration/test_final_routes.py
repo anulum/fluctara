@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import pytest
 
+from fluctara.scpn.ssgf import HAS_RUST
+
 # ---------------------------------------------------------------------------
 # api/v1/enterprise.py — lines 109, 119, 124-136, 146, 151-157, 174-176, 190-191
 # ---------------------------------------------------------------------------
@@ -1260,6 +1262,7 @@ class TestClosedloopRoutes:
 
 
 class TestSSGFRoutes:
+    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_ssgf_state(self, client):
         """Cover line 25 (_get_bridge)."""
         resp = client.get("/api/v1/ssgf/state")

@@ -1663,7 +1663,8 @@ class TestAnalytics:
     def test_goal_progress_minutes(self):
         """Lines 283-287: goal progress in minutes."""
         eng = AnalyticsEngine()
-        # Use a future timestamp so it's after the goal's start_date
+        # Create goal first so its start_date is before the session's started_at
+        eng.create_goal("u1", "focus", 30.0, unit="minutes")
         future_ts = datetime.now(UTC).isoformat()
         eng.record_session(
             AnalyticsSessionRecord(
@@ -1675,7 +1676,6 @@ class TestAnalytics:
                 completed=True,
             )
         )
-        eng.create_goal("u1", "focus", 30.0, unit="minutes")
         goals = eng.get_goals("u1")
         assert goals[0]["current_value"] >= 60.0
 
