@@ -26,7 +26,8 @@ class BinauralRequest(BaseModel):
     amplitude: float = Field(0.8, ge=0.0, le=1.0)
     phase_offset: float = Field(0.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
-    sample_rate: int = Field(44100, ge=8000, le=96000)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
 
 
 class IsochronicRequest(BaseModel):
@@ -36,14 +37,16 @@ class IsochronicRequest(BaseModel):
     duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
-    sample_rate: int = Field(44100, ge=8000, le=96000)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
 
 
 class NoiseRequest(BaseModel):
     color: Literal["white", "pink", "brown", "blue", "violet"] = "pink"
     amplitude: float = Field(0.3, ge=0.0, le=1.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
-    sample_rate: int = Field(44100, ge=8000, le=96000)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
     seed: int = Field(42, ge=0)
 
 
@@ -52,7 +55,8 @@ class MixRequest(BaseModel):
     master_amplitude: float = Field(0.85, ge=0.0, le=1.0)
     ramp_seconds: float = Field(2.0, ge=0.0, le=30.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
-    sample_rate: int = Field(44100, ge=8000, le=96000)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
 
 
 def _lazy_engine(sample_rate: int) -> Any:
@@ -81,7 +85,7 @@ async def generate_binaural(req: BinauralRequest) -> Response:
         phase_offset=req.phase_offset,
     )
     left, right = engine.binaural(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate))
+    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
 @router.post("/isochronic")
@@ -97,7 +101,7 @@ async def generate_isochronic(req: IsochronicRequest) -> Response:
         edge_samples=req.edge_samples,
     )
     mono = engine.isochronic(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate))
+    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
 @router.post("/noise")
@@ -107,7 +111,7 @@ async def generate_noise(req: NoiseRequest) -> Response:
     engine = _lazy_engine(req.sample_rate)
     params = NoiseParams(color=req.color, amplitude=req.amplitude, seed=req.seed)
     mono = engine.noise(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate))
+    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
 @router.post("/mix")
@@ -121,4 +125,4 @@ async def generate_mix(req: MixRequest) -> Response:
         ramp_seconds=req.ramp_seconds,
     )
     left, right = engine.mix(params, req.duration_s)
-    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate))
+    return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))

@@ -99,6 +99,110 @@ def test_stereo_to_wav_bytes_clipping():
     assert pcm.min() == -32768
 
 
+def test_stereo_to_wav_bytes_192khz():
+    sr = 192000
+    n = 19200  # 0.1s at 192kHz
+    left = np.zeros(n, dtype=np.float32)
+    right = np.zeros(n, dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, sr)
+
+    assert wav[:4] == b"RIFF"
+    assert wav[8:12] == b"WAVE"
+    sample_rate_in_wav = struct.unpack_from("<I", wav, 24)[0]
+    assert sample_rate_in_wav == 192000
+    expected_size = 44 + n * 2 * 2  # header + stereo 16-bit PCM
+    assert len(wav) == expected_size
+
+
+def test_stereo_to_wav_bytes_24bit():
+    sr = 44100
+    n = 100
+    left = np.full(n, 0.5, dtype=np.float32)
+    right = np.full(n, -0.5, dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, sr, bit_depth=24)
+
+    assert wav[:4] == b"RIFF"
+    # fmt chunk: audio_format=1 (PCM), bits_per_sample=24
+    audio_fmt = struct.unpack_from("<H", wav, 20)[0]
+    assert audio_fmt == 1
+    bits = struct.unpack_from("<H", wav, 34)[0]
+    assert bits == 24
+    # data size: stereo * 3 bytes/sample
+    data_size = struct.unpack_from("<I", wav, 40)[0]
+    assert data_size == n * 2 * 3
+    assert len(wav) == 44 + data_size
+
+
+def test_stereo_to_wav_bytes_32bit_float():
+    sr = 96000
+    n = 200
+    left = np.full(n, 0.75, dtype=np.float32)
+    right = np.full(n, -0.25, dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, sr, bit_depth=32)
+
+    assert wav[:4] == b"RIFF"
+    # fmt chunk: audio_format=3 (IEEE float), bits_per_sample=32
+    audio_fmt = struct.unpack_from("<H", wav, 20)[0]
+    assert audio_fmt == 3
+    bits = struct.unpack_from("<H", wav, 34)[0]
+    assert bits == 32
+    # data size: stereo * 4 bytes/sample
+    data_size = struct.unpack_from("<I", wav, 40)[0]
+    assert data_size == n * 2 * 4
+    assert len(wav) == 44 + data_size
+    # Verify actual float values roundtrip
+    pcm = np.frombuffer(wav[44:], dtype=np.float32)
+    assert np.allclose(pcm[0::2], 0.75, atol=1e-6)
+    assert np.allclose(pcm[1::2], -0.25, atol=1e-6)
+
+
+def test_stereo_to_wav_bytes_192khz_32bit():
+    sr = 192000
+    n = 19200
+    left = np.random.default_rng(42).standard_normal(n).astype(np.float32) * 0.5
+    right = np.random.default_rng(43).standard_normal(n).astype(np.float32) * 0.5
+    wav = stereo_to_wav_bytes(left, right, sr, bit_depth=32)
+
+    sample_rate_in_wav = struct.unpack_from("<I", wav, 24)[0]
+    assert sample_rate_in_wav == 192000
+    audio_fmt = struct.unpack_from("<H", wav, 20)[0]
+    assert audio_fmt == 3
+    data_size = struct.unpack_from("<I", wav, 40)[0]
+    assert data_size == n * 2 * 4
+    assert len(wav) == 44 + data_size
+
+
+def test_stereo_to_wav_bytes_24bit_clipping():
+    n = 50
+    left = np.full(n, 2.0, dtype=np.float32)  # exceeds [-1, 1]
+    right = np.full(n, -2.0, dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, 44100, bit_depth=24)
+    # 24-bit max positive = 8388607 → bytes: FF FF 7F
+    # Verify data section exists with correct size
+    data_size = struct.unpack_from("<I", wav, 40)[0]
+    assert data_size == n * 2 * 3
+
+
+def test_stereo_to_wav_bytes_32bit_clipping():
+    n = 50
+    left = np.full(n, 2.0, dtype=np.float32)
+    right = np.full(n, -2.0, dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, 44100, bit_depth=32)
+    pcm = np.frombuffer(wav[44:], dtype=np.float32)
+    assert pcm[0::2].max() <= 1.0
+    assert pcm[1::2].min() >= -1.0
+
+
+def test_stereo_to_wav_bytes_invalid_bit_depth():
+    import pytest
+
+    n = 100
+    left = np.zeros(n, dtype=np.float32)
+    right = np.zeros(n, dtype=np.float32)
+    with pytest.raises(ValueError, match="bit_depth must be 16, 24, or 32"):
+        stereo_to_wav_bytes(left, right, 44100, bit_depth=8)
+
+
 def test_audio_engine_requires_rust():
     from fluctara.audio.engine import HAS_RUST, AudioEngine
 

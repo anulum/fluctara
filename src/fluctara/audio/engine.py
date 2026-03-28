@@ -137,32 +137,74 @@ class AudioEngine:
         return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
 
 
+def _pack_pcm24(samples: np.ndarray) -> bytes:
+    """Pack float32 samples into little-endian 24-bit signed PCM."""
+    clipped = np.clip(samples * 8388607.0, -8388608.0, 8388607.0).astype(np.int32)
+    out = bytearray(len(clipped) * 3)
+    for i, v in enumerate(clipped):
+        raw = v & 0xFFFFFF
+        off = i * 3
+        out[off] = raw & 0xFF
+        out[off + 1] = (raw >> 8) & 0xFF
+        out[off + 2] = (raw >> 16) & 0xFF
+    return bytes(out)
+
+
 def stereo_to_wav_bytes(
     left: np.ndarray,
     right: np.ndarray,
     sample_rate: int = DEFAULT_SAMPLE_RATE,
+    bit_depth: int = 16,
 ) -> bytes:
-    """Encode stereo float32 arrays as 16-bit PCM WAV."""
+    """Encode stereo float32 arrays as WAV.
+
+    Supported bit depths:
+        16 — signed 16-bit PCM (format tag 1)
+        24 — signed 24-bit PCM (format tag 1)
+        32 — IEEE 754 32-bit float (format tag 3)
+    """
+    if bit_depth not in (16, 24, 32):
+        raise ValueError(f"bit_depth must be 16, 24, or 32, got {bit_depth}")
+
     n = len(left)
     interleaved = np.empty(n * 2, dtype=np.float32)
     interleaved[0::2] = left
     interleaved[1::2] = right
-    pcm = np.clip(interleaved * 32767, -32768, 32767).astype(np.int16)
 
-    buf = BytesIO()
+    if bit_depth == 16:
+        audio_format = 1  # PCM
+        bits_per_sample = 16
+        data_bytes = np.clip(interleaved * 32767, -32768, 32767).astype(np.int16).tobytes()
+    elif bit_depth == 24:
+        audio_format = 1  # PCM
+        bits_per_sample = 24
+        data_bytes = _pack_pcm24(interleaved)
+    else:
+        audio_format = 3  # IEEE float
+        bits_per_sample = 32
+        data_bytes = np.clip(interleaved, -1.0, 1.0).astype(np.float32).tobytes()
+
     num_channels = 2
-    bits_per_sample = 16
     byte_rate = sample_rate * num_channels * bits_per_sample // 8
     block_align = num_channels * bits_per_sample // 8
-    data_size = len(pcm) * 2
+    data_size = len(data_bytes)
 
+    buf = BytesIO()
     buf.write(b"RIFF")
     buf.write(struct.pack("<I", 36 + data_size))
     buf.write(b"WAVE")
     buf.write(b"fmt ")
-    fmt_data = (16, 1, num_channels, sample_rate, byte_rate, block_align, bits_per_sample)
+    fmt_data = (
+        16,
+        audio_format,
+        num_channels,
+        sample_rate,
+        byte_rate,
+        block_align,
+        bits_per_sample,
+    )
     buf.write(struct.pack("<IHHIIHH", *fmt_data))
     buf.write(b"data")
     buf.write(struct.pack("<I", data_size))
-    buf.write(pcm.tobytes())
+    buf.write(data_bytes)
     return buf.getvalue()

@@ -138,6 +138,17 @@ mod tests {
     }
 
     #[test]
+    fn high_sample_rate_192khz() {
+        let bg = BinauralGenerator::new(192000);
+        assert_eq!(bg.sample_rate(), 192000);
+        let (l, r) = bg.generate(400.0, 10.0, 0.8, 0.0, 192000);
+        assert_eq!(l.len(), 192000);
+        assert_eq!(r.len(), 192000);
+        assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
+        assert!(r.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
+    }
+
+    #[test]
     fn beat_frequency_present() {
         // Generate 1 second at 44100 Hz with 10 Hz beat
         let bg = BinauralGenerator::default();

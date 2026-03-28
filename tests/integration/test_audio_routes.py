@@ -73,3 +73,24 @@ def test_binaural_validates_carrier_hz(client):
 def test_noise_validates_color(client):
     resp = client.post("/api/v1/audio/noise", json={"color": "infrared"})
     assert resp.status_code == 422  # not in Literal enum
+
+
+def test_binaural_accepts_192khz(client):
+    resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 192000})
+    # 503 if no Rust, but NOT 422 — the validator must accept 192kHz
+    assert resp.status_code != 422
+
+
+def test_binaural_rejects_above_192khz(client):
+    resp = client.post("/api/v1/audio/binaural", json={"sample_rate": 200000})
+    assert resp.status_code == 422
+
+
+def test_binaural_accepts_32bit(client):
+    resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 32})
+    assert resp.status_code != 422
+
+
+def test_binaural_rejects_invalid_bit_depth(client):
+    resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 8})
+    assert resp.status_code == 422

@@ -23,7 +23,7 @@ pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use spatial::{Position3D, SpatialProcessor};
 
-/// Default sample rate (CD quality).
+/// Default sample rate (CD quality). Engine supports up to 192 kHz.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;
 
 pub fn version() -> &'static str {
