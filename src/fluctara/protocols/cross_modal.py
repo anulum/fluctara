@@ -17,6 +17,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 try:
     from fluctara_engine import RustFrequencyTracker, RustPhaseLockLoop
@@ -72,7 +73,7 @@ class PhaseLockLoop:
         correction = self.kp * error + self.ki * self._integral
         return max(-self.bandwidth, min(self.bandwidth, correction))
 
-    def reset(self):
+    def reset(self) -> None:
         if self._rust is not None:
             self._rust.reset()
         self._integral = 0.0
@@ -91,7 +92,7 @@ class FrequencyTracker:
             self._rust = None
         self._phases: deque[tuple[float, float]] = deque(maxlen=window)
 
-    def add(self, phase: float, timestamp: float):
+    def add(self, phase: float, timestamp: float) -> None:
         if self._rust is not None:
             self._rust.add(phase, timestamp)
             return
@@ -142,20 +143,20 @@ class CrossModalEngine:
         self._trackers[modality_id] = FrequencyTracker()
         return state
 
-    def unregister(self, modality_id: str):
+    def unregister(self, modality_id: str) -> None:
         self._modalities.pop(modality_id, None)
         self._plls.pop(modality_id, None)
         self._trackers.pop(modality_id, None)
 
-    def set_master_frequency(self, freq: float):
+    def set_master_frequency(self, freq: float) -> None:
         self._master_freq = max(0.1, min(100.0, freq))
 
-    def set_sync_mode(self, mode: SyncMode):
+    def set_sync_mode(self, mode: SyncMode) -> None:
         self._sync_mode = mode
         for pll in self._plls.values():
             pll.reset()
 
-    def update_phase(self, modality_id: str, actual_phase: float):
+    def update_phase(self, modality_id: str, actual_phase: float) -> None:
         state = self._modalities.get(modality_id)
         if not state:
             return
@@ -167,7 +168,7 @@ class CrossModalEngine:
             if est is not None:
                 state.actual_frequency = est
 
-    def tick(self) -> dict:
+    def tick(self) -> dict[str, Any]:
         """Advance master clock and compute corrections for all modalities."""
         now = time.monotonic()
         dt = now - self._last_update
@@ -230,7 +231,7 @@ class CrossModalEngine:
             "corrections": corrections,
         }
 
-    def get_status(self) -> dict:
+    def get_status(self) -> dict[str, Any]:
         return {
             "master_frequency": self._master_freq,
             "sync_mode": self._sync_mode.value,
@@ -247,7 +248,7 @@ class CrossModalEngine:
 
 
 # Standard entrainment patterns
-PATTERNS: dict[str, dict] = {
+PATTERNS: dict[str, dict[str, Any]] = {
     "deep_theta": {
         "base_freq": 6.0,
         "modalities": {

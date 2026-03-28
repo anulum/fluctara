@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 try:
     from fluctara_engine import RustEVSEngine
 
@@ -47,23 +49,23 @@ class EVSEngine:
     def add_baseline_sample(self, voltage: float) -> None:
         self._engine.add_baseline_sample(voltage)
 
-    def finalize_baseline(self) -> dict | None:
+    def finalize_baseline(self) -> dict[str, Any] | None:
         return self._engine.finalize_baseline()
 
     @property
     def has_baseline(self) -> bool:
         return self._engine.has_baseline
 
-    def add_sample(self, voltage: float) -> dict | None:
+    def add_sample(self, voltage: float) -> dict[str, Any] | None:
         return self._engine.add_sample(voltage)
 
-    def add_samples(self, voltages: list[float]) -> list[dict]:
+    def add_samples(self, voltages: list[float]) -> list[dict[str, Any]]:
         return self._engine.add_samples(voltages)
 
-    def latest_snapshot(self) -> dict | None:
+    def latest_snapshot(self) -> dict[str, Any] | None:
         return self._engine.latest_snapshot()
 
-    def history(self, n: int = 50) -> list[dict]:
+    def history(self, n: int = 50) -> list[dict[str, Any]]:
         return self._engine.history(n)
 
     @property
@@ -74,7 +76,7 @@ class EVSEngine:
     def artifact_count(self) -> int:
         return self._engine.artifact_count
 
-    def session_summary(self, duration_s: float) -> dict:
+    def session_summary(self, duration_s: float) -> dict[str, Any]:
         return self._engine.session_summary(duration_s)
 
     def reset(self) -> None:

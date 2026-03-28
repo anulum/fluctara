@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -68,7 +68,7 @@ def _lazy_monitor() -> ContinuousMonitor:
 
 
 @router.get("/recommend")
-def get_recommendations(limit: int = 5):
+def get_recommendations(limit: int = 5) -> Any:
     tracker = _lazy_tracker()
     recommender = _lazy_recommender()
     outcomes = tracker.list_recent(limit)
@@ -76,7 +76,7 @@ def get_recommendations(limit: int = 5):
 
 
 @router.get("/insights/{session_id}")
-def get_insights(session_id: str):
+def get_insights(session_id: str) -> Any:
     tracker = _lazy_tracker()
     outcome = tracker.get(session_id)
     if outcome is None:
@@ -96,7 +96,7 @@ class OptimizeRequest(BaseModel):
 class OutcomeRequest(BaseModel):
     user_id: str = "default"
     goal: str = "maximize_entrainment"
-    params: dict
+    params: dict[str, Any]
     reward: float = Field(ge=0)
     biometric_state: list[float] | None = None
 
@@ -106,7 +106,7 @@ class AdaptRequest(BaseModel):
 
 
 @router.post("/optimize")
-def optimize(req: OptimizeRequest):
+def optimize(req: OptimizeRequest) -> Any:
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
@@ -115,7 +115,7 @@ def optimize(req: OptimizeRequest):
 
 
 @router.post("/optimize/adapt")
-def adapt_realtime(req: AdaptRequest):
+def adapt_realtime(req: AdaptRequest) -> Any:
     import numpy as np
 
     action = _lazy_optimizer().adapt_realtime(np.array(req.biometric_state))
@@ -123,7 +123,7 @@ def adapt_realtime(req: AdaptRequest):
 
 
 @router.post("/optimize/outcome")
-def record_outcome(req: OutcomeRequest):
+def record_outcome(req: OutcomeRequest) -> Any:
     import numpy as np
 
     from fluctara.intelligence.optimizer import OptimizationGoal
@@ -138,13 +138,13 @@ def record_outcome(req: OutcomeRequest):
 
 
 class EffectivenessRequest(BaseModel):
-    baseline: dict = {}
-    measurements: dict = {}
+    baseline: dict[str, Any] = {}
+    measurements: dict[str, Any] = {}
     goal: str | None = "relaxation"
 
 
 @router.post("/effectiveness")
-def effectiveness(req: EffectivenessRequest):
+def effectiveness(req: EffectivenessRequest) -> Any:
     from fluctara.intelligence.effectiveness import (
         BiometricBaseline,
         SessionMeasurements,
@@ -175,13 +175,13 @@ class MonitorSampleRequest(BaseModel):
 
 
 @router.post("/monitor/start")
-def monitor_start(user_id: str = "default"):
+def monitor_start(user_id: str = "default") -> Any:
     session = _lazy_monitor().start_session(user_id)
     return {"status": "started", "session_id": session.session_id}
 
 
 @router.post("/monitor/sample")
-def monitor_sample(req: MonitorSampleRequest):
+def monitor_sample(req: MonitorSampleRequest) -> Any:
     import time
 
     from fluctara.intelligence.monitor import BiometricSample
@@ -200,16 +200,16 @@ def monitor_sample(req: MonitorSampleRequest):
 
 
 @router.get("/monitor/trends/{session_id}")
-def monitor_trends(session_id: str):
+def monitor_trends(session_id: str) -> Any:
     trends = _lazy_monitor().get_trends(session_id)
     return {"trends": [asdict(t) for t in trends]}
 
 
 @router.get("/monitor/state/{session_id}")
-def monitor_state(session_id: str):
+def monitor_state(session_id: str) -> Any:
     return _lazy_monitor().get_state(session_id)
 
 
 @router.post("/monitor/stop/{session_id}")
-def monitor_stop(session_id: str):
+def monitor_stop(session_id: str) -> Any:
     return _lazy_monitor().stop_session(session_id)

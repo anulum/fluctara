@@ -10,6 +10,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class DSAStatus(StrEnum):
@@ -168,11 +169,11 @@ class ResearchCollabEngine:
         )
         return dsa
 
-    def get_dsa(self, dsa_id: str) -> dict | None:
+    def get_dsa(self, dsa_id: str) -> dict[str, Any] | None:
         d = self._dsas.get(dsa_id)
         return asdict(d) if d else None
 
-    def list_dsas(self, study_id: str | None = None) -> list[dict]:
+    def list_dsas(self, study_id: str | None = None) -> list[dict[str, Any]]:
         dsas = self._dsas.values()
         if study_id:
             dsas = [d for d in dsas if d.study_id == study_id]
@@ -246,7 +247,7 @@ class ResearchCollabEngine:
         )
         return req
 
-    def list_access_requests(self, dsa_id: str | None = None) -> list[dict]:
+    def list_access_requests(self, dsa_id: str | None = None) -> list[dict[str, Any]]:
         reqs = self._access_requests.values()
         if dsa_id:
             reqs = [r for r in reqs if r.dsa_id == dsa_id]
@@ -270,10 +271,10 @@ class ResearchCollabEngine:
         self._emit(study_id, ActivityType.COMMENT_ADDED, author, f"Comment by {author}", cid)
         return c
 
-    def list_comments(self, study_id: str) -> list[dict]:
+    def list_comments(self, study_id: str) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._comments.get(study_id, [])]
 
-    def get_thread(self, study_id: str, parent_id: str) -> list[dict]:
+    def get_thread(self, study_id: str, parent_id: str) -> list[dict[str, Any]]:
         return [
             asdict(c)
             for c in self._comments.get(study_id, [])
@@ -317,10 +318,10 @@ class ResearchCollabEngine:
         )
         return v
 
-    def list_dataset_versions(self, dataset_id: str) -> list[dict]:
+    def list_dataset_versions(self, dataset_id: str) -> list[dict[str, Any]]:
         return [asdict(v) for v in self._datasets.get(dataset_id, [])]
 
-    def get_dataset_version(self, dataset_id: str, version_tag: str) -> dict | None:
+    def get_dataset_version(self, dataset_id: str, version_tag: str) -> dict[str, Any] | None:
         for v in self._datasets.get(dataset_id, []):
             if v.version_tag == version_tag:
                 return asdict(v)
@@ -373,13 +374,13 @@ class ResearchCollabEngine:
         )
         return s
 
-    def list_sites(self, study_id: str | None = None) -> list[dict]:
+    def list_sites(self, study_id: str | None = None) -> list[dict[str, Any]]:
         sites = self._sites.values()
         if study_id:
             sites = [s for s in sites if s.study_id == study_id]
         return [asdict(s) for s in sites]
 
-    def get_site(self, site_id: str) -> dict | None:
+    def get_site(self, site_id: str) -> dict[str, Any] | None:
         s = self._sites.get(site_id)
         return asdict(s) if s else None
 
@@ -387,7 +388,7 @@ class ResearchCollabEngine:
 
     def _emit(
         self, study_id: str, activity_type: str, actor: str, summary: str, resource_id: str = ""
-    ):
+    ) -> None:
         self._activity.append(
             ActivityEntry(
                 entry_id=uuid.uuid4().hex[:12],
@@ -400,7 +401,9 @@ class ResearchCollabEngine:
             )
         )
 
-    def get_activity_feed(self, study_id: str | None = None, limit: int = 50) -> list[dict]:
+    def get_activity_feed(
+        self, study_id: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
         entries = self._activity
         if study_id:
             entries = [e for e in entries if e.study_id == study_id]

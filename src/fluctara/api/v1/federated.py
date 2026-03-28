@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -57,7 +59,7 @@ class PrivateStatRequest(BaseModel):
 
 
 @router.post("/participants")
-def register_participant(req: ParticipantRequest):
+def register_participant(req: ParticipantRequest) -> Any:
     from dataclasses import asdict
 
     p = _get_inmem().register_participant(req.user_id, req.display_name, req.data_samples)
@@ -65,12 +67,12 @@ def register_participant(req: ParticipantRequest):
 
 
 @router.get("/participants")
-def list_participants(status: str | None = None):
+def list_participants(status: str | None = None) -> Any:
     return {"participants": _get_inmem().list_participants(status)}
 
 
 @router.get("/participants/{participant_id}")
-def get_participant(participant_id: str):
+def get_participant(participant_id: str) -> Any:
     p = _get_inmem().get_participant(participant_id)
     if not p:
         raise HTTPException(404, "Participant not found")
@@ -78,14 +80,14 @@ def get_participant(participant_id: str):
 
 
 @router.post("/participants/{participant_id}/revoke")
-def revoke_participant(participant_id: str):
+def revoke_participant(participant_id: str) -> Any:
     if not _get_inmem().revoke_participant(participant_id):
         raise HTTPException(404, "Participant not found")
     return {"revoked": True}
 
 
 @router.post("/experiments")
-def create_experiment(req: ExperimentRequest):
+def create_experiment(req: ExperimentRequest) -> Any:
     from dataclasses import asdict
 
     exp = _get_inmem().create_experiment(
@@ -101,12 +103,12 @@ def create_experiment(req: ExperimentRequest):
 
 
 @router.get("/experiments")
-def list_experiments():
+def list_experiments() -> Any:
     return {"experiments": _get_inmem().list_experiments()}
 
 
 @router.get("/experiments/{experiment_id}")
-def get_experiment(experiment_id: str):
+def get_experiment(experiment_id: str) -> Any:
     e = _get_inmem().get_experiment(experiment_id)
     if not e:
         raise HTTPException(404, "Experiment not found")
@@ -114,14 +116,14 @@ def get_experiment(experiment_id: str):
 
 
 @router.post("/experiments/{experiment_id}/join")
-def join_experiment(experiment_id: str, participant_id: str):
+def join_experiment(experiment_id: str, participant_id: str) -> Any:
     if not _get_inmem().join_experiment(experiment_id, participant_id):
         raise HTTPException(400, "Cannot join (not found, inactive, or revoked)")
     return {"joined": True}
 
 
 @router.post("/experiments/{experiment_id}/rounds/start")
-def start_round(experiment_id: str):
+def start_round(experiment_id: str) -> Any:
     from dataclasses import asdict
 
     rnd = _get_inmem().start_round(experiment_id)
@@ -133,7 +135,7 @@ def start_round(experiment_id: str):
 
 
 @router.post("/rounds/{round_id}/submit")
-def submit_update(round_id: str, req: UpdateRequest):
+def submit_update(round_id: str, req: UpdateRequest) -> Any:
     from dataclasses import asdict
 
     u = _get_inmem().submit_update(
@@ -145,7 +147,7 @@ def submit_update(round_id: str, req: UpdateRequest):
 
 
 @router.post("/rounds/{round_id}/aggregate")
-def aggregate_round(round_id: str):
+def aggregate_round(round_id: str) -> Any:
     from dataclasses import asdict
 
     rnd = _get_inmem().aggregate_round(round_id)
@@ -155,7 +157,7 @@ def aggregate_round(round_id: str):
 
 
 @router.get("/rounds/{round_id}")
-def get_round(round_id: str):
+def get_round(round_id: str) -> Any:
     r = _get_inmem().get_round(round_id)
     if not r:
         raise HTTPException(404, "Round not found")
@@ -163,12 +165,12 @@ def get_round(round_id: str):
 
 
 @router.get("/experiments/{experiment_id}/history")
-def training_history(experiment_id: str):
+def training_history(experiment_id: str) -> Any:
     return {"rounds": _get_inmem().training_history(experiment_id)}
 
 
 @router.get("/experiments/{experiment_id}/privacy")
-def privacy_report(experiment_id: str):
+def privacy_report(experiment_id: str) -> Any:
     r = _get_inmem().privacy_report(experiment_id)
     if not r:
         raise HTTPException(404, "Experiment not found")
@@ -176,5 +178,5 @@ def privacy_report(experiment_id: str):
 
 
 @router.post("/stats/private")
-def private_statistic(req: PrivateStatRequest):
+def private_statistic(req: PrivateStatRequest) -> Any:
     return _get_inmem().compute_private_statistic(req.values, req.epsilon, req.mechanism)

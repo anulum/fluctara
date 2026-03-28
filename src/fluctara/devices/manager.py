@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from queue import Full, Queue
+from typing import Any
 
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -43,30 +44,30 @@ class DeviceManager:
     def __init__(self):
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()
-        self._listeners: list[Queue] = []
-        self._evs_engine = None
-        self._biometrics_engine = None
-        self._coordinator = None
-        self._latest_data: dict | None = None
+        self._listeners: list[Queue[Any]] = []
+        self._evs_engine: Any = None
+        self._biometrics_engine: Any = None
+        self._coordinator: Any = None
+        self._latest_data: dict[str, Any] | None = None
 
-    def set_evs_engine(self, engine) -> None:
+    def set_evs_engine(self, engine: Any) -> None:
         self._evs_engine = engine
 
-    def set_biometrics_engine(self, engine) -> None:
+    def set_biometrics_engine(self, engine: Any) -> None:
         self._biometrics_engine = engine
 
-    def set_coordinator(self, coordinator) -> None:
+    def set_coordinator(self, coordinator: Any) -> None:
         self._coordinator = coordinator
 
-    def add_listener(self, queue: Queue) -> None:
+    def add_listener(self, queue: Queue[Any]) -> None:
         with self._lock:
             self._listeners.append(queue)
 
-    def remove_listener(self, queue: Queue) -> None:
+    def remove_listener(self, queue: Queue[Any]) -> None:
         with self._lock, contextlib.suppress(ValueError):
             self._listeners.remove(queue)
 
-    def list_catalog(self) -> list[dict]:
+    def list_catalog(self) -> list[dict[str, Any]]:
         return [
             {
                 "device_type": info.device_type.value,
@@ -86,7 +87,7 @@ class DeviceManager:
         mac_address: str | None = None,
         eeg_config: SyntheticEEGConfig | None = None,
         hr_config: SyntheticHRConfig | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         info = DEVICE_CATALOG.get(device_type)
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
@@ -126,7 +127,7 @@ class DeviceManager:
         if conn.adapter is not None:
             conn.adapter.disconnect()
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         with self._lock:
             connections = {}
             for did, conn in self._connections.items():
@@ -140,10 +141,10 @@ class DeviceManager:
                 }
         return {"connections": connections}
 
-    def latest_data(self) -> dict | None:
+    def latest_data(self) -> dict[str, Any] | None:
         return self._latest_data
 
-    def _on_device_data(self, device_id: str, data: dict) -> None:
+    def _on_device_data(self, device_id: str, data: dict[str, Any]) -> None:
         with self._lock:
             conn = self._connections.get(device_id)
             if conn is None:

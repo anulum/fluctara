@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -47,7 +48,7 @@ class BatchTranslationRequest(BaseModel):
 
 
 class ProfileRequest(BaseModel):
-    settings: dict
+    settings: dict[str, Any]
 
 
 class AuditRequest(BaseModel):
@@ -61,12 +62,12 @@ class ContrastRequest(BaseModel):
 
 
 @router.get("/languages")
-def list_languages():
+def list_languages() -> Any:
     return {"languages": _get_inmem().list_languages()}
 
 
 @router.get("/languages/{code}")
-def get_language(code: str):
+def get_language(code: str) -> Any:
     lang = _get_inmem().get_language(code)
     if not lang:
         raise HTTPException(404, "Language not found")
@@ -74,37 +75,37 @@ def get_language(code: str):
 
 
 @router.post("/translations")
-def set_translation(req: TranslationRequest):
+def set_translation(req: TranslationRequest) -> Any:
     return asdict(_get_inmem().set_translation(req.key, req.locale, req.value, req.context))
 
 
 @router.get("/translations/{locale}/{key}")
-def get_translation(locale: str, key: str, fallback: str = "en"):
+def get_translation(locale: str, key: str, fallback: str = "en") -> Any:
     return _get_inmem().get_translation(key, locale, fallback)
 
 
 @router.post("/translations/batch")
-def batch_get(req: BatchTranslationRequest):
+def batch_get(req: BatchTranslationRequest) -> Any:
     return {"translations": _get_inmem().batch_get_translations(req.keys, req.locale, req.fallback)}
 
 
 @router.get("/translations/{locale}")
-def list_translations(locale: str):
+def list_translations(locale: str) -> Any:
     return {"translations": _get_inmem().list_translations(locale)}
 
 
 @router.get("/translations/{locale}/coverage")
-def translation_coverage(locale: str):
+def translation_coverage(locale: str) -> Any:
     return _get_inmem().get_translation_coverage(locale)
 
 
 @router.post("/profiles/{user_id}")
-def set_profile(user_id: str, req: ProfileRequest):
+def set_profile(user_id: str, req: ProfileRequest) -> Any:
     return asdict(_get_inmem().set_profile(user_id, req.settings))
 
 
 @router.get("/profiles/{user_id}")
-def get_profile(user_id: str):
+def get_profile(user_id: str) -> Any:
     p = _get_inmem().get_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")
@@ -112,30 +113,30 @@ def get_profile(user_id: str):
 
 
 @router.post("/audit")
-def run_audit(req: AuditRequest):
+def run_audit(req: AuditRequest) -> Any:
     return asdict(_get_inmem().run_audit(req.target_level, req.components))
 
 
 @router.get("/audits")
-def list_audits(limit: int = 20):
+def list_audits(limit: int = 20) -> Any:
     return {"audits": _get_inmem().list_audits(limit)}
 
 
 @router.get("/aria")
-def aria_config():
+def aria_config() -> Any:
     return _get_inmem().get_aria_config()
 
 
 @router.get("/color-blind-modes")
-def color_blind_modes():
+def color_blind_modes() -> Any:
     return {"modes": _get_inmem().get_color_blind_modes()}
 
 
 @router.get("/contrast-modes")
-def contrast_modes():
+def contrast_modes() -> Any:
     return {"modes": _get_inmem().get_contrast_modes()}
 
 
 @router.post("/contrast-check")
-def check_contrast(req: ContrastRequest):
+def check_contrast(req: ContrastRequest) -> Any:
     return _get_inmem().compute_contrast_ratio(req.foreground, req.background)

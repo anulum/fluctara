@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class TenantPlan(StrEnum):
@@ -36,10 +37,10 @@ class Tenant:
     plan: str = "free"
     active: bool = True
     created_at: str = ""
-    branding: dict = field(default_factory=dict)
+    branding: dict[str, Any] = field(default_factory=dict)
     custom_domain: str | None = None
     max_members: int = 5
-    usage: dict = field(default_factory=dict)
+    usage: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -58,7 +59,7 @@ class AuditEntry:
     actor: str
     action: str
     resource: str
-    details: dict = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
     timestamp: str = ""
 
 
@@ -101,11 +102,11 @@ class MultitenantEngine:
         self._log_audit(tid, owner_user_id or "system", "create_tenant", f"tenant/{tid}")
         return tenant
 
-    def get_tenant(self, tenant_id: str) -> dict | None:
+    def get_tenant(self, tenant_id: str) -> dict[str, Any] | None:
         t = self._tenants.get(tenant_id)
         return asdict(t) if t else None
 
-    def list_tenants(self) -> list[dict]:
+    def list_tenants(self) -> list[dict[str, Any]]:
         return [asdict(t) for t in self._tenants.values()]
 
     def update_tenant(
@@ -113,7 +114,7 @@ class MultitenantEngine:
         tenant_id: str,
         name: str | None = None,
         plan: str | None = None,
-        branding: dict | None = None,
+        branding: dict[str, Any] | None = None,
         custom_domain: str | None = None,
     ) -> Tenant | None:
         t = self._tenants.get(tenant_id)
@@ -155,7 +156,7 @@ class MultitenantEngine:
         self._log_audit(tenant_id, "admin", "add_member", f"member/{user_id}", {"role": role})
         return member
 
-    def list_members(self, tenant_id: str) -> list[dict]:
+    def list_members(self, tenant_id: str) -> list[dict[str, Any]]:
         return [asdict(m) for m in self._members.get(tenant_id, [])]
 
     def remove_member(self, tenant_id: str, user_id: str) -> bool:
@@ -179,22 +180,27 @@ class MultitenantEngine:
 
     # --- Usage ---
 
-    def record_usage(self, tenant_id: str, metric: str, value: float = 1.0) -> dict:
+    def record_usage(self, tenant_id: str, metric: str, value: float = 1.0) -> dict[str, Any]:
         t = self._tenants.get(tenant_id)
         if not t:
             return {}
         t.usage[metric] = t.usage.get(metric, 0) + value
         return dict(t.usage)
 
-    def get_usage(self, tenant_id: str) -> dict:
+    def get_usage(self, tenant_id: str) -> dict[str, Any]:
         t = self._tenants.get(tenant_id)
         return dict(t.usage) if t else {}
 
     # --- Audit ---
 
     def _log_audit(
-        self, tenant_id: str, actor: str, action: str, resource: str, details: dict | None = None
-    ):
+        self,
+        tenant_id: str,
+        actor: str,
+        action: str,
+        resource: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
         entry = AuditEntry(
             entry_id=uuid.uuid4().hex[:12],
             tenant_id=tenant_id,
@@ -206,6 +212,6 @@ class MultitenantEngine:
         )
         self._audit.setdefault(tenant_id, []).append(entry)
 
-    def get_audit_log(self, tenant_id: str, limit: int = 50) -> list[dict]:
+    def get_audit_log(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
         entries = self._audit.get(tenant_id, [])
         return [asdict(e) for e in entries[-limit:]]

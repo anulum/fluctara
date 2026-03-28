@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -41,7 +43,7 @@ class EnrollParticipantRequest(BaseModel):
     participant_id: str
     site: str
     consent_date: str = ""
-    demographics: dict = Field(default_factory=dict)
+    demographics: dict[str, Any] = Field(default_factory=dict)
 
 
 class AdverseEventRequest(BaseModel):
@@ -59,7 +61,7 @@ class ReimbursementRequest(BaseModel):
 
 
 @router.get("/roadmap")
-def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     return eng.get_roadmap()
 
 
@@ -67,7 +69,7 @@ def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)):
 def create_submission(
     req: CreateSubmissionRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     return eng.create_submission(
         req.region.value,
         req.product_code,
@@ -76,7 +78,7 @@ def create_submission(
 
 
 @router.get("/regulatory/submissions/{submission_id}")
-def get_submission(submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_submission(submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     result = eng.get_submission(submission_id)
     if not result:
         raise HTTPException(404, "Submission not found")
@@ -84,12 +86,12 @@ def get_submission(submission_id: str, eng: ORMClinicalCertEngine = Depends(_eng
 
 
 @router.get("/regulatory/510k/checklist")
-def get_510k_checklist(eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_510k_checklist(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     return {"checklist": eng.get_510k_checklist()}
 
 
 @router.get("/regulatory/ce/requirements")
-def get_ce_requirements(eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_ce_requirements(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     return {"requirements": eng.get_ce_requirements()}
 
 
@@ -97,7 +99,7 @@ def get_ce_requirements(eng: ORMClinicalCertEngine = Depends(_engine)):
 def assess_compliance_gap(
     req: ComplianceGapRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     return eng.assess_compliance_gap(req.completed_items)
 
 
@@ -105,17 +107,17 @@ def assess_compliance_gap(
 def create_trial(
     req: CreateTrialRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     return eng.register_trial(req.template, req.sponsor)
 
 
 @router.get("/trials")
-def list_trials(eng: ORMClinicalCertEngine = Depends(_engine)):
+def list_trials(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     return {"trials": eng.list_trials()}
 
 
 @router.get("/trials/{trial_id}")
-def get_trial(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_trial(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     result = eng.get_trial(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
@@ -127,7 +129,7 @@ def enroll_participant(
     trial_id: str,
     req: EnrollParticipantRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     result = eng.enroll_participant(trial_id, req.model_dump())
     if result is None:
         raise HTTPException(404, "Trial not found")
@@ -139,7 +141,7 @@ def report_adverse_event(
     trial_id: str,
     req: AdverseEventRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     result = eng.report_adverse_event(trial_id, req.model_dump())
     if not result:
         raise HTTPException(404, "Trial not found")
@@ -147,7 +149,7 @@ def report_adverse_event(
 
 
 @router.get("/trials/{trial_id}/metrics")
-def get_trial_metrics(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_trial_metrics(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     result = eng.get_trial_metrics(trial_id)
     if not result:
         raise HTTPException(404, "Trial not found")
@@ -155,12 +157,12 @@ def get_trial_metrics(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engin
 
 
 @router.get("/insurance/codes")
-def get_all_codes(eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_all_codes(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     return {"codes": eng.list_insurance_codes()}
 
 
 @router.get("/insurance/codes/{service_type}")
-def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)):
+def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
     codes = eng.list_insurance_codes()
     return {"codes": [c for c in codes if c.get("category") == service_type]}
 
@@ -169,5 +171,5 @@ def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends
 def calculate_reimbursement(
     req: ReimbursementRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
-):
+) -> Any:
     return eng.calculate_reimbursement(req.code, req.units, req.payer)

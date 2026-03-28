@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -41,7 +41,7 @@ def _engine(db: Session = Depends(get_db)) -> ORMMobileEngine:
 class RegisterDeviceRequest(BaseModel):
     user_id: str = "default"
     platform: str = "ios"
-    device_info: dict = Field(default_factory=dict)
+    device_info: dict[str, Any] = Field(default_factory=dict)
 
 
 class UpdatePushTokenRequest(BaseModel):
@@ -53,19 +53,19 @@ class QueueSyncRequest(BaseModel):
     action: str = "create"
     resource_type: str
     resource_id: str
-    payload: dict = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
 
 
 class SyncBatchRequest(BaseModel):
     device_id: str
-    items: list[dict]
+    items: list[dict[str, Any]]
 
 
 class SendNotificationRequest(BaseModel):
     user_id: str = "default"
     title: str
     body: str
-    data: dict = Field(default_factory=dict)
+    data: dict[str, Any] = Field(default_factory=dict)
     platforms: list[str] | None = None
 
 
@@ -76,7 +76,7 @@ class HealthKitAuthorizeRequest(BaseModel):
 
 class HealthKitSyncRequest(BaseModel):
     user_id: str = "default"
-    session_data: dict
+    session_data: dict[str, Any]
 
 
 class GoogleFitConnectRequest(BaseModel):
@@ -85,7 +85,7 @@ class GoogleFitConnectRequest(BaseModel):
 
 
 @router.post("/device/register")
-def register_device(req: RegisterDeviceRequest):
+def register_device(req: RegisterDeviceRequest) -> Any:
     try:
         dev = _get_inmem().register_device(req.user_id, req.platform, req.device_info)
     except ValueError as e:
@@ -94,7 +94,7 @@ def register_device(req: RegisterDeviceRequest):
 
 
 @router.patch("/device/{device_id}/push-token")
-def update_push_token(device_id: str, req: UpdatePushTokenRequest):
+def update_push_token(device_id: str, req: UpdatePushTokenRequest) -> Any:
     try:
         return _get_inmem().update_push_token(device_id, req.push_token)
     except ValueError as e:
@@ -102,12 +102,12 @@ def update_push_token(device_id: str, req: UpdatePushTokenRequest):
 
 
 @router.get("/device/user/{user_id}")
-def get_user_devices(user_id: str):
+def get_user_devices(user_id: str) -> Any:
     return {"devices": _get_inmem().get_user_devices(user_id)}
 
 
 @router.post("/sync/queue")
-def queue_sync_action(req: QueueSyncRequest):
+def queue_sync_action(req: QueueSyncRequest) -> Any:
     try:
         item = _get_inmem().queue_sync_action(
             req.device_id, req.action, req.resource_type, req.resource_id, req.payload
@@ -118,22 +118,22 @@ def queue_sync_action(req: QueueSyncRequest):
 
 
 @router.post("/sync/batch")
-def process_sync_batch(req: SyncBatchRequest):
+def process_sync_batch(req: SyncBatchRequest) -> Any:
     return {"results": _get_inmem().process_sync_batch(req.device_id, req.items)}
 
 
 @router.get("/sync/status/{device_id}")
-def get_sync_status(device_id: str):
+def get_sync_status(device_id: str) -> Any:
     return _get_inmem().get_sync_status(device_id)
 
 
 @router.post("/notifications/send")
-def send_notification(req: SendNotificationRequest):
+def send_notification(req: SendNotificationRequest) -> Any:
     return _get_inmem().send_notification(req.user_id, req.title, req.body, req.data, req.platforms)
 
 
 @router.post("/healthkit/authorize")
-def healthkit_authorize(req: HealthKitAuthorizeRequest):
+def healthkit_authorize(req: HealthKitAuthorizeRequest) -> Any:
     try:
         return _get_inmem().healthkit_authorize(req.user_id, req.types)
     except ValueError as e:
@@ -141,10 +141,10 @@ def healthkit_authorize(req: HealthKitAuthorizeRequest):
 
 
 @router.post("/healthkit/sync")
-def healthkit_sync(req: HealthKitSyncRequest):
+def healthkit_sync(req: HealthKitSyncRequest) -> Any:
     return _get_inmem().healthkit_sync(req.user_id, req.session_data)
 
 
 @router.post("/googlefit/connect")
-def googlefit_connect(req: GoogleFitConnectRequest):
+def googlefit_connect(req: GoogleFitConnectRequest) -> Any:
     return _get_inmem().googlefit_connect(req.user_id, req.oauth_token)

@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class PluginCategory(StrEnum):
@@ -152,11 +153,11 @@ class MarketplaceEngine:
         self._developers[did] = dev
         return dev
 
-    def get_developer(self, developer_id: str) -> dict | None:
+    def get_developer(self, developer_id: str) -> dict[str, Any] | None:
         d = self._developers.get(developer_id)
         return asdict(d) if d else None
 
-    def list_developers(self) -> list[dict]:
+    def list_developers(self) -> list[dict[str, Any]]:
         return [asdict(d) for d in self._developers.values()]
 
     # --- Plugins ---
@@ -220,11 +221,11 @@ class MarketplaceEngine:
         p.updated_at = datetime.now(UTC).isoformat()
         return ver
 
-    def get_plugin(self, plugin_id: str) -> dict | None:
+    def get_plugin(self, plugin_id: str) -> dict[str, Any] | None:
         p = self._plugins.get(plugin_id)
         return asdict(p) if p else None
 
-    def get_plugin_by_slug(self, slug: str) -> dict | None:
+    def get_plugin_by_slug(self, slug: str) -> dict[str, Any] | None:
         pid = self._slug_index.get(slug)
         return self.get_plugin(pid) if pid else None
 
@@ -235,7 +236,7 @@ class MarketplaceEngine:
         pricing: str | None = None,
         sort: str = "installs",
         limit: int = 20,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         results = [p for p in self._plugins.values() if p.status == "published"]
         if query:
             q = query.lower()
@@ -258,10 +259,10 @@ class MarketplaceEngine:
         results.sort(key=key_map.get(sort, key_map["installs"]), reverse=True)
         return [asdict(p) for p in results[:limit]]
 
-    def featured_plugins(self, limit: int = 10) -> list[dict]:
+    def featured_plugins(self, limit: int = 10) -> list[dict[str, Any]]:
         return [asdict(p) for p in self._plugins.values() if p.featured][:limit]
 
-    def trending_plugins(self, limit: int = 10) -> list[dict]:
+    def trending_plugins(self, limit: int = 10) -> list[dict[str, Any]]:
         ranked = sorted(self._plugins.values(), key=lambda p: p.install_count, reverse=True)
         return [asdict(p) for p in ranked if p.status == "published"][:limit]
 
@@ -295,7 +296,7 @@ class MarketplaceEngine:
                 return True
         return False
 
-    def list_user_installs(self, user_id: str) -> list[dict]:
+    def list_user_installs(self, user_id: str) -> list[dict[str, Any]]:
         out = []
         for installs in self._installs.values():
             for i in installs:
@@ -319,7 +320,7 @@ class MarketplaceEngine:
         self._recalc_rating(plugin_id)
         return review
 
-    def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict]:
+    def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict[str, Any]]:
         revs = self._reviews.get(plugin_id, [])
         return [asdict(r) for r in sorted(revs, key=lambda r: r.created_at, reverse=True)[:limit]]
 
@@ -331,7 +332,7 @@ class MarketplaceEngine:
                     return True
         return False
 
-    def _recalc_rating(self, plugin_id: str):
+    def _recalc_rating(self, plugin_id: str) -> None:
         revs = self._reviews.get(plugin_id, [])
         p = self._plugins.get(plugin_id)
         if not revs or not p:
@@ -355,16 +356,16 @@ class MarketplaceEngine:
         self._collections[cid] = coll
         return coll
 
-    def list_collections(self) -> list[dict]:
+    def list_collections(self) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._collections.values()]
 
-    def get_collection(self, collection_id: str) -> dict | None:
+    def get_collection(self, collection_id: str) -> dict[str, Any] | None:
         c = self._collections.get(collection_id)
         return asdict(c) if c else None
 
     # --- Revenue stats ---
 
-    def developer_revenue_stats(self, developer_id: str) -> dict:
+    def developer_revenue_stats(self, developer_id: str) -> dict[str, Any]:
         dev = self._developers.get(developer_id)
         if not dev:
             return {}

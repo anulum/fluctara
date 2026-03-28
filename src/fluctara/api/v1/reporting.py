@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -21,7 +23,7 @@ class ReportRequest(BaseModel):
     report_type: str
     title: str = ""
     tenant_id: str = ""
-    metadata: dict | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class ScheduleRequest(BaseModel):
@@ -37,12 +39,12 @@ class SubmissionRequest(BaseModel):
 
 
 @router.get("/types")
-def list_types(eng: ORMReportingEngine = Depends(_engine)):
+def list_types(eng: ORMReportingEngine = Depends(_engine)) -> Any:
     return {"types": eng.available_types()}
 
 
 @router.post("/reports")
-def generate_report(req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)):
+def generate_report(req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     return eng.generate_report(req.report_type, req.title, req.tenant_id, req.metadata)
 
 
@@ -51,12 +53,12 @@ def list_reports(
     tenant_id: str | None = None,
     limit: int = 20,
     eng: ORMReportingEngine = Depends(_engine),
-):
+) -> Any:
     return {"reports": eng.list_reports(tenant_id, limit)}
 
 
 @router.get("/reports/{report_id}")
-def get_report(report_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def get_report(report_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     r = eng.get_report(report_id)
     if not r:
         raise HTTPException(404, "Report not found")
@@ -64,7 +66,7 @@ def get_report(report_id: str, eng: ORMReportingEngine = Depends(_engine)):
 
 
 @router.post("/schedules")
-def create_schedule(req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)):
+def create_schedule(req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     return eng.create_schedule(req.report_type, req.frequency, req.tenant_id)
 
 
@@ -72,12 +74,12 @@ def create_schedule(req: ScheduleRequest, eng: ORMReportingEngine = Depends(_eng
 def list_schedules(
     tenant_id: str | None = None,
     eng: ORMReportingEngine = Depends(_engine),
-):
+) -> Any:
     return {"schedules": eng.list_schedules(tenant_id)}
 
 
 @router.get("/schedules/{schedule_id}")
-def get_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def get_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     s = eng.get_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -85,7 +87,7 @@ def get_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
 
 
 @router.patch("/schedules/{schedule_id}/toggle")
-def toggle_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def toggle_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     s = eng.toggle_schedule(schedule_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
@@ -93,14 +95,14 @@ def toggle_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)
 
 
 @router.delete("/schedules/{schedule_id}")
-def delete_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def delete_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     if not eng.delete_schedule(schedule_id):
         raise HTTPException(404, "Schedule not found")
     return {"deleted": True}
 
 
 @router.post("/submissions")
-def create_submission(req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)):
+def create_submission(req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     s = eng.create_submission(req.report_id, req.authority, req.notes)
     if not s:
         raise HTTPException(404, "Report not found")
@@ -108,7 +110,7 @@ def create_submission(req: SubmissionRequest, eng: ORMReportingEngine = Depends(
 
 
 @router.post("/submissions/{submission_id}/submit")
-def submit(submission_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def submit(submission_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     s = eng.submit(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -120,7 +122,7 @@ def update_submission_status(
     submission_id: str,
     status: str,
     eng: ORMReportingEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.update_submission_status(submission_id, status)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -131,12 +133,12 @@ def update_submission_status(
 def list_submissions(
     report_id: str | None = None,
     eng: ORMReportingEngine = Depends(_engine),
-):
+) -> Any:
     return {"submissions": eng.list_submissions(report_id)}
 
 
 @router.get("/submissions/{submission_id}")
-def get_submission(submission_id: str, eng: ORMReportingEngine = Depends(_engine)):
+def get_submission(submission_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
     s = eng.get_submission(submission_id)
     if not s:
         raise HTTPException(404, "Submission not found")
@@ -144,5 +146,5 @@ def get_submission(submission_id: str, eng: ORMReportingEngine = Depends(_engine
 
 
 @router.get("/dashboard")
-def dashboard(tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)):
+def dashboard(tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)) -> Any:
     return eng.dashboard_metrics(tenant_id)

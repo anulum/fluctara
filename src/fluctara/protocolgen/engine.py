@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class SessionGoal(StrEnum):
@@ -53,12 +54,12 @@ class SessionBlueprint:
     blueprint_id: str
     goal: str
     status: str
-    stages: list[dict] = field(default_factory=list)
+    stages: list[dict[str, Any]] = field(default_factory=list)
     total_duration_seconds: int = 0
     created_at: str = ""
     user_id: str = ""
     template_id: str | None = None
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -66,7 +67,7 @@ class GenerationTemplate:
     template_id: str
     name: str
     goal: str
-    stages: list[dict]
+    stages: list[dict[str, Any]]
     description: str = ""
     created_at: str = ""
 
@@ -153,7 +154,7 @@ class ProtocolGenEngine:
         duration_seconds: int = _DEFAULT_DURATION,
         user_id: str = "",
         template_id: str | None = None,
-        metadata: dict | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> SessionBlueprint:
         if template_id and template_id in self._templates:
             return self._blueprint_from_template(template_id, user_id, duration_seconds)
@@ -215,18 +216,18 @@ class ProtocolGenEngine:
         self._blueprints[bid] = bp
         return bp
 
-    def get_blueprint(self, blueprint_id: str) -> dict | None:
+    def get_blueprint(self, blueprint_id: str) -> dict[str, Any] | None:
         bp = self._blueprints.get(blueprint_id)
         return asdict(bp) if bp else None
 
-    def list_blueprints(self, user_id: str | None = None, limit: int = 20) -> list[dict]:
+    def list_blueprints(self, user_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         items = list(self._blueprints.values())
         if user_id:
             items = [b for b in items if b.user_id == user_id]
         items.sort(key=lambda b: b.created_at, reverse=True)
         return [asdict(b) for b in items[:limit]]
 
-    def update_status(self, blueprint_id: str, status: str) -> dict | None:
+    def update_status(self, blueprint_id: str, status: str) -> dict[str, Any] | None:
         bp = self._blueprints.get(blueprint_id)
         if not bp:
             return None
@@ -237,7 +238,7 @@ class ProtocolGenEngine:
         self,
         name: str,
         goal: str,
-        stages: list[dict],
+        stages: list[dict[str, Any]],
         description: str = "",
     ) -> GenerationTemplate:
         tid = uuid.uuid4().hex[:12]
@@ -252,13 +253,13 @@ class ProtocolGenEngine:
         self._templates[tid] = tpl
         return tpl
 
-    def list_templates(self, goal: str | None = None) -> list[dict]:
+    def list_templates(self, goal: str | None = None) -> list[dict[str, Any]]:
         items = list(self._templates.values())
         if goal:
             items = [t for t in items if t.goal == goal]
         return [asdict(t) for t in items]
 
-    def get_template(self, template_id: str) -> dict | None:
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
         t = self._templates.get(template_id)
         return asdict(t) if t else None
 
@@ -290,14 +291,14 @@ class ProtocolGenEngine:
         self._outcomes[oid] = rec
         return rec
 
-    def list_outcomes(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_outcomes(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         items = list(self._outcomes.values())
         if user_id:
             items = [o for o in items if o.user_id == user_id]
         items.sort(key=lambda o: o.recorded_at, reverse=True)
         return [asdict(o) for o in items[:limit]]
 
-    def predict_efficacy(self, goal: str, user_id: str = "") -> dict:
+    def predict_efficacy(self, goal: str, user_id: str = "") -> dict[str, Any]:
         """Estimate session efficacy from past outcomes for this goal/user."""
         relevant = [
             o
@@ -317,7 +318,7 @@ class ProtocolGenEngine:
             "sample_size": len(scores),
         }
 
-    def recommend_goals(self, user_id: str) -> list[dict]:
+    def recommend_goals(self, user_id: str) -> list[dict[str, Any]]:
         """Rank goals by predicted efficacy for this user."""
         recs = []
         for goal in SessionGoal:
@@ -328,7 +329,7 @@ class ProtocolGenEngine:
         recs.sort(key=lambda r: r["predicted_score"], reverse=True)
         return recs
 
-    def available_goals(self) -> list[dict]:
+    def available_goals(self) -> list[dict[str, Any]]:
         return [
             {"goal": g.value, "stages": len(_GOAL_STAGE_PROFILES.get(g.value, []))}
             for g in SessionGoal

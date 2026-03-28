@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class MobilePlatform(StrEnum):
@@ -71,7 +72,7 @@ class OfflineQueueItem:
     action: str
     resource_type: str
     resource_id: str
-    payload: dict
+    payload: dict[str, Any]
     created_at: str
     sync_status: str = SyncStatus.PENDING
     retry_count: int = 0
@@ -84,10 +85,10 @@ class MobileEngine:
         self._user_devices: dict[str, list[str]] = {}
         self._queue: dict[str, list[OfflineQueueItem]] = {}
         self._healthkit_auths: dict[str, set[str]] = {}
-        self._googlefit_connections: dict[str, dict] = {}
+        self._googlefit_connections: dict[str, dict[str, Any]] = {}
 
     def register_device(
-        self, user_id: str, platform: str, device_info: dict | None = None
+        self, user_id: str, platform: str, device_info: dict[str, Any] | None = None
     ) -> DeviceRegistration:
         try:
             plat = MobilePlatform(platform)
@@ -112,7 +113,7 @@ class MobileEngine:
         self._user_devices.setdefault(user_id, []).append(reg.device_id)
         return reg
 
-    def update_push_token(self, device_id: str, push_token: str) -> dict:
+    def update_push_token(self, device_id: str, push_token: str) -> dict[str, Any]:
         dev = self._devices.get(device_id)
         if dev is None:
             raise ValueError(f"Device {device_id} not found")
@@ -120,7 +121,7 @@ class MobileEngine:
         dev.last_active = datetime.now(UTC).isoformat()
         return {"device_id": device_id, "updated": True}
 
-    def get_user_devices(self, user_id: str) -> list[dict]:
+    def get_user_devices(self, user_id: str) -> list[dict[str, Any]]:
         ids = self._user_devices.get(user_id, [])
         return [asdict(self._devices[d]) for d in ids if d in self._devices]
 
@@ -130,7 +131,7 @@ class MobileEngine:
         action: str,
         resource_type: str,
         resource_id: str,
-        payload: dict | None = None,
+        payload: dict[str, Any] | None = None,
     ) -> OfflineQueueItem:
         if device_id not in self._devices:
             raise ValueError(f"Device {device_id} not found")
@@ -149,7 +150,9 @@ class MobileEngine:
         self._queue.setdefault(device_id, []).append(item)
         return item
 
-    def process_sync_batch(self, device_id: str, items: list[dict]) -> list[dict]:
+    def process_sync_batch(
+        self, device_id: str, items: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         results = []
         existing_ids = {i.resource_id for i in self._queue.get(device_id, [])}
         for raw in items:
@@ -166,7 +169,7 @@ class MobileEngine:
             )
         return results
 
-    def get_sync_status(self, device_id: str) -> dict:
+    def get_sync_status(self, device_id: str) -> dict[str, Any]:
         queue = self._queue.get(device_id, [])
         pending = [i for i in queue if i.sync_status == SyncStatus.PENDING]
         last = max((i.created_at for i in queue), default=None)
@@ -182,9 +185,9 @@ class MobileEngine:
         user_id: str,
         title: str,
         body: str,
-        data: dict | None = None,
+        data: dict[str, Any] | None = None,
         platforms: list[str] | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         device_ids = self._user_devices.get(user_id, [])
         devices = [self._devices[d] for d in device_ids if d in self._devices]
         if platforms:
@@ -202,7 +205,7 @@ class MobileEngine:
             "total_sent": sum(1 for r in results if r["delivered"]),
         }
 
-    def healthkit_authorize(self, user_id: str, types: list[str]) -> dict:
+    def healthkit_authorize(self, user_id: str, types: list[str]) -> dict[str, Any]:
         invalid = [t for t in types if t not in _HEALTHKIT_TYPES]
         if invalid:
             raise ValueError(
@@ -215,7 +218,7 @@ class MobileEngine:
             "authorized_at": datetime.now(UTC).isoformat(),
         }
 
-    def healthkit_sync(self, user_id: str, session_data: dict) -> dict:
+    def healthkit_sync(self, user_id: str, session_data: dict[str, Any]) -> dict[str, Any]:
         authorized = self._healthkit_auths.get(user_id, set())
         synced = {k: v for k, v in session_data.items() if k in authorized}
         skipped = [k for k in session_data if k not in authorized]
@@ -227,7 +230,7 @@ class MobileEngine:
             "synced_at": datetime.now(UTC).isoformat(),
         }
 
-    def googlefit_connect(self, user_id: str, oauth_token: str) -> dict:
+    def googlefit_connect(self, user_id: str, oauth_token: str) -> dict[str, Any]:
         self._googlefit_connections[user_id] = {
             "oauth_token_masked": oauth_token[:4] + "****",
             "connected_at": datetime.now(UTC).isoformat(),
