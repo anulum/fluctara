@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -23,21 +24,21 @@ _engine: CloudSyncEngine | None = None
 def _lazy() -> CloudSyncEngine:
     global _engine
     if _engine is None:
-        _engine = CloudSyncEngine()
+        _engine = CloudSyncEngine()  # type: ignore[no-untyped-call]
     return _engine
 
 
 class BackupRequest(BaseModel):
     user_id: str
     session_id: str
-    data: dict
+    data: dict[str, Any]
 
 
 class ShareRequest(BaseModel):
     author_id: str
     name: str
     description: str = ""
-    parameters: dict = {}
+    parameters: dict[str, Any] = {}
     privacy: str = "anonymous"
     tags: list[str] = []
 
@@ -48,18 +49,18 @@ class RateRequest(BaseModel):
 
 
 @router.post("/backup")
-def backup_session(req: BackupRequest):
+def backup_session(req: BackupRequest) -> Any:
     result = _lazy().backup_session(req.user_id, req.session_id, req.data)
     return asdict(result)
 
 
 @router.get("/backups/{user_id}")
-def get_backups(user_id: str, limit: int = 50):
+def get_backups(user_id: str, limit: int = 50) -> Any:
     return {"backups": [asdict(b) for b in _lazy().get_backups(user_id, limit)]}
 
 
 @router.get("/restore/{backup_id}")
-def restore_backup(backup_id: str):
+def restore_backup(backup_id: str) -> Any:
     data = _lazy().restore_backup(backup_id)
     if data is None:
         raise HTTPException(404, "Backup not found")
@@ -67,7 +68,7 @@ def restore_backup(backup_id: str):
 
 
 @router.post("/share")
-def share_protocol(req: ShareRequest):
+def share_protocol(req: ShareRequest) -> Any:
     result = _lazy().share_protocol(
         author_id=req.author_id,
         name=req.name,
@@ -80,13 +81,13 @@ def share_protocol(req: ShareRequest):
 
 
 @router.get("/browse")
-def browse_protocols(tag: str | None = None, limit: int = 20):
+def browse_protocols(tag: str | None = None, limit: int = 20) -> Any:
     items = _lazy().browse_protocols(tag, limit)
     return {"protocols": [asdict(p) for p in items]}
 
 
 @router.get("/download/{protocol_id}")
-def download_protocol(protocol_id: str):
+def download_protocol(protocol_id: str) -> Any:
     result = _lazy().download_protocol(protocol_id)
     if result is None:
         raise HTTPException(404, "Protocol not found or private")
@@ -94,7 +95,7 @@ def download_protocol(protocol_id: str):
 
 
 @router.post("/rate")
-def rate_protocol(req: RateRequest):
+def rate_protocol(req: RateRequest) -> Any:
     if not _lazy().rate_protocol(req.protocol_id, req.rating):
         raise HTTPException(404, "Protocol not found")
     return {"status": "ok"}

@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ConsentPurpose(StrEnum):
@@ -49,8 +50,8 @@ class OutcomeRecord:
     pre_score: float | None = None
     post_score: float | None = None
     improvement: float | None = None
-    self_report: dict = field(default_factory=dict)
-    biometrics: dict = field(default_factory=dict)
+    self_report: dict[str, Any] = field(default_factory=dict)
+    biometrics: dict[str, Any] = field(default_factory=dict)
     recorded_at: str = ""
 
 
@@ -69,7 +70,7 @@ class SelfReport:
 
 
 class DataCollectionEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._consents: dict[str, list[ConsentRecord]] = {}
         self._outcomes: dict[str, list[OutcomeRecord]] = {}
         self._reports: dict[str, list[SelfReport]] = {}
@@ -97,7 +98,7 @@ class DataCollectionEngine:
                 return True
         return False
 
-    def get_consents(self, user_id: str) -> list[dict]:
+    def get_consents(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._consents.get(user_id, [])]
 
     def has_consent(self, user_id: str, purpose: str) -> bool:
@@ -115,7 +116,7 @@ class DataCollectionEngine:
         protocol_id: str,
         pre_score: float | None = None,
         post_score: float | None = None,
-        biometrics: dict | None = None,
+        biometrics: dict[str, Any] | None = None,
     ) -> OutcomeRecord:
         oid = uuid.uuid4().hex[:12]
         improvement = None
@@ -135,7 +136,7 @@ class DataCollectionEngine:
         self._outcomes.setdefault(user_id, []).append(record)
         return record
 
-    def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return [asdict(o) for o in self._outcomes.get(user_id, [])[-limit:]]
 
     # --- Self Reports ---
@@ -167,12 +168,12 @@ class DataCollectionEngine:
         self._reports.setdefault(user_id, []).append(report)
         return report
 
-    def get_reports(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_reports(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return [asdict(r) for r in self._reports.get(user_id, [])[-limit:]]
 
     # --- Export ---
 
-    def export_user_data(self, user_id: str, fmt: str = "json") -> dict:
+    def export_user_data(self, user_id: str, fmt: str = "json") -> dict[str, Any]:
         return {
             "user_id": user_id,
             "format": fmt,
@@ -182,7 +183,7 @@ class DataCollectionEngine:
             "self_reports": self.get_reports(user_id, limit=10000),
         }
 
-    def delete_user_data(self, user_id: str) -> dict:
+    def delete_user_data(self, user_id: str) -> dict[str, Any]:
         counts = {
             "consents_deleted": len(self._consents.pop(user_id, [])),
             "outcomes_deleted": len(self._outcomes.pop(user_id, [])),

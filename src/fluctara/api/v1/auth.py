@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -28,7 +29,11 @@ def _lazy_store() -> UserStore:
     return _store
 
 
+_ephemeral_secret: str | None = None
+
+
 def _secret() -> str:
+    global _ephemeral_secret
     secret = os.environ.get("FLUCTARA_AUTH_SECRET")
     if not secret:
         import warnings
@@ -42,8 +47,9 @@ def _secret() -> str:
         # work within a single server lifetime.
         import secrets
 
-        _secret._ephemeral = getattr(_secret, "_ephemeral", secrets.token_hex(32))
-        return _secret._ephemeral
+        if _ephemeral_secret is None:
+            _ephemeral_secret = secrets.token_hex(32)
+        return _ephemeral_secret
     return secret
 
 
@@ -59,11 +65,11 @@ class LoginRequest(BaseModel):
 
 
 class PreferencesRequest(BaseModel):
-    preferences: dict
+    preferences: dict[str, Any]
 
 
 @router.post("/register", status_code=201)
-def register(req: RegisterRequest):
+def register(req: RegisterRequest) -> Any:
     store = _lazy_store()
     try:
         user = store.create_user(req.email, req.display_name, req.password)
@@ -83,7 +89,7 @@ def register(req: RegisterRequest):
 
 
 @router.post("/login")
-def login(req: LoginRequest):
+def login(req: LoginRequest) -> Any:
     store = _lazy_store()
     user = store.verify_password(req.email, req.password)
     if user is None:
@@ -102,7 +108,7 @@ def login(req: LoginRequest):
 
 
 def _extract_user_id(request: Request) -> str:
-    uid = getattr(request.state, "user_id", None)
+    uid: str | None = getattr(request.state, "user_id", None)
     if uid is not None:
         return uid
     auth = request.headers.get("Authorization", "")
@@ -111,11 +117,12 @@ def _extract_user_id(request: Request) -> str:
     result = verify_token(auth[7:], _secret())
     if result is None:
         raise HTTPException(401, "Invalid or expired token") from None
-    return result["user_id"]
+    uid_val: str = result["user_id"]
+    return uid_val
 
 
 @router.get("/me")
-def get_me(request: Request):
+def get_me(request: Request) -> Any:
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.get_user(user_id)
@@ -131,7 +138,7 @@ def get_me(request: Request):
 
 
 @router.patch("/preferences")
-def update_preferences(req: PreferencesRequest, request: Request):
+def update_preferences(req: PreferencesRequest, request: Request) -> Any:
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.update_preferences(user_id, req.preferences)

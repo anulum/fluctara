@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import asdict
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -29,12 +30,12 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def record_session(self, rec: SessionRecord) -> dict:
+    def record_session(self, rec: SessionRecord) -> dict[str, Any]:
         data = asdict(rec)
         self._store("session", rec.session_id, data, user_id=rec.user_id)
         return {"recorded": True, "session_id": rec.session_id}
 
-    def get_sessions(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_sessions(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)
 
     def create_goal(
@@ -43,7 +44,7 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
         goal_type: str,
         target_value: float,
         unit: str = "sessions",
-    ) -> dict:
+    ) -> dict[str, Any]:
         gid = uuid.uuid4().hex[:16]
         goal = Goal(
             goal_id=gid,
@@ -56,7 +57,7 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
         self._store("goal", gid, data, user_id=user_id)
         return data
 
-    def get_goals(self, user_id: str) -> list[dict]:
+    def get_goals(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("goal", user_id=user_id)
 
     def delete_goal(self, goal_id: str) -> bool:
@@ -65,10 +66,10 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
     def session_count(self, user_id: str) -> int:
         return self._count_entities("session", user_id=user_id)
 
-    def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_history(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)
 
-    def get_metrics(self, user_id: str, time_range: str = "month") -> dict:
+    def get_metrics(self, user_id: str, time_range: str = "month") -> dict[str, Any]:
         sessions = self._list_entities("session", user_id=user_id)
         if not sessions:
             return {
@@ -93,7 +94,7 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
             "completion_rate": round(len(completed) / total, 2),
         }
 
-    def get_trends(self, user_id: str, metric: str = "duration") -> dict:
+    def get_trends(self, user_id: str, metric: str = "duration") -> dict[str, Any]:
         sessions = self._list_entities("session", user_id=user_id)
         values = [s.get("duration_seconds", 0) for s in sessions]
         if len(values) < 2:
@@ -108,7 +109,9 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
             direction = "stable"
         return {"metric": metric, "direction": direction, "data_points": len(values)}
 
-    def update_goal(self, user_id: str, goal_id: str, current_value: float) -> dict | None:
+    def update_goal(
+        self, user_id: str, goal_id: str, current_value: float
+    ) -> dict[str, Any] | None:
         goal = self._load("goal", goal_id)
         if not goal:
             return None
@@ -117,7 +120,7 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
         self._store("goal", goal_id, goal, user_id=user_id)
         return goal
 
-    def get_insights(self, user_id: str, limit: int = 10) -> list[dict]:
+    def get_insights(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
         return self._list_entities("insight", user_id=user_id, limit=limit)
 
     def dismiss_insight(self, user_id: str, insight_id: str) -> bool:

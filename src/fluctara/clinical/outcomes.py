@@ -14,6 +14,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 _CREATE_OUTCOMES = """
 CREATE TABLE IF NOT EXISTS outcomes (
@@ -39,8 +40,8 @@ class SessionOutcome:
     evs_grade: str
     evs_avg: float
     evs_peak: float
-    band_powers_avg: dict = field(default_factory=dict)
-    hrv_metrics: dict | None = None
+    band_powers_avg: dict[str, Any] = field(default_factory=dict)
+    hrv_metrics: dict[str, Any] | None = None
     adaptation_count: int = 0
     timestamp: str = ""
 
@@ -74,8 +75,8 @@ class OutcomeTracker:
         evs_grade: str = "F",
         evs_avg: float = 0.0,
         evs_peak: float = 0.0,
-        band_powers_avg: dict | None = None,
-        hrv_metrics: dict | None = None,
+        band_powers_avg: dict[str, Any] | None = None,
+        hrv_metrics: dict[str, Any] | None = None,
         adaptation_count: int = 0,
     ) -> SessionOutcome:
         sid = uuid.uuid4().hex[:16]
@@ -99,7 +100,9 @@ class OutcomeTracker:
             ),
         )
         self._conn.commit()
-        return self.get(sid)
+        result = self.get(sid)
+        assert result is not None  # just inserted
+        return result
 
     def get(self, session_id: str) -> SessionOutcome | None:
         row = self._conn.execute(
@@ -114,7 +117,7 @@ class OutcomeTracker:
         ).fetchall()
         return [_row_to_outcome(r) for r in rows]
 
-    def compliance_summary(self) -> dict:
+    def compliance_summary(self) -> dict[str, Any]:
         rows = self._conn.execute("SELECT * FROM outcomes ORDER BY timestamp DESC").fetchall()
         if not rows:
             return {
@@ -137,8 +140,8 @@ class OutcomeTracker:
             "grade_distribution": grades,
         }
 
-    def to_dict(self, outcome: SessionOutcome) -> dict:
+    def to_dict(self, outcome: SessionOutcome) -> dict[str, Any]:
         return asdict(outcome)
 
-    def close(self):
+    def close(self) -> None:
         self._conn.close()

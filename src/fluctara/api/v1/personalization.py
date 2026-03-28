@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -74,7 +75,7 @@ class SubmitQuestionnaireRequest(BaseModel):
 
 
 @router.post("/personalize")
-async def personalize(req: PersonalizeRequest):
+async def personalize(req: PersonalizeRequest) -> Any:
     user = UserProfile(
         user_id=req.user_id,
         age=req.age,
@@ -94,12 +95,12 @@ async def personalize(req: PersonalizeRequest):
 
 
 @router.get("/research-presets")
-async def list_research_presets():
+async def list_research_presets() -> Any:
     return {k: asdict(v) for k, v in EVIDENCE_PRESETS.items()}
 
 
 @router.get("/research-presets/{preset_id}")
-async def get_research_preset(preset_id: str):
+async def get_research_preset(preset_id: str) -> Any:
     p = EVIDENCE_PRESETS.get(preset_id)
     if p is None:
         return {"detail": "Not found"}, 404
@@ -107,19 +108,21 @@ async def get_research_preset(preset_id: str):
 
 
 @router.post("/validate")
-async def validate_params(req: ValidateRequest):
+async def validate_params(req: ValidateRequest) -> Any:
     valid, warnings = validate_carrier_beat(req.carrier_hz, req.beat_hz)
     return {"valid": valid, "warnings": warnings}
 
 
 @router.post("/contraindications")
-async def check_contras(req: ContraindicationRequest):
+async def check_contras(req: ContraindicationRequest) -> Any:
     safe, warnings = check_contraindications(req.conditions)
     return {"safe": safe, "warnings": warnings}
 
 
 @router.get("/questionnaires")
-async def list_questionnaire_templates(mgr: ORMQuestionnaireManager = Depends(_questionnaire)):
+async def list_questionnaire_templates(
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
+) -> Any:
     return [
         {"id": t.id, "name": t.name, "timing": t.timing.value, "question_count": len(t.questions)}
         for t in mgr.list_templates()
@@ -129,7 +132,7 @@ async def list_questionnaire_templates(mgr: ORMQuestionnaireManager = Depends(_q
 @router.get("/questionnaires/{template_id}")
 async def get_questionnaire(
     template_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
-):
+) -> Any:
     t = mgr.get_template(template_id)
     if t is None:
         return {"detail": "Not found"}, 404
@@ -145,7 +148,7 @@ async def get_questionnaire(
 @router.post("/questionnaires/submit")
 async def submit_questionnaire(
     req: SubmitQuestionnaireRequest, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
-):
+) -> Any:
     qr = mgr.submit(
         template_id=req.template_id,
         responses=req.responses,
@@ -158,7 +161,7 @@ async def submit_questionnaire(
 @router.get("/questionnaires/responses/{session_id}")
 async def get_session_responses(
     session_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
-):
+) -> Any:
     responses = mgr.get_for_session(session_id)
     return [
         {

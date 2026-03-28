@@ -11,6 +11,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -18,7 +19,7 @@ class AdaptationEvent:
     timestamp: float
     evs_score: float | None
     metrics: list[float]
-    outcomes: list[dict]
+    outcomes: list[dict[str, Any]]
     action: str
 
 
@@ -27,17 +28,19 @@ class ClosedLoopCoordinator:
 
     MAX_HISTORY = 200
 
-    def __init__(self):
-        self._evs = None
-        self._bio = None
-        self._loop = None
-        self._entrainment = None
+    def __init__(self) -> None:
+        self._evs: Any = None
+        self._bio: Any = None
+        self._loop: Any = None
+        self._entrainment: Any = None
         self._running = False
         self._start_time: float | None = None
-        self._history: list[dict] = []
+        self._history: list[dict[str, Any]] = []
         self._lock = threading.Lock()
 
-    def configure(self, evs=None, bio=None, loop_engine=None, entrainment=None) -> None:
+    def configure(
+        self, evs: Any = None, bio: Any = None, loop_engine: Any = None, entrainment: Any = None
+    ) -> None:
         with self._lock:
             if evs is not None:
                 self._evs = evs
@@ -62,7 +65,7 @@ class ClosedLoopCoordinator:
     def is_running(self) -> bool:
         return self._running
 
-    def on_data(self, device_data: dict) -> dict | None:
+    def on_data(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         with self._lock:
             if not self._running:
                 return None
@@ -120,7 +123,7 @@ class ClosedLoopCoordinator:
 
         return event
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "running": self._running,
@@ -131,12 +134,12 @@ class ClosedLoopCoordinator:
                 "adaptation_count": len(self._history),
             }
 
-    def history(self, n: int = 20) -> list[dict]:
+    def history(self, n: int = 20) -> list[dict[str, Any]]:
         with self._lock:
             return list(self._history[-n:])
 
     @staticmethod
-    def _build_metrics(evs_score, bands, hrv) -> list[float]:
+    def _build_metrics(evs_score: Any, bands: Any, hrv: Any) -> list[float]:
         m = [evs_score or 0.0]
         m.append(bands.get("alpha", 0.0))
         m.append(bands.get("theta", 0.0))
@@ -150,7 +153,7 @@ class ClosedLoopCoordinator:
             m.extend([0.0, 0.0])
         return m
 
-    def _interpret_outcomes(self, outcomes: list[dict]) -> str:
+    def _interpret_outcomes(self, outcomes: list[dict[str, Any]]) -> str:
         for o in outcomes:
             if o.get("action") == "adjust_frequency":
                 return f"adjust_frequency:{o.get('value', 0)}"

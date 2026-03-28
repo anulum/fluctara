@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -28,7 +30,7 @@ _astro: AstrologyEngine | None = None
 def _lazy_geo() -> CosmicGeometry:
     global _geo
     if _geo is None:
-        _geo = CosmicGeometry()
+        _geo = CosmicGeometry()  # type: ignore[no-untyped-call]
     return _geo
 
 
@@ -49,7 +51,7 @@ class ChartRequest(BaseModel):
 
 
 @router.get("/bodies")
-def get_bodies():
+def get_bodies() -> Any:
     bodies = _lazy_geo().get_all_bodies()
     return {
         "bodies": {
@@ -60,7 +62,7 @@ def get_bodies():
 
 
 @router.get("/bodies/{name}")
-def get_body(name: str):
+def get_body(name: str) -> Any:
     body = _lazy_geo().get_body(name)
     if body is None:
         return {"error": f"Unknown body: {name}"}
@@ -68,22 +70,22 @@ def get_body(name: str):
 
 
 @router.get("/alignments")
-def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0):
+def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0) -> Any:
     return {"alignments": _lazy_geo().get_alignments(ecliptic_lon, orb)}
 
 
 @router.get("/frequencies")
-def get_frequency_mappings():
+def get_frequency_mappings() -> Any:
     return {"mappings": _lazy_geo().get_frequency_mappings()}
 
 
 @router.get("/pulsars/brainwave")
-def pulsar_brainwave():
+def pulsar_brainwave() -> Any:
     return {"frequencies": _lazy_geo().get_pulsar_brainwave_frequencies()}
 
 
 @router.post("/chart")
-def calculate_chart(req: ChartRequest):
+def calculate_chart(req: ChartRequest) -> Any:
     from datetime import datetime
 
     dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
@@ -94,12 +96,12 @@ def calculate_chart(req: ChartRequest):
 
 
 @router.get("/positions")
-def current_positions():
+def current_positions() -> Any:
     return {"positions": _lazy_astro().current_positions()}
 
 
 @router.get("/fixed-stars")
-def fixed_star_conjunctions(orb: float = 1.5):
+def fixed_star_conjunctions(orb: float = 1.5) -> Any:
     from datetime import datetime
 
     from fluctara.cosmic.astrology import all_positions

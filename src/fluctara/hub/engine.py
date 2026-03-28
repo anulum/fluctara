@@ -13,6 +13,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class PartnerTier(StrEnum):
@@ -63,7 +64,7 @@ class IntegrationTemplate:
     name: str
     description: str
     category: str
-    config_schema: dict = field(default_factory=dict)
+    config_schema: dict[str, Any] = field(default_factory=dict)
     example_code: str = ""
 
 
@@ -108,11 +109,12 @@ _DEFAULT_TEMPLATES = [
 
 
 class HubEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._partners: dict[str, Partner] = {}
         self._webhooks: dict[str, Webhook] = {}
         self._templates: dict[str, IntegrationTemplate] = {
-            t["template_id"]: IntegrationTemplate(**t) for t in _DEFAULT_TEMPLATES
+            t["template_id"]: IntegrationTemplate(**t)  # type: ignore[arg-type]
+            for t in _DEFAULT_TEMPLATES
         }
 
     def register_partner(
@@ -132,11 +134,11 @@ class HubEngine:
         self._partners[pid] = partner
         return partner
 
-    def get_partner(self, partner_id: str) -> dict | None:
+    def get_partner(self, partner_id: str) -> dict[str, Any] | None:
         p = self._partners.get(partner_id)
         return asdict(p) if p else None
 
-    def list_partners(self) -> list[dict]:
+    def list_partners(self) -> list[dict[str, Any]]:
         return [asdict(p) for p in self._partners.values()]
 
     def update_partner_tier(self, partner_id: str, tier: str) -> Partner | None:
@@ -172,7 +174,7 @@ class HubEngine:
         self._partners[partner_id].webhooks.append(wid)
         return wh
 
-    def list_webhooks(self, partner_id: str) -> list[dict]:
+    def list_webhooks(self, partner_id: str) -> list[dict[str, Any]]:
         return [asdict(w) for w in self._webhooks.values() if w.partner_id == partner_id]
 
     def delete_webhook(self, webhook_id: str) -> bool:
@@ -186,12 +188,12 @@ class HubEngine:
 
     # --- Templates ---
 
-    def list_templates(self, category: str | None = None) -> list[dict]:
+    def list_templates(self, category: str | None = None) -> list[dict[str, Any]]:
         tpls = list(self._templates.values())
         if category:
             tpls = [t for t in tpls if t.category == category]
         return [asdict(t) for t in tpls]
 
-    def get_template(self, template_id: str) -> dict | None:
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
         t = self._templates.get(template_id)
         return asdict(t) if t else None

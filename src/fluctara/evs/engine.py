@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fluctara_engine import RustEVSEngine
+    from fluctara_engine import RustEVSEngine  # type: ignore[import-untyped]
 
     HAS_RUST = True
 except ImportError:
@@ -41,7 +41,8 @@ class EVSEngine:
 
     @property
     def target_hz(self) -> float | None:
-        return self._engine.target_hz
+        result: float | None = self._engine.target_hz
+        return result
 
     def start_baseline(self) -> None:
         self._engine.start_baseline()
@@ -50,34 +51,43 @@ class EVSEngine:
         self._engine.add_baseline_sample(voltage)
 
     def finalize_baseline(self) -> dict[str, Any] | None:
-        return self._engine.finalize_baseline()
+        result: dict[str, Any] | None = self._engine.finalize_baseline()
+        return result
 
     @property
     def has_baseline(self) -> bool:
-        return self._engine.has_baseline
+        result: bool = self._engine.has_baseline
+        return result
 
     def add_sample(self, voltage: float) -> dict[str, Any] | None:
-        return self._engine.add_sample(voltage)
+        result: dict[str, Any] | None = self._engine.add_sample(voltage)
+        return result
 
     def add_samples(self, voltages: list[float]) -> list[dict[str, Any]]:
-        return self._engine.add_samples(voltages)
+        result: list[dict[str, Any]] = self._engine.add_samples(voltages)
+        return result
 
     def latest_snapshot(self) -> dict[str, Any] | None:
-        return self._engine.latest_snapshot()
+        result: dict[str, Any] | None = self._engine.latest_snapshot()
+        return result
 
     def history(self, n: int = 50) -> list[dict[str, Any]]:
-        return self._engine.history(n)
+        result: list[dict[str, Any]] = self._engine.history(n)
+        return result
 
     @property
     def snapshot_count(self) -> int:
-        return self._engine.snapshot_count
+        result: int = self._engine.snapshot_count
+        return result
 
     @property
     def artifact_count(self) -> int:
-        return self._engine.artifact_count
+        result: int = self._engine.artifact_count
+        return result
 
     def session_summary(self, duration_s: float) -> dict[str, Any]:
-        return self._engine.session_summary(duration_s)
+        result: dict[str, Any] = self._engine.session_summary(duration_s)
+        return result
 
     def reset(self) -> None:
         self._engine.reset()

@@ -10,6 +10,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class CommandCategory(StrEnum):
@@ -66,7 +67,7 @@ class VoiceCommand:
     raw_text: str
     intent: str
     category: str
-    params: dict = field(default_factory=dict)
+    params: dict[str, Any] = field(default_factory=dict)
     response: str = ""
     confidence: float = 1.0
     timestamp: str = ""
@@ -282,7 +283,7 @@ def _strip_wake_word(text: str) -> str:
 
 
 class VoiceEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._history: list[VoiceCommand] = []
 
     def process(self, raw_text: str) -> VoiceCommand:
@@ -301,7 +302,7 @@ class VoiceEngine:
         self._history.append(cmd)
         return cmd
 
-    def _match(self, text: str) -> tuple[str, str, dict, str, float]:
+    def _match(self, text: str) -> tuple[str, str, dict[str, Any], str, float]:
         for cp, rx in _COMPILED:
             m = rx.search(text)
             if m:
@@ -321,7 +322,7 @@ class VoiceEngine:
         lower = text.lower().strip()
         return any(lower.startswith(ww) for ww in WAKE_WORDS)
 
-    def get_history(self, limit: int = 50) -> list[dict]:
+    def get_history(self, limit: int = 50) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._history[-limit:]]
 
     def clear_history(self) -> int:
@@ -329,8 +330,8 @@ class VoiceEngine:
         self._history.clear()
         return n
 
-    def list_intents(self) -> list[dict]:
-        seen: dict[str, dict] = {}
+    def list_intents(self) -> list[dict[str, Any]]:
+        seen: dict[str, dict[str, Any]] = {}
         for cp in COMMAND_PATTERNS:
             if cp.intent not in seen:
                 seen[cp.intent] = {
@@ -343,7 +344,7 @@ class VoiceEngine:
     def list_categories(self) -> list[str]:
         return [c.value for c in CommandCategory]
 
-    def suggest(self) -> list[dict]:
+    def suggest(self) -> list[dict[str, Any]]:
         return [
             {"text": "Start a session", "intent": CommandIntent.START_SESSION},
             {"text": "Set frequency to 10 Hz", "intent": CommandIntent.SET_FREQUENCY},
