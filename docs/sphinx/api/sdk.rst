@@ -1,0 +1,213 @@
+White-Label SDK & Developer Portal
+====================================
+
+This page covers two API groups: the white-label SDK engine for clinician
+platforms, and the developer portal for API key management, usage tracking,
+and sandbox testing.
+
+SDK Engine
+----------
+
+**Module:** ``src/fluctara/api/v1/sdk.py``
+**Prefix:** ``/api/v1/sdk``
+
+The SDK engine enables third-party organizations to embed Fluctara
+capabilities into their own clinical or wellness platforms. Supports
+tiered licensing, clinician/patient management, and embeddable widgets.
+
+License Tiers
+~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 10 10 10 10 10 10
+
+   * - Tier
+     - Clinicians
+     - Patients
+     - Branding
+     - API
+     - White-label
+     - Analytics
+   * - ``trial``
+     - 1
+     - 5
+     - ✗
+     - ✗
+     - ✗
+     - ✗
+   * - ``basic``
+     - 3
+     - 50
+     - ✗
+     - ✓
+     - ✗
+     - ✓
+   * - ``professional``
+     - 10
+     - 200
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+   * - ``enterprise``
+     - 50
+     - 2,000
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+   * - ``unlimited``
+     - 999
+     - 99,999
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+
+Widget Types
+~~~~~~~~~~~~
+
+Eight embeddable widget types are available for licensed integrations:
+
+- ``session_player`` — Full session player with protocol selection
+- ``quick_start`` — One-tap session launcher
+- ``protocol_selector`` — Protocol browser and picker
+- ``biometrics_display`` — Real-time biometric readout
+- ``progress_tracker`` — Session history and streak tracking
+- ``schedule_calendar`` — Session scheduling calendar
+- ``outcomes_chart`` — Clinical outcome visualization
+- ``patient_list`` — Patient roster for clinicians
+
+Developer Portal
+-----------------
+
+**Module:** ``src/fluctara/sdk/portal.py``
+
+The ``DeveloperPortal`` provides API key lifecycle management, usage
+analytics, documentation indexing, and sandbox request simulation for
+SDK consumers.
+
+API Key Management
+~~~~~~~~~~~~~~~~~~
+
+Keys are generated with a recognizable prefix (``fl_sand_`` for sandbox,
+``fl_prod_`` for production) and a 24-byte random hex suffix. Only the
+SHA-256 hash of the key is stored — the raw key is returned once at
+creation time and cannot be recovered.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Method
+     - Returns
+     - Description
+   * - ``create_key(org_id, name, environment, scopes, rate_limit)``
+     - ``(APIKey, str)``
+     - Creates a new API key. Returns the key metadata and the raw key
+       string. ``environment`` is ``sandbox`` or ``production``.
+       ``scopes`` defaults to ``["read"]``. ``rate_limit`` defaults to
+       1000 requests/hour.
+   * - ``list_keys(org_id)``
+     - ``list[dict]``
+     - Lists all non-revoked keys for an organization.
+   * - ``revoke_key(key_id)``
+     - ``bool``
+     - Permanently revokes a key. Revoked keys cannot authenticate.
+   * - ``validate_key(raw_key)``
+     - ``APIKey | None``
+     - Validates a raw API key against stored hashes. Updates
+       ``last_used_at`` on success. Returns ``None`` for invalid or
+       revoked keys.
+
+APIKey Fields
+~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Field
+     - Type
+     - Description
+   * - ``key_id``
+     - str
+     - Unique identifier for the key
+   * - ``org_id``
+     - str
+     - Organization that owns the key
+   * - ``name``
+     - str
+     - Human-readable label (e.g., "Production Backend")
+   * - ``prefix``
+     - str
+     - First 8 characters of the raw key (safe to display)
+   * - ``key_hash``
+     - str
+     - SHA-256 hash of the full key (stored, never the raw key)
+   * - ``environment``
+     - str
+     - ``sandbox`` or ``production``
+   * - ``status``
+     - str
+     - ``active``, ``revoked``, or ``expired``
+   * - ``scopes``
+     - list[str]
+     - Granted permission scopes (e.g., ``["read", "write"]``)
+   * - ``rate_limit``
+     - int
+     - Maximum requests per hour
+
+Usage Tracking
+~~~~~~~~~~~~~~
+
+Every API call can be recorded via ``record_usage()`` and aggregated into
+summaries via ``get_usage_summary()``.
+
+The ``UsageSummary`` includes:
+
+- **total_requests** — Total API calls in the period
+- **success_count** — 2xx/3xx responses
+- **error_count** — 4xx/5xx responses
+- **avg_latency_ms** — Mean response time
+- **top_endpoints** — Top 10 most-called endpoints with counts
+- **by_key** — Request counts broken down by API key
+
+Documentation Index
+~~~~~~~~~~~~~~~~~~~
+
+The portal exposes 10 documentation sections in order:
+
+1. Getting Started
+2. Authentication
+3. Sessions API
+4. Protocols API
+5. EVS Scoring
+6. Biometrics API
+7. Webhooks
+8. Error Handling
+9. Rate Limits
+10. Embeddable Widgets
+
+Each section has a ``slug`` (URL-friendly identifier), ``title``, and
+``content_url`` pointing to the rendered documentation.
+
+Sandbox Mode
+~~~~~~~~~~~~
+
+The ``sandbox_request()`` method validates a sandbox API key and simulates
+an API request without touching production data:
+
+.. code-block:: python
+
+   from fluctara.sdk.portal import DeveloperPortal
+
+   portal = DeveloperPortal()
+   key, raw = portal.create_key("org_abc", "Test Key", environment="sandbox")
+
+   result = portal.sandbox_request(raw, "/api/v1/sessions", method="GET")
+   # {"ok": True, "environment": "sandbox", "org_id": "org_abc", "simulated": True}
+
+Production keys are rejected in sandbox mode. Invalid keys return
+``{"ok": False, "error": "invalid_key"}``.

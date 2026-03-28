@@ -1,0 +1,88 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""WebSocket endpoint for real-time cymatics pattern streaming."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from fluctara.cymatics.engine import CymaticsEngine
+
+router = APIRouter()
+
+
+@router.websocket("/ws/cymatics")
+async def cymatics_stream(ws: WebSocket) -> None:
+    await ws.accept()
+    engine: CymaticsEngine | None = None
+
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action")
+
+            if action == "configure":
+                resolution = msg.get("resolution", 128)
+                engine = CymaticsEngine(resolution=resolution)
+                await ws.send_json({"type": "configured", "resolution": resolution})
+
+            elif action == "chladni":
+                if engine is None:
+                    engine = CymaticsEngine()
+                m = msg.get("m", 3)
+                n = msg.get("n", 5)
+                frequency = msg.get("frequency", 440.0)
+                pattern = engine.chladni(m=m, n=n, frequency=frequency)
+                await ws.send_json({"type": "pattern", **pattern})
+
+            elif action == "faraday":
+                if engine is None:
+                    engine = CymaticsEngine()
+                frequency = msg.get("frequency", 80.0)
+                amplitude = msg.get("amplitude", 0.8)
+                viscosity = msg.get("viscosity", 0.1)
+                pattern = engine.faraday(
+                    frequency=frequency, amplitude=amplitude, viscosity=viscosity,
+                )
+                await ws.send_json({"type": "pattern", **pattern})
+
+            elif action == "lissajous":
+                if engine is None:
+                    engine = CymaticsEngine()
+                fx = msg.get("freq_x", 3.0)
+                fy = msg.get("freq_y", 4.0)
+                phase = msg.get("phase_offset", 0.0)
+                pattern = engine.lissajous(freq_x=fx, freq_y=fy, phase_offset=phase)
+                await ws.send_json({"type": "pattern", **pattern})
+
+            elif action == "oscilloscope":
+                if engine is None:
+                    engine = CymaticsEngine()
+                frequency = msg.get("frequency", 10.0)
+                sr = msg.get("sample_rate", 256.0)
+                duration = msg.get("duration_s", 1.0)
+                pattern = engine.oscilloscope(
+                    frequency=frequency, sample_rate=sr, duration_s=duration,
+                )
+                await ws.send_json({"type": "pattern", **pattern})
+
+            elif action == "spectrum":
+                if engine is None:
+                    engine = CymaticsEngine()
+                frequencies = msg.get("frequencies", [10.0])
+                amplitudes = msg.get("amplitudes", [1.0])
+                sr = msg.get("sample_rate", 256.0)
+                pattern = engine.spectrum(
+                    frequencies=frequencies, amplitudes=amplitudes, sample_rate=sr,
+                )
+                await ws.send_json({"type": "pattern", **pattern})
+
+            else:
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+
+    except WebSocketDisconnect:
+        pass

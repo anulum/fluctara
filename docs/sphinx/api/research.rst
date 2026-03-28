@@ -275,6 +275,85 @@ Research Request Models
      "pmid": "39876543"
    }
 
+Research Data Export
+--------------------
+
+**Module:** ``src/fluctara/research/export.py``
+
+The ``ResearchExporter`` converts study data records to portable research
+formats for use in statistical software (R, SPSS, Stata) and archival
+storage. Three output formats are supported:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 15 70
+
+   * - Format
+     - Extension
+     - Description
+   * - **CSV**
+     - ``.csv``
+     - UTF-8 encoded, RFC 4180 compliant. Column headers derived from
+       record keys. Compatible with all statistical tools.
+   * - **JSON**
+     - ``.json``
+     - Structured export with ``study_id``, ``record_count``, and
+       ``data`` array. Preserves all field types without lossy string
+       conversion.
+   * - **HDF5**
+     - ``.h5``
+     - Binary columnar format via ``h5py``. Numeric columns stored as
+       float64 arrays; string columns as variable-length UTF-8. Falls
+       back to JSON if ``h5py`` is not installed (format reported as
+       ``hdf5_fallback``).
+
+Usage
+~~~~~
+
+.. code-block:: python
+
+   from fluctara.research.export import ResearchExporter
+
+   exporter = ResearchExporter()
+   records = engine.get_study_data("study_abc")
+
+   # CSV export
+   result = exporter.export(records, fmt="csv", study_id="study_abc")
+   with open(result.filename, "wb") as f:
+       f.write(result.content)
+
+   # Filter by metric before export
+   result = exporter.export(records, fmt="json", metric="evs_avg")
+
+ExportResult Fields
+~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 15 65
+
+   * - Field
+     - Type
+     - Description
+   * - ``format``
+     - str
+     - Output format (``csv``, ``json``, ``hdf5``, or ``hdf5_fallback``)
+   * - ``record_count``
+     - int
+     - Number of records in the export
+   * - ``byte_size``
+     - int
+     - Size of the export content in bytes
+   * - ``content``
+     - bytes
+     - Raw export data ready for writing to file or streaming
+   * - ``filename``
+     - str
+     - Suggested filename (e.g., ``study_abc.csv``)
+
+The ``available_formats()`` method returns the list of formats supported
+by the current installation, accounting for whether ``h5py`` is available.
+
 Research Collaboration
 ----------------------
 

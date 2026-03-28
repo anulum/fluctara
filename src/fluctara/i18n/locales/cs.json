@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "cs",
+    "name": "Čeština",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Audio entrainment na úrovni vědomí",
+    "ok": "OK",
+    "cancel": "Zrušit",
+    "save": "Uložit",
+    "delete": "Smazat",
+    "edit": "Upravit",
+    "close": "Zavřít",
+    "back": "Zpět",
+    "next": "Další",
+    "loading": "Načítání…",
+    "error": "Chyba",
+    "success": "Úspěch",
+    "confirm": "Potvrdit",
+    "search": "Hledat",
+    "filter": "Filtr",
+    "sort": "Seřadit",
+    "refresh": "Obnovit",
+    "settings": "Nastavení",
+    "profile": "Profil",
+    "logout": "Odhlásit se",
+    "login": "Přihlásit se",
+    "signup": "Registrace"
+  },
+  "nav": {
+    "dashboard": "Přehled",
+    "sessions": "Sezení",
+    "protocols": "Protokoly",
+    "analytics": "Analytika",
+    "community": "Komunita",
+    "research": "Výzkum",
+    "settings": "Nastavení"
+  },
+  "session": {
+    "start": "Zahájit sezení",
+    "stop": "Ukončit sezení",
+    "pause": "Pauza",
+    "resume": "Pokračovat",
+    "duration": "Délka",
+    "protocol": "Protokol",
+    "evs_score": "EVS skóre",
+    "evs_grade": "Stupeň ověření",
+    "baseline": "Základ",
+    "calibrating": "Kalibrace…",
+    "in_progress": "Sezení probíhá",
+    "completed": "Sezení dokončeno",
+    "summary": "Shrnutí sezení",
+    "no_sessions": "Zatím žádná sezení"
+  },
+  "evs": {
+    "grade_a": "Vynikající",
+    "grade_b": "Dobré",
+    "grade_c": "Střední",
+    "grade_d": "Slabé",
+    "grade_f": "Minimální",
+    "score_label": "EVS",
+    "verification": "Skóre ověření entrainmentu"
+  },
+  "protocol": {
+    "frequency": "Frekvence",
+    "duration": "Délka",
+    "description": "Popis",
+    "contraindications": "Kontraindikace",
+    "evidence_level": "Úroveň důkazů",
+    "category": "Kategorie",
+    "start_protocol": "Spustit tento protokol"
+  },
+  "biometrics": {
+    "heart_rate": "Srdeční frekvence",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "Žádné biometrické zařízení",
+    "connect_device": "Připojit zařízení"
+  },
+  "notifications": {
+    "title": "Oznámení",
+    "mark_read": "Označit jako přečtené",
+    "mark_all_read": "Označit vše jako přečtené",
+    "no_notifications": "Žádná oznámení",
+    "session_complete": "Sezení dokončeno",
+    "evs_milestone": "Dosažen EVS milník",
+    "device_disconnect": "Zařízení odpojeno"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Heslo",
+    "forgot_password": "Zapomenuté heslo?",
+    "reset_password": "Obnovit heslo",
+    "create_account": "Vytvořit účet",
+    "already_have_account": "Již máte účet?",
+    "welcome_back": "Vítejte zpět"
+  },
+  "errors": {
+    "generic": "Něco se pokazilo. Zkuste to znovu.",
+    "network": "Chyba sítě. Zkontrolujte připojení.",
+    "unauthorized": "Pro pokračování se přihlaste.",
+    "not_found": "Nenalezeno.",
+    "validation": "Zkontrolujte zadané údaje."
+  },
+  "onboarding": {
+    "welcome": "Vítejte ve Fluctaře",
+    "step_profile": "Vytvořte si profil",
+    "step_goals": "Nastavte si cíle",
+    "step_baseline": "Kalibrace základu",
+    "step_first_session": "Vaše první sezení",
+    "skip": "Přeskočit"
+  }
+}

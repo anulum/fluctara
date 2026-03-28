@@ -20,7 +20,7 @@ the API layer is Python/FastAPI.
    * - **Rust**
      - 2024 edition, 11 crates
    * - **API endpoints**
-     - 709 REST + 7 WebSocket
+     - 709 REST + 10 WebSocket
    * - **Engines**
      - 47 domain engines, 37 ORM-backed persistent engines
    * - **Device adapters**
@@ -80,6 +80,9 @@ the API layer is Python/FastAPI.
    api/enterprise
    api/research
    api/privacy
+   api/spaceweather
+   api/sdk
+   api/i18n
    api/websockets
    api/remaining-endpoints
 

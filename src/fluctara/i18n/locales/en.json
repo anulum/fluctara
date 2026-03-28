@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "en",
+    "name": "English",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Consciousness-grade audio entrainment",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "close": "Close",
+    "back": "Back",
+    "next": "Next",
+    "loading": "Loading…",
+    "error": "Error",
+    "success": "Success",
+    "confirm": "Confirm",
+    "search": "Search",
+    "filter": "Filter",
+    "sort": "Sort",
+    "refresh": "Refresh",
+    "settings": "Settings",
+    "profile": "Profile",
+    "logout": "Log out",
+    "login": "Log in",
+    "signup": "Sign up"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "sessions": "Sessions",
+    "protocols": "Protocols",
+    "analytics": "Analytics",
+    "community": "Community",
+    "research": "Research",
+    "settings": "Settings"
+  },
+  "session": {
+    "start": "Start session",
+    "stop": "Stop session",
+    "pause": "Pause",
+    "resume": "Resume",
+    "duration": "Duration",
+    "protocol": "Protocol",
+    "evs_score": "EVS Score",
+    "evs_grade": "Verification Grade",
+    "baseline": "Baseline",
+    "calibrating": "Calibrating…",
+    "in_progress": "Session in progress",
+    "completed": "Session completed",
+    "summary": "Session Summary",
+    "no_sessions": "No sessions yet"
+  },
+  "evs": {
+    "grade_a": "Excellent",
+    "grade_b": "Good",
+    "grade_c": "Moderate",
+    "grade_d": "Weak",
+    "grade_f": "Minimal",
+    "score_label": "EVS",
+    "verification": "Entrainment Verification Score"
+  },
+  "protocol": {
+    "frequency": "Frequency",
+    "duration": "Duration",
+    "description": "Description",
+    "contraindications": "Contraindications",
+    "evidence_level": "Evidence level",
+    "category": "Category",
+    "start_protocol": "Start this protocol"
+  },
+  "biometrics": {
+    "heart_rate": "Heart rate",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "No biometric device connected",
+    "connect_device": "Connect device"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "mark_read": "Mark as read",
+    "mark_all_read": "Mark all as read",
+    "no_notifications": "No notifications",
+    "session_complete": "Session finished",
+    "evs_milestone": "EVS milestone reached",
+    "device_disconnect": "Device disconnected"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "forgot_password": "Forgot password?",
+    "reset_password": "Reset password",
+    "create_account": "Create account",
+    "already_have_account": "Already have an account?",
+    "welcome_back": "Welcome back"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again.",
+    "network": "Network error. Check your connection.",
+    "unauthorized": "Please log in to continue.",
+    "not_found": "Not found.",
+    "validation": "Please check your input."
+  },
+  "onboarding": {
+    "welcome": "Welcome to Fluctara",
+    "step_profile": "Create your profile",
+    "step_goals": "Set your goals",
+    "step_baseline": "Baseline calibration",
+    "step_first_session": "Your first session",
+    "skip": "Skip for now"
+  }
+}

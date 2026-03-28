@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "de",
+    "name": "Deutsch",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Audio-Entrainment auf Bewusstseinsebene",
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "delete": "Löschen",
+    "edit": "Bearbeiten",
+    "close": "Schließen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "loading": "Laden…",
+    "error": "Fehler",
+    "success": "Erfolg",
+    "confirm": "Bestätigen",
+    "search": "Suchen",
+    "filter": "Filter",
+    "sort": "Sortieren",
+    "refresh": "Aktualisieren",
+    "settings": "Einstellungen",
+    "profile": "Profil",
+    "logout": "Abmelden",
+    "login": "Anmelden",
+    "signup": "Registrieren"
+  },
+  "nav": {
+    "dashboard": "Übersicht",
+    "sessions": "Sitzungen",
+    "protocols": "Protokolle",
+    "analytics": "Analytik",
+    "community": "Gemeinschaft",
+    "research": "Forschung",
+    "settings": "Einstellungen"
+  },
+  "session": {
+    "start": "Sitzung starten",
+    "stop": "Sitzung beenden",
+    "pause": "Pause",
+    "resume": "Fortsetzen",
+    "duration": "Dauer",
+    "protocol": "Protokoll",
+    "evs_score": "EVS-Wert",
+    "evs_grade": "Verifikationsstufe",
+    "baseline": "Grundlinie",
+    "calibrating": "Kalibrierung…",
+    "in_progress": "Sitzung läuft",
+    "completed": "Sitzung abgeschlossen",
+    "summary": "Sitzungsübersicht",
+    "no_sessions": "Noch keine Sitzungen"
+  },
+  "evs": {
+    "grade_a": "Ausgezeichnet",
+    "grade_b": "Gut",
+    "grade_c": "Mittel",
+    "grade_d": "Schwach",
+    "grade_f": "Minimal",
+    "score_label": "EVS",
+    "verification": "Entrainment-Verifikationswert"
+  },
+  "protocol": {
+    "frequency": "Frequenz",
+    "duration": "Dauer",
+    "description": "Beschreibung",
+    "contraindications": "Kontraindikationen",
+    "evidence_level": "Evidenzstufe",
+    "category": "Kategorie",
+    "start_protocol": "Protokoll starten"
+  },
+  "biometrics": {
+    "heart_rate": "Herzfrequenz",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "Kein biometrisches Gerät verbunden",
+    "connect_device": "Gerät verbinden"
+  },
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "mark_read": "Als gelesen markieren",
+    "mark_all_read": "Alle als gelesen markieren",
+    "no_notifications": "Keine Benachrichtigungen",
+    "session_complete": "Sitzung abgeschlossen",
+    "evs_milestone": "EVS-Meilenstein erreicht",
+    "device_disconnect": "Gerät getrennt"
+  },
+  "auth": {
+    "email": "E-Mail",
+    "password": "Passwort",
+    "forgot_password": "Passwort vergessen?",
+    "reset_password": "Passwort zurücksetzen",
+    "create_account": "Konto erstellen",
+    "already_have_account": "Bereits ein Konto?",
+    "welcome_back": "Willkommen zurück"
+  },
+  "errors": {
+    "generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+    "network": "Netzwerkfehler. Überprüfen Sie Ihre Verbindung.",
+    "unauthorized": "Bitte melden Sie sich an.",
+    "not_found": "Nicht gefunden.",
+    "validation": "Bitte überprüfen Sie Ihre Eingabe."
+  },
+  "onboarding": {
+    "welcome": "Willkommen bei Fluctara",
+    "step_profile": "Profil erstellen",
+    "step_goals": "Ziele festlegen",
+    "step_baseline": "Grundlinien-Kalibrierung",
+    "step_first_session": "Ihre erste Sitzung",
+    "skip": "Überspringen"
+  }
+}

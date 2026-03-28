@@ -1,0 +1,230 @@
+Internationalization & Accessibility
+=====================================
+
+**Module:** ``src/fluctara/i18n/engine.py``
+**API Prefix:** ``/api/v1/i18n``
+
+The i18n engine provides translation management, accessibility profiles,
+WCAG audit capabilities, and ARIA label generation. The locale data lives
+in JSON files under ``src/fluctara/i18n/locales/``.
+
+Supported Languages
+-------------------
+
+Fluctara supports 20 languages across 4 scripts and 2 text directions:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 25 25 10
+
+   * - Code
+     - Name
+     - Native Name
+     - Direction
+   * - ``en``
+     - English
+     - English
+     - LTR
+   * - ``es``
+     - Spanish
+     - Español
+     - LTR
+   * - ``fr``
+     - French
+     - Français
+     - LTR
+   * - ``de``
+     - German
+     - Deutsch
+     - LTR
+   * - ``it``
+     - Italian
+     - Italiano
+     - LTR
+   * - ``pt``
+     - Portuguese
+     - Português
+     - LTR
+   * - ``nl``
+     - Dutch
+     - Nederlands
+     - LTR
+   * - ``pl``
+     - Polish
+     - Polski
+     - LTR
+   * - ``cs``
+     - Czech
+     - Čeština
+     - LTR
+   * - ``sk``
+     - Slovak
+     - Slovenčina
+     - LTR
+   * - ``ru``
+     - Russian
+     - Russkij
+     - LTR
+   * - ``uk``
+     - Ukrainian
+     - Ukraїnska
+     - LTR
+   * - ``ja``
+     - Japanese
+     - 日本語
+     - LTR
+   * - ``ko``
+     - Korean
+     - 한국어
+     - LTR
+   * - ``zh``
+     - Chinese (Simplified)
+     - 中文
+     - LTR
+   * - ``zh-TW``
+     - Chinese (Traditional)
+     - 中文
+     - LTR
+   * - ``ar``
+     - Arabic
+     - العربية
+     - RTL
+   * - ``he``
+     - Hebrew
+     - עברית
+     - RTL
+   * - ``fa``
+     - Persian
+     - فارسی
+     - RTL
+   * - ``ur``
+     - Urdu
+     - اردو
+     - RTL
+
+Locale File Structure
+---------------------
+
+Each locale is a JSON file at ``i18n/locales/{code}.json`` with this
+structure:
+
+.. code-block:: json
+
+   {
+     "meta": {
+       "language": "en",
+       "name": "English",
+       "direction": "ltr",
+       "version": "1.0.0"
+     },
+     "common": {
+       "app_name": "Fluctara",
+       "ok": "OK",
+       "cancel": "Cancel",
+       "..."
+     },
+     "nav": { "..." },
+     "session": { "..." },
+     "evs": { "..." },
+     "protocol": { "..." },
+     "biometrics": { "..." },
+     "notifications": { "..." },
+     "auth": { "..." },
+     "errors": { "..." },
+     "onboarding": { "..." }
+   }
+
+Translation Sections
+~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Section
+     - Coverage
+   * - ``meta``
+     - Language code, display name, text direction (``ltr``/``rtl``),
+       version
+   * - ``common``
+     - Shared UI labels: app name, tagline, buttons (OK, Cancel, Save,
+       Delete, Edit, Close), status messages, navigation
+   * - ``nav``
+     - Navigation labels: Dashboard, Sessions, Protocols, Analytics,
+       Community, Research, Settings
+   * - ``session``
+     - Session lifecycle: start/stop/pause/resume, duration, protocol,
+       EVS labels, calibration, progress states
+   * - ``evs``
+     - EVS grade names (A=Excellent through F=Minimal), score labels,
+       verification description
+   * - ``protocol``
+     - Protocol metadata: frequency, duration, description,
+       contraindications, evidence level, category
+   * - ``biometrics``
+     - Biometric labels: heart rate, HRV, RMSSD, EEG, device
+       connection messages
+   * - ``notifications``
+     - Notification UI: title, mark read/all read, empty state,
+       notification type labels
+   * - ``auth``
+     - Authentication: email, password, forgot/reset password, account
+       creation, welcome
+   * - ``errors``
+     - Error messages: generic, network, unauthorized, not found,
+       validation
+   * - ``onboarding``
+     - Onboarding wizard: welcome, profile/goals/baseline/first-session
+       steps, skip option
+
+Available Locales
+~~~~~~~~~~~~~~~~~
+
+Four locale files ship with the engine:
+
+- **en** (English) — canonical reference locale
+- **sk** (Slovak) — primary project locale
+- **de** (German) — Central European
+- **cs** (Czech) — Central European
+
+All non-English locales are validated to have identical section and key
+structure to the English reference. The test suite enforces this at CI
+time.
+
+Adding a New Locale
+~~~~~~~~~~~~~~~~~~~
+
+1. Copy ``locales/en.json`` to ``locales/{code}.json``.
+2. Update the ``meta`` section with the correct language code, name,
+   and direction.
+3. Translate all string values. Do not add, remove, or rename keys.
+4. Run ``pytest tests/unit/test_i18n_locales.py`` to verify structural
+   conformance.
+
+Accessibility
+-------------
+
+The i18n engine includes accessibility support:
+
+Color Blind Modes
+~~~~~~~~~~~~~~~~~
+
+- ``none`` — Standard color palette
+- ``protanopia`` — Red-blind adaptation
+- ``deuteranopia`` — Green-blind adaptation
+- ``tritanopia`` — Blue-blind adaptation
+- ``achromat`` — Full monochromatic mode
+
+Contrast Modes
+~~~~~~~~~~~~~~
+
+- ``normal`` — Standard contrast (WCAG AA)
+- ``enhanced`` — Increased contrast
+- ``high_contrast`` — Maximum contrast (WCAG AAA)
+
+WCAG Compliance Levels
+~~~~~~~~~~~~~~~~~~~~~~
+
+The engine supports audit targets at WCAG A, AA, and AAA levels. The
+accessibility profile system tracks per-user preferences for color blind
+mode, contrast mode, font scaling, and screen reader optimization.

@@ -1,0 +1,126 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Research data export: CSV, JSON, HDF5 format converters."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+
+class ExportFormat(StrEnum):
+    CSV = "csv"
+    JSON = "json"
+    HDF5 = "hdf5"
+
+
+@dataclass
+class ExportResult:
+    format: str
+    record_count: int
+    byte_size: int
+    content: bytes
+    filename: str
+
+
+class ResearchExporter:
+    """Converts study data records to portable research formats."""
+
+    def export(
+        self,
+        records: list[dict[str, Any]],
+        fmt: str = "csv",
+        study_id: str = "unknown",
+        metric: str | None = None,
+    ) -> ExportResult:
+        if metric:
+            records = [r for r in records if r.get("metric") == metric]
+
+        if fmt == "hdf5":
+            return self._to_hdf5(records, study_id)
+        if fmt == "json":
+            return self._to_json(records, study_id)
+        return self._to_csv(records, study_id)
+
+    def _to_csv(self, records: list[dict[str, Any]], study_id: str) -> ExportResult:
+        if not records:
+            content = b""
+            return ExportResult("csv", 0, 0, content, f"{study_id}.csv")
+
+        buf = io.StringIO()
+        fields = list(records[0].keys())
+        writer = csv.DictWriter(buf, fieldnames=fields)
+        writer.writeheader()
+        for row in records:
+            writer.writerow(row)
+
+        data = buf.getvalue().encode("utf-8")
+        return ExportResult("csv", len(records), len(data), data, f"{study_id}.csv")
+
+    def _to_json(self, records: list[dict[str, Any]], study_id: str) -> ExportResult:
+        payload = {
+            "study_id": study_id,
+            "record_count": len(records),
+            "data": records,
+        }
+        data = json.dumps(payload, indent=2, default=str).encode("utf-8")
+        return ExportResult("json", len(records), len(data), data, f"{study_id}.json")
+
+    def _to_hdf5(self, records: list[dict[str, Any]], study_id: str) -> ExportResult:
+        try:
+            import h5py
+            import numpy as np
+        except ImportError:
+            return self._to_hdf5_fallback(records, study_id)
+
+        buf = io.BytesIO()
+        with h5py.File(buf, "w") as f:
+            grp = f.create_group(study_id)
+            grp.attrs["record_count"] = len(records)
+
+            if not records:
+                data = buf.getvalue()
+                return ExportResult("hdf5", 0, len(data), data, f"{study_id}.h5")
+
+            # Separate numeric and string columns
+            for key in records[0]:
+                values = [r.get(key) for r in records]
+                if all(isinstance(v, (int, float)) for v in values if v is not None):
+                    arr = np.array([v if v is not None else float("nan") for v in values])
+                    grp.create_dataset(key, data=arr)
+                else:
+                    str_vals = [str(v) if v is not None else "" for v in values]
+                    dt = h5py.string_dtype()
+                    grp.create_dataset(key, data=str_vals, dtype=dt)
+
+        data = buf.getvalue()
+        return ExportResult("hdf5", len(records), len(data), data, f"{study_id}.h5")
+
+    def _to_hdf5_fallback(self, records: list[dict[str, Any]], study_id: str) -> ExportResult:
+        """Fallback when h5py is not installed — exports as JSON with .h5.json extension."""
+        result = self._to_json(records, study_id)
+        return ExportResult(
+            "hdf5_fallback",
+            result.record_count,
+            result.byte_size,
+            result.content,
+            f"{study_id}.h5.json",
+        )
+
+    def available_formats(self) -> list[str]:
+        fmts = ["csv", "json"]
+        try:
+            import h5py  # noqa: F401
+
+            fmts.append("hdf5")
+        except ImportError:
+            fmts.append("hdf5_fallback")
+        return fmts

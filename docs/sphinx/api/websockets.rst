@@ -1,7 +1,7 @@
 WebSocket Endpoints
 ===================
 
-Fluctara exposes 7 WebSocket endpoints for real-time streaming. All
+Fluctara exposes 10 WebSocket endpoints for real-time streaming. All
 endpoints follow the same connection pattern:
 
 1. Client opens a WebSocket connection to the endpoint path.
@@ -45,6 +45,15 @@ actions.
    * - ``/ws/ssgf``
      - ``ssgf.py``
      - Real-time SSGF geometry evolution
+   * - ``/ws/notifications``
+     - ``notifications.py``
+     - Real-time notification delivery
+   * - ``/ws/group``
+     - ``group_session.py``
+     - Group session synchronization
+   * - ``/ws/cymatics``
+     - ``cymatics.py``
+     - Cymatics pattern streaming
 
 /ws/closedloop
 --------------
@@ -485,6 +494,228 @@ SSGF step log data
        "pgbo_params": {"lr_z": 0.009}
      }
    }
+
+/ws/notifications
+-----------------
+
+Real-time notification delivery. Clients subscribe to a user's
+notification stream and receive push notifications as they are sent.
+The endpoint also provides read/dismiss/stats operations.
+
+The ``NotificationEngine`` manages templates, alert rules, escalation
+policies, and user preferences (quiet hours, digest frequency, muted
+categories). Notifications sent via this endpoint are broadcast to all
+active WebSocket connections for the target user.
+
+Actions
+~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 35 50
+
+   * - Action
+     - Client sends
+     - Server responds
+   * - ``subscribe``
+     - ``{"action": "subscribe", "user_id": "u1"}``
+     - ``{"type": "subscribed", "user_id": "u1", "unread_count": 3}``.
+       Registers this connection to receive push notifications for the
+       given user. Required before any other action.
+   * - ``list``
+     - ``{"action": "list", "limit": 50, "status": "delivered"}``
+     - ``{"type": "notifications", "items": [...]}``.
+       Returns up to ``limit`` notifications, optionally filtered by
+       status (``delivered``, ``read``, ``dismissed``).
+   * - ``send``
+     - .. code-block:: json
+
+          {
+            "action": "send",
+            "template_id": "system_alert",
+            "target_user_id": "u2",
+            "context": {"alert_title": "Test", "alert_body": "Hello"}
+          }
+     - Broadcasts ``{"type": "notification", "data": {...}}`` to all
+       connections for the target user, then returns
+       ``{"type": "sent", "notification_id": "abc123"}`` to the sender.
+       If ``target_user_id`` is omitted, sends to the subscribed user.
+   * - ``mark_read``
+     - ``{"action": "mark_read", "notification_id": "abc123"}``
+     - ``{"type": "marked_read", "ok": true}``
+   * - ``mark_all_read``
+     - ``{"action": "mark_all_read"}``
+     - ``{"type": "all_read", "count": 5}`` with the number of
+       notifications transitioned from ``delivered`` to ``read``.
+   * - ``dismiss``
+     - ``{"action": "dismiss", "notification_id": "abc123"}``
+     - ``{"type": "dismissed", "ok": true}``
+   * - ``stats``
+     - ``{"action": "stats"}``
+     - ``{"type": "stats", "total": 12, "unread": 3, "read": 7, "dismissed": 2}``
+   * - ``evaluate_rules``
+     - ``{"action": "evaluate_rules", "metrics": {"evs": 0.85}}``
+     - Evaluates alert rules against the provided metrics. Fires
+       matching rules (respecting cooldowns) and broadcasts resulting
+       notifications. Returns
+       ``{"type": "rules_evaluated", "fired_count": 1}``.
+
+Built-in notification templates: ``session_complete``, ``evs_milestone``,
+``device_disconnect``, ``system_alert``.
+
+/ws/group
+---------
+
+Real-time group session synchronization. Multiple clients join a shared
+room, start synchronized entrainment sessions, exchange EVS scores, and
+chat. The host creates the room and controls session start/end.
+
+The ``GroupSessionManager`` manages room lifecycle: WAITING → ACTIVE →
+ENDED. Participants join while the room is waiting or active. EVS updates
+are broadcast to all room members with a running group average.
+
+Actions
+~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 35 50
+
+   * - Action
+     - Client sends
+     - Server responds
+   * - ``create``
+     - .. code-block:: json
+
+          {
+            "action": "create",
+            "user_id": "host1",
+            "protocol_id": "alpha",
+            "max_participants": 10,
+            "display_name": "Host"
+          }
+     - ``{"type": "room_created", "room_id": "abc123", "protocol_id": "alpha", "max_participants": 10}``.
+       The host is automatically added as a participant.
+   * - ``join``
+     - .. code-block:: json
+
+          {
+            "action": "join",
+            "user_id": "u2",
+            "room_id": "abc123",
+            "display_name": "Alice"
+          }
+     - ``{"type": "joined", "room_id": "abc123"}`` to the joiner.
+       Broadcasts ``{"type": "participant_joined", "user_id": "u2", "display_name": "Alice"}``
+       to all other room members.
+   * - ``start``
+     - ``{"action": "start"}``
+     - Broadcasts ``{"type": "session_started", "room_id": "abc123"}``
+       to all room members. Only the host can start. The room must be
+       in WAITING status.
+   * - ``evs_update``
+     - ``{"action": "evs_update", "evs_score": 0.75}``
+     - Broadcasts to all room members:
+
+       .. code-block:: json
+
+          {
+            "type": "evs_update",
+            "user_id": "u2",
+            "evs_score": 0.75,
+            "group_avg": 0.72
+          }
+   * - ``chat``
+     - ``{"action": "chat", "text": "Great session!"}``
+     - Broadcasts ``{"type": "chat", "user_id": "u2", "text": "Great session!"}``
+       to all room members.
+   * - ``status``
+     - ``{"action": "status"}``
+     - .. code-block:: json
+
+          {
+            "type": "room_status",
+            "room_id": "abc123",
+            "status": "active",
+            "participants": [
+              {"user_id": "host1", "display_name": "Host", "evs_score": 0.68},
+              {"user_id": "u2", "display_name": "Alice", "evs_score": 0.75}
+            ],
+            "group_avg": 0.72
+          }
+   * - ``end``
+     - ``{"action": "end"}``
+     - Broadcasts ``{"type": "session_ended", "room_id": "abc123", "group_avg": 0.72}``
+       to all room members.
+
+When a participant disconnects, ``{"type": "participant_left", "user_id": "..."}``
+is broadcast to remaining room members.
+
+/ws/cymatics
+------------
+
+Streams cymatics visualization data — Chladni plate patterns, Faraday
+waves, Lissajous curves, oscilloscope waveforms, and frequency spectra.
+The ``CymaticsEngine`` generates high-resolution pattern data using
+NumPy, with optional Rust acceleration for Chladni/Faraday calculations.
+
+Actions
+~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 35 50
+
+   * - Action
+     - Client sends
+     - Server responds
+   * - ``configure``
+     - ``{"action": "configure", "resolution": 128}``
+     - ``{"type": "configured", "resolution": 128}``.
+       Sets the grid resolution for pattern generation. Default 128.
+   * - ``chladni``
+     - ``{"action": "chladni", "m": 3, "n": 5, "frequency": 440.0}``
+     - .. code-block:: json
+
+          {
+            "type": "chladni",
+            "m": 3,
+            "n": 5,
+            "frequency": 440.0,
+            "resolution": 128,
+            "data": [[...], ...],
+            "nodal_fraction": 0.12
+          }
+
+       The ``data`` field is a 2D array of normalized amplitudes
+       (−1 to 1). ``nodal_fraction`` is the proportion of near-zero
+       points (nodal lines).
+   * - ``faraday``
+     - .. code-block:: json
+
+          {
+            "action": "faraday",
+            "frequency": 80.0,
+            "amplitude": 0.8,
+            "viscosity": 0.1
+          }
+     - ``{"type": "faraday", ...}`` with a polar-coordinate Faraday
+       wave pattern on a circular domain. Uses Bessel function J₀.
+   * - ``lissajous``
+     - ``{"action": "lissajous", "freq_x": 3.0, "freq_y": 4.0, "phase_offset": 0.0}``
+     - ``{"type": "lissajous", ...}`` with parametric Lissajous curve
+       data (x/y arrays).
+   * - ``oscilloscope``
+     - ``{"action": "oscilloscope", "frequency": 10.0, "sample_rate": 256.0, "duration_s": 1.0}``
+     - ``{"type": "oscilloscope", ...}`` with a time-domain waveform.
+   * - ``spectrum``
+     - ``{"action": "spectrum", "frequencies": [10.0, 20.0], "amplitudes": [1.0, 0.5], "sample_rate": 256.0}``
+     - ``{"type": "spectrum", ...}`` with frequency-domain analysis of
+       the composite signal.
+
+A ``configure`` call is optional — if omitted, the engine defaults to
+resolution 128. Each pattern action creates a new engine if one has
+not been configured.
 
 Connection Example
 ------------------

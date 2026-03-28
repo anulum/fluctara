@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "sk",
+    "name": "Slovenčina",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Audio entrainment na úrovni vedomia",
+    "ok": "OK",
+    "cancel": "Zrušiť",
+    "save": "Uložiť",
+    "delete": "Vymazať",
+    "edit": "Upraviť",
+    "close": "Zavrieť",
+    "back": "Späť",
+    "next": "Ďalej",
+    "loading": "Načítava sa…",
+    "error": "Chyba",
+    "success": "Úspech",
+    "confirm": "Potvrdiť",
+    "search": "Hľadať",
+    "filter": "Filter",
+    "sort": "Zoradiť",
+    "refresh": "Obnoviť",
+    "settings": "Nastavenia",
+    "profile": "Profil",
+    "logout": "Odhlásiť sa",
+    "login": "Prihlásiť sa",
+    "signup": "Registrácia"
+  },
+  "nav": {
+    "dashboard": "Prehľad",
+    "sessions": "Sedenia",
+    "protocols": "Protokoly",
+    "analytics": "Analytika",
+    "community": "Komunita",
+    "research": "Výskum",
+    "settings": "Nastavenia"
+  },
+  "session": {
+    "start": "Začať sedenie",
+    "stop": "Ukončiť sedenie",
+    "pause": "Pauza",
+    "resume": "Pokračovať",
+    "duration": "Trvanie",
+    "protocol": "Protokol",
+    "evs_score": "EVS skóre",
+    "evs_grade": "Stupeň overenia",
+    "baseline": "Základ",
+    "calibrating": "Kalibrácia…",
+    "in_progress": "Sedenie prebieha",
+    "completed": "Sedenie dokončené",
+    "summary": "Zhrnutie sedenia",
+    "no_sessions": "Zatiaľ žiadne sedenia"
+  },
+  "evs": {
+    "grade_a": "Výborné",
+    "grade_b": "Dobré",
+    "grade_c": "Stredné",
+    "grade_d": "Slabé",
+    "grade_f": "Minimálne",
+    "score_label": "EVS",
+    "verification": "Skóre overenia entrainmentu"
+  },
+  "protocol": {
+    "frequency": "Frekvencia",
+    "duration": "Trvanie",
+    "description": "Popis",
+    "contraindications": "Kontraindikácie",
+    "evidence_level": "Úroveň dôkazov",
+    "category": "Kategória",
+    "start_protocol": "Spustiť tento protokol"
+  },
+  "biometrics": {
+    "heart_rate": "Srdcová frekvencia",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "Žiadne biometrické zariadenie",
+    "connect_device": "Pripojiť zariadenie"
+  },
+  "notifications": {
+    "title": "Upozornenia",
+    "mark_read": "Označiť ako prečítané",
+    "mark_all_read": "Označiť všetky ako prečítané",
+    "no_notifications": "Žiadne upozornenia",
+    "session_complete": "Sedenie dokončené",
+    "evs_milestone": "Dosiahnutý EVS míľnik",
+    "device_disconnect": "Zariadenie odpojené"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Heslo",
+    "forgot_password": "Zabudnuté heslo?",
+    "reset_password": "Obnoviť heslo",
+    "create_account": "Vytvoriť účet",
+    "already_have_account": "Už máte účet?",
+    "welcome_back": "Vitajte späť"
+  },
+  "errors": {
+    "generic": "Niečo sa pokazilo. Skúste to znova.",
+    "network": "Chyba siete. Skontrolujte pripojenie.",
+    "unauthorized": "Pre pokračovanie sa prihláste.",
+    "not_found": "Nenájdené.",
+    "validation": "Skontrolujte zadané údaje."
+  },
+  "onboarding": {
+    "welcome": "Vitajte vo Fluctare",
+    "step_profile": "Vytvorte si profil",
+    "step_goals": "Nastavte si ciele",
+    "step_baseline": "Kalibrácia základu",
+    "step_first_session": "Vaše prvé sedenie",
+    "skip": "Preskočiť"
+  }
+}

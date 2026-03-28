@@ -106,5 +106,8 @@ WS_ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.ws.closedloop"),
     LazyRouter("fluctara.ws.devices"),
     LazyRouter("fluctara.ws.orchestrator"),
+    LazyRouter("fluctara.ws.notifications"),
+    LazyRouter("fluctara.ws.group_session"),
+    LazyRouter("fluctara.ws.cymatics"),
 ]
 # fmt: on

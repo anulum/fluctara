@@ -1,0 +1,189 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""WebSocket endpoint for real-time group session synchronization."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from fluctara.sessions.group import GroupSessionManager
+
+router = APIRouter()
+
+_manager: GroupSessionManager | None = None
+_room_clients: dict[str, dict[str, WebSocket]] = {}  # room_id -> {user_id: ws}
+
+
+def _lazy_manager() -> GroupSessionManager:
+    global _manager
+    if _manager is None:
+        _manager = GroupSessionManager()
+    return _manager
+
+
+async def _broadcast_room(room_id: str, payload: dict[str, Any], exclude: str | None = None) -> None:
+    """Send payload to all connected clients in a room, optionally excluding one user."""
+    clients = _room_clients.get(room_id, {})
+    dead: list[str] = []
+    for uid, ws in clients.items():
+        if uid == exclude:
+            continue
+        try:
+            await ws.send_json(payload)
+        except Exception:
+            dead.append(uid)
+    for uid in dead:
+        clients.pop(uid, None)
+
+
+@router.websocket("/ws/group")
+async def group_session_stream(ws: WebSocket) -> None:
+    await ws.accept()
+    mgr = _lazy_manager()
+    user_id: str | None = None
+    room_id: str | None = None
+
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action")
+
+            if action == "create":
+                uid = msg.get("user_id")
+                if not uid:
+                    await ws.send_json({"type": "error", "msg": "user_id required"})
+                    continue
+                user_id = uid
+                protocol_id = msg.get("protocol_id")
+                max_p = msg.get("max_participants", 10)
+                room = mgr.create_room(user_id, protocol_id, max_p)
+                room_id = room.room_id
+                mgr.join_room(room_id, user_id, msg.get("display_name", "Host"))
+                _room_clients.setdefault(room_id, {})[user_id] = ws
+                await ws.send_json({
+                    "type": "room_created",
+                    "room_id": room_id,
+                    "protocol_id": protocol_id,
+                    "max_participants": max_p,
+                })
+
+            elif action == "join":
+                uid = msg.get("user_id")
+                display_name = msg.get("display_name", "")
+                rid = msg.get("room_id")
+                if not uid or not rid:
+                    await ws.send_json({"type": "error", "msg": "user_id and room_id required"})
+                    continue
+                ok = mgr.join_room(rid, uid, display_name)
+                if not ok:
+                    await ws.send_json({"type": "error", "msg": "cannot join room"})
+                    continue
+                user_id = uid
+                room_id = rid
+                _room_clients.setdefault(room_id, {})[user_id] = ws
+                await ws.send_json({"type": "joined", "room_id": room_id})
+                await _broadcast_room(room_id, {
+                    "type": "participant_joined",
+                    "user_id": user_id,
+                    "display_name": display_name,
+                }, exclude=user_id)
+
+            elif action == "start":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                ok = mgr.start_room(room_id, user_id)
+                if not ok:
+                    await ws.send_json({"type": "error", "msg": "cannot start (not host or not waiting)"})
+                    continue
+                await _broadcast_room(room_id, {"type": "session_started", "room_id": room_id})
+
+            elif action == "evs_update":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                score = msg.get("evs_score")
+                if score is None:
+                    await ws.send_json({"type": "error", "msg": "evs_score required"})
+                    continue
+                mgr.update_evs(room_id, user_id, float(score))
+                avg = mgr.group_evs_avg(room_id)
+                await _broadcast_room(room_id, {
+                    "type": "evs_update",
+                    "user_id": user_id,
+                    "evs_score": score,
+                    "group_avg": avg,
+                })
+
+            elif action == "chat":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                text = msg.get("text", "")
+                if not text:
+                    await ws.send_json({"type": "error", "msg": "text required"})
+                    continue
+                await _broadcast_room(room_id, {
+                    "type": "chat",
+                    "user_id": user_id,
+                    "text": text,
+                })
+
+            elif action == "status":
+                if not room_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                room = mgr.get_room(room_id)
+                if not room:
+                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    continue
+                participants = [
+                    {"user_id": p.user_id, "display_name": p.display_name, "evs_score": p.evs_score}
+                    for p in room.participants
+                ]
+                avg = mgr.group_evs_avg(room_id)
+                await ws.send_json({
+                    "type": "room_status",
+                    "room_id": room_id,
+                    "status": room.status.value,
+                    "participants": participants,
+                    "group_avg": avg,
+                })
+
+            elif action == "end":
+                if not room_id or not user_id:
+                    await ws.send_json({"type": "error", "msg": "not in a room"})
+                    continue
+                room = mgr.end_room(room_id)
+                if not room:
+                    await ws.send_json({"type": "error", "msg": "room not found"})
+                    continue
+                avg = mgr.group_evs_avg(room_id)
+                await _broadcast_room(room_id, {
+                    "type": "session_ended",
+                    "room_id": room_id,
+                    "group_avg": avg,
+                })
+
+            else:
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if room_id and user_id and room_id in _room_clients:
+            _room_clients[room_id].pop(user_id, None)
+            if _room_clients[room_id]:
+                import asyncio
+                asyncio.ensure_future(_broadcast_room(room_id, {
+                    "type": "participant_left",
+                    "user_id": user_id,
+                }))
+            else:
+                del _room_clients[room_id]
