@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from fluctara.privacy.engine import AnonymizationLevel, PrivacyEngine
+from fluctara.privacy.engine import AnonymizationLevel, PrivacyEngine, _hmac_pseudonymize
 
 
 def _eng():
@@ -95,3 +95,37 @@ def test_audit_log():
     assert len(log) == 2
     assert log[0].action == "consent_recorded"
     assert log[1].action == "data_exported"
+
+
+def test_hmac_pseudonymize_deterministic():
+    key = b"test-key"
+    assert _hmac_pseudonymize("alice@x.com", key) == _hmac_pseudonymize("alice@x.com", key)
+
+
+def test_hmac_pseudonymize_key_dependent():
+    val = "alice@x.com"
+    h1 = _hmac_pseudonymize(val, b"key-a")
+    h2 = _hmac_pseudonymize(val, b"key-b")
+    assert h1 != h2
+
+
+def test_hmac_pseudonymize_length():
+    assert len(_hmac_pseudonymize("any-value", b"key")) == 12
+
+
+def test_pseudonymize_with_custom_key():
+    key = b"custom-secret-key"
+    eng = PrivacyEngine(hmac_key=key)
+    record = {"email": "test@x.com", "score": 85}
+    anon = eng.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
+    assert anon["email"] == _hmac_pseudonymize("test@x.com", key)
+    assert anon["score"] == 85
+
+
+def test_different_keys_produce_different_pseudonyms():
+    record = {"email": "test@x.com"}
+    eng1 = PrivacyEngine(hmac_key=b"key-1")
+    eng2 = PrivacyEngine(hmac_key=b"key-2")
+    p1 = eng1.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)["email"]
+    p2 = eng2.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)["email"]
+    assert p1 != p2

@@ -23,14 +23,17 @@ from fluctara.privacy.engine import (
     AuditRecord,
     ConsentStatus,
     DataExport,
+    _default_hmac_key,
+    _hmac_pseudonymize,
 )
 
 
 class ORMPrivacyEngine:
     """Drop-in for PrivacyEngine with SQLAlchemy persistence."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, hmac_key: bytes | None = None):
         self._db = db
+        self._hmac_key = hmac_key or _default_hmac_key()
 
     def record_consent(
         self,
@@ -141,7 +144,7 @@ class ORMPrivacyEngine:
             if field_name in result:
                 if level == AnonymizationLevel.PSEUDONYMIZED:
                     val = str(result[field_name])
-                    result[field_name] = hashlib.sha256(val.encode()).hexdigest()[:12]
+                    result[field_name] = _hmac_pseudonymize(val, self._hmac_key)
                 else:
                     result[field_name] = "[REDACTED]"
         return result

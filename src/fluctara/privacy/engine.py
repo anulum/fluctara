@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import os
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -71,12 +73,25 @@ class AuditRecord:
     ip_address: str | None = None
 
 
+def _default_hmac_key() -> bytes:
+    key = os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY", "")
+    if key:
+        return key.encode()
+    return b"fluctara-privacy-default-key-change-in-production"
+
+
+def _hmac_pseudonymize(value: str, key: bytes) -> str:
+    """HMAC-SHA256 pseudonymization. Keyed hash prevents rainbow-table attacks."""
+    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()[:12]
+
+
 class PrivacyEngine:
     """In-memory privacy engine. Production should wire to SQLAlchemy models."""
 
-    def __init__(self) -> None:
+    def __init__(self, hmac_key: bytes | None = None) -> None:
         self._consents: dict[str, dict[str, ConsentStatus]] = {}
         self._audit_log: list[AuditRecord] = []
+        self._hmac_key = hmac_key or _default_hmac_key()
 
     def record_consent(
         self,
@@ -152,7 +167,7 @@ class PrivacyEngine:
             if field_name in result:
                 if level == AnonymizationLevel.PSEUDONYMIZED:
                     val = str(result[field_name])
-                    result[field_name] = hashlib.sha256(val.encode()).hexdigest()[:12]
+                    result[field_name] = _hmac_pseudonymize(val, self._hmac_key)
                 else:
                     result[field_name] = "[REDACTED]"
         return result

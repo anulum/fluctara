@@ -13,13 +13,18 @@ from fastapi.testclient import TestClient
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 
 
-def _make_app(max_requests: int = 5, prefix: str | None = None) -> FastAPI:
+def _make_app(
+    max_requests: int = 5,
+    prefix: str | None = None,
+    trusted_proxies: frozenset[str] | None = None,
+) -> FastAPI:
     app = FastAPI()
     app.add_middleware(
         RateLimiterMiddleware,
         requests_per_window=max_requests,
         window_seconds=60,
         path_prefix=prefix,
+        trusted_proxies=trusted_proxies,
     )
 
     @app.get("/test")
@@ -75,3 +80,41 @@ def test_prefix_filter_only_matches():
     # /other should still work
     resp = client.get("/other")
     assert resp.status_code == 200
+
+
+def test_ignores_xff_from_untrusted_client():
+    """X-Forwarded-For from non-trusted IP must be ignored."""
+    app = _make_app(max_requests=2, trusted_proxies=frozenset({"10.0.0.1"}))
+    client = TestClient(app)
+    # Spoofed header — direct client is testclient (not 10.0.0.1), so XFF is ignored
+    for _ in range(2):
+        client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"})
+    resp = client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"})
+    # Should be rate-limited on REAL IP, not the spoofed ones
+    assert resp.status_code == 429
+
+
+def test_trusts_xff_from_trusted_proxy():
+    """X-Forwarded-For from trusted proxy IP should be used for rate limiting."""
+    # TestClient connects from 'testclient' host
+    app = _make_app(max_requests=2, trusted_proxies=frozenset({"testclient"}))
+    client = TestClient(app)
+    # Same XFF IP — should rate-limit on 1.2.3.4
+    for _ in range(2):
+        client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"})
+    resp = client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"})
+    assert resp.status_code == 429
+    # Different XFF IP — should NOT be rate-limited
+    resp = client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"})
+    assert resp.status_code == 200
+
+
+def test_no_trusted_proxies_ignores_xff():
+    """With no trusted proxies configured, XFF should always be ignored."""
+    app = _make_app(max_requests=2)
+    client = TestClient(app)
+    for _ in range(2):
+        client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"})
+    # All requests come from same direct IP regardless of XFF
+    resp = client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"})
+    assert resp.status_code == 429

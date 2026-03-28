@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
-from fluctara.config import DEFAULT_CORS_ORIGINS
+from fluctara.config import DEFAULT_CORS_ORIGINS, load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
@@ -32,6 +32,7 @@ _AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "fluctara-dev-secret-chang
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
+    cfg = load_config()
     app = FastAPI(
         title="Fluctara",
         version=__version__,
@@ -47,6 +48,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         requests_per_window=30,
         window_seconds=60,
         path_prefix="/api/v1/audio",
+        trusted_proxies=cfg.trusted_proxies,
     )
     app.add_middleware(
         CORSMiddleware,

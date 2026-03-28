@@ -26,18 +26,21 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         requests_per_window: int = 120,
         window_seconds: int = 60,
         path_prefix: str | None = None,
+        trusted_proxies: frozenset[str] | None = None,
     ) -> None:
         super().__init__(app)
         self._max = requests_per_window
         self._window = window_seconds
         self._prefix = path_prefix
+        self._trusted_proxies = trusted_proxies or frozenset()
         self._buckets: dict[str, list[float]] = {}
 
     def _client_ip(self, request: Request) -> str:
+        direct_ip = request.client.host if request.client else "unknown"
         forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
+        if forwarded and direct_ip in self._trusted_proxies:
             return forwarded.split(",")[0].strip()
-        return request.client.host if request.client else "unknown"
+        return direct_ip
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if self._prefix and not request.url.path.startswith(self._prefix):

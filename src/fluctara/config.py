@@ -29,12 +29,17 @@ class FluctaraConfig:
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
+    trusted_proxies: frozenset[str] = field(default_factory=frozenset)
+    privacy_hmac_key: str | None = None
 
 
 def load_config() -> FluctaraConfig:
     """Load config from FLUCTARA_* environment variables with defaults."""
     origins_raw = os.environ.get("FLUCTARA_CORS_ORIGINS", "")
     origins = [o.strip() for o in origins_raw.split(",") if o.strip()] if origins_raw else None
+
+    proxies_raw = os.environ.get("FLUCTARA_TRUSTED_PROXIES", "")
+    proxies = frozenset(p.strip() for p in proxies_raw.split(",") if p.strip())
 
     return FluctaraConfig(
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
@@ -44,4 +49,6 @@ def load_config() -> FluctaraConfig:
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
         cors_origins=origins or list(DEFAULT_CORS_ORIGINS),
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
+        trusted_proxies=proxies,
+        privacy_hmac_key=os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY"),
     )
