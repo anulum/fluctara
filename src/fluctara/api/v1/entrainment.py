@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -16,7 +18,7 @@ router = APIRouter(prefix="/api/v1/entrainment", tags=["entrainment"])
 _sessions: dict[str, object] = {}
 
 
-def _get_or_create_engine(session_id: str, protocol_id: str = "instant_calm"):
+def _get_or_create_engine(session_id: str, protocol_id: str = "instant_calm") -> Any:
     if session_id in _sessions:
         eng = _sessions[session_id]
         if eng.protocol_id == protocol_id:
@@ -31,7 +33,7 @@ def _get_or_create_engine(session_id: str, protocol_id: str = "instant_calm"):
     return eng
 
 
-def _get_engine(session_id: str):
+def _get_engine(session_id: str) -> Any:
     return _sessions.get(session_id)
 
 
@@ -50,7 +52,7 @@ class ClassifyRequest(BaseModel):
 
 
 @router.get("/protocols")
-def list_protocols():
+def list_protocols() -> Any:
     try:
         from fluctara.entrainment.engine import list_protocols as _lp
 
@@ -60,7 +62,7 @@ def list_protocols():
 
 
 @router.get("/bands")
-def brainwave_bands():
+def brainwave_bands() -> Any:
     try:
         from fluctara.entrainment.engine import brainwave_bands as _bb
 
@@ -70,7 +72,7 @@ def brainwave_bands():
 
 
 @router.post("/classify")
-def classify_frequency(req: ClassifyRequest):
+def classify_frequency(req: ClassifyRequest) -> Any:
     try:
         from fluctara.entrainment.engine import classify_frequency as _cf
 
@@ -81,7 +83,7 @@ def classify_frequency(req: ClassifyRequest):
 
 
 @router.post("/start")
-def start_session(req: StartRequest):
+def start_session(req: StartRequest) -> Any:
     try:
         eng = _get_or_create_engine(req.session_id, req.protocol_id)
     except (ValueError, RuntimeError) as exc:
@@ -101,7 +103,7 @@ def start_session(req: StartRequest):
 
 
 @router.post("/tick")
-def tick_session(req: SessionTickRequest):
+def tick_session(req: SessionTickRequest) -> Any:
     eng = _get_engine(req.session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None
@@ -110,7 +112,7 @@ def tick_session(req: SessionTickRequest):
 
 
 @router.get("/snapshot/{session_id}")
-def get_snapshot(session_id: str = "default"):
+def get_snapshot(session_id: str = "default") -> Any:
     eng = _get_engine(session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None
@@ -121,7 +123,7 @@ def get_snapshot(session_id: str = "default"):
 
 
 @router.get("/target/{session_id}")
-def current_target(session_id: str = "default"):
+def current_target(session_id: str = "default") -> Any:
     eng = _get_engine(session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None
@@ -130,7 +132,7 @@ def current_target(session_id: str = "default"):
 
 
 @router.post("/pause/{session_id}")
-def pause_session(session_id: str = "default"):
+def pause_session(session_id: str = "default") -> Any:
     eng = _get_engine(session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None
@@ -139,7 +141,7 @@ def pause_session(session_id: str = "default"):
 
 
 @router.post("/resume/{session_id}")
-def resume_session(session_id: str = "default"):
+def resume_session(session_id: str = "default") -> Any:
     eng = _get_engine(session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None
@@ -148,7 +150,7 @@ def resume_session(session_id: str = "default"):
 
 
 @router.post("/stop/{session_id}")
-def stop_session(session_id: str = "default"):
+def stop_session(session_id: str = "default") -> Any:
     eng = _get_engine(session_id)
     if eng is None:
         raise HTTPException(404, "No active session") from None

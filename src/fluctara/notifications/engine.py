@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class DeliveryChannel(StrEnum):
@@ -74,7 +75,7 @@ class Notification:
     priority: str = "normal"
     status: str = "pending"
     category: str = "system"
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""
     read_at: str | None = None
     dismissed_at: str | None = None
@@ -106,7 +107,7 @@ class AlertRule:
 class EscalationPolicy:
     policy_id: str
     name: str
-    stages: list[dict] = field(default_factory=list)
+    stages: list[dict[str, Any]] = field(default_factory=list)
     created_at: str = ""
 
 
@@ -165,7 +166,7 @@ OPERATOR_FNS = {
 }
 
 
-def _render(pattern: str, ctx: dict) -> str:
+def _render(pattern: str, ctx: dict[str, Any]) -> str:
     try:
         return pattern.format(**ctx)
     except KeyError:
@@ -182,10 +183,10 @@ class NotificationEngine:
         self._policies: dict[str, EscalationPolicy] = {}
         self._prefs: dict[str, UserNotifPreferences] = {}
 
-    def list_templates(self) -> list[dict]:
+    def list_templates(self) -> list[dict[str, Any]]:
         return [asdict(t) for t in self._templates.values()]
 
-    def get_template(self, template_id: str) -> dict | None:
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
         t = self._templates.get(template_id)
         return asdict(t) if t else None
 
@@ -208,7 +209,7 @@ class NotificationEngine:
         self,
         user_id: str,
         template_id: str,
-        context: dict | None = None,
+        context: dict[str, Any] | None = None,
         channels: list[str] | None = None,
         priority: str | None = None,
         category: str = "system",
@@ -244,13 +245,13 @@ class NotificationEngine:
         self._notifications[nid] = notif
         return notif
 
-    def get_notification(self, notification_id: str) -> dict | None:
+    def get_notification(self, notification_id: str) -> dict[str, Any] | None:
         n = self._notifications.get(notification_id)
         return asdict(n) if n else None
 
     def list_notifications(
         self, user_id: str, limit: int = 50, status: str | None = None
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         out = [n for n in self._notifications.values() if n.user_id == user_id]
         if status:
             out = [n for n in out if n.status == status]
@@ -290,7 +291,7 @@ class NotificationEngine:
             if n.user_id == user_id and n.status == "delivered"
         )
 
-    def user_stats(self, user_id: str) -> dict:
+    def user_stats(self, user_id: str) -> dict[str, Any]:
         user_notifs = [n for n in self._notifications.values() if n.user_id == user_id]
         return {
             "total": len(user_notifs),
@@ -305,7 +306,7 @@ class NotificationEngine:
         self,
         name: str,
         user_id: str,
-        conditions: list[dict],
+        conditions: list[dict[str, Any]],
         template_id: str,
         channels: list[str] | None = None,
         priority: str = "high",
@@ -327,7 +328,7 @@ class NotificationEngine:
         self._rules[rid] = rule
         return rule
 
-    def list_rules(self, user_id: str) -> list[dict]:
+    def list_rules(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(r) for r in self._rules.values() if r.user_id == user_id]
 
     def delete_rule(self, rule_id: str) -> bool:
@@ -361,13 +362,13 @@ class NotificationEngine:
 
     # --- Escalation ---
 
-    def create_escalation_policy(self, name: str, stages: list[dict]) -> EscalationPolicy:
+    def create_escalation_policy(self, name: str, stages: list[dict[str, Any]]) -> EscalationPolicy:
         pid = uuid.uuid4().hex[:12]
         policy = EscalationPolicy(pid, name, stages, datetime.now(UTC).isoformat())
         self._policies[pid] = policy
         return policy
 
-    def list_escalation_policies(self) -> list[dict]:
+    def list_escalation_policies(self) -> list[dict[str, Any]]:
         return [asdict(p) for p in self._policies.values()]
 
     # --- User preferences ---

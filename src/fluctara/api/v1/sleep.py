@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -41,7 +43,7 @@ class DreamReportRequest(BaseModel):
 def start_sleep(
     target_stage: str = "n3",
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return eng.start_sleep_session(target_stage)
 
 
@@ -50,7 +52,7 @@ def update_stage(
     session_id: str,
     req: StageUpdateRequest,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     result = eng.update_stage(session_id, req.stage, req.duration_min)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -61,7 +63,7 @@ def update_stage(
 def stop_sleep(
     session_id: str,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.stop_sleep_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -72,7 +74,7 @@ def stop_sleep(
 def get_session(
     session_id: str,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.get_sleep_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -83,7 +85,7 @@ def get_session(
 def list_sessions(
     limit: int = 20,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return {"sessions": eng.list_sleep_sessions(limit)}
 
 
@@ -91,7 +93,7 @@ def list_sessions(
 def set_circadian(
     req: CircadianRequest,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return eng.set_circadian_profile(req.user_id, req.chronotype, req.wake_time, req.sleep_time)
 
 
@@ -99,7 +101,7 @@ def set_circadian(
 def get_circadian(
     user_id: str,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     p = eng.get_circadian_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")
@@ -111,7 +113,7 @@ def circadian_recommend(
     user_id: str,
     hour: int = 12,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return eng.get_circadian_recommendation(user_id, hour)
 
 
@@ -119,7 +121,7 @@ def circadian_recommend(
 def start_dream(
     protocol: str = "lucid_induction",
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return eng.start_dream_session(protocol)
 
 
@@ -127,7 +129,7 @@ def start_dream(
 def send_cue(
     session_id: str,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     result = eng.send_lucidity_cue(session_id)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -139,7 +141,7 @@ def stop_dream(
     session_id: str,
     req: DreamReportRequest,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.stop_dream_session(session_id, req.dream_report)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -150,12 +152,12 @@ def stop_dream(
 def list_dreams(
     limit: int = 20,
     eng: ORMSleepEngine = Depends(_engine),
-):
+) -> Any:
     return {"sessions": eng.list_dream_sessions(limit)}
 
 
 @router.get("/stages")
-def sleep_stages():
+def sleep_stages() -> Any:
     from fluctara.sleep.engine import STAGE_FREQUENCIES
 
     return {

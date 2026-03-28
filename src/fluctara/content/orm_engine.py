@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         featured: bool | None = None,
         search: str | None = None,
         limit: int = 50,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         items = list(self._items.values())
         if category:
             items = [i for i in items if i.category == category]
@@ -63,20 +64,20 @@ class ORMContentLibrary(PersistentEngineMixin):
         items.sort(key=lambda i: i.play_count, reverse=True)
         return [asdict(i) for i in items[:limit]]
 
-    def get_content(self, content_id: str) -> dict | None:
+    def get_content(self, content_id: str) -> dict[str, Any] | None:
         item = self._items.get(content_id)
         return asdict(item) if item else None
 
-    def get_categories(self) -> list[dict]:
+    def get_categories(self) -> list[dict[str, Any]]:
         cats: dict[str, int] = {}
         for item in self._items.values():
             cats[item.category] = cats.get(item.category, 0) + 1
         return [{"category": c, "count": n} for c, n in sorted(cats.items())]
 
-    def get_featured(self) -> list[dict]:
+    def get_featured(self) -> list[dict[str, Any]]:
         return [asdict(i) for i in self._items.values() if i.featured]
 
-    def rate_content(self, content_id: str, rating: int) -> dict | None:
+    def rate_content(self, content_id: str, rating: int) -> dict[str, Any] | None:
         item = self._items.get(content_id)
         if not item:
             return None
@@ -89,7 +90,7 @@ class ORMContentLibrary(PersistentEngineMixin):
             "count": item.rating_count,
         }
 
-    def get_recommendations(self, user_id: str, limit: int = 5) -> list[dict]:
+    def get_recommendations(self, user_id: str, limit: int = 5) -> list[dict[str, Any]]:
         history = self._list_entities("play_history", user_id=user_id)
         played_ids = {h["content_id"] for h in history}
         cats: dict[str, int] = {}
@@ -119,7 +120,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         description: str = "",
         content_ids: list[str] | None = None,
         is_public: bool = False,
-    ) -> dict:
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "playlist_id": pid,
@@ -133,7 +134,9 @@ class ORMContentLibrary(PersistentEngineMixin):
         self._store("playlist", pid, data, user_id=user_id)
         return data
 
-    def list_playlists(self, user_id: str | None = None, public_only: bool = False) -> list[dict]:
+    def list_playlists(
+        self, user_id: str | None = None, public_only: bool = False
+    ) -> list[dict[str, Any]]:
         if user_id:
             pls = self._list_entities("playlist", user_id=user_id)
         else:
@@ -142,7 +145,7 @@ class ORMContentLibrary(PersistentEngineMixin):
             pls = [p for p in pls if p.get("is_public")]
         return pls
 
-    def get_playlist(self, playlist_id: str) -> dict | None:
+    def get_playlist(self, playlist_id: str) -> dict[str, Any] | None:
         pl = self._load("playlist", playlist_id)
         if not pl:
             return None
@@ -151,7 +154,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         ]
         return {**pl, "items": items}
 
-    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict | None:
+    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict[str, Any] | None:
         pl = self._load("playlist", playlist_id)
         if not pl:
             return None
@@ -162,7 +165,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         self._store("playlist", playlist_id, pl, user_id=pl.get("user_id"))
         return pl
 
-    def get_playlists(self, user_id: str) -> list[dict]:
+    def get_playlists(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("playlist", user_id=user_id)
 
     def delete_playlist(self, playlist_id: str) -> bool:
@@ -176,7 +179,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         content_id: str,
         completed: bool = True,
         rating: int | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         play_id = uuid.uuid4().hex[:16]
         data = {
             "play_id": play_id,
@@ -189,12 +192,12 @@ class ORMContentLibrary(PersistentEngineMixin):
         self._store("play_history", play_id, data, user_id=user_id)
         return {"recorded": True}
 
-    def get_history(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_history(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("play_history", user_id=user_id, limit=limit)
 
     # --- Favorites (persistent) ---
 
-    def toggle_favorite(self, user_id: str, content_id: str) -> dict:
+    def toggle_favorite(self, user_id: str, content_id: str) -> dict[str, Any]:
         key = f"{user_id}_{content_id}"
         existing = self._load("favorite", key)
         if existing:
@@ -204,5 +207,5 @@ class ORMContentLibrary(PersistentEngineMixin):
         self._store("favorite", key, data, user_id=user_id)
         return {"content_id": content_id, "favorited": True}
 
-    def get_favorites(self, user_id: str) -> list[dict]:
+    def get_favorites(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("favorite", user_id=user_id)

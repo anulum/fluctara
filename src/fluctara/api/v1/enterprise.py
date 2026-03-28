@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -78,12 +80,12 @@ class EHRExportRequest(BaseModel):
 
 
 @router.post("/organization")
-def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)):
+def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)) -> Any:
     return eng.create_organization(req.name, req.admin_email, req.org_type)
 
 
 @router.get("/organization/{org_id}")
-def get_organization(org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)):
+def get_organization(org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)) -> Any:
     org = eng.get_organization(org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")
@@ -91,7 +93,7 @@ def get_organization(org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)):
 
 
 @router.post("/provider")
-def create_provider(req: CreateProviderRequest):
+def create_provider(req: CreateProviderRequest) -> Any:
     from dataclasses import asdict
 
     try:
@@ -109,7 +111,7 @@ def create_provider(req: CreateProviderRequest):
 
 
 @router.get("/provider/{provider_id}")
-def get_provider(provider_id: str):
+def get_provider(provider_id: str) -> Any:
     from dataclasses import asdict
 
     p = _get_inmem().get_provider(provider_id)
@@ -119,7 +121,7 @@ def get_provider(provider_id: str):
 
 
 @router.post("/telehealth/session")
-def create_telehealth_session(req: TelehealthSessionRequest):
+def create_telehealth_session(req: TelehealthSessionRequest) -> Any:
     from dataclasses import asdict
 
     try:
@@ -136,7 +138,7 @@ def create_telehealth_session(req: TelehealthSessionRequest):
 
 
 @router.get("/telehealth/session/{session_id}")
-def get_telehealth_session(session_id: str):
+def get_telehealth_session(session_id: str) -> Any:
     from dataclasses import asdict
 
     s = _get_inmem()._sessions.get(session_id)
@@ -146,7 +148,7 @@ def get_telehealth_session(session_id: str):
 
 
 @router.post("/telehealth/session/{session_id}/start")
-def start_telehealth(session_id: str):
+def start_telehealth(session_id: str) -> Any:
     from dataclasses import asdict
 
     try:
@@ -157,7 +159,7 @@ def start_telehealth(session_id: str):
 
 
 @router.post("/ehr/connect")
-def connect_ehr(req: EHRConnectRequest):
+def connect_ehr(req: EHRConnectRequest) -> Any:
     from dataclasses import asdict
 
     try:
@@ -176,12 +178,12 @@ def connect_ehr(req: EHRConnectRequest):
 
 
 @router.get("/ehr/systems")
-def list_ehr_systems():
+def list_ehr_systems() -> Any:
     return {"systems": _get_inmem().list_ehr_systems()}
 
 
 @router.post("/ehr/export")
-def export_patient_data(req: EHRExportRequest):
+def export_patient_data(req: EHRExportRequest) -> Any:
     try:
         return _get_inmem().export_patient_data(
             req.patient_id, req.date_start, req.date_end, req.format
@@ -191,12 +193,12 @@ def export_patient_data(req: EHRExportRequest):
 
 
 @router.get("/hipaa/compliance-checklist")
-def hipaa_checklist():
+def hipaa_checklist() -> Any:
     return _get_inmem().get_hipaa_checklist()
 
 
 @router.get("/analytics/dashboard/{org_id}")
-def org_analytics(org_id: str):
+def org_analytics(org_id: str) -> Any:
     try:
         return _get_inmem().get_org_analytics(org_id)
     except ValueError as e:

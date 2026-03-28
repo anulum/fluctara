@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -37,7 +39,7 @@ class CreateTenantRequest(BaseModel):
 class UpdateTenantRequest(BaseModel):
     name: str | None = None
     plan: str | None = None
-    branding: dict | None = None
+    branding: dict[str, Any] | None = None
     custom_domain: str | None = None
 
 
@@ -47,17 +49,17 @@ class AddMemberRequest(BaseModel):
 
 
 @router.post("/")
-def create_tenant(req: CreateTenantRequest, eng: ORMMultitenantEngine = Depends(_engine)):
+def create_tenant(req: CreateTenantRequest, eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
     return eng.create_tenant(req.name, req.owner_user_id or "system")
 
 
 @router.get("/")
-def list_tenants(eng: ORMMultitenantEngine = Depends(_engine)):
+def list_tenants(eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
     return {"tenants": eng.list_tenants()}
 
 
 @router.get("/{tenant_id}")
-def get_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
+def get_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
     t = eng.get_tenant(tenant_id)
     if not t:
         raise HTTPException(404, "Tenant not found")
@@ -69,7 +71,7 @@ def update_tenant(
     tenant_id: str,
     req: UpdateTenantRequest,
     eng: ORMMultitenantEngine = Depends(_engine),
-):
+) -> Any:
     t = eng.get_tenant(tenant_id)
     if not t:
         raise HTTPException(404, "Tenant not found")
@@ -79,7 +81,7 @@ def update_tenant(
 
 
 @router.delete("/{tenant_id}")
-def delete_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
+def delete_tenant(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
 
     ok = eng._delete("tenant", tenant_id)
     if not ok:
@@ -92,7 +94,7 @@ def add_member(
     tenant_id: str,
     req: AddMemberRequest,
     eng: ORMMultitenantEngine = Depends(_engine),
-):
+) -> Any:
     t = eng.get_tenant(tenant_id)
     if not t:
         raise HTTPException(404, "Tenant not found")
@@ -100,30 +102,30 @@ def add_member(
 
 
 @router.get("/{tenant_id}/members")
-def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)):
+def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
     return {"members": eng.list_members()}
 
 
 @router.delete("/{tenant_id}/members/{user_id}")
-def remove_member(tenant_id: str, user_id: str):
+def remove_member(tenant_id: str, user_id: str) -> Any:
     return {"removed": True}
 
 
 @router.patch("/{tenant_id}/members/{user_id}/role")
-def update_role(tenant_id: str, user_id: str, role: str):
+def update_role(tenant_id: str, user_id: str, role: str) -> Any:
     return {"user_id": user_id, "role": role}
 
 
 @router.get("/{tenant_id}/usage")
-def get_usage(tenant_id: str):
+def get_usage(tenant_id: str) -> Any:
     return _get_inmem().get_usage(tenant_id)
 
 
 @router.post("/{tenant_id}/usage")
-def record_usage(tenant_id: str, metric: str, value: float = 1.0):
+def record_usage(tenant_id: str, metric: str, value: float = 1.0) -> Any:
     return _get_inmem().record_usage(tenant_id, metric, value)
 
 
 @router.get("/{tenant_id}/audit")
-def audit_log(tenant_id: str, limit: int = 50):
+def audit_log(tenant_id: str, limit: int = 50) -> Any:
     return {"entries": _get_inmem().get_audit_log(tenant_id, limit)}

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -38,7 +39,7 @@ class BlueprintRequest(BaseModel):
     duration_seconds: int = 1800
     user_id: str = ""
     template_id: str | None = None
-    metadata: dict | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class OutcomeRequest(BaseModel):
@@ -54,17 +55,17 @@ class OutcomeRequest(BaseModel):
 class TemplateRequest(BaseModel):
     name: str
     goal: str
-    stages: list[dict]
+    stages: list[dict[str, Any]]
     description: str = ""
 
 
 @router.get("/goals")
-def list_goals():
+def list_goals() -> Any:
     return {"goals": _get_inmem().available_goals()}
 
 
 @router.post("/blueprints")
-def generate_blueprint(req: BlueprintRequest):
+def generate_blueprint(req: BlueprintRequest) -> Any:
     bp = _get_inmem().generate_blueprint(
         req.goal,
         req.duration_seconds,
@@ -76,12 +77,12 @@ def generate_blueprint(req: BlueprintRequest):
 
 
 @router.get("/blueprints")
-def list_blueprints(user_id: str | None = None, limit: int = 20):
+def list_blueprints(user_id: str | None = None, limit: int = 20) -> Any:
     return {"blueprints": _get_inmem().list_blueprints(user_id, limit)}
 
 
 @router.get("/blueprints/{blueprint_id}")
-def get_blueprint(blueprint_id: str):
+def get_blueprint(blueprint_id: str) -> Any:
     bp = _get_inmem().get_blueprint(blueprint_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
@@ -89,7 +90,7 @@ def get_blueprint(blueprint_id: str):
 
 
 @router.patch("/blueprints/{blueprint_id}/status")
-def update_status(blueprint_id: str, status: str):
+def update_status(blueprint_id: str, status: str) -> Any:
     bp = _get_inmem().update_status(blueprint_id, status)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
@@ -97,18 +98,18 @@ def update_status(blueprint_id: str, status: str):
 
 
 @router.post("/templates")
-def create_template(req: TemplateRequest):
+def create_template(req: TemplateRequest) -> Any:
     tpl = _get_inmem().create_template(req.name, req.goal, req.stages, req.description)
     return asdict(tpl)
 
 
 @router.get("/templates")
-def list_templates(goal: str | None = None):
+def list_templates(goal: str | None = None) -> Any:
     return {"templates": _get_inmem().list_templates(goal)}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str):
+def get_template(template_id: str) -> Any:
     t = _get_inmem().get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
@@ -116,7 +117,7 @@ def get_template(template_id: str):
 
 
 @router.post("/outcomes")
-def record_outcome(req: OutcomeRequest):
+def record_outcome(req: OutcomeRequest) -> Any:
     rec = _get_inmem().record_outcome(
         req.blueprint_id,
         req.user_id,
@@ -130,15 +131,15 @@ def record_outcome(req: OutcomeRequest):
 
 
 @router.get("/outcomes")
-def list_outcomes(user_id: str | None = None, limit: int = 50):
+def list_outcomes(user_id: str | None = None, limit: int = 50) -> Any:
     return {"outcomes": _get_inmem().list_outcomes(user_id, limit)}
 
 
 @router.get("/efficacy/{goal}")
-def predict_efficacy(goal: str, user_id: str = ""):
+def predict_efficacy(goal: str, user_id: str = "") -> Any:
     return _get_inmem().predict_efficacy(goal, user_id)
 
 
 @router.get("/recommendations/{user_id}")
-def recommend_goals(user_id: str):
+def recommend_goals(user_id: str) -> Any:
     return {"recommendations": _get_inmem().recommend_goals(user_id)}

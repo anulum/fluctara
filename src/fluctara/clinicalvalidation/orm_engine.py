@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,9 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_study(self, title: str, principal_investigator: str, arm_count: int = 2) -> dict:
+    def create_study(
+        self, title: str, principal_investigator: str, arm_count: int = 2
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "study_id": sid,
@@ -35,13 +38,15 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("study", sid, data)
         return data
 
-    def get_study(self, study_id: str) -> dict | None:
+    def get_study(self, study_id: str) -> dict[str, Any] | None:
         return self._load("study", study_id)
 
-    def list_studies(self, limit: int = 50) -> list[dict]:
+    def list_studies(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("study", limit=limit)
 
-    def enroll_participant(self, study_id: str, user_id: str, arm: str = "control") -> dict:
+    def enroll_participant(
+        self, study_id: str, user_id: str, arm: str = "control"
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "participant_id": pid,
@@ -53,12 +58,14 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("participant", pid, data, user_id=user_id)
         return data
 
-    def list_participants(self, user_id: str | None = None, limit: int = 100) -> list[dict]:
+    def list_participants(
+        self, user_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
         return self._list_entities("participant", user_id=user_id, limit=limit)
 
     def report_adverse_event(
         self, study_id: str, participant_id: str, severity: str, description: str
-    ) -> dict:
+    ) -> dict[str, Any]:
         eid = uuid.uuid4().hex[:16]
         data = {
             "event_id": eid,
@@ -71,12 +78,12 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("adverse_event", eid, data)
         return data
 
-    def list_adverse_events(self, limit: int = 100) -> list[dict]:
+    def list_adverse_events(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("adverse_event", limit=limit)
 
     def record_assessment(
         self, participant_id: str, instrument_id: str, responses: list[int]
-    ) -> dict:
+    ) -> dict[str, Any]:
         aid = uuid.uuid4().hex[:16]
         data = {
             "assessment_id": aid,
@@ -89,16 +96,16 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("assessment", aid, data)
         return data
 
-    def list_instruments(self, domain: str | None = None) -> list[dict]:
+    def list_instruments(self, domain: str | None = None) -> list[dict[str, Any]]:
         return []
 
-    def get_instrument(self, instrument_id: str) -> dict | None:
+    def get_instrument(self, instrument_id: str) -> dict[str, Any] | None:
         return None
 
-    def score_instrument(self, instrument_id: str, responses: list[int]) -> dict:
+    def score_instrument(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
         return {"instrument_id": instrument_id, "score": sum(responses)}
 
-    def register_compliance(self, study_id: str, region: str) -> dict:
+    def register_compliance(self, study_id: str, region: str) -> dict[str, Any]:
         key = f"{study_id}_{region}"
         data = {
             "study_id": study_id,
@@ -109,7 +116,9 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("compliance", key, data)
         return data
 
-    def update_compliance_status(self, study_id: str, requirement: str, status: str) -> dict:
+    def update_compliance_status(
+        self, study_id: str, requirement: str, status: str
+    ) -> dict[str, Any]:
         key = f"{study_id}_{requirement}"
         data = {
             "study_id": study_id,
@@ -120,8 +129,8 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("compliance_status", key, data)
         return data
 
-    def get_compliance_report(self, study_id: str) -> dict:
+    def get_compliance_report(self, study_id: str) -> dict[str, Any]:
         return {"study_id": study_id, "requirements": [], "status": "pending"}
 
-    def get_audit_trail(self, study_id: str) -> list[dict]:
+    def get_audit_trail(self, study_id: str) -> list[dict[str, Any]]:
         return []

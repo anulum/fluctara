@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
 
     def record_consent(
         self, user_id: str, study_id: str, scope: str = "full", version: str = "1.0"
-    ) -> dict:
+    ) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         data = {
             "consent_id": cid,
@@ -38,7 +39,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("consent", cid, data, user_id=user_id)
         return data
 
-    def revoke_consent(self, consent_id: str) -> dict | None:
+    def revoke_consent(self, consent_id: str) -> dict[str, Any] | None:
         c = self._load("consent", consent_id)
         if not c:
             return None
@@ -47,12 +48,12 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("consent", consent_id, c)
         return c
 
-    def list_consents(self, user_id: str | None = None, limit: int = 100) -> list[dict]:
+    def list_consents(self, user_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("consent", user_id=user_id, limit=limit)
 
     def store_data_point(
-        self, user_id: str, metric: str, value: float, tags: dict | None = None
-    ) -> dict:
+        self, user_id: str, metric: str, value: float, tags: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         dpid = uuid.uuid4().hex[:16]
         data = {
             "data_point_id": dpid,
@@ -65,13 +66,13 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("data_point", dpid, data, user_id=user_id)
         return data
 
-    def list_data_points(self, user_id: str, limit: int = 100) -> list[dict]:
+    def list_data_points(self, user_id: str, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("data_point", user_id=user_id, limit=limit)
 
     def delete_data_point(self, data_point_id: str) -> bool:
         return self._delete("data_point", data_point_id)
 
-    def grant_consent(self, user_id: str, purpose: str, ip_address: str = "") -> dict:
+    def grant_consent(self, user_id: str, purpose: str, ip_address: str = "") -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         data = {
             "consent_id": cid,
@@ -94,7 +95,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
                 return True
         return False
 
-    def get_consents(self, user_id: str) -> list[dict]:
+    def get_consents(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("consent", user_id=user_id, limit=100)
 
     def has_consent(self, user_id: str, purpose: str) -> bool:
@@ -108,8 +109,8 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         protocol_id: str,
         pre_score: float | None,
         post_score: float | None,
-        biometrics: dict,
-    ) -> dict:
+        biometrics: dict[str, Any],
+    ) -> dict[str, Any]:
         oid = uuid.uuid4().hex[:16]
         data = {
             "outcome_id": oid,
@@ -124,7 +125,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("outcome", oid, data, user_id=user_id)
         return data
 
-    def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("outcome", user_id=user_id, limit=limit)
 
     def submit_report(
@@ -137,7 +138,7 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         sleep_quality: int | None,
         pain_level: int | None,
         notes: str,
-    ) -> dict:
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "report_id": rid,
@@ -154,10 +155,10 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
         self._store("report", rid, data, user_id=user_id)
         return data
 
-    def get_reports(self, user_id: str, limit: int = 50) -> list[dict]:
+    def get_reports(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("report", user_id=user_id, limit=limit)
 
-    def export_user_data(self, user_id: str, fmt: str = "json") -> dict:
+    def export_user_data(self, user_id: str, fmt: str = "json") -> dict[str, Any]:
         return {
             "user_id": user_id,
             "format": fmt,
@@ -166,5 +167,5 @@ class ORMDataCollectionEngine(PersistentEngineMixin):
             "reports": self.get_reports(user_id),
         }
 
-    def delete_user_data(self, user_id: str) -> dict:
+    def delete_user_data(self, user_id: str) -> dict[str, Any]:
         return {"deleted": True, "user_id": user_id}

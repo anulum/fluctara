@@ -15,6 +15,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ExpansionProtocol(StrEnum):
@@ -32,14 +33,14 @@ class ExpansionConfig:
     intensity: float = 0.5
     duration_minutes: int = 30
     adaptive: bool = True
-    params: dict = field(default_factory=dict)
+    params: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class ExpansionSession:
     session_id: str
     protocol: str
-    config: dict
+    config: dict[str, Any]
     started_at: str
     ended_at: str | None = None
     pain_scores: list[float] = field(default_factory=list)
@@ -98,14 +99,14 @@ class ExpansionEngine:
         self._sr = sample_rate
         self._sessions: dict[str, ExpansionSession] = {}
 
-    def get_protocols(self) -> list[dict]:
+    def get_protocols(self) -> list[dict[str, Any]]:
         return [{"id": k, **v} for k, v in PROTOCOL_INFO.items()]
 
-    def get_protocol(self, protocol_id: str) -> dict | None:
+    def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         info = PROTOCOL_INFO.get(protocol_id)
         return {"id": protocol_id, **info} if info else None
 
-    def generate_audio_params(self, protocol: str, intensity: float = 0.5) -> dict:
+    def generate_audio_params(self, protocol: str, intensity: float = 0.5) -> dict[str, Any]:
         info = PROTOCOL_INFO.get(protocol)
         if not info:
             return {"error": "unknown protocol"}
@@ -119,7 +120,9 @@ class ExpansionEngine:
             "duration_minutes": info["duration_minutes"],
         }
 
-    def start_session(self, protocol: str, config: dict | None = None) -> ExpansionSession:
+    def start_session(
+        self, protocol: str, config: dict[str, Any] | None = None
+    ) -> ExpansionSession:
         sid = uuid.uuid4().hex[:16]
         session = ExpansionSession(
             session_id=sid,
@@ -130,14 +133,14 @@ class ExpansionEngine:
         self._sessions[sid] = session
         return session
 
-    def record_pain_score(self, session_id: str, score: float) -> dict | None:
+    def record_pain_score(self, session_id: str, score: float) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
         s.pain_scores.append(max(0, min(10, score)))
         return {"session_id": session_id, "pain_scores": s.pain_scores}
 
-    def record_anxiety_score(self, session_id: str, score: float) -> dict | None:
+    def record_anxiety_score(self, session_id: str, score: float) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
@@ -152,11 +155,11 @@ class ExpansionEngine:
         s.outcome_notes = notes
         return s
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         return asdict(s) if s else None
 
-    def list_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return [
             asdict(s)
             for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[

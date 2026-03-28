@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -29,7 +30,7 @@ class ORMSleepEngine(PersistentEngineMixin):
 
     # --- Sleep sessions ---
 
-    def start_sleep_session(self, target_stage: str = "n3") -> dict:
+    def start_sleep_session(self, target_stage: str = "n3") -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -44,7 +45,9 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("sleep_session", sid, data)
         return data
 
-    def update_stage(self, session_id: str, stage: str, duration_min: float = 0.0) -> dict | None:
+    def update_stage(
+        self, session_id: str, stage: str, duration_min: float = 0.0
+    ) -> dict[str, Any] | None:
         s = self._load("sleep_session", session_id)
         if not s:
             return None
@@ -63,7 +66,7 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("sleep_session", session_id, s)
         return s
 
-    def end_sleep_session(self, session_id: str) -> dict | None:
+    def end_sleep_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("sleep_session", session_id)
         if not s:
             return None
@@ -75,13 +78,13 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("sleep_session", session_id, s)
         return s
 
-    def stop_sleep_session(self, session_id: str) -> dict | None:
+    def stop_sleep_session(self, session_id: str) -> dict[str, Any] | None:
         return self.end_sleep_session(session_id)
 
-    def get_sleep_session(self, session_id: str) -> dict | None:
+    def get_sleep_session(self, session_id: str) -> dict[str, Any] | None:
         return self._load("sleep_session", session_id)
 
-    def list_sleep_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sleep_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return self._list_entities("sleep_session", limit=limit)
 
     # --- Circadian ---
@@ -93,7 +96,7 @@ class ORMSleepEngine(PersistentEngineMixin):
         wake_time: str = "07:00",
         sleep_time: str = "23:00",
         **kwargs: str,
-    ) -> dict:
+    ) -> dict[str, Any]:
         wt = kwargs.get("wake_time", wake_time)
         st = kwargs.get("sleep_time", sleep_time)
         wake_h = int(wt.split(":")[0])
@@ -112,10 +115,10 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("circadian_profile", user_id, data, user_id=user_id)
         return data
 
-    def get_circadian_profile(self, user_id: str) -> dict | None:
+    def get_circadian_profile(self, user_id: str) -> dict[str, Any] | None:
         return self._load("circadian_profile", user_id)
 
-    def get_circadian_recommendation(self, user_id: str, current_hour: int) -> dict:
+    def get_circadian_recommendation(self, user_id: str, current_hour: int) -> dict[str, Any]:
         profile = self.get_circadian_profile(user_id)
         if not profile:
             profile = self.set_circadian_profile(user_id)
@@ -163,7 +166,7 @@ class ORMSleepEngine(PersistentEngineMixin):
 
     # --- Dream sessions ---
 
-    def start_dream_session(self, protocol: str = "lucid_induction") -> dict:
+    def start_dream_session(self, protocol: str = "lucid_induction") -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         freq_map = {
             "lucid_induction": 6.3,
@@ -184,7 +187,7 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("dream_session", sid, data)
         return data
 
-    def send_lucidity_cue(self, session_id: str) -> dict | None:
+    def send_lucidity_cue(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("dream_session", session_id)
         if not s:
             return None
@@ -196,7 +199,7 @@ class ORMSleepEngine(PersistentEngineMixin):
             "frequency": s["target_frequency"],
         }
 
-    def stop_dream_session(self, session_id: str, dream_report: str = "") -> dict | None:
+    def stop_dream_session(self, session_id: str, dream_report: str = "") -> dict[str, Any] | None:
         s = self._load("dream_session", session_id)
         if not s:
             return None
@@ -205,5 +208,5 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("dream_session", session_id, s)
         return s
 
-    def list_dream_sessions(self, limit: int = 20) -> list[dict]:
+    def list_dream_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return self._list_entities("dream_session", limit=limit)

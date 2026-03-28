@@ -11,6 +11,8 @@ All DSP and PID control runs in Rust via PyO3.
 
 from __future__ import annotations
 
+from typing import Any
+
 try:
     from fluctara_engine import (
         RustAdaptationEngine,
@@ -54,10 +56,10 @@ class BiometricsEngine:
     def hrv_buffer_len(self) -> int:
         return self._hrv.buffer_len()
 
-    def analyze_hrv(self) -> dict | None:
+    def analyze_hrv(self) -> dict[str, Any] | None:
         return self._hrv.analyze()
 
-    def eeg_band_powers(self, signal: list[float]) -> dict:
+    def eeg_band_powers(self, signal: list[float]) -> dict[str, Any]:
         return self._eeg.band_powers(signal)
 
     def eeg_peak_frequency(self, signal: list[float]) -> float | None:
@@ -132,7 +134,7 @@ class ClosedLoopEngine:
     def reset(self) -> None:
         self._state.reset()
 
-    def evaluate_rules(self, metrics: list[float], time_s: float) -> list[dict]:
+    def evaluate_rules(self, metrics: list[float], time_s: float) -> list[dict[str, Any]]:
         return self._adaptation.evaluate(metrics, time_s)
 
     def rule_count(self) -> int:

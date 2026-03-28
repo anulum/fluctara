@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -53,15 +53,15 @@ class BirthDateRequest(BaseModel):
 
 class RecommendRequest(BaseModel):
     user_id: str
-    biometrics: dict | None = None
+    biometrics: dict[str, Any] | None = None
     goals: list[str] | None = None
 
 
 class ProtocolGenerateRequest(BaseModel):
     goal: str
     user_id: str | None = None
-    user_profile: dict | None = None
-    current_state: dict | None = None
+    user_profile: dict[str, Any] | None = None
+    current_state: dict[str, Any] | None = None
 
 
 class SessionLearnRequest(BaseModel):
@@ -76,11 +76,11 @@ class ChatRequest(BaseModel):
     user_id: str
     message: str
     style: CoachingStyleRequest = CoachingStyleRequest.ENCOURAGING
-    context: dict | None = None
+    context: dict[str, Any] | None = None
 
 
 @router.post("/biorhythm/set-birthdate")
-def set_birthdate(req: BirthDateRequest):
+def set_birthdate(req: BirthDateRequest) -> Any:
     _get_inmem().set_user_birth_date(req.user_id, req.birth_date)
     return {
         "status": "ok",
@@ -90,7 +90,7 @@ def set_birthdate(req: BirthDateRequest):
 
 
 @router.get("/biorhythm/{user_id}")
-def get_biorhythm(user_id: str, target_date: date | None = None):
+def get_biorhythm(user_id: str, target_date: date | None = None) -> Any:
     from dataclasses import asdict
 
     result = _get_inmem().get_biorhythm(user_id, target_date)
@@ -100,7 +100,7 @@ def get_biorhythm(user_id: str, target_date: date | None = None):
 
 
 @router.get("/biorhythm/{user_id}/forecast")
-def get_forecast(user_id: str, days: int = 7):
+def get_forecast(user_id: str, days: int = 7) -> Any:
     result = _get_inmem().get_biorhythm_forecast(user_id, days)
     if result is None:
         raise HTTPException(404, "Birth date not set for user")
@@ -108,7 +108,7 @@ def get_forecast(user_id: str, days: int = 7):
 
 
 @router.post("/recommend")
-def recommend(req: RecommendRequest):
+def recommend(req: RecommendRequest) -> Any:
     from dataclasses import asdict
 
     result = _get_inmem().get_recommendation(req.user_id, req.biometrics, req.goals)
@@ -116,7 +116,7 @@ def recommend(req: RecommendRequest):
 
 
 @router.post("/protocol/generate")
-def generate_protocol(req: ProtocolGenerateRequest):
+def generate_protocol(req: ProtocolGenerateRequest) -> Any:
     from dataclasses import asdict
 
     result = _get_inmem().generate_protocol(
@@ -129,7 +129,7 @@ def generate_protocol(req: ProtocolGenerateRequest):
 def record_session(
     req: SessionLearnRequest,
     eng: ORMAdvancedAIEngine = Depends(_engine),
-):
+) -> Any:
     _get_inmem().record_session_outcome(
         req.user_id, req.goal, req.protocol, req.effectiveness, req.duration
     )
@@ -138,12 +138,12 @@ def record_session(
 
 
 @router.get("/learn/patterns/{user_id}")
-def get_patterns(user_id: str):
+def get_patterns(user_id: str) -> Any:
     return _get_inmem().get_user_patterns(user_id)
 
 
 @router.post("/coach/chat")
-def coach_chat(req: ChatRequest):
+def coach_chat(req: ChatRequest) -> Any:
     from dataclasses import asdict
 
     from fluctara.advancedai.engine import CoachingStyle
@@ -158,5 +158,5 @@ def coach_chat(req: ChatRequest):
 
 
 @router.get("/coach/styles")
-def list_styles():
+def list_styles() -> Any:
     return {"styles": [s.value for s in CoachingStyleRequest]}

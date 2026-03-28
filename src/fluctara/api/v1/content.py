@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -47,7 +49,7 @@ def list_content(
     search: str | None = None,
     limit: int = 50,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return {"items": eng.list_content(category, difficulty, featured, search, limit)}
 
 
@@ -55,7 +57,7 @@ def list_content(
 def get_content(
     content_id: str,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     item = eng.get_content(content_id)
     if not item:
         raise HTTPException(404, "Content not found")
@@ -63,12 +65,12 @@ def get_content(
 
 
 @router.get("/categories")
-def get_categories(eng: ORMContentLibrary = Depends(_engine)):
+def get_categories(eng: ORMContentLibrary = Depends(_engine)) -> Any:
     return {"categories": eng.get_categories()}
 
 
 @router.get("/featured")
-def get_featured(eng: ORMContentLibrary = Depends(_engine)):
+def get_featured(eng: ORMContentLibrary = Depends(_engine)) -> Any:
     return {"items": eng.get_featured()}
 
 
@@ -77,7 +79,7 @@ def rate_content(
     content_id: str,
     req: RateRequest,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     result = eng.rate_content(content_id, req.rating)
     if not result:
         raise HTTPException(404, "Content not found")
@@ -88,7 +90,7 @@ def rate_content(
 def record_play(
     req: PlayRequest,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return eng.record_play(req.user_id, req.content_id, req.completed)
 
 
@@ -97,7 +99,7 @@ def get_history(
     user_id: str,
     limit: int = 20,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return {"history": eng.get_history(user_id, limit)}
 
 
@@ -106,7 +108,7 @@ def toggle_favorite(
     user_id: str,
     content_id: str,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return eng.toggle_favorite(user_id, content_id)
 
 
@@ -114,7 +116,7 @@ def toggle_favorite(
 def get_favorites(
     user_id: str,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return {"favorites": eng.get_favorites(user_id)}
 
 
@@ -123,7 +125,7 @@ def get_recommendations(
     user_id: str,
     limit: int = 5,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return {"recommendations": eng.get_recommendations(user_id, limit)}
 
 
@@ -131,7 +133,7 @@ def get_recommendations(
 def create_playlist(
     req: CreatePlaylistRequest,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return eng.create_playlist(
         req.user_id,
         req.title,
@@ -146,7 +148,7 @@ def list_playlists(
     user_id: str | None = None,
     public: bool = False,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     return {"playlists": eng.list_playlists(user_id, public)}
 
 
@@ -154,7 +156,7 @@ def list_playlists(
 def get_playlist(
     playlist_id: str,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     pl = eng.get_playlist(playlist_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
@@ -166,7 +168,7 @@ def add_to_playlist(
     playlist_id: str,
     content_id: str,
     eng: ORMContentLibrary = Depends(_engine),
-):
+) -> Any:
     pl = eng.add_to_playlist(playlist_id, content_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
