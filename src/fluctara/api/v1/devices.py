@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -43,12 +43,12 @@ class DisconnectRequest(BaseModel):
 
 
 @router.get("/catalog")
-def get_catalog():
+def get_catalog() -> Any:
     return {"devices": _lazy_manager().list_catalog()}
 
 
 @router.post("/connect")
-def connect_device(req: ConnectRequest):
+def connect_device(req: ConnectRequest) -> Any:
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
@@ -79,7 +79,7 @@ def connect_device(req: ConnectRequest):
 
 
 @router.post("/disconnect")
-def disconnect_device(req: DisconnectRequest):
+def disconnect_device(req: DisconnectRequest) -> Any:
     try:
         _lazy_manager().disconnect(req.device_id)
     except KeyError:
@@ -88,12 +88,12 @@ def disconnect_device(req: DisconnectRequest):
 
 
 @router.get("/status")
-def get_status():
+def get_status() -> Any:
     return _lazy_manager().status()
 
 
 @router.get("/data")
-def get_data():
+def get_data() -> Any:
     data = _lazy_manager().latest_data()
     if data is None:
         return {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}

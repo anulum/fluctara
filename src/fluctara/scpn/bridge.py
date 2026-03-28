@@ -13,6 +13,7 @@ single stateful bridge that drives real-time phase dynamics.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 try:
     from fluctara_engine import RustL16Controller, RustSECFunctional, RustUPDEStepper
@@ -22,7 +23,7 @@ except ImportError:
     HAS_RUST = False
 
 
-def _require_rust():
+def _require_rust() -> None:
     if not HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
@@ -58,7 +59,7 @@ class SCPNBridge:
         dt: float = 0.01,
         field_pressure: float = 0.1,
         noise_amplitude: float = 0.05,
-    ):
+    ) -> None:
         _require_rust()
         self._stepper = RustUPDEStepper(dt, field_pressure, noise_amplitude)
         self._sec = RustSECFunctional()
@@ -106,7 +107,7 @@ class SCPNBridge:
             coherence_score=result["coherence_score"],
         )
 
-    def audio_mapping(self) -> dict:
+    def audio_mapping(self) -> dict[str, Any]:
         """Map current UPDE state to audio parameters.
 
         Returns dict with keys: beat_hz, entrainment_intensity,
@@ -143,7 +144,7 @@ class SCPNBridge:
             "theurgic_mode": r > 0.95,
         }
 
-    def reset(self):
+    def reset(self) -> None:
         state = RustUPDEStepper.random_state()
         self._theta = state["theta"]
         self._t = state["t"]

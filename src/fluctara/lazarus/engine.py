@@ -18,6 +18,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -117,7 +118,7 @@ class LazarusSession:
 class LazarusEngine:
     N_LAYERS = 16
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._Knm = build_coupling_matrix(self.N_LAYERS)
         self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
         self._session: LazarusSession | None = None
@@ -139,7 +140,7 @@ class LazarusEngine:
         )
         return self._session
 
-    def update(self, dt: float = 0.01, biometric_coherence: float = 0.0) -> dict:
+    def update(self, dt: float = 0.01, biometric_coherence: float = 0.0) -> dict[str, Any]:
         if self._session is None:
             raise RuntimeError("No active session")
 
@@ -172,7 +173,7 @@ class LazarusEngine:
             "vibrana_strength": round(self._session.vibrana_strength, 3),
         }
 
-    def end_session(self) -> dict:
+    def end_session(self) -> dict[str, Any]:
         if self._session is None:
             return {"error": "no session"}
         elapsed = time.monotonic() - self._session.started_at

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMSDKEngine(PersistentEngineMixin):
 
     def create_api_key(
         self, user_id: str, label: str = "", scopes: list[str] | None = None
-    ) -> dict:
+    ) -> dict[str, Any]:
         kid = uuid.uuid4().hex[:16]
         secret = uuid.uuid4().hex
         data = {
@@ -39,10 +40,10 @@ class ORMSDKEngine(PersistentEngineMixin):
         self._store("api_key", kid, data, user_id=user_id)
         return {**data, "secret": secret}
 
-    def get_api_key(self, key_id: str) -> dict | None:
+    def get_api_key(self, key_id: str) -> dict[str, Any] | None:
         return self._load("api_key", key_id)
 
-    def revoke_api_key(self, key_id: str) -> dict | None:
+    def revoke_api_key(self, key_id: str) -> dict[str, Any] | None:
         k = self._load("api_key", key_id)
         if not k:
             return None
@@ -51,10 +52,10 @@ class ORMSDKEngine(PersistentEngineMixin):
         self._store("api_key", key_id, k)
         return k
 
-    def list_api_keys(self, user_id: str, limit: int = 50) -> list[dict]:
+    def list_api_keys(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("api_key", user_id=user_id, limit=limit)
 
-    def log_usage(self, key_id: str, endpoint: str, status_code: int = 200) -> dict:
+    def log_usage(self, key_id: str, endpoint: str, status_code: int = 200) -> dict[str, Any]:
         lid = uuid.uuid4().hex[:16]
         data = {
             "log_id": lid,
@@ -66,5 +67,5 @@ class ORMSDKEngine(PersistentEngineMixin):
         self._store("usage_log", lid, data)
         return data
 
-    def list_usage_logs(self, limit: int = 100) -> list[dict]:
+    def list_usage_logs(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("usage_log", limit=limit)

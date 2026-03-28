@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -23,8 +24,12 @@ class ORMProtocolGenEngine(PersistentEngineMixin):
         self._init_persistent(db)
 
     def generate_protocol(
-        self, user_id: str, target: str, duration_min: float = 30.0, parameters: dict | None = None
-    ) -> dict:
+        self,
+        user_id: str,
+        target: str,
+        duration_min: float = 30.0,
+        parameters: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:16]
         data = {
             "protocol_id": pid,
@@ -38,16 +43,16 @@ class ORMProtocolGenEngine(PersistentEngineMixin):
         self._store("protocol", pid, data, user_id=user_id)
         return data
 
-    def get_protocol(self, protocol_id: str) -> dict | None:
+    def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         return self._load("protocol", protocol_id)
 
-    def list_protocols(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_protocols(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("protocol", user_id=user_id, limit=limit)
 
     def delete_protocol(self, protocol_id: str) -> bool:
         return self._delete("protocol", protocol_id)
 
-    def update_protocol(self, protocol_id: str, **fields) -> dict | None:
+    def update_protocol(self, protocol_id: str, **fields: Any) -> dict[str, Any] | None:
         p = self._load("protocol", protocol_id)
         if not p:
             return None

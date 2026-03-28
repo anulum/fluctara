@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -63,18 +63,18 @@ class TwinUpdateRequest(BaseModel):
 
 
 @router.post("/voice/analyze")
-def analyze_voice(req: AnalyzeRequest):
+def analyze_voice(req: AnalyzeRequest) -> Any:
     result = _get_inmem().analyze_voice(req.audio_samples, req.user_id)
     return asdict(result)
 
 
 @router.get("/voice/history/{user_id}")
-def voice_history(user_id: str, limit: int = 20):
+def voice_history(user_id: str, limit: int = 20) -> Any:
     return {"history": _get_inmem().get_biomarker_history(user_id, limit)}
 
 
 @router.post("/soundscape/generate")
-def generate_soundscape(req: SoundscapeRequest):
+def generate_soundscape(req: SoundscapeRequest) -> Any:
     from fluctara.voiceai.engine import SoundscapeConfig
 
     cfg = SoundscapeConfig(
@@ -88,12 +88,12 @@ def generate_soundscape(req: SoundscapeRequest):
 
 
 @router.get("/soundscape/types")
-def soundscape_types():
+def soundscape_types() -> Any:
     return {"types": _get_inmem().get_soundscape_types()}
 
 
 @router.post("/twin/{user_id}")
-def update_twin(user_id: str, req: TwinUpdateRequest):
+def update_twin(user_id: str, req: TwinUpdateRequest) -> Any:
     twin = _get_inmem().update_twin(
         user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence
     )
@@ -101,7 +101,7 @@ def update_twin(user_id: str, req: TwinUpdateRequest):
 
 
 @router.get("/twin/{user_id}")
-def get_twin(user_id: str):
+def get_twin(user_id: str) -> Any:
     twin = _get_inmem().get_twin(user_id)
     if not twin:
         raise HTTPException(404, "No digital twin found")

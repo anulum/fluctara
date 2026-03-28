@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMVoiceAIEngine(PersistentEngineMixin):
 
     def create_soundscape(
         self, name: str, description: str = "", layers: list[str] | None = None
-    ) -> dict:
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "soundscape_id": sid,
@@ -36,16 +37,18 @@ class ORMVoiceAIEngine(PersistentEngineMixin):
         self._store("soundscape", sid, data)
         return data
 
-    def get_soundscape(self, soundscape_id: str) -> dict | None:
+    def get_soundscape(self, soundscape_id: str) -> dict[str, Any] | None:
         return self._load("soundscape", soundscape_id)
 
-    def list_soundscapes(self, limit: int = 50) -> list[dict]:
+    def list_soundscapes(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("soundscape", limit=limit)
 
     def delete_soundscape(self, soundscape_id: str) -> bool:
         return self._delete("soundscape", soundscape_id)
 
-    def create_analysis(self, user_id: str, source_id: str, results: dict | None = None) -> dict:
+    def create_analysis(
+        self, user_id: str, source_id: str, results: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         aid = uuid.uuid4().hex[:16]
         data = {
             "analysis_id": aid,
@@ -57,5 +60,5 @@ class ORMVoiceAIEngine(PersistentEngineMixin):
         self._store("analysis", aid, data, user_id=user_id)
         return data
 
-    def get_analysis(self, analysis_id: str) -> dict | None:
+    def get_analysis(self, analysis_id: str) -> dict[str, Any] | None:
         return self._load("analysis", analysis_id)

@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ResponsePattern(StrEnum):
@@ -125,7 +126,7 @@ _MIN_SESSIONS = 3  # Before Bayesian optimization kicks in
 class AdaptiveProtocolEngine:
     """Learns from session history to optimize protocol parameters per user."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._profiles: dict[str, AdaptiveProfile] = {}
         self._history: dict[str, list[SessionRecord]] = {}
         self._observations: dict[str, list[tuple[dict[str, float], float]]] = {}
@@ -191,7 +192,9 @@ class AdaptiveProtocolEngine:
             alternatives=alternatives,
         )
 
-    def recommend_modalities(self, user_id: str, target_state: str, max_n: int = 4) -> list[dict]:
+    def recommend_modalities(
+        self, user_id: str, target_state: str, max_n: int = 4
+    ) -> list[dict[str, Any]]:
         profile = self.get_profile(user_id)
         scored: list[tuple[str, float]] = []
         for m in _DEFAULT_MODALITIES:
@@ -208,7 +211,7 @@ class AdaptiveProtocolEngine:
             for m, s in scored[:max_n]
         ]
 
-    def get_insights(self, user_id: str) -> dict:
+    def get_insights(self, user_id: str) -> dict[str, Any]:
         profile = self.get_profile(user_id)
         history = self._history.get(user_id, [])
         if not history:
@@ -222,7 +225,9 @@ class AdaptiveProtocolEngine:
         best = max(history, key=lambda s: s.avg_entrainment)
         best_mod = "unknown"
         if profile.modality_effectiveness:
-            best_mod = max(profile.modality_effectiveness, key=profile.modality_effectiveness.get)
+            best_mod = max(
+                profile.modality_effectiveness, key=lambda k: profile.modality_effectiveness[k]
+            )
 
         return {
             "user_id": user_id,
@@ -285,7 +290,7 @@ class AdaptiveProtocolEngine:
         variance = sum((v - mean) ** 2 for v in vals) / len(vals)
         if variance < 0.05:
             return ResponsePattern.MULTIMODAL
-        return max(cats, key=cats.get)
+        return max(cats, key=lambda k: cats[k])
 
     def _defaults_from_profile(self, profile: AdaptiveProfile) -> dict[str, float]:
         params = {

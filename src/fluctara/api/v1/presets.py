@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -44,18 +45,18 @@ def list_presets(
     category: str | None = None,
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
-):
+) -> Any:
     cat = PresetCategory(category) if category else None
     return {"presets": [asdict(p) for p in mgr.list_all(cat, user_id=uid)]}
 
 
 @router.get("/builtin")
-def list_builtin(mgr: ORMPresetManager = Depends(_mgr)):
+def list_builtin(mgr: ORMPresetManager = Depends(_mgr)) -> Any:
     return {"presets": {k: asdict(v) for k, v in mgr.get_builtin().items()}}
 
 
 @router.get("/{preset_id}")
-def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
+def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)) -> Any:
     p = mgr.get_preset(preset_id)
     if p is None:
         raise HTTPException(404, "Preset not found")
@@ -67,7 +68,7 @@ def create_preset(
     req: CreatePresetRequest,
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
-):
+) -> Any:
     p = mgr.create_user_preset(
         name=req.name,
         beat_frequency=req.beat_frequency,
@@ -83,12 +84,14 @@ def create_preset(
 
 
 @router.delete("/{preset_id}")
-def delete_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)):
+def delete_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)) -> Any:
     if not mgr.delete_user_preset(preset_id):
         raise HTTPException(404, "Preset not found or is built-in")
     return {"status": "deleted"}
 
 
 @router.get("/search/{query}")
-def search_presets(query: str, mgr: ORMPresetManager = Depends(_mgr), uid: str = Depends(_user_id)):
+def search_presets(
+    query: str, mgr: ORMPresetManager = Depends(_mgr), uid: str = Depends(_user_id)
+) -> Any:
     return {"results": [asdict(p) for p in mgr.search(query, user_id=uid)]}

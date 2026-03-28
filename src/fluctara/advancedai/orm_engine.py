@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,9 @@ class ORMAdvancedAIEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def log_training_run(self, model_name: str, epochs: int, metrics: dict | None = None) -> dict:
+    def log_training_run(
+        self, model_name: str, epochs: int, metrics: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "run_id": rid,
@@ -34,13 +37,13 @@ class ORMAdvancedAIEngine(PersistentEngineMixin):
         self._store("training_run", rid, data)
         return data
 
-    def get_training_run(self, run_id: str) -> dict | None:
+    def get_training_run(self, run_id: str) -> dict[str, Any] | None:
         return self._load("training_run", run_id)
 
-    def list_training_runs(self, limit: int = 50) -> list[dict]:
+    def list_training_runs(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("training_run", limit=limit)
 
-    def save_model_config(self, name: str, version: str, config: dict) -> dict:
+    def save_model_config(self, name: str, version: str, config: dict[str, Any]) -> dict[str, Any]:
         mid = uuid.uuid4().hex[:16]
         data = {
             "config_id": mid,
@@ -52,8 +55,8 @@ class ORMAdvancedAIEngine(PersistentEngineMixin):
         self._store("model_config", mid, data)
         return data
 
-    def get_model_config(self, config_id: str) -> dict | None:
+    def get_model_config(self, config_id: str) -> dict[str, Any] | None:
         return self._load("model_config", config_id)
 
-    def list_model_configs(self, limit: int = 50) -> list[dict]:
+    def list_model_configs(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("model_config", limit=limit)

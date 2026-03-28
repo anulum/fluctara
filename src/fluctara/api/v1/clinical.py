@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -32,13 +34,13 @@ class RecordRequest(BaseModel):
     evs_grade: str = "F"
     evs_avg: float = 0.0
     evs_peak: float = 0.0
-    band_powers_avg: dict = Field(default_factory=dict)
-    hrv_metrics: dict | None = None
+    band_powers_avg: dict[str, Any] = Field(default_factory=dict)
+    hrv_metrics: dict[str, Any] | None = None
     adaptation_count: int = 0
 
 
 @router.post("/record")
-def record_outcome(req: RecordRequest):
+def record_outcome(req: RecordRequest) -> Any:
     tracker = _lazy_tracker()
     outcome = tracker.record(
         protocol_id=req.protocol_id,
@@ -54,18 +56,18 @@ def record_outcome(req: RecordRequest):
 
 
 @router.get("/outcomes")
-def list_outcomes(limit: int = 20):
+def list_outcomes(limit: int = 20) -> Any:
     tracker = _lazy_tracker()
     return {"outcomes": [tracker.to_dict(o) for o in tracker.list_recent(limit)]}
 
 
 @router.get("/compliance")
-def get_compliance():
+def get_compliance() -> Any:
     return _lazy_tracker().compliance_summary()
 
 
 @router.get("/fhir/{session_id}")
-def get_fhir(session_id: str):
+def get_fhir(session_id: str) -> Any:
     tracker = _lazy_tracker()
     outcome = tracker.get(session_id)
     if outcome is None:

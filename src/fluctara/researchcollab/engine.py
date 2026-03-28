@@ -127,7 +127,7 @@ class ActivityEntry:
 
 
 class ResearchCollabEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._dsas: dict[str, DataSharingAgreement] = {}
         self._access_requests: dict[str, AccessRequest] = {}
         self._comments: dict[str, list[Comment]] = {}
@@ -174,10 +174,10 @@ class ResearchCollabEngine:
         return asdict(d) if d else None
 
     def list_dsas(self, study_id: str | None = None) -> list[dict[str, Any]]:
-        dsas = self._dsas.values()
+        items = list(self._dsas.values())
         if study_id:
-            dsas = [d for d in dsas if d.study_id == study_id]
-        return [asdict(d) for d in dsas]
+            items = [d for d in items if d.study_id == study_id]
+        return [asdict(d) for d in items]
 
     def activate_dsa(self, dsa_id: str) -> DataSharingAgreement | None:
         d = self._dsas.get(dsa_id)
@@ -248,10 +248,10 @@ class ResearchCollabEngine:
         return req
 
     def list_access_requests(self, dsa_id: str | None = None) -> list[dict[str, Any]]:
-        reqs = self._access_requests.values()
+        items = list(self._access_requests.values())
         if dsa_id:
-            reqs = [r for r in reqs if r.dsa_id == dsa_id]
-        return [asdict(r) for r in reqs]
+            items = [r for r in items if r.dsa_id == dsa_id]
+        return [asdict(r) for r in items]
 
     # --- Comments ---
 
@@ -375,10 +375,10 @@ class ResearchCollabEngine:
         return s
 
     def list_sites(self, study_id: str | None = None) -> list[dict[str, Any]]:
-        sites = self._sites.values()
+        items = list(self._sites.values())
         if study_id:
-            sites = [s for s in sites if s.study_id == study_id]
-        return [asdict(s) for s in sites]
+            items = [s for s in items if s.study_id == study_id]
+        return [asdict(s) for s in items]
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         s = self._sites.get(site_id)

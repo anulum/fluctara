@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMMobileEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def register_device(self, user_id: str, platform: str, model: str = "") -> dict:
+    def register_device(self, user_id: str, platform: str, model: str = "") -> dict[str, Any]:
         did = uuid.uuid4().hex[:16]
         data = {
             "device_id": did,
@@ -34,13 +35,13 @@ class ORMMobileEngine(PersistentEngineMixin):
         self._store("device", did, data, user_id=user_id)
         return data
 
-    def get_device(self, device_id: str) -> dict | None:
+    def get_device(self, device_id: str) -> dict[str, Any] | None:
         return self._load("device", device_id)
 
-    def list_devices(self, user_id: str, limit: int = 20) -> list[dict]:
+    def list_devices(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
         return self._list_entities("device", user_id=user_id, limit=limit)
 
-    def register_push_token(self, user_id: str, device_id: str, token: str) -> dict:
+    def register_push_token(self, user_id: str, device_id: str, token: str) -> dict[str, Any]:
         data = {
             "device_id": device_id,
             "user_id": user_id,
@@ -50,7 +51,7 @@ class ORMMobileEngine(PersistentEngineMixin):
         self._store("push_token", device_id, data, user_id=user_id)
         return data
 
-    def get_push_token(self, device_id: str) -> dict | None:
+    def get_push_token(self, device_id: str) -> dict[str, Any] | None:
         return self._load("push_token", device_id)
 
     def revoke_push_token(self, device_id: str) -> bool:

@@ -133,7 +133,7 @@ _DEFAULT_JOURNEYS = [
 
 
 class ImmersiveEngine:
-    def __init__(self, sample_rate: int = 44100):
+    def __init__(self, sample_rate: int = 44100) -> None:
         self._sr = sample_rate
         self._journeys: dict[str, Journey] = {}
         self._sessions: dict[str, ImmersiveSession] = {}

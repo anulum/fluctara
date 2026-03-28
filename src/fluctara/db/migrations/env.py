@@ -20,16 +20,20 @@ config = context.config
 
 target_metadata = Base.metadata
 
-db_url = os.environ.get("FLUCTARA_DB_URL", config.get_main_option("sqlalchemy.url"))
+db_url: str = (
+    os.environ.get("FLUCTARA_DB_URL")
+    or config.get_main_option("sqlalchemy.url")
+    or "sqlite:///fluctara.db"
+)
 
 
-def run_migrations_offline():
+def run_migrations_offline() -> None:
     context.configure(url=db_url, target_metadata=target_metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
 
 
-def run_migrations_online():
+def run_migrations_online() -> None:
     connectable = create_engine(db_url, poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

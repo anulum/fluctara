@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 OBLIQUITY = 23.439291  # J2000.0 mean obliquity, degrees — IAU 2006
 
@@ -158,7 +159,7 @@ CATALOG: dict[str, CosmicBody] = {
 }
 
 # Pulsars with rotation frequencies — Crab: Lyne & Graham-Smith 2012
-PULSARS: dict[str, dict] = {
+PULSARS: dict[str, dict[str, Any]] = {
     "crab": {"period_ms": 33.5, "freq_hz": 29.85, "harmonics": [29.85, 59.7]},
     "vela": {"period_ms": 89.33, "freq_hz": 11.20, "harmonics": [11.2, 22.4, 33.6]},
     "geminga": {"period_ms": 237.1, "freq_hz": 4.22, "harmonics": [4.22, 8.44, 12.66]},
@@ -183,7 +184,7 @@ ASPECT_ORBS = {
 
 
 class CosmicGeometry:
-    def __init__(self):
+    def __init__(self) -> None:
         self._bodies = dict(CATALOG)
 
     def get_body(self, name: str) -> CosmicBody | None:
@@ -192,7 +193,7 @@ class CosmicGeometry:
     def get_all_bodies(self) -> dict[str, CosmicBody]:
         return dict(self._bodies)
 
-    def get_alignments(self, ecliptic_longitude: float, orb: float = 2.0) -> list[dict]:
+    def get_alignments(self, ecliptic_longitude: float, orb: float = 2.0) -> list[dict[str, Any]]:
         """Conjunctions of catalog bodies at given ecliptic longitude."""
         results = []
         for name, body in self._bodies.items():
@@ -213,7 +214,7 @@ class CosmicGeometry:
 
     def get_aspect_alignments(
         self, ecliptic_longitude: float, orb_factor: float = 1.0
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """All aspects (conjunction through opposition) at given longitude."""
         results = []
         for name, body in self._bodies.items():
@@ -254,7 +255,7 @@ class CosmicGeometry:
                 n += 1
         return sorted(freqs)
 
-    def galactic_position(self) -> dict:
+    def galactic_position(self) -> dict[str, Any]:
         return {
             "distance_from_center_ly": 26000,
             "arm": "Orion-Cygnus",

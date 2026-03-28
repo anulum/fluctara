@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,9 @@ class ORMWellnessAIEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_record(self, user_id: str, category: str, value: float, notes: str = "") -> dict:
+    def create_record(
+        self, user_id: str, category: str, value: float, notes: str = ""
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "record_id": rid,
@@ -35,15 +38,15 @@ class ORMWellnessAIEngine(PersistentEngineMixin):
         self._store("record", rid, data, user_id=user_id)
         return data
 
-    def get_record(self, record_id: str) -> dict | None:
+    def get_record(self, record_id: str) -> dict[str, Any] | None:
         return self._load("record", record_id)
 
-    def list_records(self, user_id: str, limit: int = 100) -> list[dict]:
+    def list_records(self, user_id: str, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("record", user_id=user_id, limit=limit)
 
     def create_recommendation(
         self, user_id: str, title: str, body: str = "", priority: int = 0
-    ) -> dict:
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "recommendation_id": rid,
@@ -56,7 +59,7 @@ class ORMWellnessAIEngine(PersistentEngineMixin):
         self._store("recommendation", rid, data, user_id=user_id)
         return data
 
-    def list_recommendations(self, user_id: str, limit: int = 50) -> list[dict]:
+    def list_recommendations(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("recommendation", user_id=user_id, limit=limit)
 
     def delete_recommendation(self, recommendation_id: str) -> bool:

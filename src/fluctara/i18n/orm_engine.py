@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -21,7 +22,7 @@ class ORMI18nEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def add_locale(self, code: str, name: str, direction: str = "ltr") -> dict:
+    def add_locale(self, code: str, name: str, direction: str = "ltr") -> dict[str, Any]:
         data = {
             "code": code,
             "name": name,
@@ -31,13 +32,13 @@ class ORMI18nEngine(PersistentEngineMixin):
         self._store("locale", code, data)
         return data
 
-    def get_locale(self, code: str) -> dict | None:
+    def get_locale(self, code: str) -> dict[str, Any] | None:
         return self._load("locale", code)
 
-    def list_locales(self, limit: int = 100) -> list[dict]:
+    def list_locales(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("locale", limit=limit)
 
-    def set_translation(self, locale: str, key: str, value: str) -> dict:
+    def set_translation(self, locale: str, key: str, value: str) -> dict[str, Any]:
         tid = f"{locale}_{key}"
         data = {
             "translation_id": tid,
@@ -49,7 +50,7 @@ class ORMI18nEngine(PersistentEngineMixin):
         self._store("translation", tid, data)
         return data
 
-    def get_translation(self, locale: str, key: str) -> dict | None:
+    def get_translation(self, locale: str, key: str) -> dict[str, Any] | None:
         tid = f"{locale}_{key}"
         return self._load("translation", tid)
 
@@ -57,5 +58,5 @@ class ORMI18nEngine(PersistentEngineMixin):
         tid = f"{locale}_{key}"
         return self._delete("translation", tid)
 
-    def list_translations(self, limit: int = 200) -> list[dict]:
+    def list_translations(self, limit: int = 200) -> list[dict[str, Any]]:
         return self._list_entities("translation", limit=limit)

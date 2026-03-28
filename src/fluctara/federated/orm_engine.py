@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMFederatedEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def register_node(self, address: str, label: str = "", capacity: int = 0) -> dict:
+    def register_node(self, address: str, label: str = "", capacity: int = 0) -> dict[str, Any]:
         nid = uuid.uuid4().hex[:16]
         data = {
             "node_id": nid,
@@ -35,13 +36,13 @@ class ORMFederatedEngine(PersistentEngineMixin):
         self._store("node", nid, data)
         return data
 
-    def get_node(self, node_id: str) -> dict | None:
+    def get_node(self, node_id: str) -> dict[str, Any] | None:
         return self._load("node", node_id)
 
-    def list_nodes(self, limit: int = 100) -> list[dict]:
+    def list_nodes(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("node", limit=limit)
 
-    def deactivate_node(self, node_id: str) -> dict | None:
+    def deactivate_node(self, node_id: str) -> dict[str, Any] | None:
         n = self._load("node", node_id)
         if not n:
             return None
@@ -50,7 +51,9 @@ class ORMFederatedEngine(PersistentEngineMixin):
         self._store("node", node_id, n)
         return n
 
-    def record_sync(self, source_node: str, target_node: str, records_synced: int) -> dict:
+    def record_sync(
+        self, source_node: str, target_node: str, records_synced: int
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "sync_id": sid,
@@ -62,5 +65,5 @@ class ORMFederatedEngine(PersistentEngineMixin):
         self._store("sync_record", sid, data)
         return data
 
-    def list_syncs(self, limit: int = 100) -> list[dict]:
+    def list_syncs(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("sync_record", limit=limit)

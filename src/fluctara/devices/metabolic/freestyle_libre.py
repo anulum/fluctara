@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 
 
 class LibreLinkClient:
@@ -16,7 +17,7 @@ class LibreLinkClient:
 
     API_BASE = "https://api.libreview.io"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._email = os.environ.get("LIBRE_EMAIL", "")
         self._password = os.environ.get("LIBRE_PASSWORD", "")
         self._token: str = ""
@@ -51,7 +52,7 @@ class LibreLinkClient:
             self._token = auth.get("token", "")
             return bool(self._token)
 
-    async def get_connections(self) -> list[dict]:
+    async def get_connections(self) -> list[dict[str, Any]]:
         try:
             import aiohttp
         except ImportError as exc:
@@ -68,7 +69,7 @@ class LibreLinkClient:
             data = await resp.json()
             return data.get("data", [])
 
-    async def get_glucose_history(self, patient_id: str) -> list[dict]:
+    async def get_glucose_history(self, patient_id: str) -> list[dict[str, Any]]:
         try:
             import aiohttp
         except ImportError as exc:

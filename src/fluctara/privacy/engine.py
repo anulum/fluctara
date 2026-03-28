@@ -12,6 +12,7 @@ import hashlib
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ConsentPurpose(StrEnum):
@@ -73,7 +74,7 @@ class AuditRecord:
 class PrivacyEngine:
     """In-memory privacy engine. Production should wire to SQLAlchemy models."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._consents: dict[str, dict[str, ConsentStatus]] = {}
         self._audit_log: list[AuditRecord] = []
 
@@ -120,7 +121,7 @@ class PrivacyEngine:
     def get_consents(self, user_id: str) -> list[ConsentStatus]:
         return list(self._consents.get(user_id, {}).values())
 
-    def export_user_data(self, user_id: str, profile: dict | None = None) -> DataExport:
+    def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
         sections: dict[str, object] = {
             "consents": [asdict(c) for c in self.get_consents(user_id)],
         }
@@ -133,7 +134,7 @@ class PrivacyEngine:
             sections=sections,
         )
 
-    def delete_user_data(self, user_id: str) -> dict:
+    def delete_user_data(self, user_id: str) -> dict[str, int]:
         deleted = {"consents": 0, "audit_entries": 0}
         if user_id in self._consents:
             deleted["consents"] = len(self._consents.pop(user_id))
@@ -143,7 +144,7 @@ class PrivacyEngine:
         self._log("data_deleted", None, "user", user_id)
         return deleted
 
-    def anonymize_record(self, record: dict, level: AnonymizationLevel) -> dict:
+    def anonymize_record(self, record: dict[str, Any], level: AnonymizationLevel) -> dict[str, Any]:
         if level == AnonymizationLevel.IDENTIFIED:
             return dict(record)
         result = dict(record)

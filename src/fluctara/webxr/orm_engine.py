@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ class ORMWebXREngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_room(self, name: str, owner_id: str, max_users: int = 10) -> dict:
+    def create_room(self, name: str, owner_id: str, max_users: int = 10) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "room_id": rid,
@@ -34,16 +35,16 @@ class ORMWebXREngine(PersistentEngineMixin):
         self._store("room", rid, data, user_id=owner_id)
         return data
 
-    def get_room(self, room_id: str) -> dict | None:
+    def get_room(self, room_id: str) -> dict[str, Any] | None:
         return self._load("room", room_id)
 
-    def list_rooms(self, limit: int = 50) -> list[dict]:
+    def list_rooms(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("room", limit=limit)
 
     def delete_room(self, room_id: str) -> bool:
         return self._delete("room", room_id)
 
-    def start_session(self, room_id: str, user_id: str) -> dict:
+    def start_session(self, room_id: str, user_id: str) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -55,7 +56,7 @@ class ORMWebXREngine(PersistentEngineMixin):
         self._store("session", sid, data, user_id=user_id)
         return data
 
-    def end_session(self, session_id: str) -> dict | None:
+    def end_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._load("session", session_id)
         if not s:
             return None

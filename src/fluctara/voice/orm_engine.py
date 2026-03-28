@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,9 @@ class ORMVoiceEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_recording(self, user_id: str, duration_sec: float, format: str = "wav") -> dict:
+    def create_recording(
+        self, user_id: str, duration_sec: float, format: str = "wav"
+    ) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:16]
         data = {
             "recording_id": rid,
@@ -34,16 +37,18 @@ class ORMVoiceEngine(PersistentEngineMixin):
         self._store("recording", rid, data, user_id=user_id)
         return data
 
-    def get_recording(self, recording_id: str) -> dict | None:
+    def get_recording(self, recording_id: str) -> dict[str, Any] | None:
         return self._load("recording", recording_id)
 
-    def list_recordings(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_recordings(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("recording", user_id=user_id, limit=limit)
 
     def delete_recording(self, recording_id: str) -> bool:
         return self._delete("recording", recording_id)
 
-    def create_analysis(self, recording_id: str, metrics: dict | None = None) -> dict:
+    def create_analysis(
+        self, recording_id: str, metrics: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         aid = uuid.uuid4().hex[:16]
         data = {
             "analysis_id": aid,
@@ -54,5 +59,5 @@ class ORMVoiceEngine(PersistentEngineMixin):
         self._store("analysis", aid, data)
         return data
 
-    def get_analysis(self, analysis_id: str) -> dict | None:
+    def get_analysis(self, analysis_id: str) -> dict[str, Any] | None:
         return self._load("analysis", analysis_id)

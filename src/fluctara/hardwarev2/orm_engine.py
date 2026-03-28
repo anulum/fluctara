@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ class ORMHardwareV2Engine(PersistentEngineMixin):
 
     def register_device(
         self, user_id: str, model: str, serial: str = "", firmware: str = ""
-    ) -> dict:
+    ) -> dict[str, Any]:
         did = uuid.uuid4().hex[:16]
         data = {
             "device_id": did,
@@ -38,13 +39,13 @@ class ORMHardwareV2Engine(PersistentEngineMixin):
         self._store("device", did, data, user_id=user_id)
         return data
 
-    def get_device(self, device_id: str) -> dict | None:
+    def get_device(self, device_id: str) -> dict[str, Any] | None:
         return self._load("device", device_id)
 
-    def list_devices(self, user_id: str | None = None, limit: int = 50) -> list[dict]:
+    def list_devices(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("device", user_id=user_id, limit=limit)
 
-    def calibrate(self, device_id: str, parameters: dict | None = None) -> dict:
+    def calibrate(self, device_id: str, parameters: dict[str, Any] | None = None) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         data = {
             "calibration_id": cid,
@@ -55,8 +56,8 @@ class ORMHardwareV2Engine(PersistentEngineMixin):
         self._store("calibration", cid, data)
         return data
 
-    def get_calibration(self, calibration_id: str) -> dict | None:
+    def get_calibration(self, calibration_id: str) -> dict[str, Any] | None:
         return self._load("calibration", calibration_id)
 
-    def list_calibrations(self, limit: int = 50) -> list[dict]:
+    def list_calibrations(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("calibration", limit=limit)
