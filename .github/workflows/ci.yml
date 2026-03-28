@@ -78,7 +78,7 @@ jobs:
       - name: Build Rust extension
         run: |
           . .venv/bin/activate
-          cd fluctara-rs/crates/fluctara-python && maturin develop --release
+          maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
       - name: Run Rust-path tests
         run: |
           . .venv/bin/activate
