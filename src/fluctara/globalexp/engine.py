@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class Region(StrEnum):
@@ -52,7 +53,7 @@ class DocumentType(StrEnum):
     TERMS = "terms"
 
 
-REGION_METADATA: dict[str, dict] = {
+REGION_METADATA: dict[str, dict[str, Any]] = {
     Region.NA_EAST: {
         "display": "North America East",
         "timezone": "America/New_York",
@@ -111,7 +112,7 @@ REGION_METADATA: dict[str, dict] = {
     },
 }
 
-COMPLIANCE_INFO: dict[str, dict] = {
+COMPLIANCE_INFO: dict[str, dict[str, Any]] = {
     ComplianceFramework.GDPR: {
         "name": "General Data Protection Regulation",
         "jurisdiction": "EU/EEA",
@@ -244,7 +245,7 @@ class RegionDeployment:
 
 
 class GlobalExpEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._residency: dict[str, DataResidencyPolicy] = {}
         self._partners: dict[str, RegionalPartner] = {}
         self._documents: dict[str, RegulatoryDocument] = {}
@@ -252,7 +253,7 @@ class GlobalExpEngine:
 
     # --- Regions ---
 
-    def list_regions(self) -> list[dict]:
+    def list_regions(self) -> list[dict[str, Any]]:
         result = []
         for r in Region:
             meta = REGION_METADATA[r]
@@ -265,7 +266,7 @@ class GlobalExpEngine:
             result.append(asdict(cfg))
         return result
 
-    def get_region(self, region: str) -> dict | None:
+    def get_region(self, region: str) -> dict[str, Any] | None:
         meta = REGION_METADATA.get(region)
         if not meta:
             return None
@@ -279,7 +280,7 @@ class GlobalExpEngine:
 
     # --- Compliance ---
 
-    def list_frameworks(self) -> list[dict]:
+    def list_frameworks(self) -> list[dict[str, Any]]:
         result = []
         for fw in ComplianceFramework:
             info = COMPLIANCE_INFO[fw]
@@ -292,7 +293,7 @@ class GlobalExpEngine:
             result.append(asdict(cr))
         return result
 
-    def get_framework(self, framework: str) -> dict | None:
+    def get_framework(self, framework: str) -> dict[str, Any] | None:
         info = COMPLIANCE_INFO.get(framework)
         if not info:
             return None
@@ -304,7 +305,7 @@ class GlobalExpEngine:
         )
         return asdict(cr)
 
-    def get_region_frameworks(self, region: str) -> list[dict]:
+    def get_region_frameworks(self, region: str) -> list[dict[str, Any] | None]:
         meta = REGION_METADATA.get(region)
         if not meta:
             return []
@@ -333,13 +334,13 @@ class GlobalExpEngine:
         self._residency[pid] = policy
         return policy
 
-    def list_residency_policies(self, region: str | None = None) -> list[dict]:
-        policies = self._residency.values()
+    def list_residency_policies(self, region: str | None = None) -> list[dict[str, Any]]:
+        policies_iter = list(self._residency.values())
         if region:
-            policies = [p for p in policies if p.region == region]
-        return [asdict(p) for p in policies]
+            policies_iter = [p for p in policies_iter if p.region == region]
+        return [asdict(p) for p in policies_iter]
 
-    def get_residency_policy(self, policy_id: str) -> dict | None:
+    def get_residency_policy(self, policy_id: str) -> dict[str, Any] | None:
         p = self._residency.get(policy_id)
         return asdict(p) if p else None
 
@@ -368,13 +369,13 @@ class GlobalExpEngine:
         self._partners[pid] = partner
         return partner
 
-    def list_partners(self, region: str | None = None) -> list[dict]:
-        partners = self._partners.values()
+    def list_partners(self, region: str | None = None) -> list[dict[str, Any]]:
+        partners_list = list(self._partners.values())
         if region:
-            partners = [p for p in partners if p.region == region]
-        return [asdict(p) for p in partners]
+            partners_list = [p for p in partners_list if p.region == region]
+        return [asdict(p) for p in partners_list]
 
-    def get_partner(self, partner_id: str) -> dict | None:
+    def get_partner(self, partner_id: str) -> dict[str, Any] | None:
         p = self._partners.get(partner_id)
         return asdict(p) if p else None
 
@@ -411,15 +412,17 @@ class GlobalExpEngine:
         self._documents[did] = doc
         return doc
 
-    def list_documents(self, region: str | None = None, doc_type: str | None = None) -> list[dict]:
-        docs = self._documents.values()
+    def list_documents(
+        self, region: str | None = None, doc_type: str | None = None
+    ) -> list[dict[str, Any]]:
+        docs_list = list(self._documents.values())
         if region:
-            docs = [d for d in docs if d.region == region]
+            docs_list = [d for d in docs_list if d.region == region]
         if doc_type:
-            docs = [d for d in docs if d.doc_type == doc_type]
-        return [asdict(d) for d in docs]
+            docs_list = [d for d in docs_list if d.doc_type == doc_type]
+        return [asdict(d) for d in docs_list]
 
-    def get_document(self, doc_id: str) -> dict | None:
+    def get_document(self, doc_id: str) -> dict[str, Any] | None:
         d = self._documents.get(doc_id)
         return asdict(d) if d else None
 
@@ -449,12 +452,12 @@ class GlobalExpEngine:
         d.deployed_at = datetime.now(UTC).isoformat()
         return d
 
-    def list_deployments(self, region: str | None = None) -> list[dict]:
-        deps = self._deployments.values()
+    def list_deployments(self, region: str | None = None) -> list[dict[str, Any]]:
+        deps_list = list(self._deployments.values())
         if region:
-            deps = [d for d in deps if d.region == region]
-        return [asdict(d) for d in deps]
+            deps_list = [d for d in deps_list if d.region == region]
+        return [asdict(d) for d in deps_list]
 
-    def get_deployment(self, deployment_id: str) -> dict | None:
+    def get_deployment(self, deployment_id: str) -> dict[str, Any] | None:
         d = self._deployments.get(deployment_id)
         return asdict(d) if d else None

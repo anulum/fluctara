@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -34,7 +35,7 @@ def _engine(db: Session = Depends(get_db)) -> ORMNotificationEngine:
 class SendRequest(BaseModel):
     user_id: str
     template_id: str
-    context: dict = {}
+    context: dict[str, Any] = {}
     channels: list[str] | None = None
     priority: str | None = None
     category: str = "system"
@@ -43,7 +44,7 @@ class SendRequest(BaseModel):
 class RuleRequest(BaseModel):
     name: str
     user_id: str
-    conditions: list[dict]
+    conditions: list[dict[str, Any]]
     template_id: str
     channels: list[str] | None = None
     priority: str = "high"
@@ -65,16 +66,16 @@ class PreferencesRequest(BaseModel):
 
 class EscalationRequest(BaseModel):
     name: str
-    stages: list[dict] = []
+    stages: list[dict[str, Any]] = []
 
 
 @router.get("/templates")
-def list_templates():
+def list_templates() -> Any:
     return {"templates": _get_inmem().list_templates()}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str):
+def get_template(template_id: str) -> Any:
     t = _get_inmem().get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
@@ -82,7 +83,7 @@ def get_template(template_id: str):
 
 
 @router.post("/send")
-def send_notification(req: SendRequest):
+def send_notification(req: SendRequest) -> Any:
     n = _get_inmem().send(
         req.user_id, req.template_id, req.context, req.channels, req.priority, req.category
     )
@@ -90,42 +91,42 @@ def send_notification(req: SendRequest):
 
 
 @router.get("/{user_id}")
-def list_notifications(user_id: str, limit: int = 50, status: str | None = None):
+def list_notifications(user_id: str, limit: int = 50, status: str | None = None) -> Any:
     return {"notifications": _get_inmem().list_notifications(user_id, limit, status)}
 
 
 @router.get("/{user_id}/unread_count")
-def unread_count(user_id: str):
+def unread_count(user_id: str) -> Any:
     return {"unread": _get_inmem().unread_count(user_id)}
 
 
 @router.get("/{user_id}/stats")
-def user_stats(user_id: str):
+def user_stats(user_id: str) -> Any:
     return _get_inmem().user_stats(user_id)
 
 
 @router.post("/{notification_id}/read")
-def mark_read(notification_id: str):
+def mark_read(notification_id: str) -> Any:
     if not _get_inmem().mark_read(notification_id):
         raise HTTPException(404, "Notification not found")
     return {"read": True}
 
 
 @router.post("/{notification_id}/dismiss")
-def dismiss(notification_id: str):
+def dismiss(notification_id: str) -> Any:
     if not _get_inmem().dismiss(notification_id):
         raise HTTPException(404, "Notification not found")
     return {"dismissed": True}
 
 
 @router.post("/{user_id}/read_all")
-def mark_all_read(user_id: str):
+def mark_all_read(user_id: str) -> Any:
     count = _get_inmem().mark_all_read(user_id)
     return {"marked_read": count}
 
 
 @router.post("/rules")
-def create_rule(req: RuleRequest):
+def create_rule(req: RuleRequest) -> Any:
     rule = _get_inmem().create_rule(
         req.name,
         req.user_id,
@@ -139,41 +140,41 @@ def create_rule(req: RuleRequest):
 
 
 @router.get("/rules/{user_id}")
-def list_rules(user_id: str):
+def list_rules(user_id: str) -> Any:
     return {"rules": _get_inmem().list_rules(user_id)}
 
 
 @router.delete("/rules/{rule_id}")
-def delete_rule(rule_id: str):
+def delete_rule(rule_id: str) -> Any:
     if not _get_inmem().delete_rule(rule_id):
         raise HTTPException(404, "Rule not found")
     return {"deleted": True}
 
 
 @router.post("/rules/evaluate")
-def evaluate_rules(req: EvaluateRequest):
+def evaluate_rules(req: EvaluateRequest) -> Any:
     fired = _get_inmem().evaluate_rules(req.user_id, req.metrics)
     return {"fired": [asdict(n) for n in fired]}
 
 
 @router.post("/escalation")
-def create_escalation(req: EscalationRequest):
+def create_escalation(req: EscalationRequest) -> Any:
     p = _get_inmem().create_escalation_policy(req.name, req.stages)
     return asdict(p)
 
 
 @router.get("/escalation")
-def list_escalation():
+def list_escalation() -> Any:
     return {"policies": _get_inmem().list_escalation_policies()}
 
 
 @router.get("/preferences/{user_id}")
-def get_preferences(user_id: str):
+def get_preferences(user_id: str) -> Any:
     return asdict(_get_inmem().get_preferences(user_id))
 
 
 @router.put("/preferences/{user_id}")
-def update_preferences(user_id: str, req: PreferencesRequest):
+def update_preferences(user_id: str, req: PreferencesRequest) -> Any:
     prefs = _get_inmem().update_preferences(
         user_id,
         req.enabled_channels,

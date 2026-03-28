@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -41,7 +42,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         metric_type: str,
         value: float,
         source: str = "",
-    ) -> dict:
+    ) -> dict[str, Any]:
         mid = uuid.uuid4().hex[:16]
         data = {
             "metric_id": mid,
@@ -60,7 +61,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         user_id: str,
         metric_type: str | None = None,
         limit: int = 100,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         items = self._list_entities("metric", user_id=user_id, limit=limit)
         if metric_type:
             items = [m for m in items if m.get("metric_type") == metric_type]
@@ -68,7 +69,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
 
     # --- Trends ---
 
-    def compute_trend(self, user_id: str, metric_type: str, window: int = 14) -> dict:
+    def compute_trend(self, user_id: str, metric_type: str, window: int = 14) -> dict[str, Any]:
         all_metrics = self._list_entities("metric", user_id=user_id)
         items = [m for m in all_metrics if m.get("metric_type") == metric_type]
         items.sort(key=lambda m: m.get("recorded_at", ""))
@@ -104,8 +105,8 @@ class ORMPredictiveEngine(PersistentEngineMixin):
 
     # --- Risk ---
 
-    def assess_risk(self, user_id: str) -> dict:
-        factors: list[dict] = []
+    def assess_risk(self, user_id: str) -> dict[str, Any]:
+        factors: list[dict[str, Any]] = []
         overall_score = 0.0
         count = 0
 
@@ -150,15 +151,15 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("risk_profile", user_id, data, user_id=user_id)
         return data
 
-    def get_risk(self, user_id: str) -> dict | None:
+    def get_risk(self, user_id: str) -> dict[str, Any] | None:
         return self._load("risk_profile", user_id)
 
     def set_risk_profile(
         self,
         user_id: str,
         overall_risk: str,
-        factors: list[dict] | None = None,
-    ) -> dict:
+        factors: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         data = {
             "user_id": user_id,
             "overall_risk": overall_risk,
@@ -168,7 +169,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("risk_profile", user_id, data, user_id=user_id)
         return data
 
-    def get_risk_profile(self, user_id: str) -> dict | None:
+    def get_risk_profile(self, user_id: str) -> dict[str, Any] | None:
         return self._load("risk_profile", user_id)
 
     # --- Cohorts ---
@@ -177,8 +178,8 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self,
         name: str,
         description: str = "",
-        criteria: dict | None = None,
-    ) -> dict:
+        criteria: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:12]
         data = {
             "cohort_id": cid,
@@ -191,13 +192,13 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("cohort", cid, data)
         return data
 
-    def list_cohorts(self) -> list[dict]:
+    def list_cohorts(self) -> list[dict[str, Any]]:
         return self._list_entities("cohort")
 
-    def get_cohort(self, cohort_id: str) -> dict | None:
+    def get_cohort(self, cohort_id: str) -> dict[str, Any] | None:
         return self._load("cohort", cohort_id)
 
-    def add_to_cohort(self, cohort_id: str, user_id: str) -> dict | None:
+    def add_to_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._load("cohort", cohort_id)
         if not c:
             return None
@@ -208,7 +209,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("cohort", cohort_id, c)
         return c
 
-    def remove_from_cohort(self, cohort_id: str, user_id: str) -> dict | None:
+    def remove_from_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._load("cohort", cohort_id)
         if not c:
             return None
@@ -226,7 +227,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         user_id: str,
         name: str,
         description: str = "",
-    ) -> dict:
+    ) -> dict[str, Any]:
         iid = uuid.uuid4().hex[:12]
         data = {
             "intervention_id": iid,
@@ -242,12 +243,12 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("intervention", iid, data, user_id=user_id)
         return data
 
-    def get_intervention(self, intervention_id: str) -> dict | None:
+    def get_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         return self._load("intervention", intervention_id)
 
     def list_interventions(
         self, user_id: str | None = None, status: str | None = None
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         if user_id:
             items = self._list_entities("intervention", user_id=user_id)
         else:
@@ -256,7 +257,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
             items = [i for i in items if i.get("status") == status]
         return items
 
-    def start_intervention(self, intervention_id: str) -> dict | None:
+    def start_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         iv = self._load("intervention", intervention_id)
         if not iv:
             return None
@@ -270,7 +271,9 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         )
         return iv
 
-    def complete_intervention(self, intervention_id: str, effectiveness: float) -> dict | None:
+    def complete_intervention(
+        self, intervention_id: str, effectiveness: float
+    ) -> dict[str, Any] | None:
         iv = self._load("intervention", intervention_id)
         if not iv:
             return None
@@ -285,7 +288,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         )
         return iv
 
-    def cancel_intervention(self, intervention_id: str) -> dict | None:
+    def cancel_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         iv = self._load("intervention", intervention_id)
         if not iv:
             return None
@@ -299,7 +302,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         )
         return iv
 
-    def get_interventions(self, user_id: str) -> list[dict]:
+    def get_interventions(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("intervention", user_id=user_id)
 
     # --- Forecasting ---
@@ -309,7 +312,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         user_id: str,
         metric_type: str,
         horizon_days: int = 7,
-    ) -> dict:
+    ) -> dict[str, Any]:
         all_metrics = self._list_entities("metric", user_id=user_id)
         items = [m for m in all_metrics if m.get("metric_type") == metric_type]
         items.sort(key=lambda m: m.get("recorded_at", ""))
@@ -359,7 +362,7 @@ class ORMPredictiveEngine(PersistentEngineMixin):
 
     # --- Population ---
 
-    def population_summary(self) -> dict:
+    def population_summary(self) -> dict[str, Any]:
         all_metrics = self._list_entities("metric")
         user_ids = {m["user_id"] for m in all_metrics}
         risk_dist: dict[str, int] = {

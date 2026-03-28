@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -17,7 +19,7 @@ _bio_engine = None
 _loop_engine = None
 
 
-def _lazy_bio():
+def _lazy_bio() -> Any:
     global _bio_engine
     if _bio_engine is None:
         try:
@@ -29,7 +31,7 @@ def _lazy_bio():
     return _bio_engine
 
 
-def _lazy_loop():
+def _lazy_loop() -> Any:
     global _loop_engine
     if _loop_engine is None:
         try:
@@ -60,7 +62,7 @@ class AdaptationRequest(BaseModel):
 
 
 @router.post("/hrv/add")
-def add_rr_interval(req: RRIntervalRequest):
+def add_rr_interval(req: RRIntervalRequest) -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -69,26 +71,27 @@ def add_rr_interval(req: RRIntervalRequest):
 
 
 @router.get("/hrv/analyze")
-def analyze_hrv():
+def analyze_hrv() -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
-    result = eng.analyze_hrv()
+    result: dict[str, Any] | None = eng.analyze_hrv()
     if result is None:
         return {"status": "insufficient_data", "buffer_len": eng.hrv_buffer_len()}
     return result
 
 
 @router.post("/eeg/band_powers")
-def eeg_band_powers(req: EEGSignalRequest):
+def eeg_band_powers(req: EEGSignalRequest) -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
-    return eng.eeg_band_powers(req.signal)
+    result: dict[str, Any] = eng.eeg_band_powers(req.signal)
+    return result
 
 
 @router.post("/eeg/peak_frequency")
-def eeg_peak_frequency(req: EEGSignalRequest):
+def eeg_peak_frequency(req: EEGSignalRequest) -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -97,7 +100,7 @@ def eeg_peak_frequency(req: EEGSignalRequest):
 
 
 @router.post("/eeg/artifact_check")
-def eeg_artifact_check(req: EEGSignalRequest):
+def eeg_artifact_check(req: EEGSignalRequest) -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -105,7 +108,7 @@ def eeg_artifact_check(req: EEGSignalRequest):
 
 
 @router.post("/coherence")
-def coherence_index(req: CoherenceRequest):
+def coherence_index(req: CoherenceRequest) -> Any:
     eng = _lazy_bio()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -114,7 +117,7 @@ def coherence_index(req: CoherenceRequest):
 
 
 @router.get("/loop/state")
-def loop_state():
+def loop_state() -> Any:
     eng = _lazy_loop()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -122,7 +125,7 @@ def loop_state():
 
 
 @router.post("/loop/start")
-def loop_start():
+def loop_start() -> Any:
     eng = _lazy_loop()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -131,7 +134,7 @@ def loop_start():
 
 
 @router.post("/loop/stop")
-def loop_stop():
+def loop_stop() -> Any:
     eng = _lazy_loop()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")
@@ -140,7 +143,7 @@ def loop_stop():
 
 
 @router.post("/loop/adapt")
-def loop_adapt(req: AdaptationRequest):
+def loop_adapt(req: AdaptationRequest) -> Any:
     eng = _lazy_loop()
     if eng is None:
         raise HTTPException(503, "Rust engine not available")

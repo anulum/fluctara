@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ReportType(StrEnum):
@@ -66,11 +67,11 @@ class Report:
     title: str
     status: str
     tenant_id: str = ""
-    checks: list[dict] = field(default_factory=list)
-    summary: dict = field(default_factory=dict)
+    checks: list[dict[str, Any]] = field(default_factory=list)
+    summary: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""
     completed_at: str | None = None
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -108,7 +109,7 @@ class DashboardMetrics:
     generated_at: str = ""
 
 
-_COMPLIANCE_RULES: dict[str, list[dict]] = {
+_COMPLIANCE_RULES: dict[str, list[dict[str, str]]] = {
     "soc2": [
         {"rule": "access_control", "description": "Verify role-based access controls"},
         {"rule": "encryption_at_rest", "description": "AES-256 encryption for stored data"},
@@ -141,7 +142,7 @@ _COMPLIANCE_RULES: dict[str, list[dict]] = {
 
 
 class ReportingEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._reports: dict[str, Report] = {}
         self._schedules: dict[str, ReportSchedule] = {}
         self._submissions: dict[str, RegulatorySubmission] = {}
@@ -151,7 +152,7 @@ class ReportingEngine:
         report_type: str,
         title: str = "",
         tenant_id: str = "",
-        metadata: dict | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Report:
         rid = uuid.uuid4().hex[:16]
         title = title or f"{report_type.upper()} Compliance Report"
@@ -179,7 +180,7 @@ class ReportingEngine:
         self._reports[rid] = report
         return report
 
-    def _run_checks(self, report_id: str, report_type: str) -> list[dict]:
+    def _run_checks(self, report_id: str, report_type: str) -> list[dict[str, Any]]:
         rules = _COMPLIANCE_RULES.get(report_type, [])
         results = []
         for rule_def in rules:
@@ -196,18 +197,18 @@ class ReportingEngine:
             results.append(asdict(check))
         return results
 
-    def get_report(self, report_id: str) -> dict | None:
+    def get_report(self, report_id: str) -> dict[str, Any] | None:
         r = self._reports.get(report_id)
         return asdict(r) if r else None
 
-    def list_reports(self, tenant_id: str | None = None, limit: int = 20) -> list[dict]:
+    def list_reports(self, tenant_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         items = list(self._reports.values())
         if tenant_id:
             items = [r for r in items if r.tenant_id == tenant_id]
         items.sort(key=lambda r: r.created_at, reverse=True)
         return [asdict(r) for r in items[:limit]]
 
-    def available_types(self) -> list[dict]:
+    def available_types(self) -> list[dict[str, Any]]:
         return [
             {"type": rt.value, "rule_count": len(_COMPLIANCE_RULES.get(rt.value, []))}
             for rt in ReportType
@@ -230,17 +231,17 @@ class ReportingEngine:
         self._schedules[sid] = sched
         return sched
 
-    def list_schedules(self, tenant_id: str | None = None) -> list[dict]:
+    def list_schedules(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         items = list(self._schedules.values())
         if tenant_id:
             items = [s for s in items if s.tenant_id == tenant_id]
         return [asdict(s) for s in items]
 
-    def get_schedule(self, schedule_id: str) -> dict | None:
+    def get_schedule(self, schedule_id: str) -> dict[str, Any] | None:
         s = self._schedules.get(schedule_id)
         return asdict(s) if s else None
 
-    def toggle_schedule(self, schedule_id: str) -> dict | None:
+    def toggle_schedule(self, schedule_id: str) -> dict[str, Any] | None:
         s = self._schedules.get(schedule_id)
         if not s:
             return None
@@ -270,7 +271,7 @@ class ReportingEngine:
         self._submissions[sid] = sub
         return sub
 
-    def submit(self, submission_id: str) -> dict | None:
+    def submit(self, submission_id: str) -> dict[str, Any] | None:
         sub = self._submissions.get(submission_id)
         if not sub:
             return None
@@ -278,7 +279,7 @@ class ReportingEngine:
         sub.submitted_at = datetime.now(UTC).isoformat()
         return asdict(sub)
 
-    def update_submission_status(self, submission_id: str, status: str) -> dict | None:
+    def update_submission_status(self, submission_id: str, status: str) -> dict[str, Any] | None:
         sub = self._submissions.get(submission_id)
         if not sub:
             return None
@@ -287,17 +288,17 @@ class ReportingEngine:
             sub.response_at = datetime.now(UTC).isoformat()
         return asdict(sub)
 
-    def list_submissions(self, report_id: str | None = None) -> list[dict]:
+    def list_submissions(self, report_id: str | None = None) -> list[dict[str, Any]]:
         items = list(self._submissions.values())
         if report_id:
             items = [s for s in items if s.report_id == report_id]
         return [asdict(s) for s in items]
 
-    def get_submission(self, submission_id: str) -> dict | None:
+    def get_submission(self, submission_id: str) -> dict[str, Any] | None:
         s = self._submissions.get(submission_id)
         return asdict(s) if s else None
 
-    def dashboard_metrics(self, tenant_id: str = "") -> dict:
+    def dashboard_metrics(self, tenant_id: str = "") -> dict[str, Any]:
         reports = [r for r in self._reports.values() if not tenant_id or r.tenant_id == tenant_id]
         total_pass = sum(c.get("passed", False) for r in reports for c in r.checks)
         total_fail = sum(not c.get("passed", True) for r in reports for c in r.checks)

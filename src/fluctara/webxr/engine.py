@@ -10,6 +10,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class XRSessionType(StrEnum):
@@ -52,7 +53,7 @@ class Vector3:
 @dataclass
 class SpatialAudioSource:
     source_id: str
-    position: dict = field(default_factory=dict)
+    position: dict[str, float] = field(default_factory=dict)
     gain: float = 1.0
     frequency_hz: float = 440.0
     active: bool = True
@@ -83,17 +84,17 @@ class XRSessionConfig:
 @dataclass
 class XRSession:
     session_id: str
-    config: dict
+    config: dict[str, Any]
     users: list[str] = field(default_factory=list)
-    hand_data: dict = field(default_factory=dict)
-    eye_data: dict = field(default_factory=dict)
-    biometrics: dict = field(default_factory=dict)
-    audio_sources: list[dict] = field(default_factory=list)
+    hand_data: dict[str, Any] = field(default_factory=dict)
+    eye_data: dict[str, Any] = field(default_factory=dict)
+    biometrics: dict[str, Any] = field(default_factory=dict)
+    audio_sources: list[dict[str, Any]] = field(default_factory=list)
     started_at: str = ""
     ended_at: str | None = None
 
 
-ENVIRONMENT_PRESETS: dict[str, dict] = {
+ENVIRONMENT_PRESETS: dict[str, dict[str, Any]] = {
     "void_meditation": dict(
         skybox_color="#0a0a1a",
         ambient_intensity=0.1,
@@ -178,14 +179,14 @@ ENVIRONMENT_PRESETS: dict[str, dict] = {
 
 
 class WebXREngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._sessions: dict[str, XRSession] = {}
         self._rooms: dict[str, list[str]] = {}
 
-    def list_environments(self) -> list[dict]:
+    def list_environments(self) -> list[dict[str, Any]]:
         return [{"id": k, "environment": k, **v} for k, v in ENVIRONMENT_PRESETS.items()]
 
-    def get_environment(self, env_id: str) -> dict | None:
+    def get_environment(self, env_id: str) -> dict[str, Any] | None:
         preset = ENVIRONMENT_PRESETS.get(env_id)
         if not preset:
             return None
@@ -194,7 +195,7 @@ class WebXREngine:
     def list_visualizations(self) -> list[str]:
         return [v.value for v in VisualizationType]
 
-    def create_session(self, config: dict | None = None) -> XRSession:
+    def create_session(self, config: dict[str, Any] | None = None) -> XRSession:
         cfg = config or {}
         sid = uuid.uuid4().hex[:16]
         sources = self._generate_spatial_sources(8) if cfg.get("spatial_audio", True) else []
@@ -207,7 +208,7 @@ class WebXREngine:
         self._sessions[sid] = session
         return session
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         return asdict(s) if s else None
 
@@ -221,18 +222,18 @@ class WebXREngine:
                 members.remove(session_id)
         return s
 
-    def list_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         ordered = sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)
         return [asdict(s) for s in ordered[:limit]]
 
     # --- Multi-user rooms ---
 
-    def create_room(self, room_name: str) -> dict:
+    def create_room(self, room_name: str) -> dict[str, Any]:
         rid = uuid.uuid4().hex[:12]
         self._rooms[rid] = []
         return {"room_id": rid, "name": room_name, "users": []}
 
-    def join_room(self, room_id: str, session_id: str) -> dict | None:
+    def join_room(self, room_id: str, session_id: str) -> dict[str, Any] | None:
         members = self._rooms.get(room_id)
         if members is None:
             return None
@@ -240,7 +241,7 @@ class WebXREngine:
             members.append(session_id)
         return {"room_id": room_id, "users": members}
 
-    def leave_room(self, room_id: str, session_id: str) -> dict | None:
+    def leave_room(self, room_id: str, session_id: str) -> dict[str, Any] | None:
         members = self._rooms.get(room_id)
         if members is None:
             return None
@@ -248,7 +249,7 @@ class WebXREngine:
             members.remove(session_id)
         return {"room_id": room_id, "users": members}
 
-    def get_room_state(self, room_id: str) -> dict | None:
+    def get_room_state(self, room_id: str) -> dict[str, Any] | None:
         members = self._rooms.get(room_id)
         if members is None:
             return None
@@ -263,26 +264,26 @@ class WebXREngine:
                 }
         return {"room_id": room_id, "users": members, "states": states}
 
-    def list_rooms(self) -> list[dict]:
+    def list_rooms(self) -> list[dict[str, Any]]:
         return [{"room_id": rid, "user_count": len(m)} for rid, m in self._rooms.items()]
 
     # --- Tracking updates ---
 
-    def update_hand_tracking(self, session_id: str, data: dict) -> dict | None:
+    def update_hand_tracking(self, session_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
         s.hand_data = data
         return {"session_id": session_id, "hand_data": data}
 
-    def update_eye_tracking(self, session_id: str, data: dict) -> dict | None:
+    def update_eye_tracking(self, session_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
         s.eye_data = data
         return {"session_id": session_id, "eye_data": data}
 
-    def update_biometrics(self, session_id: str, data: dict) -> dict | None:
+    def update_biometrics(self, session_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
@@ -309,13 +310,15 @@ class WebXREngine:
             )
         return sources
 
-    def get_audio_sources(self, session_id: str) -> list[dict] | None:
+    def get_audio_sources(self, session_id: str) -> list[dict[str, Any]] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None
         return s.audio_sources
 
-    def update_audio_source(self, session_id: str, source_id: str, updates: dict) -> dict | None:
+    def update_audio_source(
+        self, session_id: str, source_id: str, updates: dict[str, Any]
+    ) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
         if not s:
             return None

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -109,12 +110,12 @@ class ScoreAssessmentRequest(BaseModel):
 
 
 @router.post("/session/start")
-def start_session(req: StartSessionRequest):
+def start_session(req: StartSessionRequest) -> Any:
     return _get_inmem().start_session(req.user_id, req.framework)
 
 
 @router.post("/session/{session_id}/message")
-def send_message(session_id: str, req: MessageRequest):
+def send_message(session_id: str, req: MessageRequest) -> Any:
     try:
         return _get_inmem().process_message(session_id, req.text)
     except KeyError:
@@ -122,7 +123,7 @@ def send_message(session_id: str, req: MessageRequest):
 
 
 @router.post("/session/{session_id}/end")
-def end_session(session_id: str):
+def end_session(session_id: str) -> Any:
     try:
         return _get_inmem().end_session(session_id)
     except KeyError:
@@ -130,7 +131,7 @@ def end_session(session_id: str):
 
 
 @router.get("/session/{session_id}")
-def get_session(session_id: str):
+def get_session(session_id: str) -> Any:
     try:
         return _get_inmem().get_session(session_id)
     except KeyError:
@@ -141,7 +142,7 @@ def get_session(session_id: str):
 
 
 @router.post("/analyze/text")
-def analyze_text(req: AnalyzeTextRequest):
+def analyze_text(req: AnalyzeTextRequest) -> Any:
     return _get_inmem().analyzer.analyze_text(req.text)
 
 
@@ -149,7 +150,7 @@ def analyze_text(req: AnalyzeTextRequest):
 
 
 @router.post("/interventions/recommend")
-def recommend_interventions(req: RecommendRequest):
+def recommend_interventions(req: RecommendRequest) -> Any:
     return {
         "exercises": _get_inmem().interventions.recommend(
             req.user_id, req.emotional_state, req.framework, req.context
@@ -158,19 +159,19 @@ def recommend_interventions(req: RecommendRequest):
 
 
 @router.get("/exercises")
-def list_exercises(framework: str | None = None):
+def list_exercises(framework: str | None = None) -> Any:
     exs = _EXERCISES if not framework else [e for e in _EXERCISES if e.framework == framework]
     return {"exercises": [asdict(e) for e in exs]}
 
 
 @router.get("/exercises/categories")
-def list_exercise_categories():
+def list_exercise_categories() -> Any:
     cats = sorted({e.category for e in _EXERCISES})
     return {"categories": cats}
 
 
 @router.get("/exercises/{exercise_id}")
-def get_exercise(exercise_id: str):
+def get_exercise(exercise_id: str) -> Any:
     ex = next((e for e in _EXERCISES if e.id == exercise_id), None)
     if not ex:
         raise HTTPException(404, "Exercise not found")
@@ -181,22 +182,22 @@ def get_exercise(exercise_id: str):
 
 
 @router.post("/content/affirmation")
-def get_affirmation(req: AffirmationRequest):
+def get_affirmation(req: AffirmationRequest) -> Any:
     return _get_inmem().content.generate_affirmation(req.category, req.context)
 
 
 @router.post("/content/journaling")
-def get_journaling_prompt(req: JournalingRequest):
+def get_journaling_prompt(req: JournalingRequest) -> Any:
     return _get_inmem().content.generate_journaling_prompt(req.category)
 
 
 @router.post("/content/meditation")
-def get_meditation_script(req: MeditationRequest):
+def get_meditation_script(req: MeditationRequest) -> Any:
     return _get_inmem().content.generate_meditation_script(req.theme, req.duration_minutes)
 
 
 @router.post("/content/reframe")
-def get_cognitive_reframe(req: ReframeRequest):
+def get_cognitive_reframe(req: ReframeRequest) -> Any:
     return _get_inmem().content.generate_cognitive_reframe(req.thought, req.distortions)
 
 
@@ -204,7 +205,7 @@ def get_cognitive_reframe(req: ReframeRequest):
 
 
 @router.get("/assessments")
-def list_assessments():
+def list_assessments() -> Any:
     return {
         "measures": [
             {
@@ -220,7 +221,7 @@ def list_assessments():
 
 
 @router.get("/assessments/{measure_id}")
-def get_assessment(measure_id: str):
+def get_assessment(measure_id: str) -> Any:
     try:
         return _get_inmem().outcomes.get_assessment(measure_id)
     except KeyError:
@@ -228,7 +229,7 @@ def get_assessment(measure_id: str):
 
 
 @router.post("/assessments/{measure_id}/score")
-def score_assessment(measure_id: str, req: ScoreAssessmentRequest):
+def score_assessment(measure_id: str, req: ScoreAssessmentRequest) -> Any:
     try:
         return _get_inmem().outcomes.score_assessment(measure_id, req.responses, req.user_id)
     except KeyError:
@@ -236,7 +237,7 @@ def score_assessment(measure_id: str, req: ScoreAssessmentRequest):
 
 
 @router.get("/assessments/{measure_id}/progress/{user_id}")
-def get_progress(measure_id: str, user_id: str):
+def get_progress(measure_id: str, user_id: str) -> Any:
     try:
         _get_inmem().outcomes.get_assessment(measure_id)
     except KeyError:
@@ -248,12 +249,12 @@ def get_progress(measure_id: str, user_id: str):
 
 
 @router.get("/profile/{user_id}")
-def get_profile(user_id: str):
+def get_profile(user_id: str) -> Any:
     return _get_inmem().get_profile(user_id)
 
 
 @router.patch("/profile/{user_id}")
-def update_profile(user_id: str, req: UpdateProfileRequest):
+def update_profile(user_id: str, req: UpdateProfileRequest) -> Any:
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     return _get_inmem().update_profile(user_id, updates)
 
@@ -262,17 +263,17 @@ def update_profile(user_id: str, req: UpdateProfileRequest):
 
 
 @router.post("/mood/entry")
-def log_mood(req: MoodEntryRequest):
+def log_mood(req: MoodEntryRequest) -> Any:
     return _get_inmem().log_mood(req.user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
 
 
 @router.get("/mood/entries/{user_id}")
-def get_mood_entries(user_id: str, limit: int = 30):
+def get_mood_entries(user_id: str, limit: int = 30) -> Any:
     return {"entries": _get_inmem().get_mood_entries(user_id, limit)}
 
 
 @router.get("/mood/summary/{user_id}")
-def get_mood_summary(user_id: str, days: int = 7):
+def get_mood_summary(user_id: str, days: int = 7) -> Any:
     return _get_inmem().get_mood_summary(user_id, days)
 
 
@@ -280,7 +281,7 @@ def get_mood_summary(user_id: str, days: int = 7):
 
 
 @router.get("/frameworks")
-def list_frameworks():
+def list_frameworks() -> Any:
     return {
         "frameworks": [
             {"id": f.value, "name": f.name}
@@ -292,7 +293,7 @@ def list_frameworks():
 
 
 @router.get("/crisis-resources")
-def get_crisis_resources():
+def get_crisis_resources() -> Any:
     return {
         "resources": [
             {

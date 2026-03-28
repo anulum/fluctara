@@ -18,6 +18,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
+from typing import Any
 
 HISTORICAL_EVENTS = [
     {
@@ -65,14 +66,14 @@ HISTORICAL_EVENTS = [
 ]
 
 
-def _np():
+def _np() -> Any:
     import numpy as np
 
     return np
 
 
 @lru_cache(maxsize=1)
-def _normalized_templates():
+def _normalized_templates() -> dict[str, Any]:
     np = _np()
     templates = {
         "circadian": np.sin(np.linspace(0, 2 * np.pi, 100)),
@@ -98,23 +99,23 @@ def _normalized_templates():
 
 
 @lru_cache(maxsize=1)
-def _historical_event_dates():
-    return [(evt, datetime.strptime(evt["date"], "%Y-%m-%d")) for evt in HISTORICAL_EVENTS]
+def _historical_event_dates() -> list[tuple[dict[str, Any], datetime]]:
+    return [(evt, datetime.strptime(str(evt["date"]), "%Y-%m-%d")) for evt in HISTORICAL_EVENTS]
 
 
 @dataclass
 class SignalBuffer:
-    values: deque = field(default_factory=lambda: deque(maxlen=10000))
-    timestamps: deque = field(default_factory=lambda: deque(maxlen=10000))
+    values: deque[float] = field(default_factory=lambda: deque(maxlen=10000))
+    timestamps: deque[float] = field(default_factory=lambda: deque(maxlen=10000))
 
 
 class TemporalEngine:
     """Signal-level temporal intelligence: cycle detection, prediction, correlation."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._buffers: dict[str, SignalBuffer] = {}
 
-    def ingest(self, signal_name: str, value: float, timestamp: float | None = None):
+    def ingest(self, signal_name: str, value: float, timestamp: float | None = None) -> None:
         if signal_name not in self._buffers:
             self._buffers[signal_name] = SignalBuffer()
         buf = self._buffers[signal_name]
@@ -123,7 +124,7 @@ class TemporalEngine:
 
     def detect_cycles(
         self, signal_name: str, min_freq: float = 0.001, max_freq: float = 1.0
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """FFT-based cycle detection with Hann windowing."""
         np = _np()
         buf = self._buffers.get(signal_name)
@@ -162,7 +163,7 @@ class TemporalEngine:
         cycles.sort(key=lambda c: c["power"], reverse=True)
         return cycles[:10]
 
-    def detect_trend(self, signal_name: str) -> dict:
+    def detect_trend(self, signal_name: str) -> dict[str, Any]:
         np = _np()
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 10:
@@ -183,7 +184,7 @@ class TemporalEngine:
             direction = "rising" if slope > 0 else "falling"
         return {"direction": direction, "strength": round(strength, 4), "slope": round(slope, 6)}
 
-    def predict(self, signal_name: str, horizon_s: float, n_points: int = 50) -> dict:
+    def predict(self, signal_name: str, horizon_s: float, n_points: int = 50) -> dict[str, Any]:
         """Ensemble prediction: degree-2 polynomial trend + top-3 cycle overlay."""
         np = _np()
         buf = self._buffers.get(signal_name)
@@ -214,7 +215,7 @@ class TemporalEngine:
             "confidence": round(confidence, 3),
         }
 
-    def correlate(self, signal_names: list[str], max_lag: int = 100) -> list[dict]:
+    def correlate(self, signal_names: list[str], max_lag: int = 100) -> list[dict[str, Any]]:
         """Pairwise cross-correlation between buffered signals."""
         np = _np()
         results = []
@@ -249,7 +250,7 @@ class TemporalEngine:
                     )
         return results
 
-    def match_templates(self, signal_name: str, threshold: float = 0.7) -> list[dict]:
+    def match_templates(self, signal_name: str, threshold: float = 0.7) -> list[dict[str, Any]]:
         """Sliding-window template matching against canonical waveforms."""
         np = _np()
         buf = self._buffers.get(signal_name)
@@ -273,7 +274,7 @@ class TemporalEngine:
                 )
         return matches
 
-    def get_events_near(self, date: datetime, window_days: int = 30) -> list[dict]:
+    def get_events_near(self, date: datetime, window_days: int = 30) -> list[dict[str, Any]]:
         """Historical events within window or on anniversary."""
         target = date.replace(tzinfo=None) if date.tzinfo else date
         results = []

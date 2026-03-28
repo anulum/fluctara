@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -19,7 +20,7 @@ _engine = None
 _session_start: float | None = None
 
 
-def _lazy_engine():
+def _lazy_engine() -> Any:
     global _engine
     if _engine is not None:
         return _engine
@@ -49,7 +50,7 @@ class HistoryRequest(BaseModel):
 
 
 @router.post("/target")
-def set_target(req: TargetRequest):
+def set_target(req: TargetRequest) -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -58,7 +59,7 @@ def set_target(req: TargetRequest):
 
 
 @router.post("/baseline/start")
-def start_baseline():
+def start_baseline() -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -67,7 +68,7 @@ def start_baseline():
 
 
 @router.post("/baseline/sample")
-def add_baseline_samples(req: SamplesRequest):
+def add_baseline_samples(req: SamplesRequest) -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -77,7 +78,7 @@ def add_baseline_samples(req: SamplesRequest):
 
 
 @router.post("/baseline/finalize")
-def finalize_baseline():
+def finalize_baseline() -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -86,7 +87,7 @@ def finalize_baseline():
 
 
 @router.post("/session/start")
-def start_session(req: TargetRequest):
+def start_session(req: TargetRequest) -> Any:
     global _session_start
     eng = _lazy_engine()
     if eng is None:
@@ -97,7 +98,7 @@ def start_session(req: TargetRequest):
 
 
 @router.post("/session/stop")
-def stop_session():
+def stop_session() -> Any:
     global _session_start
     eng = _lazy_engine()
     if eng is None:
@@ -111,7 +112,7 @@ def stop_session():
 
 
 @router.post("/sample")
-def add_sample(req: SampleRequest):
+def add_sample(req: SampleRequest) -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -120,7 +121,7 @@ def add_sample(req: SampleRequest):
 
 
 @router.post("/samples")
-def add_samples(req: SamplesRequest):
+def add_samples(req: SamplesRequest) -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -133,7 +134,7 @@ def add_samples(req: SamplesRequest):
 
 
 @router.get("/snapshot")
-def get_snapshot():
+def get_snapshot() -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -141,7 +142,7 @@ def get_snapshot():
 
 
 @router.get("/history")
-def get_history(n: int = 50):
+def get_history(n: int = 50) -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None
@@ -149,7 +150,7 @@ def get_history(n: int = 50):
 
 
 @router.post("/reset")
-def reset_engine():
+def reset_engine() -> Any:
     eng = _lazy_engine()
     if eng is None:
         raise HTTPException(503, "Rust engine not available") from None

@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class LicenseTier(StrEnum):
@@ -64,7 +65,7 @@ class SDKLicense:
     license_id: str
     org_id: str
     tier: str
-    features: dict
+    features: dict[str, Any]
     api_key: str
     active: bool = True
     issued_at: str = ""
@@ -77,7 +78,7 @@ class Organization:
     name: str
     contact_email: str
     license_id: str
-    branding: dict = field(default_factory=dict)
+    branding: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""
 
 
@@ -109,7 +110,7 @@ class UsageEvent:
     org_id: str
     event_type: str
     timestamp: str
-    metadata: dict = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -118,7 +119,7 @@ class WidgetConfig:
     org_id: str
     widget_type: str
     title: str = ""
-    config: dict = field(default_factory=dict)
+    config: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""
 
 
@@ -169,7 +170,7 @@ _DEFAULT_PROTOCOLS = [
 
 
 class SDKEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._organizations: dict[str, Organization] = {}
         self._licenses: dict[str, SDKLicense] = {}
         self._clinicians: dict[str, Clinician] = {}
@@ -180,7 +181,11 @@ class SDKEngine:
     # --- Organizations ---
 
     def register_organization(
-        self, name: str, contact_email: str, tier: str = "trial", branding: dict | None = None
+        self,
+        name: str,
+        contact_email: str,
+        tier: str = "trial",
+        branding: dict[str, Any] | None = None,
     ) -> Organization:
         oid = uuid.uuid4().hex[:12]
         lic = self._create_license(oid, tier)
@@ -195,14 +200,14 @@ class SDKEngine:
         self._organizations[oid] = org
         return org
 
-    def get_organization(self, org_id: str) -> dict | None:
+    def get_organization(self, org_id: str) -> dict[str, Any] | None:
         o = self._organizations.get(org_id)
         return asdict(o) if o else None
 
-    def list_organizations(self) -> list[dict]:
+    def list_organizations(self) -> list[dict[str, Any]]:
         return [asdict(o) for o in self._organizations.values()]
 
-    def update_branding(self, org_id: str, branding: dict) -> dict | None:
+    def update_branding(self, org_id: str, branding: dict[str, Any]) -> dict[str, Any] | None:
         o = self._organizations.get(org_id)
         if not o:
             return None
@@ -226,7 +231,7 @@ class SDKEngine:
         self._licenses[lid] = lic
         return lic
 
-    def get_license(self, org_id: str) -> dict | None:
+    def get_license(self, org_id: str) -> dict[str, Any] | None:
         o = self._organizations.get(org_id)
         if not o:
             return None
@@ -244,7 +249,7 @@ class SDKEngine:
         o.license_id = new_lic.license_id
         return new_lic
 
-    def validate_api_key(self, api_key: str) -> dict | None:
+    def validate_api_key(self, api_key: str) -> dict[str, Any] | None:
         for lic in self._licenses.values():
             if lic.api_key == api_key and lic.active:
                 org = self._organizations.get(lic.org_id)
@@ -280,7 +285,7 @@ class SDKEngine:
         self._clinicians[cid] = c
         return c
 
-    def list_clinicians(self, org_id: str) -> list[dict]:
+    def list_clinicians(self, org_id: str) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._clinicians.values() if c.org_id == org_id]
 
     def deactivate_clinician(self, clinician_id: str) -> Clinician | None:
@@ -313,7 +318,7 @@ class SDKEngine:
         self._patients[pid] = p
         return p
 
-    def list_patients(self, org_id: str, clinician_id: str | None = None) -> list[dict]:
+    def list_patients(self, org_id: str, clinician_id: str | None = None) -> list[dict[str, Any]]:
         items = [p for p in self._patients.values() if p.org_id == org_id]
         if clinician_id:
             items = [p for p in items if p.clinician_id == clinician_id]
@@ -330,7 +335,7 @@ class SDKEngine:
     # --- Usage analytics ---
 
     def record_usage(
-        self, org_id: str, event_type: str, metadata: dict | None = None
+        self, org_id: str, event_type: str, metadata: dict[str, Any] | None = None
     ) -> UsageEvent:
         evt = UsageEvent(
             event_id=uuid.uuid4().hex[:12],
@@ -342,7 +347,7 @@ class SDKEngine:
         self._usage_events.append(evt)
         return evt
 
-    def get_usage_summary(self, org_id: str) -> dict:
+    def get_usage_summary(self, org_id: str) -> dict[str, Any]:
         events = [e for e in self._usage_events if e.org_id == org_id]
         by_type: dict[str, int] = {}
         for e in events:
@@ -360,7 +365,7 @@ class SDKEngine:
     # --- Widgets ---
 
     def create_widget(
-        self, org_id: str, widget_type: str, title: str = "", config: dict | None = None
+        self, org_id: str, widget_type: str, title: str = "", config: dict[str, Any] | None = None
     ) -> WidgetConfig | None:
         if org_id not in self._organizations:
             return None
@@ -376,13 +381,13 @@ class SDKEngine:
         self._widgets[wid] = w
         return w
 
-    def list_widgets(self, org_id: str) -> list[dict]:
+    def list_widgets(self, org_id: str) -> list[dict[str, Any]]:
         return [asdict(w) for w in self._widgets.values() if w.org_id == org_id]
 
-    def get_widget_types(self) -> list[dict]:
+    def get_widget_types(self) -> list[dict[str, Any]]:
         return [{"type": wt.value, "name": wt.value.replace("_", " ").title()} for wt in WidgetType]
 
-    def generate_embed_code(self, widget_id: str) -> dict | None:
+    def generate_embed_code(self, widget_id: str) -> dict[str, Any] | None:
         w = self._widgets.get(widget_id)
         if not w:
             return None
@@ -407,10 +412,10 @@ class SDKEngine:
 
     # --- Protocols ---
 
-    def list_protocols(self) -> list[dict]:
+    def list_protocols(self) -> list[dict[str, Any]]:
         return list(_DEFAULT_PROTOCOLS)
 
-    def get_protocol(self, protocol_id: str) -> dict | None:
+    def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
         for p in _DEFAULT_PROTOCOLS:
             if p["id"] == protocol_id:
                 return p

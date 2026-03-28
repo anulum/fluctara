@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -61,7 +63,7 @@ class NotifPrefRequest(BaseModel):
 
 
 @router.post("/channels")
-def create_channel(req: ChannelRequest, eng: ORMCollabEngine = Depends(_engine)):
+def create_channel(req: ChannelRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return eng.create_channel(req.name, req.channel_type, req.created_by, req.topic)
 
 
@@ -69,12 +71,12 @@ def create_channel(req: ChannelRequest, eng: ORMCollabEngine = Depends(_engine))
 def list_channels(
     user_id: str | None = None,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"channels": eng.list_channels(user_id)}
 
 
 @router.get("/channels/{channel_id}")
-def get_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def get_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     ch = eng.get_channel(channel_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -86,7 +88,7 @@ def join_channel(
     channel_id: str,
     user_id: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     ch = eng.join_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -98,7 +100,7 @@ def leave_channel(
     channel_id: str,
     user_id: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     ch = eng.leave_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -106,7 +108,7 @@ def leave_channel(
 
 
 @router.post("/channels/{channel_id}/archive")
-def archive_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def archive_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     ch = eng.archive_channel(channel_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -118,7 +120,7 @@ def set_topic(
     channel_id: str,
     topic: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     ch = eng.set_topic(channel_id, topic)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -129,7 +131,7 @@ def set_topic(
 
 
 @router.post("/messages")
-def send_message(req: MessageRequest, eng: ORMCollabEngine = Depends(_engine)):
+def send_message(req: MessageRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     msg = eng.send_message(req.channel_id, req.sender_id, req.content, req.thread_id)
     if not msg:
         raise HTTPException(404, "Channel not found")
@@ -141,7 +143,7 @@ def edit_message(
     message_id: str,
     req: EditMessageRequest,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     msg = eng.edit_message(message_id, req.content)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -149,7 +151,7 @@ def edit_message(
 
 
 @router.delete("/messages/{message_id}")
-def delete_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def delete_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     if not eng.delete_message(message_id):
         raise HTTPException(404, "Message not found")
     return {"deleted": True}
@@ -161,7 +163,7 @@ def get_messages(
     limit: int = 50,
     thread_id: str | None = None,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"messages": eng.get_messages(channel_id, limit, thread_id)}
 
 
@@ -170,7 +172,7 @@ def add_reaction(
     message_id: str,
     req: ReactionRequest,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     msg = eng.add_reaction(message_id, req.user_id, req.emoji)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -183,7 +185,7 @@ def remove_reaction(
     user_id: str,
     emoji: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     msg = eng.remove_reaction(message_id, user_id, emoji)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -191,7 +193,7 @@ def remove_reaction(
 
 
 @router.post("/messages/{message_id}/pin")
-def pin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def pin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     msg = eng.pin_message(message_id)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -199,7 +201,7 @@ def pin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)):
 
 
 @router.post("/messages/{message_id}/unpin")
-def unpin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def unpin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     msg = eng.unpin_message(message_id)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -212,7 +214,7 @@ def search_messages(
     channel_id: str | None = None,
     limit: int = 20,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"results": eng.search_messages(query, channel_id, limit)}
 
 
@@ -220,12 +222,12 @@ def search_messages(
 
 
 @router.post("/presence")
-def update_presence(req: PresenceRequest, eng: ORMCollabEngine = Depends(_engine)):
+def update_presence(req: PresenceRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return eng.update_presence(req.user_id, req.status)
 
 
 @router.get("/presence/{user_id}")
-def get_presence(user_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def get_presence(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     p = eng.get_presence(user_id)
     if not p:
         raise HTTPException(404, "User not found")
@@ -233,7 +235,7 @@ def get_presence(user_id: str, eng: ORMCollabEngine = Depends(_engine)):
 
 
 @router.get("/presence")
-def list_presence(eng: ORMCollabEngine = Depends(_engine)):
+def list_presence(eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return {"presence": eng.list_presence()}
 
 
@@ -245,7 +247,7 @@ def set_typing(
     channel_id: str,
     req: TypingRequest,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.set_typing(channel_id, req.user_id)
 
 
@@ -254,12 +256,12 @@ def clear_typing(
     channel_id: str,
     user_id: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.clear_typing(channel_id, user_id)
 
 
 @router.get("/channels/{channel_id}/typing")
-def get_typing(channel_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def get_typing(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return eng.get_typing(channel_id)
 
 
@@ -267,7 +269,7 @@ def get_typing(channel_id: str, eng: ORMCollabEngine = Depends(_engine)):
 
 
 @router.post("/notifications/prefs")
-def set_notification_pref(req: NotifPrefRequest, eng: ORMCollabEngine = Depends(_engine)):
+def set_notification_pref(req: NotifPrefRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return eng.set_notification_pref(req.user_id, req.channel_id, req.level, req.muted_until)
 
 
@@ -276,10 +278,10 @@ def get_notification_pref(
     user_id: str,
     channel_id: str,
     eng: ORMCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.get_notification_pref(user_id, channel_id)
 
 
 @router.get("/notifications/prefs/{user_id}")
-def list_notification_prefs(user_id: str, eng: ORMCollabEngine = Depends(_engine)):
+def list_notification_prefs(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return {"prefs": eng.list_notification_prefs(user_id)}

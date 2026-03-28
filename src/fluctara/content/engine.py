@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ContentCategory(StrEnum):
@@ -76,7 +77,7 @@ class PlayHistory:
     rating: int | None = None
 
 
-_DEFAULT_CONTENT: list[dict] = [
+_DEFAULT_CONTENT: list[dict[str, Any]] = [
     dict(
         content_id="sleep-deep-delta-001",
         title="Deep Delta Sleep Journey",
@@ -297,14 +298,14 @@ _DEFAULT_CONTENT: list[dict] = [
 
 
 class ContentLibrary:
-    def __init__(self):
+    def __init__(self) -> None:
         self._items: dict[str, ContentItem] = {}
         self._playlists: dict[str, Playlist] = {}
         self._history: dict[str, list[PlayHistory]] = {}
         self._favorites: dict[str, set[str]] = {}
         self._load_defaults()
 
-    def _load_defaults(self):
+    def _load_defaults(self) -> None:
         for d in _DEFAULT_CONTENT:
             self._items[d["content_id"]] = ContentItem(**d)
 
@@ -315,7 +316,7 @@ class ContentLibrary:
         featured: bool | None = None,
         search: str | None = None,
         limit: int = 50,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         items = list(self._items.values())
         if category:
             items = [i for i in items if i.category == category]
@@ -333,17 +334,17 @@ class ContentLibrary:
         items.sort(key=lambda i: i.play_count, reverse=True)
         return [asdict(i) for i in items[:limit]]
 
-    def get_content(self, content_id: str) -> dict | None:
+    def get_content(self, content_id: str) -> dict[str, Any] | None:
         item = self._items.get(content_id)
         return asdict(item) if item else None
 
-    def get_categories(self) -> list[dict]:
+    def get_categories(self) -> list[dict[str, Any]]:
         cats: dict[str, int] = {}
         for item in self._items.values():
             cats[item.category] = cats.get(item.category, 0) + 1
         return [{"category": c, "count": n} for c, n in sorted(cats.items())]
 
-    def rate_content(self, content_id: str, rating: int) -> dict | None:
+    def rate_content(self, content_id: str, rating: int) -> dict[str, Any] | None:
         item = self._items.get(content_id)
         if not item:
             return None
@@ -352,7 +353,7 @@ class ContentLibrary:
         item.rating = round(total / item.rating_count, 2)
         return {"content_id": content_id, "rating": item.rating, "count": item.rating_count}
 
-    def record_play(self, user_id: str, content_id: str, completed: bool = True) -> dict:
+    def record_play(self, user_id: str, content_id: str, completed: bool = True) -> dict[str, bool]:
         item = self._items.get(content_id)
         if item:
             item.play_count += 1
@@ -365,11 +366,11 @@ class ContentLibrary:
         self._history.setdefault(user_id, []).append(entry)
         return {"recorded": True}
 
-    def get_history(self, user_id: str, limit: int = 20) -> list[dict]:
+    def get_history(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
         entries = self._history.get(user_id, [])
         return [asdict(e) for e in sorted(entries, key=lambda e: e.played_at, reverse=True)[:limit]]
 
-    def toggle_favorite(self, user_id: str, content_id: str) -> dict:
+    def toggle_favorite(self, user_id: str, content_id: str) -> dict[str, bool]:
         favs = self._favorites.setdefault(user_id, set())
         if content_id in favs:
             favs.discard(content_id)
@@ -377,7 +378,7 @@ class ContentLibrary:
         favs.add(content_id)
         return {"favorited": True}
 
-    def get_favorites(self, user_id: str) -> list[dict]:
+    def get_favorites(self, user_id: str) -> list[dict[str, Any]]:
         favs = self._favorites.get(user_id, set())
         return [asdict(self._items[cid]) for cid in favs if cid in self._items]
 
@@ -390,7 +391,7 @@ class ContentLibrary:
         description: str = "",
         content_ids: list[str] | None = None,
         is_public: bool = False,
-    ) -> dict:
+    ) -> dict[str, Any]:
         pid = uuid.uuid4().hex[:12]
         pl = Playlist(
             playlist_id=pid,
@@ -404,7 +405,9 @@ class ContentLibrary:
         self._playlists[pid] = pl
         return asdict(pl)
 
-    def list_playlists(self, user_id: str | None = None, public_only: bool = False) -> list[dict]:
+    def list_playlists(
+        self, user_id: str | None = None, public_only: bool = False
+    ) -> list[dict[str, Any]]:
         pls = list(self._playlists.values())
         if user_id:
             pls = [p for p in pls if p.user_id == user_id]
@@ -412,14 +415,14 @@ class ContentLibrary:
             pls = [p for p in pls if p.is_public]
         return [asdict(p) for p in pls]
 
-    def get_playlist(self, playlist_id: str) -> dict | None:
+    def get_playlist(self, playlist_id: str) -> dict[str, Any] | None:
         pl = self._playlists.get(playlist_id)
         if not pl:
             return None
         items = [asdict(self._items[cid]) for cid in pl.content_ids if cid in self._items]
         return {**asdict(pl), "items": items}
 
-    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict | None:
+    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict[str, Any] | None:
         pl = self._playlists.get(playlist_id)
         if not pl:
             return None
@@ -427,10 +430,10 @@ class ContentLibrary:
             pl.content_ids.append(content_id)
         return asdict(pl)
 
-    def get_featured(self) -> list[dict]:
+    def get_featured(self) -> list[dict[str, Any]]:
         return [asdict(i) for i in self._items.values() if i.featured]
 
-    def get_recommendations(self, user_id: str, limit: int = 5) -> list[dict]:
+    def get_recommendations(self, user_id: str, limit: int = 5) -> list[dict[str, Any]]:
         history = self._history.get(user_id, [])
         played_ids = {h.content_id for h in history}
         cats: dict[str, int] = {}
@@ -442,7 +445,7 @@ class ContentLibrary:
         if not cats:
             return [asdict(i) for i in self._items.values() if i.featured][:limit]
 
-        top_cat = max(cats, key=cats.get)
+        top_cat = max(cats, key=lambda k: cats[k])
         recs = [
             i
             for i in self._items.values()

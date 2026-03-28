@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class ChannelType(StrEnum):
@@ -74,7 +75,7 @@ class NotificationPref:
 
 
 class CollabEngine:
-    def __init__(self):
+    def __init__(self) -> None:
         self._channels: dict[str, Channel] = {}
         self._messages: dict[str, Message] = {}
         self._presence: dict[str, UserPresence] = {}
@@ -104,11 +105,11 @@ class CollabEngine:
         self._typing[cid] = set()
         return ch
 
-    def get_channel(self, channel_id: str) -> dict | None:
+    def get_channel(self, channel_id: str) -> dict[str, Any] | None:
         ch = self._channels.get(channel_id)
         return asdict(ch) if ch else None
 
-    def list_channels(self, user_id: str | None = None) -> list[dict]:
+    def list_channels(self, user_id: str | None = None) -> list[dict[str, Any]]:
         items = list(self._channels.values())
         if user_id:
             items = [
@@ -118,7 +119,7 @@ class CollabEngine:
             ]
         return [asdict(c) for c in items if not c.archived]
 
-    def join_channel(self, channel_id: str, user_id: str) -> dict | None:
+    def join_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
         ch = self._channels.get(channel_id)
         if not ch:
             return None
@@ -126,7 +127,7 @@ class CollabEngine:
             ch.members.append(user_id)
         return asdict(ch)
 
-    def leave_channel(self, channel_id: str, user_id: str) -> dict | None:
+    def leave_channel(self, channel_id: str, user_id: str) -> dict[str, Any] | None:
         ch = self._channels.get(channel_id)
         if not ch:
             return None
@@ -134,14 +135,14 @@ class CollabEngine:
             ch.members.remove(user_id)
         return asdict(ch)
 
-    def archive_channel(self, channel_id: str) -> dict | None:
+    def archive_channel(self, channel_id: str) -> dict[str, Any] | None:
         ch = self._channels.get(channel_id)
         if not ch:
             return None
         ch.archived = True
         return asdict(ch)
 
-    def set_topic(self, channel_id: str, topic: str) -> dict | None:
+    def set_topic(self, channel_id: str, topic: str) -> dict[str, Any] | None:
         ch = self._channels.get(channel_id)
         if not ch:
             return None
@@ -171,7 +172,7 @@ class CollabEngine:
         self._messages[mid] = msg
         return msg
 
-    def edit_message(self, message_id: str, content: str) -> dict | None:
+    def edit_message(self, message_id: str, content: str) -> dict[str, Any] | None:
         msg = self._messages.get(message_id)
         if not msg:
             return None
@@ -184,7 +185,7 @@ class CollabEngine:
 
     def get_messages(
         self, channel_id: str, limit: int = 50, thread_id: str | None = None
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         msgs = [
             m
             for m in self._messages.values()
@@ -193,7 +194,7 @@ class CollabEngine:
         msgs.sort(key=lambda m: m.created_at, reverse=True)
         return [asdict(m) for m in msgs[:limit]]
 
-    def add_reaction(self, message_id: str, user_id: str, emoji: str) -> dict | None:
+    def add_reaction(self, message_id: str, user_id: str, emoji: str) -> dict[str, Any] | None:
         msg = self._messages.get(message_id)
         if not msg:
             return None
@@ -202,7 +203,7 @@ class CollabEngine:
             msg.reactions[emoji].append(user_id)
         return asdict(msg)
 
-    def remove_reaction(self, message_id: str, user_id: str, emoji: str) -> dict | None:
+    def remove_reaction(self, message_id: str, user_id: str, emoji: str) -> dict[str, Any] | None:
         msg = self._messages.get(message_id)
         if not msg:
             return None
@@ -213,7 +214,7 @@ class CollabEngine:
                 del msg.reactions[emoji]
         return asdict(msg)
 
-    def pin_message(self, message_id: str) -> dict | None:
+    def pin_message(self, message_id: str) -> dict[str, Any] | None:
         msg = self._messages.get(message_id)
         if not msg:
             return None
@@ -223,7 +224,7 @@ class CollabEngine:
             ch.pinned_messages.append(message_id)
         return asdict(msg)
 
-    def unpin_message(self, message_id: str) -> dict | None:
+    def unpin_message(self, message_id: str) -> dict[str, Any] | None:
         msg = self._messages.get(message_id)
         if not msg:
             return None
@@ -235,7 +236,7 @@ class CollabEngine:
 
     def search_messages(
         self, query: str, channel_id: str | None = None, limit: int = 20
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         q = query.lower()
         results = []
         for m in self._messages.values():
@@ -263,11 +264,11 @@ class CollabEngine:
             self._presence[user_id] = p
         return p
 
-    def get_presence(self, user_id: str) -> dict | None:
+    def get_presence(self, user_id: str) -> dict[str, Any] | None:
         p = self._presence.get(user_id)
         return asdict(p) if p else None
 
-    def list_presence(self, user_ids: list[str] | None = None) -> list[dict]:
+    def list_presence(self, user_ids: list[str] | None = None) -> list[dict[str, Any]]:
         items = list(self._presence.values())
         if user_ids:
             items = [p for p in items if p.user_id in user_ids]
@@ -275,14 +276,14 @@ class CollabEngine:
 
     # --- Typing ---
 
-    def set_typing(self, channel_id: str, user_id: str) -> dict:
+    def set_typing(self, channel_id: str, user_id: str) -> dict[str, Any]:
         self._typing.setdefault(channel_id, set()).add(user_id)
         p = self._presence.get(user_id)
         if p:
             p.typing_in = channel_id
         return {"channel_id": channel_id, "typing": list(self._typing[channel_id])}
 
-    def clear_typing(self, channel_id: str, user_id: str) -> dict:
+    def clear_typing(self, channel_id: str, user_id: str) -> dict[str, Any]:
         s = self._typing.get(channel_id, set())
         s.discard(user_id)
         p = self._presence.get(user_id)
@@ -290,7 +291,7 @@ class CollabEngine:
             p.typing_in = None
         return {"channel_id": channel_id, "typing": list(s)}
 
-    def get_typing(self, channel_id: str) -> dict:
+    def get_typing(self, channel_id: str) -> dict[str, Any]:
         return {"channel_id": channel_id, "typing": list(self._typing.get(channel_id, set()))}
 
     # --- Notification preferences ---
@@ -312,12 +313,12 @@ class CollabEngine:
         self._prefs[key] = pref
         return pref
 
-    def get_notification_pref(self, user_id: str, channel_id: str) -> dict:
+    def get_notification_pref(self, user_id: str, channel_id: str) -> dict[str, Any]:
         key = f"{user_id}:{channel_id}"
         pref = self._prefs.get(key)
         if pref:
             return asdict(pref)
         return asdict(NotificationPref(user_id=user_id, channel_id=channel_id))
 
-    def list_notification_prefs(self, user_id: str) -> list[dict]:
+    def list_notification_prefs(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(p) for p in self._prefs.values() if p.user_id == user_id]
