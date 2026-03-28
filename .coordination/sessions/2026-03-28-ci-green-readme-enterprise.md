@@ -219,3 +219,12 @@ FastAPI uses return type annotations for response validation. `-> dict[str, Any]
 ### CI Status
 
 All tests re-included (including test_engine_coverage.py and test_final_coverage.py). 3,364+ tests pass in ~3 min. CI fully green on every push.
+
+### mypy Batch 3
+
+| # | Hash | Summary |
+|---|------|---------|
+| 22 | `a8eb1e1` | mypy: NotificationEngine.__init__ -> None |
+| 23 | `469856b` | mypy batch 3: 15 files (1459 → 1209, -250) |
+
+**Running total: 976 of 2,185 errors fixed (45%), 46 files annotated.**
