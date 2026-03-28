@@ -485,7 +485,9 @@ class TestDBRepository:
     def test_delete_nonexistent(self):
         # Find any model to test with
         from fluctara.db import models
-        from fluctara.db.engine import get_session
+        from fluctara.db.engine import get_session, init_db
+
+        init_db()
         from fluctara.db.models import Base
         from fluctara.db.repository import BaseRepository
 
@@ -512,7 +514,9 @@ class TestDBRepository:
 
     def test_list_all(self):
         from fluctara.db import models
-        from fluctara.db.engine import get_session
+        from fluctara.db.engine import get_session, init_db
+
+        init_db()
         from fluctara.db.models import Base
         from fluctara.db.repository import BaseRepository
 
@@ -539,7 +543,9 @@ class TestDBRepository:
 
     def test_get_nonexistent(self):
         from fluctara.db import models
-        from fluctara.db.engine import get_session
+        from fluctara.db.engine import get_session, init_db
+
+        init_db()
         from fluctara.db.models import Base
         from fluctara.db.repository import BaseRepository
 
