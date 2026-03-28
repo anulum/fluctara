@@ -96,6 +96,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.presets"),
     LazyRouter("fluctara.api.v1.onboarding"),
     LazyRouter("fluctara.api.v1.profileio"),
+    LazyRouter("fluctara.api.v1.billing"),
 ]
 
 WS_ROUTERS: list[LazyRouter] = [
