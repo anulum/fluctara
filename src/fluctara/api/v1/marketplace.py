@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -58,17 +60,17 @@ class CollectionRequest(BaseModel):
 def register_developer(
     req: RegisterDevRequest,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     return eng.register_developer(req.user_id, req.display_name, req.tier)
 
 
 @router.get("/developers")
-def list_developers(eng: ORMMarketplaceEngine = Depends(_engine)):
+def list_developers(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return {"developers": eng.list_developers()}
 
 
 @router.get("/developers/{developer_id}")
-def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     d = eng.get_developer(developer_id)
     if not d:
         raise HTTPException(404, "Developer not found")
@@ -76,7 +78,7 @@ def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine
 
 
 @router.get("/developers/{developer_id}/revenue")
-def developer_revenue(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def developer_revenue(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     stats = eng.developer_revenue_stats(developer_id)
     if not stats:
         raise HTTPException(404, "Developer not found")
@@ -84,7 +86,7 @@ def developer_revenue(developer_id: str, eng: ORMMarketplaceEngine = Depends(_en
 
 
 @router.post("/plugins")
-def publish_plugin(req: PublishRequest, eng: ORMMarketplaceEngine = Depends(_engine)):
+def publish_plugin(req: PublishRequest, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     p = eng.publish_plugin(
         req.developer_id,
         req.name,
@@ -105,7 +107,7 @@ def add_version(
     plugin_id: str,
     req: VersionRequest,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     v = eng.add_version(plugin_id, req.version, req.changelog)
     if not v:
         raise HTTPException(404, "Plugin not found")
@@ -113,7 +115,7 @@ def add_version(
 
 
 @router.get("/plugins/{plugin_id}")
-def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     p = eng.get_plugin(plugin_id)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -121,7 +123,7 @@ def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
 
 
 @router.get("/plugins/slug/{slug}")
-def get_plugin_by_slug(slug: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def get_plugin_by_slug(slug: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     p = eng.get_plugin_by_slug(slug)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -136,17 +138,17 @@ def search_plugins(
     sort: str = "installs",
     limit: int = 20,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     return {"plugins": eng.search_plugins(query, category, pricing, sort, limit)}
 
 
 @router.get("/featured")
-def featured(eng: ORMMarketplaceEngine = Depends(_engine)):
+def featured(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return {"plugins": eng.featured_plugins()}
 
 
 @router.get("/trending")
-def trending(eng: ORMMarketplaceEngine = Depends(_engine)):
+def trending(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return {"plugins": eng.trending_plugins()}
 
 
@@ -155,7 +157,7 @@ def install_plugin(
     plugin_id: str,
     user_id: str,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     inst = eng.install_plugin(plugin_id, user_id)
     if not inst:
         raise HTTPException(400, "Cannot install (not found or already installed)")
@@ -167,14 +169,14 @@ def uninstall_plugin(
     plugin_id: str,
     user_id: str,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     if not eng.uninstall_plugin(plugin_id, user_id):
         raise HTTPException(404, "Install not found")
     return {"uninstalled": True}
 
 
 @router.get("/installs/{user_id}")
-def user_installs(user_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def user_installs(user_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return {"installs": eng.list_user_installs(user_id)}
 
 
@@ -183,7 +185,7 @@ def add_review(
     plugin_id: str,
     req: ReviewRequest,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     r = eng.add_review(plugin_id, req.user_id, req.rating, req.title, req.body)
     if not r:
         raise HTTPException(404, "Plugin not found")
@@ -195,29 +197,29 @@ def list_reviews(
     plugin_id: str,
     limit: int = 20,
     eng: ORMMarketplaceEngine = Depends(_engine),
-):
+) -> Any:
     return {"reviews": eng.list_reviews(plugin_id, limit)}
 
 
 @router.post("/reviews/{review_id}/helpful")
-def vote_helpful(review_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def vote_helpful(review_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     if not eng.vote_helpful(review_id):
         raise HTTPException(404, "Review not found")
     return {"voted": True}
 
 
 @router.post("/collections")
-def create_collection(req: CollectionRequest, eng: ORMMarketplaceEngine = Depends(_engine)):
+def create_collection(req: CollectionRequest, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return eng.create_collection(req.name, req.description, req.plugin_ids, req.curator_id)
 
 
 @router.get("/collections")
-def list_collections(eng: ORMMarketplaceEngine = Depends(_engine)):
+def list_collections(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     return {"collections": eng.list_collections()}
 
 
 @router.get("/collections/{collection_id}")
-def get_collection(collection_id: str, eng: ORMMarketplaceEngine = Depends(_engine)):
+def get_collection(collection_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     c = eng.get_collection(collection_id)
     if not c:
         raise HTTPException(404, "Collection not found")

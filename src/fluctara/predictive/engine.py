@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class MetricType(StrEnum):
@@ -58,7 +59,7 @@ class HealthMetric:
 class RiskProfile:
     user_id: str
     overall_risk: str
-    factors: list[dict] = field(default_factory=list)
+    factors: list[dict[str, Any]] = field(default_factory=list)
     assessed_at: str = ""
 
 
@@ -67,7 +68,7 @@ class Cohort:
     cohort_id: str
     name: str
     description: str = ""
-    criteria: dict = field(default_factory=dict)
+    criteria: dict[str, Any] = field(default_factory=dict)
     member_ids: list[str] = field(default_factory=list)
     created_at: str = ""
 
@@ -152,14 +153,14 @@ class PredictiveEngine:
         user_id: str,
         metric_type: str | None = None,
         limit: int = 100,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         items = self._metrics.get(user_id, [])
         if metric_type:
             items = [m for m in items if m.metric_type == metric_type]
         items = sorted(items, key=lambda m: m.recorded_at, reverse=True)[:limit]
         return [asdict(m) for m in items]
 
-    def compute_trend(self, user_id: str, metric_type: str, window: int = 14) -> dict:
+    def compute_trend(self, user_id: str, metric_type: str, window: int = 14) -> dict[str, Any]:
         items = [m for m in self._metrics.get(user_id, []) if m.metric_type == metric_type]
         items.sort(key=lambda m: m.recorded_at)
         if len(items) < 2:
@@ -240,7 +241,7 @@ class PredictiveEngine:
         self._risks[user_id] = profile
         return profile
 
-    def get_risk(self, user_id: str) -> dict | None:
+    def get_risk(self, user_id: str) -> dict[str, Any] | None:
         p = self._risks.get(user_id)
         return asdict(p) if p else None
 
@@ -250,7 +251,7 @@ class PredictiveEngine:
         self,
         name: str,
         description: str = "",
-        criteria: dict | None = None,
+        criteria: dict[str, Any] | None = None,
     ) -> Cohort:
         cid = uuid.uuid4().hex[:12]
         c = Cohort(
@@ -263,7 +264,7 @@ class PredictiveEngine:
         self._cohorts[cid] = c
         return c
 
-    def add_to_cohort(self, cohort_id: str, user_id: str) -> dict | None:
+    def add_to_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._cohorts.get(cohort_id)
         if not c:
             return None
@@ -271,7 +272,7 @@ class PredictiveEngine:
             c.member_ids.append(user_id)
         return asdict(c)
 
-    def remove_from_cohort(self, cohort_id: str, user_id: str) -> dict | None:
+    def remove_from_cohort(self, cohort_id: str, user_id: str) -> dict[str, Any] | None:
         c = self._cohorts.get(cohort_id)
         if not c:
             return None
@@ -279,11 +280,11 @@ class PredictiveEngine:
             c.member_ids.remove(user_id)
         return asdict(c)
 
-    def get_cohort(self, cohort_id: str) -> dict | None:
+    def get_cohort(self, cohort_id: str) -> dict[str, Any] | None:
         c = self._cohorts.get(cohort_id)
         return asdict(c) if c else None
 
-    def list_cohorts(self) -> list[dict]:
+    def list_cohorts(self) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._cohorts.values()]
 
     # --- Interventions ---
@@ -306,7 +307,7 @@ class PredictiveEngine:
         self._interventions[iid] = iv
         return iv
 
-    def start_intervention(self, intervention_id: str) -> dict | None:
+    def start_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         iv = self._interventions.get(intervention_id)
         if not iv:
             return None
@@ -314,7 +315,9 @@ class PredictiveEngine:
         iv.started_at = datetime.now(UTC).isoformat()
         return asdict(iv)
 
-    def complete_intervention(self, intervention_id: str, effectiveness: float) -> dict | None:
+    def complete_intervention(
+        self, intervention_id: str, effectiveness: float
+    ) -> dict[str, Any] | None:
         iv = self._interventions.get(intervention_id)
         if not iv:
             return None
@@ -323,7 +326,7 @@ class PredictiveEngine:
         iv.effectiveness = max(0.0, min(1.0, effectiveness))
         return asdict(iv)
 
-    def cancel_intervention(self, intervention_id: str) -> dict | None:
+    def cancel_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         iv = self._interventions.get(intervention_id)
         if not iv:
             return None
@@ -333,7 +336,7 @@ class PredictiveEngine:
 
     def list_interventions(
         self, user_id: str | None = None, status: str | None = None
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         items = list(self._interventions.values())
         if user_id:
             items = [i for i in items if i.user_id == user_id]
@@ -341,7 +344,7 @@ class PredictiveEngine:
             items = [i for i in items if i.status == status]
         return [asdict(i) for i in items]
 
-    def get_intervention(self, intervention_id: str) -> dict | None:
+    def get_intervention(self, intervention_id: str) -> dict[str, Any] | None:
         iv = self._interventions.get(intervention_id)
         return asdict(iv) if iv else None
 
@@ -395,7 +398,7 @@ class PredictiveEngine:
 
     # --- Population ---
 
-    def population_summary(self) -> dict:
+    def population_summary(self) -> dict[str, Any]:
         all_users = set(self._metrics.keys())
         risk_dist: dict[str, int] = {"low": 0, "moderate": 0, "high": 0, "critical": 0}
         for uid in all_users:

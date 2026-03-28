@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 try:
     from fluctara_engine import (
         RustProtocolRunner,
@@ -82,19 +84,19 @@ class EntrainmentEngine:
     def current_phase_name(self) -> str | None:
         return self._runner.current_phase_name()
 
-    def current_target(self) -> dict | None:
+    def current_target(self) -> dict[str, Any] | None:
         return self._runner.current_target()
 
-    def snapshot(self) -> dict | None:
+    def snapshot(self) -> dict[str, Any] | None:
         return self._runner.snapshot()
 
 
-def list_protocols() -> list[dict]:
+def list_protocols() -> list[dict[str, Any]]:
     _require_rust("list_protocols")
     return py_list_protocols()
 
 
-def brainwave_bands() -> list[dict]:
+def brainwave_bands() -> list[dict[str, Any]]:
     _require_rust("brainwave_bands")
     return py_brainwave_bands()
 

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -64,7 +66,7 @@ class AddSiteBody(BaseModel):
 def create_dsa(
     req: CreateDSARequest,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.create_dsa(req.study_id, req.title, req.parties)
 
 
@@ -72,12 +74,12 @@ def create_dsa(
 def list_dsas(
     study_id: str | None = None,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"dsas": eng.list_dsas(study_id)}
 
 
 @router.get("/dsa/{dsa_id}")
-def get_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
+def get_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)) -> Any:
     d = eng.get_dsa(dsa_id)
     if not d:
         raise HTTPException(404, "DSA not found")
@@ -85,7 +87,7 @@ def get_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
 
 
 @router.post("/dsa/{dsa_id}/activate")
-def activate_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
+def activate_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)) -> Any:
     d = eng.activate_dsa(dsa_id)
     if not d:
         raise HTTPException(400, "Cannot activate DSA")
@@ -97,7 +99,7 @@ def revoke_dsa(
     dsa_id: str,
     actor: str = "system",
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     d = eng.revoke_dsa(dsa_id, actor)
     if not d:
         raise HTTPException(400, "Cannot revoke DSA")
@@ -108,7 +110,7 @@ def revoke_dsa(
 def request_access(
     req: AccessRequestBody,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.request_access(req.dsa_id, req.requester, req.justification)
 
 
@@ -117,7 +119,7 @@ def review_access(
     request_id: str,
     req: ReviewBody,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.review_access(request_id, req.approved, req.reviewer)
 
 
@@ -125,7 +127,7 @@ def review_access(
 def list_access_requests(
     dsa_id: str | None = None,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"requests": eng.list_access_requests(dsa_id)}
 
 
@@ -134,12 +136,12 @@ def add_comment(
     study_id: str,
     req: CommentBody,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.add_comment(study_id, req.author, req.body, req.parent_id)
 
 
 @router.get("/studies/{study_id}/comments")
-def list_comments(study_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
+def list_comments(study_id: str, eng: ORMResearchCollabEngine = Depends(_engine)) -> Any:
     return {"comments": eng.list_comments(study_id)}
 
 
@@ -148,7 +150,7 @@ def get_thread(
     study_id: str,
     parent_id: str,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"thread": eng.get_thread(study_id, parent_id)}
 
 
@@ -157,7 +159,7 @@ def publish_version(
     dataset_id: str,
     req: DatasetPublishBody,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.publish_version(dataset_id, req.version_tag)
 
 
@@ -165,7 +167,7 @@ def publish_version(
 def list_versions(
     dataset_id: str,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"versions": eng.list_versions(dataset_id)}
 
 
@@ -174,7 +176,7 @@ def get_version(
     dataset_id: str,
     version_tag: str,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     v = eng.get_version(dataset_id, version_tag)
     if not v:
         raise HTTPException(404, "Version not found")
@@ -185,7 +187,7 @@ def get_version(
 def add_site(
     req: AddSiteBody,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return eng.add_site(req.study_id, req.name, req.institution)
 
 
@@ -193,12 +195,12 @@ def add_site(
 def list_sites(
     study_id: str | None = None,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"sites": eng.list_sites(study_id)}
 
 
 @router.get("/sites/{site_id}")
-def get_site(site_id: str, eng: ORMResearchCollabEngine = Depends(_engine)):
+def get_site(site_id: str, eng: ORMResearchCollabEngine = Depends(_engine)) -> Any:
     s = eng.get_site(site_id)
     if not s:
         raise HTTPException(404, "Site not found")
@@ -210,7 +212,7 @@ def update_site_status(
     site_id: str,
     status: str,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.update_site_status(site_id, status)
     if not s:
         raise HTTPException(404, "Site not found")
@@ -222,7 +224,7 @@ def update_enrollment(
     site_id: str,
     count: int,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.update_enrollment(site_id, count)
     if not s:
         raise HTTPException(404, "Site not found")
@@ -234,5 +236,5 @@ def activity_feed(
     study_id: str | None = None,
     limit: int = 50,
     eng: ORMResearchCollabEngine = Depends(_engine),
-):
+) -> Any:
     return {"activity": eng.get_activity_feed(study_id, limit)}

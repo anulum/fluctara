@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -28,7 +30,7 @@ class MetricRequest(BaseModel):
 class CohortRequest(BaseModel):
     name: str
     description: str = ""
-    criteria: dict | None = None
+    criteria: dict[str, Any] | None = None
 
 
 class CohortMemberRequest(BaseModel):
@@ -52,7 +54,7 @@ class EffectivenessRequest(BaseModel):
 def record_metric(
     req: MetricRequest,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.record_metric(req.user_id, req.metric_type, req.value, req.source)
 
 
@@ -62,7 +64,7 @@ def get_metrics(
     metric_type: str | None = None,
     limit: int = 100,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
@@ -72,7 +74,7 @@ def compute_trend(
     metric_type: str,
     window: int = 14,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.compute_trend(user_id, metric_type, window)
 
 
@@ -83,7 +85,7 @@ def compute_trend(
 def assess_risk(
     user_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.assess_risk(user_id)
 
 
@@ -91,7 +93,7 @@ def assess_risk(
 def get_risk(
     user_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     p = eng.get_risk(user_id)
     if not p:
         raise HTTPException(404, "No risk profile for user")
@@ -105,12 +107,12 @@ def get_risk(
 def create_cohort(
     req: CohortRequest,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.create_cohort(req.name, req.description, req.criteria)
 
 
 @router.get("/cohorts")
-def list_cohorts(eng: ORMPredictiveEngine = Depends(_engine)):
+def list_cohorts(eng: ORMPredictiveEngine = Depends(_engine)) -> Any:
     return {"cohorts": eng.list_cohorts()}
 
 
@@ -118,7 +120,7 @@ def list_cohorts(eng: ORMPredictiveEngine = Depends(_engine)):
 def get_cohort(
     cohort_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     c = eng.get_cohort(cohort_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
@@ -130,7 +132,7 @@ def add_member(
     cohort_id: str,
     req: CohortMemberRequest,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     c = eng.add_to_cohort(cohort_id, req.user_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
@@ -142,7 +144,7 @@ def remove_member(
     cohort_id: str,
     user_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     c = eng.remove_from_cohort(cohort_id, user_id)
     if not c:
         raise HTTPException(404, "Cohort not found")
@@ -156,7 +158,7 @@ def remove_member(
 def create_intervention(
     req: InterventionRequest,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.create_intervention(req.user_id, req.name, req.description)
 
 
@@ -165,7 +167,7 @@ def list_interventions(
     user_id: str | None = None,
     status: str | None = None,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return {"interventions": eng.list_interventions(user_id, status)}
 
 
@@ -173,7 +175,7 @@ def list_interventions(
 def get_intervention(
     intervention_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     iv = eng.get_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
@@ -184,7 +186,7 @@ def get_intervention(
 def start_intervention(
     intervention_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     iv = eng.start_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
@@ -196,7 +198,7 @@ def complete_intervention(
     intervention_id: str,
     req: EffectivenessRequest,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     iv = eng.complete_intervention(intervention_id, req.effectiveness)
     if not iv:
         raise HTTPException(404, "Intervention not found")
@@ -207,7 +209,7 @@ def complete_intervention(
 def cancel_intervention(
     intervention_id: str,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     iv = eng.cancel_intervention(intervention_id)
     if not iv:
         raise HTTPException(404, "Intervention not found")
@@ -223,7 +225,7 @@ def forecast(
     metric_type: str,
     horizon_days: int = 7,
     eng: ORMPredictiveEngine = Depends(_engine),
-):
+) -> Any:
     return eng.forecast(user_id, metric_type, horizon_days)
 
 
@@ -231,5 +233,5 @@ def forecast(
 
 
 @router.get("/population")
-def population_summary(eng: ORMPredictiveEngine = Depends(_engine)):
+def population_summary(eng: ORMPredictiveEngine = Depends(_engine)) -> Any:
     return eng.population_summary()

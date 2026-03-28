@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class StudyStatus(StrEnum):
@@ -67,7 +68,7 @@ class Participant:
     enrollment_date: str
     status: str = "enrolled"
     demographic_group: str = ""
-    adverse_events: list[dict] = field(default_factory=list)
+    adverse_events: list[dict[str, Any]] = field(default_factory=list)
     withdrawn_date: str | None = None
 
 
@@ -113,7 +114,7 @@ class ResearchStudy:
     institution_id: str
     status: str = "draft"
     protocol_template_id: str | None = None
-    irb_approval: dict | None = None
+    irb_approval: dict[str, Any] | None = None
     target_enrollment: int = 0
     created_at: str = ""
     completed_at: str | None = None
@@ -188,7 +189,7 @@ class ResearchEngine:
         self._institutions[iid] = inst
         return inst
 
-    def list_institutions(self) -> list[dict]:
+    def list_institutions(self) -> list[dict[str, Any]]:
         return [asdict(i) for i in self._institutions.values()]
 
     # --- Researchers ---
@@ -216,7 +217,7 @@ class ResearchEngine:
         self._researchers[rid] = r
         return r
 
-    def list_researchers(self, institution_id: str | None = None) -> list[dict]:
+    def list_researchers(self, institution_id: str | None = None) -> list[dict[str, Any]]:
         items = list(self._researchers.values())
         if institution_id:
             items = [r for r in items if r.institution_id == institution_id]
@@ -247,11 +248,11 @@ class ResearchEngine:
         self._studies[sid] = study
         return study
 
-    def get_study(self, study_id: str) -> dict | None:
+    def get_study(self, study_id: str) -> dict[str, Any] | None:
         s = self._studies.get(study_id)
         return asdict(s) if s else None
 
-    def list_studies(self, status: str | None = None) -> list[dict]:
+    def list_studies(self, status: str | None = None) -> list[dict[str, Any]]:
         items = list(self._studies.values())
         if status:
             items = [s for s in items if s.status == status]
@@ -271,7 +272,7 @@ class ResearchEngine:
 
     def set_irb_approval(
         self, study_id: str, protocol_number: str, approved_date: str, expiry_date: str
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         s = self._studies.get(study_id)
         if not s:
             return None
@@ -310,7 +311,7 @@ class ResearchEngine:
 
     def record_adverse_event(
         self, participant_id: str, description: str, severity: str = "mild"
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         p = self._participants.get(participant_id)
         if not p:
             return None
@@ -323,7 +324,7 @@ class ResearchEngine:
         p.adverse_events.append(event)
         return event
 
-    def list_participants(self, study_id: str) -> list[dict]:
+    def list_participants(self, study_id: str) -> list[dict[str, Any]]:
         return [asdict(p) for p in self._participants.values() if p.study_id == study_id]
 
     # --- Data points ---
@@ -351,7 +352,7 @@ class ResearchEngine:
         self._datapoints[did] = dp
         return dp
 
-    def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict]:
+    def get_study_data(self, study_id: str, metric: str | None = None) -> list[dict[str, Any]]:
         items = [d for d in self._datapoints.values() if d.study_id == study_id]
         if metric:
             items = [d for d in items if d.metric == metric]
@@ -376,7 +377,7 @@ class ResearchEngine:
         self._publications[pid] = pub
         return pub
 
-    def list_publications(self, study_id: str | None = None) -> list[dict]:
+    def list_publications(self, study_id: str | None = None) -> list[dict[str, Any]]:
         items = list(self._publications.values())
         if study_id:
             items = [p for p in items if p.study_id == study_id]
@@ -384,16 +385,16 @@ class ResearchEngine:
 
     # --- Templates ---
 
-    def list_templates(self) -> list[dict]:
+    def list_templates(self) -> list[dict[str, Any]]:
         return [asdict(t) for t in self._templates.values()]
 
-    def get_template(self, template_id: str) -> dict | None:
+    def get_template(self, template_id: str) -> dict[str, Any] | None:
         t = self._templates.get(template_id)
         return asdict(t) if t else None
 
     # --- Export ---
 
-    def export_study_data(self, study_id: str, fmt: str = "json") -> dict:
+    def export_study_data(self, study_id: str, fmt: str = "json") -> dict[str, Any]:
         data = self.get_study_data(study_id)
         study = self.get_study(study_id)
         return {
@@ -406,7 +407,7 @@ class ResearchEngine:
 
     # --- Statistics ---
 
-    def get_study_statistics(self, study_id: str) -> dict | None:
+    def get_study_statistics(self, study_id: str) -> dict[str, Any] | None:
         if study_id not in self._studies:
             return None
         participants = [p for p in self._participants.values() if p.study_id == study_id]
@@ -437,7 +438,7 @@ class ResearchEngine:
             "metrics": metric_summaries,
         }
 
-    def get_dashboard(self) -> dict:
+    def get_dashboard(self) -> dict[str, Any]:
         return {
             "total_studies": len(self._studies),
             "by_status": {

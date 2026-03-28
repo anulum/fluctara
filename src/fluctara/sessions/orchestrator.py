@@ -15,6 +15,7 @@ import contextlib
 import threading
 import time
 import uuid
+from typing import Any
 
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
 
@@ -39,10 +40,10 @@ class SessionOrchestrator:
         self._entraining_start: float | None = None
         self._cooldown_start: float | None = None
         self._protocol_id: str | None = None
-        self._telemetry: list[dict] = []
+        self._telemetry: list[dict[str, Any]] = []
         self._adaptation_count = 0
         self._evs_scores: list[float] = []
-        self._baseline_powers: dict | None = None
+        self._baseline_powers: dict[str, Any] | None = None
         self._lock = threading.Lock()
 
         self._evs = None
@@ -63,7 +64,7 @@ class SessionOrchestrator:
     def session_id(self) -> str | None:
         return self._session_id
 
-    def configure(self, **kwargs) -> None:
+    def configure(self, **kwargs: Any) -> None:
         """Inject subsystem references. Keys: evs, bio, entrainment,
         coordinator, recommender, device_manager, session_store, outcome_tracker."""
         with self._lock:
@@ -80,7 +81,7 @@ class SessionOrchestrator:
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
 
-    def start(self, config: StartSessionRequest) -> dict:
+    def start(self, config: StartSessionRequest) -> dict[str, Any]:
         with self._lock:
             if self._state != SessionState.IDLE:
                 raise RuntimeError(f"Cannot start from state {self._state.value}")
@@ -98,7 +99,7 @@ class SessionOrchestrator:
 
         return {"session_id": self._session_id, "state": self._state.value}
 
-    def abort(self) -> dict:
+    def abort(self) -> dict[str, Any]:
         with self._lock:
             if self._state == SessionState.IDLE:
                 return {"state": "idle"}
@@ -106,7 +107,7 @@ class SessionOrchestrator:
         self._cleanup()
         return summary
 
-    def tick(self, device_data: dict) -> dict | None:
+    def tick(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         """Called on each device data arrival. Drives state transitions."""
         state = self._state
 
@@ -120,7 +121,7 @@ class SessionOrchestrator:
             return self._tick_cooldown(device_data)
         return None
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         with self._lock:
             elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
             return {
@@ -134,7 +135,7 @@ class SessionOrchestrator:
                 "evs_peak": self._evs_peak(),
             }
 
-    def telemetry(self, n: int = 50) -> list[dict]:
+    def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
         with self._lock:
             return list(self._telemetry[-n:])
 
@@ -162,7 +163,7 @@ class SessionOrchestrator:
             self._state = SessionState.BASELINE
             self._baseline_start = time.monotonic()
 
-    def _tick_baseline(self, device_data: dict) -> dict:
+    def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any]:
         eeg = device_data.get("eeg_channels")
         if eeg and self._evs is not None:
             for voltage in eeg[0]:
@@ -198,7 +199,7 @@ class SessionOrchestrator:
             self._state = SessionState.ADAPTING
             self._entraining_start = time.monotonic()
 
-    def _tick_adapting(self, device_data: dict) -> dict:
+    def _tick_adapting(self, device_data: dict[str, Any]) -> dict[str, Any]:
         snap = self._feed_data(device_data)
         if snap is not None and snap.get("evs_score") is not None:
             with self._lock:
@@ -207,7 +208,7 @@ class SessionOrchestrator:
             return self._make_telemetry(SessionState.ENTRAINING, evs_snapshot=snap)
         return self._make_telemetry(SessionState.ADAPTING)
 
-    def _tick_entraining(self, device_data: dict) -> dict:
+    def _tick_entraining(self, device_data: dict[str, Any]) -> dict[str, Any]:
         snap = self._feed_data(device_data)
         adaptation = None
         if self._coordinator is not None:
@@ -238,7 +239,7 @@ class SessionOrchestrator:
             self._state = SessionState.COOLDOWN
             self._cooldown_start = time.monotonic()
 
-    def _tick_cooldown(self, device_data: dict) -> dict:
+    def _tick_cooldown(self, device_data: dict[str, Any]) -> dict[str, Any]:
         elapsed = time.monotonic() - self._cooldown_start if self._cooldown_start else 0.0
         if self._config and elapsed >= self._config.cooldown_s:
             with self._lock:
@@ -247,7 +248,7 @@ class SessionOrchestrator:
             return summary
         return self._make_telemetry(SessionState.COOLDOWN)
 
-    def _feed_data(self, device_data: dict) -> dict | None:
+    def _feed_data(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
         eeg = device_data.get("eeg_channels")
         snap = None
         if eeg and self._evs is not None:
@@ -264,7 +265,7 @@ class SessionOrchestrator:
 
     # -- Finalization --
 
-    def _finalize(self, aborted: bool) -> dict:
+    def _finalize(self, aborted: bool) -> dict[str, Any]:
         elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
         grade, avg, peak = "F", 0.0, 0.0
         if self._evs is not None:
@@ -280,8 +281,8 @@ class SessionOrchestrator:
                 state={"telemetry_count": len(self._telemetry), "aborted": aborted},
             )
 
-        recs: list[dict] = []
-        insights: dict = {}
+        recs: list[dict[str, Any]] = []
+        insights: dict[str, Any] = {}
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
                 protocol_id=self._protocol_id,
@@ -327,7 +328,12 @@ class SessionOrchestrator:
 
     # -- Helpers --
 
-    def _make_telemetry(self, state: SessionState, evs_snapshot=None, adaptation=None) -> dict:
+    def _make_telemetry(
+        self,
+        state: SessionState,
+        evs_snapshot: dict[str, Any] | None = None,
+        adaptation: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         event = {
             "timestamp": time.time(),
             "state": state.value,

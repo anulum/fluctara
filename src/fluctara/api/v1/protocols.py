@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -66,14 +66,14 @@ class TinnitusRequest(BaseModel):
 
 class SessionStartRequest(BaseModel):
     protocol_type: str
-    config: dict | None = None
+    config: dict[str, Any] | None = None
 
 
 # --- Audio generation (delegates to original numpy engine) ---
 
 
 @router.post("/gamma/generate")
-def generate_gamma(req: GammaRequest):
+def generate_gamma(req: GammaRequest) -> Any:
     from fluctara.protocols.engine import GammaConfig
 
     cfg = GammaConfig(
@@ -85,7 +85,7 @@ def generate_gamma(req: GammaRequest):
 
 
 @router.post("/vagus/generate")
-def generate_vagus(req: VagusRequest):
+def generate_vagus(req: VagusRequest) -> Any:
     from fluctara.protocols.engine import VagusConfig, VagusMode
 
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
@@ -93,7 +93,7 @@ def generate_vagus(req: VagusRequest):
 
 
 @router.post("/hrv/generate")
-def generate_hrv(req: HRVRequest):
+def generate_hrv(req: HRVRequest) -> Any:
     from fluctara.protocols.engine import HRVConfig
 
     cfg = HRVConfig(breathing_rate=req.breathing_rate)
@@ -101,7 +101,7 @@ def generate_hrv(req: HRVRequest):
 
 
 @router.post("/tinnitus/generate")
-def generate_tinnitus(req: TinnitusRequest):
+def generate_tinnitus(req: TinnitusRequest) -> Any:
     from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
 
     cfg = TinnitusConfig(
@@ -119,12 +119,12 @@ def generate_tinnitus(req: TinnitusRequest):
 def protocol_info(
     protocol_type: str,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
-):
+) -> Any:
     return eng.get_protocol_info(protocol_type)
 
 
 @router.get("/types")
-def list_protocol_types():
+def list_protocol_types() -> Any:
     return {
         "types": [
             "gamma",
@@ -154,7 +154,7 @@ class IAFFromEEGRequest(BaseModel):
 
 
 @router.post("/iaf/estimate")
-def iaf_estimate(req: IAFEstimateRequest):
+def iaf_estimate(req: IAFEstimateRequest) -> Any:
     from dataclasses import asdict
 
     from fluctara.protocols.iaf import (
@@ -178,7 +178,7 @@ def iaf_estimate(req: IAFEstimateRequest):
 
 
 @router.post("/iaf/from-eeg")
-def iaf_from_eeg(req: IAFFromEEGRequest):
+def iaf_from_eeg(req: IAFFromEEGRequest) -> Any:
     import numpy as np
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg
@@ -203,7 +203,7 @@ class PACRequest(BaseModel):
 
 
 @router.post("/theta-gamma/pac")
-def measure_pac(req: PACRequest):
+def measure_pac(req: PACRequest) -> Any:
     from dataclasses import asdict
 
     import numpy as np
@@ -220,7 +220,7 @@ def measure_pac(req: PACRequest):
 
 
 @router.get("/theta-gamma/modes")
-def theta_gamma_modes():
+def theta_gamma_modes() -> Any:
     from fluctara.protocols.theta_gamma import CONFIGS, CouplingMode
 
     return {"modes": {m.value: CONFIGS[m] for m in CouplingMode}}
@@ -238,7 +238,7 @@ class ANSSelectRequest(BaseModel):
 
 
 @router.post("/ans/select")
-def ans_select(req: ANSSelectRequest):
+def ans_select(req: ANSSelectRequest) -> Any:
     from dataclasses import asdict
 
     from fluctara.protocols.ans import HRVMetrics, select_protocol
@@ -254,7 +254,7 @@ def ans_select(req: ANSSelectRequest):
 
 
 @router.get("/ans/protocols")
-def ans_protocols():
+def ans_protocols() -> Any:
     from dataclasses import asdict
 
     from fluctara.protocols.ans import PROTOCOLS
@@ -275,7 +275,7 @@ class BreathHRVRequest(BaseModel):
 
 
 @router.post("/breath/start")
-def breath_start(req: BreathStartRequest):
+def breath_start(req: BreathStartRequest) -> Any:
     from dataclasses import asdict
 
     from fluctara.protocols.breath_pacer import BreathPacerEngine
@@ -286,7 +286,7 @@ def breath_start(req: BreathStartRequest):
 
 
 @router.get("/breath/patterns")
-def breath_patterns():
+def breath_patterns() -> Any:
     from fluctara.protocols.breath_pacer import PATTERNS
 
     return {"patterns": PATTERNS}
@@ -299,7 +299,7 @@ def breath_patterns():
 def start_session(
     req: SessionStartRequest,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
-):
+) -> Any:
     return eng.start_session(req.protocol_type, req.config)
 
 
@@ -307,7 +307,7 @@ def start_session(
 def stop_session(
     session_id: str,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
-):
+) -> Any:
     s = eng.stop_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -318,5 +318,5 @@ def stop_session(
 def list_sessions(
     limit: int = 20,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
-):
+) -> Any:
     return {"sessions": eng.list_sessions(limit)}

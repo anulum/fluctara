@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,9 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
 
     # --- Developers ---
 
-    def register_developer(self, user_id: str, display_name: str, tier: str = "free") -> dict:
+    def register_developer(
+        self, user_id: str, display_name: str, tier: str = "free"
+    ) -> dict[str, Any]:
         did = uuid.uuid4().hex[:16]
         data = {
             "developer_id": did,
@@ -40,13 +43,13 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         self._store("developer", did, data, user_id=user_id)
         return data
 
-    def list_developers(self) -> list[dict]:
+    def list_developers(self) -> list[dict[str, Any]]:
         return self._list_entities("developer", limit=100)
 
-    def get_developer(self, developer_id: str) -> dict | None:
+    def get_developer(self, developer_id: str) -> dict[str, Any] | None:
         return self._load("developer", developer_id)
 
-    def developer_revenue_stats(self, developer_id: str) -> dict | None:
+    def developer_revenue_stats(self, developer_id: str) -> dict[str, Any] | None:
         d = self._load("developer", developer_id)
         if not d:
             return None
@@ -68,7 +71,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         price_cents: int = 0,
         version: str = "1.0.0",
         tags: list[str] | None = None,
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         d = self._load("developer", developer_id)
         if not d:
             return None
@@ -94,7 +97,9 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         self._store("plugin", pid, data)
         return data
 
-    def add_version(self, plugin_id: str, version: str, changelog: str = "") -> dict | None:
+    def add_version(
+        self, plugin_id: str, version: str, changelog: str = ""
+    ) -> dict[str, Any] | None:
         p = self._load("plugin", plugin_id)
         if not p:
             return None
@@ -111,10 +116,10 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         self._store("plugin", plugin_id, p)
         return data
 
-    def get_plugin(self, plugin_id: str) -> dict | None:
+    def get_plugin(self, plugin_id: str) -> dict[str, Any] | None:
         return self._load("plugin", plugin_id)
 
-    def get_plugin_by_slug(self, slug: str) -> dict | None:
+    def get_plugin_by_slug(self, slug: str) -> dict[str, Any] | None:
         all_p = self._list_entities("plugin", limit=500)
         return next((p for p in all_p if p.get("slug") == slug), None)
 
@@ -125,7 +130,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         pricing: str | None = None,
         sort: str = "installs",
         limit: int = 20,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         plugins = self._list_entities("plugin", limit=500)
         if query:
             q = query.lower()
@@ -140,15 +145,15 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
             plugins = [p for p in plugins if p.get("pricing") == pricing]
         return plugins[:limit]
 
-    def featured_plugins(self) -> list[dict]:
+    def featured_plugins(self) -> list[dict[str, Any]]:
         return self._list_entities("plugin", limit=10)
 
-    def trending_plugins(self) -> list[dict]:
+    def trending_plugins(self) -> list[dict[str, Any]]:
         plugins = self._list_entities("plugin", limit=50)
         plugins.sort(key=lambda p: p.get("installs", 0), reverse=True)
         return plugins[:10]
 
-    def install_plugin(self, plugin_id: str, user_id: str) -> dict | None:
+    def install_plugin(self, plugin_id: str, user_id: str) -> dict[str, Any] | None:
         p = self._load("plugin", plugin_id)
         if not p:
             return None
@@ -171,7 +176,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
                 return self._delete("install", i["install_id"])
         return False
 
-    def list_user_installs(self, user_id: str) -> list[dict]:
+    def list_user_installs(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("install", user_id=user_id, limit=100)
 
     # --- Reviews ---
@@ -183,7 +188,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         rating: int,
         title: str = "",
         body: str = "",
-    ) -> dict | None:
+    ) -> dict[str, Any] | None:
         p = self._load("plugin", plugin_id)
         if not p:
             return None
@@ -201,7 +206,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         self._store("review", rid, data, user_id=user_id)
         return data
 
-    def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict]:
+    def list_reviews(self, plugin_id: str, limit: int = 20) -> list[dict[str, Any]]:
         all_r = self._list_entities("review", limit=500)
         return [r for r in all_r if r.get("plugin_id") == plugin_id][:limit]
 
@@ -221,7 +226,7 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         description: str = "",
         plugin_ids: list[str] | None = None,
         curator_id: str = "",
-    ) -> dict:
+    ) -> dict[str, Any]:
         cid = uuid.uuid4().hex[:16]
         data = {
             "collection_id": cid,
@@ -234,8 +239,8 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         self._store("collection", cid, data)
         return data
 
-    def list_collections(self) -> list[dict]:
+    def list_collections(self) -> list[dict[str, Any]]:
         return self._list_entities("collection", limit=100)
 
-    def get_collection(self, collection_id: str) -> dict | None:
+    def get_collection(self, collection_id: str) -> dict[str, Any] | None:
         return self._load("collection", collection_id)

@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -66,8 +67,8 @@ class Journey:
     theme: str
     title: str
     duration_minutes: int
-    waypoints: list[dict] = field(default_factory=list)
-    spatial_config: dict = field(default_factory=dict)
+    waypoints: list[dict[str, Any]] = field(default_factory=list)
+    spatial_config: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""
 
 
@@ -75,8 +76,8 @@ class Journey:
 class ImmersiveSession:
     session_id: str
     journey_id: str | None = None
-    spatial_config: dict = field(default_factory=dict)
-    noise_config: dict = field(default_factory=dict)
+    spatial_config: dict[str, Any] = field(default_factory=dict)
+    noise_config: dict[str, Any] = field(default_factory=dict)
     started_at: str = ""
     ended_at: str | None = None
 
@@ -138,7 +139,7 @@ class ImmersiveEngine:
         self._sessions: dict[str, ImmersiveSession] = {}
         self._load_defaults()
 
-    def _load_defaults(self):
+    def _load_defaults(self) -> None:
         for j in _DEFAULT_JOURNEYS:
             jid = f"{j['theme']}-{uuid.uuid4().hex[:6]}"
             self._journeys[jid] = Journey(
@@ -147,7 +148,7 @@ class ImmersiveEngine:
 
     def generate_noise(
         self, color: str = "pink", duration_s: float = 10.0, amplitude: float = 0.3
-    ) -> dict:
+    ) -> dict[str, Any]:
         n = int(self._sr * duration_s)
         white = np.random.randn(n)
 
@@ -180,7 +181,7 @@ class ImmersiveEngine:
 
     def compute_spatial(
         self, azimuth: float, elevation: float = 0.0, distance: float = 1.0
-    ) -> dict:
+    ) -> dict[str, Any]:
         az_rad = np.radians(azimuth)
         np.radians(elevation)
         itd_us = 650 * np.sin(az_rad)  # interaural time difference, microseconds
@@ -198,15 +199,18 @@ class ImmersiveEngine:
             "gain_r": round(gain_r * attenuation, 4),
         }
 
-    def list_journeys(self) -> list[dict]:
+    def list_journeys(self) -> list[dict[str, Any]]:
         return [asdict(j) for j in self._journeys.values()]
 
-    def get_journey(self, journey_id: str) -> dict | None:
+    def get_journey(self, journey_id: str) -> dict[str, Any] | None:
         j = self._journeys.get(journey_id)
         return asdict(j) if j else None
 
     def start_session(
-        self, journey_id: str | None = None, spatial: dict | None = None, noise: dict | None = None
+        self,
+        journey_id: str | None = None,
+        spatial: dict[str, Any] | None = None,
+        noise: dict[str, Any] | None = None,
     ) -> ImmersiveSession:
         sid = uuid.uuid4().hex[:16]
         session = ImmersiveSession(
@@ -225,7 +229,7 @@ class ImmersiveEngine:
             s.ended_at = datetime.now(UTC).isoformat()
         return s
 
-    def list_sessions(self, limit: int = 20) -> list[dict]:
+    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         return [
             asdict(s)
             for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
@@ -233,7 +237,7 @@ class ImmersiveEngine:
             ]
         ]
 
-    def get_noise_types(self) -> list[dict]:
+    def get_noise_types(self) -> list[dict[str, Any]]:
         descriptions = {
             "white": "Equal power across frequencies — masking, tinnitus relief",
             "pink": "1/f spectrum — natural, balanced — sleep, relaxation",

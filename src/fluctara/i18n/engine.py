@@ -9,6 +9,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class TextDirection(StrEnum):
@@ -36,7 +37,7 @@ class ContrastMode(StrEnum):
     HIGH_CONTRAST = "high_contrast"
 
 
-SUPPORTED_LANGUAGES: dict[str, dict] = {
+SUPPORTED_LANGUAGES: dict[str, dict[str, str]] = {
     "en": {"name": "English", "native": "English", "dir": "ltr"},
     "es": {"name": "Spanish", "native": "Espanol", "dir": "ltr"},
     "fr": {"name": "French", "native": "Francais", "dir": "ltr"},
@@ -100,12 +101,12 @@ class WCAGAuditResult:
     target_level: str
     passed: bool
     score: float
-    violations: list[dict] = field(default_factory=list)
-    warnings: list[dict] = field(default_factory=list)
+    violations: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[dict[str, Any]] = field(default_factory=list)
     timestamp: str = ""
 
 
-WCAG_CRITERIA: dict[str, list[dict]] = {
+WCAG_CRITERIA: dict[str, list[dict[str, Any]]] = {
     "A": [
         {"id": "1.1.1", "name": "Non-text Content", "weight": 1.0},
         {"id": "1.3.1", "name": "Info and Relationships", "weight": 1.0},
@@ -153,10 +154,10 @@ class I18nEngine:
 
     # --- Languages ---
 
-    def list_languages(self) -> list[dict]:
+    def list_languages(self) -> list[dict[str, Any]]:
         return [{"code": code, **info} for code, info in SUPPORTED_LANGUAGES.items()]
 
-    def get_language(self, code: str) -> dict | None:
+    def get_language(self, code: str) -> dict[str, Any] | None:
         info = SUPPORTED_LANGUAGES.get(code)
         if not info:
             return None
@@ -177,7 +178,7 @@ class I18nEngine:
         self._translations[locale][key] = t
         return t
 
-    def get_translation(self, key: str, locale: str, fallback: str = "en") -> dict:
+    def get_translation(self, key: str, locale: str, fallback: str = "en") -> dict[str, Any]:
         locale_map = self._translations.get(locale, {})
         t = locale_map.get(key)
         if t:
@@ -192,14 +193,14 @@ class I18nEngine:
 
     def batch_get_translations(
         self, keys: list[str], locale: str, fallback: str = "en"
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         return [self.get_translation(k, locale, fallback) for k in keys]
 
-    def list_translations(self, locale: str) -> list[dict]:
+    def list_translations(self, locale: str) -> list[dict[str, Any]]:
         locale_map = self._translations.get(locale, {})
         return [asdict(t) for t in locale_map.values()]
 
-    def get_translation_coverage(self, locale: str) -> dict:
+    def get_translation_coverage(self, locale: str) -> dict[str, Any]:
         en_keys = set(self._translations.get("en", {}).keys())
         locale_keys = set(self._translations.get(locale, {}).keys())
         total = len(en_keys) if en_keys else 0
@@ -214,7 +215,7 @@ class I18nEngine:
 
     # --- Accessibility profiles ---
 
-    def set_profile(self, user_id: str, settings: dict) -> AccessibilityProfile:
+    def set_profile(self, user_id: str, settings: dict[str, Any]) -> AccessibilityProfile:
         existing = self._profiles.get(user_id)
         if existing:
             for k, v in settings.items():
@@ -237,7 +238,7 @@ class I18nEngine:
         self._profiles[user_id] = profile
         return profile
 
-    def get_profile(self, user_id: str) -> dict | None:
+    def get_profile(self, user_id: str) -> dict[str, Any] | None:
         p = self._profiles.get(user_id)
         return asdict(p) if p else None
 
@@ -292,17 +293,17 @@ class I18nEngine:
         self._audits.append(result)
         return result
 
-    def list_audits(self, limit: int = 20) -> list[dict]:
+    def list_audits(self, limit: int = 20) -> list[dict[str, Any]]:
         return [asdict(a) for a in self._audits[-limit:]]
 
     # --- ARIA ---
 
-    def get_aria_config(self) -> dict:
+    def get_aria_config(self) -> dict[str, Any]:
         return dict(DEFAULT_ARIA_CONFIG)
 
     # --- Color blind / contrast ---
 
-    def get_color_blind_modes(self) -> list[dict]:
+    def get_color_blind_modes(self) -> list[dict[str, Any]]:
         descriptions = {
             "none": "Standard vision",
             "protanopia": "Red-blind (1% male, 0.01% female)",
@@ -312,11 +313,11 @@ class I18nEngine:
         }
         return [{"mode": m.value, "description": descriptions[m.value]} for m in ColorBlindMode]
 
-    def get_contrast_modes(self) -> list[dict]:
+    def get_contrast_modes(self) -> list[dict[str, Any]]:
         ratios = {"normal": 4.5, "enhanced": 7.0, "high_contrast": 10.0}
         return [{"mode": m.value, "min_contrast_ratio": ratios[m.value]} for m in ContrastMode]
 
-    def compute_contrast_ratio(self, fg_hex: str, bg_hex: str) -> dict:
+    def compute_contrast_ratio(self, fg_hex: str, bg_hex: str) -> dict[str, Any]:
         fg_lum = self._relative_luminance(fg_hex)
         bg_lum = self._relative_luminance(bg_hex)
         lighter = max(fg_lum, bg_lum)

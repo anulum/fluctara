@@ -97,28 +97,28 @@ class InsightsRequest(BaseModel):
 
 
 @router.post("/data/record")
-def record_data(req: RecordDataRequest):
+def record_data(req: RecordDataRequest) -> Any:
     return _get_inmem().record_data(req.user_id, req.metric, req.value, req.source)
 
 
 @router.post("/data/batch")
-def record_batch(req: BatchRequest):
+def record_batch(req: BatchRequest) -> Any:
     points = [p.model_dump() for p in req.data_points]
     return _get_inmem().record_batch(req.user_id, points)
 
 
 @router.get("/data/{user_id}/history")
-def get_history(user_id: str, metric: str | None = None, limit: int = 100):
+def get_history(user_id: str, metric: str | None = None, limit: int = 100) -> Any:
     return {"history": _get_inmem().get_history(user_id, metric, limit)}
 
 
 @router.post("/predict")
-def get_predictions(req: PredictRequest):
+def get_predictions(req: PredictRequest) -> Any:
     return {"predictions": _get_inmem().get_predictions(req.user_id, req.types, req.features)}
 
 
 @router.post("/predict/trajectory")
-def get_trajectory(req: TrajectoryRequest):
+def get_trajectory(req: TrajectoryRequest) -> Any:
     return {
         "trajectory": _get_inmem().get_trajectory(
             req.user_id, req.types, req.features, req.days_ahead
@@ -127,12 +127,12 @@ def get_trajectory(req: TrajectoryRequest):
 
 
 @router.get("/predict/types")
-def prediction_types():
+def prediction_types() -> Any:
     return {"types": [t.value for t in PredictionType]}
 
 
 @router.post("/risk/assess")
-def assess_risk(req: RiskRequest):
+def assess_risk(req: RiskRequest) -> Any:
     try:
         return _get_inmem().get_risk(req.user_id, req.risk_type, req.indicators)
     except KeyError as exc:
@@ -140,12 +140,12 @@ def assess_risk(req: RiskRequest):
 
 
 @router.get("/risk/types")
-def risk_types():
+def risk_types() -> Any:
     return {"types": list(_RISK_CONFIGS := {"burnout", "relapse", "crisis"})}
 
 
 @router.post("/risk/monitor")
-def monitor_risk(req: RiskRequest):
+def monitor_risk(req: RiskRequest) -> Any:
     """Assess all known risk types for a user."""
     engine = _get_inmem()
     results = []
@@ -156,7 +156,7 @@ def monitor_risk(req: RiskRequest):
 
 
 @router.post("/recommendations")
-def get_recommendations(req: RecommendRequest):
+def get_recommendations(req: RecommendRequest) -> Any:
     return {
         "recommendations": _get_inmem().get_recommendations(
             req.user_id, req.goals, req.available_time, req.features
@@ -165,36 +165,36 @@ def get_recommendations(req: RecommendRequest):
 
 
 @router.get("/recommendations/goals")
-def available_goals():
+def available_goals() -> Any:
     return {
         "goals": ["mood", "stress", "sleep", "energy", "focus", "anxiety", "burnout", "relapse"]
     }
 
 
 @router.get("/recommendations/interventions")
-def list_interventions():
+def list_interventions() -> Any:
     from fluctara.wellnessai.engine import _INTERVENTION_LIBRARY
 
     return {"interventions": _INTERVENTION_LIBRARY}
 
 
 @router.post("/trends")
-def get_trends(req: TrendsRequest):
+def get_trends(req: TrendsRequest) -> Any:
     return {"trends": _get_inmem().get_trends(req.user_id, req.metrics, req.window_days)}
 
 
 @router.get("/patterns/{user_id}/{metric}")
-def get_patterns(user_id: str, metric: str):
+def get_patterns(user_id: str, metric: str) -> Any:
     return _get_inmem().get_patterns(user_id, metric)
 
 
 @router.post("/insights/daily")
-def daily_insights(req: InsightsRequest):
+def daily_insights(req: InsightsRequest) -> Any:
     return {"insights": _get_inmem().get_daily_insights(req.user_id, req.features)}
 
 
 @router.get("/insights/{user_id}/summary")
-def insights_summary(user_id: str):
+def insights_summary(user_id: str) -> Any:
     engine = _get_inmem()
     pts = engine._user_data(user_id)
     recent_features: dict[str, float] = {}
@@ -211,12 +211,12 @@ def insights_summary(user_id: str):
 
 
 @router.get("/dashboard/{user_id}")
-def get_dashboard(user_id: str):
+def get_dashboard(user_id: str) -> Any:
     return _get_inmem().get_dashboard(user_id)
 
 
 @router.get("/model/info")
-def model_info():
+def model_info() -> Any:
     from fluctara.wellnessai.engine import _FEATURE_WEIGHTS
 
     return {
