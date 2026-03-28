@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "pt",
+    "name": "Português",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Sincronização auditiva de nível de consciência",
+    "ok": "OK",
+    "cancel": "Cancelar",
+    "save": "Salvar",
+    "delete": "Excluir",
+    "edit": "Editar",
+    "close": "Fechar",
+    "back": "Voltar",
+    "next": "Próximo",
+    "loading": "Carregando…",
+    "error": "Erro",
+    "success": "Sucesso",
+    "confirm": "Confirmar",
+    "search": "Pesquisar",
+    "filter": "Filtrar",
+    "sort": "Ordenar",
+    "refresh": "Atualizar",
+    "settings": "Configurações",
+    "profile": "Perfil",
+    "logout": "Sair",
+    "login": "Entrar",
+    "signup": "Cadastrar-se"
+  },
+  "nav": {
+    "dashboard": "Painel",
+    "sessions": "Sessões",
+    "protocols": "Protocolos",
+    "analytics": "Análises",
+    "community": "Comunidade",
+    "research": "Pesquisa",
+    "settings": "Configurações"
+  },
+  "session": {
+    "start": "Iniciar sessão",
+    "stop": "Parar sessão",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "duration": "Duração",
+    "protocol": "Protocolo",
+    "evs_score": "Pontuação EVS",
+    "evs_grade": "Grau de verificação",
+    "baseline": "Linha de base",
+    "calibrating": "Calibrando…",
+    "in_progress": "Sessão em andamento",
+    "completed": "Sessão concluída",
+    "summary": "Resumo da sessão",
+    "no_sessions": "Nenhuma sessão ainda"
+  },
+  "evs": {
+    "grade_a": "Excelente",
+    "grade_b": "Bom",
+    "grade_c": "Moderado",
+    "grade_d": "Fraco",
+    "grade_f": "Mínimo",
+    "score_label": "EVS",
+    "verification": "Pontuação de verificação de sincronização"
+  },
+  "protocol": {
+    "frequency": "Frequência",
+    "duration": "Duração",
+    "description": "Descrição",
+    "contraindications": "Contraindicações",
+    "evidence_level": "Nível de evidência",
+    "category": "Categoria",
+    "start_protocol": "Iniciar este protocolo"
+  },
+  "biometrics": {
+    "heart_rate": "Frequência cardíaca",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "Nenhum dispositivo biométrico conectado",
+    "connect_device": "Conectar dispositivo"
+  },
+  "notifications": {
+    "title": "Notificações",
+    "mark_read": "Marcar como lida",
+    "mark_all_read": "Marcar todas como lidas",
+    "no_notifications": "Sem notificações",
+    "session_complete": "Sessão finalizada",
+    "evs_milestone": "Marco EVS alcançado",
+    "device_disconnect": "Dispositivo desconectado"
+  },
+  "auth": {
+    "email": "E-mail",
+    "password": "Senha",
+    "forgot_password": "Esqueceu a senha?",
+    "reset_password": "Redefinir senha",
+    "create_account": "Criar conta",
+    "already_have_account": "Já tem uma conta?",
+    "welcome_back": "Bem-vindo de volta"
+  },
+  "errors": {
+    "generic": "Algo deu errado. Tente novamente.",
+    "network": "Erro de rede. Verifique sua conexão.",
+    "unauthorized": "Faça login para continuar.",
+    "not_found": "Não encontrado.",
+    "validation": "Verifique os dados informados."
+  },
+  "onboarding": {
+    "welcome": "Bem-vindo ao Fluctara",
+    "step_profile": "Crie seu perfil",
+    "step_goals": "Defina seus objetivos",
+    "step_baseline": "Calibração de linha de base",
+    "step_first_session": "Sua primeira sessão",
+    "skip": "Pular por enquanto"
+  }
+}

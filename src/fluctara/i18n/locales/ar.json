@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "ar",
+    "name": "العربية",
+    "direction": "rtl",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "مزامنة صوتية على مستوى الوعي",
+    "ok": "موافق",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "close": "إغلاق",
+    "back": "رجوع",
+    "next": "التالي",
+    "loading": "جارٍ التحميل…",
+    "error": "خطأ",
+    "success": "نجاح",
+    "confirm": "تأكيد",
+    "search": "بحث",
+    "filter": "تصفية",
+    "sort": "ترتيب",
+    "refresh": "تحديث",
+    "settings": "الإعدادات",
+    "profile": "الملف الشخصي",
+    "logout": "تسجيل الخروج",
+    "login": "تسجيل الدخول",
+    "signup": "إنشاء حساب"
+  },
+  "nav": {
+    "dashboard": "لوحة التحكم",
+    "sessions": "الجلسات",
+    "protocols": "البروتوكولات",
+    "analytics": "التحليلات",
+    "community": "المجتمع",
+    "research": "الأبحاث",
+    "settings": "الإعدادات"
+  },
+  "session": {
+    "start": "بدء الجلسة",
+    "stop": "إيقاف الجلسة",
+    "pause": "إيقاف مؤقت",
+    "resume": "استئناف",
+    "duration": "المدة",
+    "protocol": "البروتوكول",
+    "evs_score": "نتيجة EVS",
+    "evs_grade": "درجة التحقق",
+    "baseline": "خط الأساس",
+    "calibrating": "جارٍ المعايرة…",
+    "in_progress": "الجلسة قيد التقدم",
+    "completed": "اكتملت الجلسة",
+    "summary": "ملخص الجلسة",
+    "no_sessions": "لا توجد جلسات بعد"
+  },
+  "evs": {
+    "grade_a": "ممتاز",
+    "grade_b": "جيد",
+    "grade_c": "متوسط",
+    "grade_d": "ضعيف",
+    "grade_f": "أدنى",
+    "score_label": "EVS",
+    "verification": "نتيجة التحقق من المزامنة"
+  },
+  "protocol": {
+    "frequency": "التردد",
+    "duration": "المدة",
+    "description": "الوصف",
+    "contraindications": "موانع الاستعمال",
+    "evidence_level": "مستوى الأدلة",
+    "category": "الفئة",
+    "start_protocol": "بدء هذا البروتوكول"
+  },
+  "biometrics": {
+    "heart_rate": "معدل ضربات القلب",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "لا يوجد جهاز قياس حيوي متصل",
+    "connect_device": "توصيل الجهاز"
+  },
+  "notifications": {
+    "title": "الإشعارات",
+    "mark_read": "تحديد كمقروء",
+    "mark_all_read": "تحديد الكل كمقروء",
+    "no_notifications": "لا توجد إشعارات",
+    "session_complete": "انتهت الجلسة",
+    "evs_milestone": "تم بلوغ معلم EVS",
+    "device_disconnect": "تم فصل الجهاز"
+  },
+  "auth": {
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "forgot_password": "هل نسيت كلمة المرور؟",
+    "reset_password": "إعادة تعيين كلمة المرور",
+    "create_account": "إنشاء حساب",
+    "already_have_account": "هل لديك حساب بالفعل؟",
+    "welcome_back": "مرحبًا بعودتك"
+  },
+  "errors": {
+    "generic": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
+    "network": "خطأ في الشبكة. تحقق من اتصالك.",
+    "unauthorized": "يرجى تسجيل الدخول للمتابعة.",
+    "not_found": "غير موجود.",
+    "validation": "يرجى التحقق من المدخلات."
+  },
+  "onboarding": {
+    "welcome": "مرحبًا بك في Fluctara",
+    "step_profile": "أنشئ ملفك الشخصي",
+    "step_goals": "حدد أهدافك",
+    "step_baseline": "معايرة خط الأساس",
+    "step_first_session": "جلستك الأولى",
+    "skip": "تخطي الآن"
+  }
+}

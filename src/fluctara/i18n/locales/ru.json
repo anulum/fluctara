@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "ru",
+    "name": "Русский",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Аудиосинхронизация уровня сознания",
+    "ok": "ОК",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "delete": "Удалить",
+    "edit": "Редактировать",
+    "close": "Закрыть",
+    "back": "Назад",
+    "next": "Далее",
+    "loading": "Загрузка…",
+    "error": "Ошибка",
+    "success": "Успешно",
+    "confirm": "Подтвердить",
+    "search": "Поиск",
+    "filter": "Фильтр",
+    "sort": "Сортировка",
+    "refresh": "Обновить",
+    "settings": "Настройки",
+    "profile": "Профиль",
+    "logout": "Выйти",
+    "login": "Войти",
+    "signup": "Регистрация"
+  },
+  "nav": {
+    "dashboard": "Панель",
+    "sessions": "Сессии",
+    "protocols": "Протоколы",
+    "analytics": "Аналитика",
+    "community": "Сообщество",
+    "research": "Исследования",
+    "settings": "Настройки"
+  },
+  "session": {
+    "start": "Начать сессию",
+    "stop": "Остановить сессию",
+    "pause": "Пауза",
+    "resume": "Продолжить",
+    "duration": "Длительность",
+    "protocol": "Протокол",
+    "evs_score": "Оценка EVS",
+    "evs_grade": "Степень верификации",
+    "baseline": "Базовая линия",
+    "calibrating": "Калибровка…",
+    "in_progress": "Сессия идёт",
+    "completed": "Сессия завершена",
+    "summary": "Итоги сессии",
+    "no_sessions": "Сессий пока нет"
+  },
+  "evs": {
+    "grade_a": "Отлично",
+    "grade_b": "Хорошо",
+    "grade_c": "Умеренно",
+    "grade_d": "Слабо",
+    "grade_f": "Минимально",
+    "score_label": "EVS",
+    "verification": "Оценка верификации синхронизации"
+  },
+  "protocol": {
+    "frequency": "Частота",
+    "duration": "Длительность",
+    "description": "Описание",
+    "contraindications": "Противопоказания",
+    "evidence_level": "Уровень доказательности",
+    "category": "Категория",
+    "start_protocol": "Запустить этот протокол"
+  },
+  "biometrics": {
+    "heart_rate": "Пульс",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "ЭЭГ",
+    "no_device": "Биометрическое устройство не подключено",
+    "connect_device": "Подключить устройство"
+  },
+  "notifications": {
+    "title": "Уведомления",
+    "mark_read": "Отметить как прочитанное",
+    "mark_all_read": "Отметить все как прочитанные",
+    "no_notifications": "Нет уведомлений",
+    "session_complete": "Сессия завершена",
+    "evs_milestone": "Достигнут рубеж EVS",
+    "device_disconnect": "Устройство отключено"
+  },
+  "auth": {
+    "email": "Электронная почта",
+    "password": "Пароль",
+    "forgot_password": "Забыли пароль?",
+    "reset_password": "Сбросить пароль",
+    "create_account": "Создать аккаунт",
+    "already_have_account": "Уже есть аккаунт?",
+    "welcome_back": "С возвращением"
+  },
+  "errors": {
+    "generic": "Что-то пошло не так. Попробуйте ещё раз.",
+    "network": "Ошибка сети. Проверьте подключение.",
+    "unauthorized": "Войдите, чтобы продолжить.",
+    "not_found": "Не найдено.",
+    "validation": "Проверьте введённые данные."
+  },
+  "onboarding": {
+    "welcome": "Добро пожаловать в Fluctara",
+    "step_profile": "Создайте свой профиль",
+    "step_goals": "Задайте свои цели",
+    "step_baseline": "Калибровка базовой линии",
+    "step_first_session": "Ваша первая сессия",
+    "skip": "Пропустить"
+  }
+}

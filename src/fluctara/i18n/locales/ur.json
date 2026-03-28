@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "ur",
+    "name": "اردو",
+    "direction": "rtl",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "شعور کی سطح پر آڈیو ہم آہنگی",
+    "ok": "ٹھیک ہے",
+    "cancel": "منسوخ",
+    "save": "محفوظ کریں",
+    "delete": "حذف کریں",
+    "edit": "ترمیم",
+    "close": "بند کریں",
+    "back": "واپس",
+    "next": "اگلا",
+    "loading": "لوڈ ہو رہا ہے…",
+    "error": "خرابی",
+    "success": "کامیابی",
+    "confirm": "تصدیق",
+    "search": "تلاش",
+    "filter": "فلٹر",
+    "sort": "ترتیب",
+    "refresh": "تازہ کریں",
+    "settings": "ترتیبات",
+    "profile": "پروفائل",
+    "logout": "لاگ آؤٹ",
+    "login": "لاگ ان",
+    "signup": "سائن اپ"
+  },
+  "nav": {
+    "dashboard": "ڈیش بورڈ",
+    "sessions": "سیشنز",
+    "protocols": "پروٹوکولز",
+    "analytics": "تجزیات",
+    "community": "کمیونٹی",
+    "research": "تحقیق",
+    "settings": "ترتیبات"
+  },
+  "session": {
+    "start": "سیشن شروع کریں",
+    "stop": "سیشن روکیں",
+    "pause": "وقفہ",
+    "resume": "دوبارہ شروع",
+    "duration": "دورانیہ",
+    "protocol": "پروٹوکول",
+    "evs_score": "EVS سکور",
+    "evs_grade": "تصدیق کا درجہ",
+    "baseline": "بنیادی خط",
+    "calibrating": "کیلیبریشن جاری ہے…",
+    "in_progress": "سیشن جاری ہے",
+    "completed": "سیشن مکمل ہوا",
+    "summary": "سیشن کا خلاصہ",
+    "no_sessions": "ابھی تک کوئی سیشن نہیں"
+  },
+  "evs": {
+    "grade_a": "بہترین",
+    "grade_b": "اچھا",
+    "grade_c": "معتدل",
+    "grade_d": "کمزور",
+    "grade_f": "کم ترین",
+    "score_label": "EVS",
+    "verification": "ہم آہنگی کی تصدیق کا سکور"
+  },
+  "protocol": {
+    "frequency": "فریکوئنسی",
+    "duration": "دورانیہ",
+    "description": "تفصیل",
+    "contraindications": "ممنوعات",
+    "evidence_level": "شواہد کی سطح",
+    "category": "زمرہ",
+    "start_protocol": "یہ پروٹوکول شروع کریں"
+  },
+  "biometrics": {
+    "heart_rate": "دل کی دھڑکن",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "کوئی بائیو میٹرک آلہ منسلک نہیں",
+    "connect_device": "آلہ جوڑیں"
+  },
+  "notifications": {
+    "title": "اطلاعات",
+    "mark_read": "پڑھا ہوا نشان زد کریں",
+    "mark_all_read": "سب کو پڑھا ہوا نشان زد کریں",
+    "no_notifications": "کوئی اطلاع نہیں",
+    "session_complete": "سیشن مکمل ہوا",
+    "evs_milestone": "EVS سنگ میل حاصل ہوا",
+    "device_disconnect": "آلہ منقطع ہو گیا"
+  },
+  "auth": {
+    "email": "ای میل",
+    "password": "پاس ورڈ",
+    "forgot_password": "پاس ورڈ بھول گئے؟",
+    "reset_password": "پاس ورڈ دوبارہ ترتیب دیں",
+    "create_account": "اکاؤنٹ بنائیں",
+    "already_have_account": "پہلے سے اکاؤنٹ ہے؟",
+    "welcome_back": "واپسی پر خوش آمدید"
+  },
+  "errors": {
+    "generic": "کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔",
+    "network": "نیٹ ورک کی خرابی۔ اپنا کنکشن چیک کریں۔",
+    "unauthorized": "جاری رکھنے کے لیے لاگ ان کریں۔",
+    "not_found": "نہیں ملا۔",
+    "validation": "اپنی معلومات کی جانچ کریں۔"
+  },
+  "onboarding": {
+    "welcome": "Fluctara میں خوش آمدید",
+    "step_profile": "اپنا پروفائل بنائیں",
+    "step_goals": "اپنے مقاصد طے کریں",
+    "step_baseline": "بنیادی خط کی کیلیبریشن",
+    "step_first_session": "آپ کا پہلا سیشن",
+    "skip": "ابھی چھوڑ دیں"
+  }
+}

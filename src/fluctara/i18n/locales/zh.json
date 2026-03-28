@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "zh",
+    "name": "简体中文",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "意识级音频同步",
+    "ok": "确定",
+    "cancel": "取消",
+    "save": "保存",
+    "delete": "删除",
+    "edit": "编辑",
+    "close": "关闭",
+    "back": "返回",
+    "next": "下一步",
+    "loading": "加载中…",
+    "error": "错误",
+    "success": "成功",
+    "confirm": "确认",
+    "search": "搜索",
+    "filter": "筛选",
+    "sort": "排序",
+    "refresh": "刷新",
+    "settings": "设置",
+    "profile": "个人资料",
+    "logout": "退出登录",
+    "login": "登录",
+    "signup": "注册"
+  },
+  "nav": {
+    "dashboard": "仪表盘",
+    "sessions": "会话",
+    "protocols": "协议",
+    "analytics": "分析",
+    "community": "社区",
+    "research": "研究",
+    "settings": "设置"
+  },
+  "session": {
+    "start": "开始会话",
+    "stop": "停止会话",
+    "pause": "暂停",
+    "resume": "继续",
+    "duration": "时长",
+    "protocol": "协议",
+    "evs_score": "EVS 分数",
+    "evs_grade": "验证等级",
+    "baseline": "基线",
+    "calibrating": "校准中…",
+    "in_progress": "会话进行中",
+    "completed": "会话已完成",
+    "summary": "会话摘要",
+    "no_sessions": "暂无会话"
+  },
+  "evs": {
+    "grade_a": "优秀",
+    "grade_b": "良好",
+    "grade_c": "中等",
+    "grade_d": "较弱",
+    "grade_f": "最低",
+    "score_label": "EVS",
+    "verification": "同步验证分数"
+  },
+  "protocol": {
+    "frequency": "频率",
+    "duration": "时长",
+    "description": "描述",
+    "contraindications": "禁忌症",
+    "evidence_level": "证据级别",
+    "category": "类别",
+    "start_protocol": "开始此协议"
+  },
+  "biometrics": {
+    "heart_rate": "心率",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "未连接生物测量设备",
+    "connect_device": "连接设备"
+  },
+  "notifications": {
+    "title": "通知",
+    "mark_read": "标记为已读",
+    "mark_all_read": "全部标记为已读",
+    "no_notifications": "暂无通知",
+    "session_complete": "会话已结束",
+    "evs_milestone": "已达到 EVS 里程碑",
+    "device_disconnect": "设备已断开"
+  },
+  "auth": {
+    "email": "邮箱",
+    "password": "密码",
+    "forgot_password": "忘记密码？",
+    "reset_password": "重置密码",
+    "create_account": "创建账户",
+    "already_have_account": "已有账户？",
+    "welcome_back": "欢迎回来"
+  },
+  "errors": {
+    "generic": "出了点问题，请重试。",
+    "network": "网络错误，请检查连接。",
+    "unauthorized": "请登录后继续。",
+    "not_found": "未找到。",
+    "validation": "请检查您的输入。"
+  },
+  "onboarding": {
+    "welcome": "欢迎使用 Fluctara",
+    "step_profile": "创建您的个人资料",
+    "step_goals": "设定您的目标",
+    "step_baseline": "基线校准",
+    "step_first_session": "您的第一次会话",
+    "skip": "暂时跳过"
+  }
+}

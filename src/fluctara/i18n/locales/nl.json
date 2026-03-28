@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "nl",
+    "name": "Nederlands",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Bewustzijnsniveau audio-entrainment",
+    "ok": "OK",
+    "cancel": "Annuleren",
+    "save": "Opslaan",
+    "delete": "Verwijderen",
+    "edit": "Bewerken",
+    "close": "Sluiten",
+    "back": "Terug",
+    "next": "Volgende",
+    "loading": "Laden…",
+    "error": "Fout",
+    "success": "Gelukt",
+    "confirm": "Bevestigen",
+    "search": "Zoeken",
+    "filter": "Filteren",
+    "sort": "Sorteren",
+    "refresh": "Vernieuwen",
+    "settings": "Instellingen",
+    "profile": "Profiel",
+    "logout": "Uitloggen",
+    "login": "Inloggen",
+    "signup": "Registreren"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "sessions": "Sessies",
+    "protocols": "Protocollen",
+    "analytics": "Analyse",
+    "community": "Community",
+    "research": "Onderzoek",
+    "settings": "Instellingen"
+  },
+  "session": {
+    "start": "Sessie starten",
+    "stop": "Sessie stoppen",
+    "pause": "Pauzeren",
+    "resume": "Hervatten",
+    "duration": "Duur",
+    "protocol": "Protocol",
+    "evs_score": "EVS-score",
+    "evs_grade": "Verificatiegraad",
+    "baseline": "Basislijn",
+    "calibrating": "Kalibreren…",
+    "in_progress": "Sessie bezig",
+    "completed": "Sessie voltooid",
+    "summary": "Sessieoverzicht",
+    "no_sessions": "Nog geen sessies"
+  },
+  "evs": {
+    "grade_a": "Uitstekend",
+    "grade_b": "Goed",
+    "grade_c": "Matig",
+    "grade_d": "Zwak",
+    "grade_f": "Minimaal",
+    "score_label": "EVS",
+    "verification": "Entrainment-verificatiescore"
+  },
+  "protocol": {
+    "frequency": "Frequentie",
+    "duration": "Duur",
+    "description": "Beschrijving",
+    "contraindications": "Contra-indicaties",
+    "evidence_level": "Bewijsniveau",
+    "category": "Categorie",
+    "start_protocol": "Dit protocol starten"
+  },
+  "biometrics": {
+    "heart_rate": "Hartslag",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "Geen biometrisch apparaat verbonden",
+    "connect_device": "Apparaat verbinden"
+  },
+  "notifications": {
+    "title": "Meldingen",
+    "mark_read": "Markeren als gelezen",
+    "mark_all_read": "Alles als gelezen markeren",
+    "no_notifications": "Geen meldingen",
+    "session_complete": "Sessie afgerond",
+    "evs_milestone": "EVS-mijlpaal bereikt",
+    "device_disconnect": "Apparaat losgekoppeld"
+  },
+  "auth": {
+    "email": "E-mail",
+    "password": "Wachtwoord",
+    "forgot_password": "Wachtwoord vergeten?",
+    "reset_password": "Wachtwoord resetten",
+    "create_account": "Account aanmaken",
+    "already_have_account": "Heb je al een account?",
+    "welcome_back": "Welkom terug"
+  },
+  "errors": {
+    "generic": "Er ging iets mis. Probeer het opnieuw.",
+    "network": "Netwerkfout. Controleer je verbinding.",
+    "unauthorized": "Log in om verder te gaan.",
+    "not_found": "Niet gevonden.",
+    "validation": "Controleer je invoer."
+  },
+  "onboarding": {
+    "welcome": "Welkom bij Fluctara",
+    "step_profile": "Maak je profiel aan",
+    "step_goals": "Stel je doelen in",
+    "step_baseline": "Basislijnkalibratie",
+    "step_first_session": "Je eerste sessie",
+    "skip": "Overslaan"
+  }
+}

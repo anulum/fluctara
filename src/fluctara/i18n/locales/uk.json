@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "uk",
+    "name": "Українська",
+    "direction": "ltr",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "Аудіосинхронізація рівня свідомості",
+    "ok": "ОК",
+    "cancel": "Скасувати",
+    "save": "Зберегти",
+    "delete": "Видалити",
+    "edit": "Редагувати",
+    "close": "Закрити",
+    "back": "Назад",
+    "next": "Далі",
+    "loading": "Завантаження…",
+    "error": "Помилка",
+    "success": "Успішно",
+    "confirm": "Підтвердити",
+    "search": "Пошук",
+    "filter": "Фільтр",
+    "sort": "Сортування",
+    "refresh": "Оновити",
+    "settings": "Налаштування",
+    "profile": "Профіль",
+    "logout": "Вийти",
+    "login": "Увійти",
+    "signup": "Реєстрація"
+  },
+  "nav": {
+    "dashboard": "Панель",
+    "sessions": "Сесії",
+    "protocols": "Протоколи",
+    "analytics": "Аналітика",
+    "community": "Спільнота",
+    "research": "Дослідження",
+    "settings": "Налаштування"
+  },
+  "session": {
+    "start": "Почати сесію",
+    "stop": "Зупинити сесію",
+    "pause": "Пауза",
+    "resume": "Продовжити",
+    "duration": "Тривалість",
+    "protocol": "Протокол",
+    "evs_score": "Оцінка EVS",
+    "evs_grade": "Ступінь верифікації",
+    "baseline": "Базова лінія",
+    "calibrating": "Калібрування…",
+    "in_progress": "Сесія триває",
+    "completed": "Сесію завершено",
+    "summary": "Підсумки сесії",
+    "no_sessions": "Сесій поки немає"
+  },
+  "evs": {
+    "grade_a": "Відмінно",
+    "grade_b": "Добре",
+    "grade_c": "Помірно",
+    "grade_d": "Слабко",
+    "grade_f": "Мінімально",
+    "score_label": "EVS",
+    "verification": "Оцінка верифікації синхронізації"
+  },
+  "protocol": {
+    "frequency": "Частота",
+    "duration": "Тривалість",
+    "description": "Опис",
+    "contraindications": "Протипоказання",
+    "evidence_level": "Рівень доказовості",
+    "category": "Категорія",
+    "start_protocol": "Запустити цей протокол"
+  },
+  "biometrics": {
+    "heart_rate": "Пульс",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "ЕЕГ",
+    "no_device": "Біометричний пристрій не підключено",
+    "connect_device": "Підключити пристрій"
+  },
+  "notifications": {
+    "title": "Сповіщення",
+    "mark_read": "Позначити як прочитане",
+    "mark_all_read": "Позначити всі як прочитані",
+    "no_notifications": "Немає сповіщень",
+    "session_complete": "Сесію завершено",
+    "evs_milestone": "Досягнуто рубіж EVS",
+    "device_disconnect": "Пристрій відключено"
+  },
+  "auth": {
+    "email": "Електронна пошта",
+    "password": "Пароль",
+    "forgot_password": "Забули пароль?",
+    "reset_password": "Скинути пароль",
+    "create_account": "Створити обліковий запис",
+    "already_have_account": "Вже маєте обліковий запис?",
+    "welcome_back": "З поверненням"
+  },
+  "errors": {
+    "generic": "Щось пішло не так. Спробуйте ще раз.",
+    "network": "Помилка мережі. Перевірте з'єднання.",
+    "unauthorized": "Увійдіть, щоб продовжити.",
+    "not_found": "Не знайдено.",
+    "validation": "Перевірте введені дані."
+  },
+  "onboarding": {
+    "welcome": "Ласкаво просимо до Fluctara",
+    "step_profile": "Створіть свій профіль",
+    "step_goals": "Визначте свої цілі",
+    "step_baseline": "Калібрування базової лінії",
+    "step_first_session": "Ваша перша сесія",
+    "skip": "Пропустити"
+  }
+}

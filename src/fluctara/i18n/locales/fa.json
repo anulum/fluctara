@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "fa",
+    "name": "فارسی",
+    "direction": "rtl",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "همگام‌سازی صوتی در سطح آگاهی",
+    "ok": "تأیید",
+    "cancel": "لغو",
+    "save": "ذخیره",
+    "delete": "حذف",
+    "edit": "ویرایش",
+    "close": "بستن",
+    "back": "بازگشت",
+    "next": "بعدی",
+    "loading": "در حال بارگذاری…",
+    "error": "خطا",
+    "success": "موفقیت",
+    "confirm": "تأیید",
+    "search": "جستجو",
+    "filter": "فیلتر",
+    "sort": "مرتب‌سازی",
+    "refresh": "بازنشانی",
+    "settings": "تنظیمات",
+    "profile": "نمایه",
+    "logout": "خروج",
+    "login": "ورود",
+    "signup": "ثبت‌نام"
+  },
+  "nav": {
+    "dashboard": "داشبورد",
+    "sessions": "جلسات",
+    "protocols": "پروتکل‌ها",
+    "analytics": "تحلیل‌ها",
+    "community": "انجمن",
+    "research": "پژوهش",
+    "settings": "تنظیمات"
+  },
+  "session": {
+    "start": "شروع جلسه",
+    "stop": "توقف جلسه",
+    "pause": "مکث",
+    "resume": "ادامه",
+    "duration": "مدت",
+    "protocol": "پروتکل",
+    "evs_score": "امتیاز EVS",
+    "evs_grade": "درجه تأیید",
+    "baseline": "خط پایه",
+    "calibrating": "در حال کالیبراسیون…",
+    "in_progress": "جلسه در حال اجرا",
+    "completed": "جلسه تکمیل شد",
+    "summary": "خلاصه جلسه",
+    "no_sessions": "هنوز جلسه‌ای وجود ندارد"
+  },
+  "evs": {
+    "grade_a": "عالی",
+    "grade_b": "خوب",
+    "grade_c": "متوسط",
+    "grade_d": "ضعیف",
+    "grade_f": "حداقلی",
+    "score_label": "EVS",
+    "verification": "امتیاز تأیید همگام‌سازی"
+  },
+  "protocol": {
+    "frequency": "فرکانس",
+    "duration": "مدت",
+    "description": "توضیحات",
+    "contraindications": "موارد منع مصرف",
+    "evidence_level": "سطح شواهد",
+    "category": "دسته‌بندی",
+    "start_protocol": "شروع این پروتکل"
+  },
+  "biometrics": {
+    "heart_rate": "ضربان قلب",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "دستگاه بیومتریک متصل نیست",
+    "connect_device": "اتصال دستگاه"
+  },
+  "notifications": {
+    "title": "اعلان‌ها",
+    "mark_read": "علامت‌گذاری به‌عنوان خوانده‌شده",
+    "mark_all_read": "علامت‌گذاری همه به‌عنوان خوانده‌شده",
+    "no_notifications": "اعلانی وجود ندارد",
+    "session_complete": "جلسه پایان یافت",
+    "evs_milestone": "نقطه عطف EVS محقق شد",
+    "device_disconnect": "دستگاه قطع شد"
+  },
+  "auth": {
+    "email": "ایمیل",
+    "password": "رمز عبور",
+    "forgot_password": "رمز عبور را فراموش کرده‌اید؟",
+    "reset_password": "بازنشانی رمز عبور",
+    "create_account": "ایجاد حساب کاربری",
+    "already_have_account": "قبلاً حساب دارید؟",
+    "welcome_back": "خوش‌آمدید"
+  },
+  "errors": {
+    "generic": "مشکلی پیش آمد. لطفاً دوباره تلاش کنید.",
+    "network": "خطای شبکه. اتصال خود را بررسی کنید.",
+    "unauthorized": "لطفاً برای ادامه وارد شوید.",
+    "not_found": "یافت نشد.",
+    "validation": "لطفاً ورودی خود را بررسی کنید."
+  },
+  "onboarding": {
+    "welcome": "به Fluctara خوش آمدید",
+    "step_profile": "نمایه خود را بسازید",
+    "step_goals": "اهداف خود را تعیین کنید",
+    "step_baseline": "کالیبراسیون خط پایه",
+    "step_first_session": "اولین جلسه شما",
+    "skip": "فعلاً رد شوید"
+  }
+}

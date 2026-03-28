@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "language": "he",
+    "name": "עברית",
+    "direction": "rtl",
+    "version": "1.0.0"
+  },
+  "common": {
+    "app_name": "Fluctara",
+    "tagline": "סנכרון שמע ברמת תודעה",
+    "ok": "אישור",
+    "cancel": "ביטול",
+    "save": "שמירה",
+    "delete": "מחיקה",
+    "edit": "עריכה",
+    "close": "סגירה",
+    "back": "חזרה",
+    "next": "הבא",
+    "loading": "טוען…",
+    "error": "שגיאה",
+    "success": "הצלחה",
+    "confirm": "אישור",
+    "search": "חיפוש",
+    "filter": "סינון",
+    "sort": "מיון",
+    "refresh": "רענון",
+    "settings": "הגדרות",
+    "profile": "פרופיל",
+    "logout": "התנתקות",
+    "login": "התחברות",
+    "signup": "הרשמה"
+  },
+  "nav": {
+    "dashboard": "לוח בקרה",
+    "sessions": "הפעלות",
+    "protocols": "פרוטוקולים",
+    "analytics": "ניתוח",
+    "community": "קהילה",
+    "research": "מחקר",
+    "settings": "הגדרות"
+  },
+  "session": {
+    "start": "התחלת הפעלה",
+    "stop": "עצירת הפעלה",
+    "pause": "השהיה",
+    "resume": "המשך",
+    "duration": "משך",
+    "protocol": "פרוטוקול",
+    "evs_score": "ציון EVS",
+    "evs_grade": "דרגת אימות",
+    "baseline": "קו בסיס",
+    "calibrating": "מכייל…",
+    "in_progress": "הפעלה בתהליך",
+    "completed": "הפעלה הושלמה",
+    "summary": "סיכום הפעלה",
+    "no_sessions": "אין הפעלות עדיין"
+  },
+  "evs": {
+    "grade_a": "מצוין",
+    "grade_b": "טוב",
+    "grade_c": "בינוני",
+    "grade_d": "חלש",
+    "grade_f": "מינימלי",
+    "score_label": "EVS",
+    "verification": "ציון אימות סנכרון"
+  },
+  "protocol": {
+    "frequency": "תדר",
+    "duration": "משך",
+    "description": "תיאור",
+    "contraindications": "התוויות נגד",
+    "evidence_level": "רמת עדות",
+    "category": "קטגוריה",
+    "start_protocol": "התחל פרוטוקול זה"
+  },
+  "biometrics": {
+    "heart_rate": "דופק",
+    "hrv": "HRV",
+    "rmssd": "RMSSD",
+    "eeg": "EEG",
+    "no_device": "לא מחובר מכשיר ביומטרי",
+    "connect_device": "חבר מכשיר"
+  },
+  "notifications": {
+    "title": "התראות",
+    "mark_read": "סמן כנקרא",
+    "mark_all_read": "סמן הכל כנקרא",
+    "no_notifications": "אין התראות",
+    "session_complete": "ההפעלה הסתיימה",
+    "evs_milestone": "אבן דרך EVS הושגה",
+    "device_disconnect": "המכשיר נותק"
+  },
+  "auth": {
+    "email": "דואר אלקטרוני",
+    "password": "סיסמה",
+    "forgot_password": "שכחת סיסמה?",
+    "reset_password": "איפוס סיסמה",
+    "create_account": "יצירת חשבון",
+    "already_have_account": "כבר יש לך חשבון?",
+    "welcome_back": "ברוך שובך"
+  },
+  "errors": {
+    "generic": "משהו השתבש. נסה שוב.",
+    "network": "שגיאת רשת. בדוק את החיבור.",
+    "unauthorized": "יש להתחבר כדי להמשיך.",
+    "not_found": "לא נמצא.",
+    "validation": "בדוק את הנתונים שהזנת."
+  },
+  "onboarding": {
+    "welcome": "ברוכים הבאים ל-Fluctara",
+    "step_profile": "צור את הפרופיל שלך",
+    "step_goals": "הגדר את המטרות שלך",
+    "step_baseline": "כיול קו בסיס",
+    "step_first_session": "ההפעלה הראשונה שלך",
+    "skip": "דלג לעת עתה"
+  }
+}
