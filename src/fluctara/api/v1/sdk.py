@@ -72,7 +72,7 @@ class ApiKeyRequest(BaseModel):
 
 
 @router.post("/organizations")
-def register_org(req: OrgRequest) -> dict[str, Any]:
+def register_org(req: OrgRequest) -> Any:
     from dataclasses import asdict
 
     return asdict(
@@ -81,12 +81,12 @@ def register_org(req: OrgRequest) -> dict[str, Any]:
 
 
 @router.get("/organizations")
-def list_orgs() -> dict[str, Any]:
+def list_orgs() -> Any:
     return {"organizations": _get_inmem().list_organizations()}
 
 
 @router.get("/organizations/{org_id}")
-def get_org(org_id: str) -> dict[str, Any]:
+def get_org(org_id: str) -> Any:
     o = _get_inmem().get_organization(org_id)
     if not o:
         raise HTTPException(404, "Organization not found")
@@ -94,7 +94,7 @@ def get_org(org_id: str) -> dict[str, Any]:
 
 
 @router.patch("/organizations/{org_id}/branding")
-def update_branding(org_id: str, req: BrandingRequest) -> dict[str, Any]:
+def update_branding(org_id: str, req: BrandingRequest) -> Any:
     b = _get_inmem().update_branding(org_id, req.branding)
     if not b:
         raise HTTPException(404, "Organization not found")
@@ -102,7 +102,7 @@ def update_branding(org_id: str, req: BrandingRequest) -> dict[str, Any]:
 
 
 @router.get("/organizations/{org_id}/license")
-def get_license(org_id: str) -> dict[str, Any]:
+def get_license(org_id: str) -> Any:
     lic = _get_inmem().get_license(org_id)
     if not lic:
         raise HTTPException(404, "Organization not found")
@@ -110,7 +110,7 @@ def get_license(org_id: str) -> dict[str, Any]:
 
 
 @router.post("/organizations/{org_id}/license/upgrade")
-def upgrade_license(org_id: str, tier: str) -> dict[str, Any]:
+def upgrade_license(org_id: str, tier: str) -> Any:
     from dataclasses import asdict
 
     lic = _get_inmem().upgrade_license(org_id, tier)
@@ -120,12 +120,12 @@ def upgrade_license(org_id: str, tier: str) -> dict[str, Any]:
 
 
 @router.post("/validate-key")
-def validate_key(req: ApiKeyRequest) -> dict[str, Any]:
+def validate_key(req: ApiKeyRequest) -> Any:
     return _get_inmem().validate_api_key(req.api_key)
 
 
 @router.post("/organizations/{org_id}/clinicians")
-def add_clinician(org_id: str, req: ClinicianRequest) -> dict[str, Any]:
+def add_clinician(org_id: str, req: ClinicianRequest) -> Any:
     from dataclasses import asdict
 
     c = _get_inmem().add_clinician(org_id, req.name, req.email, req.specialty)
@@ -135,12 +135,12 @@ def add_clinician(org_id: str, req: ClinicianRequest) -> dict[str, Any]:
 
 
 @router.get("/organizations/{org_id}/clinicians")
-def list_clinicians(org_id: str) -> dict[str, Any]:
+def list_clinicians(org_id: str) -> Any:
     return {"clinicians": _get_inmem().list_clinicians(org_id)}
 
 
 @router.post("/clinicians/{clinician_id}/deactivate")
-def deactivate_clinician(clinician_id: str) -> dict[str, Any]:
+def deactivate_clinician(clinician_id: str) -> Any:
     from dataclasses import asdict
 
     c = _get_inmem().deactivate_clinician(clinician_id)
@@ -150,7 +150,7 @@ def deactivate_clinician(clinician_id: str) -> dict[str, Any]:
 
 
 @router.post("/organizations/{org_id}/patients")
-def add_patient(org_id: str, req: PatientRequest) -> dict[str, Any]:
+def add_patient(org_id: str, req: PatientRequest) -> Any:
     from dataclasses import asdict
 
     p = _get_inmem().add_patient(org_id, req.clinician_id, req.identifier, req.protocol_ids)
@@ -160,12 +160,12 @@ def add_patient(org_id: str, req: PatientRequest) -> dict[str, Any]:
 
 
 @router.get("/organizations/{org_id}/patients")
-def list_patients(org_id: str, clinician_id: str | None = None) -> dict[str, Any]:
+def list_patients(org_id: str, clinician_id: str | None = None) -> Any:
     return {"patients": _get_inmem().list_patients(org_id, clinician_id)}
 
 
 @router.post("/patients/{patient_id}/assign-protocol")
-def assign_protocol(patient_id: str, req: ProtocolAssignRequest) -> dict[str, Any]:
+def assign_protocol(patient_id: str, req: ProtocolAssignRequest) -> Any:
     from dataclasses import asdict
 
     p = _get_inmem().assign_protocol(patient_id, req.protocol_id)
@@ -175,19 +175,19 @@ def assign_protocol(patient_id: str, req: ProtocolAssignRequest) -> dict[str, An
 
 
 @router.post("/organizations/{org_id}/usage")
-def record_usage(org_id: str, req: UsageRequest) -> dict[str, Any]:
+def record_usage(org_id: str, req: UsageRequest) -> Any:
     from dataclasses import asdict
 
     return asdict(_get_inmem().record_usage(org_id, req.event_type, req.metadata))
 
 
 @router.get("/organizations/{org_id}/usage")
-def usage_summary(org_id: str) -> dict[str, Any]:
+def usage_summary(org_id: str) -> Any:
     return _get_inmem().get_usage_summary(org_id)
 
 
 @router.post("/organizations/{org_id}/widgets")
-def create_widget(org_id: str, req: WidgetRequest) -> dict[str, Any]:
+def create_widget(org_id: str, req: WidgetRequest) -> Any:
     from dataclasses import asdict
 
     w = _get_inmem().create_widget(org_id, req.widget_type, req.title, req.config)
@@ -197,17 +197,17 @@ def create_widget(org_id: str, req: WidgetRequest) -> dict[str, Any]:
 
 
 @router.get("/organizations/{org_id}/widgets")
-def list_widgets(org_id: str) -> dict[str, Any]:
+def list_widgets(org_id: str) -> Any:
     return {"widgets": _get_inmem().list_widgets(org_id)}
 
 
 @router.get("/widget-types")
-def widget_types() -> dict[str, Any]:
+def widget_types() -> Any:
     return {"types": _get_inmem().get_widget_types()}
 
 
 @router.get("/widgets/{widget_id}/embed")
-def embed_code(widget_id: str) -> dict[str, Any]:
+def embed_code(widget_id: str) -> Any:
     e = _get_inmem().generate_embed_code(widget_id)
     if not e:
         raise HTTPException(404, "Widget not found")
@@ -215,12 +215,12 @@ def embed_code(widget_id: str) -> dict[str, Any]:
 
 
 @router.get("/protocols")
-def list_protocols() -> dict[str, Any]:
+def list_protocols() -> Any:
     return {"protocols": _get_inmem().list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
-def get_protocol(protocol_id: str) -> dict[str, Any]:
+def get_protocol(protocol_id: str) -> Any:
     p = _get_inmem().get_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")

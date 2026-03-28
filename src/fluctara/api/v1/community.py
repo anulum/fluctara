@@ -122,7 +122,7 @@ class AwardBadgeRequest(BaseModel):
 def create_profile(
     req: CreateProfileRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return eng.create_profile(
         req.user_id,
         req.display_name,
@@ -138,7 +138,7 @@ def create_profile(
 def get_profile(
     user_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     p = eng.get_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")
@@ -150,7 +150,7 @@ def update_profile(
     user_id: str,
     req: UpdateProfileRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     result = eng.update_profile(user_id, updates)
     if not result:
@@ -162,7 +162,7 @@ def update_profile(
 def follow_user(
     req: FollowRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return eng.follow_user(req.follower_id, req.target_id)
 
 
@@ -170,7 +170,7 @@ def follow_user(
 def unfollow_user(
     req: FollowRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return eng.unfollow_user(req.follower_id, req.target_id)
 
 
@@ -179,7 +179,7 @@ def award_badge(
     user_id: str,
     req: AwardBadgeRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.award_badge(user_id, req.badge)
     if not result:
         raise HTTPException(404, "Profile not found")
@@ -187,7 +187,7 @@ def award_badge(
 
 
 @router.get("/experts")
-def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> dict[str, Any]:
+def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> Any:
     return {"experts": eng.get_experts()}
 
 
@@ -198,7 +198,7 @@ def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> dict[str, Any]:
 def share_protocol(
     req: ShareProtocolRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     data = req.model_dump()
     creator_id = data.pop("creator_id")
     creator_name = data.pop("creator_name")
@@ -209,7 +209,7 @@ def share_protocol(
 def browse_protocols(
     req: BrowseRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {
         "protocols": eng.browse_protocols(req.goal, req.tags, req.sort_by, req.limit, req.offset)
     }
@@ -219,7 +219,7 @@ def browse_protocols(
 def get_protocol(
     protocol_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     p = eng.get_shared_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
@@ -231,7 +231,7 @@ def download_protocol(
     protocol_id: str,
     user_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.download_protocol(protocol_id, user_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
@@ -242,7 +242,7 @@ def download_protocol(
 def like_protocol(
     protocol_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.like_protocol(protocol_id)
     if not result:
         raise HTTPException(404, "Protocol not found")
@@ -254,7 +254,7 @@ def rate_protocol(
     protocol_id: str,
     req: RateRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.rate_protocol(protocol_id, req.rating)
     if not result:
         raise HTTPException(404, "Protocol not found")
@@ -265,7 +265,7 @@ def rate_protocol(
 def get_user_library(
     user_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"protocols": eng.get_user_library(user_id)}
 
 
@@ -276,7 +276,7 @@ def get_user_library(
 def create_session(
     req: CreateSessionRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     data = req.model_dump()
     host_id = data.pop("host_id")
     host_name = data.pop("host_name")
@@ -288,7 +288,7 @@ def join_session(
     session_id: str,
     req: JoinLeaveRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.join_group_session(session_id, req.user_id)
     if result is None:
         raise HTTPException(404, "Session not found or not joinable")
@@ -300,7 +300,7 @@ def leave_session(
     session_id: str,
     req: JoinLeaveRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.leave_group_session(session_id, req.user_id)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -312,7 +312,7 @@ def start_session(
     session_id: str,
     host_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.start_group_session(session_id, host_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
@@ -324,7 +324,7 @@ def end_session(
     session_id: str,
     host_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.end_group_session(session_id, host_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
@@ -336,7 +336,7 @@ def send_message(
     session_id: str,
     req: SendMessageRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.send_message(session_id, req.user_id, req.user_name, req.content)
     if not result:
         raise HTTPException(404, "Session not found")
@@ -348,21 +348,21 @@ def get_messages(
     session_id: str,
     limit: int = 50,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"messages": eng.get_messages(session_id, limit)}
 
 
 @router.get("/sessions/active")
 def list_active_sessions(
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"sessions": eng.list_active_sessions()}
 
 
 @router.get("/sessions/scheduled")
 def list_scheduled_sessions(
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"sessions": eng.list_scheduled_sessions()}
 
 
@@ -373,7 +373,7 @@ def list_scheduled_sessions(
 def create_challenge(
     req: CreateChallengeRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     data = req.model_dump()
     creator_id = data.pop("creator_id")
     return eng.create_challenge(creator_id, data)
@@ -384,7 +384,7 @@ def join_challenge(
     challenge_id: str,
     req: JoinChallengeRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.join_challenge(challenge_id, req.user_id)
     if not result:
         raise HTTPException(404, "Challenge not found")
@@ -396,7 +396,7 @@ def update_progress(
     challenge_id: str,
     req: UpdateProgressRequest,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     result = eng.update_progress(challenge_id, req.user_id, req.value)
     if not result:
         raise HTTPException(404, "Challenge or participant not found")
@@ -406,7 +406,7 @@ def update_progress(
 @router.get("/challenges/active")
 def get_active_challenges(
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"challenges": eng.get_active_challenges()}
 
 
@@ -414,5 +414,5 @@ def get_active_challenges(
 def get_user_challenges(
     user_id: str,
     eng: ORMCommunityEngine = Depends(_engine),
-) -> dict[str, Any]:
+) -> Any:
     return {"challenges": eng.get_user_challenges(user_id)}
