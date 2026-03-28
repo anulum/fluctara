@@ -228,3 +228,30 @@ All tests re-included (including test_engine_coverage.py and test_final_coverage
 | 23 | `469856b` | mypy batch 3: 15 files (1459 → 1209, -250) |
 
 **Running total: 976 of 2,185 errors fixed (45%), 46 files annotated.**
+
+---
+
+## Final Update: mypy Zero + maturin CI
+
+### mypy: ZERO ERRORS
+
+```
+Success: no issues found in 325 source files
+```
+
+From 2,185 errors → 0 across 11 batches. Every source file in the Python package is now mypy strict-compliant.
+
+### maturin CI Job
+
+Added `python-with-rust` CI job that:
+1. Creates a venv
+2. Installs maturin + all deps
+3. Builds Rust extension via `maturin develop --release`
+4. Runs Rust-dependent tests
+5. Advisory (continue-on-error) until stable
+
+### Triple Clean
+
+- **mypy:** `Success: no issues found in 325 source files`
+- **ruff:** `All checks passed!`
+- **ruff format:** `467 files already formatted`
