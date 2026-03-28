@@ -8,15 +8,17 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.wearables.base import WearableAdapter
 
 
 class OuraAdapter(WearableAdapter):
-    def __init__(self, device_info: DeviceInfo):
+    def __init__(self, device_info: DeviceInfo) -> None:
         super().__init__(device_info)
 
-    def _on_notification(self, _sender, data: bytes) -> None:
+    def _on_notification(self, _sender: Any, data: bytes) -> None:
         if self._callback is None:
             return
         parsed = self.parse_hr_notification(data)

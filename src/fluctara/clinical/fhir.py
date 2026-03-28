@@ -8,10 +8,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fluctara.clinical.outcomes import SessionOutcome
 
 
-def session_to_observation(outcome: SessionOutcome) -> dict:
+def session_to_observation(outcome: SessionOutcome) -> dict[str, Any]:
     """Convert a SessionOutcome into a FHIR R4 Observation resource."""
     return {
         "resourceType": "Observation",
@@ -53,7 +55,7 @@ def session_to_observation(outcome: SessionOutcome) -> dict:
     }
 
 
-def compliance_to_care_plan(compliance: dict) -> dict:
+def compliance_to_care_plan(compliance: dict[str, Any]) -> dict[str, Any]:
     """Convert a compliance summary into a FHIR R4 CarePlan resource."""
     return {
         "resourceType": "CarePlan",

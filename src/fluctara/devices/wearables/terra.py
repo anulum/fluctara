@@ -37,7 +37,7 @@ class TerraClient:
 
     async def generate_widget_session(self, reference_id: str) -> dict[str, Any]:
         try:
-            import aiohttp  # type: ignore[import-not-found]
+            import aiohttp
         except ImportError as exc:
             raise RuntimeError("aiohttp required") from exc
 

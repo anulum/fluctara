@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.websocket("/ws/evs")
-async def evs_stream(ws: WebSocket):
+async def evs_stream(ws: WebSocket) -> None:
     await ws.accept()
     engine: EVSEngine | None = None
     session_start: float | None = None

@@ -43,7 +43,7 @@ class ResponseCacheMiddleware(BaseHTTPMiddleware):
             return response
 
         body = b""
-        async for chunk in response.body_iterator:  # type: ignore[union-attr]
+        async for chunk in response.body_iterator:  # type: ignore[attr-defined]
             if isinstance(chunk, str):
                 chunk = chunk.encode()
             body += chunk

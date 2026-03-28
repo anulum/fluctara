@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import time
+from typing import Any
 
 
 def create_token(user_id: str, secret: str, ttl_s: int = 86400) -> str:
@@ -22,7 +23,7 @@ def create_token(user_id: str, secret: str, ttl_s: int = 86400) -> str:
     return f"{payload_b64}.{sig}"
 
 
-def verify_token(token: str, secret: str) -> dict | None:
+def verify_token(token: str, secret: str) -> dict[str, Any] | None:
     parts = token.split(".")
     if len(parts) != 2:
         return None

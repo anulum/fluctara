@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import Any
 
 
 class Tier(IntEnum):
@@ -132,7 +133,7 @@ def get_frontend_gates() -> dict[str, str]:
     return {fid: tier.name.lower() for fid, tier in FEATURE_GATES.items()}
 
 
-def get_tier_info() -> list[dict]:
+def get_tier_info() -> list[dict[str, Any]]:
     return [
         {
             "tier": t.name.lower(),

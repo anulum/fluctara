@@ -112,7 +112,7 @@ class CymaticsEngine:
             arr = np.array(signal)
         elif frequencies:
             t = np.linspace(0, 1, sample_rate)
-            arr = sum(np.sin(2 * np.pi * f * t) for f in frequencies)
+            arr = np.sum([np.sin(2 * np.pi * f * t) for f in frequencies], axis=0)
         else:
             arr = np.random.randn(sample_rate)
 

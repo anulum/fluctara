@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 
 @dataclass
@@ -132,7 +133,7 @@ class SessionPredictor:
 
     @staticmethod
     def extract_features(
-        user_history: list[dict],
+        user_history: list[dict[str, Any]],
         protocol_id: str,
         session_time: datetime | None = None,
         duration_min: float = 30.0,

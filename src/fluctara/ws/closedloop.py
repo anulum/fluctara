@@ -25,7 +25,7 @@ def _lazy_coordinator() -> ClosedLoopCoordinator:
 
 
 @router.websocket("/ws/closedloop")
-async def closedloop_stream(ws: WebSocket):
+async def closedloop_stream(ws: WebSocket) -> None:
     await ws.accept()
     coord = _lazy_coordinator()
 

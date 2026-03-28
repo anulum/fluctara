@@ -24,7 +24,7 @@ _engine: CloudSyncEngine | None = None
 def _lazy() -> CloudSyncEngine:
     global _engine
     if _engine is None:
-        _engine = CloudSyncEngine()  # type: ignore[no-untyped-call]
+        _engine = CloudSyncEngine()
     return _engine
 
 

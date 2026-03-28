@@ -16,7 +16,7 @@ router = APIRouter()
 
 
 @router.websocket("/ws/entrainment")
-async def entrainment_stream(ws: WebSocket):
+async def entrainment_stream(ws: WebSocket) -> None:
     await ws.accept()
     engine: EntrainmentEngine | None = None
 

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import User as UserORM
@@ -59,7 +61,7 @@ class ORMUserStore:
             return None
         return _orm_to_user(row)
 
-    def update_preferences(self, user_id: str, prefs: dict) -> User | None:
+    def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
         row = self._db.get(UserORM, user_id)
         if row is None:
             return None

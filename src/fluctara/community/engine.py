@@ -175,7 +175,7 @@ _SEED_PROTOCOLS = [
     },
 ]
 
-_SEED_CHALLENGES = [
+_SEED_CHALLENGES: list[dict[str, Any]] = [
     {
         "creator_id": "system",
         "title": "7-Day Consistency Challenge",

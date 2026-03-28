@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.websocket("/ws/ssgf")
-async def ssgf_stream(ws: WebSocket):
+async def ssgf_stream(ws: WebSocket) -> None:
     await ws.accept()
     bridge: SSGFBridge | None = None
 

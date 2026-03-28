@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -71,7 +72,9 @@ class AudioVisualGenerator:
 
         return frames
 
-    def sync_config(self, beat_hz: float, band: str = "alpha", offset_ms: float = 0.0) -> dict:
+    def sync_config(
+        self, beat_hz: float, band: str = "alpha", offset_ms: float = 0.0
+    ) -> dict[str, Any]:
         colors = _BAND_COLORS.get(band, _BAND_COLORS["alpha"])
         return {
             "beat_hz": beat_hz,

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Any
 
 from fastapi import APIRouter
 
@@ -27,12 +28,12 @@ def _lazy() -> SpaceWeatherEngine:
 
 
 @router.get("/current")
-def get_current():
+def get_current() -> Any:
     return asdict(_lazy().get_current())
 
 
 @router.get("/recommendations")
-def recommendations():
+def recommendations() -> Any:
     eng = _lazy()
     snap = eng.get_current()
     return eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)

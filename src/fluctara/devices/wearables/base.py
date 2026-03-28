@@ -23,7 +23,7 @@ class WearableAdapter:
         self._info = device_info
         self._connected = False
         self._stop_event = threading.Event()
-        self._callback = None
+        self._callback: Callable[[dict[str, Any]], None] | None = None
 
     @property
     def is_connected(self) -> bool:

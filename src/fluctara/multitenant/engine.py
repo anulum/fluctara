@@ -63,7 +63,7 @@ class AuditEntry:
     timestamp: str = ""
 
 
-PLAN_LIMITS = {
+PLAN_LIMITS: dict[str, dict[str, Any]] = {
     "free": {"max_members": 5, "max_sessions_month": 100, "features": ["basic"]},
     "starter": {"max_members": 20, "max_sessions_month": 1000, "features": ["basic", "analytics"]},
     "professional": {

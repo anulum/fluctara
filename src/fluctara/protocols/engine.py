@@ -163,14 +163,13 @@ class ClinicalProtocolEngine:
     ) -> dict[str, Any]:
         cfg = config or TinnitusConfig()
         t = np.linspace(0, duration_s, int(self._sr * duration_s))
+        info: dict[str, Any] = {}
         if cfg.protocol == TinnitusProtocol.NOTCHED_MUSIC:
             notch_low = cfg.tinnitus_frequency - cfg.notch_width / 2
             notch_high = cfg.tinnitus_frequency + cfg.notch_width / 2
             info = {"notch_hz": [notch_low, notch_high]}
         elif cfg.protocol == TinnitusProtocol.MASKING:
             info = {"masking_level": cfg.masking_level}
-        else:
-            info = {}
 
         return {
             "samples": int(len(t)),

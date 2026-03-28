@@ -11,7 +11,7 @@ All endpoints return WAV audio as binary response.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -48,14 +48,14 @@ class NoiseRequest(BaseModel):
 
 
 class MixRequest(BaseModel):
-    carriers: list[dict] = Field(default_factory=list)
+    carriers: list[dict[str, Any]] = Field(default_factory=list)
     master_amplitude: float = Field(0.85, ge=0.0, le=1.0)
     ramp_seconds: float = Field(2.0, ge=0.0, le=30.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=96000)
 
 
-def _lazy_engine(sample_rate: int):
+def _lazy_engine(sample_rate: int) -> Any:
     """Lazy import to avoid startup crash when Rust module is not built."""
     try:
         from fluctara.audio.engine import AudioEngine

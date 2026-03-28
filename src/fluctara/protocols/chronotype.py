@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 
 class Chronotype(StrEnum):
@@ -172,12 +173,14 @@ def _determine_phase(hours_awake: float, alertness: float, sleep_pressure: float
     return CircadianPhase.WAKE_MAINTENANCE
 
 
-def get_frequencies(phase: CircadianPhase) -> dict:
+def get_frequencies(phase: CircadianPhase) -> dict[str, Any]:
     primary, carrier, additional = PHASE_FREQUENCIES[phase]
     return {"primary_hz": primary, "carrier_hz": carrier, "additional_hz": additional}
 
 
-def recommend_session(profile: ChronotypeProfile, goal: SessionGoal, current_hour: float) -> dict:
+def recommend_session(
+    profile: ChronotypeProfile, goal: SessionGoal, current_hour: float
+) -> dict[str, Any]:
     state = estimate_state(profile, current_hour)
     freqs = get_frequencies(state.phase)
     intensity = max(0.5, min(1.5, alertness_to_intensity(state.alertness, goal)))

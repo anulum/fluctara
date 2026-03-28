@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v1/entrainment", tags=["entrainment"])
 
-_sessions: dict[str, object] = {}
+_sessions: dict[str, Any] = {}
 
 
 def _get_or_create_engine(session_id: str, protocol_id: str = "instant_calm") -> Any:

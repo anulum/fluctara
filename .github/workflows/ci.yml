@@ -70,12 +70,19 @@ jobs:
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
-      - run: pip install maturin
-      - run: pip install -e ".[dev,all]" pytest-timeout
+      - run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install maturin
+          pip install -e ".[dev,all]" pytest-timeout
       - name: Build Rust extension
-        run: cd fluctara-rs && maturin develop --release
+        run: |
+          . .venv/bin/activate
+          cd fluctara-rs && maturin develop --release
       - name: Run Rust-path tests
-        run: pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/ -k "rust or scpn or evs or entrainment or ssgf"
+        run: |
+          . .venv/bin/activate
+          pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/ -k "rust or scpn or evs or entrainment or ssgf"
         timeout-minutes: 10
         continue-on-error: true
 

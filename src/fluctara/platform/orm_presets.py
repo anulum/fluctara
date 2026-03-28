@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -59,7 +60,7 @@ class ORMPresetManager:
         duration_min: int,
         user_id: str,
         category: str = "custom",
-        **kwargs,
+        **kwargs: Any,
     ) -> Preset:
         row = PresetModel(
             user_id=user_id,
@@ -109,7 +110,8 @@ class ORMPresetManager:
 def _extract_category(row: PresetModel) -> str:
     try:
         params = json.loads(row.params_json or "{}")
-        return params.get("category", "custom")
+        result: str = params.get("category", "custom")
+        return result
     except (json.JSONDecodeError, TypeError):
         return "custom"
 

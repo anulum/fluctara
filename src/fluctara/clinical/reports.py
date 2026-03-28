@@ -41,7 +41,7 @@ class ClinicalReport:
     patient_display: str
     sessions: list[SessionSummary]
     outcomes: list[OutcomeTrend]
-    cpt_codes: list[dict]
+    cpt_codes: list[dict[str, str]]
     icd10_codes: list[str]
     recommendations: list[str]
     disclaimer: str = (

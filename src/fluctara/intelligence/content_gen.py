@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 _PROTOCOL_DESCRIPTIONS: dict[str, str] = {
     "deep_sleep": "Delta-wave entrainment guiding you into restorative slow-wave sleep.",
@@ -47,7 +48,7 @@ _INTENT_TIPS: dict[str, list[str]] = {
 class GeneratedContent:
     content_type: str
     text: str
-    context: dict | None = None
+    context: dict[str, Any] | None = None
 
 
 class ContentGenerator:

@@ -104,7 +104,7 @@ class ORMCollabEngine(PersistentEngineMixin):
         if not ch:
             return None
         mid = uuid.uuid4().hex[:16]
-        data = {
+        data: dict[str, Any] = {
             "message_id": mid,
             "channel_id": channel_id,
             "sender_id": sender_id,

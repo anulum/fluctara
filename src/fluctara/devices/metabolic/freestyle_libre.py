@@ -67,7 +67,7 @@ class LibreLinkClient:
         ):
             resp.raise_for_status()
             data = await resp.json()
-            return data.get("data", [])
+            return data.get("data", [])  # type: ignore[no-any-return]
 
     async def get_glucose_history(self, patient_id: str) -> list[dict[str, Any]]:
         try:
@@ -84,4 +84,4 @@ class LibreLinkClient:
         ):
             resp.raise_for_status()
             data = await resp.json()
-            return data.get("data", {}).get("graphData", [])
+            return data.get("data", {}).get("graphData", [])  # type: ignore[no-any-return]

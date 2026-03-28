@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 
 @dataclass
@@ -141,9 +142,9 @@ class BIDSMetadata:
             sidecar["FluctuaraEVSAvg"] = self.evs_avg
         return json.dumps(sidecar, indent=2)
 
-    def to_participants_row(self, participant_id: str, age: int | None = None) -> dict:
+    def to_participants_row(self, participant_id: str, age: int | None = None) -> dict[str, Any]:
         """Row for BIDS participants.tsv."""
-        row: dict = {"participant_id": participant_id}
+        row: dict[str, Any] = {"participant_id": participant_id}
         if age is not None:
             row["age"] = age
         return row

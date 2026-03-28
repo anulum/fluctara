@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import EntSession
@@ -62,6 +64,6 @@ class ORMSCIPEngine:
         self.load_history(user_id)
         return self._engine.get_profile(user_id)
 
-    def get_learning_curve(self, user_id: str) -> list[dict]:
+    def get_learning_curve(self, user_id: str) -> list[dict[str, Any]]:
         self.load_history(user_id)
         return self._engine.get_learning_curve(user_id)

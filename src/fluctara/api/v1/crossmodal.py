@@ -26,7 +26,7 @@ def _lazy() -> CrossModalEngine:
     if _engine is None:
         from fluctara.protocols.cross_modal import CrossModalEngine
 
-        _engine = CrossModalEngine()  # type: ignore[no-untyped-call]
+        _engine = CrossModalEngine()
     return _engine
 
 

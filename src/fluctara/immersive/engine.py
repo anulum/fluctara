@@ -82,7 +82,7 @@ class ImmersiveSession:
     ended_at: str | None = None
 
 
-_DEFAULT_JOURNEYS = [
+_DEFAULT_JOURNEYS: list[dict[str, Any]] = [
     dict(
         theme="ocean",
         title="Deep Ocean Descent",

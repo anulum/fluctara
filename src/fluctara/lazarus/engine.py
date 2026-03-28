@@ -203,6 +203,7 @@ class LazarusEngine:
         return float(np.abs(z))
 
     def _update_epigenetics(self, phi: float, bio: float) -> None:
+        assert self._session is not None
         markers = self._session.epigenetic_markers
         markers["telomerase_activation"] = min(
             1.0, markers.get("telomerase_activation", 0) + 0.001 * phi

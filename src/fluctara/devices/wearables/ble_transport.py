@@ -40,9 +40,10 @@ class BLETransport:
         return results
 
     async def connect(self, address: str) -> Any:
-        self._client = BleakClient(address)
-        await self._client.connect()
-        return self._client
+        client = BleakClient(address)
+        await client.connect()
+        self._client = client
+        return client
 
     async def disconnect(self) -> None:
         if self._client is not None and self._client.is_connected:

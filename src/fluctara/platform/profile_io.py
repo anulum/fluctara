@@ -13,8 +13,8 @@ import gzip
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any
 from enum import StrEnum
+from typing import Any
 
 
 class ExportFormat(StrEnum):
@@ -54,7 +54,9 @@ SECTIONS = [
 
 
 def export_profile(
-    profile_data: dict[str, Any], fmt: ExportFormat = ExportFormat.JSON, sections: list[str] | None = None
+    profile_data: dict[str, Any],
+    fmt: ExportFormat = ExportFormat.JSON,
+    sections: list[str] | None = None,
 ) -> ExportResult:
     included = sections or SECTIONS
     filtered = {k: v for k, v in profile_data.items() if k in included}

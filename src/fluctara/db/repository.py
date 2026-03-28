@@ -22,10 +22,10 @@ class BaseRepository(Generic[T]):
         self.db = db
 
     def get(self, entity_id: str) -> T | None:
-        return self.db.get(self.model_class, entity_id)
+        return self.db.get(self.model_class, entity_id)  # type: ignore[no-any-return]
 
     def list_all(self, limit: int = 100, offset: int = 0) -> list[T]:
-        return (
+        return (  # type: ignore[no-any-return]
             self.db.query(self.model_class)
             .order_by(self.model_class.id.desc())
             .offset(offset)

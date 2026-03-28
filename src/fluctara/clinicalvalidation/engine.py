@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import builtins
 import math
 import statistics
 import uuid
@@ -177,7 +178,7 @@ class InstrumentLibrary:
             items = [i for i in items if i.domain == domain]
         return [asdict(i) for i in items]
 
-    def score(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
+    def score(self, instrument_id: str, responses: builtins.list[int]) -> dict[str, Any]:
         inst = self._store.get(instrument_id)
         if inst is None:
             raise KeyError(f"Unknown instrument: {instrument_id}")

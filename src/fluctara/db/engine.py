@@ -25,7 +25,7 @@ def init_db(db_url: str = "sqlite:///fluctara.db") -> None:
     _engine = create_engine(db_url, connect_args=connect_args, echo=False)
     if db_url.startswith("sqlite"):
 
-        @event.listens_for(_engine, "connect")
+        @event.listens_for(_engine, "connect")  # type: ignore[untyped-decorator]
         def _enable_fk(dbapi_conn: Any, _connection_record: Any) -> None:
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
 

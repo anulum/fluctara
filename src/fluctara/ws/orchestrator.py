@@ -26,7 +26,7 @@ def _lazy_orchestrator() -> SessionOrchestrator:
 
 
 @router.websocket("/ws/orchestrator")
-async def orchestrator_stream(ws: WebSocket):
+async def orchestrator_stream(ws: WebSocket) -> None:
     await ws.accept()
     orch = _lazy_orchestrator()
 

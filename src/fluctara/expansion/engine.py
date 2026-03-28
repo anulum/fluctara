@@ -48,7 +48,7 @@ class ExpansionSession:
     outcome_notes: str = ""
 
 
-PROTOCOL_INFO = {
+PROTOCOL_INFO: dict[str, dict[str, Any]] = {
     "pain_gate": {
         "name": "Pain Gate Protocol",
         "description": "Theta-alpha entrainment activating gate control theory of pain",

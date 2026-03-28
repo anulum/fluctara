@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import threading
+from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
 
@@ -48,7 +49,7 @@ class ApolloNeuroAdapter:
         self._connected = False
         self._active_mode = None
 
-    def start_mode(self, mode: str, intensity: int = 50) -> dict:
+    def start_mode(self, mode: str, intensity: int = 50) -> dict[str, Any]:
         if mode not in APOLLO_MODES:
             raise ValueError(f"Unknown mode: {mode}. Valid: {list(APOLLO_MODES)}")
         self._active_mode = mode

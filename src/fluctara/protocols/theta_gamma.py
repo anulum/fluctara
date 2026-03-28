@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -34,7 +35,7 @@ class CouplingMode(StrEnum):
     CREATIVITY = "creativity"
 
 
-CONFIGS: dict[CouplingMode, dict] = {
+CONFIGS: dict[CouplingMode, dict[str, Any]] = {
     CouplingMode.MEMORY_ENCODING: {
         "theta_hz": 6.0,
         "gamma_hz": 40.0,
@@ -134,5 +135,5 @@ def measure_pac(
     )
 
 
-def get_config(mode: CouplingMode) -> dict:
+def get_config(mode: CouplingMode) -> dict[str, Any]:
     return dict(CONFIGS[mode])

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
 
 class LazyRouter:
@@ -19,7 +20,7 @@ class LazyRouter:
         self._attr = attr
         self._router = None
 
-    def load(self):
+    def load(self) -> Any:
         if self._router is None:
             mod = importlib.import_module(self._module)
             self._router = getattr(mod, self._attr)

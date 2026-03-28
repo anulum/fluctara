@@ -18,7 +18,7 @@ router = APIRouter()
 
 
 @router.websocket("/ws/scpn")
-async def scpn_stream(ws: WebSocket):
+async def scpn_stream(ws: WebSocket) -> None:
     await ws.accept()
     bridge: SCPNBridge | None = None
 

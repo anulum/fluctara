@@ -230,7 +230,7 @@ class CognitiveBattery:
         word_recognition_errors: int,
     ) -> TestResult:
         """Score ADAS-Cog 7-subtest composite (Rosen et al. 1984). Range 0-70, lower is better."""
-        raw = (
+        raw_sum = (
             word_recall_errors
             + naming_errors
             + command_errors
@@ -239,7 +239,7 @@ class CognitiveBattery:
             + orientation_errors
             + word_recognition_errors
         )
-        raw = min(70.0, max(0.0, float(raw)))
+        raw = min(70.0, max(0.0, float(raw_sum)))
         # Invert: 0 errors = 100%, 70 errors = 0%
         normalized = ((70.0 - raw) / 70.0) * 100.0
         interp = (

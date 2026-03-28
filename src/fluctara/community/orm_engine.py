@@ -236,7 +236,7 @@ class ORMCommunityEngine(PersistentEngineMixin):
         s = self._load("group_session", session_id)
         if not s:
             return []
-        return s.get("messages", [])[-limit:]
+        return s.get("messages", [])[-limit:]  # type: ignore[no-any-return]
 
     def list_active_sessions(self) -> list[dict[str, Any]]:
         all_s = self._list_entities("group_session", limit=200)

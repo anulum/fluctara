@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -80,7 +81,7 @@ class ORMQuestionnaireManager:
         )
         return [_row_to_response(r) for r in rows]
 
-    def compute_statistics(self, session_ids: list[str]) -> dict:
+    def compute_statistics(self, session_ids: list[str]) -> dict[str, Any]:
         rows = (
             self._db.query(QuestionnaireResponseRecord)
             .filter(QuestionnaireResponseRecord.session_id.in_(session_ids))

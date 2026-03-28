@@ -80,7 +80,9 @@ class SessionStore:
             (sid, now, now, protocol_id, json.dumps(state or {})),
         )
         self._conn.commit()
-        return self.get(sid)
+        result = self.get(sid)
+        assert result is not None  # just inserted
+        return result
 
     def get(self, session_id: str) -> Session | None:
         row = self._conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()

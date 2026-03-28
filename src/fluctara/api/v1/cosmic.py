@@ -30,7 +30,7 @@ _astro: AstrologyEngine | None = None
 def _lazy_geo() -> CosmicGeometry:
     global _geo
     if _geo is None:
-        _geo = CosmicGeometry()  # type: ignore[no-untyped-call]
+        _geo = CosmicGeometry()
     return _geo
 
 
