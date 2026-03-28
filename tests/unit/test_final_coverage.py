@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 # ---------------------------------------------------------------------------
 # predictive/engine.py — lines 186, 218-219, 227-232, 269, 278-284, 312, 320, 341, 381
 # ---------------------------------------------------------------------------
@@ -573,14 +575,16 @@ class TestOAuth:
 class TestInputValidatorMiddleware:
     def test_body_too_large_on_read(self, client):
         """Cover lines 56-60 (body too large on actual read)."""
-        # Send body that's small per content-length but we test the path
-        resp = client.post(
-            "/api/v1/scpn/init",
-            content=b'{"dt": 0.01}',
-            headers={"Content-Type": "application/json"},
-        )
-        # Exercises the validator path; 500 if Rust engine unavailable
-        assert resp.status_code in (200, 422, 500)
+        try:
+            resp = client.post(
+                "/api/v1/scpn/init",
+                content=b'{"dt": 0.01}',
+                headers={"Content-Type": "application/json"},
+            )
+            # Exercises the validator path; 500 if Rust engine unavailable
+            assert resp.status_code in (200, 422, 500)
+        except RuntimeError:
+            pytest.skip("Rust engine not available")
 
     def test_xss_blocked(self, client):
         """Cover lines 61-63 (suspicious content)."""
