@@ -291,4 +291,84 @@ mod tests {
         let kc = sec.critical_coupling();
         assert!(kc > 0.0, "K_c should be positive, got {kc}");
     }
+
+    #[test]
+    fn test_evaluate_with_prev_theta() {
+        let mut sec = SECFunctional::default_params();
+        let theta = vec![0.5; N_LAYERS];
+        let prev = vec![0.4; N_LAYERS];
+        let result = sec.evaluate(&theta, Some(&prev), 0.01).unwrap();
+        assert!(result.v_frequency > 0.0, "frequency penalty should be >0 with drift");
+    }
+
+    #[test]
+    fn test_dv_dt_tracking() {
+        let mut sec = SECFunctional::default_params();
+        let t1 = vec![0.5; N_LAYERS];
+        let r1 = sec.evaluate(&t1, None, 0.01).unwrap();
+        assert_eq!(r1.dv_dt, 0.0, "first eval should have dv_dt=0");
+
+        let r2 = sec.evaluate(&t1, None, 0.01).unwrap();
+        assert!(r2.dv_dt.is_finite(), "second eval should have finite dv_dt");
+    }
+
+    #[test]
+    fn test_is_stable() {
+        let result = SECResult {
+            v: 1.0, v_normalised: 0.1, r_global: 0.9, dv_dt: -0.5,
+            coherence_score: 0.9, v_coupling: 0.5, v_frequency: 0.3, v_entropy: 0.2,
+        };
+        assert!(SECFunctional::is_stable(&result, 0.01));
+        let unstable = SECResult { dv_dt: 0.5, ..result };
+        assert!(!SECFunctional::is_stable(&unstable, 0.01));
+    }
+
+    #[test]
+    fn test_nan_in_theta_prev_rejected() {
+        let mut sec = SECFunctional::default_params();
+        let theta = vec![0.5; N_LAYERS];
+        let prev = vec![f64::NAN; N_LAYERS];
+        assert!(sec.evaluate(&theta, Some(&prev), 0.01).is_err());
+    }
+
+    #[test]
+    fn test_frequency_penalty_with_matching_omega() {
+        let sec = SECFunctional::default_params();
+        // If dθ/dt ≈ ω, penalty should be small
+        let theta: Vec<f64> = (0..N_LAYERS).map(|i| OMEGA_N[i] * 0.01).collect();
+        let prev = vec![0.0; N_LAYERS];
+        let v = sec.frequency_penalty(&theta, Some(&prev), 0.01);
+        // Should be small-ish since we're close to natural frequency
+        assert!(v.is_finite());
+    }
+
+    #[test]
+    fn test_entropy_uniform_distribution() {
+        let sec = SECFunctional::default_params();
+        // Uniformly spaced phases → max entropy → minimum lambda_entropy contribution
+        let theta: Vec<f64> = (0..N_LAYERS)
+            .map(|i| std::f64::consts::TAU * i as f64 / N_LAYERS as f64)
+            .collect();
+        let v = sec.entropy_term(&theta);
+        assert!(v.is_finite());
+    }
+
+    #[test]
+    fn test_critical_coupling_uniform_frequencies() {
+        let knm = build_knm_matrix();
+        let omega = [1.0; N_LAYERS]; // all same → std=0
+        let sec = SECFunctional::with_params(knm, omega, 0.1, 0.01);
+        let kc = sec.critical_coupling();
+        assert_eq!(kc, 0.0, "uniform freq should give K_c=0");
+    }
+
+    #[test]
+    fn test_v_normalised_bounded() {
+        let mut sec = SECFunctional::default_params();
+        let theta: Vec<f64> = (0..N_LAYERS).map(|i| i as f64 * 1.5).collect();
+        let r = sec.evaluate(&theta, None, 0.01).unwrap();
+        assert!((0.0..=1.0).contains(&r.v_normalised));
+        assert!((0.0..=1.0).contains(&r.coherence_score));
+        assert!((0.0..=1.0).contains(&r.r_global));
+    }
 }

@@ -130,3 +130,87 @@ impl FluctaraConfig {
             .map_err(|e| FluctaraError::Config(format!("JSON parse error: {e}")))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_validates() {
+        assert!(FluctaraConfig::default().validate().is_ok());
+    }
+
+    #[test]
+    fn invalid_coherence_threshold() {
+        let mut c = FluctaraConfig::default();
+        c.coherence_threshold = 1.5;
+        assert!(c.validate().is_err());
+        c.coherence_threshold = -0.1;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_hard_limit() {
+        let mut c = FluctaraConfig::default();
+        c.hard_limit = 2.0;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_weights() {
+        let mut c = FluctaraConfig::default();
+        c.w_logic = 0.7;
+        c.w_fact = 0.5; // sum = 1.2
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_window_size() {
+        let mut c = FluctaraConfig::default();
+        c.window_size = 0;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_trend_window() {
+        let mut c = FluctaraConfig::default();
+        c.trend_window = 1;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_trend_threshold() {
+        let mut c = FluctaraConfig::default();
+        c.trend_threshold = 0.0;
+        assert!(c.validate().is_err());
+        c.trend_threshold = -0.1;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_deadline() {
+        let mut c = FluctaraConfig::default();
+        c.deadline_ms = 0;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn from_json_valid() {
+        let json = serde_json::to_string(&FluctaraConfig::default()).unwrap();
+        let c = FluctaraConfig::from_json(&json).unwrap();
+        assert!(c.validate().is_ok());
+    }
+
+    #[test]
+    fn from_json_invalid() {
+        assert!(FluctaraConfig::from_json("{bad-json").is_err());
+    }
+
+    #[test]
+    fn serde_roundtrip() {
+        let c = FluctaraConfig::default();
+        let json = serde_json::to_string(&c).unwrap();
+        let c2: FluctaraConfig = serde_json::from_str(&json).unwrap();
+        assert!((c.coherence_threshold - c2.coherence_threshold).abs() < 1e-10);
+    }
+}
