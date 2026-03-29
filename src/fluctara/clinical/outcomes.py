@@ -145,3 +145,106 @@ class OutcomeTracker:
 
     def close(self) -> None:
         self._conn.close()
+
+
+# --- Adverse Event Tracking (clinical safety) ---
+
+_CREATE_ADVERSE_EVENTS = """
+CREATE TABLE IF NOT EXISTS adverse_events (
+    id TEXT PRIMARY KEY,
+    session_id TEXT,
+    symptom TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'mild',
+    timestamp TEXT NOT NULL,
+    notes TEXT
+)
+"""
+
+
+@dataclass(frozen=True)
+class AdverseEvent:
+    id: str
+    session_id: str | None
+    symptom: str
+    severity: str  # mild, moderate, severe
+    timestamp: str
+    notes: str | None = None
+
+
+class AdverseEventTracker:
+    """Track adverse events (headache, dizziness, nausea) during/after sessions.
+
+    Critical for clinical credibility — no entrainment platform tracks this.
+    """
+
+    VALID_SEVERITIES = ("mild", "moderate", "severe")
+
+    def __init__(self, db_path: str | Path = ":memory:"):
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute(_CREATE_ADVERSE_EVENTS)
+        self._conn.commit()
+
+    def record(
+        self,
+        symptom: str,
+        severity: str = "mild",
+        session_id: str | None = None,
+        notes: str | None = None,
+    ) -> AdverseEvent:
+        if severity not in self.VALID_SEVERITIES:
+            severity = "mild"
+        ae_id = uuid.uuid4().hex[:16]
+        now = datetime.now(UTC).isoformat()
+        self._conn.execute(
+            "INSERT INTO adverse_events (id, session_id, symptom, severity, timestamp, notes) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (ae_id, session_id, symptom, severity, now, notes),
+        )
+        self._conn.commit()
+        return AdverseEvent(
+            id=ae_id,
+            session_id=session_id,
+            symptom=symptom,
+            severity=severity,
+            timestamp=now,
+            notes=notes,
+        )
+
+    def list_recent(self, limit: int = 50) -> list[AdverseEvent]:
+        rows = self._conn.execute(
+            "SELECT * FROM adverse_events ORDER BY timestamp DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [
+            AdverseEvent(
+                id=r["id"],
+                session_id=r["session_id"],
+                symptom=r["symptom"],
+                severity=r["severity"],
+                timestamp=r["timestamp"],
+                notes=r["notes"],
+            )
+            for r in rows
+        ]
+
+    def rate(self, last_n_sessions: int = 50) -> dict[str, Any]:
+        """Compute adverse event rate and severity distribution."""
+        events = self.list_recent(last_n_sessions)
+        if not events:
+            return {"total": 0, "rate_pct": 0.0, "by_symptom": {}, "by_severity": {}}
+
+        by_symptom: dict[str, int] = {}
+        by_severity: dict[str, int] = {}
+        for e in events:
+            by_symptom[e.symptom] = by_symptom.get(e.symptom, 0) + 1
+            by_severity[e.severity] = by_severity.get(e.severity, 0) + 1
+
+        return {
+            "total": len(events),
+            "rate_pct": round(100.0 * len(events) / max(last_n_sessions, 1), 1),
+            "by_symptom": by_symptom,
+            "by_severity": by_severity,
+        }
+
+    def close(self) -> None:
+        self._conn.close()
