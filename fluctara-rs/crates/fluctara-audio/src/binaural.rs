@@ -81,6 +81,66 @@ impl BinauralGenerator {
     }
 }
 
+/// Chirp mode: how the beat frequency sweeps within each chirp period.
+#[derive(Debug, Clone, Copy)]
+pub enum ChirpMode {
+    /// Linear sweep from (beat - depth) to (beat + depth).
+    Linear,
+    /// Sinusoidal modulation around beat frequency.
+    Sinusoidal,
+}
+
+impl BinauralGenerator {
+    /// Generate chirped binaural beat — frequency sweeps within each chirp cycle.
+    ///
+    /// `chirp_depth_hz`: ± deviation from beat_hz (e.g., 2.0 → sweeps 8–12 Hz for beat=10).
+    /// `chirp_period_s`: duration of one full sweep cycle.
+    pub fn generate_chirped(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        chirp_depth_hz: f64,
+        chirp_period_s: f64,
+        chirp_mode: ChirpMode,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let mut left = vec![0.0f32; num_samples];
+        let mut right = vec![0.0f32; num_samples];
+        let amp = amplitude as f64;
+        let dt = self.inv_sr;
+
+        let mut phase_l = 0.0f64;
+        let mut phase_r = 0.0f64;
+
+        for i in 0..num_samples {
+            let t = i as f64 * dt;
+            let chirp_phase = t / chirp_period_s;
+
+            let instantaneous_beat = match chirp_mode {
+                ChirpMode::Linear => {
+                    let frac = (chirp_phase % 1.0) * 2.0 - 1.0; // [-1, 1]
+                    beat_hz + chirp_depth_hz * frac
+                }
+                ChirpMode::Sinusoidal => {
+                    beat_hz + chirp_depth_hz * (TAU * chirp_phase).sin()
+                }
+            };
+
+            let freq_l = carrier_hz;
+            let freq_r = carrier_hz + instantaneous_beat.max(0.1);
+
+            phase_l += TAU * freq_l * dt;
+            phase_r += TAU * freq_r * dt;
+
+            left[i] = (amp * phase_l.sin()) as f32;
+            right[i] = (amp * phase_r.sin()) as f32;
+        }
+
+        (left, right)
+    }
+}
+
 impl Default for BinauralGenerator {
     fn default() -> Self {
         Self::new(DEFAULT_SAMPLE_RATE)
@@ -146,6 +206,23 @@ mod tests {
         assert_eq!(r.len(), 192000);
         assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
         assert!(r.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
+    }
+
+    #[test]
+    fn chirped_sinusoidal_output_length() {
+        let bg = BinauralGenerator::default();
+        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.8, 2.0, 5.0, ChirpMode::Sinusoidal, 44100);
+        assert_eq!(l.len(), 44100);
+        assert_eq!(r.len(), 44100);
+        assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-3));
+    }
+
+    #[test]
+    fn chirped_linear_bounded() {
+        let bg = BinauralGenerator::default();
+        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.5, 3.0, 2.0, ChirpMode::Linear, 44100);
+        assert!(l.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
+        assert!(r.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
     }
 
     #[test]
