@@ -5,6 +5,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // License: GNU AGPL v3 | Commercial licensing available
 
+//! Protocol engine — brainwave targets, phase sequencing, adaptive transitions.
+//!
+//! Defines entrainment protocols as sequences of [`ProtocolPhase`] steps, each
+//! targeting a specific [`BrainwaveBand`] at a given intensity. The [`ProtocolRunner`]
+//! drives playback with tick-based progression and state snapshots.
+
 pub mod phase;
 pub mod protocol;
 pub mod runner;

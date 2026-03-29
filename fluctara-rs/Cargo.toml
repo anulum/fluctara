@@ -22,6 +22,10 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 authors = ["Miroslav Sotek <miroslav@fluctara.com>"]
 repository = "https://github.com/anulum/fluctara"
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
 
 [workspace.dependencies]
 fluctara-types = { path = "crates/fluctara-types" }
