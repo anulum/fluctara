@@ -75,7 +75,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.1.0] — 2026-03-24
 
 ### Added
-- Full CCW Standalone feature parity (all 10 porting batches)
+- Full feature parity with predecessor engine (all 10 porting batches)
 - 11 Rust crates (347 tests): types, physics, consciousness, core, ssgf, audio, signal, closedloop, entrainment, evs, python
 - 60+ Python domain modules (~1,041 tests) covering audio, biometrics, clinical, devices, entrainment, EVS, intelligence, personalization, protocols, therapy, and more
 - 748 API routes across 67+ endpoint groups
