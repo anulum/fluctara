@@ -1302,6 +1302,16 @@ impl PyEEGProcessor {
     fn has_artifact(&self, signal: Vec<f64>) -> bool {
         self.inner.has_artifact(&signal)
     }
+
+    /// Spectral entropy — consciousness complexity proxy (BIS grade).
+    fn spectral_entropy(&self, signal: Vec<f64>) -> f64 {
+        self.inner.spectral_entropy(&signal)
+    }
+
+    /// 1/f spectral slope — power-law exponent (healthy ≈ -1).
+    fn spectral_slope(&self, signal: Vec<f64>) -> f64 {
+        self.inner.spectral_slope(&signal)
+    }
 }
 
 // ─── Signal: PyBiquadFilter ─────────────────────────────────────────
@@ -1996,6 +2006,46 @@ fn py_analyze_voice(samples: Vec<f64>, sample_rate: f64) -> (Option<f64>, f64, f
     )
 }
 
+// ─── Wave 2+3 signal functions ─────────────────────────────────────
+
+/// Permutation entropy (Bandt & Pompe 2002) — ordinal pattern complexity.
+#[pyfunction]
+#[pyo3(signature = (signal, order = 3, delay = 1))]
+fn py_permutation_entropy(signal: Vec<f64>, order: usize, delay: usize) -> f64 {
+    fluctara_signal::permutation_entropy(&signal, order, delay)
+}
+
+/// Phase-locking value — stimulus-brain synchronisation (0–1).
+#[pyfunction]
+fn py_phase_locking_value(eeg_phase: Vec<f64>, stimulus_phase: Vec<f64>) -> f64 {
+    fluctara_signal::phase_locking_value(&eeg_phase, &stimulus_phase)
+}
+
+/// Heart-brain coherence — HRV×EEG alpha coupling (Park et al. 2014).
+#[pyfunction]
+fn py_heart_brain_coherence(rr_intervals: Vec<f64>, eeg_alpha_power: Vec<f64>) -> f64 {
+    fluctara_signal::heart_brain_coherence(&rr_intervals, &eeg_alpha_power)
+}
+
+/// Classify EEG artifact type: Clean, Blink, Muscle, or Movement.
+#[pyfunction]
+#[pyo3(signature = (signal, sample_rate = 256.0))]
+fn py_classify_artifact(signal: Vec<f64>, sample_rate: f64) -> String {
+    format!("{:?}", fluctara_signal::classify_artifact(&signal, sample_rate))
+}
+
+/// Welch's averaged periodogram — returns (frequencies, power_density).
+#[pyfunction]
+#[pyo3(signature = (signal, sample_rate, segment_len = 256, overlap = 0.5))]
+fn py_welch_psd(
+    signal: Vec<f64>,
+    sample_rate: f64,
+    segment_len: usize,
+    overlap: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2052,5 +2102,11 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis
     m.add_function(wrap_pyfunction!(py_analyze_voice, m)?)?;
+    // Wave 2+3: advanced signal metrics
+    m.add_function(wrap_pyfunction!(py_permutation_entropy, m)?)?;
+    m.add_function(wrap_pyfunction!(py_phase_locking_value, m)?)?;
+    m.add_function(wrap_pyfunction!(py_heart_brain_coherence, m)?)?;
+    m.add_function(wrap_pyfunction!(py_classify_artifact, m)?)?;
+    m.add_function(wrap_pyfunction!(py_welch_psd, m)?)?;
     Ok(())
 }
