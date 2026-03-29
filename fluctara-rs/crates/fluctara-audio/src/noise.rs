@@ -171,6 +171,35 @@ impl NoiseGenerator {
     }
 }
 
+/// Stochastic resonance: adds optimal-level pink noise to enhance
+/// subthreshold signal detection (Benzi et al. 1981, Moss et al. 2004).
+///
+/// The optimal noise amplitude is `signal_rms * ratio` where ratio ∈ [0.2, 0.5].
+/// Returns a new buffer with signal + optimally-scaled pink noise.
+pub fn apply_stochastic_resonance(
+    signal: &[f32],
+    noise_ratio: f64,
+    seed: u64,
+) -> Vec<f32> {
+    let ratio = noise_ratio.clamp(0.1, 0.8);
+
+    // Compute signal RMS
+    let rms = (signal.iter().map(|&s| (s as f64).powi(2)).sum::<f64>()
+        / signal.len().max(1) as f64)
+        .sqrt();
+
+    let noise_amp = (rms * ratio) as f32;
+
+    let mut ng = NoiseGenerator::new(seed);
+    let noise = ng.generate(NoiseColor::Pink, noise_amp, signal.len());
+
+    signal
+        .iter()
+        .zip(noise.iter())
+        .map(|(&s, &n)| s + n)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,6 +283,27 @@ mod tests {
         let b1 = g1.generate(NoiseColor::White, 1.0, 100);
         let b2 = g2.generate(NoiseColor::White, 1.0, 100);
         assert_ne!(b1, b2);
+    }
+
+    #[test]
+    fn stochastic_resonance_adds_noise() {
+        let signal: Vec<f32> = (0..4410)
+            .map(|i| 0.3 * (2.0 * std::f64::consts::PI * 10.0 * i as f64 / 44100.0).sin() as f32)
+            .collect();
+        let enhanced = apply_stochastic_resonance(&signal, 0.3, 42);
+        assert_eq!(enhanced.len(), signal.len());
+        // Enhanced should differ from original
+        let diff_sum: f64 = signal.iter().zip(enhanced.iter())
+            .map(|(a, b)| (a - b).abs() as f64)
+            .sum();
+        assert!(diff_sum > 1.0, "stochastic resonance should add perceptible noise");
+    }
+
+    #[test]
+    fn stochastic_resonance_preserves_length() {
+        let signal = vec![0.1f32; 1000];
+        let result = apply_stochastic_resonance(&signal, 0.5, 99);
+        assert_eq!(result.len(), 1000);
     }
 
     #[test]
