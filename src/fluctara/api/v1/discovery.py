@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import asdict
 from typing import Any
 
@@ -78,13 +79,15 @@ def compute_readiness(req: ReadinessRequest) -> Any:
 # ─── Dose-Response ──────────────────────────────────────────────────
 
 _dose_models: dict[str, Any] = {}
+_dose_lock = threading.Lock()
 
 
 def _lazy_dose(user_id: str):
-    if user_id not in _dose_models:
-        from fluctara.intelligence.dose_response import DoseResponseModel
+    with _dose_lock:
+        if user_id not in _dose_models:
+            from fluctara.intelligence.dose_response import DoseResponseModel
 
-        _dose_models[user_id] = DoseResponseModel()
+            _dose_models[user_id] = DoseResponseModel()
     return _dose_models[user_id]
 
 
@@ -162,13 +165,15 @@ def classify_polyvagal(req: PolyvagalRequest) -> Any:
 # ─── Washout ────────────────────────────────────────────────────────
 
 _washout_trackers: dict[str, Any] = {}
+_washout_lock = threading.Lock()
 
 
 def _lazy_washout(user_id: str):
-    if user_id not in _washout_trackers:
-        from fluctara.intelligence.washout import WashoutTracker
+    with _washout_lock:
+        if user_id not in _washout_trackers:
+            from fluctara.intelligence.washout import WashoutTracker
 
-        _washout_trackers[user_id] = WashoutTracker()
+            _washout_trackers[user_id] = WashoutTracker()
     return _washout_trackers[user_id]
 
 

@@ -57,6 +57,9 @@ class PolyvagalClassifier:
         respiratory_rate: float,
         heart_rate_bpm: float = 70.0,
     ) -> PolyvagalAssessment:
+        # Classification hierarchy (Porges 2011): Dorsal > Sympathetic > Ventral > Mixed
+        # Dorsal checked first: freeze state takes priority if bradycardia present
+
         # Dorsal vagal: very low variability + bradycardia
         if rmssd_ms < _DORSAL_RMSSD_MAX and heart_rate_bpm < _DORSAL_HR_MAX:
             return PolyvagalAssessment(

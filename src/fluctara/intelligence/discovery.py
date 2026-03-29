@@ -304,16 +304,21 @@ class DiscoveryEngine:
         if len(freq_evs) < 10:
             return []
 
-        # Bucket into bands
-        bands = {"delta": [], "theta": [], "alpha": [], "beta": [], "gamma": []}
+        # Standard EEG band boundaries (Hz)
+        _DELTA_MAX = 4.0
+        _THETA_MAX = 8.0
+        _ALPHA_MAX = 13.0
+        _BETA_MAX = 30.0
+
+        bands: dict[str, list[float]] = {"delta": [], "theta": [], "alpha": [], "beta": [], "gamma": []}
         for hz, evs in freq_evs:
-            if hz < 4:
+            if hz < _DELTA_MAX:
                 bands["delta"].append(evs)
-            elif hz < 8:
+            elif hz < _THETA_MAX:
                 bands["theta"].append(evs)
-            elif hz < 13:
+            elif hz < _ALPHA_MAX:
                 bands["alpha"].append(evs)
-            elif hz < 30:
+            elif hz < _BETA_MAX:
                 bands["beta"].append(evs)
             else:
                 bands["gamma"].append(evs)

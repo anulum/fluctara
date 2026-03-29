@@ -92,9 +92,9 @@ class FrequencyController:
         output = self.kp * error + self.ki * self._integral + self.kd * derivative
         delta = max(-self.max_delta_hz, min(self.max_delta_hz, output))
 
-        # Negative delta = reduce frequency (calming), positive = increase (alerting)
-        # When coherence is low, error>0, output>0 → but we want to calm down
-        # So invert: low coherence → reduce freq
+        # Sign convention: low coherence → positive error → positive PID output.
+        # But we want low coherence → lower frequency (calming).
+        # Invert: positive error → negative delta → reduced beat_hz.
         delta = -delta
 
         self._current_delta = delta

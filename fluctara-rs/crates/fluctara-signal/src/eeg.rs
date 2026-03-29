@@ -233,6 +233,8 @@ impl EEGProcessor {
 /// `order`: embedding dimension (typically 3–5). `delay`: time lag.
 /// Returns normalised entropy in [0, 1].
 pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
+    // Cap order at 10 to avoid factorial overflow in normalisation (10! = 3.6M, fits f64)
+    let order = order.min(10);
     if signal.len() < (order - 1) * delay + 1 || order < 2 {
         return 0.0;
     }
@@ -278,9 +280,11 @@ pub enum ArtifactType {
 
 /// Classify artifact type from an EEG signal window.
 ///
-/// - Blink: high amplitude (>100 µV p-p) + low-frequency dominant (<4 Hz)
-/// - Muscle: moderate amplitude (>50 µV p-p) + high-frequency dominant (>30 Hz)
-/// - Movement: slow drift (>200 µV/s rate of change)
+/// Priority: Movement > Blink > Muscle > Clean (checked in this order).
+///
+/// - Movement: rapid change (>500 µV/s rate of change)
+/// - Blink: high amplitude (>100 µV p-p) + low-frequency dominant (>60% <4 Hz)
+/// - Muscle: moderate amplitude (>50 µV p-p) + high-frequency dominant (>40% >30 Hz)
 /// - Clean: none of the above
 pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
     if signal.is_empty() {

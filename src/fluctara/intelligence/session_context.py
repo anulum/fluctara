@@ -69,21 +69,27 @@ def compute_readiness_score(ctx: SessionContext) -> float:
     - Session spacing: 10% (habituation prevention)
     - Experience: 10% (learning curve)
     """
+    # Clamp inputs to valid ranges
+    sleep_q = max(0.0, min(100.0, ctx.prior_sleep_quality))
+    hrv = max(0.0, min(200.0, ctx.pre_hrv_rmssd))
+    chrono = max(0.0, min(1.0, ctx.chronotype_alignment))
+    stress = max(0.0, min(1.0, ctx.estimated_stress))
+
     scores = []
 
     # Sleep quality (0–100 → 0–25)
-    sleep_score = ctx.prior_sleep_quality * 0.25 if ctx.prior_sleep_quality > 0 else 12.5
+    sleep_score = sleep_q * 0.25 if sleep_q > 0 else 12.5
     scores.append(sleep_score)
 
-    # HRV baseline (RMSSD 0–100 ms → 0–20)
-    hrv_score = min(20.0, ctx.pre_hrv_rmssd * 0.4) if ctx.pre_hrv_rmssd > 0 else 10.0
+    # HRV baseline (RMSSD 0–200 ms → 0–20, capped)
+    hrv_score = min(20.0, hrv * 0.4) if hrv > 0 else 10.0
     scores.append(hrv_score)
 
     # Circadian alignment (0–1 → 0–20)
-    scores.append(ctx.chronotype_alignment * 20.0)
+    scores.append(chrono * 20.0)
 
     # Stress (inverse: 0=calm=15, 1=stressed=0)
-    scores.append((1.0 - ctx.estimated_stress) * 15.0)
+    scores.append((1.0 - stress) * 15.0)
 
     # Spacing (2–48h optimal → 10, too close or too far → reduced)
     if ctx.days_since_last_session > 0:

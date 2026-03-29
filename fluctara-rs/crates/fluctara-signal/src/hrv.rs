@@ -193,6 +193,7 @@ fn compute_recovery_index(rmssd: f64, pnn50: f64) -> f64 {
 
 /// Sample entropy (Richman & Moorman 2000): regularity measure.
 /// m = embedding dimension (typically 2), r = tolerance (typically 0.2*SDNN).
+/// Complexity: O(n²). For n > 1000, consider windowing.
 fn compute_sample_entropy(data: &[f64], m: usize, r: f64) -> f64 {
     let n = data.len();
     if n < m + 2 || r <= 0.0 {
@@ -240,6 +241,8 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
     }
 
     // Box sizes: 4, 8, 16, ... up to n/4
+    // Box sizes: 4, 8, 16, ... (powers of 2 for efficient computation)
+    // Note: standard DFA typically uses 10, 20, 40, ... — results may differ slightly
     let mut log_n = Vec::new();
     let mut log_f = Vec::new();
     let mut box_size = 4usize;
@@ -315,7 +318,9 @@ fn compute_rsa(rr_intervals_ms: &[f64]) -> f64 {
         return 0.0;
     }
 
-    // Simple bandpass via successive differences + smoothing
+    // Simplified HF extraction: subtract 7-beat moving average (≈ 0.14 Hz lowpass)
+    // from detrended signal. Approximates 0.15–0.4 Hz band. Standard RSA uses
+    // IIR bandpass; this method may differ from clinical tools.
     // HF band (0.15-0.4 Hz) corresponds to 2.5-6.7 s period
     // At RR-level (~1 sample/s), this is approx 3-7 sample periods
     let mean = rr_intervals_ms.iter().sum::<f64>() / rr_intervals_ms.len() as f64;

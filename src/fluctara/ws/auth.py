@@ -24,7 +24,7 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
 
     Accepts the connection if valid, closes with 4401 if not.
     """
-    token = ws.query_params.get("token", "")
+    token = ws.query_params.get("token", "").strip()
     secret = _ws_secret()
 
     if not token or not secret:
