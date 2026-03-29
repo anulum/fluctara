@@ -33,6 +33,9 @@ pub enum TransitionStyle {
     Instant,
     Linear,
     Stepped { steps: u32 },
+    /// Sigmoid (logistic) ramp — perceptually smooth, no jarring edges.
+    /// `steepness` controls how sharp the S-curve is (6.0 = gentle, 12.0 = sharp).
+    Sigmoid { steepness: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +78,9 @@ impl ProtocolPhase {
             TransitionStyle::Stepped { steps } => {
                 let s = steps.max(1) as f64;
                 (t * s).floor() / s
+            }
+            TransitionStyle::Sigmoid { steepness } => {
+                1.0 / (1.0 + (-steepness * (t - 0.5)).exp())
             }
         }
     }
@@ -125,6 +131,19 @@ mod tests {
         assert!((p.transition_factor(3.0, 10.0) - 0.25).abs() < 1e-10);
         assert!((p.transition_factor(5.0, 10.0) - 0.5).abs() < 1e-10);
         assert!((p.transition_factor(8.0, 10.0) - 0.75).abs() < 1e-10);
+    }
+
+    #[test]
+    fn sigmoid_transition() {
+        let mut p = alpha_phase();
+        p.transition = TransitionStyle::Sigmoid { steepness: 10.0 };
+        let at_start = p.transition_factor(0.0, 10.0);
+        let at_mid = p.transition_factor(5.0, 10.0);
+        let at_end = p.transition_factor(10.0, 10.0);
+        // Sigmoid: ~0 at start, 0.5 at midpoint, ~1 at end
+        assert!(at_start < 0.01, "sigmoid start={at_start}");
+        assert!((at_mid - 0.5).abs() < 0.01, "sigmoid mid={at_mid}");
+        assert!(at_end > 0.99, "sigmoid end={at_end}");
     }
 
     #[test]
