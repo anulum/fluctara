@@ -213,8 +213,26 @@ _COACH_RESPONSES: dict[CoachingStyle, dict[str, dict[str, Any]]] = {
 
 
 def _biorhythm_value(birth_date: date, target: date, cycle_days: int) -> float:
+    """Legacy Fliess biorhythm — kept for backwards compatibility."""
     elapsed = (target - birth_date).days
     return math.sin(2 * math.pi * elapsed / cycle_days)
+
+
+def _ultradian_score(wake_hour: int, current_hour: int) -> float:
+    """Ultradian Basic Rest-Activity Cycle (BRAC, Kleitman 1982).
+
+    90-120 min attention cycles from wake time. Returns 0-1 where
+    1 = peak alertness, 0 = trough (rest phase).
+    """
+    hours_awake = (current_hour - wake_hour) % 24
+    if hours_awake > 16:
+        return 0.1  # should be sleeping
+    # 100-min cycle (Kleitman's median BRAC period)
+    cycle_min = hours_awake * 60
+    phase = math.cos(2 * math.pi * cycle_min / 100)
+    # Circadian envelope: alertness peaks at wake+2h and wake+10h (post-lunch)
+    circadian = 0.5 + 0.5 * math.cos(2 * math.pi * (hours_awake - 6) / 16)
+    return max(0.0, min(1.0, 0.5 + 0.3 * phase + 0.2 * circadian))
 
 
 def _optimal_activities(state: dict[str, float]) -> list[str]:
