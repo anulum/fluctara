@@ -1,0 +1,122 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Real-time closed-loop frequency controller.
+
+Adjusts entrainment beat frequency based on measured HRV coherence
+using a discrete PID controller. Unprecedented in consumer
+entrainment products — no platform dynamically adapts frequency
+mid-session from biometric feedback.
+
+Architecture:
+  HRV coherence (0–1) → PID error → frequency delta (±max_delta_hz) → audio
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+
+@dataclass
+class FrequencyAdjustment:
+    """Single adjustment record."""
+
+    timestamp: float
+    coherence: float
+    error: float
+    delta_hz: float
+    new_beat_hz: float
+
+
+class FrequencyController:
+    """PID-based frequency adaptation from HRV coherence.
+
+    Target: maintain coherence above `target_coherence` (default 0.6).
+    When coherence drops, nudge beat_hz toward lower-alpha (calming).
+    When coherence is high, allow current frequency or drift toward intent.
+    """
+
+    def __init__(
+        self,
+        base_beat_hz: float = 10.0,
+        target_coherence: float = 0.6,
+        kp: float = 1.5,
+        ki: float = 0.1,
+        kd: float = 0.3,
+        max_delta_hz: float = 2.0,
+        min_interval_s: float = 5.0,
+    ) -> None:
+        self.base_beat_hz = base_beat_hz
+        self.target_coherence = target_coherence
+        self.kp = kp
+        self.ki = ki
+        self.kd = kd
+        self.max_delta_hz = max_delta_hz
+        self.min_interval_s = min_interval_s
+
+        self._integral = 0.0
+        self._prev_error = 0.0
+        self._last_update = 0.0
+        self._current_delta = 0.0
+        self._history: list[FrequencyAdjustment] = []
+
+    @property
+    def current_beat_hz(self) -> float:
+        return self.base_beat_hz + self._current_delta
+
+    @property
+    def history(self) -> list[FrequencyAdjustment]:
+        return list(self._history)
+
+    def update(self, coherence: float) -> FrequencyAdjustment | None:
+        """Feed measured coherence. Returns adjustment if enough time elapsed."""
+        now = time.monotonic()
+        dt = now - self._last_update if self._last_update > 0 else self.min_interval_s
+        if dt < self.min_interval_s:
+            return None
+
+        error = self.target_coherence - coherence
+
+        # PID
+        self._integral += error * dt
+        # Anti-windup
+        integral_max = self.max_delta_hz / (self.ki + 1e-10)
+        self._integral = max(-integral_max, min(integral_max, self._integral))
+
+        derivative = (error - self._prev_error) / dt if dt > 0 else 0.0
+
+        output = self.kp * error + self.ki * self._integral + self.kd * derivative
+        delta = max(-self.max_delta_hz, min(self.max_delta_hz, output))
+
+        # Negative delta = reduce frequency (calming), positive = increase (alerting)
+        # When coherence is low, error>0, output>0 → but we want to calm down
+        # So invert: low coherence → reduce freq
+        delta = -delta
+
+        self._current_delta = delta
+        self._prev_error = error
+        self._last_update = now
+
+        adj = FrequencyAdjustment(
+            timestamp=now,
+            coherence=coherence,
+            error=error,
+            delta_hz=delta,
+            new_beat_hz=self.current_beat_hz,
+        )
+        self._history.append(adj)
+        if len(self._history) > 200:
+            self._history = self._history[-200:]
+
+        return adj
+
+    def reset(self) -> None:
+        self._integral = 0.0
+        self._prev_error = 0.0
+        self._last_update = 0.0
+        self._current_delta = 0.0
+        self._history.clear()
