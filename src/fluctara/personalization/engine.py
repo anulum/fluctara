@@ -49,7 +49,7 @@ class ChronoType(StrEnum):
     DOLPHIN = "dolphin"
 
 
-# Intent → target binaural frequency (Hz)
+# Intent → target binaural frequency (Hz) — population default (IAF=10 Hz)
 _INTENT_BEAT: dict[str, float] = {
     "relaxation": 10.0,
     "focus": 14.0,
@@ -59,6 +59,19 @@ _INTENT_BEAT: dict[str, float] = {
     "healing": 7.83,
     "energy": 16.0,
     "balance": 10.0,
+}
+
+# IAF-relative multipliers (Klimesch 1999): beat_hz = IAF * factor
+# Relaxation targets lower alpha; focus targets upper alpha/low beta; etc.
+_IAF_RELATIVE_FACTORS: dict[str, float] = {
+    "relaxation": 0.9,
+    "focus": 1.2,
+    "meditation": 0.7,
+    "sleep": 0.25,
+    "creativity": 0.7,
+    "healing": 0.78,
+    "energy": 1.5,
+    "balance": 1.0,
 }
 
 # Intent → target brainwave band
@@ -177,15 +190,17 @@ class PersonalizationEngine:
         rp.calculation_notes.append(f"intent={intent} → beat={rp.beat_hz}Hz, band={band}")
 
     def _apply_iaf(self, rp: ResonanceProfile, user: UserProfile) -> None:
+        """IAF-relative targeting (Klimesch 1999): beat_hz = IAF × intent_factor."""
         if user.iaf_hz is None:
             return
         rp.iaf_hz = user.iaf_hz
-        pop_mean = 10.0
-        offset = user.iaf_hz - pop_mean
-        rp.beat_hz = max(0.5, rp.beat_hz + offset * 0.5)
+        factor = _IAF_RELATIVE_FACTORS.get(rp.intent, 1.0)
+        iaf_beat = max(0.5, user.iaf_hz * factor)
         rp.calculation_notes.append(
-            f"IAF={user.iaf_hz}Hz, offset={offset:+.1f}, adjusted beat={rp.beat_hz:.1f}Hz"
+            f"IAF-relative (Klimesch 1999): IAF={user.iaf_hz}Hz × {factor} "
+            f"= {iaf_beat:.1f}Hz (was {rp.beat_hz:.1f}Hz)"
         )
+        rp.beat_hz = iaf_beat
 
     def _apply_dosha(self, rp: ResonanceProfile, user: UserProfile) -> None:
         if user.dosha is None:
