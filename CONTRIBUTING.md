@@ -1,77 +1,77 @@
-# Contributing to Fluctara
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later | Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Contributing Guide
+-->
 
-## Before You Start
+# Contributing
 
-1. Read `CLAUDE.md` for architecture and conventions
-2. Read the Anti-Slop Code Policy in the GOTM monorepo `CLAUDE.md`
+Thank you for your interest in Fluctara.
 
-## Development Setup
+## Dev Setup
+
+```bash
+git clone https://github.com/anulum/fluctara.git
+cd fluctara
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,all]"
+```
+
+### Optional: Rust Extension
+
+```bash
+cd fluctara-rs
+cargo build --release
+pip install maturin
+maturin develop --release -m crates/fluctara-python/Cargo.toml
+```
+
+The Python package degrades gracefully without the Rust extension.
+
+## Running Tests
 
 ```bash
 # Python
-pip install -e ".[dev,all]"
-
-# Pre-commit hooks (ruff lint + format)
-pip install pre-commit
-pre-commit install
+pytest tests/ --tb=short -q
 
 # Rust
-cd fluctara-rs
-cargo build
+cd fluctara-rs && cargo test --all
 
-# Rust extension (PyO3)
-maturin build --release -m crates/fluctara-python/Cargo.toml
-pip install target/wheels/fluctara_python-*.whl --force-reinstall --no-deps
+# Linting
+ruff check src/ tests/
+ruff format --check src/ tests/
 ```
 
-## Preflight (run before every commit)
+## Pre-push Preflight
 
 ```bash
-# Lint
-ruff check src/ tests/
-ruff format src/ tests/
-
-# Rust
-cd fluctara-rs
-cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test --all
-
-# Python tests
-pytest tests/ --tb=short -q
+make preflight    # format + lint + cargo test + pytest
+make coverage     # pytest with 90% coverage gate
 ```
 
-## Commit Convention
+## Commit Style
+
+Imperative mood, under 72 characters. Prefix with type:
 
 - `feat:` — new feature
 - `fix:` — bug fix
 - `docs:` — documentation only
-- `refactor:` — no behavior change
 - `test:` — test additions/fixes
+- `refactor:` — no behaviour change
 - `ci:` — CI/CD changes
 
-All commits must include:
-```
-Co-Authored-By: Arcane Sapience <protoscience@anulum.li>
-```
+## Licensing
 
-## File Headers
+This project is dual-licensed:
 
-Every `.py` file:
-```python
-# Fluctara Engine
-# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
-# ORCID: https://orcid.org/0009-0009-3560-0851
-# Contact: www.anulum.li | protoscience@anulum.li
-# License: GNU AGPL v3 | Commercial licensing available
-```
+- **Open source:** [GNU AGPL v3.0-or-later](LICENSE)
+- **Commercial:** Contact [protoscience@anulum.li](mailto:protoscience@anulum.li)
 
-Every `.rs` file: same header with `//` comments.
+By contributing, you agree that your contributions are licensed under the same terms.
 
-## Code Quality
+## Reporting Issues
 
-- Python: ruff lint + format, mypy strict, 90%+ coverage target
-- Rust: clippy zero-warnings, cargo fmt, criterion benchmarks
-- No narration comments, no buzzword names, no over-engineering
-- Comments only for paper citations, non-obvious assumptions, or `TODO(gh-ISSUE):`
+Use [GitHub Issues](https://github.com/anulum/fluctara/issues). For security vulnerabilities, see [SECURITY.md](SECURITY.md).
