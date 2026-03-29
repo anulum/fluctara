@@ -28,7 +28,18 @@ from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-_AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "fluctara-dev-secret-change-in-production")
+_AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "")
+if not _AUTH_SECRET:
+    import warnings
+
+    warnings.warn(
+        "FLUCTARA_AUTH_SECRET not set — generating ephemeral secret. "
+        "Tokens will NOT survive restarts. Set this env var in production.",
+        stacklevel=1,
+    )
+    import secrets
+
+    _AUTH_SECRET = secrets.token_hex(32)
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:

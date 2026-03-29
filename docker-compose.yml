@@ -8,7 +8,7 @@ services:
     environment:
       - FLUCTARA_DB_PATH=/data/fluctara.db
       - FLUCTARA_LOG_LEVEL=INFO
-      - FLUCTARA_AUTH_SECRET=${FLUCTARA_AUTH_SECRET:-dev-secret-change-me}
+      - FLUCTARA_AUTH_SECRET=${FLUCTURA_AUTH_SECRET:?Set FLUCTARA_AUTH_SECRET env var}
     volumes:
       - fluctara-data:/data
     healthcheck:
