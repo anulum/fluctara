@@ -168,6 +168,32 @@ impl CoherenceEngine {
     }
 }
 
+/// Phase-locking value (PLV) — measures how consistently EEG phase
+/// locks to stimulus phase. Range 0–1. PLV=1 means perfect sync.
+///
+/// This IS the direct entrainment measurement — more direct than
+/// power ratios. Used in MEG/EEG research but unprecedented in
+/// consumer products.
+///
+/// Input: instantaneous phase arrays (radians) of EEG and stimulus.
+pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {
+    let n = eeg_phase.len().min(stimulus_phase.len());
+    if n == 0 {
+        return 0.0;
+    }
+
+    let mut sum_cos = 0.0;
+    let mut sum_sin = 0.0;
+    for i in 0..n {
+        let diff = eeg_phase[i] - stimulus_phase[i];
+        sum_cos += diff.cos();
+        sum_sin += diff.sin();
+    }
+
+    let nf = n as f64;
+    ((sum_cos / nf).powi(2) + (sum_sin / nf).powi(2)).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

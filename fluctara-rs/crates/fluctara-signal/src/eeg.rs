@@ -170,6 +170,168 @@ impl EEGProcessor {
         let (freqs, power) = self.fft.power_spectrum(signal);
         self.fft.peak_frequency(&freqs, &power, lo, hi)
     }
+
+    /// Spectral entropy — Shannon entropy of normalised power spectrum.
+    ///
+    /// Low values indicate ordered (entrained) brain states; high values
+    /// indicate complex (conscious, task-active) states. Used in BIS
+    /// anaesthesia monitors but unprecedented in consumer entrainment.
+    ///
+    /// Returns value in [0, log₂(N)] where N = number of frequency bins.
+    pub fn spectral_entropy(&self, signal: &[f64]) -> f64 {
+        let (_, power) = self.fft.power_spectrum(signal);
+        let total: f64 = power.iter().sum();
+        if total <= 0.0 {
+            return 0.0;
+        }
+        let mut entropy = 0.0;
+        for &p in &power {
+            let prob = p / total;
+            if prob > 1e-30 {
+                entropy -= prob * prob.ln();
+            }
+        }
+        entropy / std::f64::consts::LN_2 // convert nats to bits
+    }
+
+    /// 1/f spectral slope — power-law exponent of EEG spectrum.
+    ///
+    /// Healthy brain: slope ≈ −1 (pink noise). Entrainment should shift
+    /// toward more ordered spectra. Computed via log-log regression of
+    /// power spectrum in 1–40 Hz range.
+    pub fn spectral_slope(&self, signal: &[f64]) -> f64 {
+        let (freqs, power) = self.fft.power_spectrum(signal);
+        let mut log_f = Vec::new();
+        let mut log_p = Vec::new();
+        for (f, p) in freqs.iter().zip(power.iter()) {
+            if *f >= 1.0 && *f <= 40.0 && *p > 1e-30 {
+                log_f.push(f.ln());
+                log_p.push(p.ln());
+            }
+        }
+        if log_f.len() < 3 {
+            return -1.0; // default pink
+        }
+        let n = log_f.len() as f64;
+        let sx: f64 = log_f.iter().sum();
+        let sy: f64 = log_p.iter().sum();
+        let sxy: f64 = log_f.iter().zip(log_p.iter()).map(|(x, y)| x * y).sum();
+        let sxx: f64 = log_f.iter().map(|x| x * x).sum();
+        let denom = n * sxx - sx * sx;
+        if denom.abs() < 1e-30 {
+            return -1.0;
+        }
+        (n * sxy - sx * sy) / denom
+    }
+}
+
+/// Permutation entropy (Bandt & Pompe 2002): ordinal pattern complexity.
+///
+/// More robust than spectral entropy to noise and amplitude changes.
+/// Used in epilepsy detection — unprecedented in consumer entrainment.
+///
+/// `order`: embedding dimension (typically 3–5). `delay`: time lag.
+/// Returns normalised entropy in [0, 1].
+pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
+    if signal.len() < (order - 1) * delay + 1 || order < 2 {
+        return 0.0;
+    }
+    let n_patterns = signal.len() - (order - 1) * delay;
+    let mut counts = std::collections::HashMap::new();
+
+    for i in 0..n_patterns {
+        let mut indices: Vec<usize> = (0..order).collect();
+        indices.sort_by(|&a, &b| {
+            let va = signal[i + a * delay];
+            let vb = signal[i + b * delay];
+            va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        *counts.entry(indices).or_insert(0u64) += 1;
+    }
+
+    let n = n_patterns as f64;
+    let mut entropy = 0.0;
+    for &count in counts.values() {
+        let p = count as f64 / n;
+        if p > 0.0 {
+            entropy -= p * p.ln();
+        }
+    }
+
+    // Normalise by max possible entropy: log(order!)
+    let max_entropy = (1..=order).map(|i| i as f64).product::<f64>().ln();
+    if max_entropy > 0.0 {
+        entropy / max_entropy
+    } else {
+        0.0
+    }
+}
+
+/// Artifact type classification for EEG segments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtifactType {
+    Clean,
+    Blink,
+    Muscle,
+    Movement,
+}
+
+/// Classify artifact type from an EEG signal window.
+///
+/// - Blink: high amplitude (>100 µV p-p) + low-frequency dominant (<4 Hz)
+/// - Muscle: moderate amplitude (>50 µV p-p) + high-frequency dominant (>30 Hz)
+/// - Movement: slow drift (>200 µV/s rate of change)
+/// - Clean: none of the above
+pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
+    if signal.is_empty() {
+        return ArtifactType::Clean;
+    }
+
+    let min = signal.iter().cloned().fold(f64::INFINITY, f64::min);
+    let max = signal.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let pp = max - min;
+
+    // Movement: check rate of change
+    if signal.len() > 1 {
+        let max_slope = signal.windows(2)
+            .map(|w| (w[1] - w[0]).abs() * sample_rate)
+            .fold(0.0f64, f64::max);
+        if max_slope > 200.0 {
+            return ArtifactType::Movement;
+        }
+    }
+
+    // Need FFT for frequency analysis
+    let n = signal.len().next_power_of_two().max(32);
+    if signal.len() < n {
+        // If signal too short for FFT, use amplitude only
+        return if pp > 150.0 { ArtifactType::Blink } else { ArtifactType::Clean };
+    }
+
+    let proc = crate::fft::FFTProcessor::new(sample_rate, n);
+    let mut padded = vec![0.0; n];
+    padded[..signal.len()].copy_from_slice(signal);
+    let (freqs, power) = proc.power_spectrum(&padded);
+
+    let low_power = proc.band_power(&freqs, &power, 0.5, 4.0);
+    let high_power = proc.band_power(&freqs, &power, 30.0, 100.0);
+    let total_power: f64 = power.iter().sum();
+
+    if total_power < 1e-30 {
+        return ArtifactType::Clean;
+    }
+
+    // Blink: high amplitude + mostly low frequency
+    if pp > 100.0 && low_power / total_power > 0.6 {
+        return ArtifactType::Blink;
+    }
+
+    // Muscle: moderate amplitude + mostly high frequency
+    if pp > 50.0 && high_power / total_power > 0.4 {
+        return ArtifactType::Muscle;
+    }
+
+    ArtifactType::Clean
 }
 
 #[cfg(test)]

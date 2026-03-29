@@ -16,8 +16,8 @@ pub mod filters;
 pub mod hrv;
 pub mod voice_analysis;
 
-pub use coherence::CoherenceEngine;
-pub use eeg::{BandPower, BrainwaveBand, EEGProcessor};
-pub use fft::FFTProcessor;
+pub use coherence::{CoherenceEngine, phase_locking_value};
+pub use eeg::{ArtifactType, BandPower, BrainwaveBand, EEGProcessor, classify_artifact, permutation_entropy};
+pub use fft::{FFTProcessor, welch_psd};
 pub use filters::{BiquadFilter, FilterType};
 pub use hrv::{HRVAnalyzer, HRVMetrics, HRVState};

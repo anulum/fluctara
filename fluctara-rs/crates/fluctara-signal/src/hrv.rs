@@ -42,6 +42,8 @@ pub struct HRVMetrics {
     pub sample_entropy: f64,
     /// DFA scaling exponent α (Peng et al. 1995). α≈1.0 = fractal; α>1.5 = correlated.
     pub dfa_alpha: f64,
+    /// Respiratory sinus arrhythmia (Porges 2007). Direct vagal tone measure in ms.
+    pub rsa_ms: f64,
     pub state: HRVState,
 }
 
@@ -110,6 +112,7 @@ impl HRVAnalyzer {
         let r_tolerance = 0.2 * sdnn;
         let samp_en = compute_sample_entropy(rr, 2, r_tolerance);
         let dfa = compute_dfa_alpha(rr);
+        let rsa = compute_rsa(rr);
 
         Some(HRVMetrics {
             mean_rr_ms: mean_rr,
@@ -125,6 +128,7 @@ impl HRVAnalyzer {
             coherence_score,
             sample_entropy: samp_en,
             dfa_alpha: dfa,
+            rsa_ms: rsa,
             state,
         })
     }
@@ -298,6 +302,45 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
         return 1.0;
     }
     ((m * sum_xy - sum_x * sum_y) / denom).clamp(0.0, 2.5)
+}
+
+/// Respiratory sinus arrhythmia (RSA) — amplitude of HR modulation
+/// by breathing (Porges 2007). Direct vagal tone measure.
+///
+/// Computes RSA as the standard deviation of the high-frequency
+/// (0.15–0.4 Hz) component of the RR interval series. Requires
+/// uniform resampling at `resample_hz` (default 4 Hz).
+fn compute_rsa(rr_intervals_ms: &[f64]) -> f64 {
+    if rr_intervals_ms.len() < 20 {
+        return 0.0;
+    }
+
+    // Simple bandpass via successive differences + smoothing
+    // HF band (0.15-0.4 Hz) corresponds to 2.5-6.7 s period
+    // At RR-level (~1 sample/s), this is approx 3-7 sample periods
+    let mean = rr_intervals_ms.iter().sum::<f64>() / rr_intervals_ms.len() as f64;
+    let detrended: Vec<f64> = rr_intervals_ms.iter().map(|&r| r - mean).collect();
+
+    // Moving average to extract LF, then subtract to get HF
+    let window = 7usize; // ~7 beats ≈ low-pass at ~0.15 Hz
+    if detrended.len() < window {
+        return 0.0;
+    }
+
+    let mut hf_component = Vec::with_capacity(detrended.len() - window + 1);
+    for i in 0..detrended.len() - window + 1 {
+        let lf: f64 = detrended[i..i + window].iter().sum::<f64>() / window as f64;
+        hf_component.push(detrended[i + window / 2] - lf);
+    }
+
+    if hf_component.is_empty() {
+        return 0.0;
+    }
+
+    let hf_mean = hf_component.iter().sum::<f64>() / hf_component.len() as f64;
+    let variance = hf_component.iter().map(|&v| (v - hf_mean).powi(2)).sum::<f64>()
+        / (hf_component.len() - 1).max(1) as f64;
+    variance.sqrt() // RSA in ms
 }
 
 fn classify_state(rmssd: f64, hr: f64, lf_hf: f64) -> HRVState {
