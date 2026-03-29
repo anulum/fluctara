@@ -12,6 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
@@ -27,7 +28,9 @@ def _lazy_orchestrator() -> SessionOrchestrator:
 
 @router.websocket("/ws/orchestrator")
 async def orchestrator_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     orch = _lazy_orchestrator()
 
     try:

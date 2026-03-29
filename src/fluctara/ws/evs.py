@@ -13,13 +13,16 @@ import time
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.evs.engine import EVSEngine
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
 
 @router.websocket("/ws/evs")
 async def evs_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     engine: EVSEngine | None = None
     session_start: float | None = None
 

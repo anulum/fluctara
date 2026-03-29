@@ -13,13 +13,16 @@ from dataclasses import asdict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.scpn.ssgf import SSGFBridge
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
 
 @router.websocket("/ws/ssgf")
 async def ssgf_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     bridge: SSGFBridge | None = None
 
     try:

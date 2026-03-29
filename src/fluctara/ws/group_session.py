@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.sessions.group import GroupSessionManager
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
@@ -44,9 +45,11 @@ async def _broadcast_room(room_id: str, payload: dict[str, Any], exclude: str | 
 
 @router.websocket("/ws/group")
 async def group_session_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    auth_user_id = await authenticate_ws(ws)
+    if auth_user_id is None:
+        return
     mgr = _lazy_manager()
-    user_id: str | None = None
+    user_id: str | None = auth_user_id
     room_id: str | None = None
 
     try:

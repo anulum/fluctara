@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.notifications.engine import NotificationEngine
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
@@ -47,9 +48,11 @@ async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
 
 @router.websocket("/ws/notifications")
 async def notifications_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    auth_user_id = await authenticate_ws(ws)
+    if auth_user_id is None:
+        return
     engine = _lazy_engine()
-    user_id: str | None = None
+    user_id: str | None = auth_user_id
 
     try:
         while True:

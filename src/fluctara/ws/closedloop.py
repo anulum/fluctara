@@ -11,6 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
@@ -26,7 +27,9 @@ def _lazy_coordinator() -> ClosedLoopCoordinator:
 
 @router.websocket("/ws/closedloop")
 async def closedloop_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     coord = _lazy_coordinator()
 
     try:

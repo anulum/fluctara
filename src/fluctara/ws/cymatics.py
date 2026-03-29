@@ -11,13 +11,16 @@ from __future__ import annotations
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.cymatics.engine import CymaticsEngine
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
 
 @router.websocket("/ws/cymatics")
 async def cymatics_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     engine: CymaticsEngine | None = None
 
     try:

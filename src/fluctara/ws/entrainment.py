@@ -11,13 +11,16 @@ from __future__ import annotations
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.entrainment.engine import EntrainmentEngine
+from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
 
 @router.websocket("/ws/entrainment")
 async def entrainment_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     engine: EntrainmentEngine | None = None
 
     try:

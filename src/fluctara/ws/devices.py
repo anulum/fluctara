@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.ws.auth import authenticate_ws
+
 if TYPE_CHECKING:
     from fluctara.devices.manager import DeviceManager
 
@@ -33,7 +35,9 @@ def _lazy_manager() -> DeviceManager:
 
 @router.websocket("/ws/devices")
 async def devices_stream(ws: WebSocket) -> None:
-    await ws.accept()
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
     mgr = _lazy_manager()
     queue: Queue[dict[str, Any]] = Queue(maxsize=100)
     mgr.add_listener(queue)
