@@ -194,6 +194,43 @@ pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {
     ((sum_cos / nf).powi(2) + (sum_sin / nf).powi(2)).sqrt()
 }
 
+/// Heart-brain coherence — coupling strength between HRV and EEG alpha.
+///
+/// Measures how strongly heart rate variability modulates cortical
+/// alpha power. Park et al. (2014) showed HRV gates EEG alpha.
+/// Unprecedented in consumer entrainment — only measured in research labs.
+///
+/// Returns coherence in [0, 1]. Higher = stronger autonomic-cortical coupling.
+pub fn heart_brain_coherence(
+    rr_intervals: &[f64],
+    eeg_alpha_power: &[f64],
+) -> f64 {
+    let n = rr_intervals.len().min(eeg_alpha_power.len());
+    if n < 10 {
+        return 0.0;
+    }
+
+    // Temporal coherence
+    let temporal_r = pearson_correlation(&rr_intervals[..n], &eeg_alpha_power[..n]).abs();
+
+    // Lagged coherence (HRV leads EEG by 1–3 samples)
+    let mut best_lag_r = 0.0f64;
+    for lag in 1..=3 {
+        if n > lag {
+            let r = pearson_correlation(
+                &rr_intervals[..n - lag],
+                &eeg_alpha_power[lag..n],
+            ).abs();
+            if r > best_lag_r {
+                best_lag_r = r;
+            }
+        }
+    }
+
+    // Composite: max of concurrent and lagged
+    temporal_r.max(best_lag_r).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +340,37 @@ mod tests {
         let b: Vec<f64> = (0..50).map(|i| -i as f64).collect();
         let plv = phase_locking_value(&a, &b);
         assert!((0.0..=1.0).contains(&plv), "PLV must be in [0,1], got {plv}");
+    }
+
+    // --- Heart-brain coherence tests ---
+
+    #[test]
+    fn test_hb_coherence_correlated_signals() {
+        let n = 60;
+        let rr: Vec<f64> = (0..n).map(|i| 800.0 + 50.0 * (i as f64 * 0.2).sin()).collect();
+        let alpha: Vec<f64> = (0..n).map(|i| 10.0 + 3.0 * (i as f64 * 0.2 + 0.1).sin()).collect();
+        let hbc = heart_brain_coherence(&rr, &alpha);
+        assert!(hbc > 0.5, "correlated HRV+EEG should show high coupling: {hbc}");
+    }
+
+    #[test]
+    fn test_hb_coherence_uncorrelated() {
+        let rr: Vec<f64> = (0..60).map(|i| 800.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
+        let alpha: Vec<f64> = (0..60).map(|i| 10.0 + 3.0 * (i as f64 * 1.7).sin()).collect();
+        let hbc = heart_brain_coherence(&rr, &alpha);
+        assert!(hbc < 0.8, "uncorrelated should have lower coupling: {hbc}");
+    }
+
+    #[test]
+    fn test_hb_coherence_bounded() {
+        let rr: Vec<f64> = (0..30).map(|i| 900.0 + i as f64).collect();
+        let alpha: Vec<f64> = (0..30).map(|i| 5.0 - i as f64 * 0.1).collect();
+        let hbc = heart_brain_coherence(&rr, &alpha);
+        assert!((0.0..=1.0).contains(&hbc), "must be in [0,1]: {hbc}");
+    }
+
+    #[test]
+    fn test_hb_coherence_insufficient_data() {
+        assert_eq!(heart_brain_coherence(&[800.0; 5], &[10.0; 5]), 0.0);
     }
 }
