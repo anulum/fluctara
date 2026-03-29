@@ -87,3 +87,18 @@ Features present in Fluctara that exist in no competing consumer entrainment pro
 | Adverse event tracking | clinical/outcomes.py | Clinical best practice |
 | Ultradian BRAC attention cycles | advancedai/engine.py | Kleitman 1982 |
 | WebSocket token authentication | ws/auth.py | Security best practice |
+| Spectral entropy (consciousness) | fluctara-signal/eeg.rs | Viertio-Oja et al. 2004 |
+| Permutation entropy | fluctara-signal/eeg.rs | Bandt & Pompe 2002 |
+| 1/f spectral slope | fluctara-signal/eeg.rs | Voytek et al. 2015 |
+| Phase-locking value (PLV) | fluctara-signal/coherence.rs | Lachaux et al. 1999 |
+| Respiratory sinus arrhythmia | fluctara-signal/hrv.rs | Porges 2007 |
+| Multi-type EEG artifact classifier | fluctara-signal/eeg.rs | Clinical EEG practice |
+| Heart-brain coherence | fluctara-signal/coherence.rs | Park et al. 2014 |
+| Dose-response model (PK) | intelligence/dose_response.py | Novel (Emax analogy) |
+| Washout period tracker | intelligence/washout.py | Novel |
+| Reproducibility coefficient | intelligence/reproducibility.py | Novel (ICC) |
+| Polyvagal state classifier | protocols/polyvagal.py | Porges 2011 |
+| Sleep debt accumulator | sleep/engine.py | Borbély two-process |
+| Neural efficiency index | intelligence/effectiveness.py | Novel |
+| Discovery Engine (5-axis) | intelligence/discovery.py | Novel (cross-domain) |
+| Session Context readiness | intelligence/session_context.py | Novel (6-dimensional) |

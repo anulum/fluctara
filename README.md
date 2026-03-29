@@ -30,8 +30,8 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **Rust Engine** | 13 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics |
 | **API Surface** | 67 REST routers (734 routes), 7 WebSocket streams, Pydantic request/response models |
 | **ORM Layer** | 36 SQLAlchemy-backed engines, Alembic migrations, repository pattern |
-| **Test Coverage** | 4,150+ tests (3,514 Python + 448 Rust), 90% coverage gate in CI |
-| **Unprecedented** | Heun integrator, Welch PSD, sample entropy, DFA, chirped beats, ISO 226, stochastic resonance, IAF-relative targeting, closed-loop PID adaptation, sigmoid transitions, adverse event tracking, ultradian BRAC |
+| **Test Coverage** | 4,200+ tests (3,600+ Python + 469 Rust), 90% coverage gate in CI |
+| **Unprecedented (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
 
