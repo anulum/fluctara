@@ -1204,6 +1204,7 @@ impl PyMultiCarrierMixer {
             sample_rate,
             master_amplitude,
             ramp_seconds,
+            loudness_normalise: true,
         };
 
         Ok(Self {
