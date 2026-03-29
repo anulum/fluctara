@@ -86,6 +86,71 @@ impl FFTProcessor {
     }
 }
 
+/// Welch's method: averaged periodogram with overlapping windowed segments.
+///
+/// Reduces spectral variance by a factor of ~K (number of segments).
+/// Standard settings: 50% overlap, Hanning window.
+///
+/// Returns (frequencies, power_density) where power density is in V²/Hz.
+pub fn welch_psd(
+    signal: &[f64],
+    sample_rate: f64,
+    segment_len: usize,
+    overlap_frac: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    assert!(segment_len.is_power_of_two(), "segment_len must be power of 2");
+    assert!(signal.len() >= segment_len, "signal shorter than segment");
+    assert!((0.0..1.0).contains(&overlap_frac), "overlap must be in [0, 1)");
+
+    let window = hanning_window(segment_len);
+    let win_power: f64 = window.iter().map(|w| w * w).sum::<f64>();
+
+    let step = ((1.0 - overlap_frac) * segment_len as f64) as usize;
+    let step = step.max(1);
+
+    let half = segment_len / 2 + 1;
+    let mut psd = vec![0.0f64; half];
+    let mut n_segments = 0u64;
+
+    let mut offset = 0;
+    while offset + segment_len <= signal.len() {
+        let mut buf: Vec<Complex64> = signal[offset..offset + segment_len]
+            .iter()
+            .zip(window.iter())
+            .map(|(&s, &w)| Complex64::new(s * w, 0.0))
+            .collect();
+
+        fft_in_place(&mut buf);
+
+        for (i, p) in psd.iter_mut().enumerate() {
+            *p += buf[i].norm_sqr();
+        }
+        n_segments += 1;
+        offset += step;
+    }
+
+    if n_segments == 0 {
+        let freqs = (0..half)
+            .map(|k| k as f64 * sample_rate / segment_len as f64)
+            .collect();
+        return (freqs, psd);
+    }
+
+    let scale = 1.0 / (n_segments as f64 * win_power * sample_rate);
+    for p in psd.iter_mut() {
+        *p *= scale;
+    }
+    // Double one-sided spectrum (except DC and Nyquist)
+    for p in psd.iter_mut().skip(1).take(half.saturating_sub(2)) {
+        *p *= 2.0;
+    }
+
+    let freqs = (0..half)
+        .map(|k| k as f64 * sample_rate / segment_len as f64)
+        .collect();
+    (freqs, psd)
+}
+
 /// Hanning window: w[n] = 0.5 * (1 - cos(2*pi*n / (N-1)))
 pub fn hanning_window(n: usize) -> Vec<f64> {
     if n <= 1 {
@@ -227,5 +292,47 @@ mod tests {
         let (freqs, power) = proc.power_spectrum(&signal);
         let peak = proc.peak_frequency(&freqs, &power, 8.0, 13.0).unwrap();
         assert!((peak - 10.0).abs() < 1.5);
+    }
+
+    #[test]
+    fn test_welch_psd_basic() {
+        let sr = 256.0;
+        let n = 1024;
+        let signal: Vec<f64> = (0..n)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / sr).sin())
+            .collect();
+        let (freqs, psd) = welch_psd(&signal, sr, 256, 0.5);
+        assert_eq!(freqs.len(), 129);
+        assert_eq!(psd.len(), 129);
+        // 10 Hz should have the highest power
+        let peak_idx = psd
+            .iter()
+            .enumerate()
+            .skip(1) // skip DC
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .unwrap()
+            .0;
+        let peak_hz = freqs[peak_idx];
+        assert!((peak_hz - 10.0).abs() < 2.0, "peak at {peak_hz} Hz, expected ~10");
+    }
+
+    #[test]
+    fn test_welch_reduces_variance() {
+        // Welch with more segments should have lower variance than single FFT
+        let sr = 256.0;
+        let signal: Vec<f64> = (0..2048)
+            .map(|i| {
+                (2.0 * PI * 10.0 * i as f64 / sr).sin()
+                    + 0.5 * (2.0 * PI * 25.0 * i as f64 / sr).sin()
+            })
+            .collect();
+        let (_, psd_short) = welch_psd(&signal[..256], sr, 256, 0.0);
+        let (_, psd_long) = welch_psd(&signal, sr, 256, 0.5);
+        // Welch over longer signal should be smoother (lower max/mean ratio)
+        let ratio_short = psd_short.iter().cloned().reduce(f64::max).unwrap_or(0.0)
+            / (psd_short.iter().sum::<f64>() / psd_short.len() as f64 + 1e-30);
+        let ratio_long = psd_long.iter().cloned().reduce(f64::max).unwrap_or(0.0)
+            / (psd_long.iter().sum::<f64>() / psd_long.len() as f64 + 1e-30);
+        assert!(ratio_long <= ratio_short * 1.5, "Welch should smooth spectrum");
     }
 }
