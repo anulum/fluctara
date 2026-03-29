@@ -38,6 +38,10 @@ pub struct HRVMetrics {
     pub stress_index: f64,
     pub recovery_index: f64,
     pub coherence_score: f64,
+    /// Sample entropy (Richman & Moorman 2000). Lower = more regular.
+    pub sample_entropy: f64,
+    /// DFA scaling exponent α (Peng et al. 1995). α≈1.0 = fractal; α>1.5 = correlated.
+    pub dfa_alpha: f64,
     pub state: HRVState,
 }
 
@@ -103,6 +107,10 @@ impl HRVAnalyzer {
 
         let state = classify_state(rmssd, mean_hr, lf_hf_ratio);
 
+        let r_tolerance = 0.2 * sdnn;
+        let samp_en = compute_sample_entropy(rr, 2, r_tolerance);
+        let dfa = compute_dfa_alpha(rr);
+
         Some(HRVMetrics {
             mean_rr_ms: mean_rr,
             mean_hr_bpm: mean_hr,
@@ -115,6 +123,8 @@ impl HRVAnalyzer {
             stress_index,
             recovery_index,
             coherence_score,
+            sample_entropy: samp_en,
+            dfa_alpha: dfa,
             state,
         })
     }
@@ -175,6 +185,119 @@ fn compute_recovery_index(rmssd: f64, pnn50: f64) -> f64 {
     let rmssd_norm = (rmssd / 100.0).clamp(0.0, 1.0) * 100.0;
     let pnn50_norm = pnn50.clamp(0.0, 100.0);
     (0.6 * rmssd_norm + 0.4 * pnn50_norm).clamp(0.0, 100.0)
+}
+
+/// Sample entropy (Richman & Moorman 2000): regularity measure.
+/// m = embedding dimension (typically 2), r = tolerance (typically 0.2*SDNN).
+fn compute_sample_entropy(data: &[f64], m: usize, r: f64) -> f64 {
+    let n = data.len();
+    if n < m + 2 || r <= 0.0 {
+        return 0.0;
+    }
+
+    let count_matches = |dim: usize| -> u64 {
+        let mut count = 0u64;
+        for i in 0..n - dim {
+            for j in (i + 1)..n - dim {
+                let max_diff = (0..dim)
+                    .map(|k| (data[i + k] - data[j + k]).abs())
+                    .fold(0.0f64, f64::max);
+                if max_diff < r {
+                    count += 1;
+                }
+            }
+        }
+        count
+    };
+
+    let b = count_matches(m) as f64;
+    let a = count_matches(m + 1) as f64;
+
+    if b == 0.0 {
+        return 0.0;
+    }
+    -(a / b).ln()
+}
+
+/// DFA scaling exponent α (Peng et al. 1995): fractal structure of RR series.
+/// Returns α from log-log regression of fluctuation F(n) vs box size n.
+fn compute_dfa_alpha(data: &[f64]) -> f64 {
+    let n = data.len();
+    if n < 16 {
+        return 1.0; // insufficient data
+    }
+
+    // Cumulative sum of mean-subtracted series
+    let mean = data.iter().sum::<f64>() / n as f64;
+    let mut y = vec![0.0; n];
+    y[0] = data[0] - mean;
+    for i in 1..n {
+        y[i] = y[i - 1] + (data[i] - mean);
+    }
+
+    // Box sizes: 4, 8, 16, ... up to n/4
+    let mut log_n = Vec::new();
+    let mut log_f = Vec::new();
+    let mut box_size = 4usize;
+
+    while box_size <= n / 4 {
+        let n_boxes = n / box_size;
+        let mut total_fluct = 0.0;
+
+        for b in 0..n_boxes {
+            let start = b * box_size;
+            let end = start + box_size;
+            // Linear detrend within box
+            let (sx, sy, sxx, sxy) = (0..box_size).fold(
+                (0.0, 0.0, 0.0, 0.0),
+                |(sx, sy, sxx, sxy), k| {
+                    let x = k as f64;
+                    let yv = y[start + k];
+                    (sx + x, sy + yv, sxx + x * x, sxy + x * yv)
+                },
+            );
+            let bs = box_size as f64;
+            let denom = bs * sxx - sx * sx;
+            let (slope, intercept) = if denom.abs() > 1e-30 {
+                let s = (bs * sxy - sx * sy) / denom;
+                let i = (sy - s * sx) / bs;
+                (s, i)
+            } else {
+                (0.0, sy / bs)
+            };
+
+            let mut rms = 0.0;
+            for k in 0..box_size {
+                let trend = intercept + slope * k as f64;
+                let diff = y[start + k] - trend;
+                rms += diff * diff;
+            }
+            total_fluct += rms / bs;
+        }
+
+        let f_n = (total_fluct / n_boxes as f64).sqrt();
+        if f_n > 0.0 {
+            log_n.push((box_size as f64).ln());
+            log_f.push(f_n.ln());
+        }
+        box_size *= 2;
+    }
+
+    if log_n.len() < 2 {
+        return 1.0;
+    }
+
+    // Linear regression: log_f = α * log_n + c
+    let m = log_n.len() as f64;
+    let sum_x: f64 = log_n.iter().sum();
+    let sum_y: f64 = log_f.iter().sum();
+    let sum_xy: f64 = log_n.iter().zip(log_f.iter()).map(|(x, y)| x * y).sum();
+    let sum_xx: f64 = log_n.iter().map(|x| x * x).sum();
+    let denom = m * sum_xx - sum_x * sum_x;
+    if denom.abs() < 1e-30 {
+        return 1.0;
+    }
+    ((m * sum_xy - sum_x * sum_y) / denom).clamp(0.0, 2.5)
 }
 
 fn classify_state(rmssd: f64, hr: f64, lf_hf: f64) -> HRVState {
