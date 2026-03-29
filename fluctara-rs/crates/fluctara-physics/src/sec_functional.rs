@@ -1,16 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SEC Functional (Lyapunov Stability)
-// Ported from: research/physics/sec_functional.py
-// ─────────────────────────────────────────────────────────────────────
-//! Sustainable Ethical Coherence (SEC) as a Lyapunov functional.
-//!
-//! V(θ) = V_coupling + V_frequency + V_entropy
-//!
-//! - V_coupling = Σ_{n,m} K_nm [1 - cos(θ_n - θ_m)]
-//! - V_frequency = λ_ω Σ_n (dθ_n/dt - ω_n)²
-//! - V_entropy = -λ_S Σ_n log(p_n + ε) (phase distribution)
-//!
-//! Maps to CoherenceScore: score = 1 - V_normalised.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SEC Functional (Lyapunov Stability)
 
 use serde::{Deserialize, Serialize};
 

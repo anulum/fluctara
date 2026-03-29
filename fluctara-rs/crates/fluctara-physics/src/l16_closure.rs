@@ -1,15 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — L16 Cybernetic Closure
-// Ported from: research/physics/l16_closure.py
-// ─────────────────────────────────────────────────────────────────────
-//! L16 Director closure: PI controllers, Lyapunov health, PLV gate, refusal rules.
-//!
-//! The L16 Director layer provides cybernetic closure over the SSGF engine:
-//!   - PI controllers with anti-windup for cost-term weights
-//!   - H_rec Lyapunov candidate (attractor alignment + predictive error + entropy flux)
-//!   - PLV precedence gate (L7/L9 writes blocked unless sustained PLV > threshold)
-//!   - Refusal rules (if H_rec rises K consecutive steps → reduce lr_z, D_theta,
-//!     widen tau_d)
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — L16 Cybernetic Closure
 
 use serde::{Deserialize, Serialize};
 

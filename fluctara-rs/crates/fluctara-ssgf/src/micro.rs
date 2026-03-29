@@ -1,15 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Micro-Cycle Engine
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/micro.py
-// ─────────────────────────────────────────────────────────────────────
-//! Kuramoto micro-cycle with geometry feedback and PGBO coupling.
-//!
-//!   dθ_n/dt = Ω_n
-//!           + Σ_m K_nm sin(θ_m - θ_n)         (baseline coupling)
-//!           + σ_g Σ_m W_nm sin(θ_m - θ_n)     (geometry feedback)
-//!           + pgbo_w Σ_m h_nm sin(θ_m - θ_n)  (PGBO coupling)
-//!           + F cos(θ_n)                       (external field)
-//!           + η_n                              (noise)
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Micro-Cycle Engine
 
 use fluctara_physics::SimpleRng;
 

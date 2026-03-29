@@ -1,21 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — TCBO (Topological Consciousness Boundary Observable)
-// Ported from: research/consciousness/tcbo.py
-// ─────────────────────────────────────────────────────────────────────
-//! Topological Consciousness Boundary Observable (TCBO).
-//!
-//! Extracts a single scalar p_h1(t) in [0, 1] from multichannel phase data
-//! via persistent homology (H1 cycles). When p_h1 > tau_h1 (default 0.72),
-//! the "consciousness gate" opens.
-//!
-//! Pipeline:
-//!   1. Multichannel signal -> delay embedding (Takens' theorem)
-//!   2. Sliding window -> point cloud
-//!   3. H1 persistence estimation (spread-based fallback)
-//!   4. Max H1 persistence -> logistic squash -> p_h1
-//!
-//! Note: This Rust implementation uses a spread-based fallback for persistence
-//! estimation. For production TDA, use the Python TCBO with ripser.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — TCBO (Topological Consciousness Boundary Observable)
 
 use serde::{Deserialize, Serialize};
 

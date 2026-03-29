@@ -1,14 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Decoders (z → W)
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/decoder.py
-// ─────────────────────────────────────────────────────────────────────
-//! Latent vector z → weight matrix W decoders.
-//!
-//! Two decoders:
-//!   - `gram_softplus`: z → symmetric A → softplus(A) → zero-diag
-//!   - `rbf`: z as N coordinates → exp(-||z_i - z_j||^2 / (2σ²))
-//!
-//! Both guarantee: W ≥ 0, W = W^T, diag(W) = 0.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Decoders (z → W)
 
 use serde::{Deserialize, Serialize};
 

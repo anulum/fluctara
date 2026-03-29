@@ -1,21 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Geometry Engine
-// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-// License: GNU AGPL v3 | Commercial licensing available
-// ─────────────────────────────────────────────────────────────────────
-//! Stochastic Synthesis of Geometric Fields (SSGF).
-//!
-//! Two-timescale engine converting Kuramoto microcycles into stable
-//! geometry carriers W(t), with spectral observables (Fiedler value,
-//! spectral gap) feeding back to stabilise the oscillator dynamics.
-//!
-//! Architecture:
-//!   - NodeSpace: pre-allocated state container
-//!   - Decoder: z → W (gram_softplus or RBF)
-//!   - MicroCycleEngine: Kuramoto + geometry feedback + PGBO coupling
-//!   - SpectralBridge: normalised Laplacian → eigenpairs (Jacobi)
-//!   - Costs: 8 cost terms → U_total
-//!   - SSGFEngine: 10-step outer-cycle orchestrator
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Geometry Engine
 
 pub mod costs;
 pub mod decoder;

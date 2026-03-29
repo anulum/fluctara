@@ -1,13 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Fluctara Engine Core Engine
-// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-// License: GNU AGPL v3 | Commercial licensing available
-// ─────────────────────────────────────────────────────────────────────
-//! Core scoring engine, token gating, and safety kernel for
-//! real-time AI output verification.
-//!
-//! The entire hot path (scoring + gating) must complete in ≤50ms
-//! as specified in the Fluctara Prevention Protocols §2.2.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Fluctara Engine Core Engine
 
 pub mod bayesian;
 pub mod kernel;

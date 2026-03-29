@@ -1,10 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Layer Cost Terms
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/costs.py
-// ─────────────────────────────────────────────────────────────────────
-//! Eight cost terms for the SSGF outer-cycle gradient descent:
-//!   C_micro, C7_symbolic, C8_phase, C9_memory, C10_boundary,
-//!   R_graph, C4_tcbo, C_pgbo → U_total (weighted sum).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Layer Cost Terms
 
 use serde::{Deserialize, Serialize};
 

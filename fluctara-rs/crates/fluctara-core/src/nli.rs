@@ -1,14 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — NLI Backend Interface
-// Ported from: core/nli.py (NLIScorer)
-// ─────────────────────────────────────────────────────────────────────
-//! NLI (Natural Language Inference) backend trait and heuristic
-//! fallback implementation.
-//!
-//! In production, the real NLI model (DeBERTa or ONNX) runs behind
-//! this trait — either via ONNX Runtime embedded in Rust, or via
-//! gRPC/HTTP to an external inference server. The heuristic fallback
-//! provides deterministic scoring for testing.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — NLI Backend Interface
 
 /// Trait for NLI backends.
 ///

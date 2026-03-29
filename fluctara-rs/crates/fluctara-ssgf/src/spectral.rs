@@ -1,11 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Spectral Bridge
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/spectral.py
-// ─────────────────────────────────────────────────────────────────────
-//! W → normalised Laplacian → eigenpairs with gauge fixing.
-//!
-//! Includes a pure-Rust cyclic Jacobi eigensolver for symmetric matrices.
-//! For N=16, convergence is fast (typically <10 sweeps).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Spectral Bridge
 
 /// Gauge-fixing method for temporal eigenvector continuity.
 #[derive(Debug, Clone, Copy, PartialEq)]

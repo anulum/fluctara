@@ -1,9 +1,10 @@
-# Fluctara Engine
-# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
-# ORCID: https://orcid.org/0009-0009-3560-0851
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# License: GNU AGPL v3 | Commercial licensing available
+# Fluctara — Cognitive Battery
 """GENUS cognitive battery: face-name, digit span, trail making, verbal fluency,
 stroop, n-back, clock drawing, ADAS-Cog composite, CDR-SB."""
 

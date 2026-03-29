@@ -1,19 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Fluctara Engine SSGF Benchmarks
-// ─────────────────────────────────────────────────────────────────────
-//! Criterion benchmarks for the SSGF geometry engine.
-//!
-//! Covers every hot-path component:
-//!   - Decoders (gram_softplus, rbf)
-//!   - Micro-cycle engine (single step, full microcycle)
-//!   - Spectral bridge (Laplacian + Jacobi eigensolver + gauge)
-//!   - Cost terms (individual + composite U_total)
-//!   - Finite-difference gradient
-//!   - Full outer-cycle step
-//!   - Audio mapping
-//!
-//! All timings must stay well under the 50 ms deadline
-//! (Fluctara Prevention Protocols §2.2).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Fluctara Engine SSGF Benchmarks
 
 use criterion::{Criterion, black_box, criterion_group, criterion_main};
 

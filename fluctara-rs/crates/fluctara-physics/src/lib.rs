@@ -1,10 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SCPN Physics Engine
-// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-// License: GNU AGPL v3 | Commercial licensing available
-// ─────────────────────────────────────────────────────────────────────
-//! SCPN physics: UPDE Kuramoto integrator, L16 cybernetic closure,
-//! and SEC Lyapunov functional for the 16-layer hierarchy.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SCPN Physics Engine
 
 pub mod cgp;
 pub mod l16_closure;

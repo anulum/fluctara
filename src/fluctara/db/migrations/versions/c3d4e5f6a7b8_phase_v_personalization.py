@@ -1,5 +1,10 @@
-# Fluctara Engine
-# License: GNU AGPL v3 | Commercial licensing available
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — C3d4e5f6a7b8 Phase V Personalization
 """Phase V: add personalization columns to profiles + questionnaire_responses table.
 
 Revision ID: c3d4e5f6a7b8

@@ -1,14 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Safety Kernel (Output Gate) + Streaming Kernel
-// Ported from: core/kernel.py + streaming.py
-// ─────────────────────────────────────────────────────────────────────
-//! Token-level safety gate that monitors coherence in real-time
-//! and severs the output stream if coherence drops below the hard
-//! safety limit.
-//!
-//! Two variants:
-//! - `SafetyKernel` — basic per-token hard limit check.
-//! - `StreamingKernel` — sliding window + downward trend detection.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Safety Kernel (Output Gate) + Streaming Kernel
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

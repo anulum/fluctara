@@ -1,12 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Ground Truth Store (RAG Interface)
-// Ported from: core/knowledge.py + vector_store.py
-// ─────────────────────────────────────────────────────────────────────
-//! RAG (Retrieval-Augmented Generation) interface for fact retrieval.
-//!
-//! The in-memory backend provides keyword matching for testing and
-//! low-latency (<1ms) retrieval. Production deployments can plug in
-//! ChromaDB or any vector DB via the `GroundTruthStore` trait.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Ground Truth Store (RAG Interface)
 
 use std::collections::HashMap;
 

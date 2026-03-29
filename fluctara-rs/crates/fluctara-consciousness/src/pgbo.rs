@@ -1,20 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — PGBO (Phase→Geometry Bridge Operator)
-// Ported from: research/consciousness/pgbo.py
-// ─────────────────────────────────────────────────────────────────────
-//! Phase→Geometry Bridge Operator (PGBO).
-//!
-//! Converts coherent phase dynamics into a symmetric rank-2 tensor field
-//! h_munu that modulates propagation and coupling.
-//!
-//! Key equations:
-//!   u_mu   = dphi_mu - alpha * A_mu       (covariant phase-flow drive)
-//!   h_munu = kappa * u_mu outer u_mu      (induced geometry proxy)
-//!
-//! Properties:
-//!   - h_munu is symmetric and positive semi-definite
-//!   - grows with coherence intensity (proportional to |u|^2)
-//!   - optional traceless projection isolates shear effects
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — PGBO (Phase→Geometry Bridge Operator)
 
 use serde::{Deserialize, Serialize};
 

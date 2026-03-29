@@ -1,13 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SCPN Canonical Parameters
-// Ported from: research/physics/scpn_params.py
-// ─────────────────────────────────────────────────────────────────────
-//! Canonical Omega_n (natural frequencies) and Knm (coupling matrix)
-//! for the 16-layer SCPN hierarchy.
-//!
-//! Data sources:
-//!   - Omega_n: parameter_catalogue_full.yaml lines 542-925
-//!   - Knm: HolonomicAtlas/src/knm_tools/knm_matrix_calculator.py
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SCPN Canonical Parameters
 
 pub const N_LAYERS: usize = 16;
 

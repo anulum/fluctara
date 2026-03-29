@@ -1,8 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Fluctara Engine Scoring Benchmarks
-// ─────────────────────────────────────────────────────────────────────
-//! Criterion benchmarks proving the hot path completes within the
-//! 50 ms deadline specified in Fluctara Prevention Protocols §2.2.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Fluctara Engine Scoring Benchmarks
 
 use std::sync::Arc;
 

@@ -1,20 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — UPDE Kuramoto Integrator
-// Ported from: research/physics/l16_mechanistic.py
-// ─────────────────────────────────────────────────────────────────────
-//! Stochastic integrator for the Unified Phase Dynamics Equation:
-//!
-//!   dθ_n/dt = Ω_n + Σ_m K_nm sin(θ_m - θ_n) + F cos(θ_n) + η_n
-//!
-//! Supports two schemes:
-//! - **Euler-Maruyama**: O(√dt) strong convergence (legacy, faster)
-//! - **Heun (stochastic trapezoidal)**: O(dt) strong convergence (default)
-//!
-//! Heun's method evaluates drift at both endpoints and averages,
-//! yielding superior accuracy for nonlinear drift (the F cos θ term)
-//! at ~2× computational cost per step.
-//!
-//! Pre-allocated scratch arrays for zero-alloc hot-path execution.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — UPDE Kuramoto Integrator
 
 use serde::{Deserialize, Serialize};
 

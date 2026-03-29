@@ -1,10 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Fluctara Engine Types
-// Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-// License: GNU AGPL v3 | Commercial licensing available
-// ─────────────────────────────────────────────────────────────────────
-//! Type definitions, configuration, and error hierarchy for the
-//! Fluctara Engine — the real-time safety gate for Director-Class AI.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Fluctara Engine Types
 
 pub mod config;
 pub mod error;

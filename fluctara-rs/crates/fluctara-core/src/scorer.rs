@@ -1,15 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — Coherence Scorer (Dual-Entropy Oversight)
-// Ported from: core/scorer.py
-// ─────────────────────────────────────────────────────────────────────
-//! Dual-entropy coherence scorer for AI output verification.
-//!
-//! Computes a composite coherence score from two independent signals:
-//! - **Logical divergence** (H_logical): NLI contradiction probability.
-//! - **Factual divergence** (H_factual): Ground-truth deviation via RAG.
-//!
-//! The coherence score is `1 - (w_logic * H_logical + w_fact * H_factual)`.
-//! When the score falls below `threshold`, the output is rejected.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Coherence Scorer (Dual-Entropy Oversight)
 
 use std::collections::VecDeque;
 use std::sync::Arc;

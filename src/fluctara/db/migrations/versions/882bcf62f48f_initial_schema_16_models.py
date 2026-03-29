@@ -1,9 +1,10 @@
-# Fluctara Engine
-# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
-# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
-# ORCID: https://orcid.org/0009-0009-3560-0851
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# License: GNU AGPL v3 | Commercial licensing available
+# Fluctara — 882bcf62f48f Initial Schema 16 Models
 """initial schema — 16 models
 
 Revision ID: 882bcf62f48f

@@ -1,18 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF Engine (Outer-Cycle Orchestrator)
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/outer_cycle.py
-// ─────────────────────────────────────────────────────────────────────
-//! Ten-step outer cycle:
-//!   1. Decode z → W
-//!   2. Verify W (symmetric, non-negative, zero diagonal)
-//!   3. PGBO: compute h_munu from phase gradients
-//!   4. Run micro-cycle (Kuramoto + geometry feedback + PGBO)
-//!   5. Spectral bridge: W → Laplacian → eigenpairs
-//!   6. Verify eigenvalue ordering
-//!   7. Compute cost terms
-//!   8. Gradient update: z -= lr_z · ∇_z U_total
-//!   9. L16 closure: PI controllers + PLV gate + refusal
-//!   10. Log step
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF Engine (Outer-Cycle Orchestrator)
 
 use serde::{Deserialize, Serialize};
 

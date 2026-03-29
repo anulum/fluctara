@@ -1,11 +1,10 @@
-// ─────────────────────────────────────────────────────────────────────
-// Fluctara Engine — SSGF NodeSpace
-// Mirrors: SCPN-CODEBASE/optimizations/ssgf/node_space.py
-// ─────────────────────────────────────────────────────────────────────
-//! Pre-allocated state container for the SSGF outer cycle.
-//!
-//! Stores latent vector z, phases θ, weight matrix W, eigenpairs,
-//! target geometry φ_target, and boundary mask.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — SSGF NodeSpace
 
 use fluctara_physics::SimpleRng;
 
