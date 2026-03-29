@@ -1,0 +1,280 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""Integration tests for /api/v1/billing endpoints."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import billing as billing_mod
+from fluctara.billing.engine import BillingEngine
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_app = None
+
+
+def _fresh_client():
+    global _app
+    if _app is None:
+        _app = create_app()
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def _reset_billing_engine():
+    """Give each test a clean BillingEngine so state doesn't leak."""
+    billing_mod._engine = BillingEngine()
+    yield
+    billing_mod._engine = None
+
+
+# ── helpers ──────────────────────────────────────────────────────────
+
+
+def _create_checkout(client, *, user_id="u1", tier="PREMIUM", interval="monthly"):
+    return client.post(
+        "/api/v1/billing/checkout/session",
+        json={"user_id": user_id, "tier": tier, "interval": interval},
+    )
+
+
+def _complete(client, session_id):
+    return client.post(f"/api/v1/billing/checkout/complete/{session_id}")
+
+
+# ── 1. Create checkout session (PREMIUM monthly) ────────────────────
+
+
+def test_checkout_premium_monthly():
+    c = _fresh_client()
+    r = _create_checkout(c, tier="PREMIUM", interval="monthly")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["tier"] == "PREMIUM"
+    assert d["interval"] == "monthly"
+    assert d["amount_cents"] == 999  # $9.99
+    assert d["session_id"]
+    assert "demo=true" in d["url"]
+
+
+# ── 2. Create checkout session (PRO yearly) ─────────────────────────
+
+
+def test_checkout_pro_yearly():
+    c = _fresh_client()
+    r = _create_checkout(c, tier="PRO", interval="yearly")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["tier"] == "PRO"
+    assert d["interval"] == "yearly"
+    assert d["amount_cents"] == 19999  # $199.99
+
+
+# ── 3. Complete checkout and get subscription ────────────────────────
+
+
+def test_complete_checkout_creates_subscription():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+
+    r = _complete(c, sid)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["tier"] == "PREMIUM"
+    assert d["status"] == "active"
+    assert d["subscription_id"]
+    assert d["current_period_end"]
+
+
+# ── 4. Subscription before and after checkout ────────────────────────
+
+
+def test_subscription_before_checkout():
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/subscription/u1")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["tier"] == "FREE"
+    assert d["status"] == "none"
+
+
+def test_subscription_after_checkout():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+    _complete(c, sid)
+
+    r = c.get("/api/v1/billing/subscription/u1")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["tier"] == "PREMIUM"
+    assert d["status"] == "active"
+    assert d["interval"] == "monthly"
+    assert d["user_id"] == "u1"
+
+
+# ── 5. User tier (default FREE, after upgrade) ──────────────────────
+
+
+def test_tier_default_free():
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/tier/unknown_user")
+    assert r.status_code == 200
+    assert r.json()["tier"] == "FREE"
+
+
+def test_tier_after_upgrade():
+    c = _fresh_client()
+    sid = _create_checkout(c, tier="PRO").json()["session_id"]
+    _complete(c, sid)
+
+    r = c.get("/api/v1/billing/tier/u1")
+    assert r.status_code == 200
+    assert r.json()["tier"] == "PRO"
+
+
+# ── 6. Cancel subscription ──────────────────────────────────────────
+
+
+def test_cancel_subscription():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+    _complete(c, sid)
+
+    r = c.post("/api/v1/billing/subscription/cancel", json={"user_id": "u1"})
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+
+    # tier falls back to FREE after cancel
+    r2 = c.get("/api/v1/billing/tier/u1")
+    assert r2.json()["tier"] == "FREE"
+
+
+def test_cancel_nonexistent_subscription():
+    c = _fresh_client()
+    r = c.post("/api/v1/billing/subscription/cancel", json={"user_id": "nobody"})
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+
+
+# ── 7. Invoices (empty, after checkout) ──────────────────────────────
+
+
+def test_invoices_empty():
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/invoices/u1")
+    assert r.status_code == 200
+    assert r.json()["invoices"] == []
+
+
+def test_invoices_after_checkout():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+    _complete(c, sid)
+
+    r = c.get("/api/v1/billing/invoices/u1")
+    assert r.status_code == 200
+    invs = r.json()["invoices"]
+    assert len(invs) == 1
+    assert invs[0]["amount_cents"] == 999
+    assert invs[0]["user_id"] == "u1"
+    assert invs[0]["status"] == "paid"
+
+
+# ── 8. Webhook checkout.session.completed ────────────────────────────
+
+
+def test_webhook_checkout_completed():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+
+    r = c.post(
+        "/api/v1/billing/webhook",
+        json={
+            "type": "checkout.session.completed",
+            "data": {"object": {"metadata": {"fluctara_session_id": sid}}},
+        },
+    )
+    assert r.status_code == 200
+    d = r.json()
+    assert d["action"] == "subscription_created"
+    assert d["ok"] is True
+
+    # subscription should now exist
+    r2 = c.get("/api/v1/billing/tier/u1")
+    assert r2.json()["tier"] == "PREMIUM"
+
+
+# ── 9. Webhook unknown event ────────────────────────────────────────
+
+
+def test_webhook_unknown_event():
+    c = _fresh_client()
+    r = c.post(
+        "/api/v1/billing/webhook",
+        json={"type": "some.unknown.event", "data": {"object": {}}},
+    )
+    assert r.status_code == 200
+    d = r.json()
+    assert d["action"] == "ignored"
+    assert d["event_type"] == "some.unknown.event"
+
+
+# ── 10. Billing mode (demo) ─────────────────────────────────────────
+
+
+def test_billing_mode_demo():
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/mode")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["live"] is False
+    assert d["mode"] == "demo"
+
+
+# ── 11. Invalid tier rejection ───────────────────────────────────────
+
+
+def test_invalid_tier_rejected():
+    c = _fresh_client()
+    r = c.post(
+        "/api/v1/billing/checkout/session",
+        json={"user_id": "u1", "tier": "INVALID", "interval": "monthly"},
+    )
+    assert r.status_code == 422  # Pydantic validation
+
+
+def test_invalid_interval_rejected():
+    c = _fresh_client()
+    r = c.post(
+        "/api/v1/billing/checkout/session",
+        json={"user_id": "u1", "tier": "PREMIUM", "interval": "weekly"},
+    )
+    assert r.status_code == 422
+
+
+# ── edge cases ───────────────────────────────────────────────────────
+
+
+def test_complete_invalid_session():
+    c = _fresh_client()
+    r = _complete(c, "nonexistent_session_id")
+    assert r.status_code == 200
+    assert "error" in r.json()
+
+
+def test_complete_already_completed():
+    c = _fresh_client()
+    sid = _create_checkout(c).json()["session_id"]
+    _complete(c, sid)
+
+    r = _complete(c, sid)
+    assert r.status_code == 200
+    assert "error" in r.json()

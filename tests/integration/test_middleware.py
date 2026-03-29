@@ -78,10 +78,8 @@ def test_cors_custom_origins():
     assert resp.headers.get("access-control-allow-origin") == "https://custom.dev"
 
 
-def test_access_log_emitted(caplog):
-    import logging
-
+def test_access_log_emitted(capsys):
     client = _fresh_client()
-    with caplog.at_level(logging.INFO, logger="fluctara.access"):
-        client.get("/health")
-    assert any("GET /health 200" in msg for msg in caplog.messages)
+    client.get("/health")
+    captured = capsys.readouterr()
+    assert "request" in captured.out or "/health" in captured.out

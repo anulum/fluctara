@@ -55,29 +55,31 @@ async def cymatics_stream(ws: WebSocket) -> None:
                     engine = CymaticsEngine()
                 fx = msg.get("freq_x", 3.0)
                 fy = msg.get("freq_y", 4.0)
-                phase = msg.get("phase_offset", 0.0)
-                pattern = engine.lissajous(freq_x=fx, freq_y=fy, phase_offset=phase)
+                phase = msg.get("phase", 0.0)
+                pattern = engine.lissajous(freq_x=fx, freq_y=fy, phase=phase)
                 await ws.send_json({"type": "pattern", **pattern})
 
             elif action == "oscilloscope":
                 if engine is None:
                     engine = CymaticsEngine()
-                frequency = msg.get("frequency", 10.0)
-                sr = msg.get("sample_rate", 256.0)
-                duration = msg.get("duration_s", 1.0)
+                frequencies = msg.get("frequencies", [10.0])
+                amplitudes = msg.get("amplitudes")
+                duration_ms = msg.get("duration_ms", 50.0)
+                sr = msg.get("sample_rate", 44100)
                 pattern = engine.oscilloscope(
-                    frequency=frequency, sample_rate=sr, duration_s=duration,
+                    frequencies=frequencies, amplitudes=amplitudes,
+                    duration_ms=duration_ms, sample_rate=sr,
                 )
                 await ws.send_json({"type": "pattern", **pattern})
 
             elif action == "spectrum":
                 if engine is None:
                     engine = CymaticsEngine()
-                frequencies = msg.get("frequencies", [10.0])
-                amplitudes = msg.get("amplitudes", [1.0])
-                sr = msg.get("sample_rate", 256.0)
+                frequencies = msg.get("frequencies")
+                signal = msg.get("signal")
+                sr = msg.get("sample_rate", 44100)
                 pattern = engine.spectrum(
-                    frequencies=frequencies, amplitudes=amplitudes, sample_rate=sr,
+                    signal=signal, frequencies=frequencies, sample_rate=sr,
                 )
                 await ws.send_json({"type": "pattern", **pattern})
 
