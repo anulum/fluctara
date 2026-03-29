@@ -6,5 +6,6 @@
 # License: GNU AGPL v3 | Commercial licensing available
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.frequency_controller import FrequencyController
 
-__all__ = ["ClosedLoopCoordinator"]
+__all__ = ["ClosedLoopCoordinator", "FrequencyController"]

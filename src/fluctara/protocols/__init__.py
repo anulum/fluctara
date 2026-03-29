@@ -6,5 +6,6 @@
 # License: GNU AGPL v3 | Commercial licensing available
 
 from fluctara.protocols.engine import ClinicalProtocolEngine
+from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState
 
-__all__ = ["ClinicalProtocolEngine"]
+__all__ = ["ClinicalProtocolEngine", "PolyvagalClassifier", "PolyvagalState"]
