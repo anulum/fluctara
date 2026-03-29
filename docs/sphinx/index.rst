@@ -44,6 +44,7 @@ the API layer is Python/FastAPI.
    theory/ssgf
    theory/consciousness-gates
    theory/audio-synthesis
+   theory/unprecedented-features
 
 .. toctree::
    :maxdepth: 2
