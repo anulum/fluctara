@@ -100,7 +100,7 @@ impl BandPower {
         powers
             .iter()
             .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
-            .unwrap()
+            .expect("powers array is never empty")
             .1
     }
 

@@ -94,7 +94,7 @@ pub fn best_lag(x: &[f64], y: &[f64], max_lag: i32) -> Option<(i32, f64)> {
     let results = lagged_correlation(x, y, max_lag);
     results
         .into_iter()
-        .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap())
+        .max_by(|a, b| a.1.abs().partial_cmp(&b.1.abs()).unwrap_or(std::cmp::Ordering::Equal))
 }
 
 #[cfg(test)]
