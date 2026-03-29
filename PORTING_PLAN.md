@@ -187,4 +187,5 @@ Fluctara achieves CCW parity when:
 2. ~~All stub modules (≤6 LOC) are fleshed out or reclassified~~ — **DONE**: zero stubs remain
 3. ~~`fluctara serve` handles every workflow CCW handled~~ — **DONE**: 748+ routes, 10 WS endpoints
 4. ~~Test count exceeds 1,400~~ — **DONE**: 1,683+
-5. CCW Standalone becomes archive-only — PENDING (manual step)
+5. ~~CCW Standalone becomes archive-only~~ — PENDING (manual step by Miroslav)
+6. ~~`fluctara.com` frontend covers all user-facing flows~~ — **DONE**: 19 pages, 134 tests (2026-03-29)
