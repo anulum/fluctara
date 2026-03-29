@@ -430,3 +430,133 @@ Neural Efficiency Index
 
 Higher = user needs less stimulus for same effect. Tracks learning
 progression over sessions.
+
+
+Wave 3: Cross-Domain Discovery
+================================
+
+Discovery Engine
+------------------
+
+**Module:** ``intelligence/discovery.py``
+
+Automated cross-domain correlation analysis. No entrainment platform
+searches for patterns across these five dimensions simultaneously:
+
+1. **Session spacing × benefit** — applies learning science's spacing
+   effect (Cepeda et al. 2006) to entrainment. Finds optimal
+   inter-session interval per user.
+
+2. **Time-of-day × EVS response** — builds per-user circadian
+   entrainment acrophase. Fits hour → EVS surface to find peak and
+   trough times.
+
+3. **Pre-session HRV × outcome** — stratifies dose-response by
+   autonomic baseline. Tests if vagal tone gates entrainment
+   effectiveness (Thayer & Lane 2000).
+
+4. **Streak habituation** — detects declining EVS within consecutive
+   session streaks. Recommends rest days when cortical following
+   response decays.
+
+5. **Frequency response** — identifies user's best-responding
+   brainwave band. Maps beat_hz → EVS to find personal sweet spot.
+
+Each analysis yields a ``DiscoveryInsight`` with:
+
+- ``effect_size`` (Pearson r or Cohen's d)
+- ``confidence`` (sample-size-adjusted 0–1)
+- ``actionable`` flag
+- ``recommendation`` (natural language)
+
+
+Session Context Model
+-----------------------
+
+**Module:** ``intelligence/session_context.py``
+
+Pre-session readiness score (0–100) from six weighted dimensions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Dimension
+     - Weight
+     - Source
+   * - Sleep quality
+     - 25%
+     - Prior night wearable data
+   * - HRV baseline
+     - 20%
+     - Pre-session RMSSD
+   * - Circadian alignment
+     - 20%
+     - Chronotype × current hour
+   * - Stress level
+     - 15%
+     - Inverse relationship
+   * - Session spacing
+     - 10%
+     - Gaussian around 36h optimum
+   * - Experience
+     - 10%
+     - Logarithmic learning curve
+
+Readiness score maps to five recommendation tiers from "Excellent
+conditions" through "Not recommended — significant fatigue detected."
+
+
+Heart-Brain Coherence
+-----------------------
+
+**Module:** ``fluctara-signal/coherence.rs``
+
+Measures coupling strength between heart rate variability and cortical
+alpha power. Park et al. (2014) showed HRV gates EEG alpha oscillations.
+
+Computes both concurrent and lagged (1–3 sample) Pearson correlations
+between RR interval series and alpha power time series. Returns the
+maximum absolute correlation as the coherence index (0–1).
+
+.. math::
+
+   \text{HBC} = \max\!\left(|r_{0}|,\, \max_{\tau=1}^{3} |r_{\tau}|\right)
+
+where :math:`r_{\tau} = \text{Pearson}(\text{RR}[:-\tau],\, \alpha[\tau:])`.
+
+**Reference:** Park, H.-D. et al. "Spontaneous fluctuations in neural
+responses to heartbeats predict visual detection," *Nature
+Neuroscience*, 2014.
+
+
+Summary: Feature Count by Wave
+================================
+
+.. list-table::
+   :header-rows: 1
+
+   * - Wave
+     - Features
+     - Rust
+     - Python
+     - Tests
+   * - Wave 1
+     - 11
+     - Heun, Welch, SampEn, DFA, Chirped, ISO 226, Stochastic Resonance
+     - IAF-relative, Closed-loop PID, Sigmoid, Adverse events, Ultradian
+     - 46 Rust + 22 Python
+   * - Wave 2
+     - 12
+     - Spectral entropy, Permutation entropy, 1/f slope, PLV, RSA, Artifact classifier
+     - Dose-response, Washout, Reproducibility, Polyvagal, Sleep debt, Neural efficiency
+     - 22 Rust + 27 Python
+   * - Wave 3
+     - 3
+     - Heart-Brain Coherence
+     - Discovery Engine, Session Context
+     - 4 Rust + 12 Python
+   * - **Total**
+     - **27** (26 unprecedented)
+     - 14 Rust features
+     - 13 Python features
+     - **~135 new tests**
