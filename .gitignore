@@ -46,3 +46,6 @@ docs/internal/
 *.sqlite3
 .coordination/
 CLAUDE.md
+PIPELINE_LOG.md
+PORTING_PLAN.md
+ROADMAP.md
