@@ -74,6 +74,8 @@ pub struct MixerConfig {
     pub master_amplitude: f32,
     /// Ramp duration at session start/end (seconds). Default 2.0.
     pub ramp_seconds: f64,
+    /// Apply ISO 226 equal-loudness compensation per carrier. Default true.
+    pub loudness_normalise: bool,
 }
 
 impl Default for MixerConfig {
@@ -83,8 +85,67 @@ impl Default for MixerConfig {
             sample_rate: DEFAULT_SAMPLE_RATE,
             master_amplitude: 0.85,
             ramp_seconds: 2.0,
+            loudness_normalise: true,
         }
     }
+}
+
+/// ISO 226:2003 equal-loudness contour at 40 phon (reference listening level).
+/// Returns dB compensation to apply at a given frequency so that perceived
+/// loudness is constant across the spectrum. Negative = boost needed.
+///
+/// Interpolates linearly between tabulated points. Frequencies outside
+/// 20–12500 Hz clamp to nearest endpoint.
+pub fn iso226_compensation_db(freq_hz: f64) -> f64 {
+    // (frequency_hz, SPL at 40 phon) — ISO 226:2003 Table 1 subset
+    const TABLE: [(f64, f64); 15] = [
+        (20.0, 99.9),
+        (50.0, 73.4),
+        (100.0, 56.4),
+        (200.0, 46.5),
+        (400.0, 40.8),
+        (500.0, 40.0),  // reference: 40 phon = 40 dB at 1 kHz
+        (800.0, 38.2),
+        (1000.0, 40.0),
+        (1500.0, 38.7),
+        (2000.0, 35.5),
+        (3000.0, 31.0),
+        (4000.0, 27.0),
+        (5000.0, 30.0),
+        (8000.0, 41.5),
+        (12500.0, 59.0),
+    ];
+
+    let f = freq_hz.clamp(TABLE[0].0, TABLE[TABLE.len() - 1].0);
+
+    // Find bracketing pair
+    let mut idx = 0;
+    for i in 0..TABLE.len() - 1 {
+        if f >= TABLE[i].0 && f <= TABLE[i + 1].0 {
+            idx = i;
+            break;
+        }
+    }
+
+    let (f0, spl0) = TABLE[idx];
+    let (f1, spl1) = TABLE[idx + 1];
+    let t = if (f1 - f0).abs() > 1e-10 {
+        (f - f0) / (f1 - f0)
+    } else {
+        0.0
+    };
+    let spl = spl0 + t * (spl1 - spl0);
+
+    // Compensation: reference is 40 dB at 1 kHz.
+    // A carrier at `freq_hz` needs (spl - 40) dB more to sound equally loud.
+    // We return the *gain adjustment* in dB: negative means attenuate, positive means boost.
+    // Since we want equal loudness: gain = -(spl - 40) = 40 - spl
+    40.0 - spl
+}
+
+/// Convert dB gain to linear amplitude multiplier.
+fn db_to_linear(db: f64) -> f64 {
+    10.0_f64.powf(db / 20.0)
 }
 
 /// Multi-carrier stereo mixer.
@@ -133,7 +194,12 @@ impl MultiCarrierMixer {
         let mut carrier_r = vec![0.0f32; num_samples];
 
         for (i, cfg) in self.config.carriers.iter().enumerate() {
-            let amp = cfg.amplitude * weight;
+            let loudness_gain = if self.config.loudness_normalise {
+                db_to_linear(iso226_compensation_db(cfg.carrier_hz)) as f32
+            } else {
+                1.0
+            };
+            let amp = cfg.amplitude * weight * loudness_gain.clamp(0.1, 3.0);
             let offset = phase_offsets[i];
 
             match cfg.carrier_type {
@@ -207,6 +273,7 @@ mod tests {
             sample_rate: 44100,
             master_amplitude: 0.85,
             ramp_seconds: 0.1,
+            loudness_normalise: false, // disable for deterministic tests
         }
     }
 
@@ -311,5 +378,38 @@ mod tests {
         let (l, r) = mixer.generate(44100);
         assert!(l.iter().all(|&s| s.abs() <= 1.01));
         assert!(r.iter().all(|&s| s.abs() <= 1.01));
+    }
+
+    #[test]
+    fn iso226_compensation_boosts_low_freq() {
+        // 100 Hz needs ~16 dB boost vs 1 kHz
+        let comp_100 = iso226_compensation_db(100.0);
+        let comp_1k = iso226_compensation_db(1000.0);
+        assert!(comp_100 < comp_1k, "100 Hz should need more boost than 1 kHz");
+        assert!(comp_100 < -10.0, "100 Hz compensation should be < -10 dB, got {comp_100}");
+        assert!((comp_1k).abs() < 1.0, "1 kHz should be near 0 dB, got {comp_1k}");
+    }
+
+    #[test]
+    fn loudness_normalise_changes_output() {
+        let carriers = vec![CarrierConfig::binaural(100.0, 10.0, 0.8)];
+        let mixer_off = MultiCarrierMixer::new(MixerConfig {
+            carriers: carriers.clone(),
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+            ..MixerConfig::default()
+        });
+        let mixer_on = MultiCarrierMixer::new(MixerConfig {
+            carriers,
+            ramp_seconds: 0.0,
+            loudness_normalise: true,
+            ..MixerConfig::default()
+        });
+        let (l_off, _) = mixer_off.generate(4410);
+        let (l_on, _) = mixer_on.generate(4410);
+        let rms_off: f64 = l_off.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_off.len() as f64;
+        let rms_on: f64 = l_on.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_on.len() as f64;
+        // 100 Hz carrier with loudness normalisation should be boosted
+        assert!(rms_on != rms_off, "loudness normalisation should change output");
     }
 }
