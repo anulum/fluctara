@@ -28,7 +28,7 @@ preflight: format lint test-rust test
 	@echo "Preflight complete — ready to commit"
 
 coverage:
-	pytest tests/ --cov=fluctara --cov-report=term-missing --cov-fail-under=75
+	pytest tests/ --cov=fluctara --cov-report=term-missing --cov-fail-under=90
 
 serve:
 	uvicorn fluctara.server:create_app --factory --reload --host 0.0.0.0 --port 8000

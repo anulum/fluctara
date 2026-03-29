@@ -20,7 +20,7 @@ jobs:
       - run: pip install -e ".[dev,all]" pytest-timeout
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
-      - run: pytest tests/ --tb=short -q --timeout=30 --cov=fluctara --cov-report=term-missing --cov-fail-under=75 --ignore=tests/e2e/
+      - run: pytest tests/ --tb=short -q --timeout=30 --cov=fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
         timeout-minutes: 20
 
   mypy:
@@ -31,9 +31,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev,all]"
-      - name: mypy (advisory)
+      - name: mypy (strict)
         run: mypy src/fluctara/ --ignore-missing-imports
-        continue-on-error: true
 
   security-python:
     runs-on: ubuntu-latest
@@ -44,9 +43,8 @@ jobs:
           python-version: "3.12"
       - run: pip install pip-audit
       - run: pip install -e ".[all]"
-      - name: pip-audit (advisory)
+      - name: pip-audit
         run: pip-audit
-        continue-on-error: true
 
   rust:
     runs-on: ubuntu-latest
