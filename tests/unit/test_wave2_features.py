@@ -176,3 +176,87 @@ class TestNeuralEfficiency:
         from fluctara.intelligence.effectiveness import neural_efficiency
         nei = neural_efficiency(100, 0.01, 60)
         assert nei <= 100.0
+
+    def test_higher_evs_higher_efficiency(self):
+        from fluctara.intelligence.effectiveness import neural_efficiency
+        low = neural_efficiency(30, 0.5, 1800)
+        high = neural_efficiency(80, 0.5, 1800)
+        assert high > low
+
+
+class TestDoseResponseEdgeCases:
+    def test_decay_reduces_effect(self):
+        from fluctara.intelligence.dose_response import DoseResponseModel
+        import time
+        m = DoseResponseModel(decay_rate=100.0)  # very fast decay
+        m.add_session(70, 30)
+        time.sleep(0.01)
+        state = m.current_state()
+        assert state.current_effect < state.peak_effect
+
+    def test_ceiling_effect(self):
+        from fluctara.intelligence.dose_response import DoseResponseModel
+        m = DoseResponseModel(e_max=80.0, ed50=10.0)
+        for _ in range(50):
+            m.add_session(70, 30)
+        state = m.current_state()
+        assert state.peak_effect <= 80.0
+
+
+class TestWashoutEdgeCases:
+    def test_no_peak_returns_none(self):
+        from fluctara.intelligence.washout import WashoutTracker
+        w = WashoutTracker()
+        w.record_baseline(50, 2.0)
+        w.record_baseline(40, 4.0)
+        # No peak set
+        assert w.estimate_half_life() is None
+
+    def test_increasing_effect_returns_none(self):
+        from fluctara.intelligence.washout import WashoutTracker
+        w = WashoutTracker()
+        w.set_peak(50.0)
+        w.record_baseline(60.0, 2.0)  # effect increasing, not decaying
+        w.record_baseline(70.0, 4.0)
+        # Slope positive → no decay
+        assert w.estimate_half_life() is None
+
+
+class TestPolyvagalEdgeCases:
+    def test_mixed_state(self):
+        from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState
+        c = PolyvagalClassifier()
+        result = c.classify(rmssd_ms=28.0, hf_power=0.1, respiratory_rate=16.0)
+        assert result.state == PolyvagalState.MIXED
+
+    def test_confidence_bounded(self):
+        from fluctara.protocols.polyvagal import PolyvagalClassifier
+        c = PolyvagalClassifier()
+        for rmssd in [5, 15, 30, 50, 80]:
+            for hf in [0.05, 0.2, 0.5]:
+                result = c.classify(rmssd_ms=float(rmssd), hf_power=hf, respiratory_rate=14.0)
+                assert 0 <= result.confidence <= 1.0
+
+
+class TestSleepDebtEdgeCases:
+    def test_no_negative_debt(self):
+        from fluctara.sleep.engine import SleepDebtTracker
+        t = SleepDebtTracker(target_hours=8.0)
+        t.log_sleep(12.0)
+        assert t.current_debt_hours == 0.0
+
+    def test_severe_debt_recommendation(self):
+        from fluctara.sleep.engine import SleepDebtTracker
+        t = SleepDebtTracker()
+        for _ in range(10):
+            t.log_sleep(3.0)
+        adj = t.recommended_session_adjustment()
+        assert adj["recommended_protocol"] == "sleep"
+        assert adj["intensity_factor"] < 0.7
+
+    def test_reset(self):
+        from fluctara.sleep.engine import SleepDebtTracker
+        t = SleepDebtTracker()
+        t.log_sleep(4.0)
+        t.reset()
+        assert t.current_debt_hours == 0.0

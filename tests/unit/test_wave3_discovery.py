@@ -134,3 +134,98 @@ class TestSessionContext:
         from fluctara.intelligence.session_context import readiness_recommendation
         assert "Excellent" in readiness_recommendation(85)
         assert "Not recommended" in readiness_recommendation(15)
+
+    def test_all_recommendation_tiers(self):
+        from fluctara.intelligence.session_context import readiness_recommendation
+        assert "Excellent" in readiness_recommendation(85)
+        assert "Good" in readiness_recommendation(65)
+        assert "Suboptimal" in readiness_recommendation(45)
+        assert "Poor" in readiness_recommendation(25)
+        assert "Not recommended" in readiness_recommendation(10)
+
+    def test_readiness_monotonic_with_sleep(self):
+        from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
+        scores = []
+        for sq in [10, 30, 50, 70, 90]:
+            ctx = SessionContext(prior_sleep_quality=float(sq))
+            scores.append(compute_readiness_score(ctx))
+        for i in range(len(scores) - 1):
+            assert scores[i] <= scores[i + 1] + 1, f"score should increase with sleep quality"
+
+    def test_readiness_stress_inverse(self):
+        from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
+        calm = compute_readiness_score(SessionContext(estimated_stress=0.1))
+        stressed = compute_readiness_score(SessionContext(estimated_stress=0.9))
+        assert calm > stressed
+
+
+class TestDiscoveryEdgeCases:
+    def _make_sessions(self, n=20):
+        from fluctara.intelligence.discovery import SessionRecord
+        base = datetime(2026, 1, 1, 9, 0)
+        return [
+            SessionRecord(
+                session_id=f"s{i}", user_id="u1",
+                timestamp=base + timedelta(days=i * 2),
+                protocol_id="p1", duration_s=1800,
+                evs_avg=50 + i, evs_grade="B",
+                hour_of_day=9,
+            )
+            for i in range(n)
+        ]
+
+    def test_single_user_filter(self):
+        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        de = DiscoveryEngine()
+        base = datetime(2026, 1, 1)
+        for uid in ["u1", "u2"]:
+            for i in range(15):
+                de.add_session(SessionRecord(
+                    session_id=f"{uid}_{i}", user_id=uid,
+                    timestamp=base + timedelta(days=i),
+                    protocol_id="p1", duration_s=1800,
+                    evs_avg=60, evs_grade="B", hour_of_day=12,
+                ))
+        u1 = de.discover_all(user_id="u1")
+        u2 = de.discover_all(user_id="u2")
+        # Both should get results independently
+        assert len(u1) > 0 or u1[0].dimension == "insufficient_data"
+
+    def test_all_same_evs_no_crash(self):
+        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        de = DiscoveryEngine()
+        base = datetime(2026, 1, 1)
+        for i in range(20):
+            de.add_session(SessionRecord(
+                session_id=f"s{i}", user_id="u1",
+                timestamp=base + timedelta(days=i),
+                protocol_id="p1", duration_s=1800,
+                evs_avg=50.0, evs_grade="C", hour_of_day=12,
+            ))
+        insights = de.discover_all(user_id="u1")
+        # Should not crash on constant data
+        assert isinstance(insights, list)
+
+    def test_habituation_detection(self):
+        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        de = DiscoveryEngine()
+        base = datetime(2026, 1, 1, 9, 0)
+        # Sessions every 12 hours with declining EVS
+        for i in range(15):
+            de.add_session(SessionRecord(
+                session_id=f"s{i}", user_id="u1",
+                timestamp=base + timedelta(hours=i * 12),
+                protocol_id="p1", duration_s=1800,
+                evs_avg=80 - i * 3,  # declining
+                evs_grade="B", hour_of_day=9,
+            ))
+        insights = de.discover_all(user_id="u1")
+        hab = [i for i in insights if i.dimension == "habituation"]
+        assert len(hab) > 0, "should detect habituation in declining consecutive sessions"
+
+    def test_session_count_property(self):
+        from fluctara.intelligence.discovery import DiscoveryEngine
+        de = DiscoveryEngine()
+        assert de.session_count == 0
+        de.add_sessions(self._make_sessions(10))
+        assert de.session_count == 10
