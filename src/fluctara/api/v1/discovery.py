@@ -1,0 +1,198 @@
+# Fluctara Engine
+# Copyright concepts (c) 1996-2026 Miroslav Sotek. All rights reserved.
+# Copyright code (c) 2023-2026 Miroslav Sotek. All rights reserved.
+# ORCID: https://orcid.org/0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# License: GNU AGPL v3 | Commercial licensing available
+"""REST endpoints for unprecedented intelligence modules."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
+
+
+# ─── Discovery Engine ───────────────────────────────────────────────
+
+_discovery_engine = None
+
+
+def _lazy_discovery():
+    global _discovery_engine
+    if _discovery_engine is None:
+        from fluctara.intelligence.discovery import DiscoveryEngine
+
+        _discovery_engine = DiscoveryEngine()
+    return _discovery_engine
+
+
+@router.get("/insights/{user_id}")
+def get_insights(user_id: str) -> Any:
+    eng = _lazy_discovery()
+    insights = eng.discover_all(user_id=user_id)
+    return {"insights": [asdict(i) for i in insights]}
+
+
+# ─── Session Context / Readiness ────────────────────────────────────
+
+
+class ReadinessRequest(BaseModel):
+    prior_sleep_quality: float = 0.0
+    pre_hrv_rmssd: float = 0.0
+    chronotype_alignment: float = 1.0
+    estimated_stress: float = 0.5
+    days_since_last_session: float = 7.0
+    total_session_count: int = 0
+    hour_of_day: int = 12
+
+
+@router.post("/readiness")
+def compute_readiness(req: ReadinessRequest) -> Any:
+    from fluctara.intelligence.session_context import (
+        SessionContext,
+        compute_readiness_score,
+        readiness_recommendation,
+    )
+
+    ctx = SessionContext(
+        prior_sleep_quality=req.prior_sleep_quality,
+        pre_hrv_rmssd=req.pre_hrv_rmssd,
+        chronotype_alignment=req.chronotype_alignment,
+        estimated_stress=req.estimated_stress,
+        days_since_last_session=req.days_since_last_session,
+        total_session_count=req.total_session_count,
+        hour_of_day=req.hour_of_day,
+    )
+    score = compute_readiness_score(ctx)
+    return {
+        "readiness_score": round(score, 1),
+        "recommendation": readiness_recommendation(score),
+    }
+
+
+# ─── Dose-Response ──────────────────────────────────────────────────
+
+_dose_models: dict[str, Any] = {}
+
+
+def _lazy_dose(user_id: str):
+    if user_id not in _dose_models:
+        from fluctara.intelligence.dose_response import DoseResponseModel
+
+        _dose_models[user_id] = DoseResponseModel()
+    return _dose_models[user_id]
+
+
+class DoseRequest(BaseModel):
+    evs_score: float = Field(..., ge=0, le=100)
+    duration_min: float = Field(..., gt=0)
+
+
+@router.post("/dose/{user_id}")
+def add_dose(user_id: str, req: DoseRequest) -> Any:
+    model = _lazy_dose(user_id)
+    state = model.add_session(req.evs_score, req.duration_min)
+    return asdict(state)
+
+
+@router.get("/dose/{user_id}")
+def get_dose_state(user_id: str) -> Any:
+    model = _lazy_dose(user_id)
+    return asdict(model.current_state())
+
+
+@router.get("/dose/{user_id}/optimal-timing")
+def optimal_timing(user_id: str) -> Any:
+    model = _lazy_dose(user_id)
+    return {"optimal_next_session_hours": round(model.optimal_next_session_hours(), 1)}
+
+
+# ─── Reproducibility ────────────────────────────────────────────────
+
+
+class ReproducibilityRequest(BaseModel):
+    evs_scores: list[float]
+
+
+@router.post("/reproducibility")
+def check_reproducibility(req: ReproducibilityRequest) -> Any:
+    from fluctara.intelligence.reproducibility import (
+        classify_reproducibility,
+        compute_reproducibility,
+        should_rotate_protocol,
+    )
+
+    r = compute_reproducibility(req.evs_scores)
+    return {
+        "coefficient": round(r, 4),
+        "level": classify_reproducibility(r),
+        "should_rotate": should_rotate_protocol(req.evs_scores),
+    }
+
+
+# ─── Polyvagal ──────────────────────────────────────────────────────
+
+
+class PolyvagalRequest(BaseModel):
+    rmssd_ms: float
+    hf_power: float
+    respiratory_rate: float
+    heart_rate_bpm: float = 70.0
+
+
+@router.post("/polyvagal")
+def classify_polyvagal(req: PolyvagalRequest) -> Any:
+    from fluctara.protocols.polyvagal import PolyvagalClassifier
+
+    classifier = PolyvagalClassifier()
+    result = classifier.classify(
+        rmssd_ms=req.rmssd_ms,
+        hf_power=req.hf_power,
+        respiratory_rate=req.respiratory_rate,
+        heart_rate_bpm=req.heart_rate_bpm,
+    )
+    return asdict(result)
+
+
+# ─── Washout ────────────────────────────────────────────────────────
+
+_washout_trackers: dict[str, Any] = {}
+
+
+def _lazy_washout(user_id: str):
+    if user_id not in _washout_trackers:
+        from fluctara.intelligence.washout import WashoutTracker
+
+        _washout_trackers[user_id] = WashoutTracker()
+    return _washout_trackers[user_id]
+
+
+class WashoutBaselineRequest(BaseModel):
+    measured_effect: float
+    hours_since_session: float
+
+
+@router.post("/washout/{user_id}/peak")
+def set_washout_peak(user_id: str, peak_evs: float = 70.0) -> Any:
+    tracker = _lazy_washout(user_id)
+    tracker.set_peak(peak_evs)
+    return {"status": "ok", "peak_evs": peak_evs}
+
+
+@router.post("/washout/{user_id}/baseline")
+def add_washout_baseline(user_id: str, req: WashoutBaselineRequest) -> Any:
+    tracker = _lazy_washout(user_id)
+    tracker.record_baseline(req.measured_effect, req.hours_since_session)
+    hl = tracker.estimate_half_life()
+    return {"half_life_hours": round(hl, 1) if hl else None}
+
+
+@router.get("/washout/{user_id}/remaining")
+def washout_remaining(user_id: str, hours_since: float = 0.0) -> Any:
+    tracker = _lazy_washout(user_id)
+    return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}
