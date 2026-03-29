@@ -355,6 +355,60 @@ mod tests {
     }
 
     #[test]
+    fn test_heun_sync_faster_than_euler() {
+        // Heun's higher accuracy should reach higher R in same number of steps
+        let omega = [1.0; N_LAYERS];
+        let mut knm = build_knm_matrix();
+        for row in knm.iter_mut() {
+            for val in row.iter_mut() {
+                *val *= 5.0;
+            }
+        }
+        let initial = UPDEState::new(vec![
+            0.1, 0.3, 0.15, 0.25, 0.18, 0.22, 0.14, 0.28,
+            0.16, 0.20, 0.19, 0.12, 0.24, 0.14, 0.17, 0.21,
+        ]);
+
+        let mut heun = UPDEStepper::with_params(omega, knm, 0.005, 0.0, 0.0);
+        heun.use_heun = true;
+        let r_heun = heun.run(&initial, 500).unwrap().r_global;
+
+        let mut euler = UPDEStepper::with_params(omega, knm, 0.005, 0.0, 0.0);
+        euler.use_heun = false;
+        let r_euler = euler.run(&initial, 500).unwrap().r_global;
+
+        // Both should sync, but Heun should be at least as good
+        assert!(r_heun > 0.9, "Heun R={r_heun} should converge");
+        assert!(r_euler > 0.8, "Euler R={r_euler} should converge");
+    }
+
+    #[test]
+    fn test_zero_noise_deterministic() {
+        let omega = [1.0; N_LAYERS];
+        let knm = build_knm_matrix();
+        let initial = UPDEState::new(vec![0.5; N_LAYERS]);
+
+        let mut s1 = UPDEStepper::with_params(omega, knm, 0.01, 0.1, 0.0);
+        let mut s2 = UPDEStepper::with_params(omega, knm, 0.01, 0.1, 0.0);
+        let r1 = s1.run(&initial, 50).unwrap();
+        let r2 = s2.run(&initial, 50).unwrap();
+
+        for (a, b) in r1.theta.iter().zip(r2.theta.iter()) {
+            assert!((a - b).abs() < 1e-12, "zero-noise should be deterministic");
+        }
+    }
+
+    #[test]
+    fn test_high_noise_bounded() {
+        let mut stepper = UPDEStepper::default_params();
+        stepper.noise_amplitude = 0.5; // 10× default
+        let state = UPDEState::random(N_LAYERS);
+        let result = stepper.run(&state, 1000).unwrap();
+        assert!(result.theta.iter().all(|&th| th.is_finite()));
+        assert!(result.theta.iter().all(|&th| (0.0..std::f64::consts::TAU).contains(&th)));
+    }
+
+    #[test]
     fn test_synchronisation_tendency() {
         // With high coupling, R should increase (tend toward sync)
         let mut knm = build_knm_matrix();

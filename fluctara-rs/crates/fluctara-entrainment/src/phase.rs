@@ -147,6 +147,32 @@ mod tests {
     }
 
     #[test]
+    fn sigmoid_monotonically_increasing() {
+        let mut p = alpha_phase();
+        p.transition = TransitionStyle::Sigmoid { steepness: 8.0 };
+        let mut prev = 0.0;
+        for i in 0..=100 {
+            let t = i as f64 * 0.1; // 0 to 10
+            let val = p.transition_factor(t, 10.0);
+            assert!(val >= prev - 1e-10, "sigmoid must be monotonic at t={t}: {val} < {prev}");
+            prev = val;
+        }
+    }
+
+    #[test]
+    fn sigmoid_gentle_vs_sharp() {
+        let mut p = alpha_phase();
+        // Gentle sigmoid at quarter-point
+        p.transition = TransitionStyle::Sigmoid { steepness: 4.0 };
+        let gentle = p.transition_factor(2.5, 10.0);
+        // Sharp sigmoid at quarter-point
+        p.transition = TransitionStyle::Sigmoid { steepness: 20.0 };
+        let sharp = p.transition_factor(2.5, 10.0);
+        // Sharp sigmoid should be closer to 0 at t=0.25 (still in "flat" region)
+        assert!(sharp < gentle, "sharp={sharp} should be < gentle={gentle} at 25%");
+    }
+
+    #[test]
     fn zero_transition_time() {
         let p = alpha_phase();
         assert!((p.transition_factor(0.0, 0.0) - 1.0).abs() < 1e-10);

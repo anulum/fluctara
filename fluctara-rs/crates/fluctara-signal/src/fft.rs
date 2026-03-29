@@ -335,4 +335,45 @@ mod tests {
             / (psd_long.iter().sum::<f64>() / psd_long.len() as f64 + 1e-30);
         assert!(ratio_long <= ratio_short * 1.5, "Welch should smooth spectrum");
     }
+
+    #[test]
+    fn test_welch_two_peaks_resolved() {
+        let sr = 256.0;
+        let n = 4096;
+        let signal: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / sr;
+                (2.0 * PI * 10.0 * t).sin() + 0.8 * (2.0 * PI * 30.0 * t).sin()
+            })
+            .collect();
+        let (freqs, psd) = welch_psd(&signal, sr, 512, 0.5);
+        // Find top-2 peaks
+        let mut indexed: Vec<(usize, f64)> = psd.iter().copied().enumerate().skip(1).collect();
+        indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let peak1 = freqs[indexed[0].0];
+        let peak2 = freqs[indexed[1].0];
+        let (lo, hi) = if peak1 < peak2 { (peak1, peak2) } else { (peak2, peak1) };
+        assert!((lo - 10.0).abs() < 2.0, "first peak at {lo} Hz, expected ~10");
+        assert!((hi - 30.0).abs() < 2.0, "second peak at {hi} Hz, expected ~30");
+    }
+
+    #[test]
+    fn test_welch_overlap_zero() {
+        let sr = 256.0;
+        let signal: Vec<f64> = (0..512).map(|i| (2.0 * PI * 20.0 * i as f64 / sr).sin()).collect();
+        let (freqs, psd) = welch_psd(&signal, sr, 256, 0.0);
+        assert_eq!(freqs.len(), 129);
+        let peak_idx = psd.iter().enumerate().skip(1)
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .unwrap().0;
+        assert!((freqs[peak_idx] - 20.0).abs() < 2.0);
+    }
+
+    #[test]
+    fn test_welch_all_positive() {
+        let sr = 256.0;
+        let signal: Vec<f64> = (0..1024).map(|i| (2.0 * PI * 15.0 * i as f64 / sr).sin()).collect();
+        let (_, psd) = welch_psd(&signal, sr, 256, 0.5);
+        assert!(psd.iter().all(|&p| p >= 0.0), "PSD must be non-negative");
+    }
 }

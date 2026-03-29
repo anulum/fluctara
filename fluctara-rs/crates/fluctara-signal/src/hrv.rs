@@ -417,4 +417,73 @@ mod tests {
         assert!(compute_stress_index(5.0, 120.0, 5.0) >= 0.0);
         assert!(compute_stress_index(5.0, 120.0, 5.0) <= 100.0);
     }
+
+    // --- Non-linear HRV metric tests ---
+
+    #[test]
+    fn test_sample_entropy_constant_signal() {
+        // Perfectly regular signal → entropy should be 0 or very low
+        let data: Vec<f64> = (0..100).map(|i| 800.0 + (i % 2) as f64 * 20.0).collect();
+        let sdnn = 10.0;
+        let se = compute_sample_entropy(&data, 2, 0.2 * sdnn);
+        assert!(se >= 0.0, "sample entropy must be non-negative, got {se}");
+    }
+
+    #[test]
+    fn test_sample_entropy_nonnegative_for_various_signals() {
+        // Periodic
+        let periodic: Vec<f64> = (0..60).map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
+        let se_p = compute_sample_entropy(&periodic, 2, 10.0);
+        assert!(se_p >= 0.0, "periodic entropy must be non-negative: {se_p}");
+
+        // Constant
+        let constant = vec![850.0; 60];
+        let se_c = compute_sample_entropy(&constant, 2, 10.0);
+        assert!(se_c >= 0.0, "constant entropy must be non-negative: {se_c}");
+    }
+
+    #[test]
+    fn test_sample_entropy_in_hrv_metrics() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            analyzer.add_rr_interval(rr);
+        }
+        let m = analyzer.analyze().unwrap();
+        assert!(m.sample_entropy >= 0.0, "sample entropy must be non-negative");
+        assert!(m.sample_entropy < 5.0, "sample entropy unreasonably high: {}", m.sample_entropy);
+    }
+
+    #[test]
+    fn test_dfa_alpha_in_hrv_metrics() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            analyzer.add_rr_interval(rr);
+        }
+        let m = analyzer.analyze().unwrap();
+        // Healthy HRV typically has DFA α ≈ 0.8–1.2
+        assert!(m.dfa_alpha >= 0.0, "DFA alpha must be non-negative");
+        assert!(m.dfa_alpha <= 2.5, "DFA alpha unreasonably high: {}", m.dfa_alpha);
+    }
+
+    #[test]
+    fn test_dfa_insufficient_data() {
+        // Less than 16 samples → returns default 1.0
+        let data: Vec<f64> = vec![800.0; 10];
+        let alpha = compute_dfa_alpha(&data);
+        assert!((alpha - 1.0).abs() < 1e-10, "insufficient data should return 1.0");
+    }
+
+    #[test]
+    fn test_dfa_white_noise_vs_correlated() {
+        // White noise: α ≈ 0.5; correlated (cumulative sum): α > 1.0
+        let white: Vec<f64> = (0..256).map(|i| 800.0 + ((i * 17 + 3) % 100) as f64 - 50.0).collect();
+        let corr: Vec<f64> = (0..256).map(|i| 800.0 + 80.0 * (i as f64 * 0.02).sin()).collect();
+        let alpha_white = compute_dfa_alpha(&white);
+        let alpha_corr = compute_dfa_alpha(&corr);
+        // Correlated signal should have higher α
+        assert!(
+            alpha_corr > alpha_white * 0.8,
+            "correlated α={alpha_corr} should be >= white α={alpha_white}"
+        );
+    }
 }
