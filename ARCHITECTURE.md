@@ -68,3 +68,22 @@ User Request → FastAPI → Middleware Stack → API Route
 3. **Graceful degradation** — all Rust features optional (`HAS_RUST` guard). All device integrations degrade when hardware absent.
 4. **ORM + in-memory dual** — each engine has both in-memory (fast, test-friendly) and ORM-backed (persistent) implementations.
 5. **OpenAPI auto-published** — `openapi.json` generated on each push to main, available at `fluctara.com/openapi.json`.
+
+## Unprecedented Features (2026-03-29)
+
+Features present in Fluctara that exist in no competing consumer entrainment product:
+
+| Feature | Module | Reference |
+|---------|--------|-----------|
+| Heun stochastic integrator (O(dt)) | fluctara-physics/upde.rs | Kloeden & Platen 1992 |
+| Welch averaged periodogram | fluctara-signal/fft.rs | Welch 1967 |
+| Sample entropy + DFA α | fluctara-signal/hrv.rs | Richman & Moorman 2000, Peng et al. 1995 |
+| Chirped binaural beats | fluctara-audio/binaural.rs | Schwarz & Taylor 2005 |
+| ISO 226 equal-loudness normalisation | fluctara-audio/mixer.rs | ISO 226:2003 |
+| Stochastic resonance injection | fluctara-audio/noise.rs | Benzi et al. 1981, Moss et al. 2004 |
+| IAF-relative frequency targeting | personalization/engine.py | Klimesch 1999 |
+| Real-time PID frequency controller | closedloop/frequency_controller.py | Novel |
+| Sigmoid phase transitions | fluctara-entrainment/phase.rs | Psychoacoustic literature |
+| Adverse event tracking | clinical/outcomes.py | Clinical best practice |
+| Ultradian BRAC attention cycles | advancedai/engine.py | Kleitman 1982 |
+| WebSocket token authentication | ws/auth.py | Security best practice |

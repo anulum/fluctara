@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Unprecedented Features (2026-03-29)
+- **Heun stochastic trapezoidal integrator** for UPDE — O(dt) convergence replacing Euler-Maruyama O(√dt)
+- **Welch's averaged periodogram** — variance-reduced spectral estimation for EVS and EEG
+- **Non-linear HRV metrics**: sample entropy (Richman & Moorman 2000) + DFA scaling exponent α (Peng et al. 1995)
+- **Chirped binaural beats** — frequency sweep (linear/sinusoidal) to prevent cortical habituation
+- **ISO 226 equal-loudness normalisation** — perceptual loudness compensation per carrier in mixer
+- **Stochastic resonance injection** — optimal noise addition for enhanced neural oscillation detection
+- **IAF-relative frequency targeting** (Klimesch 1999) — beat_hz = IAF × intent factor
+- **Real-time closed-loop frequency controller** — PID from HRV coherence with ±2 Hz adaptation
+- **Sigmoid phase transitions** — logistic S-curve for psychoacoustic smoothness
+- **Adverse event tracking** — clinical safety: symptoms, severity, rate computation
+- **Ultradian BRAC attention cycles** (Kleitman 1982) — evidence-based replacement for biorhythm
+
+### Security (2026-03-29)
+- WebSocket token authentication on all 10 endpoints (query param + HMAC verification)
+- Removed hardcoded dev secret — ephemeral fallback with warning
+- Auth rate limiting (10 req/5 min per IP)
+- Password minimum raised to 8 characters
+- Dev CORS origins isolated behind FLUCTARA_DEV_MODE=1
+- mypy and pip-audit now blocking in CI (was advisory)
+- Coverage gate raised to 90% (was 75%)
+
+### Performance (2026-03-29)
+- DB indexes on protocol_id, device_type, instrument
+
 ### Added
 - Elite Phase 1A: Alembic migration infrastructure + repository pattern
 - Elite Phase 1B: ORM-backed engines (user, privacy, notifications, groups, SCIP)
