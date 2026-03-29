@@ -59,6 +59,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)
     app.add_middleware(
         RateLimiterMiddleware,
+        requests_per_window=10,
+        window_seconds=300,
+        path_prefix="/api/v1/auth",
+        trusted_proxies=cfg.trusted_proxies,
+    )
+    app.add_middleware(
+        RateLimiterMiddleware,
         requests_per_window=30,
         window_seconds=60,
         path_prefix="/api/v1/audio",

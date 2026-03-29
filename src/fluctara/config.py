@@ -14,6 +14,9 @@ from dataclasses import dataclass, field
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
+]
+
+DEV_CORS_ORIGINS = [
     "http://localhost:3000",
     "http://localhost:5173",
     "http://localhost:8000",
@@ -33,6 +36,13 @@ class FluctaraConfig:
     privacy_hmac_key: str | None = None
 
 
+def _default_origins() -> list[str]:
+    origins = list(DEFAULT_CORS_ORIGINS)
+    if os.environ.get("FLUCTARA_DEV_MODE", "") == "1":
+        origins.extend(DEV_CORS_ORIGINS)
+    return origins
+
+
 def load_config() -> FluctaraConfig:
     """Load config from FLUCTARA_* environment variables with defaults."""
     origins_raw = os.environ.get("FLUCTARA_CORS_ORIGINS", "")
@@ -47,7 +57,7 @@ def load_config() -> FluctaraConfig:
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
         db_path=os.environ.get("FLUCTARA_DB_PATH", "fluctara.db"),
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
-        cors_origins=origins or list(DEFAULT_CORS_ORIGINS),
+        cors_origins=origins or _default_origins(),
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
         trusted_proxies=proxies,
         privacy_hmac_key=os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY"),

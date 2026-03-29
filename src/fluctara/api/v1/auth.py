@@ -55,7 +55,7 @@ def _secret() -> str:
 
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3)
-    password: str = Field(..., min_length=6)
+    password: str = Field(..., min_length=8)
     display_name: str = Field(..., min_length=1)
 
 
