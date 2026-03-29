@@ -44,3 +44,4 @@ docs/internal/
 # Runtime data
 *.db
 *.sqlite3
+.coordination/
