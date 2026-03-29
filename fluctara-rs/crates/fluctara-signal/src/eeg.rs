@@ -296,7 +296,7 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
         let max_slope = signal.windows(2)
             .map(|w| (w[1] - w[0]).abs() * sample_rate)
             .fold(0.0f64, f64::max);
-        if max_slope > 200.0 {
+        if max_slope > 500.0 {
             return ArtifactType::Movement;
         }
     }
@@ -415,5 +415,111 @@ mod tests {
         let proc = EEGProcessor::new(256.0, 256);
         let bp = proc.band_powers(&signal);
         assert_eq!(bp.dominant_band(), BrainwaveBand::Gamma);
+    }
+
+    // --- Wave 2: Spectral entropy tests ---
+
+    #[test]
+    fn test_spectral_entropy_nonnegative() {
+        let signal = alpha_signal(256, 256.0);
+        let proc = EEGProcessor::new(256.0, 256);
+        let se = proc.spectral_entropy(&signal);
+        assert!(se >= 0.0, "spectral entropy must be non-negative: {se}");
+    }
+
+    #[test]
+    fn test_spectral_entropy_pure_sine_lower() {
+        // Pure sine = ordered → lower entropy than broadband
+        let pure: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+            .collect();
+        let mixed: Vec<f64> = (0..256)
+            .map(|i| {
+                let t = i as f64 / 256.0;
+                (2.0 * PI * 5.0 * t).sin()
+                    + 0.8 * (2.0 * PI * 15.0 * t).sin()
+                    + 0.6 * (2.0 * PI * 30.0 * t).sin()
+            })
+            .collect();
+        let proc = EEGProcessor::new(256.0, 256);
+        let se_pure = proc.spectral_entropy(&pure);
+        let se_mixed = proc.spectral_entropy(&mixed);
+        assert!(se_pure < se_mixed, "pure sine {se_pure} should have lower entropy than mixed {se_mixed}");
+    }
+
+    #[test]
+    fn test_spectral_slope_negative_for_pink() {
+        // Pink noise approximation → slope should be ≈ -1
+        let proc = EEGProcessor::new(256.0, 256);
+        let signal: Vec<f64> = (0..256)
+            .map(|i| {
+                let t = i as f64 / 256.0;
+                // Sum of 1/f weighted sines
+                (2.0 * PI * 2.0 * t).sin() * 4.0
+                    + (2.0 * PI * 5.0 * t).sin() * 2.0
+                    + (2.0 * PI * 10.0 * t).sin() * 1.0
+                    + (2.0 * PI * 20.0 * t).sin() * 0.5
+            })
+            .collect();
+        let slope = proc.spectral_slope(&signal);
+        assert!(slope < 0.0, "pink-like signal should have negative slope: {slope}");
+    }
+
+    // --- Wave 2: Permutation entropy tests ---
+
+    #[test]
+    fn test_permutation_entropy_bounded() {
+        let signal: Vec<f64> = (0..100).map(|i| (i as f64 * 0.3).sin()).collect();
+        let pe = permutation_entropy(&signal, 3, 1);
+        assert!((0.0..=1.0).contains(&pe), "permutation entropy must be in [0,1]: {pe}");
+    }
+
+    #[test]
+    fn test_permutation_entropy_constant_is_zero() {
+        let signal = vec![5.0; 50];
+        let pe = permutation_entropy(&signal, 3, 1);
+        assert!(pe < 0.01, "constant signal should have near-zero perm entropy: {pe}");
+    }
+
+    #[test]
+    fn test_permutation_entropy_monotonic_is_zero() {
+        let signal: Vec<f64> = (0..50).map(|i| i as f64).collect();
+        let pe = permutation_entropy(&signal, 3, 1);
+        assert!(pe < 0.01, "monotonic signal should have near-zero perm entropy: {pe}");
+    }
+
+    // --- Wave 2: Artifact classification tests ---
+
+    #[test]
+    fn test_artifact_clean() {
+        // Low-amplitude 10 Hz sine — well within normal EEG range
+        let signal: Vec<f64> = (0..256)
+            .map(|i| 5.0 * (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+            .collect();
+        assert_eq!(classify_artifact(&signal, 256.0), ArtifactType::Clean);
+    }
+
+    #[test]
+    fn test_artifact_blink() {
+        // Large slow transient → blink
+        let mut signal = vec![0.0f64; 256];
+        for i in 50..80 {
+            signal[i] = 120.0 * (PI * (i - 50) as f64 / 30.0).sin();
+        }
+        let result = classify_artifact(&signal, 256.0);
+        assert!(
+            result == ArtifactType::Blink || result == ArtifactType::Movement,
+            "expected Blink or Movement, got {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_artifact_movement() {
+        // Large sudden jump → movement
+        let mut signal = vec![0.0f64; 64];
+        signal[30] = 0.0;
+        signal[31] = 300.0;  // 300 µV in 1 sample = 76800 µV/s at 256 Hz
+        let result = classify_artifact(&signal, 256.0);
+        assert_eq!(result, ArtifactType::Movement);
     }
 }

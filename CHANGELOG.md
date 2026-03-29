@@ -18,6 +18,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Adverse event tracking** — clinical safety: symptoms, severity, rate computation
 - **Ultradian BRAC attention cycles** (Kleitman 1982) — evidence-based replacement for biorhythm
 
+### Added — Wave 2 Unprecedented Features (2026-03-29)
+- **Spectral entropy** — consciousness complexity proxy from normalised power spectrum (BIS grade)
+- **Permutation entropy** — ordinal pattern complexity (Bandt & Pompe 2002)
+- **1/f spectral slope** — power-law exponent tracking (Voytek et al. 2015)
+- **Phase-locking value (PLV)** — direct stimulus-brain synchronisation (Lachaux et al. 1999)
+- **Respiratory sinus arrhythmia (RSA)** — vagal tone from RR intervals (Porges 2007)
+- **Multi-type artifact classifier** — Blink/Muscle/Movement/Clean from EEG windows
+- **Dose-response model** — pharmacokinetic Emax for cumulative entrainment exposure (novel)
+- **Washout period tracker** — post-session effect decay half-life estimation (novel)
+- **Reproducibility coefficient** — response consistency scoring + protocol rotation (novel)
+- **Polyvagal state classifier** — ventral vagal / sympathetic / dorsal vagal (Porges 2011)
+- **Sleep debt accumulator** — Borbély-inspired deficit tracking with intensity adjustment
+- **Neural efficiency index** — EVS per unit audio power × duration (novel)
+
 ### Security (2026-03-29)
 - WebSocket token authentication on all 10 endpoints (query param + HMAC verification)
 - Removed hardcoded dev secret — ephemeral fallback with warning

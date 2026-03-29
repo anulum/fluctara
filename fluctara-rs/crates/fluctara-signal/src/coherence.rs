@@ -270,4 +270,38 @@ mod tests {
         let phi = CoherenceEngine::phi_approximation(&[ch1, ch2]);
         assert!(phi > 0.0 && phi <= 1.0);
     }
+
+    // --- Wave 2: Phase-locking value tests ---
+
+    #[test]
+    fn test_plv_perfect_sync() {
+        let phase: Vec<f64> = (0..100).map(|i| 0.1 * i as f64).collect();
+        let plv = phase_locking_value(&phase, &phase);
+        assert!((plv - 1.0).abs() < 1e-6, "perfect sync PLV should be 1.0, got {plv}");
+    }
+
+    #[test]
+    fn test_plv_constant_offset() {
+        let a: Vec<f64> = (0..100).map(|i| 0.1 * i as f64).collect();
+        let b: Vec<f64> = (0..100).map(|i| 0.1 * i as f64 + 0.5).collect();
+        let plv = phase_locking_value(&a, &b);
+        assert!((plv - 1.0).abs() < 1e-6, "constant offset should give PLV=1.0, got {plv}");
+    }
+
+    #[test]
+    fn test_plv_random_phases_low() {
+        // Random-ish phases should give low PLV
+        let a: Vec<f64> = (0..200).map(|i| (i * 7 + 3) as f64 * 0.1).collect();
+        let b: Vec<f64> = (0..200).map(|i| (i * 13 + 11) as f64 * 0.1).collect();
+        let plv = phase_locking_value(&a, &b);
+        assert!(plv < 0.5, "uncorrelated phases should have low PLV, got {plv}");
+    }
+
+    #[test]
+    fn test_plv_bounded() {
+        let a: Vec<f64> = (0..50).map(|i| i as f64).collect();
+        let b: Vec<f64> = (0..50).map(|i| -i as f64).collect();
+        let plv = phase_locking_value(&a, &b);
+        assert!((0.0..=1.0).contains(&plv), "PLV must be in [0,1], got {plv}");
+    }
 }

@@ -262,3 +262,171 @@ circadian envelope peaking at wake+6h.
 
 **Reference:** Kleitman, N. "Basic rest-activity cycle — 22 years
 later," *Sleep*, 1982.
+
+
+Wave 2: Advanced Signal Metrics
+================================
+
+Spectral Entropy — Consciousness Complexity
+---------------------------------------------
+
+**Module:** ``fluctara-signal/eeg.rs``
+
+Shannon entropy of the normalised power spectrum. Used in BIS
+anaesthesia depth monitors — lower entropy = more ordered (entrained),
+higher = complex (conscious).
+
+.. math::
+
+   H_s = -\sum_{k} p_k \log_2 p_k, \quad p_k = \frac{P(f_k)}{\sum_j P(f_j)}
+
+**Reference:** Viertio-Oja, H. et al. "Description of the Entropy
+algorithm as applied in the Datex-Ohmeda S/5 Entropy Module,"
+*Acta Anaesthesiologica Scandinavica*, 2004.
+
+
+Permutation Entropy — Ordinal Complexity
+------------------------------------------
+
+**Module:** ``fluctara-signal/eeg.rs``
+
+Counts ordinal patterns in time series and computes Shannon entropy
+of their distribution. More robust than spectral entropy to noise
+and amplitude scaling (Bandt & Pompe 2002).
+
+.. math::
+
+   H_p = -\sum_{\pi} p(\pi) \ln p(\pi) \bigg/ \ln(m!)
+
+where :math:`\pi` are ordinal patterns of order m, normalised to [0, 1].
+
+**Reference:** Bandt, C. & Pompe, B. "Permutation entropy: A natural
+complexity measure for time series," *Physical Review Letters*, 2002.
+
+
+1/f Spectral Slope — Power-Law Exponent
+-----------------------------------------
+
+**Module:** ``fluctara-signal/eeg.rs``
+
+Log-log linear regression of power spectrum in 1–40 Hz. Healthy brain
+EEG has slope ≈ −1 (pink noise). Entrainment should shift slope toward
+more ordered spectra.
+
+**Reference:** Voytek, B. et al. "Age-related changes in 1/f neural
+electrophysiological noise," *Journal of Neuroscience*, 2015.
+
+
+Phase-Locking Value (PLV)
+---------------------------
+
+**Module:** ``fluctara-signal/coherence.rs``
+
+Circular mean of phase differences between EEG and stimulus:
+
+.. math::
+
+   \text{PLV} = \left| \frac{1}{N} \sum_{t=1}^{N} e^{i(\phi_{EEG}(t) - \phi_{stim}(t))} \right|
+
+PLV = 1 means perfect synchronisation; PLV = 0 means no phase
+relationship. This IS the direct entrainment measurement.
+
+**Reference:** Lachaux, J.-P. et al. "Measuring phase synchrony in
+brain signals," *Human Brain Mapping*, 1999.
+
+
+Respiratory Sinus Arrhythmia (RSA)
+------------------------------------
+
+**Module:** ``fluctara-signal/hrv.rs``
+
+Amplitude of heart rate modulation by breathing. Direct measure of
+vagal tone — more specific than RMSSD. Extracted by bandpass filtering
+RR intervals in the HF band (0.15–0.4 Hz).
+
+**Reference:** Porges, S.W. "The polyvagal perspective,"
+*Biological Psychology*, 2007.
+
+
+Multi-Type EEG Artifact Classifier
+-------------------------------------
+
+**Module:** ``fluctara-signal/eeg.rs``
+
+Classifies EEG segments as Clean, Blink, Muscle, or Movement:
+
+- **Blink:** >100 µV peak-to-peak + >60% low-frequency (<4 Hz) power
+- **Muscle:** >50 µV + >40% high-frequency (>30 Hz) power
+- **Movement:** >500 µV/s rate of change
+- **Clean:** none of the above
+
+
+Wave 2: Domain Intelligence
+============================
+
+Dose-Response Model (Pharmacokinetic)
+---------------------------------------
+
+**Module:** ``intelligence/dose_response.py``
+
+.. math::
+
+   E(t) = E_{max} \cdot \left(1 - e^{-D/ED_{50}}\right) \cdot e^{-\lambda(t - t_{last})}
+
+where D = cumulative dose (EVS × duration), ED₅₀ = half-maximal dose,
+λ = decay rate. Predicts optimal session timing.
+
+
+Washout Period Tracker
+------------------------
+
+**Module:** ``intelligence/washout.py``
+
+Estimates personal entrainment half-life from post-session baseline
+decay measurements using log-linear regression.
+
+
+Reproducibility Coefficient
+------------------------------
+
+**Module:** ``intelligence/reproducibility.py``
+
+Inverted coefficient of variation: R = 1 − CV. Range 0–1 where 1 =
+perfectly consistent response. Recommends protocol rotation when R < 0.4.
+
+
+Polyvagal State Classifier (Porges 2011)
+-------------------------------------------
+
+**Module:** ``protocols/polyvagal.py``
+
+Three-state autonomic classification from HRV:
+
+- **Ventral vagal** (social engagement): RMSSD > 30 ms, HF > 0.15
+- **Sympathetic** (fight/flight): RMSSD < 25 ms
+- **Dorsal vagal** (freeze): RMSSD < 12 ms + bradycardia
+
+**Reference:** Porges, S.W. *The Polyvagal Theory*, Norton, 2011.
+
+
+Sleep Debt Accumulator
+------------------------
+
+**Module:** ``sleep/engine.py``
+
+Borbély two-process inspired tracker. Deficits accumulate, recovery
+is partial (70% of surplus sleep counts). Adjusts entrainment
+intensity for sleep-deprived users.
+
+
+Neural Efficiency Index
+-------------------------
+
+**Module:** ``intelligence/effectiveness.py``
+
+.. math::
+
+   \text{NEI} = \frac{\text{EVS}}{P_{rms} \times (t / 60)} \times 10
+
+Higher = user needs less stimulus for same effect. Tracks learning
+progression over sessions.
