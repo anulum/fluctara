@@ -5,7 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Added — Unprecedented Features (2026-03-29)
+### Added — Wave 3 Cross-Domain Discovery (2026-03-29)
+- **Discovery Engine** — automated cross-domain correlation finder: spacing effect, circadian response, HRV stratification, habituation curves, frequency response
+- **Session Context Model** — pre-session readiness score (0–100) from sleep, HRV, circadian, stress, spacing, experience
+- **Heart-Brain Coherence** — HRV×EEG alpha coupling with lagged analysis (Park et al. 2014)
+
+### Added — Wave 1 Unprecedented Features (2026-03-29)
 - **Heun stochastic trapezoidal integrator** for UPDE — O(dt) convergence replacing Euler-Maruyama O(√dt)
 - **Welch's averaged periodogram** — variance-reduced spectral estimation for EVS and EEG
 - **Non-linear HRV metrics**: sample entropy (Richman & Moorman 2000) + DFA scaling exponent α (Peng et al. 1995)
