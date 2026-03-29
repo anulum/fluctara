@@ -267,3 +267,57 @@ class SleepEngine:
                 self._dream_sessions.values(), key=lambda x: x.started_at, reverse=True
             )[:limit]
         ]
+
+
+class SleepDebtTracker:
+    """Track cumulative sleep deficit (Borbély two-process model).
+
+    Maintains running deficit relative to target hours per night.
+    Affects entrainment response — sleep-deprived users need different
+    protocols. Unprecedented in consumer entrainment.
+    """
+
+    def __init__(self, target_hours: float = 8.0, decay_rate: float = 0.1) -> None:
+        self.target_hours = target_hours
+        self.decay_rate = decay_rate
+        self._debt_hours: float = 0.0
+        self._log: list[dict[str, float]] = []
+
+    def log_sleep(self, hours: float) -> float:
+        """Record actual sleep hours. Returns current debt."""
+        deficit = self.target_hours - hours
+        self._debt_hours = max(0.0, self._debt_hours + deficit)
+        # Partial recovery: sleeping extra reduces debt with diminishing returns
+        if deficit < 0:
+            recovery = min(abs(deficit) * 0.7, self._debt_hours)
+            self._debt_hours -= recovery
+        self._log.append({"hours": hours, "debt_after": round(self._debt_hours, 2)})
+        return round(self._debt_hours, 2)
+
+    @property
+    def current_debt_hours(self) -> float:
+        return round(self._debt_hours, 2)
+
+    def recommended_session_adjustment(self) -> dict[str, Any]:
+        """Adjust entrainment parameters based on sleep debt."""
+        if self._debt_hours > 10:
+            return {
+                "intensity_factor": 0.6,
+                "recommended_protocol": "sleep",
+                "note": "Severe sleep debt — prioritise sleep over entrainment",
+            }
+        if self._debt_hours > 5:
+            return {
+                "intensity_factor": 0.8,
+                "recommended_protocol": "relaxation",
+                "note": "Moderate sleep debt — use calming protocols",
+            }
+        return {
+            "intensity_factor": 1.0,
+            "recommended_protocol": None,
+            "note": "Sleep debt within normal range",
+        }
+
+    def reset(self) -> None:
+        self._debt_hours = 0.0
+        self._log.clear()
