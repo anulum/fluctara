@@ -91,7 +91,10 @@ class EntSession(Base):
     """Entrainment session record."""
 
     __tablename__ = "ent_sessions"
-    __table_args__ = (Index("ix_ent_sessions_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_ent_sessions_user_created", "user_id", "created_at"),
+        Index("ix_ent_sessions_protocol", "protocol_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
     user_id: Mapped[str | None] = mapped_column(
@@ -137,7 +140,10 @@ class Preset(Base):
 
 class BiometricRecord(Base):
     __tablename__ = "biometric_records"
-    __table_args__ = (Index("ix_biometric_session_ts", "session_id", "timestamp"),)
+    __table_args__ = (
+        Index("ix_biometric_session_ts", "session_id", "timestamp"),
+        Index("ix_biometric_device_type", "device_type"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     session_id: Mapped[str] = mapped_column(
@@ -160,7 +166,10 @@ class BiometricRecord(Base):
 
 class ClinicalOutcome(Base):
     __tablename__ = "clinical_outcomes"
-    __table_args__ = (Index("ix_clinical_user_created", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_clinical_user_created", "user_id", "created_at"),
+        Index("ix_clinical_instrument", "instrument"),
+    )
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
     user_id: Mapped[str] = mapped_column(
