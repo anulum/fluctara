@@ -87,6 +87,7 @@ the API layer is Python/FastAPI.
    api/i18n
    api/websockets
    api/remaining-endpoints
+   api/discovery
 
 .. toctree::
    :maxdepth: 2
