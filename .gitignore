@@ -45,3 +45,4 @@ docs/internal/
 *.db
 *.sqlite3
 .coordination/
+CLAUDE.md
