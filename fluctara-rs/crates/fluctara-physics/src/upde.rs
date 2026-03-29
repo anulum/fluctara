@@ -2,9 +2,17 @@
 // Fluctara Engine — UPDE Kuramoto Integrator
 // Ported from: research/physics/l16_mechanistic.py
 // ─────────────────────────────────────────────────────────────────────
-//! Euler-Maruyama integrator for the Unified Phase Dynamics Equation:
+//! Stochastic integrator for the Unified Phase Dynamics Equation:
 //!
 //!   dθ_n/dt = Ω_n + Σ_m K_nm sin(θ_m - θ_n) + F cos(θ_n) + η_n
+//!
+//! Supports two schemes:
+//! - **Euler-Maruyama**: O(√dt) strong convergence (legacy, faster)
+//! - **Heun (stochastic trapezoidal)**: O(dt) strong convergence (default)
+//!
+//! Heun's method evaluates drift at both endpoints and averages,
+//! yielding superior accuracy for nonlinear drift (the F cos θ term)
+//! at ~2× computational cost per step.
 //!
 //! Pre-allocated scratch arrays for zero-alloc hot-path execution.
 
@@ -106,15 +114,18 @@ impl SimpleRng {
     }
 }
 
-/// Euler-Maruyama single-step integrator for the UPDE.
+/// Stochastic single-step integrator for the UPDE.
 ///
-/// Mirrors `UPDEStepper` from `l16_mechanistic.py`.
+/// Default: Heun scheme (O(dt) convergence).
+/// Set `use_heun = false` for legacy Euler-Maruyama (O(√dt)).
 pub struct UPDEStepper {
     pub omega: [f64; N_LAYERS],
     pub knm: [[f64; N_LAYERS]; N_LAYERS],
     pub dt: f64,
     pub field_pressure: f64,
     pub noise_amplitude: f64,
+    /// Use Heun's stochastic trapezoidal scheme (default true).
+    pub use_heun: bool,
     n: usize,
     // Pre-allocated scratch
     phase_diff: [[f64; N_LAYERS]; N_LAYERS],
@@ -152,6 +163,7 @@ impl UPDEStepper {
             dt,
             field_pressure,
             noise_amplitude,
+            use_heun: true,
             n: N_LAYERS,
             phase_diff: [[0.0; N_LAYERS]; N_LAYERS],
             sin_diff: [[0.0; N_LAYERS]; N_LAYERS],
@@ -165,53 +177,76 @@ impl UPDEStepper {
         Self::new(0.01, 0.1, 0.05)
     }
 
+    /// Compute deterministic drift for oscillator `n` given phases `theta`.
+    fn drift_n(&self, theta: &[f64], n: usize) -> f64 {
+        let mut coupling = 0.0;
+        for m in 0..self.n {
+            coupling += self.knm[n][m] * (theta[m] - theta[n]).sin();
+        }
+        self.omega[n] + coupling + self.field_pressure * theta[n].cos()
+    }
+
     /// Advance the state by one timestep.
     ///
-    /// Uses the correct Kuramoto coupling: Σ_m K_nm sin(θ_m - θ_n).
+    /// Heun (default): evaluates drift at both Euler-predicted and original
+    /// points, averages them → O(dt) strong convergence.
+    /// Euler-Maruyama: single drift evaluation → O(√dt).
     pub fn step(&mut self, state: &UPDEState) -> Result<UPDEState, &'static str> {
         let theta = &state.theta;
         if theta.len() != self.n {
             return Err("theta length mismatch");
         }
 
-        // Validate input
         for &th in theta.iter() {
             if !th.is_finite() {
                 return Err("input theta contains NaN or Inf");
             }
         }
 
-        // Phase difference matrix: phase_diff[n][m] = θ_m - θ_n
-        for n in 0..self.n {
-            for m in 0..self.n {
-                self.phase_diff[n][m] = theta[m] - theta[n];
-                self.sin_diff[n][m] = self.phase_diff[n][m].sin();
-            }
-        }
-
-        // Kuramoto coupling + frequency + field → dθ
         let sqrt_dt = self.dt.sqrt();
         let mut theta_new = vec![0.0f64; self.n];
 
-        for n in 0..self.n {
-            // Coupling: Σ_m K_nm sin(θ_m - θ_n)
-            let mut coupling = 0.0;
-            for m in 0..self.n {
-                coupling += self.knm[n][m] * self.sin_diff[n][m];
+        if self.use_heun {
+            // --- Heun's stochastic trapezoidal method ---
+            // 1. Euler predictor: θ̃ = θ + a(θ)dt + σΔW
+            let mut theta_tilde = vec![0.0f64; self.n];
+            let mut noise_vec = [0.0f64; N_LAYERS];
+
+            for n in 0..self.n {
+                let a0 = self.drift_n(theta, n);
+                noise_vec[n] = self.noise_amplitude * sqrt_dt * self.rng.next_normal();
+                theta_tilde[n] = theta[n] + a0 * self.dt + noise_vec[n];
+                self.dtheta[n] = a0;
             }
 
-            // External field
-            let field = self.field_pressure * theta[n].cos();
+            // 2. Corrector: θ_new = θ + 0.5[a(θ) + a(θ̃)]dt + σΔW
+            for n in 0..self.n {
+                let a1 = self.drift_n(&theta_tilde, n);
+                theta_new[n] = theta[n]
+                    + 0.5 * (self.dtheta[n] + a1) * self.dt
+                    + noise_vec[n];
+                theta_new[n] = theta_new[n].rem_euclid(std::f64::consts::TAU);
+            }
+        } else {
+            // --- Legacy Euler-Maruyama ---
+            for n in 0..self.n {
+                for m in 0..self.n {
+                    self.phase_diff[n][m] = theta[m] - theta[n];
+                    self.sin_diff[n][m] = self.phase_diff[n][m].sin();
+                }
+            }
 
-            // Noise
-            let noise = self.noise_amplitude * sqrt_dt * self.rng.next_normal();
-
-            // Euler-Maruyama
-            self.dtheta[n] = self.omega[n] + coupling + field;
-            theta_new[n] = theta[n] + self.dtheta[n] * self.dt + noise;
-
-            // Modular phase reduction: θ ∈ [0, 2π)
-            theta_new[n] = theta_new[n].rem_euclid(std::f64::consts::TAU);
+            for n in 0..self.n {
+                let mut coupling = 0.0;
+                for m in 0..self.n {
+                    coupling += self.knm[n][m] * self.sin_diff[n][m];
+                }
+                let field = self.field_pressure * theta[n].cos();
+                let noise = self.noise_amplitude * sqrt_dt * self.rng.next_normal();
+                self.dtheta[n] = self.omega[n] + coupling + field;
+                theta_new[n] = theta[n] + self.dtheta[n] * self.dt + noise;
+                theta_new[n] = theta_new[n].rem_euclid(std::f64::consts::TAU);
+            }
         }
 
         let mut new_state = UPDEState {
@@ -298,6 +333,25 @@ mod tests {
         let mut stepper = UPDEStepper::default_params();
         let state = UPDEState::new(vec![0.0; 4]);
         assert!(stepper.step(&state).is_err());
+    }
+
+    #[test]
+    fn test_heun_produces_finite_phases() {
+        let mut stepper = UPDEStepper::default_params();
+        assert!(stepper.use_heun); // default is Heun
+        let state = UPDEState::random(N_LAYERS);
+        let result = stepper.run(&state, 200).unwrap();
+        assert!(result.theta.iter().all(|th| th.is_finite()));
+        assert!(result.r_global >= 0.0 && result.r_global <= 1.0);
+    }
+
+    #[test]
+    fn test_euler_fallback() {
+        let mut stepper = UPDEStepper::default_params();
+        stepper.use_heun = false;
+        let state = UPDEState::new(vec![0.0; N_LAYERS]);
+        let result = stepper.step(&state).unwrap();
+        assert!(result.theta.iter().all(|th| th.is_finite()));
     }
 
     #[test]
