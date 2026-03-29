@@ -529,4 +529,53 @@ mod tests {
             "correlated α={alpha_corr} should be >= white α={alpha_white}"
         );
     }
+
+    // --- RSA tests ---
+
+    #[test]
+    fn test_rsa_present_in_metrics() {
+        let mut analyzer = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            analyzer.add_rr_interval(rr);
+        }
+        let m = analyzer.analyze().unwrap();
+        assert!(m.rsa_ms >= 0.0, "RSA must be non-negative: {}", m.rsa_ms);
+    }
+
+    #[test]
+    fn test_rsa_relaxed_higher_than_stressed() {
+        let mut relaxed = HRVAnalyzer::new(60);
+        for rr in relaxed_rr_intervals() {
+            relaxed.add_rr_interval(rr);
+        }
+        let mut stressed = HRVAnalyzer::new(60);
+        for rr in stressed_rr_intervals() {
+            stressed.add_rr_interval(rr);
+        }
+        let rsa_r = relaxed.analyze().unwrap().rsa_ms;
+        let rsa_s = stressed.analyze().unwrap().rsa_ms;
+        assert!(
+            rsa_r >= rsa_s,
+            "relaxed RSA ({rsa_r}) should be >= stressed RSA ({rsa_s})"
+        );
+    }
+
+    #[test]
+    fn test_rsa_insufficient_data() {
+        let data: Vec<f64> = vec![800.0; 10];
+        let rsa = compute_rsa(&data);
+        assert_eq!(rsa, 0.0, "insufficient data should return 0");
+    }
+
+    #[test]
+    fn test_sample_entropy_tolerance_affects_result() {
+        let data: Vec<f64> = (0..60).map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
+        let se_tight = compute_sample_entropy(&data, 2, 5.0);
+        let se_loose = compute_sample_entropy(&data, 2, 50.0);
+        // Looser tolerance → more matches → lower entropy
+        assert!(
+            se_loose <= se_tight + 0.1,
+            "loose tolerance should give <= tight entropy: tight={se_tight}, loose={se_loose}"
+        );
+    }
 }

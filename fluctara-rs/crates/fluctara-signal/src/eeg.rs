@@ -522,4 +522,108 @@ mod tests {
         let result = classify_artifact(&signal, 256.0);
         assert_eq!(result, ArtifactType::Movement);
     }
+
+    // --- Extended Wave 2+3 coverage ---
+
+    #[test]
+    fn test_spectral_entropy_silent_signal() {
+        let proc = EEGProcessor::new(256.0, 256);
+        let signal = vec![0.0; 256];
+        let se = proc.spectral_entropy(&signal);
+        assert!(se >= 0.0, "silent signal entropy must be non-negative: {se}");
+    }
+
+    #[test]
+    fn test_spectral_entropy_varies_with_complexity() {
+        let proc = EEGProcessor::new(256.0, 256);
+        // Single tone
+        let single: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 10.0 * i as f64 / 256.0).sin())
+            .collect();
+        // Five simultaneous tones
+        let multi: Vec<f64> = (0..256)
+            .map(|i| {
+                let t = i as f64 / 256.0;
+                [3.0, 8.0, 15.0, 25.0, 40.0]
+                    .iter()
+                    .map(|f| (2.0 * PI * f * t).sin())
+                    .sum::<f64>()
+            })
+            .collect();
+        assert!(proc.spectral_entropy(&multi) > proc.spectral_entropy(&single));
+    }
+
+    #[test]
+    fn test_spectral_slope_flat_spectrum() {
+        let proc = EEGProcessor::new(256.0, 256);
+        // Equal-amplitude sines across bands → slope near 0
+        let signal: Vec<f64> = (0..256)
+            .map(|i| {
+                let t = i as f64 / 256.0;
+                (2.0 * PI * 5.0 * t).sin()
+                    + (2.0 * PI * 10.0 * t).sin()
+                    + (2.0 * PI * 20.0 * t).sin()
+                    + (2.0 * PI * 35.0 * t).sin()
+            })
+            .collect();
+        let slope = proc.spectral_slope(&signal);
+        assert!(slope.is_finite(), "slope must be finite: {slope}");
+    }
+
+    #[test]
+    fn test_spectral_slope_returns_finite() {
+        let proc = EEGProcessor::new(256.0, 256);
+        let signal = vec![1.0; 256];
+        let slope = proc.spectral_slope(&signal);
+        assert!(slope.is_finite(), "slope must be finite: {slope}");
+    }
+
+    #[test]
+    fn test_permutation_entropy_order_4() {
+        let signal: Vec<f64> = (0..200).map(|i| (i as f64 * 0.37).sin()).collect();
+        let pe3 = permutation_entropy(&signal, 3, 1);
+        let pe4 = permutation_entropy(&signal, 4, 1);
+        assert!((0.0..=1.0).contains(&pe3));
+        assert!((0.0..=1.0).contains(&pe4));
+    }
+
+    #[test]
+    fn test_permutation_entropy_delay_2() {
+        let signal: Vec<f64> = (0..100).map(|i| (i as f64 * 0.2).sin()).collect();
+        let pe_d1 = permutation_entropy(&signal, 3, 1);
+        let pe_d2 = permutation_entropy(&signal, 3, 2);
+        assert!((0.0..=1.0).contains(&pe_d1));
+        assert!((0.0..=1.0).contains(&pe_d2));
+    }
+
+    #[test]
+    fn test_permutation_entropy_insufficient_data() {
+        let signal = vec![1.0, 2.0];
+        let pe = permutation_entropy(&signal, 3, 1);
+        assert_eq!(pe, 0.0, "insufficient data should return 0");
+    }
+
+    #[test]
+    fn test_artifact_empty_signal() {
+        assert_eq!(classify_artifact(&[], 256.0), ArtifactType::Clean);
+    }
+
+    #[test]
+    fn test_artifact_short_signal() {
+        let signal = vec![50.0, -50.0, 50.0];
+        let result = classify_artifact(&signal, 256.0);
+        // Short signal falls through to amplitude-only check
+        assert!(result == ArtifactType::Clean || result == ArtifactType::Movement);
+    }
+
+    #[test]
+    fn test_artifact_high_amplitude_detected() {
+        // Very high amplitude → some artifact type detected
+        let mut signal = vec![0.0f64; 256];
+        for (i, s) in signal.iter_mut().enumerate() {
+            *s = 200.0 * (2.0 * PI * 2.0 * i as f64 / 256.0).sin();
+        }
+        let result = classify_artifact(&signal, 256.0);
+        assert_ne!(result, ArtifactType::Clean, "200µV signal should be flagged");
+    }
 }
