@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-import os
-
 
 class TestWSAuthModule:
     def test_import(self):
@@ -19,20 +17,12 @@ class TestWSAuthModule:
         assert callable(authenticate_ws)
         assert callable(_ws_secret)
 
-    def test_secret_from_env(self):
-        os.environ["FLUCTARA_AUTH_SECRET"] = "test-ws-secret"
+    def test_secret_matches_server(self):
+        from fluctara.server import _AUTH_SECRET
         from fluctara.ws.auth import _ws_secret
 
-        assert _ws_secret() == "test-ws-secret"
-        del os.environ["FLUCTARA_AUTH_SECRET"]
-
-    def test_secret_empty_when_unset(self):
-        old = os.environ.pop("FLUCTARA_AUTH_SECRET", None)
-        from fluctara.ws.auth import _ws_secret
-
-        assert _ws_secret() == ""
-        if old:
-            os.environ["FLUCTARA_AUTH_SECRET"] = old
+        assert _ws_secret() == _AUTH_SECRET
+        assert len(_ws_secret()) > 0
 
 
 class TestWSAuthProtocol:

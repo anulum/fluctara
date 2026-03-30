@@ -147,13 +147,12 @@ class TestWsCymaticsSpectrum:
 
 
 class TestWsNotificationsEvaluateRules:
-    def test_evaluate_rules_not_subscribed(self):
-        """Line 127-128: evaluate_rules before subscribing returns error."""
+    def test_evaluate_rules_without_subscribe(self):
+        """Auth sets user_id, so evaluate_rules works without explicit subscribe."""
         with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "evaluate_rules", "metrics": {"stress": 0.9}})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "not subscribed" in resp["msg"]
+            assert resp["type"] == "rules_evaluated"
 
     def test_evaluate_rules_no_rules(self):
         """No rules defined => fired_count is 0."""
@@ -179,12 +178,12 @@ class TestWsNotificationsEvaluateRules:
 
 
 class TestWsNotificationsMarkAllRead:
-    def test_mark_all_read_not_subscribed(self):
-        """Line 105-106: mark_all_read before subscribing."""
+    def test_mark_all_read_without_subscribe(self):
+        """Auth sets user_id, so mark_all_read works without explicit subscribe."""
         with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "mark_all_read"})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
+            assert resp["type"] == "all_read"
 
     def test_dismiss_requires_notification_id(self):
         """Line 113-114: dismiss without notification_id."""
@@ -219,19 +218,19 @@ class TestWsNotificationsSubscribeSwitch:
 
 
 class TestWsNotificationsStats:
-    def test_stats_not_subscribed(self):
-        """Line 120-121: stats before subscribing."""
+    def test_stats_without_subscribe(self):
+        """Auth sets user_id, so stats works without explicit subscribe."""
         with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "stats"})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
+            assert resp["type"] == "stats"
 
-    def test_send_not_subscribed(self):
-        """Line 85-86: send before subscribing."""
+    def test_send_without_subscribe(self):
+        """Auth sets user_id, so send works without explicit subscribe."""
         with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "send", "template_id": "system_alert"})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
+            assert resp["type"] == "sent"
 
     def test_list_with_status_filter(self):
         """Line 80: list with status filter."""

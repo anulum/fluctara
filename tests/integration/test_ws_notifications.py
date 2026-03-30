@@ -51,11 +51,12 @@ def test_ws_notifications_subscribe_requires_user_id():
         assert resp["type"] == "error"
 
 
-def test_ws_notifications_list_before_subscribe():
+def test_ws_notifications_list_without_subscribe():
+    """Auth sets user_id, so list works without explicit subscribe."""
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "list"})
         resp = ws.receive_json()
-        assert resp["type"] == "error"
+        assert resp["type"] == "notifications"
 
 
 def test_ws_notifications_send_and_list():
