@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+from typing import cast
 
 from fastapi import WebSocket, status
 
@@ -38,4 +39,4 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
         return None
 
     await ws.accept()
-    return result["user_id"]
+    return cast(str, result["user_id"])

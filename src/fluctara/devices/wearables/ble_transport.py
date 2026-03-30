@@ -29,7 +29,7 @@ class BLETransport:
         _require_bleak()
         self._name_filter = name_filter
         self._service_uuid = service_uuid
-        self._client = None
+        self._client: BleakClient | None = None
 
     async def scan(self, timeout_s: float = 5.0) -> list[dict[str, Any]]:
         devices = await BleakScanner.discover(timeout=timeout_s)
@@ -37,7 +37,8 @@ class BLETransport:
         for d in devices:
             if self._name_filter and (d.name is None or self._name_filter not in d.name):
                 continue
-            results.append({"name": d.name or "", "address": d.address, "rssi": d.rssi})
+            rssi = getattr(d, "rssi", None)
+            results.append({"name": d.name or "", "address": d.address, "rssi": rssi})
         return results
 
     async def connect(self, address: str) -> Any:

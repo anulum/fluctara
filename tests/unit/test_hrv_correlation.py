@@ -21,18 +21,23 @@ def _make_correlator(n: int = 10):
     for i in range(n):
         ts = 1700000000.0 + i * 600  # 10-min intervals
         kp = 2.0 + i * 0.3
-        c.add_hrv("user1", HRVSample(
-            rmssd=40.0 - i * 1.5,
-            sdnn=50.0 - i * 1.0,
-            lf_hf_ratio=1.2 + i * 0.1,
-            timestamp=ts,
-        ))
-        c.add_geomag(GeomagSample(
-            kp=kp,
-            schumann_hz=7.83 + i * 0.005,
-            cosmic_ray_flux=0.8 - i * 0.02,
-            timestamp=ts + 30,  # 30s offset — within alignment window
-        ))
+        c.add_hrv(
+            "user1",
+            HRVSample(
+                rmssd=40.0 - i * 1.5,
+                sdnn=50.0 - i * 1.0,
+                lf_hf_ratio=1.2 + i * 0.1,
+                timestamp=ts,
+            ),
+        )
+        c.add_geomag(
+            GeomagSample(
+                kp=kp,
+                schumann_hz=7.83 + i * 0.005,
+                cosmic_ray_flux=0.8 - i * 0.02,
+                timestamp=ts + 30,  # 30s offset — within alignment window
+            )
+        )
     return c
 
 
@@ -63,8 +68,11 @@ def test_correlation_interpretation():
     report = c.analyze("user1")
     for corr in report.correlations:
         assert corr.metric_pair in (
-            "rmssd_vs_kp", "sdnn_vs_kp", "lf_hf_vs_kp",
-            "rmssd_vs_schumann", "sdnn_vs_cosmic_rays",
+            "rmssd_vs_kp",
+            "sdnn_vs_kp",
+            "lf_hf_vs_kp",
+            "rmssd_vs_schumann",
+            "sdnn_vs_cosmic_rays",
         )
         assert -1.0 <= corr.pearson_r <= 1.0
         assert corr.sample_count == 10

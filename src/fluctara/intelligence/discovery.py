@@ -170,7 +170,7 @@ class DiscoveryEngine:
                     actionable=True,
                     recommendation=(
                         f"Try {direction} intervals between sessions. "
-                        f"Current median: {sorted(intervals)[len(intervals)//2]:.0f}h"
+                        f"Current median: {sorted(intervals)[len(intervals) // 2]:.0f}h"
                     ),
                     data={"median_interval_h": sorted(intervals)[len(intervals) // 2]},
                 )
@@ -246,8 +246,8 @@ class DiscoveryEngine:
                     sample_size=len(with_hrv),
                     actionable=True,
                     recommendation=(
-                        "Do 2–3 minutes of slow breathing before sessions to "
-                        "raise HRV baseline" if r > 0
+                        "Do 2–3 minutes of slow breathing before sessions to raise HRV baseline"
+                        if r > 0
                         else "Sessions during mild sympathetic activation may be optimal"
                     ),
                 )
@@ -312,8 +312,11 @@ class DiscoveryEngine:
         _BETA_MAX = 30.0
 
         bands: dict[str, list[float]] = {
-            "delta": [], "theta": [], "alpha": [],
-            "beta": [], "gamma": [],
+            "delta": [],
+            "theta": [],
+            "alpha": [],
+            "beta": [],
+            "gamma": [],
         }
         for hz, evs in freq_evs:
             if hz < _DELTA_MAX:
@@ -327,9 +330,7 @@ class DiscoveryEngine:
             else:
                 bands["gamma"].append(evs)
 
-        band_means = {
-            b: sum(v) / len(v) for b, v in bands.items() if len(v) >= 3
-        }
+        band_means = {b: sum(v) / len(v) for b, v in bands.items() if len(v) >= 3}
 
         if len(band_means) < 2:
             return []

@@ -50,7 +50,9 @@ async def cymatics_stream(ws: WebSocket) -> None:
                 amplitude = msg.get("amplitude", 0.8)
                 viscosity = msg.get("viscosity", 0.1)
                 pattern = engine.faraday(
-                    frequency=frequency, amplitude=amplitude, viscosity=viscosity,
+                    frequency=frequency,
+                    amplitude=amplitude,
+                    viscosity=viscosity,
                 )
                 await ws.send_json({"type": "pattern", **pattern})
 
@@ -71,8 +73,10 @@ async def cymatics_stream(ws: WebSocket) -> None:
                 duration_ms = msg.get("duration_ms", 50.0)
                 sr = msg.get("sample_rate", 44100)
                 pattern = engine.oscilloscope(
-                    frequencies=frequencies, amplitudes=amplitudes,
-                    duration_ms=duration_ms, sample_rate=sr,
+                    frequencies=frequencies,
+                    amplitudes=amplitudes,
+                    duration_ms=duration_ms,
+                    sample_rate=sr,
                 )
                 await ws.send_json({"type": "pattern", **pattern})
 
@@ -83,7 +87,9 @@ async def cymatics_stream(ws: WebSocket) -> None:
                 signal = msg.get("signal")
                 sr = msg.get("sample_rate", 44100)
                 pattern = engine.spectrum(
-                    signal=signal, frequencies=frequencies, sample_rate=sr,
+                    signal=signal,
+                    frequencies=frequencies,
+                    sample_rate=sr,
                 )
                 await ws.send_json({"type": "pattern", **pattern})
 

@@ -130,8 +130,14 @@ class TestBreathPacerConstants:
             assert len(pat["timings"]) == 4, f"{name} timings wrong length"
 
     def test_known_patterns_exist(self):
-        expected = {"coherence", "box", "relaxation_478", "energizing",
-                    "physiological_sigh", "vagal_toning"}
+        expected = {
+            "coherence",
+            "box",
+            "relaxation_478",
+            "energizing",
+            "physiological_sigh",
+            "vagal_toning",
+        }
         assert expected.issubset(set(BREATH_PATTERNS.keys()))
 
     def test_resonance_test_freqs_sorted(self):
@@ -744,7 +750,7 @@ class TestGoldenRatioSet:
         assert result[0] == 1.0
         # Each successive element should be PHI times the previous
         for i in range(1, len(result)):
-            expected = round(1.0 * PHI ** i, 3)
+            expected = round(1.0 * PHI**i, 3)
             assert result[i] == expected
 
     def test_zero_levels(self):
@@ -895,8 +901,11 @@ class TestProfileFromSleepLogs:
         wake = [10.0, 10.0]
         sleep = [2.0, 2.0]
         p = profile_from_sleep_logs(wake, sleep)
-        assert p.chronotype in (Chronotype.MODERATE_EVENING, Chronotype.DEFINITE_EVENING,
-                                Chronotype.NEITHER)
+        assert p.chronotype in (
+            Chronotype.MODERATE_EVENING,
+            Chronotype.DEFINITE_EVENING,
+            Chronotype.NEITHER,
+        )
 
     def test_meq_clamped(self):
         # Extreme early: sleep at 19:00, wake at 3:00 => mid-sleep ~23:00
@@ -964,8 +973,11 @@ class TestEstimateState:
     def test_high_sleep_pressure_leads_to_onset(self):
         # Very high sleep debt should push into sleep onset
         state = estimate_state(self.profile, self.profile.wake_hour + 16.0, sleep_debt_h=10.0)
-        assert state.phase in (CircadianPhase.SLEEP_ONSET, CircadianPhase.SLEEP_PRESSURE,
-                               CircadianPhase.DEEP_SLEEP)
+        assert state.phase in (
+            CircadianPhase.SLEEP_ONSET,
+            CircadianPhase.SLEEP_PRESSURE,
+            CircadianPhase.DEEP_SLEEP,
+        )
 
 
 # =============================================================================
@@ -976,39 +988,47 @@ class TestEstimateState:
 class TestDeterminePhase:
     def test_wake_transition(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         assert _determine_phase(0.2, 0.5, 0.1) == CircadianPhase.WAKE_TRANSITION
 
     def test_sleep_onset(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         assert _determine_phase(14.0, 0.3, 0.85) == CircadianPhase.SLEEP_ONSET
 
     def test_deep_sleep(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         assert _determine_phase(2.0, 0.1, 0.3) == CircadianPhase.DEEP_SLEEP
 
     def test_wake_maintenance_early(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         assert _determine_phase(3.0, 0.7, 0.2) == CircadianPhase.WAKE_MAINTENANCE
 
     def test_post_lunch_dip_unreachable(self):
         # The post_lunch_dip branch (4 < hours_awake < 7) is shadowed by the
         # earlier hours_awake < 8 guard, so it returns WAKE_MAINTENANCE instead.
         from fluctara.protocols.chronotype import _determine_phase
+
         result = _determine_phase(5.5, 0.4, 0.3)
         assert result == CircadianPhase.WAKE_MAINTENANCE
 
     def test_sleep_pressure(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         result = _determine_phase(14.0, 0.5, 0.6)
         assert result == CircadianPhase.SLEEP_PRESSURE
 
     def test_evening_peak(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         result = _determine_phase(11.0, 0.6, 0.3)
         assert result == CircadianPhase.EVENING_PEAK
 
     def test_fallback_wake_maintenance(self):
         from fluctara.protocols.chronotype import _determine_phase
+
         # hours_awake between 8 and 10, alertness >= 0.5, low sleep pressure
         result = _determine_phase(9.0, 0.7, 0.3)
         assert result == CircadianPhase.WAKE_MAINTENANCE

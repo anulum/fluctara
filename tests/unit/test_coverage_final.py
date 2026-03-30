@@ -17,6 +17,7 @@ import numpy as np
 class TestClinicalProtocolEngineEdgeCases:
     def _engine(self):
         from fluctara.protocols.engine import ClinicalProtocolEngine
+
         return ClinicalProtocolEngine(sample_rate=4410)
 
     def test_envelope_ramp_exactly_half(self):
@@ -30,6 +31,7 @@ class TestClinicalProtocolEngineEdgeCases:
     def test_generate_gamma_with_all_flags(self):
         """Exercise binaural + isochronic + ramp together."""
         from fluctara.protocols.engine import GammaConfig
+
         cfg = GammaConfig(
             include_binaural=True,
             include_isochronic=True,
@@ -45,6 +47,7 @@ class TestClinicalProtocolEngineEdgeCases:
     def test_generate_tinnitus_neuromodulation_branch(self):
         """Neuromodulation protocol: neither notched_music nor masking."""
         from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
+
         cfg = TinnitusConfig(protocol=TinnitusProtocol.NEUROMODULATION)
         eng = self._engine()
         result = eng.generate_tinnitus(0.5, config=cfg)
@@ -56,6 +59,7 @@ class TestClinicalProtocolEngineEdgeCases:
     def test_generate_tinnitus_residual_inhibition_branch(self):
         """Residual inhibition: also neither notched nor masking."""
         from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
+
         cfg = TinnitusConfig(protocol=TinnitusProtocol.RESIDUAL_INHIBITION)
         eng = self._engine()
         result = eng.generate_tinnitus(0.5, config=cfg)
@@ -64,6 +68,7 @@ class TestClinicalProtocolEngineEdgeCases:
 
     def test_vagus_anti_inflammatory_mode(self):
         from fluctara.protocols.engine import VagusConfig, VagusMode
+
         cfg = VagusConfig(mode=VagusMode.ANTI_INFLAMMATORY)
         eng = self._engine()
         result = eng.generate_vagus(0.5, config=cfg)
@@ -71,6 +76,7 @@ class TestClinicalProtocolEngineEdgeCases:
 
     def test_vagus_anti_stress_mode(self):
         from fluctara.protocols.engine import VagusConfig, VagusMode
+
         cfg = VagusConfig(mode=VagusMode.ANTI_STRESS)
         eng = self._engine()
         result = eng.generate_vagus(0.5, config=cfg)
@@ -92,6 +98,7 @@ class TestAudioEngineMixMocked:
         class FakeBinaural:
             def __init__(self, sr):
                 self.sr = sr
+
             def generate(self, *a):
                 n = a[-1]
                 return ([0.0] * n, [0.0] * n)
@@ -99,24 +106,28 @@ class TestAudioEngineMixMocked:
         class FakeIsochronic:
             def __init__(self, sr):
                 pass
+
             def generate(self, *a):
                 return [0.0] * a[-1]
 
         class FakeSpatial:
             def __init__(self, sr):
                 pass
+
             def spatialize(self, mono, *a):
                 return (mono, mono)
 
         class FakeNoise:
             def __init__(self, seed):
                 pass
+
             def generate(self, color, amp, n):
                 return [0.0] * n
 
         class FakeMixer:
             def __init__(self, carriers, sr, master_amp, ramp_s):
                 self._n_carriers = len(carriers)
+
             def generate(self, n):
                 return ([0.1] * n, [0.2] * n)
 
@@ -133,6 +144,7 @@ class TestAudioEngineMixMocked:
         with patch.dict(sys.modules, {"fluctara_engine": fake}):
             # Re-import to pick up patched module
             from fluctara.audio import engine as ae_mod
+
             # Patch the module-level flag and classes
             orig_has = ae_mod.HAS_RUST
             ae_mod.HAS_RUST = True
@@ -142,6 +154,7 @@ class TestAudioEngineMixMocked:
             ae_mod.RustMultiCarrierMixer = fake.RustMultiCarrierMixer
             try:
                 from fluctara.audio.engine import AudioEngine, MixerParams
+
                 eng = AudioEngine(sample_rate=8000)
                 params = MixerParams(
                     carriers=[{"carrier_hz": 200, "beat_hz": 10}],
@@ -165,10 +178,12 @@ class TestAudioEngineMixMocked:
 class TestVoiceAIEngineGaps:
     def _engine(self):
         from fluctara.voiceai.engine import VoiceAIEngine
+
         return VoiceAIEngine(sample_rate=8000)
 
     def test_generate_soundscape_ocean(self):
         from fluctara.voiceai.engine import SoundscapeConfig
+
         cfg = SoundscapeConfig(soundscape_type="ocean", intensity=0.4)
         result = self._engine().generate_soundscape(cfg)
         assert result["soundscape_type"] == "ocean"
@@ -176,6 +191,7 @@ class TestVoiceAIEngineGaps:
     def test_generate_soundscape_forest(self):
         """Forest type: falls through to default noise path (no spectral shaping)."""
         from fluctara.voiceai.engine import SoundscapeConfig
+
         cfg = SoundscapeConfig(soundscape_type="forest", intensity=0.3)
         result = self._engine().generate_soundscape(cfg)
         assert result["soundscape_type"] == "forest"
@@ -201,6 +217,7 @@ class TestVoiceAIEngineGaps:
 
     def test_generate_soundscape_with_binaural(self):
         from fluctara.voiceai.engine import SoundscapeConfig
+
         cfg = SoundscapeConfig(soundscape_type="rain", binaural_hz=10.0)
         result = self._engine().generate_soundscape(cfg)
         assert result["binaural_hz"] == 10.0
@@ -214,6 +231,7 @@ class TestVoiceAIEngineGaps:
 class TestCommunityEngineUnfollowDecrement:
     def _engine(self):
         from fluctara.community.engine import CommunityManager
+
         return CommunityManager()
 
     def test_unfollow_decrements_follower_following_count(self):
@@ -266,6 +284,7 @@ class TestCommunityEngineUnfollowDecrement:
 class TestCollabEngineNotifPrefDefault:
     def _engine(self):
         from fluctara.collab.engine import CollabEngine
+
         return CollabEngine()
 
     def test_get_notification_pref_returns_default_when_unset(self):
@@ -323,6 +342,7 @@ class TestCollabEngineNotifPrefDefault:
 class TestReportingEngineGetSubmission:
     def _engine(self):
         from fluctara.reporting.engine import ReportingEngine
+
         return ReportingEngine()
 
     def test_get_submission_exists(self):
@@ -397,6 +417,7 @@ class TestGroupSessionWSHandlerEdgeCases:
 
     def test_group_session_manager_join_ended_room(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         room = mgr.create_room("host1")
         mgr.join_room(room.room_id, "host1", "Host")
@@ -405,6 +426,7 @@ class TestGroupSessionWSHandlerEdgeCases:
 
     def test_group_session_manager_join_full_room(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         room = mgr.create_room("host1", max_participants=1)
         mgr.join_room(room.room_id, "host1", "Host")
@@ -412,6 +434,7 @@ class TestGroupSessionWSHandlerEdgeCases:
 
     def test_group_session_manager_join_duplicate(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         room = mgr.create_room("host1")
         mgr.join_room(room.room_id, "host1", "Host")
@@ -419,17 +442,20 @@ class TestGroupSessionWSHandlerEdgeCases:
 
     def test_evs_update_nonexistent_room(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         assert mgr.update_evs("no-room", "u1", 0.5) is False
 
     def test_evs_update_nonexistent_user(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         room = mgr.create_room("host1")
         assert mgr.update_evs(room.room_id, "nobody", 0.5) is False
 
     def test_group_evs_avg_no_scores(self):
         from fluctara.sessions.group import GroupSessionManager
+
         mgr = GroupSessionManager()
         room = mgr.create_room("host1")
         mgr.join_room(room.room_id, "host1", "Host")
@@ -444,6 +470,7 @@ class TestGroupSessionWSHandlerEdgeCases:
 class TestNotificationEngineRulesAndPreferences:
     def _engine(self):
         from fluctara.notifications.engine import NotificationEngine
+
         return NotificationEngine()
 
     def test_evaluate_rules_fires_matching_rule(self):
@@ -525,6 +552,7 @@ class TestNotificationEngineRulesAndPreferences:
 
     def test_check_condition_all_operators(self):
         from fluctara.notifications.engine import AlertCondition, NotificationEngine
+
         check = NotificationEngine._check_condition
 
         assert check(AlertCondition("m", "gt", 5), {"m": 6}) is True
@@ -540,16 +568,19 @@ class TestNotificationEngineRulesAndPreferences:
 
     def test_check_condition_unknown_operator(self):
         from fluctara.notifications.engine import AlertCondition, NotificationEngine
-        assert NotificationEngine._check_condition(
-            AlertCondition("m", "bogus", 5), {"m": 5}
-        ) is False
+
+        assert (
+            NotificationEngine._check_condition(AlertCondition("m", "bogus", 5), {"m": 5}) is False
+        )
 
     def test_send_with_muted_category(self):
         eng = self._engine()
         eng.update_preferences("u1", muted_categories=["promo"])
         notif = eng.send(
-            "u1", "system_alert",
-            {"alert_title": "T", "alert_body": "B"}, category="promo",
+            "u1",
+            "system_alert",
+            {"alert_title": "T", "alert_body": "B"},
+            category="promo",
         )
         assert notif.channels == []
 

@@ -48,6 +48,7 @@ class CorrelationResult:
 @dataclass
 class HRVGeomagReport:
     """Summary of HRV–geomagnetic correlations for a user's data window."""
+
     user_id: str
     sample_count: int
     correlations: list[CorrelationResult]
@@ -116,8 +117,10 @@ class HRVGeomagCorrelator:
         samples = self._hrv.get(user_id, [])
         return [
             {
-                "rmssd": s.rmssd, "sdnn": s.sdnn,
-                "lf_hf_ratio": s.lf_hf_ratio, "timestamp": s.timestamp,
+                "rmssd": s.rmssd,
+                "sdnn": s.sdnn,
+                "lf_hf_ratio": s.lf_hf_ratio,
+                "timestamp": s.timestamp,
             }
             for s in samples
         ]
@@ -125,15 +128,18 @@ class HRVGeomagCorrelator:
     def get_geomag_history(self) -> list[dict[str, Any]]:
         return [
             {
-                "kp": g.kp, "schumann_hz": g.schumann_hz,
-                "cosmic_ray_flux": g.cosmic_ray_flux, "timestamp": g.timestamp,
+                "kp": g.kp,
+                "schumann_hz": g.schumann_hz,
+                "cosmic_ray_flux": g.cosmic_ray_flux,
+                "timestamp": g.timestamp,
             }
             for g in self._geomag
         ]
 
     @staticmethod
     def _align(
-        hrv: list[HRVSample], geomag: list[GeomagSample],
+        hrv: list[HRVSample],
+        geomag: list[GeomagSample],
     ) -> list[tuple[HRVSample, GeomagSample]]:
         """Match each HRV sample to the nearest geomagnetic sample by timestamp."""
         geo_sorted = sorted(geomag, key=lambda g: g.timestamp)
@@ -183,7 +189,9 @@ class HRVGeomagCorrelator:
 
     @staticmethod
     def _recommendations(
-        correlations: list[CorrelationResult], mean_kp: float, mean_rmssd: float,
+        correlations: list[CorrelationResult],
+        mean_kp: float,
+        mean_rmssd: float,
     ) -> list[str]:
         recs: list[str] = []
         kp_corr = next((c for c in correlations if c.metric_pair == "rmssd_vs_kp"), None)
@@ -203,7 +211,8 @@ class HRVGeomagCorrelator:
             )
 
         schumann_corr = next(
-            (c for c in correlations if c.metric_pair == "rmssd_vs_schumann"), None,
+            (c for c in correlations if c.metric_pair == "rmssd_vs_schumann"),
+            None,
         )
         if schumann_corr and schumann_corr.pearson_r > 0.3:
             recs.append(

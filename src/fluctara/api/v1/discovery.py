@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
 _discovery_engine = None
 
 
-def _lazy_discovery():
+def _lazy_discovery() -> Any:
     global _discovery_engine
     if _discovery_engine is None:
         from fluctara.intelligence.discovery import DiscoveryEngine
@@ -83,7 +83,7 @@ _dose_models: dict[str, Any] = {}
 _dose_lock = threading.Lock()
 
 
-def _lazy_dose(user_id: str):
+def _lazy_dose(user_id: str) -> Any:
     with _dose_lock:
         if user_id not in _dose_models:
             from fluctara.intelligence.dose_response import DoseResponseModel
@@ -169,7 +169,7 @@ _washout_trackers: dict[str, Any] = {}
 _washout_lock = threading.Lock()
 
 
-def _lazy_washout(user_id: str):
+def _lazy_washout(user_id: str) -> Any:
     with _washout_lock:
         if user_id not in _washout_trackers:
             from fluctara.intelligence.washout import WashoutTracker

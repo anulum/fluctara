@@ -105,7 +105,7 @@ pub fn iso226_compensation_db(freq_hz: f64) -> f64 {
         (100.0, 56.4),
         (200.0, 46.5),
         (400.0, 40.8),
-        (500.0, 40.0),  // reference: 40 phon = 40 dB at 1 kHz
+        (500.0, 40.0), // reference: 40 phon = 40 dB at 1 kHz
         (800.0, 38.2),
         (1000.0, 40.0),
         (1500.0, 38.7),
@@ -386,9 +386,18 @@ mod tests {
         // 100 Hz needs ~16 dB boost vs 1 kHz
         let comp_100 = iso226_compensation_db(100.0);
         let comp_1k = iso226_compensation_db(1000.0);
-        assert!(comp_100 < comp_1k, "100 Hz should need more boost than 1 kHz");
-        assert!(comp_100 < -10.0, "100 Hz compensation should be < -10 dB, got {comp_100}");
-        assert!((comp_1k).abs() < 1.0, "1 kHz should be near 0 dB, got {comp_1k}");
+        assert!(
+            comp_100 < comp_1k,
+            "100 Hz should need more boost than 1 kHz"
+        );
+        assert!(
+            comp_100 < -10.0,
+            "100 Hz compensation should be < -10 dB, got {comp_100}"
+        );
+        assert!(
+            (comp_1k).abs() < 1.0,
+            "1 kHz should be near 0 dB, got {comp_1k}"
+        );
     }
 
     #[test]
@@ -408,9 +417,13 @@ mod tests {
         });
         let (l_off, _) = mixer_off.generate(4410);
         let (l_on, _) = mixer_on.generate(4410);
-        let rms_off: f64 = l_off.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_off.len() as f64;
+        let rms_off: f64 =
+            l_off.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_off.len() as f64;
         let rms_on: f64 = l_on.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / l_on.len() as f64;
         // 100 Hz carrier with loudness normalisation should be boosted
-        assert!(rms_on != rms_off, "loudness normalisation should change output");
+        assert!(
+            rms_on != rms_off,
+            "loudness normalisation should change output"
+        );
     }
 }

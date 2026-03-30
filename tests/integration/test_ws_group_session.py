@@ -14,19 +14,29 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _app = None
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
 
 
 def _fresh_client():
-    global _app
+    global _app, _token
     if _app is None:
         _app = create_app()
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
 def test_ws_group_create_room():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "user_id": "host1", "protocol_id": "alpha"})
         resp = ws.receive_json()
         assert resp["type"] == "room_created"
@@ -35,14 +45,14 @@ def test_ws_group_create_room():
 
 
 def test_ws_group_create_requires_user_id():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_group_join_nonexistent_room():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json(
             {"action": "join", "user_id": "u1", "room_id": "fake", "display_name": "Alice"},
         )
@@ -51,14 +61,14 @@ def test_ws_group_join_nonexistent_room():
 
 
 def test_ws_group_status_before_join():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_group_evs_update():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         # Create and start
         ws.send_json({"action": "create", "user_id": "host2"})
         resp = ws.receive_json()
@@ -76,7 +86,7 @@ def test_ws_group_evs_update():
 
 
 def test_ws_group_chat():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "user_id": "host3"})
         ws.receive_json()
 
@@ -87,7 +97,7 @@ def test_ws_group_chat():
 
 
 def test_ws_group_end_session():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "user_id": "host4"})
         ws.receive_json()
 
@@ -100,7 +110,7 @@ def test_ws_group_end_session():
 
 
 def test_ws_group_room_status():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "create", "user_id": "host5"})
         ws.receive_json()
 
@@ -112,7 +122,7 @@ def test_ws_group_room_status():
 
 
 def test_ws_group_unknown_action():
-    with _fresh_client().websocket_connect("/ws/group") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

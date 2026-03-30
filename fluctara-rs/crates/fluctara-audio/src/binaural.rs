@@ -123,9 +123,7 @@ impl BinauralGenerator {
                     let frac = (chirp_phase % 1.0) * 2.0 - 1.0; // [-1, 1]
                     beat_hz + chirp_depth_hz * frac
                 }
-                ChirpMode::Sinusoidal => {
-                    beat_hz + chirp_depth_hz * (TAU * chirp_phase).sin()
-                }
+                ChirpMode::Sinusoidal => beat_hz + chirp_depth_hz * (TAU * chirp_phase).sin(),
             };
 
             let freq_l = carrier_hz;

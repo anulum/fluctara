@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar, cast
 
 from sqlalchemy.orm import Session
 
@@ -27,15 +27,17 @@ class BaseRepository(Generic[T]):
         self.db = db
 
     def get(self, entity_id: str) -> T | None:
-        return self.db.get(self.model_class, entity_id)  # type: ignore[no-any-return]
+        return cast(T | None, self.db.get(self.model_class, entity_id))
 
     def list_all(self, limit: int = 100, offset: int = 0) -> list[T]:
-        return (  # type: ignore[no-any-return]
+        id_col: Any = self.model_class.id
+        return cast(
+            list[T],
             self.db.query(self.model_class)
-            .order_by(self.model_class.id.desc())
+            .order_by(id_col.desc())
             .offset(offset)
             .limit(limit)
-            .all()
+            .all(),
         )
 
     def create(self, entity: T) -> T:

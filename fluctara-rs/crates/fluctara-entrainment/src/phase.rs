@@ -33,10 +33,14 @@ impl PhaseKind {
 pub enum TransitionStyle {
     Instant,
     Linear,
-    Stepped { steps: u32 },
+    Stepped {
+        steps: u32,
+    },
     /// Sigmoid (logistic) ramp — perceptually smooth, no jarring edges.
     /// `steepness` controls how sharp the S-curve is (6.0 = gentle, 12.0 = sharp).
-    Sigmoid { steepness: f64 },
+    Sigmoid {
+        steepness: f64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -80,9 +84,7 @@ impl ProtocolPhase {
                 let s = steps.max(1) as f64;
                 (t * s).floor() / s
             }
-            TransitionStyle::Sigmoid { steepness } => {
-                1.0 / (1.0 + (-steepness * (t - 0.5)).exp())
-            }
+            TransitionStyle::Sigmoid { steepness } => 1.0 / (1.0 + (-steepness * (t - 0.5)).exp()),
         }
     }
 }
@@ -155,7 +157,10 @@ mod tests {
         for i in 0..=100 {
             let t = i as f64 * 0.1; // 0 to 10
             let val = p.transition_factor(t, 10.0);
-            assert!(val >= prev - 1e-10, "sigmoid must be monotonic at t={t}: {val} < {prev}");
+            assert!(
+                val >= prev - 1e-10,
+                "sigmoid must be monotonic at t={t}: {val} < {prev}"
+            );
             prev = val;
         }
     }
@@ -170,7 +175,10 @@ mod tests {
         p.transition = TransitionStyle::Sigmoid { steepness: 20.0 };
         let sharp = p.transition_factor(2.5, 10.0);
         // Sharp sigmoid should be closer to 0 at t=0.25 (still in "flat" region)
-        assert!(sharp < gentle, "sharp={sharp} should be < gentle={gentle} at 25%");
+        assert!(
+            sharp < gentle,
+            "sharp={sharp} should be < gentle={gentle} at 25%"
+        );
     }
 
     #[test]

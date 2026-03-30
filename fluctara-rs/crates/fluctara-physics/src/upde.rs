@@ -212,9 +212,7 @@ impl UPDEStepper {
             // 2. Corrector: θ_new = θ + 0.5[a(θ) + a(θ̃)]dt + σΔW
             for n in 0..self.n {
                 let a1 = self.drift_n(&theta_tilde, n);
-                theta_new[n] = theta[n]
-                    + 0.5 * (self.dtheta[n] + a1) * self.dt
-                    + noise_vec[n];
+                theta_new[n] = theta[n] + 0.5 * (self.dtheta[n] + a1) * self.dt + noise_vec[n];
                 theta_new[n] = theta_new[n].rem_euclid(std::f64::consts::TAU);
             }
         } else {
@@ -355,8 +353,8 @@ mod tests {
             }
         }
         let initial = UPDEState::new(vec![
-            0.1, 0.3, 0.15, 0.25, 0.18, 0.22, 0.14, 0.28,
-            0.16, 0.20, 0.19, 0.12, 0.24, 0.14, 0.17, 0.21,
+            0.1, 0.3, 0.15, 0.25, 0.18, 0.22, 0.14, 0.28, 0.16, 0.20, 0.19, 0.12, 0.24, 0.14, 0.17,
+            0.21,
         ]);
 
         let mut heun = UPDEStepper::with_params(omega, knm, 0.005, 0.0, 0.0);
@@ -395,7 +393,12 @@ mod tests {
         let state = UPDEState::random(N_LAYERS);
         let result = stepper.run(&state, 1000).unwrap();
         assert!(result.theta.iter().all(|&th| th.is_finite()));
-        assert!(result.theta.iter().all(|&th| (0.0..std::f64::consts::TAU).contains(&th)));
+        assert!(
+            result
+                .theta
+                .iter()
+                .all(|&th| (0.0..std::f64::consts::TAU).contains(&th))
+        );
     }
 
     #[test]

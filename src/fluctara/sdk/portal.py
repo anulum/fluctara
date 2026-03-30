@@ -79,8 +79,11 @@ class DocSection:
 
 _DEFAULT_DOCS: list[DocSection] = [
     DocSection(
-        "getting-started", "Getting Started", "getting-started",
-        "/docs/api/getting-started", 0,
+        "getting-started",
+        "Getting Started",
+        "getting-started",
+        "/docs/api/getting-started",
+        0,
     ),
     DocSection("authentication", "Authentication", "authentication", "/docs/api/authentication", 1),
     DocSection("sessions", "Sessions API", "sessions", "/docs/api/sessions", 2),
@@ -133,8 +136,7 @@ class DeveloperPortal:
 
     def list_keys(self, org_id: str) -> list[dict[str, Any]]:
         return [
-            asdict(k) for k in self._keys.values()
-            if k.org_id == org_id and k.status != "revoked"
+            asdict(k) for k in self._keys.values() if k.org_id == org_id and k.status != "revoked"
         ]
 
     def revoke_key(self, key_id: str) -> bool:
@@ -181,9 +183,7 @@ class DeveloperPortal:
         total = len(org_usage)
         success = sum(1 for u in org_usage if 200 <= u.status_code < 400)
         errors = total - success
-        avg_lat = (
-            sum(u.latency_ms for u in org_usage) / total if total else 0.0
-        )
+        avg_lat = sum(u.latency_ms for u in org_usage) / total if total else 0.0
 
         # Top endpoints
         ep_counts: dict[str, int] = {}
@@ -222,7 +222,10 @@ class DeveloperPortal:
     # --- Sandbox ---
 
     def sandbox_request(
-        self, raw_key: str, endpoint: str, method: str = "GET",
+        self,
+        raw_key: str,
+        endpoint: str,
+        method: str = "GET",
     ) -> dict[str, Any]:
         """Validate key and simulate an API request in sandbox mode."""
         key = self.validate_key(raw_key)

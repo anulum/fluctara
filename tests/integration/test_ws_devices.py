@@ -17,18 +17,29 @@ from fluctara.devices.manager import DeviceManager
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
+
 
 def _fresh_client():
+    global _token
     ws_devices_mod._manager = DeviceManager()
     c = TestClient(create_app())
-    _tok = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_tok}"
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
 def test_ws_connect_and_status():
     client = _fresh_client()
-    with client.websocket_connect("/ws/devices") as ws:
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
         assert resp["type"] == "status"
@@ -37,7 +48,7 @@ def test_ws_connect_and_status():
 
 def test_ws_stream_receives_eeg_data():
     client = _fresh_client()
-    with client.websocket_connect("/ws/devices") as ws:
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
         resp = ws.receive_json()
         assert resp["type"] == "connected"
@@ -52,7 +63,7 @@ def test_ws_stream_receives_eeg_data():
 
 def test_ws_disconnect():
     client = _fresh_client()
-    with client.websocket_connect("/ws/devices") as ws:
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
         resp = ws.receive_json()
         device_id = resp["device_id"]
@@ -69,7 +80,7 @@ def test_ws_disconnect():
 
 def test_ws_unknown_action():
     client = _fresh_client()
-    with client.websocket_connect("/ws/devices") as ws:
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

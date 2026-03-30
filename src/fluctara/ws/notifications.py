@@ -69,11 +69,13 @@ async def notifications_stream(ws: WebSocket) -> None:
                 user_id = uid
                 _subscribers.setdefault(user_id, set()).add(ws)
                 unread = engine.unread_count(user_id)
-                await ws.send_json({
-                    "type": "subscribed",
-                    "user_id": user_id,
-                    "unread_count": unread,
-                })
+                await ws.send_json(
+                    {
+                        "type": "subscribed",
+                        "user_id": user_id,
+                        "unread_count": unread,
+                    }
+                )
 
             elif action == "list":
                 if not user_id:
@@ -133,14 +135,19 @@ async def notifications_stream(ws: WebSocket) -> None:
                 metrics = msg.get("metrics", {})
                 fired = engine.evaluate_rules(user_id, metrics)
                 for notif in fired:
-                    await broadcast_to_user(user_id, {
-                        "type": "notification",
-                        "data": asdict(notif),
-                    })
-                await ws.send_json({
-                    "type": "rules_evaluated",
-                    "fired_count": len(fired),
-                })
+                    await broadcast_to_user(
+                        user_id,
+                        {
+                            "type": "notification",
+                            "data": asdict(notif),
+                        },
+                    )
+                await ws.send_json(
+                    {
+                        "type": "rules_evaluated",
+                        "fired_count": len(fired),
+                    }
+                )
 
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})

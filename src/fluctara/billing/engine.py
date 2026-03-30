@@ -19,7 +19,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from fluctara.platform.membership import PRICING, Tier, parse_tier
 
@@ -190,7 +190,7 @@ class BillingEngine:
     def user_tier(self, user_id: str) -> str:
         sub = self.get_subscription(user_id)
         if sub and sub["status"] == "active":
-            return sub["tier"]
+            return cast(str, sub["tier"])
         return "FREE"
 
     def handle_webhook(self, event_type: str, data: dict[str, Any]) -> dict[str, Any]:

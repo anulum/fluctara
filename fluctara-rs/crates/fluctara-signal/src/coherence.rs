@@ -202,10 +202,7 @@ pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {
 /// Unprecedented in consumer entrainment — only measured in research labs.
 ///
 /// Returns coherence in [0, 1]. Higher = stronger autonomic-cortical coupling.
-pub fn heart_brain_coherence(
-    rr_intervals: &[f64],
-    eeg_alpha_power: &[f64],
-) -> f64 {
+pub fn heart_brain_coherence(rr_intervals: &[f64], eeg_alpha_power: &[f64]) -> f64 {
     let n = rr_intervals.len().min(eeg_alpha_power.len());
     if n < 10 {
         return 0.0;
@@ -218,10 +215,7 @@ pub fn heart_brain_coherence(
     let mut best_lag_r = 0.0f64;
     for lag in 1..=3 {
         if n > lag {
-            let r = pearson_correlation(
-                &rr_intervals[..n - lag],
-                &eeg_alpha_power[lag..n],
-            ).abs();
+            let r = pearson_correlation(&rr_intervals[..n - lag], &eeg_alpha_power[lag..n]).abs();
             if r > best_lag_r {
                 best_lag_r = r;
             }
@@ -315,7 +309,10 @@ mod tests {
     fn test_plv_perfect_sync() {
         let phase: Vec<f64> = (0..100).map(|i| 0.1 * i as f64).collect();
         let plv = phase_locking_value(&phase, &phase);
-        assert!((plv - 1.0).abs() < 1e-6, "perfect sync PLV should be 1.0, got {plv}");
+        assert!(
+            (plv - 1.0).abs() < 1e-6,
+            "perfect sync PLV should be 1.0, got {plv}"
+        );
     }
 
     #[test]
@@ -323,7 +320,10 @@ mod tests {
         let a: Vec<f64> = (0..100).map(|i| 0.1 * i as f64).collect();
         let b: Vec<f64> = (0..100).map(|i| 0.1 * i as f64 + 0.5).collect();
         let plv = phase_locking_value(&a, &b);
-        assert!((plv - 1.0).abs() < 1e-6, "constant offset should give PLV=1.0, got {plv}");
+        assert!(
+            (plv - 1.0).abs() < 1e-6,
+            "constant offset should give PLV=1.0, got {plv}"
+        );
     }
 
     #[test]
@@ -332,7 +332,10 @@ mod tests {
         let a: Vec<f64> = (0..200).map(|i| (i * 7 + 3) as f64 * 0.1).collect();
         let b: Vec<f64> = (0..200).map(|i| (i * 13 + 11) as f64 * 0.1).collect();
         let plv = phase_locking_value(&a, &b);
-        assert!(plv < 0.5, "uncorrelated phases should have low PLV, got {plv}");
+        assert!(
+            plv < 0.5,
+            "uncorrelated phases should have low PLV, got {plv}"
+        );
     }
 
     #[test]
@@ -340,7 +343,10 @@ mod tests {
         let a: Vec<f64> = (0..50).map(|i| i as f64).collect();
         let b: Vec<f64> = (0..50).map(|i| -i as f64).collect();
         let plv = phase_locking_value(&a, &b);
-        assert!((0.0..=1.0).contains(&plv), "PLV must be in [0,1], got {plv}");
+        assert!(
+            (0.0..=1.0).contains(&plv),
+            "PLV must be in [0,1], got {plv}"
+        );
     }
 
     // --- Heart-brain coherence tests ---
@@ -348,16 +354,27 @@ mod tests {
     #[test]
     fn test_hb_coherence_correlated_signals() {
         let n = 60;
-        let rr: Vec<f64> = (0..n).map(|i| 800.0 + 50.0 * (i as f64 * 0.2).sin()).collect();
-        let alpha: Vec<f64> = (0..n).map(|i| 10.0 + 3.0 * (i as f64 * 0.2 + 0.1).sin()).collect();
+        let rr: Vec<f64> = (0..n)
+            .map(|i| 800.0 + 50.0 * (i as f64 * 0.2).sin())
+            .collect();
+        let alpha: Vec<f64> = (0..n)
+            .map(|i| 10.0 + 3.0 * (i as f64 * 0.2 + 0.1).sin())
+            .collect();
         let hbc = heart_brain_coherence(&rr, &alpha);
-        assert!(hbc > 0.5, "correlated HRV+EEG should show high coupling: {hbc}");
+        assert!(
+            hbc > 0.5,
+            "correlated HRV+EEG should show high coupling: {hbc}"
+        );
     }
 
     #[test]
     fn test_hb_coherence_uncorrelated() {
-        let rr: Vec<f64> = (0..60).map(|i| 800.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
-        let alpha: Vec<f64> = (0..60).map(|i| 10.0 + 3.0 * (i as f64 * 1.7).sin()).collect();
+        let rr: Vec<f64> = (0..60)
+            .map(|i| 800.0 + 50.0 * (i as f64 * 0.3).sin())
+            .collect();
+        let alpha: Vec<f64> = (0..60)
+            .map(|i| 10.0 + 3.0 * (i as f64 * 1.7).sin())
+            .collect();
         let hbc = heart_brain_coherence(&rr, &alpha);
         assert!(hbc < 0.8, "uncorrelated should have lower coupling: {hbc}");
     }

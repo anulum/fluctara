@@ -292,7 +292,10 @@ mod tests {
         let theta = vec![0.5; N_LAYERS];
         let prev = vec![0.4; N_LAYERS];
         let result = sec.evaluate(&theta, Some(&prev), 0.01).unwrap();
-        assert!(result.v_frequency > 0.0, "frequency penalty should be >0 with drift");
+        assert!(
+            result.v_frequency > 0.0,
+            "frequency penalty should be >0 with drift"
+        );
     }
 
     #[test]
@@ -309,11 +312,20 @@ mod tests {
     #[test]
     fn test_is_stable() {
         let result = SECResult {
-            v: 1.0, v_normalised: 0.1, r_global: 0.9, dv_dt: -0.5,
-            coherence_score: 0.9, v_coupling: 0.5, v_frequency: 0.3, v_entropy: 0.2,
+            v: 1.0,
+            v_normalised: 0.1,
+            r_global: 0.9,
+            dv_dt: -0.5,
+            coherence_score: 0.9,
+            v_coupling: 0.5,
+            v_frequency: 0.3,
+            v_entropy: 0.2,
         };
         assert!(SECFunctional::is_stable(&result, 0.01));
-        let unstable = SECResult { dv_dt: 0.5, ..result };
+        let unstable = SECResult {
+            dv_dt: 0.5,
+            ..result
+        };
         assert!(!SECFunctional::is_stable(&unstable, 0.01));
     }
 

@@ -14,18 +14,30 @@ from fluctara.research.export import ResearchExporter
 def _sample_records():
     return [
         {
-            "datapoint_id": "d1", "study_id": "s1", "participant_id": "p1",
-            "metric": "evs_avg", "value": 0.72, "quality_score": 0.9,
+            "datapoint_id": "d1",
+            "study_id": "s1",
+            "participant_id": "p1",
+            "metric": "evs_avg",
+            "value": 0.72,
+            "quality_score": 0.9,
             "recorded_at": "2026-03-01T10:00:00",
         },
         {
-            "datapoint_id": "d2", "study_id": "s1", "participant_id": "p1",
-            "metric": "evs_avg", "value": 0.81, "quality_score": 0.95,
+            "datapoint_id": "d2",
+            "study_id": "s1",
+            "participant_id": "p1",
+            "metric": "evs_avg",
+            "value": 0.81,
+            "quality_score": 0.95,
             "recorded_at": "2026-03-02T10:00:00",
         },
         {
-            "datapoint_id": "d3", "study_id": "s1", "participant_id": "p2",
-            "metric": "reaction_time_ms", "value": 312.5, "quality_score": 1.0,
+            "datapoint_id": "d3",
+            "study_id": "s1",
+            "participant_id": "p2",
+            "metric": "reaction_time_ms",
+            "value": 312.5,
+            "quality_score": 1.0,
             "recorded_at": "2026-03-01T11:00:00",
         },
     ]
@@ -57,6 +69,7 @@ def test_export_json():
     assert result.record_count == 3
     assert result.filename == "study-002.json"
     import json
+
     payload = json.loads(result.content.decode("utf-8"))
     assert payload["study_id"] == "study-002"
     assert len(payload["data"]) == 3

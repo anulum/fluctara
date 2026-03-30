@@ -298,7 +298,8 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
 
     // Movement: check rate of change
     if signal.len() > 1 {
-        let max_slope = signal.windows(2)
+        let max_slope = signal
+            .windows(2)
             .map(|w| (w[1] - w[0]).abs() * sample_rate)
             .fold(0.0f64, f64::max);
         if max_slope > 500.0 {
@@ -310,7 +311,11 @@ pub fn classify_artifact(signal: &[f64], sample_rate: f64) -> ArtifactType {
     let n = signal.len().next_power_of_two().max(32);
     if signal.len() < n {
         // If signal too short for FFT, use amplitude only
-        return if pp > 150.0 { ArtifactType::Blink } else { ArtifactType::Clean };
+        return if pp > 150.0 {
+            ArtifactType::Blink
+        } else {
+            ArtifactType::Clean
+        };
     }
 
     let proc = crate::fft::FFTProcessor::new(sample_rate, n);
@@ -449,7 +454,10 @@ mod tests {
         let proc = EEGProcessor::new(256.0, 256);
         let se_pure = proc.spectral_entropy(&pure);
         let se_mixed = proc.spectral_entropy(&mixed);
-        assert!(se_pure < se_mixed, "pure sine {se_pure} should have lower entropy than mixed {se_mixed}");
+        assert!(
+            se_pure < se_mixed,
+            "pure sine {se_pure} should have lower entropy than mixed {se_mixed}"
+        );
     }
 
     #[test]
@@ -467,7 +475,10 @@ mod tests {
             })
             .collect();
         let slope = proc.spectral_slope(&signal);
-        assert!(slope < 0.0, "pink-like signal should have negative slope: {slope}");
+        assert!(
+            slope < 0.0,
+            "pink-like signal should have negative slope: {slope}"
+        );
     }
 
     // --- Wave 2: Permutation entropy tests ---
@@ -476,21 +487,30 @@ mod tests {
     fn test_permutation_entropy_bounded() {
         let signal: Vec<f64> = (0..100).map(|i| (i as f64 * 0.3).sin()).collect();
         let pe = permutation_entropy(&signal, 3, 1);
-        assert!((0.0..=1.0).contains(&pe), "permutation entropy must be in [0,1]: {pe}");
+        assert!(
+            (0.0..=1.0).contains(&pe),
+            "permutation entropy must be in [0,1]: {pe}"
+        );
     }
 
     #[test]
     fn test_permutation_entropy_constant_is_zero() {
         let signal = vec![5.0; 50];
         let pe = permutation_entropy(&signal, 3, 1);
-        assert!(pe < 0.01, "constant signal should have near-zero perm entropy: {pe}");
+        assert!(
+            pe < 0.01,
+            "constant signal should have near-zero perm entropy: {pe}"
+        );
     }
 
     #[test]
     fn test_permutation_entropy_monotonic_is_zero() {
         let signal: Vec<f64> = (0..50).map(|i| i as f64).collect();
         let pe = permutation_entropy(&signal, 3, 1);
-        assert!(pe < 0.01, "monotonic signal should have near-zero perm entropy: {pe}");
+        assert!(
+            pe < 0.01,
+            "monotonic signal should have near-zero perm entropy: {pe}"
+        );
     }
 
     // --- Wave 2: Artifact classification tests ---
@@ -523,7 +543,7 @@ mod tests {
         // Large sudden jump → movement
         let mut signal = vec![0.0f64; 64];
         signal[30] = 0.0;
-        signal[31] = 300.0;  // 300 µV in 1 sample = 76800 µV/s at 256 Hz
+        signal[31] = 300.0; // 300 µV in 1 sample = 76800 µV/s at 256 Hz
         let result = classify_artifact(&signal, 256.0);
         assert_eq!(result, ArtifactType::Movement);
     }
@@ -535,7 +555,10 @@ mod tests {
         let proc = EEGProcessor::new(256.0, 256);
         let signal = vec![0.0; 256];
         let se = proc.spectral_entropy(&signal);
-        assert!(se >= 0.0, "silent signal entropy must be non-negative: {se}");
+        assert!(
+            se >= 0.0,
+            "silent signal entropy must be non-negative: {se}"
+        );
     }
 
     #[test]
@@ -629,6 +652,10 @@ mod tests {
             *s = 200.0 * (2.0 * PI * 2.0 * i as f64 / 256.0).sin();
         }
         let result = classify_artifact(&signal, 256.0);
-        assert_ne!(result, ArtifactType::Clean, "200µV signal should be flagged");
+        assert_ne!(
+            result,
+            ArtifactType::Clean,
+            "200µV signal should be flagged"
+        );
     }
 }

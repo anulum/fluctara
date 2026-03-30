@@ -103,14 +103,10 @@ class TestSleepDebtToSessionContext:
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
 
         # Well-rested user
-        rested = compute_readiness_score(
-            SessionContext(prior_sleep_quality=85, pre_hrv_rmssd=45)
-        )
+        rested = compute_readiness_score(SessionContext(prior_sleep_quality=85, pre_hrv_rmssd=45))
 
         # Sleep-deprived user
-        deprived = compute_readiness_score(
-            SessionContext(prior_sleep_quality=20, pre_hrv_rmssd=15)
-        )
+        deprived = compute_readiness_score(SessionContext(prior_sleep_quality=20, pre_hrv_rmssd=15))
 
         assert rested > deprived
 

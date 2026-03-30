@@ -134,10 +134,19 @@ class TestCLIGenerate:
                 from fluctara.cli import main
 
                 out = str(tmp_path / "noisy.wav")
-                ret = main([
-                    "generate", "-o", out, "-d", "0.1",
-                    "--noise", "pink", "--noise-amp", "0.2",
-                ])
+                ret = main(
+                    [
+                        "generate",
+                        "-o",
+                        out,
+                        "-d",
+                        "0.1",
+                        "--noise",
+                        "pink",
+                        "--noise-amp",
+                        "0.2",
+                    ]
+                )
                 assert ret == 0
             finally:
                 ae.HAS_RUST = orig
@@ -178,56 +187,58 @@ class TestCLICalibrate:
             "beta": 30.0,
             "gamma": 10.0,
         }
-        with patch("fluctara.cli.BiometricsEngine", return_value=mock_engine, create=True), \
-             patch.dict(
+        with (
+            patch("fluctara.cli.BiometricsEngine", return_value=mock_engine, create=True),
+            patch.dict(
                 sys.modules,
                 {
                     "fluctara.biometrics.engine": MagicMock(
                         BiometricsEngine=MagicMock(return_value=mock_engine)
                     )
                 },
-            ):
-                from fluctara import cli as cli_mod
+            ),
+        ):
+            from fluctara import cli as cli_mod
 
-                # Inline-patch the deferred import
-                original_calibrate = cli_mod._calibrate
+            # Inline-patch the deferred import
+            original_calibrate = cli_mod._calibrate
 
-                def patched_calibrate(args):
-                    import numpy as np_local
+            def patched_calibrate(args):
+                import numpy as np_local
 
-                    from fluctara.biometrics.engine import BiometricsEngine
+                from fluctara.biometrics.engine import BiometricsEngine
 
-                    duration = args.duration
-                    sample_rate = args.sample_rate
-                    n_samples = int(duration * sample_rate)
-                    engine = BiometricsEngine(eeg_sample_rate=sample_rate)
-                    rng = np_local.random.default_rng(seed=0)
-                    window = int(sample_rate)
-                    band_readings = []
-                    import time
+                duration = args.duration
+                sample_rate = args.sample_rate
+                n_samples = int(duration * sample_rate)
+                engine = BiometricsEngine(eeg_sample_rate=sample_rate)
+                rng = np_local.random.default_rng(seed=0)
+                window = int(sample_rate)
+                band_readings = []
+                import time
 
-                    t0 = time.monotonic()
-                    for start in range(0, n_samples, window):
-                        end = min(start + window, n_samples)
-                        chunk = rng.normal(0, 50, size=end - start).tolist()
-                        powers = engine.eeg_band_powers(chunk)
-                        band_readings.append(powers)
-                    _ = time.monotonic() - t0
-                    numeric_bands = [
-                        k for k in band_readings[0] if isinstance(band_readings[0][k], (int, float))
-                    ]
-                    avg_powers = {}
-                    for band in numeric_bands:
-                        vals = [r[band] for r in band_readings]
-                        avg_powers[band] = sum(vals) / len(vals)
-                    return 0
+                t0 = time.monotonic()
+                for start in range(0, n_samples, window):
+                    end = min(start + window, n_samples)
+                    chunk = rng.normal(0, 50, size=end - start).tolist()
+                    powers = engine.eeg_band_powers(chunk)
+                    band_readings.append(powers)
+                _ = time.monotonic() - t0
+                numeric_bands = [
+                    k for k in band_readings[0] if isinstance(band_readings[0][k], (int, float))
+                ]
+                avg_powers = {}
+                for band in numeric_bands:
+                    vals = [r[band] for r in band_readings]
+                    avg_powers[band] = sum(vals) / len(vals)
+                return 0
 
-                cli_mod._calibrate = patched_calibrate
-                try:
-                    ret = cli_mod.main(["calibrate", "--duration", "1", "--sample-rate", "64"])
-                    assert ret == 0
-                finally:
-                    cli_mod._calibrate = original_calibrate
+            cli_mod._calibrate = patched_calibrate
+            try:
+                ret = cli_mod.main(["calibrate", "--duration", "1", "--sample-rate", "64"])
+                assert ret == 0
+            finally:
+                cli_mod._calibrate = original_calibrate
 
 
 class TestCLIVersion:
@@ -575,8 +586,12 @@ class TestVoiceAIEngineGapsCoverage100:
         """Values are clamped to [0, 1] — covers lines 212-220."""
         eng = self._engine()
         twin = eng.update_twin(
-            "u7", stress=2.0, energy=-0.5, focus=1.5,
-            sleep_quality=-1.0, coherence=3.0,
+            "u7",
+            stress=2.0,
+            energy=-0.5,
+            focus=1.5,
+            sleep_quality=-1.0,
+            coherence=3.0,
         )
         assert twin.stress_level == 1.0
         assert twin.energy_level == 0.0
@@ -724,13 +739,17 @@ class TestAudioEngineWavEncoding:
         """Cover spatialize method (lines 121-129) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {
+            "FB",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
             },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {
+            "FI",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: [0.0] * a[-1],
             },
@@ -772,13 +791,17 @@ class TestAudioEngineWavEncoding:
         """Cover isochronic method (lines 103-113) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {
+            "FB",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
             },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {
+            "FI",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: [0.0] * a[-1],
             },
@@ -814,13 +837,17 @@ class TestAudioEngineWavEncoding:
         """Cover noise method (lines 115-119) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {
+            "FB",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
             },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {
+            "FI",
+            (),
+            {
                 "__init__": lambda s, sr: None,
                 "generate": lambda s, *a: [0.0] * a[-1],
             },
@@ -1394,16 +1421,19 @@ class TestEntrainmentAPI503:
         return _fresh_client()
 
     def test_list_protocols_503(self):
-        with patch(
-            "fluctara.api.v1.entrainment.list_protocols",
-            side_effect=RuntimeError("no rust"),
-            create=True,
-        ), patch(
-            "fluctara.entrainment.engine.list_protocols",
-            side_effect=RuntimeError("no rust"),
+        with (
+            patch(
+                "fluctara.api.v1.entrainment.list_protocols",
+                side_effect=RuntimeError("no rust"),
+                create=True,
+            ),
+            patch(
+                "fluctara.entrainment.engine.list_protocols",
+                side_effect=RuntimeError("no rust"),
+            ),
         ):
-                resp = self._client().get("/api/v1/entrainment/protocols")
-                assert resp.status_code == 503
+            resp = self._client().get("/api/v1/entrainment/protocols")
+            assert resp.status_code == 503
 
     def test_brainwave_bands_503(self):
         with patch(

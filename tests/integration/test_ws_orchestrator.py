@@ -15,18 +15,29 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
+
 
 def _fresh_client():
+    global _token
     ws_orch_mod._orchestrator = SessionOrchestrator()
     c = TestClient(create_app())
-    _tok = create_token("test", _AUTH_SECRET)
-    c.headers["Authorization"] = f"Bearer {_tok}"
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
 def test_ws_status():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "status"})
         resp = ws.receive_json()
         assert resp["type"] == "status"
@@ -35,7 +46,7 @@ def test_ws_status():
 
 def test_ws_start():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "relax"})
         resp = ws.receive_json()
         assert resp["type"] == "session_started"
@@ -45,7 +56,7 @@ def test_ws_start():
 
 def test_ws_abort():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "focus"})
         ws.receive_json()
         ws.send_json({"action": "abort"})
@@ -55,7 +66,7 @@ def test_ws_abort():
 
 def test_ws_telemetry():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "telemetry"})
         resp = ws.receive_json()
         assert resp["type"] == "telemetry"
@@ -64,7 +75,7 @@ def test_ws_telemetry():
 
 def test_ws_unknown_action():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
@@ -72,7 +83,7 @@ def test_ws_unknown_action():
 
 def test_ws_tick():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "relax", "baseline_duration_s": 10.0})
         ws.receive_json()
         ws.send_json({"action": "tick", "data": {"eeg_channels": [[0.5, 0.6]]}})
@@ -83,7 +94,7 @@ def test_ws_tick():
 
 def test_ws_start_invalid_goal():
     client = _fresh_client()
-    with client.websocket_connect("/ws/orchestrator") as ws:
+    with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
         ws.send_json({"action": "start", "goal": "invalid"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

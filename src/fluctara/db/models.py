@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -34,7 +35,7 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-class Base(DeclarativeBase):  # type: ignore[misc]
+class Base(DeclarativeBase):
     pass
 
 
@@ -80,7 +81,7 @@ class Profile(Base):
     has_psychiatric_condition: Mapped[bool] = mapped_column(Boolean, default=False)
     goals_json: Mapped[str | None] = mapped_column(Text)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)
-    preferences: Mapped[dict | None] = mapped_column(JSON, default=dict)
+    preferences: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
     )

@@ -9,10 +9,24 @@ from fluctara.platform.auth import create_token
 from fluctara.scpn.bridge import HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
+_TEST_TOKEN = None
+
+
+def _get_token() -> str:
+    global _TEST_TOKEN
+    if _TEST_TOKEN is None:
+        _TEST_TOKEN = create_token("test_user", _AUTH_SECRET)
+    return _TEST_TOKEN
+
+
+def _ws_url(path: str) -> str:
+    """Append auth token as query parameter for WS connections."""
+    return f"{path}?token={_get_token()}"
+
 
 def _make_client():
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_get_token()}"
     return c
 
 
@@ -28,32 +42,32 @@ def client():
 
 class TestWSClosedLoop:
     def test_status(self, client):
-        with client.websocket_connect("/ws/closedloop") as ws:
+        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
             ws.send_json({"action": "status"})
             resp = ws.receive_json()
             assert resp["type"] == "status"
 
     def test_history(self, client):
-        with client.websocket_connect("/ws/closedloop") as ws:
+        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
             ws.send_json({"action": "history", "n": 5})
             resp = ws.receive_json()
             assert resp["type"] == "history"
 
     def test_stop(self, client):
-        with client.websocket_connect("/ws/closedloop") as ws:
+        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
             ws.send_json({"action": "stop"})
             resp = ws.receive_json()
             assert resp["type"] == "stopped"
 
     def test_start_without_rust(self, client):
-        with client.websocket_connect("/ws/closedloop") as ws:
+        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
             ws.send_json({"action": "start"})
             resp = ws.receive_json()
             # Either starts or reports Rust not available
             assert resp["type"] in ("started", "error")
 
     def test_unknown_action(self, client):
-        with client.websocket_connect("/ws/closedloop") as ws:
+        with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
             ws.send_json({"action": "bogus_action"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -67,13 +81,13 @@ class TestWSClosedLoop:
 
 class TestWSDevices:
     def test_status(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json({"action": "status"})
             resp = ws.receive_json()
             assert resp["type"] == "status"
 
     def test_connect_synthetic(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json(
                 {
                     "action": "connect",
@@ -92,7 +106,7 @@ class TestWSDevices:
                         break
 
     def test_connect_invalid_device(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json(
                 {
                     "action": "connect",
@@ -103,20 +117,20 @@ class TestWSDevices:
             assert resp["type"] == "error"
 
     def test_disconnect_not_found(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json({"action": "disconnect", "device_id": "nonexistent999"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_unknown_action(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json({"action": "bogus_action"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "Unknown action" in resp["msg"]
 
     def test_connect_with_hr_config(self, client):
-        with client.websocket_connect("/ws/devices") as ws:
+        with client.websocket_connect(_ws_url("/ws/devices")) as ws:
             ws.send_json(
                 {
                     "action": "connect",
@@ -135,39 +149,39 @@ class TestWSDevices:
 
 class TestWSEntrainment:
     def test_tick_no_session(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "tick", "dt_s": 0.5})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "no active session" in resp["msg"]
 
     def test_pause_no_session(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "pause"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_resume_no_session(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "resume"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_snapshot_no_session(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "snapshot"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_stop_no_engine(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "stop"})
             resp = ws.receive_json()
             assert resp["type"] == "stopped"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
-        with client.websocket_connect("/ws/entrainment") as ws:
+        with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "start", "protocol_id": "instant_calm"})
             resp = ws.receive_json()
             assert resp["type"] == "started"
@@ -200,53 +214,53 @@ class TestWSEntrainment:
 
 class TestWSEVS:
     def test_baseline_not_configured(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "baseline_data", "voltages": [1.0]})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "not configured" in resp["msg"]
 
     def test_baseline_finalize_not_configured(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "baseline_finalize"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_samples_not_configured(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "samples", "voltages": [1.0]})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_stop_not_configured(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "stop"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_baseline_start_auto_init(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "baseline_start"})
             resp = ws.receive_json()
             assert resp["type"] == "baseline_started"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_start_auto_init(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "start", "target_hz": 10.0})
             resp = ws.receive_json()
             assert resp["type"] == "session_started"
 
     def test_reset_without_engine(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "reset"})
             resp = ws.receive_json()
             assert resp["type"] == "reset"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_full_flow(self, client):
-        with client.websocket_connect("/ws/evs") as ws:
+        with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json(
                 {
                     "action": "configure",
@@ -289,13 +303,13 @@ class TestWSEVS:
 
 class TestWSOrchestrator:
     def test_tick(self, client):
-        with client.websocket_connect("/ws/orchestrator") as ws:
+        with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
             ws.send_json({"action": "tick", "data": {}})
             resp = ws.receive_json()
             assert resp["type"] == "tick_result"
 
     def test_start_then_abort(self, client):
-        with client.websocket_connect("/ws/orchestrator") as ws:
+        with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
             ws.send_json(
                 {
                     "action": "start",
@@ -311,7 +325,7 @@ class TestWSOrchestrator:
                 assert resp2["type"] == "session_aborted"
 
     def test_telemetry(self, client):
-        with client.websocket_connect("/ws/orchestrator") as ws:
+        with client.websocket_connect(_ws_url("/ws/orchestrator")) as ws:
             ws.send_json({"action": "telemetry", "n": 10})
             resp = ws.receive_json()
             assert resp["type"] == "telemetry"
@@ -324,39 +338,39 @@ class TestWSOrchestrator:
 
 class TestWSSCPN:
     def test_step_before_init(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "step"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "not initialized" in resp["msg"]
 
     def test_run_before_init(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "run"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_sec_before_init(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "sec"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_audio_before_init(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "audio"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_reset_before_init(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "reset"})
             resp = ws.receive_json()
             assert resp["type"] == "reset"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
-        with client.websocket_connect("/ws/scpn") as ws:
+        with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "init", "dt": 0.01})
             resp = ws.receive_json()
             assert resp["type"] == "initialized"
@@ -394,21 +408,21 @@ class TestWSSCPN:
 
 class TestWSSSGF:
     def test_step_before_init(self, client):
-        with client.websocket_connect("/ws/ssgf") as ws:
+        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
             ws.send_json({"action": "step"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "not initialized" in resp["msg"]
 
     def test_audio_before_init(self, client):
-        with client.websocket_connect("/ws/ssgf") as ws:
+        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
             ws.send_json({"action": "audio"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
-        with client.websocket_connect("/ws/ssgf") as ws:
+        with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
             ws.send_json(
                 {
                     "action": "init",

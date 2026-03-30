@@ -14,19 +14,29 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _app = None
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
 
 
 def _fresh_client():
-    global _app
+    global _app, _token
     if _app is None:
         _app = create_app()
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
 def test_ws_notifications_subscribe():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u1"})
         resp = ws.receive_json()
         assert resp["type"] == "subscribed"
@@ -35,29 +45,31 @@ def test_ws_notifications_subscribe():
 
 
 def test_ws_notifications_subscribe_requires_user_id():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_notifications_list_before_subscribe():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "list"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_notifications_send_and_list():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u2"})
         ws.receive_json()
 
-        ws.send_json({
-            "action": "send",
-            "template_id": "system_alert",
-            "context": {"alert_title": "Test", "alert_body": "Hello"},
-        })
+        ws.send_json(
+            {
+                "action": "send",
+                "template_id": "system_alert",
+                "context": {"alert_title": "Test", "alert_body": "Hello"},
+            }
+        )
         # Receive broadcast notification
         notif = ws.receive_json()
         assert notif["type"] == "notification"
@@ -74,15 +86,17 @@ def test_ws_notifications_send_and_list():
 
 
 def test_ws_notifications_mark_read():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u3"})
         ws.receive_json()
 
-        ws.send_json({
-            "action": "send",
-            "template_id": "system_alert",
-            "context": {"alert_title": "X", "alert_body": "Y"},
-        })
+        ws.send_json(
+            {
+                "action": "send",
+                "template_id": "system_alert",
+                "context": {"alert_title": "X", "alert_body": "Y"},
+            }
+        )
         notif = ws.receive_json()
         nid = notif["data"]["notification_id"]
         ws.receive_json()  # sent confirmation
@@ -94,7 +108,7 @@ def test_ws_notifications_mark_read():
 
 
 def test_ws_notifications_mark_all_read():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u4"})
         ws.receive_json()
 
@@ -105,15 +119,17 @@ def test_ws_notifications_mark_all_read():
 
 
 def test_ws_notifications_dismiss():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u5"})
         ws.receive_json()
 
-        ws.send_json({
-            "action": "send",
-            "template_id": "session_complete",
-            "context": {"protocol": "alpha", "duration_min": 10},
-        })
+        ws.send_json(
+            {
+                "action": "send",
+                "template_id": "session_complete",
+                "context": {"protocol": "alpha", "duration_min": 10},
+            }
+        )
         notif = ws.receive_json()
         nid = notif["data"]["notification_id"]
         ws.receive_json()
@@ -125,7 +141,7 @@ def test_ws_notifications_dismiss():
 
 
 def test_ws_notifications_stats():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe", "user_id": "u6"})
         ws.receive_json()
 
@@ -136,7 +152,7 @@ def test_ws_notifications_stats():
 
 
 def test_ws_notifications_unknown_action():
-    with _fresh_client().websocket_connect("/ws/notifications") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

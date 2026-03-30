@@ -2030,7 +2030,10 @@ fn py_heart_brain_coherence(rr_intervals: Vec<f64>, eeg_alpha_power: Vec<f64>) -
 #[pyfunction]
 #[pyo3(signature = (signal, sample_rate = 256.0))]
 fn py_classify_artifact(signal: Vec<f64>, sample_rate: f64) -> String {
-    format!("{:?}", fluctara_signal::classify_artifact(&signal, sample_rate))
+    format!(
+        "{:?}",
+        fluctara_signal::classify_artifact(&signal, sample_rate)
+    )
 }
 
 /// Welch's averaged periodogram — returns (frequencies, power_density).

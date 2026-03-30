@@ -17,6 +17,7 @@ import pytest
 # 1. billing/engine.py — _stripe_checkout fallback path (lines 222-246)
 # ---------------------------------------------------------------------------
 
+
 class TestBillingStripeCheckoutFallback:
     """Exercise the _stripe_checkout method when stripe-python is not installed."""
 
@@ -31,9 +32,7 @@ class TestBillingStripeCheckoutFallback:
 
         # Patch builtins.__import__ to raise ImportError for stripe
         original_import = (
-            __builtins__.__import__
-            if hasattr(__builtins__, "__import__")
-            else __import__
+            __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
         )
 
         def mock_import(name, *args, **kwargs):
@@ -62,8 +61,12 @@ class TestBillingStripeCheckoutFallback:
 
         with patch.dict(sys.modules, {"stripe": mock_stripe}):
             url = engine._stripe_checkout(
-                "user1", Tier.PRO, "yearly", 19999,
-                "https://example.com/success", "https://example.com/cancel",
+                "user1",
+                Tier.PRO,
+                "yearly",
+                19999,
+                "https://example.com/success",
+                "https://example.com/cancel",
             )
 
         assert url == "https://checkout.stripe.com/test123"
@@ -149,7 +152,9 @@ class TestBillingStripeCheckoutFallback:
             engine, "_stripe_checkout", return_value="https://checkout.stripe.com/sess"
         ) as mock_sc:
             session = engine.create_checkout_session(
-                "u1", "PRO", "monthly",
+                "u1",
+                "PRO",
+                "monthly",
                 success_url="https://app.fluctara.com/ok",
                 cancel_url="https://app.fluctara.com/no",
             )
@@ -161,6 +166,7 @@ class TestBillingStripeCheckoutFallback:
 # ---------------------------------------------------------------------------
 # 2. research/export.py — HDF5 fallback path + edge cases
 # ---------------------------------------------------------------------------
+
 
 class TestResearchExportHdf5Fallback:
     """Exercise _to_hdf5_fallback and related export paths."""
@@ -282,6 +288,7 @@ class TestResearchExportHdf5Fallback:
 # 3. spaceweather/hrv_correlation.py — edge cases
 # ---------------------------------------------------------------------------
 
+
 class TestHRVGeomagCorrelatorEdgeCases:
     """Edge cases for the HRV-Geomagnetic correlator."""
 
@@ -291,6 +298,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
             HRVGeomagCorrelator,
             HRVSample,
         )
+
         c = HRVGeomagCorrelator()
         return c, HRVSample, GeomagSample
 
@@ -304,19 +312,28 @@ class TestHRVGeomagCorrelatorEdgeCases:
         c.add_hrv("u1", HRVSample(rmssd=52, sdnn=42, lf_hf_ratio=1.4, timestamp=1100))
         # Only 2 HRV samples, need >= 3
         for i in range(5):
-            c.add_geomag(GeomagSample(
-                kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5,
-                timestamp=1000 + i * 100,
-            ))
+            c.add_geomag(
+                GeomagSample(
+                    kp=3,
+                    schumann_hz=7.83,
+                    cosmic_ray_flux=0.5,
+                    timestamp=1000 + i * 100,
+                )
+            )
         assert c.analyze("u1") is None
 
     def test_analyze_returns_none_with_insufficient_geomag(self):
         c, HRVSample, GeomagSample = self._make_correlator()
         for i in range(5):
-            c.add_hrv("u1", HRVSample(
-                rmssd=50 + i, sdnn=40 + i, lf_hf_ratio=1.5,
-                timestamp=1000 + i * 100,
-            ))
+            c.add_hrv(
+                "u1",
+                HRVSample(
+                    rmssd=50 + i,
+                    sdnn=40 + i,
+                    lf_hf_ratio=1.5,
+                    timestamp=1000 + i * 100,
+                ),
+            )
         c.add_geomag(GeomagSample(kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5, timestamp=1000))
         c.add_geomag(GeomagSample(kp=4, schumann_hz=7.85, cosmic_ray_flux=0.6, timestamp=1100))
         # Only 2 geomag samples, need >= 3
@@ -328,28 +345,37 @@ class TestHRVGeomagCorrelatorEdgeCases:
         for i in range(5):
             c.add_hrv("u1", HRVSample(rmssd=50, sdnn=40, lf_hf_ratio=1.5, timestamp=1000 + i * 10))
         for i in range(5):
-            c.add_geomag(GeomagSample(
-                kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5,
-                timestamp=100000 + i * 10,
-            ))
+            c.add_geomag(
+                GeomagSample(
+                    kp=3,
+                    schumann_hz=7.83,
+                    cosmic_ray_flux=0.5,
+                    timestamp=100000 + i * 10,
+                )
+            )
         assert c.analyze("u1") is None
 
     def test_analyze_produces_report_with_aligned_data(self):
         c, HRVSample, GeomagSample = self._make_correlator()
         base_ts = 1000.0
         for i in range(10):
-            c.add_hrv("u1", HRVSample(
-                rmssd=50.0 + i * 2,
-                sdnn=40.0 + i,
-                lf_hf_ratio=1.5 - i * 0.05,
-                timestamp=base_ts + i * 300,
-            ))
-            c.add_geomag(GeomagSample(
-                kp=2.0 + i * 0.3,
-                schumann_hz=7.83 + i * 0.01,
-                cosmic_ray_flux=0.5 + i * 0.02,
-                timestamp=base_ts + i * 300 + 10,
-            ))
+            c.add_hrv(
+                "u1",
+                HRVSample(
+                    rmssd=50.0 + i * 2,
+                    sdnn=40.0 + i,
+                    lf_hf_ratio=1.5 - i * 0.05,
+                    timestamp=base_ts + i * 300,
+                ),
+            )
+            c.add_geomag(
+                GeomagSample(
+                    kp=2.0 + i * 0.3,
+                    schumann_hz=7.83 + i * 0.01,
+                    cosmic_ray_flux=0.5 + i * 0.02,
+                    timestamp=base_ts + i * 300 + 10,
+                )
+            )
 
         report = c.analyze("u1")
         assert report is not None
@@ -361,33 +387,41 @@ class TestHRVGeomagCorrelatorEdgeCases:
         # Check all expected metric pairs
         pairs = {cr.metric_pair for cr in report.correlations}
         assert pairs == {
-            "rmssd_vs_kp", "sdnn_vs_kp", "lf_hf_vs_kp",
-            "rmssd_vs_schumann", "sdnn_vs_cosmic_rays",
+            "rmssd_vs_kp",
+            "sdnn_vs_kp",
+            "lf_hf_vs_kp",
+            "rmssd_vs_schumann",
+            "sdnn_vs_cosmic_rays",
         }
 
     def test_pearson_returns_zero_for_fewer_than_3_samples(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         assert HRVGeomagCorrelator._pearson([1, 2], [3, 4]) == 0.0
 
     def test_pearson_returns_zero_for_constant_values(self):
         """Constant x or y => zero standard deviation => r = 0."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         assert HRVGeomagCorrelator._pearson([5, 5, 5, 5], [1, 2, 3, 4]) == 0.0
         assert HRVGeomagCorrelator._pearson([1, 2, 3, 4], [5, 5, 5, 5]) == 0.0
 
     def test_pearson_perfect_correlation(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         r = HRVGeomagCorrelator._pearson([1, 2, 3, 4, 5], [2, 4, 6, 8, 10])
         assert abs(r - 1.0) < 0.001
 
     def test_pearson_negative_correlation(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         r = HRVGeomagCorrelator._pearson([1, 2, 3, 4, 5], [10, 8, 6, 4, 2])
         assert abs(r - (-1.0)) < 0.001
 
     def test_compute_interpretation_strong(self):
         """abs(r) >= 0.7 => 'strong'."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         result = c._compute("test", [1, 2, 3, 4, 5], [2, 4, 6, 8, 10])
         assert "strong" in result.interpretation
@@ -396,6 +430,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_compute_interpretation_moderate(self):
         """0.4 <= abs(r) < 0.7 => 'moderate'."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         # Values crafted so r is around 0.5
         result = c._compute("test", [1, 2, 3, 4, 5], [2, 1, 4, 3, 6])
@@ -404,6 +439,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_compute_interpretation_weak(self):
         """0.2 <= abs(r) < 0.4 => 'weak'."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         # Values crafted for low correlation
         result = c._compute("test", [1, 2, 3, 4, 5, 6, 7], [3, 1, 4, 2, 5, 3, 6])
@@ -414,6 +450,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_compute_interpretation_negligible(self):
         """abs(r) < 0.2 => 'negligible'."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         # Nearly uncorrelated
         result = c._compute("test", [1, 3, 2, 4, 3, 5, 4], [4, 3, 5, 2, 4, 3, 5])
@@ -423,6 +460,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_compute_confidence_levels(self):
         """Confidence depends on sample count: <10 low, 10-29 moderate, >=30 high."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         # Low: 5 samples
         result_low = c._compute("t", list(range(5)), list(range(5)))
@@ -437,6 +475,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_compute_direction_none_when_r_zero(self):
         """When r == 0.0 exactly, direction is 'none'."""
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         # Constant x => r=0 exactly
         result = c._compute("t", [5, 5, 5], [1, 2, 3])
@@ -445,6 +484,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_recommendations_negative_kp_correlation(self):
         """Negative rmssd_vs_kp triggers scheduling recommendation."""
         from fluctara.spaceweather.hrv_correlation import CorrelationResult, HRVGeomagCorrelator
+
         correlations = [
             CorrelationResult("rmssd_vs_kp", -0.5, 10, "strong negative correlation", "moderate"),
             CorrelationResult("rmssd_vs_schumann", 0.1, 10, "negligible", "moderate"),
@@ -455,6 +495,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_recommendations_elevated_kp(self):
         """High mean Kp triggers grounding recommendation."""
         from fluctara.spaceweather.hrv_correlation import CorrelationResult, HRVGeomagCorrelator
+
         correlations = [
             CorrelationResult("rmssd_vs_kp", 0.0, 10, "negligible", "moderate"),
             CorrelationResult("rmssd_vs_schumann", 0.0, 10, "negligible", "moderate"),
@@ -465,6 +506,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_recommendations_low_rmssd(self):
         """Low mean RMSSD triggers alpha entrainment recommendation."""
         from fluctara.spaceweather.hrv_correlation import CorrelationResult, HRVGeomagCorrelator
+
         correlations = [
             CorrelationResult("rmssd_vs_kp", 0.0, 10, "negligible", "moderate"),
             CorrelationResult("rmssd_vs_schumann", 0.0, 10, "negligible", "moderate"),
@@ -475,6 +517,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_recommendations_positive_schumann_correlation(self):
         """Positive rmssd_vs_schumann triggers Schumann protocol recommendation."""
         from fluctara.spaceweather.hrv_correlation import CorrelationResult, HRVGeomagCorrelator
+
         correlations = [
             CorrelationResult("rmssd_vs_kp", 0.0, 10, "negligible", "moderate"),
             CorrelationResult("rmssd_vs_schumann", 0.5, 10, "moderate positive", "moderate"),
@@ -485,6 +528,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
     def test_recommendations_default_when_no_signals(self):
         """When no thresholds are met, default recommendation is returned."""
         from fluctara.spaceweather.hrv_correlation import CorrelationResult, HRVGeomagCorrelator
+
         correlations = [
             CorrelationResult("rmssd_vs_kp", 0.0, 10, "negligible", "moderate"),
             CorrelationResult("rmssd_vs_schumann", 0.0, 10, "negligible", "moderate"),
@@ -494,6 +538,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
 
     def test_get_hrv_history_empty(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         assert c.get_hrv_history("nonexistent") == []
 
@@ -506,6 +551,7 @@ class TestHRVGeomagCorrelatorEdgeCases:
 
     def test_get_geomag_history_empty(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
+
         c = HRVGeomagCorrelator()
         assert c.get_geomag_history() == []
 
@@ -521,23 +567,27 @@ class TestHRVGeomagCorrelatorEdgeCases:
 # 4. cli.py — test what's testable without starting a server
 # ---------------------------------------------------------------------------
 
+
 class TestCLI:
     """CLI tests that don't require Rust engine or server startup."""
 
     def test_version_function_returns_string(self):
         from fluctara.cli import _version
+
         v = _version()
         assert isinstance(v, str)
         assert v == "0.1.0"
 
     def test_main_no_args_returns_zero(self, capsys):
         from fluctara.cli import main
+
         assert main([]) == 0
         out = capsys.readouterr().out
         assert "fluctara" in out.lower()
 
     def test_main_help_flag(self):
         from fluctara.cli import main
+
         with pytest.raises(SystemExit) as exc:
             main(["--help"])
         assert exc.value.code == 0
@@ -552,9 +602,11 @@ class TestCLI:
         mock_config.server_host = "0.0.0.0"
         mock_config.server_port = 8000
 
-        with patch.dict(sys.modules, {"uvicorn": mock_uvicorn}), \
-             patch("fluctara.config.load_config", return_value=mock_config), \
-             patch("fluctara.server.create_app", return_value=MagicMock()):
+        with (
+            patch.dict(sys.modules, {"uvicorn": mock_uvicorn}),
+            patch("fluctara.config.load_config", return_value=mock_config),
+            patch("fluctara.server.create_app", return_value=MagicMock()),
+        ):
             ret = main(["serve"])
 
         assert ret == 0
@@ -563,12 +615,14 @@ class TestCLI:
     def test_generate_subcommand_requires_output(self):
         """generate without -o causes argparse to exit."""
         from fluctara.cli import main
+
         with pytest.raises(SystemExit):
             main(["generate"])
 
     def test_generate_bad_directory_returns_1(self, tmp_path):
         """generate exits 1 when the parent directory doesn't exist."""
         from fluctara.cli import main
+
         bad_path = str(tmp_path / "nonexistent_dir" / "out.wav")
         try:
             ret = main(["generate", "-o", bad_path, "-d", "1"])
@@ -579,6 +633,7 @@ class TestCLI:
     def test_calibrate_subcommand_parses_args(self):
         """calibrate subcommand parses --duration and --sample-rate."""
         from fluctara.cli import main
+
         try:
             main(["calibrate", "--duration", "2", "--sample-rate", "256"])
         except (RuntimeError, ImportError, Exception) as e:
@@ -593,11 +648,13 @@ class TestCLI:
 # 5. wellnessai/engine.py — uncovered methods
 # ---------------------------------------------------------------------------
 
+
 class TestWellnessAIEngine:
     """Cover WellnessAI engine methods."""
 
     def _make_engine(self):
         from fluctara.wellnessai.engine import WellnessAIEngine
+
         return WellnessAIEngine()
 
     def test_record_data(self):
@@ -735,6 +792,7 @@ class TestNormalizeTimestamp:
         from datetime import UTC, datetime
 
         from fluctara.wellnessai.engine import _normalize_timestamp
+
         dt = datetime(2025, 6, 15, 12, 0, 0, tzinfo=UTC)
         result = _normalize_timestamp(dt)
         assert "2025-06-15" in result
@@ -743,23 +801,27 @@ class TestNormalizeTimestamp:
         from datetime import datetime
 
         from fluctara.wellnessai.engine import _normalize_timestamp
+
         dt = datetime(2025, 6, 15, 12, 0, 0)
         result = _normalize_timestamp(dt)
         assert "2025-06-15" in result
 
     def test_string_passthrough(self):
         from fluctara.wellnessai.engine import _normalize_timestamp
+
         result = _normalize_timestamp("2025-01-01T00:00:00Z")
         assert result == "2025-01-01T00:00:00Z"
 
     def test_empty_string_returns_now(self):
         from fluctara.wellnessai.engine import _normalize_timestamp
+
         result = _normalize_timestamp("")
         assert len(result) > 0
         assert "T" in result  # ISO format
 
     def test_none_returns_now(self):
         from fluctara.wellnessai.engine import _normalize_timestamp
+
         result = _normalize_timestamp(None)
         assert "T" in result
 
@@ -769,6 +831,7 @@ class TestLinearRegression:
 
     def test_single_point(self):
         from fluctara.wellnessai.engine import _linear_regression
+
         slope, intercept, r2 = _linear_regression([1.0], [5.0])
         assert slope == 0.0
         assert intercept == 5.0
@@ -776,6 +839,7 @@ class TestLinearRegression:
 
     def test_perfect_line(self):
         from fluctara.wellnessai.engine import _linear_regression
+
         x = [1.0, 2.0, 3.0, 4.0, 5.0]
         y = [2.0, 4.0, 6.0, 8.0, 10.0]
         slope, intercept, r2 = _linear_regression(x, y)
@@ -785,6 +849,7 @@ class TestLinearRegression:
 
     def test_flat_line(self):
         from fluctara.wellnessai.engine import _linear_regression
+
         x = [1.0, 2.0, 3.0]
         y = [5.0, 5.0, 5.0]
         slope, intercept, r2 = _linear_regression(x, y)
@@ -793,6 +858,7 @@ class TestLinearRegression:
 
     def test_empty_y_with_no_points(self):
         from fluctara.wellnessai.engine import _linear_regression
+
         slope, intercept, r2 = _linear_regression([], [])
         assert slope == 0.0
         assert intercept == 0.0
@@ -803,6 +869,7 @@ class TestPredictiveModel:
 
     def test_predict_unknown_type_returns_baseline(self):
         from fluctara.wellnessai.engine import PredictiveModel
+
         model = PredictiveModel()
         results = model.predict(["nonexistent_type"], {"sleep_quality": 7})
         assert len(results) == 1
@@ -811,6 +878,7 @@ class TestPredictiveModel:
     def test_predict_uses_default_feature_value(self):
         """Features not provided default to 5.0 (midpoint)."""
         from fluctara.wellnessai.engine import PredictiveModel
+
         model = PredictiveModel()
         results = model.predict(["mood"], {})
         assert len(results) == 1
@@ -820,13 +888,17 @@ class TestPredictiveModel:
     def test_predict_clamps_score(self):
         """Extreme feature values should not push score outside 0-10."""
         from fluctara.wellnessai.engine import PredictiveModel
+
         model = PredictiveModel()
         # Extremely high sleep quality, all positive weights
         features = {
             k: 100.0
             for k in [
-                "sleep_quality", "exercise", "social_interaction",
-                "previous_mood", "meditation_time",
+                "sleep_quality",
+                "exercise",
+                "social_interaction",
+                "previous_mood",
+                "meditation_time",
             ]
         }
         features["stress_level"] = -100.0
@@ -837,6 +909,7 @@ class TestPredictiveModel:
     def test_predict_trajectory_regresses_to_mean(self):
         """Over time, trajectory values decay toward 5.0."""
         from fluctara.wellnessai.engine import PredictiveModel
+
         model = PredictiveModel()
         features = {"sleep_quality": 10.0}
         trajectory = model.predict_trajectory(["mood"], features, days_ahead=5)
@@ -852,10 +925,15 @@ class TestRiskAssessor:
 
     def test_burnout_critical(self):
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         indicators = {
-            "work_hours": 10, "stress_level": 10, "sleep_deficit": 10,
-            "recovery_time": 0, "social_isolation": 10, "cynicism": 10,
+            "work_hours": 10,
+            "stress_level": 10,
+            "sleep_deficit": 10,
+            "recovery_time": 0,
+            "social_isolation": 10,
+            "cynicism": 10,
         }
         result = assessor.assess_risk("burnout", indicators)
         assert result.risk_level == "critical"
@@ -866,16 +944,22 @@ class TestRiskAssessor:
 
     def test_burnout_low(self):
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         indicators = {
-            "work_hours": 1, "stress_level": 1, "sleep_deficit": 0,
-            "recovery_time": 9, "social_isolation": 0, "cynicism": 0,
+            "work_hours": 1,
+            "stress_level": 1,
+            "sleep_deficit": 0,
+            "recovery_time": 9,
+            "social_isolation": 0,
+            "cynicism": 0,
         }
         result = assessor.assess_risk("burnout", indicators)
         assert result.risk_level == "low"
 
     def test_relapse_risk(self):
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         indicators = {"trigger_exposure": 8, "coping_skills_used": 2, "support_system": 2}
         result = assessor.assess_risk("relapse", indicators)
@@ -884,6 +968,7 @@ class TestRiskAssessor:
 
     def test_crisis_risk(self):
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         indicators = {"distress_level": 9, "hopelessness": 9}
         result = assessor.assess_risk("crisis", indicators)
@@ -892,6 +977,7 @@ class TestRiskAssessor:
 
     def test_unknown_risk_type_raises(self):
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         with pytest.raises(KeyError, match="Unknown risk type"):
             assessor.assess_risk("nonexistent", {})
@@ -899,6 +985,7 @@ class TestRiskAssessor:
     def test_missing_indicators_skipped(self):
         """Missing indicators are gracefully skipped."""
         from fluctara.wellnessai.engine import RiskAssessor
+
         assessor = RiskAssessor()
         result = assessor.assess_risk("burnout", {"work_hours": 5})
         assert result.risk_score > 0  # prior + one contribution
@@ -909,12 +996,14 @@ class TestRecommendationEngine:
 
     def test_no_matching_goals(self):
         from fluctara.wellnessai.engine import RecommendationEngine
+
         engine = RecommendationEngine()
         recs = engine.recommend("u1", goals=["nonexistent_goal"])
         assert recs == []
 
     def test_multiple_goals(self):
         from fluctara.wellnessai.engine import RecommendationEngine
+
         engine = RecommendationEngine()
         recs = engine.recommend("u1", goals=["focus", "sleep", "mood"])
         assert len(recs) > 0
@@ -923,6 +1012,7 @@ class TestRecommendationEngine:
 
     def test_time_filter_excludes_long_activities(self):
         from fluctara.wellnessai.engine import RecommendationEngine
+
         engine = RecommendationEngine()
         recs = engine.recommend("u1", goals=["mood", "stress", "sleep", "focus"], available_time=0)
         for r in recs:
@@ -930,6 +1020,7 @@ class TestRecommendationEngine:
 
     def test_max_six_recommendations(self):
         from fluctara.wellnessai.engine import RecommendationEngine
+
         engine = RecommendationEngine()
         recs = engine.recommend(
             "u1",
@@ -943,6 +1034,7 @@ class TestTrendAnalyzer:
 
     def test_analyze_trend_insufficient_data(self):
         from fluctara.wellnessai.engine import TrendAnalyzer
+
         analyzer = TrendAnalyzer()
         result = analyzer.analyze_trend([], "stress")
         assert result["direction"] == "insufficient_data"
@@ -950,6 +1042,7 @@ class TestTrendAnalyzer:
 
     def test_detect_patterns_insufficient_data(self):
         from fluctara.wellnessai.engine import TrendAnalyzer
+
         analyzer = TrendAnalyzer()
         result = analyzer.detect_patterns([], "stress")
         assert result["weekly_pattern"] is None
@@ -960,24 +1053,28 @@ class TestInsightGenerator:
 
     def test_low_exercise(self):
         from fluctara.wellnessai.engine import InsightGenerator
+
         gen = InsightGenerator()
         insights = gen.daily_insights("u1", {"exercise": 1.0})
         assert any("walk" in i.lower() for i in insights)
 
     def test_low_mood(self):
         from fluctara.wellnessai.engine import InsightGenerator
+
         gen = InsightGenerator()
         insights = gen.daily_insights("u1", {"previous_mood": 2.0})
         assert any("mood" in i.lower() for i in insights)
 
     def test_low_meditation(self):
         from fluctara.wellnessai.engine import InsightGenerator
+
         gen = InsightGenerator()
         insights = gen.daily_insights("u1", {"meditation_time": 1.0})
         assert any("meditation" in i.lower() for i in insights)
 
     def test_no_features_returns_default(self):
         from fluctara.wellnessai.engine import InsightGenerator
+
         gen = InsightGenerator()
         insights = gen.daily_insights("u1", {})
         assert any("normal range" in i.lower() for i in insights)
@@ -987,11 +1084,13 @@ class TestInsightGenerator:
 # 6. webxr/engine.py — uncovered methods
 # ---------------------------------------------------------------------------
 
+
 class TestWebXREngine:
     """Cover WebXR engine methods."""
 
     def _make_engine(self):
         from fluctara.webxr.engine import WebXREngine
+
         return WebXREngine()
 
     def test_list_environments(self):
@@ -1223,6 +1322,7 @@ class TestWebXREngine:
     def test_spatial_sources_positions_are_circular(self):
         """Generated spatial sources should be arranged in a circle."""
         from fluctara.webxr.engine import WebXREngine
+
         engine = WebXREngine()
         sources = engine._generate_spatial_sources(4)
         assert len(sources) == 4

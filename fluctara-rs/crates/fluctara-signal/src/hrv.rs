@@ -256,14 +256,12 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
             let start = b * box_size;
             let end = start + box_size;
             // Linear detrend within box
-            let (sx, sy, sxx, sxy) = (0..box_size).fold(
-                (0.0, 0.0, 0.0, 0.0),
-                |(sx, sy, sxx, sxy), k| {
+            let (sx, sy, sxx, sxy) =
+                (0..box_size).fold((0.0, 0.0, 0.0, 0.0), |(sx, sy, sxx, sxy), k| {
                     let x = k as f64;
                     let yv = y[start + k];
                     (sx + x, sy + yv, sxx + x * x, sxy + x * yv)
-                },
-            );
+                });
             let bs = box_size as f64;
             let denom = bs * sxx - sx * sx;
             let (slope, intercept) = if denom.abs() > 1e-30 {
@@ -344,7 +342,10 @@ fn compute_rsa(rr_intervals_ms: &[f64]) -> f64 {
     }
 
     let hf_mean = hf_component.iter().sum::<f64>() / hf_component.len() as f64;
-    let variance = hf_component.iter().map(|&v| (v - hf_mean).powi(2)).sum::<f64>()
+    let variance = hf_component
+        .iter()
+        .map(|&v| (v - hf_mean).powi(2))
+        .sum::<f64>()
         / (hf_component.len() - 1).max(1) as f64;
     variance.sqrt() // RSA in ms
 }
@@ -481,7 +482,9 @@ mod tests {
     #[test]
     fn test_sample_entropy_nonnegative_for_various_signals() {
         // Periodic
-        let periodic: Vec<f64> = (0..60).map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
+        let periodic: Vec<f64> = (0..60)
+            .map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin())
+            .collect();
         let se_p = compute_sample_entropy(&periodic, 2, 10.0);
         assert!(se_p >= 0.0, "periodic entropy must be non-negative: {se_p}");
 
@@ -498,8 +501,15 @@ mod tests {
             analyzer.add_rr_interval(rr);
         }
         let m = analyzer.analyze().unwrap();
-        assert!(m.sample_entropy >= 0.0, "sample entropy must be non-negative");
-        assert!(m.sample_entropy < 5.0, "sample entropy unreasonably high: {}", m.sample_entropy);
+        assert!(
+            m.sample_entropy >= 0.0,
+            "sample entropy must be non-negative"
+        );
+        assert!(
+            m.sample_entropy < 5.0,
+            "sample entropy unreasonably high: {}",
+            m.sample_entropy
+        );
     }
 
     #[test]
@@ -511,7 +521,11 @@ mod tests {
         let m = analyzer.analyze().unwrap();
         // Healthy HRV typically has DFA α ≈ 0.8–1.2
         assert!(m.dfa_alpha >= 0.0, "DFA alpha must be non-negative");
-        assert!(m.dfa_alpha <= 2.5, "DFA alpha unreasonably high: {}", m.dfa_alpha);
+        assert!(
+            m.dfa_alpha <= 2.5,
+            "DFA alpha unreasonably high: {}",
+            m.dfa_alpha
+        );
     }
 
     #[test]
@@ -519,14 +533,21 @@ mod tests {
         // Less than 16 samples → returns default 1.0
         let data: Vec<f64> = vec![800.0; 10];
         let alpha = compute_dfa_alpha(&data);
-        assert!((alpha - 1.0).abs() < 1e-10, "insufficient data should return 1.0");
+        assert!(
+            (alpha - 1.0).abs() < 1e-10,
+            "insufficient data should return 1.0"
+        );
     }
 
     #[test]
     fn test_dfa_white_noise_vs_correlated() {
         // White noise: α ≈ 0.5; correlated (cumulative sum): α > 1.0
-        let white: Vec<f64> = (0..256).map(|i| 800.0 + ((i * 17 + 3) % 100) as f64 - 50.0).collect();
-        let corr: Vec<f64> = (0..256).map(|i| 800.0 + 80.0 * (i as f64 * 0.02).sin()).collect();
+        let white: Vec<f64> = (0..256)
+            .map(|i| 800.0 + ((i * 17 + 3) % 100) as f64 - 50.0)
+            .collect();
+        let corr: Vec<f64> = (0..256)
+            .map(|i| 800.0 + 80.0 * (i as f64 * 0.02).sin())
+            .collect();
         let alpha_white = compute_dfa_alpha(&white);
         let alpha_corr = compute_dfa_alpha(&corr);
         // Correlated signal should have higher α
@@ -575,7 +596,9 @@ mod tests {
 
     #[test]
     fn test_sample_entropy_tolerance_affects_result() {
-        let data: Vec<f64> = (0..60).map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin()).collect();
+        let data: Vec<f64> = (0..60)
+            .map(|i| 900.0 + 50.0 * (i as f64 * 0.3).sin())
+            .collect();
         let se_tight = compute_sample_entropy(&data, 2, 5.0);
         let se_loose = compute_sample_entropy(&data, 2, 50.0);
         // Looser tolerance → more matches → lower entropy

@@ -15,6 +15,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 try:
     import numpy  # noqa: F401
+
     HAS_NUMPY = True
 except ImportError:
     HAS_NUMPY = False
@@ -22,20 +23,31 @@ except ImportError:
 pytestmark = pytest.mark.skipif(not HAS_NUMPY, reason="numpy not installed")
 
 _app = None
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
 
 
 def _fresh_client():
-    global _app
+    global _app, _token
     if _app is None:
         _app = create_app()
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
     from fastapi.testclient import TestClient
+
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
 def test_ws_cymatics_configure():
-    with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "configure", "resolution": 64})
         resp = ws.receive_json()
         assert resp["type"] == "configured"
@@ -43,7 +55,7 @@ def test_ws_cymatics_configure():
 
 
 def test_ws_cymatics_chladni():
-    with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "configure", "resolution": 32})
         ws.receive_json()
 
@@ -56,14 +68,14 @@ def test_ws_cymatics_chladni():
 
 
 def test_ws_cymatics_chladni_default_engine():
-    with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "chladni"})
         resp = ws.receive_json()
         assert resp["type"] == "chladni"
 
 
 def test_ws_cymatics_unknown_action():
-    with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"

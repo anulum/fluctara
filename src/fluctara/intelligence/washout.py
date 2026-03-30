@@ -37,9 +37,7 @@ class WashoutTracker:
         self._peak_effect = peak_evs
 
     def record_baseline(self, measured_effect: float, hours_since_session: float) -> None:
-        self._observations.append(
-            DecayObservation(hours_since_session, measured_effect)
-        )
+        self._observations.append(DecayObservation(hours_since_session, measured_effect))
 
     def estimate_half_life(self) -> float | None:
         """Estimate decay half-life via log-linear regression.

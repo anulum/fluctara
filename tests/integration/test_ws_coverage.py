@@ -11,6 +11,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 try:
     import numpy  # noqa: F401
+
     HAS_NUMPY = True
 except ImportError:
     HAS_NUMPY = False
@@ -18,15 +19,26 @@ except ImportError:
 pytestmark = pytest.mark.skipif(not HAS_NUMPY, reason="numpy not installed")
 
 _app = None
+_token = None
+
+
+def _ws_url(path: str) -> str:
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
 
 
 def _fresh_client():
-    global _app
+    global _app, _token
     if _app is None:
         _app = create_app()
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
     from fastapi.testclient import TestClient
+
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
@@ -38,85 +50,93 @@ def _fresh_client():
 class TestWsCymaticsFaraday:
     def test_faraday_default_engine(self):
         """Engine auto-created when not pre-configured."""
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "faraday"})
             resp = ws.receive_json()
             assert resp["type"] == "faraday"
             assert "data" in resp
 
     def test_faraday_with_params(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "configure", "resolution": 32})
             ws.receive_json()
 
-            ws.send_json({
-                "action": "faraday",
-                "frequency": 60.0,
-                "amplitude": 0.5,
-                "viscosity": 0.2,
-            })
+            ws.send_json(
+                {
+                    "action": "faraday",
+                    "frequency": 60.0,
+                    "amplitude": 0.5,
+                    "viscosity": 0.2,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "faraday"
 
 
 class TestWsCymaticsLissajous:
     def test_lissajous_default_engine(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "lissajous"})
             resp = ws.receive_json()
             assert resp["type"] == "lissajous"
 
     def test_lissajous_with_params(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "configure", "resolution": 32})
             ws.receive_json()
-            ws.send_json({
-                "action": "lissajous",
-                "freq_x": 5.0,
-                "freq_y": 7.0,
-                "phase": 1.57,
-            })
+            ws.send_json(
+                {
+                    "action": "lissajous",
+                    "freq_x": 5.0,
+                    "freq_y": 7.0,
+                    "phase": 1.57,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "lissajous"
 
 
 class TestWsCymaticsOscilloscope:
     def test_oscilloscope_default_engine(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "oscilloscope"})
             resp = ws.receive_json()
             assert resp["type"] == "oscilloscope"
 
     def test_oscilloscope_with_params(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "configure", "resolution": 32})
             ws.receive_json()
-            ws.send_json({
-                "action": "oscilloscope",
-                "frequencies": [20.0, 40.0],
-                "duration_ms": 50.0,
-                "sample_rate": 8000,
-            })
+            ws.send_json(
+                {
+                    "action": "oscilloscope",
+                    "frequencies": [20.0, 40.0],
+                    "duration_ms": 50.0,
+                    "sample_rate": 8000,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "oscilloscope"
 
 
 class TestWsCymaticsSpectrum:
     def test_spectrum_default_engine(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "spectrum"})
             resp = ws.receive_json()
             assert resp["type"] == "spectrum"
 
     def test_spectrum_with_frequencies(self):
-        with _fresh_client().websocket_connect("/ws/cymatics") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
             ws.send_json({"action": "configure", "resolution": 32})
             ws.receive_json()
-            ws.send_json({
-                "action": "spectrum",
-                "frequencies": [10.0, 20.0, 30.0],
-                "sample_rate": 8000,
-            })
+            ws.send_json(
+                {
+                    "action": "spectrum",
+                    "frequencies": [10.0, 20.0, 30.0],
+                    "sample_rate": 8000,
+                }
+            )
             resp = ws.receive_json()
             assert resp["type"] == "spectrum"
 
@@ -129,7 +149,7 @@ class TestWsCymaticsSpectrum:
 class TestWsNotificationsEvaluateRules:
     def test_evaluate_rules_not_subscribed(self):
         """Line 127-128: evaluate_rules before subscribing returns error."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "evaluate_rules", "metrics": {"stress": 0.9}})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -137,7 +157,7 @@ class TestWsNotificationsEvaluateRules:
 
     def test_evaluate_rules_no_rules(self):
         """No rules defined => fired_count is 0."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "subscribe", "user_id": "eval_u1"})
             ws.receive_json()
 
@@ -148,7 +168,7 @@ class TestWsNotificationsEvaluateRules:
 
     def test_evaluate_rules_empty_metrics(self):
         """Empty metrics dict => no rules fire."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "subscribe", "user_id": "eval_u2"})
             ws.receive_json()
 
@@ -161,14 +181,14 @@ class TestWsNotificationsEvaluateRules:
 class TestWsNotificationsMarkAllRead:
     def test_mark_all_read_not_subscribed(self):
         """Line 105-106: mark_all_read before subscribing."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "mark_all_read"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_dismiss_requires_notification_id(self):
         """Line 113-114: dismiss without notification_id."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "dismiss"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -176,7 +196,7 @@ class TestWsNotificationsMarkAllRead:
 
     def test_mark_read_requires_notification_id(self):
         """Line 98-99: mark_read without notification_id."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "mark_read"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -186,7 +206,7 @@ class TestWsNotificationsMarkAllRead:
 class TestWsNotificationsSubscribeSwitch:
     def test_subscribe_switch_user(self):
         """Line 64-65: re-subscribe with different user_id discards old."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "subscribe", "user_id": "first_user"})
             resp = ws.receive_json()
             assert resp["type"] == "subscribed"
@@ -201,21 +221,21 @@ class TestWsNotificationsSubscribeSwitch:
 class TestWsNotificationsStats:
     def test_stats_not_subscribed(self):
         """Line 120-121: stats before subscribing."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "stats"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_send_not_subscribed(self):
         """Line 85-86: send before subscribing."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "send", "template_id": "system_alert"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
     def test_list_with_status_filter(self):
         """Line 80: list with status filter."""
-        with _fresh_client().websocket_connect("/ws/notifications") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
             ws.send_json({"action": "subscribe", "user_id": "filter_user"})
             ws.receive_json()
 
@@ -233,7 +253,7 @@ class TestWsNotificationsStats:
 class TestWsGroupSessionChatEmpty:
     def test_chat_empty_text_error(self):
         """Line 130: send chat with empty text => error."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "create", "user_id": "host_chat_empty"})
             ws.receive_json()
 
@@ -244,7 +264,7 @@ class TestWsGroupSessionChatEmpty:
 
     def test_chat_missing_text_key(self):
         """Also triggers empty text path via default."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "create", "user_id": "host_no_text"})
             ws.receive_json()
 
@@ -257,7 +277,7 @@ class TestWsGroupSessionChatEmpty:
 class TestWsGroupSessionEvs:
     def test_evs_update_no_score(self):
         """Line 112-113: evs_update without evs_score."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "create", "user_id": "host_evs"})
             ws.receive_json()
 
@@ -268,7 +288,7 @@ class TestWsGroupSessionEvs:
 
     def test_evs_update_not_in_room(self):
         """Line 108-109: evs_update without being in a room."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "evs_update", "evs_score": 0.5})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -278,7 +298,7 @@ class TestWsGroupSessionEvs:
 class TestWsGroupSessionStartEnd:
     def test_start_not_in_room(self):
         """Line 98-99: start without being in a room."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "start"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -286,7 +306,7 @@ class TestWsGroupSessionStartEnd:
 
     def test_end_not_in_room(self):
         """Line 160-161: end without being in a room."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "end"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -294,7 +314,7 @@ class TestWsGroupSessionStartEnd:
 
     def test_chat_not_in_room(self):
         """Line 125-126: chat without being in a room."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "chat", "text": "hello"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -304,13 +324,13 @@ class TestWsGroupSessionStartEnd:
 class TestWsGroupSessionJoin:
     def test_join_requires_both_fields(self):
         """Line 80: join without user_id or room_id."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "join", "user_id": "u1"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
             assert "user_id and room_id required" in resp["msg"]
 
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "join", "room_id": "r1"})
             resp = ws.receive_json()
             assert resp["type"] == "error"
@@ -318,7 +338,7 @@ class TestWsGroupSessionJoin:
 
     def test_end_nonexistent_room(self):
         """Line 164-165: end with a room that doesn't exist in manager."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             # Create room first to set user_id/room_id, then end it twice
             ws.send_json({"action": "create", "user_id": "host_end"})
             resp = ws.receive_json()
@@ -335,7 +355,7 @@ class TestWsGroupSessionJoin:
 
     def test_start_already_active(self):
         """Start a room that's already active => error."""
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "create", "user_id": "host_double_start"})
             ws.receive_json()
 
@@ -350,7 +370,7 @@ class TestWsGroupSessionJoin:
     def test_status_nonexistent_room(self):
         """Room removed from manager after the handler thinks it's in one."""
         # This is hard to trigger directly, but we can test the normal status path
-        with _fresh_client().websocket_connect("/ws/group") as ws:
+        with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
             ws.send_json({"action": "create", "user_id": "host_status_test"})
             resp = ws.receive_json()
             assert resp["type"] == "room_created"

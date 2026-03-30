@@ -14,12 +14,30 @@ from pathlib import Path
 LOCALES_DIR = Path(__file__).resolve().parents[2] / "src" / "fluctara" / "i18n" / "locales"
 
 REQUIRED_SECTIONS = {
-    "meta", "common", "nav", "session", "evs", "protocol",
-    "biometrics", "notifications", "auth", "errors", "onboarding",
+    "meta",
+    "common",
+    "nav",
+    "session",
+    "evs",
+    "protocol",
+    "biometrics",
+    "notifications",
+    "auth",
+    "errors",
+    "onboarding",
 }
 REQUIRED_COMMON_KEYS = {
-    "app_name", "ok", "cancel", "save", "delete", "loading",
-    "error", "success", "settings", "login", "signup",
+    "app_name",
+    "ok",
+    "cancel",
+    "save",
+    "delete",
+    "loading",
+    "error",
+    "success",
+    "settings",
+    "login",
+    "signup",
 }
 
 

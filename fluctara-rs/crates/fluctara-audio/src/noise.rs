@@ -177,11 +177,7 @@ impl NoiseGenerator {
 ///
 /// The optimal noise amplitude is `signal_rms * ratio` where ratio ∈ [0.2, 0.5].
 /// Returns a new buffer with signal + optimally-scaled pink noise.
-pub fn apply_stochastic_resonance(
-    signal: &[f32],
-    noise_ratio: f64,
-    seed: u64,
-) -> Vec<f32> {
+pub fn apply_stochastic_resonance(signal: &[f32], noise_ratio: f64, seed: u64) -> Vec<f32> {
     let ratio = noise_ratio.clamp(0.1, 0.8);
 
     // Compute signal RMS
@@ -294,10 +290,15 @@ mod tests {
         let enhanced = apply_stochastic_resonance(&signal, 0.3, 42);
         assert_eq!(enhanced.len(), signal.len());
         // Enhanced should differ from original
-        let diff_sum: f64 = signal.iter().zip(enhanced.iter())
+        let diff_sum: f64 = signal
+            .iter()
+            .zip(enhanced.iter())
             .map(|(a, b)| (a - b).abs() as f64)
             .sum();
-        assert!(diff_sum > 1.0, "stochastic resonance should add perceptible noise");
+        assert!(
+            diff_sum > 1.0,
+            "stochastic resonance should add perceptible noise"
+        );
     }
 
     #[test]

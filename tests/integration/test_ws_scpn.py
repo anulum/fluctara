@@ -18,26 +18,37 @@ from fluctara.server import _AUTH_SECRET, create_app
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
 _app = None
+_token = None
 
 
 def _fresh_client():
-    global _app
+    global _app, _token
     if _app is None:
         _app = create_app()
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
     c = TestClient(_app)
-    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {_token}"
     return c
 
 
+def _ws_url(path: str) -> str:
+    """Append auth token as query parameter for WS connections."""
+    global _token
+    if _token is None:
+        _token = create_token("test", _AUTH_SECRET)
+    return f"{path}?token={_token}"
+
+
 def test_ws_scpn_init():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         resp = ws.receive_json()
         assert resp["type"] == "initialized"
 
 
 def test_ws_scpn_step():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -54,7 +65,7 @@ def test_ws_scpn_step():
 
 
 def test_ws_scpn_run():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -72,7 +83,7 @@ def test_ws_scpn_run():
 
 
 def test_ws_scpn_sec():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -89,7 +100,7 @@ def test_ws_scpn_sec():
 
 
 def test_ws_scpn_audio():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -100,7 +111,7 @@ def test_ws_scpn_audio():
 
 
 def test_ws_scpn_reset():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "init"})
         ws.receive_json()
 
@@ -110,14 +121,14 @@ def test_ws_scpn_reset():
 
 
 def test_ws_scpn_error_before_init():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "step", "n_steps": 1})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
 def test_ws_scpn_unknown_action():
-    with _fresh_client().websocket_connect("/ws/scpn") as ws:
+    with _fresh_client().websocket_connect(_ws_url("/ws/scpn")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
