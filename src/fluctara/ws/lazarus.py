@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Lazarus WebSocket
+"""Lazarus protocol WebSocket — real-time phase evolution and healing state."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from fluctara.lazarus.engine import LazarusEngine
+from fluctara.ws.auth import authenticate_ws
+
+router = APIRouter()
+
+_engine: LazarusEngine | None = None
+
+
+def _get_engine() -> LazarusEngine:
+    global _engine
+    if _engine is None:
+        _engine = LazarusEngine()
+    return _engine
+
+
+@router.websocket("/ws/lazarus/{session_id}")
+async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+
+    engine = _get_engine()
+
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action")
+
+            if action == "start":
+                target = msg.get("target", "stress_reduction")
+                session = engine.create_session(target)
+                await ws.send_json({
+                    "type": "started",
+                    "session_id": session.session_id,
+                    "target": session.target.value,
+                })
+
+            elif action == "update":
+                dt = msg.get("dt", 0.01)
+                bio = msg.get("biometric_coherence", 0.0)
+                result = engine.update(dt, bio)
+                await ws.send_json({"type": "state", **result})
+
+            elif action == "stop":
+                summary = engine.end_session()
+                await ws.send_json({"type": "stopped", **summary})
+
+            elif action == "status":
+                s = engine.session
+                if s is None:
+                    await ws.send_json({"type": "status", "active": False})
+                else:
+                    await ws.send_json({
+                        "type": "status",
+                        "active": True,
+                        "phi": round(s.phi, 4),
+                        "theurgic_mode": s.theurgic_mode,
+                    })
+
+            else:
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+
+    except WebSocketDisconnect:
+        pass

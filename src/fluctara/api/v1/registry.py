@@ -99,6 +99,11 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.profileio"),
     LazyRouter("fluctara.api.v1.billing"),
     LazyRouter("fluctara.api.v1.discovery"),
+    LazyRouter("fluctara.api.v1.education"),
+    LazyRouter("fluctara.api.v1.lazarus"),
+    LazyRouter("fluctara.api.v1.vibrana"),
+    LazyRouter("fluctara.api.v1.atlas"),
+    LazyRouter("fluctara.api.v1.genus"),
 ]
 
 WS_ROUTERS: list[LazyRouter] = [
@@ -112,5 +117,9 @@ WS_ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.ws.notifications"),
     LazyRouter("fluctara.ws.group_session"),
     LazyRouter("fluctara.ws.cymatics"),
+    LazyRouter("fluctara.ws.breath_pacer"),
+    LazyRouter("fluctara.ws.lazarus"),
+    LazyRouter("fluctara.ws.vibrana"),
+    LazyRouter("fluctara.ws.sessions"),
 ]
 # fmt: on

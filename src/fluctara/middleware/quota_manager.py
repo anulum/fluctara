@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Quota Manager Middleware
+"""Usage quota enforcement — per-user request/resource quotas by tier."""
+
+from __future__ import annotations
+
+import time
+from collections import defaultdict
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+
+# Tier-based quotas: requests per day
+TIER_QUOTAS: dict[str, int] = {
+    "free": 1000,
+    "premium": 10000,
+    "pro": 50000,
+    "enterprise": 500000,
+}
+
+# Resource-specific quotas per day
+RESOURCE_QUOTAS: dict[str, dict[str, int]] = {
+    "free": {"audio_generations": 10, "exports": 2, "sessions": 5},
+    "premium": {"audio_generations": 100, "exports": 20, "sessions": 50},
+    "pro": {"audio_generations": 1000, "exports": 100, "sessions": 500},
+    "enterprise": {"audio_generations": 10000, "exports": 1000, "sessions": 5000},
+}
+
+# Paths that consume resource quotas
+RESOURCE_PATHS: dict[str, str] = {
+    "/api/v1/audio/": "audio_generations",
+    "/api/v1/reporting/": "exports",
+    "/api/v1/data/export/": "exports",
+    "/api/v1/sessions": "sessions",
+    "/api/v1/entrainment/start": "sessions",
+}
+
+
+class QuotaManagerMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, default_tier: str = "free"):
+        super().__init__(app)
+        self._default_tier = default_tier
+        self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        self._reset_times: dict[str, float] = {}
+        self._day_seconds = 86400
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        user_id = getattr(request.state, "user_id", None) or "anonymous"
+        tier = getattr(request.state, "tier", None) or self._default_tier
+
+        self._maybe_reset(user_id)
+
+        # Global request quota
+        max_requests = TIER_QUOTAS.get(tier, TIER_QUOTAS["free"])
+        self._counters[user_id]["_total"] += 1
+        if self._counters[user_id]["_total"] > max_requests:
+            return JSONResponse(
+                {"detail": "Daily request quota exceeded", "tier": tier, "limit": max_requests},
+                status_code=429,
+            )
+
+        # Resource-specific quotas
+        path = request.url.path
+        resource_limits = RESOURCE_QUOTAS.get(tier, RESOURCE_QUOTAS["free"])
+        for prefix, resource_name in RESOURCE_PATHS.items():
+            if path.startswith(prefix):
+                self._counters[user_id][resource_name] += 1
+                limit = resource_limits.get(resource_name, 999999)
+                if self._counters[user_id][resource_name] > limit:
+                    return JSONResponse(
+                        {
+                            "detail": f"Daily {resource_name} quota exceeded",
+                            "tier": tier,
+                            "resource": resource_name,
+                            "limit": limit,
+                        },
+                        status_code=429,
+                    )
+                break
+
+        return await call_next(request)
+
+    def _maybe_reset(self, user_id: str) -> None:
+        now = time.monotonic()
+        last_reset = self._reset_times.get(user_id, 0)
+        if now - last_reset > self._day_seconds:
+            self._counters[user_id] = defaultdict(int)
+            self._reset_times[user_id] = now

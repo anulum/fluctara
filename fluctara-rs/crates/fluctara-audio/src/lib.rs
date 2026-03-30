@@ -16,13 +16,17 @@ pub mod cymatics;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
+pub mod soundscape;
 pub mod spatial;
+pub mod vibrana;
 
 pub use binaural::BinauralGenerator;
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
+pub use soundscape::{SoundscapeType, generate_soundscape};
 pub use spatial::{Position3D, SpatialProcessor};
+pub use vibrana::{VibranaSyncResult, sync_with_entrainment};
 
 /// Default sample rate (CD quality). Engine supports up to 192 kHz.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;

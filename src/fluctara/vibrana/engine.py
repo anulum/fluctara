@@ -19,6 +19,19 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+try:
+    from fluctara_engine import (
+        py_vibrana_sync as _rust_vibrana_sync,
+        py_thirteen_fold as _rust_thirteen_fold,
+        py_flower_of_life as _rust_flower_of_life,
+        py_torus as _rust_torus,
+        py_metatron_cube as _rust_metatron_cube,
+    )
+
+    HAS_RUST_VIBRANA = True
+except ImportError:
+    HAS_RUST_VIBRANA = False
+
 PHI = 1.6180339887498949
 THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
 MAX_VISUAL_FREQ = 15.0  # Hz — photosensitivity safety ceiling
@@ -112,6 +125,15 @@ class VIBRANAEngine:
 
     def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
         """Map audio entrainment → visual parameters with safety clamping."""
+        if HAS_RUST_VIBRANA:
+            result = _rust_vibrana_sync(audio_freq, coherence)
+            self._state.sync_frequency = result["visual_frequency"]
+            self._state.coherence = coherence
+            self._state.field_strength = result["field_strength"]
+            self._state.rotation_speed = result["rotation_speed"]
+            self._state.pulse_rate = result["pulse_rate"]
+            self._state.particle_density = result["particle_density"]
+            return result
         visual_freq = min(audio_freq, MAX_VISUAL_FREQ)
         self._state.sync_frequency = visual_freq
         self._state.coherence = coherence
@@ -146,6 +168,10 @@ class VIBRANAEngine:
         return self._calc_sri_yantra()
 
     def _calc_thirteen_fold(self) -> dict[str, Any]:
+        if HAS_RUST_VIBRANA:
+            pts = _rust_thirteen_fold()
+            points = [{"x": x, "y": y, "petal": i} for i, (x, y) in enumerate(pts)]
+            return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
         points = []
         for i in range(13):
             angle = i * THIRTEEN_FOLD_ANGLE

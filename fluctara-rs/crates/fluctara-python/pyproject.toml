@@ -4,5 +4,5 @@ build-backend = "maturin"
 
 [tool.maturin]
 features = ["pyo3/extension-module"]
-manifest-path = "../../Cargo.toml"
+manifest-path = "Cargo.toml"
 module-name = "fluctara_engine"

@@ -2048,6 +2048,220 @@ fn py_welch_psd(
     fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap)
 }
 
+// ─── Lazarus Kuramoto ──────────────────────────────────────────────
+
+#[pyclass(name = "RustLazarusEngine")]
+struct PyLazarusEngine {
+    inner: fluctara_physics::LazarusKuramoto,
+}
+
+#[pymethods]
+impl PyLazarusEngine {
+    #[new]
+    #[pyo3(signature = (seed = 42))]
+    fn new(seed: u64) -> Self {
+        let mut engine = fluctara_physics::LazarusKuramoto::new();
+        engine.randomise_phases(seed);
+        Self { inner: engine }
+    }
+
+    fn set_target_weights(&mut self, weights: Vec<f64>) {
+        self.inner.set_target_weights(&weights);
+    }
+
+    fn step<'py>(&mut self, py: Python<'py>, dt: f64, biometric_coherence: f64) -> PyResult<Bound<'py, PyDict>> {
+        let result = self.inner.step(dt, biometric_coherence);
+        let dict = PyDict::new(py);
+        dict.set_item("phi", result.phi)?;
+        dict.set_item("alpha_heal", result.alpha_heal)?;
+        dict.set_item("theurgic_mode", result.theurgic_mode)?;
+        dict.set_item("vibrana_strength", result.vibrana_strength)?;
+        dict.set_item("phases", result.phases)?;
+        dict.set_item("layer_coherences", result.layer_coherences)?;
+        Ok(dict)
+    }
+
+    fn compute_phi(&self) -> f64 {
+        self.inner.compute_phi()
+    }
+
+    fn phases(&self) -> Vec<f64> {
+        self.inner.phases().to_vec()
+    }
+}
+
+// ─── Cymatics (already in Rust, add PyO3) ──────────────────────────
+
+#[pyfunction]
+fn py_chladni_pattern(resolution: usize, n: u32, m: u32, frequency: f64) -> Vec<f64> {
+    fluctara_audio::cymatics::chladni_pattern(resolution, n, m, frequency)
+}
+
+#[pyfunction]
+fn py_faraday_pattern(resolution: usize, frequency: f64, damping: f64) -> Vec<f64> {
+    fluctara_audio::cymatics::faraday_pattern(resolution, frequency, damping)
+}
+
+#[pyfunction]
+fn py_lissajous_pattern(freq_x: f64, freq_y: f64, phase: f64, n_points: usize) -> Vec<(f64, f64)> {
+    fluctara_audio::cymatics::lissajous_pattern(0, freq_x, freq_y, phase, n_points)
+}
+
+// ─── Vibrana Sacred Geometry ───────────────────────────────────────
+
+#[pyfunction]
+fn py_vibrana_sync<'py>(py: Python<'py>, audio_freq: f64, coherence: f64) -> PyResult<Bound<'py, PyDict>> {
+    let r = fluctara_audio::sync_with_entrainment(audio_freq, coherence);
+    let dict = PyDict::new(py);
+    dict.set_item("visual_frequency", r.visual_frequency)?;
+    dict.set_item("clamped", r.clamped)?;
+    dict.set_item("field_strength", r.field_strength)?;
+    dict.set_item("rotation_speed", r.rotation_speed)?;
+    dict.set_item("pulse_rate", r.pulse_rate)?;
+    dict.set_item("particle_density", r.particle_density)?;
+    Ok(dict)
+}
+
+#[pyfunction]
+fn py_thirteen_fold() -> Vec<(f64, f64)> {
+    fluctara_audio::vibrana::thirteen_fold().iter().map(|p| (p.x, p.y)).collect()
+}
+
+#[pyfunction]
+fn py_flower_of_life() -> Vec<(f64, f64, f64)> {
+    fluctara_audio::vibrana::flower_of_life().iter().map(|c| (c.cx, c.cy, c.r)).collect()
+}
+
+#[pyfunction]
+fn py_torus(n_major: usize, n_minor: usize) -> Vec<(f64, f64, f64)> {
+    fluctara_audio::vibrana::torus(n_major, n_minor).iter().map(|p| (p.x, p.y, p.z)).collect()
+}
+
+#[pyfunction]
+fn py_metatron_cube() -> Vec<(f64, f64)> {
+    fluctara_audio::vibrana::metatron_cube().iter().map(|p| (p.x, p.y)).collect()
+}
+
+// ─── Soundscape ────────────────────────────────────────────────────
+
+#[pyfunction]
+#[pyo3(signature = (soundscape_type, sample_rate = 44100, duration_s = 10.0, intensity = 0.5, seed = 42))]
+fn py_generate_soundscape(soundscape_type: &str, sample_rate: u32, duration_s: f64, intensity: f64, seed: u64) -> (Vec<f64>, f64) {
+    let st = fluctara_audio::SoundscapeType::from_str(soundscape_type);
+    fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed)
+}
+
+// ─── Temporal Intelligence ─────────────────────────────────────────
+
+#[pyfunction]
+#[pyo3(signature = (data, sample_rate, min_freq = 0.001, max_freq = 1.0))]
+fn py_detect_cycles(data: Vec<f64>, sample_rate: f64, min_freq: f64, max_freq: f64) -> Vec<(f64, f64, f64, f64)> {
+    fluctara_analytics::temporal::detect_cycles(&data, sample_rate, min_freq, max_freq)
+}
+
+#[pyfunction]
+fn py_detect_trend(data: Vec<f64>) -> (f64, f64, i32) {
+    fluctara_analytics::temporal::detect_trend(&data)
+}
+
+#[pyfunction]
+#[pyo3(signature = (a, b, max_lag = 100))]
+fn py_cross_correlate(a: Vec<f64>, b: Vec<f64>, max_lag: usize) -> (f64, i32) {
+    fluctara_analytics::temporal::cross_correlate(&a, &b, max_lag)
+}
+
+// ─── Astrology Ephemeris ───────────────────────────────────────────
+
+#[pyfunction]
+fn py_planet_longitude(planet: &str, jd: f64) -> Option<f64> {
+    fluctara_analytics::astrology::planet_longitude(planet, jd)
+}
+
+#[pyfunction]
+fn py_all_positions(jd: f64) -> Vec<(String, f64, String, f64, f64)> {
+    fluctara_analytics::astrology::all_positions(jd)
+        .into_iter()
+        .map(|(name, lon, sign, deg, speed)| (name.to_string(), lon, sign.to_string(), deg, speed))
+        .collect()
+}
+
+#[pyfunction]
+fn py_compute_aspects(jd: f64) -> Vec<(String, String, String, f64, f64)> {
+    fluctara_analytics::astrology::compute_aspects(jd)
+        .into_iter()
+        .map(|(p1, p2, asp, orb, strength)| (p1.to_string(), p2.to_string(), asp.to_string(), orb, strength))
+        .collect()
+}
+
+#[pyfunction]
+fn py_ascendant(jd: f64, longitude: f64, latitude: f64) -> f64 {
+    fluctara_analytics::astrology::ascendant(jd, longitude, latitude)
+}
+
+#[pyfunction]
+fn py_julian_day(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> f64 {
+    fluctara_analytics::astrology::julian_day(year, month, day, hour, minute, second)
+}
+
+#[pyfunction]
+fn py_equatorial_to_ecliptic(ra_deg: f64, dec_deg: f64) -> (f64, f64) {
+    fluctara_analytics::astrology::equatorial_to_ecliptic(ra_deg, dec_deg)
+}
+
+#[pyfunction]
+fn py_equatorial_to_galactic(ra_deg: f64, dec_deg: f64) -> (f64, f64) {
+    fluctara_analytics::astrology::equatorial_to_galactic(ra_deg, dec_deg)
+}
+
+// ─── CGP (already in Rust, add PyO3) ──────────────────────────────
+
+#[pyfunction]
+fn py_cgp_ecliptic_longitude(planet: &str, jd: f64) -> Option<f64> {
+    fluctara_physics::cgp::ecliptic_longitude(planet, jd)
+}
+
+#[pyfunction]
+fn py_cgp_angular_separation(lon1: f64, lon2: f64) -> f64 {
+    fluctara_physics::cgp::angular_separation(lon1, lon2)
+}
+
+#[pyfunction]
+fn py_planetary_frequency_hz(period_days: f64) -> f64 {
+    fluctara_physics::cgp::planetary_frequency_hz(period_days)
+}
+
+// ─── Wellness Analytics ────────────────────────────────────────────
+
+#[pyfunction]
+fn py_ewma(data: Vec<f64>, alpha: f64) -> Vec<f64> {
+    fluctara_analytics::wellness::ewma(&data, alpha)
+}
+
+#[pyfunction]
+fn py_sma(data: Vec<f64>, window: usize) -> Vec<f64> {
+    fluctara_analytics::wellness::sma(&data, window)
+}
+
+#[pyfunction]
+fn py_risk_score(features: Vec<f64>, weights: Vec<f64>) -> f64 {
+    fluctara_analytics::wellness::risk_score(&features, &weights)
+}
+
+#[pyfunction]
+fn py_risk_level(score: f64) -> &'static str {
+    fluctara_analytics::wellness::risk_level(score)
+}
+
+#[pyfunction]
+fn py_linear_predict(data: Vec<f64>, n_ahead: usize) -> Vec<f64> {
+    fluctara_analytics::wellness::linear_predict(&data, n_ahead)
+}
+
+#[pyfunction]
+fn py_std_dev(data: Vec<f64>) -> f64 {
+    fluctara_analytics::wellness::std_dev(&data)
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2110,5 +2324,42 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_heart_brain_coherence, m)?)?;
     m.add_function(wrap_pyfunction!(py_classify_artifact, m)?)?;
     m.add_function(wrap_pyfunction!(py_welch_psd, m)?)?;
+    // Lazarus Kuramoto engine
+    m.add_class::<PyLazarusEngine>()?;
+    // Cymatics
+    m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
+    m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;
+    m.add_function(wrap_pyfunction!(py_lissajous_pattern, m)?)?;
+    // Vibrana sacred geometry
+    m.add_function(wrap_pyfunction!(py_vibrana_sync, m)?)?;
+    m.add_function(wrap_pyfunction!(py_thirteen_fold, m)?)?;
+    m.add_function(wrap_pyfunction!(py_flower_of_life, m)?)?;
+    m.add_function(wrap_pyfunction!(py_torus, m)?)?;
+    m.add_function(wrap_pyfunction!(py_metatron_cube, m)?)?;
+    // Soundscape generation
+    m.add_function(wrap_pyfunction!(py_generate_soundscape, m)?)?;
+    // Temporal intelligence
+    m.add_function(wrap_pyfunction!(py_detect_cycles, m)?)?;
+    m.add_function(wrap_pyfunction!(py_detect_trend, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cross_correlate, m)?)?;
+    // Astrology ephemeris
+    m.add_function(wrap_pyfunction!(py_planet_longitude, m)?)?;
+    m.add_function(wrap_pyfunction!(py_all_positions, m)?)?;
+    m.add_function(wrap_pyfunction!(py_compute_aspects, m)?)?;
+    m.add_function(wrap_pyfunction!(py_ascendant, m)?)?;
+    m.add_function(wrap_pyfunction!(py_julian_day, m)?)?;
+    m.add_function(wrap_pyfunction!(py_equatorial_to_ecliptic, m)?)?;
+    m.add_function(wrap_pyfunction!(py_equatorial_to_galactic, m)?)?;
+    // CGP orbital mechanics
+    m.add_function(wrap_pyfunction!(py_cgp_ecliptic_longitude, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cgp_angular_separation, m)?)?;
+    m.add_function(wrap_pyfunction!(py_planetary_frequency_hz, m)?)?;
+    // Wellness analytics
+    m.add_function(wrap_pyfunction!(py_ewma, m)?)?;
+    m.add_function(wrap_pyfunction!(py_sma, m)?)?;
+    m.add_function(wrap_pyfunction!(py_risk_score, m)?)?;
+    m.add_function(wrap_pyfunction!(py_risk_level, m)?)?;
+    m.add_function(wrap_pyfunction!(py_linear_predict, m)?)?;
+    m.add_function(wrap_pyfunction!(py_std_dev, m)?)?;
     Ok(())
 }

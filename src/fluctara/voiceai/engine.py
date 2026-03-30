@@ -24,6 +24,13 @@ try:
 except ImportError:
     HAS_RUST_VOICE = False
 
+try:
+    from fluctara_engine import py_generate_soundscape as _rust_generate_soundscape
+
+    HAS_RUST_SOUNDSCAPE = True
+except ImportError:
+    HAS_RUST_SOUNDSCAPE = False
+
 
 class SoundscapeType(StrEnum):
     RAIN = "rain"
@@ -157,6 +164,17 @@ class VoiceAIEngine:
 
     def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict[str, Any]:
         cfg = config or SoundscapeConfig()
+        if HAS_RUST_SOUNDSCAPE:
+            samples, rms = _rust_generate_soundscape(
+                cfg.soundscape_type, self._sr, 10.0, cfg.intensity, 42
+            )
+            return {
+                "soundscape_type": cfg.soundscape_type,
+                "duration_minutes": cfg.duration_minutes,
+                "preview_samples": len(samples),
+                "rms": rms,
+                "binaural_hz": cfg.binaural_hz,
+            }
         n = int(self._sr * 10)  # 10-second preview
         base = np.random.randn(n) * cfg.intensity
 

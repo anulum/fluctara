@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Breath Pacer WebSocket
+"""Breath pacer WebSocket — real-time phase streaming with HRV coherence."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from fluctara.protocols.breath_pacer import BreathPacerEngine
+from fluctara.ws.auth import authenticate_ws
+
+router = APIRouter()
+
+_engine: BreathPacerEngine | None = None
+
+
+def _get_engine() -> BreathPacerEngine:
+    global _engine
+    if _engine is None:
+        _engine = BreathPacerEngine()
+    return _engine
+
+
+@router.websocket("/ws/breath-pacer/{session_id}")
+async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+
+    engine = _get_engine()
+
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action")
+
+            if action == "start":
+                pattern_id = msg.get("pattern_id", "coherence")
+                duration_min = msg.get("duration_min", 10)
+                session = engine.create_session(pattern_id, duration_min, user_id)
+                await ws.send_json(
+                    {
+                        "type": "started",
+                        "session_id": session.session_id,
+                        "pattern_id": session.pattern_id,
+                        "timings": list(session.timings),
+                        "duration_s": session.duration_s,
+                    }
+                )
+
+            elif action == "phase":
+                phase = engine.get_phase(session_id)
+                await ws.send_json({"type": "phase", **phase})
+
+            elif action == "hrv":
+                rr_intervals = msg.get("rr_intervals_ms", [])
+                coherence = engine.add_hrv(session_id, rr_intervals)
+                await ws.send_json(
+                    {"type": "coherence", "value": coherence}
+                )
+
+            elif action == "stop":
+                summary = engine.stop_session(session_id)
+                await ws.send_json({"type": "stopped", **summary})
+
+            elif action == "patterns":
+                patterns = engine.get_patterns()
+                await ws.send_json(
+                    {
+                        "type": "patterns",
+                        "patterns": {
+                            k: {"desc": v["desc"], "freq_hz": v["freq_hz"]}
+                            for k, v in patterns.items()
+                        },
+                    }
+                )
+
+            elif action == "resonance_start":
+                test = engine.start_resonance_test()
+                await ws.send_json(
+                    {
+                        "type": "resonance_started",
+                        "test_id": test.test_id,
+                        "frequencies": test.frequencies,
+                    }
+                )
+
+            elif action == "resonance_hrv":
+                test_id = msg.get("test_id", "")
+                rr_intervals = msg.get("rr_intervals_ms", [])
+                result = engine.add_resonance_hrv(test_id, rr_intervals)
+                await ws.send_json({"type": "resonance_hrv", **result})
+
+            elif action == "resonance_advance":
+                test_id = msg.get("test_id", "")
+                result = engine.advance_resonance_test(test_id)
+                await ws.send_json({"type": "resonance_advance", **result})
+
+            else:
+                await ws.send_json(
+                    {"type": "error", "msg": f"unknown action: {action}"}
+                )
+
+    except WebSocketDisconnect:
+        pass

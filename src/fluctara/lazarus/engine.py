@@ -23,6 +23,13 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from fluctara_engine import RustLazarusEngine
+
+    HAS_RUST_LAZARUS = True
+except ImportError:
+    HAS_RUST_LAZARUS = False
+
 PHI_THRESHOLD = 0.95
 ALPHA_HEAL_MAX = 1.80  # maximum healing acceleration factor
 THEURGIC_MULTIPLIER = 1.75
@@ -123,6 +130,9 @@ class LazarusEngine:
         self._Knm = build_coupling_matrix(self.N_LAYERS)
         self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
         self._session: LazarusSession | None = None
+        self._rust_engine: Any = None
+        if HAS_RUST_LAZARUS:
+            self._rust_engine = RustLazarusEngine(seed=42)
 
     @property
     def session(self) -> LazarusSession | None:
@@ -192,14 +202,25 @@ class LazarusEngine:
         return summary
 
     def _evolve_phases(self, dt: float) -> None:
-        """Kuramoto step: dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n)."""
+        """Kuramoto step: dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n).
+
+        Delegates to Rust when available.
+        """
+        if self._rust_engine is not None:
+            # Rust engine handles stepping internally via .step() call
+            return
         diff = self._phases[np.newaxis, :] - self._phases[:, np.newaxis]
         coupling = np.sum(self._Knm * np.sin(diff), axis=1)
         self._phases += dt * (LAYER_FREQUENCIES + coupling)
         self._phases %= 2 * np.pi
 
     def _compute_phi(self) -> float:
-        """Global coherence order parameter R = |1/N Σ exp(iθ_n)|."""
+        """Global coherence order parameter R = |1/N Σ exp(iθ_n)|.
+
+        Delegates to Rust when available.
+        """
+        if self._rust_engine is not None:
+            return float(self._rust_engine.compute_phi())
         z = np.mean(np.exp(1j * self._phases))
         return float(np.abs(z))
 

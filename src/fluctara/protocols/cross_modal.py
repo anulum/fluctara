@@ -66,12 +66,12 @@ class PhaseLockLoop:
         self._integral = 0.0
 
     def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
-        if self._rust is not None:
-            result: float = self._rust.update(target_phase, actual_phase, dt)
-            return result
         error = target_phase - actual_phase
         error = (error + math.pi) % (2 * math.pi) - math.pi
         self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
+        if self._rust is not None:
+            result: float = self._rust.update(target_phase, actual_phase, dt)
+            return result
         correction = self.kp * error + self.ki * self._integral
         return max(-self.bandwidth, min(self.bandwidth, correction))
 
@@ -95,10 +95,9 @@ class FrequencyTracker:
         self._phases: deque[tuple[float, float]] = deque(maxlen=window)
 
     def add(self, phase: float, timestamp: float) -> None:
+        self._phases.append((timestamp, phase))
         if self._rust is not None:
             self._rust.add(phase, timestamp)
-            return
-        self._phases.append((timestamp, phase))
 
     def estimate(self) -> float | None:
         if self._rust is not None:

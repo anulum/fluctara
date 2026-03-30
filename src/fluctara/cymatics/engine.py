@@ -14,6 +14,17 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from fluctara_engine import (
+        py_chladni_pattern as _rust_chladni,
+        py_faraday_pattern as _rust_faraday,
+        py_lissajous_pattern as _rust_lissajous,
+    )
+
+    HAS_RUST_CYMATICS = True
+except ImportError:
+    HAS_RUST_CYMATICS = False
+
 
 class PatternType(StrEnum):
     CHLADNI = "chladni"
@@ -29,6 +40,12 @@ class CymaticsEngine:
 
     def chladni(self, m: int = 3, n: int = 5, frequency: float = 440.0) -> dict[str, Any]:
         """Chladni plate pattern: cos(m*pi*x)*cos(n*pi*y) - cos(n*pi*x)*cos(m*pi*y) = 0"""
+        if HAS_RUST_CYMATICS:
+            flat = _rust_chladni(self._res, n, m, frequency)
+            data = [flat[i * self._res:(i + 1) * self._res] for i in range(self._res)]
+            nodal = sum(1 for v in flat if abs(v) < 0.05) / len(flat)
+            return {"type": "chladni", "m": m, "n": n, "frequency": frequency,
+                    "resolution": self._res, "data": data, "nodal_fraction": nodal}
         x = np.linspace(0, 1, self._res)
         y = np.linspace(0, 1, self._res)
         X, Y = np.meshgrid(x, y)
@@ -50,10 +67,15 @@ class CymaticsEngine:
         self, frequency: float = 80.0, amplitude: float = 0.8, viscosity: float = 0.1
     ) -> dict[str, Any]:
         """Faraday wave pattern on circular domain."""
+        if HAS_RUST_CYMATICS:
+            flat = _rust_faraday(self._res, frequency, viscosity)
+            data = [flat[i * self._res:(i + 1) * self._res] for i in range(self._res)]
+            return {"type": "faraday", "frequency": frequency, "amplitude": amplitude,
+                    "resolution": self._res, "data": data}
         r = np.linspace(0, 1, self._res)
         theta = np.linspace(0, 2 * np.pi, self._res)
         R, T = np.meshgrid(r, theta)
-        k = 2 * np.pi * frequency / 343.0  # wavenumber
+        k = 2 * np.pi * frequency / 343.0
         from scipy.special import j0
 
         Z = amplitude * j0(k * R * 10) * np.cos(3 * T)
@@ -69,6 +91,10 @@ class CymaticsEngine:
     def lissajous(
         self, freq_x: float = 3.0, freq_y: float = 4.0, phase: float = 0.0, n_points: int = 1000
     ) -> dict[str, Any]:
+        if HAS_RUST_CYMATICS:
+            pts = _rust_lissajous(freq_x, freq_y, phase, n_points)
+            return {"type": "lissajous", "freq_x": freq_x, "freq_y": freq_y, "phase": phase,
+                    "x": [p[0] for p in pts], "y": [p[1] for p in pts]}
         t = np.linspace(0, 2 * np.pi, n_points)
         x = np.sin(freq_x * t + phase)
         y = np.sin(freq_y * t)
