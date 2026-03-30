@@ -9,14 +9,12 @@
 from __future__ import annotations
 
 import math
-import time
 from unittest.mock import patch
 
 import pytest
 
 from fluctara.protocols.breath_pacer import (
     COHERENCE_THRESHOLDS,
-    PATTERNS as BREATH_PATTERNS,
     RESONANCE_TEST_FREQS,
     BreathPacerEngine,
     BreathPhase,
@@ -24,8 +22,30 @@ from fluctara.protocols.breath_pacer import (
     ResonanceTest,
     _compute_coherence,
 )
+from fluctara.protocols.breath_pacer import (
+    PATTERNS as BREATH_PATTERNS,
+)
+from fluctara.protocols.chronotype import (
+    MEQ_RANGES,
+    PHASE_FREQUENCIES,
+    WAKE_OFFSETS,
+    Chronotype,
+    ChronotypeProfile,
+    CircadianPhase,
+    CircadianState,
+    SessionGoal,
+    alertness_to_intensity,
+    classify_meq,
+    estimate_state,
+    get_frequencies,
+    profile_from_meq,
+    profile_from_sleep_logs,
+    recommend_session,
+)
 from fluctara.protocols.cross_modal import (
     PATTERNS as CM_PATTERNS,
+)
+from fluctara.protocols.cross_modal import (
     PHI,
     SCHUMANN_HARMONICS,
     SOLFEGGIO,
@@ -36,24 +56,6 @@ from fluctara.protocols.cross_modal import (
     SyncMode,
     golden_ratio_set,
 )
-from fluctara.protocols.chronotype import (
-    MEQ_RANGES,
-    PHASE_FREQUENCIES,
-    WAKE_OFFSETS,
-    ChronotypeProfile,
-    CircadianPhase,
-    CircadianState,
-    Chronotype,
-    SessionGoal,
-    alertness_to_intensity,
-    classify_meq,
-    estimate_state,
-    get_frequencies,
-    profile_from_meq,
-    profile_from_sleep_logs,
-    recommend_session,
-)
-
 
 # =============================================================================
 # breath_pacer — _compute_coherence
@@ -133,7 +135,7 @@ class TestBreathPacerConstants:
         assert expected.issubset(set(BREATH_PATTERNS.keys()))
 
     def test_resonance_test_freqs_sorted(self):
-        assert RESONANCE_TEST_FREQS == sorted(RESONANCE_TEST_FREQS)
+        assert sorted(RESONANCE_TEST_FREQS) == RESONANCE_TEST_FREQS
         assert len(RESONANCE_TEST_FREQS) >= 4
 
 
@@ -411,7 +413,7 @@ class TestBreathPacerEngine:
         test = self.engine.start_resonance_test()
         # Add some HRV data for each frequency
         rr = [800.0, 810.0, 820.0]
-        for i in range(len(test.frequencies)):
+        for _ in range(len(test.frequencies)):
             self.engine.add_resonance_hrv(test.test_id, rr)
             result = self.engine.advance_resonance_test(test.test_id)
         # Last advance should complete
@@ -693,7 +695,7 @@ class TestCrossModalEngine:
 
     def test_multiple_ticks_advance_phase(self):
         self.engine.set_master_frequency(1.0)  # 1 Hz
-        p1 = self.engine.tick()["master_phase"]
+        _ = self.engine.tick()["master_phase"]
         # Force a time gap
         self.engine._last_update -= 0.1
         p2 = self.engine.tick()["master_phase"]
@@ -784,7 +786,7 @@ class TestChronotypeConstants:
     def test_meq_ranges_cover_full_spectrum(self):
         assert len(MEQ_RANGES) == 5
         # Ensure ranges don't overlap and are descending
-        for lo, hi, ct in MEQ_RANGES:
+        for lo, hi, _ct in MEQ_RANGES:
             assert lo <= hi
 
     def test_phase_frequencies_all_phases_covered(self):

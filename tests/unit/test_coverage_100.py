@@ -178,9 +178,8 @@ class TestCLICalibrate:
             "beta": 30.0,
             "gamma": 10.0,
         }
-        with patch("fluctara.cli.BiometricsEngine", return_value=mock_engine, create=True):
-            # We need to patch the import inside _calibrate
-            with patch.dict(
+        with patch("fluctara.cli.BiometricsEngine", return_value=mock_engine, create=True), \
+             patch.dict(
                 sys.modules,
                 {
                     "fluctara.biometrics.engine": MagicMock(
@@ -195,6 +194,7 @@ class TestCLICalibrate:
 
                 def patched_calibrate(args):
                     import numpy as np_local
+
                     from fluctara.biometrics.engine import BiometricsEngine
 
                     duration = args.duration
@@ -212,7 +212,7 @@ class TestCLICalibrate:
                         chunk = rng.normal(0, 50, size=end - start).tolist()
                         powers = engine.eeg_band_powers(chunk)
                         band_readings.append(powers)
-                    elapsed = time.monotonic() - t0
+                    _ = time.monotonic() - t0
                     numeric_bands = [
                         k for k in band_readings[0] if isinstance(band_readings[0][k], (int, float))
                     ]
@@ -574,7 +574,10 @@ class TestVoiceAIEngineGapsCoverage100:
     def test_twin_clamp(self):
         """Values are clamped to [0, 1] — covers lines 212-220."""
         eng = self._engine()
-        twin = eng.update_twin("u7", stress=2.0, energy=-0.5, focus=1.5, sleep_quality=-1.0, coherence=3.0)
+        twin = eng.update_twin(
+            "u7", stress=2.0, energy=-0.5, focus=1.5,
+            sleep_quality=-1.0, coherence=3.0,
+        )
         assert twin.stress_level == 1.0
         assert twin.energy_level == 0.0
         assert twin.focus_level == 1.0
@@ -613,7 +616,7 @@ class TestBiometricsEngineNoRust:
             ClosedLoopEngine()
 
     def test_coherence_index_requires_rust(self):
-        from fluctara.biometrics.engine import BiometricsEngine, HAS_RUST
+        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
 
         if HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
@@ -621,7 +624,7 @@ class TestBiometricsEngineNoRust:
             BiometricsEngine.coherence_index([1.0], [1.0])
 
     def test_pearson_correlation_requires_rust(self):
-        from fluctara.biometrics.engine import BiometricsEngine, HAS_RUST
+        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
 
         if HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
@@ -629,7 +632,7 @@ class TestBiometricsEngineNoRust:
             BiometricsEngine.pearson_correlation([1.0], [1.0])
 
     def test_phi_approximation_requires_rust(self):
-        from fluctara.biometrics.engine import BiometricsEngine, HAS_RUST
+        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
 
         if HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
@@ -637,7 +640,7 @@ class TestBiometricsEngineNoRust:
             BiometricsEngine.phi_approximation([[1.0]])
 
     def test_biquad_filter_requires_rust(self):
-        from fluctara.biometrics.engine import BiometricsEngine, HAS_RUST
+        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
 
         if HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
@@ -645,7 +648,7 @@ class TestBiometricsEngineNoRust:
             BiometricsEngine.biquad_filter("lowpass", 44100.0, 1000.0)
 
     def test_pid_controller_requires_rust(self):
-        from fluctara.biometrics.engine import ClosedLoopEngine, HAS_RUST
+        from fluctara.biometrics.engine import HAS_RUST, ClosedLoopEngine
 
         if HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
@@ -721,10 +724,16 @@ class TestAudioEngineWavEncoding:
         """Cover spatialize method (lines 121-129) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1])}
+            "FB", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
+            },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: [0.0] * a[-1]}
+            "FI", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: [0.0] * a[-1],
+            },
         )
         fake_mod.RustSpatialProcessor = type(
             "FS",
@@ -763,10 +772,16 @@ class TestAudioEngineWavEncoding:
         """Cover isochronic method (lines 103-113) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1])}
+            "FB", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
+            },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: [0.0] * a[-1]}
+            "FI", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: [0.0] * a[-1],
+            },
         )
         fake_mod.RustSpatialProcessor = type(
             "FS", (), {"__init__": lambda s, sr: None, "spatialize": lambda s, m, *a: (m, m)}
@@ -799,10 +814,16 @@ class TestAudioEngineWavEncoding:
         """Cover noise method (lines 115-119) via mock."""
         fake_mod = types.ModuleType("fluctara_engine")
         fake_mod.RustBinauralGenerator = type(
-            "FB", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1])}
+            "FB", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: ([0.0] * a[-1], [0.0] * a[-1]),
+            },
         )
         fake_mod.RustIsochronicGenerator = type(
-            "FI", (), {"__init__": lambda s, sr: None, "generate": lambda s, *a: [0.0] * a[-1]}
+            "FI", (), {
+                "__init__": lambda s, sr: None,
+                "generate": lambda s, *a: [0.0] * a[-1],
+            },
         )
         fake_mod.RustSpatialProcessor = type(
             "FS", (), {"__init__": lambda s, sr: None, "spatialize": lambda s, m, *a: (m, m)}
@@ -1377,12 +1398,10 @@ class TestEntrainmentAPI503:
             "fluctara.api.v1.entrainment.list_protocols",
             side_effect=RuntimeError("no rust"),
             create=True,
+        ), patch(
+            "fluctara.entrainment.engine.list_protocols",
+            side_effect=RuntimeError("no rust"),
         ):
-            # We need to make the import inside the function raise RuntimeError
-            with patch(
-                "fluctara.entrainment.engine.list_protocols",
-                side_effect=RuntimeError("no rust"),
-            ):
                 resp = self._client().get("/api/v1/entrainment/protocols")
                 assert resp.status_code == 503
 
@@ -1576,7 +1595,7 @@ class TestEntrainmentAPIWithMockedEngine:
         mock_eng = self._mock_engine()
         ent_mod._sessions["res_s"] = mock_eng
         try:
-            result = resume_session(session_id="res_s")
+            _ = resume_session(session_id="res_s")
             mock_eng.resume.assert_called_once()
         finally:
             ent_mod._sessions.pop("res_s", None)

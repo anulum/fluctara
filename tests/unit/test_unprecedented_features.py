@@ -9,12 +9,6 @@
 
 from __future__ import annotations
 
-import math
-import time
-
-import pytest
-
-
 # --- FrequencyController tests ---
 
 
@@ -216,7 +210,7 @@ class TestUltradianScore:
 
 class TestWSAuth:
     def test_module_importable(self):
-        from fluctara.ws.auth import authenticate_ws, _ws_secret
+        from fluctara.ws.auth import _ws_secret, authenticate_ws
 
         assert callable(authenticate_ws)
         assert callable(_ws_secret)

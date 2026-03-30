@@ -43,7 +43,9 @@ def test_ws_group_create_requires_user_id():
 
 def test_ws_group_join_nonexistent_room():
     with _fresh_client().websocket_connect("/ws/group") as ws:
-        ws.send_json({"action": "join", "user_id": "u1", "room_id": "fake", "display_name": "Alice"})
+        ws.send_json(
+            {"action": "join", "user_id": "u1", "room_id": "fake", "display_name": "Alice"},
+        )
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
@@ -60,7 +62,7 @@ def test_ws_group_evs_update():
         # Create and start
         ws.send_json({"action": "create", "user_id": "host2"})
         resp = ws.receive_json()
-        room_id = resp["room_id"]
+        _ = resp["room_id"]
 
         ws.send_json({"action": "start"})
         resp = ws.receive_json()

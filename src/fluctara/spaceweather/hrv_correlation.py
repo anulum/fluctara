@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -115,13 +115,19 @@ class HRVGeomagCorrelator:
     def get_hrv_history(self, user_id: str) -> list[dict[str, Any]]:
         samples = self._hrv.get(user_id, [])
         return [
-            {"rmssd": s.rmssd, "sdnn": s.sdnn, "lf_hf_ratio": s.lf_hf_ratio, "timestamp": s.timestamp}
+            {
+                "rmssd": s.rmssd, "sdnn": s.sdnn,
+                "lf_hf_ratio": s.lf_hf_ratio, "timestamp": s.timestamp,
+            }
             for s in samples
         ]
 
     def get_geomag_history(self) -> list[dict[str, Any]]:
         return [
-            {"kp": g.kp, "schumann_hz": g.schumann_hz, "cosmic_ray_flux": g.cosmic_ray_flux, "timestamp": g.timestamp}
+            {
+                "kp": g.kp, "schumann_hz": g.schumann_hz,
+                "cosmic_ray_flux": g.cosmic_ray_flux, "timestamp": g.timestamp,
+            }
             for g in self._geomag
         ]
 
@@ -145,7 +151,7 @@ class HRVGeomagCorrelator:
             return 0.0
         mx = statistics.mean(xs)
         my = statistics.mean(ys)
-        num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+        num = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
         dx = math.sqrt(sum((x - mx) ** 2 for x in xs))
         dy = math.sqrt(sum((y - my) ** 2 for y in ys))
         if dx < 1e-12 or dy < 1e-12:
@@ -192,9 +198,13 @@ class HRVGeomagCorrelator:
             recs.append("Elevated geomagnetic activity detected — grounding protocols recommended")
 
         if mean_rmssd < 20:
-            recs.append("Low average RMSSD — parasympathetic activity may benefit from alpha entrainment")
+            recs.append(
+                "Low average RMSSD — parasympathetic activity may benefit from alpha entrainment"
+            )
 
-        schumann_corr = next((c for c in correlations if c.metric_pair == "rmssd_vs_schumann"), None)
+        schumann_corr = next(
+            (c for c in correlations if c.metric_pair == "rmssd_vs_schumann"), None,
+        )
         if schumann_corr and schumann_corr.pearson_r > 0.3:
             recs.append(
                 "Positive RMSSD–Schumann correlation observed — "
@@ -202,6 +212,8 @@ class HRVGeomagCorrelator:
             )
 
         if not recs:
-            recs.append("Insufficient correlation signal — continue collecting data for stronger insights")
+            recs.append(
+                "Insufficient correlation signal — continue collecting data for stronger insights"
+            )
 
         return recs

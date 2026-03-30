@@ -17,7 +17,7 @@ Half-life: t½ = ln(2) / λ
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -74,7 +74,7 @@ class WashoutTracker:
         n = len(times)
         sx = sum(times)
         sy = sum(log_ratios)
-        sxy = sum(t * lr for t, lr in zip(times, log_ratios))
+        sxy = sum(t * lr for t, lr in zip(times, log_ratios, strict=True))
         sxx = sum(t * t for t in times)
         denom = n * sxx - sx * sx
         if abs(denom) < 1e-30:

@@ -29,7 +29,9 @@ def _lazy_manager() -> GroupSessionManager:
     return _manager
 
 
-async def _broadcast_room(room_id: str, payload: dict[str, Any], exclude: str | None = None) -> None:
+async def _broadcast_room(
+    room_id: str, payload: dict[str, Any], exclude: str | None = None,
+) -> None:
     """Send payload to all connected clients in a room, optionally excluding one user."""
     clients = _room_clients.get(room_id, {})
     dead: list[str] = []
@@ -104,7 +106,9 @@ async def group_session_stream(ws: WebSocket) -> None:
                     continue
                 ok = mgr.start_room(room_id, user_id)
                 if not ok:
-                    await ws.send_json({"type": "error", "msg": "cannot start (not host or not waiting)"})
+                    await ws.send_json(
+                        {"type": "error", "msg": "cannot start (not host or not waiting)"},
+                    )
                     continue
                 await _broadcast_room(room_id, {"type": "session_started", "room_id": room_id})
 

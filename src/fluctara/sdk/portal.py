@@ -78,7 +78,10 @@ class DocSection:
 
 
 _DEFAULT_DOCS: list[DocSection] = [
-    DocSection("getting-started", "Getting Started", "getting-started", "/docs/api/getting-started", 0),
+    DocSection(
+        "getting-started", "Getting Started", "getting-started",
+        "/docs/api/getting-started", 0,
+    ),
     DocSection("authentication", "Authentication", "authentication", "/docs/api/authentication", 1),
     DocSection("sessions", "Sessions API", "sessions", "/docs/api/sessions", 2),
     DocSection("protocols", "Protocols API", "protocols", "/docs/api/protocols", 3),

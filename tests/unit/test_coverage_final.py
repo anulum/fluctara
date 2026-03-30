@@ -3,15 +3,11 @@
 
 from __future__ import annotations
 
-import math
 import sys
 import types
-from dataclasses import asdict
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
-import pytest
-
 
 # ---------------------------------------------------------------------------
 # 1. protocols/engine.py — envelope edge cases, tinnitus branches
@@ -136,7 +132,6 @@ class TestAudioEngineMixMocked:
         fake = self._mock_rust_and_import()
         with patch.dict(sys.modules, {"fluctara_engine": fake}):
             # Re-import to pick up patched module
-            import importlib
             from fluctara.audio import engine as ae_mod
             # Patch the module-level flag and classes
             orig_has = ae_mod.HAS_RUST
@@ -360,7 +355,7 @@ class TestReportingEngineGetSubmission:
         eng.submit(s1.submission_id)
         s2 = eng.create_submission(r.report_id, "FDA")
         eng.update_submission_status(s2.submission_id, "under_review")
-        s3 = eng.create_submission(r.report_id, "EMA")  # stays draft
+        _ = eng.create_submission(r.report_id, "EMA")  # stays draft
         m = eng.dashboard_metrics()
         assert m["pending_submissions"] == 3
 
@@ -552,7 +547,10 @@ class TestNotificationEngineRulesAndPreferences:
     def test_send_with_muted_category(self):
         eng = self._engine()
         eng.update_preferences("u1", muted_categories=["promo"])
-        notif = eng.send("u1", "system_alert", {"alert_title": "T", "alert_body": "B"}, category="promo")
+        notif = eng.send(
+            "u1", "system_alert",
+            {"alert_title": "T", "alert_body": "B"}, category="promo",
+        )
         assert notif.channels == []
 
     def test_send_filters_channels_by_prefs(self):

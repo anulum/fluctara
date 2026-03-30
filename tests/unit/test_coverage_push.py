@@ -9,12 +9,9 @@
 from __future__ import annotations
 
 import sys
-import types
-from dataclasses import asdict
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 
 # ---------------------------------------------------------------------------
 # 1. billing/engine.py — _stripe_checkout fallback path (lines 222-246)
@@ -33,7 +30,11 @@ class TestBillingStripeCheckoutFallback:
         engine._stripe_key = "sk_test_fake"
 
         # Patch builtins.__import__ to raise ImportError for stripe
-        original_import = __builtins__.__import__ if hasattr(__builtins__, "__import__") else __import__
+        original_import = (
+            __builtins__.__import__
+            if hasattr(__builtins__, "__import__")
+            else __import__
+        )
 
         def mock_import(name, *args, **kwargs):
             if name == "stripe":
@@ -303,13 +304,19 @@ class TestHRVGeomagCorrelatorEdgeCases:
         c.add_hrv("u1", HRVSample(rmssd=52, sdnn=42, lf_hf_ratio=1.4, timestamp=1100))
         # Only 2 HRV samples, need >= 3
         for i in range(5):
-            c.add_geomag(GeomagSample(kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5, timestamp=1000 + i * 100))
+            c.add_geomag(GeomagSample(
+                kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5,
+                timestamp=1000 + i * 100,
+            ))
         assert c.analyze("u1") is None
 
     def test_analyze_returns_none_with_insufficient_geomag(self):
         c, HRVSample, GeomagSample = self._make_correlator()
         for i in range(5):
-            c.add_hrv("u1", HRVSample(rmssd=50 + i, sdnn=40 + i, lf_hf_ratio=1.5, timestamp=1000 + i * 100))
+            c.add_hrv("u1", HRVSample(
+                rmssd=50 + i, sdnn=40 + i, lf_hf_ratio=1.5,
+                timestamp=1000 + i * 100,
+            ))
         c.add_geomag(GeomagSample(kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5, timestamp=1000))
         c.add_geomag(GeomagSample(kp=4, schumann_hz=7.85, cosmic_ray_flux=0.6, timestamp=1100))
         # Only 2 geomag samples, need >= 3
@@ -321,7 +328,10 @@ class TestHRVGeomagCorrelatorEdgeCases:
         for i in range(5):
             c.add_hrv("u1", HRVSample(rmssd=50, sdnn=40, lf_hf_ratio=1.5, timestamp=1000 + i * 10))
         for i in range(5):
-            c.add_geomag(GeomagSample(kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5, timestamp=100000 + i * 10))
+            c.add_geomag(GeomagSample(
+                kp=3, schumann_hz=7.83, cosmic_ray_flux=0.5,
+                timestamp=100000 + i * 10,
+            ))
         assert c.analyze("u1") is None
 
     def test_analyze_produces_report_with_aligned_data(self):
@@ -350,7 +360,10 @@ class TestHRVGeomagCorrelatorEdgeCases:
         assert report.mean_kp > 0
         # Check all expected metric pairs
         pairs = {cr.metric_pair for cr in report.correlations}
-        assert pairs == {"rmssd_vs_kp", "sdnn_vs_kp", "lf_hf_vs_kp", "rmssd_vs_schumann", "sdnn_vs_cosmic_rays"}
+        assert pairs == {
+            "rmssd_vs_kp", "sdnn_vs_kp", "lf_hf_vs_kp",
+            "rmssd_vs_schumann", "sdnn_vs_cosmic_rays",
+        }
 
     def test_pearson_returns_zero_for_fewer_than_3_samples(self):
         from fluctara.spaceweather.hrv_correlation import HRVGeomagCorrelator
@@ -541,7 +554,7 @@ class TestCLI:
 
         with patch.dict(sys.modules, {"uvicorn": mock_uvicorn}), \
              patch("fluctara.config.load_config", return_value=mock_config), \
-             patch("fluctara.server.create_app", return_value=MagicMock()) as mock_create:
+             patch("fluctara.server.create_app", return_value=MagicMock()):
             ret = main(["serve"])
 
         assert ret == 0
@@ -809,7 +822,13 @@ class TestPredictiveModel:
         from fluctara.wellnessai.engine import PredictiveModel
         model = PredictiveModel()
         # Extremely high sleep quality, all positive weights
-        features = {k: 100.0 for k in ["sleep_quality", "exercise", "social_interaction", "previous_mood", "meditation_time"]}
+        features = {
+            k: 100.0
+            for k in [
+                "sleep_quality", "exercise", "social_interaction",
+                "previous_mood", "meditation_time",
+            ]
+        }
         features["stress_level"] = -100.0
         results = model.predict(["mood"], features)
         assert results[0].predicted_value <= 10.0
@@ -840,7 +859,10 @@ class TestRiskAssessor:
         }
         result = assessor.assess_risk("burnout", indicators)
         assert result.risk_level == "critical"
-        assert "immediate" in result.recommendations[0].lower() or "crisis" in result.recommendations[0].lower()
+        assert (
+            "immediate" in result.recommendations[0].lower()
+            or "crisis" in result.recommendations[0].lower()
+        )
 
     def test_burnout_low(self):
         from fluctara.wellnessai.engine import RiskAssessor
@@ -909,7 +931,10 @@ class TestRecommendationEngine:
     def test_max_six_recommendations(self):
         from fluctara.wellnessai.engine import RecommendationEngine
         engine = RecommendationEngine()
-        recs = engine.recommend("u1", goals=["mood", "stress", "sleep", "focus", "energy", "anxiety", "burnout"])
+        recs = engine.recommend(
+            "u1",
+            goals=["mood", "stress", "sleep", "focus", "energy", "anxiety", "burnout"],
+        )
         assert len(recs) <= 6
 
 

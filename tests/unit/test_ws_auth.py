@@ -14,7 +14,7 @@ import os
 
 class TestWSAuthModule:
     def test_import(self):
-        from fluctara.ws.auth import authenticate_ws, _ws_secret
+        from fluctara.ws.auth import _ws_secret, authenticate_ws
 
         assert callable(authenticate_ws)
         assert callable(_ws_secret)
@@ -66,8 +66,6 @@ class TestWSAuthProtocol:
         ]
         for mod_name in ws_modules:
             mod = importlib.import_module(mod_name)
-            source = importlib.import_module(mod_name).__name__
-            # Verify the module has authenticate_ws referenced
             import inspect
 
             src = inspect.getsource(mod)

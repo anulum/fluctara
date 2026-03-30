@@ -95,7 +95,9 @@ class PolyvagalClassifier:
                 rmssd_ms=rmssd_ms,
                 hf_power=hf_power,
                 respiratory_rate=respiratory_rate,
-                rationale="High RMSSD and HF power indicate ventral vagal (social engagement) state",
+                rationale=(
+                    "High RMSSD and HF power indicate ventral vagal (social engagement) state"
+                ),
                 recommended_protocol="focus",
             )
 

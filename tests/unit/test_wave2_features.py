@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-import math
-
 
 class TestDoseResponseModel:
     def test_initial_state(self):
@@ -187,8 +185,9 @@ class TestNeuralEfficiency:
 
 class TestDoseResponseEdgeCases:
     def test_decay_reduces_effect(self):
-        from fluctara.intelligence.dose_response import DoseResponseModel
         import time
+
+        from fluctara.intelligence.dose_response import DoseResponseModel
         m = DoseResponseModel(decay_rate=100.0)  # very fast decay
         m.add_session(70, 30)
         time.sleep(0.01)

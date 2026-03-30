@@ -322,7 +322,7 @@ class TestWsGroupSessionJoin:
             # Create room first to set user_id/room_id, then end it twice
             ws.send_json({"action": "create", "user_id": "host_end"})
             resp = ws.receive_json()
-            room_id = resp["room_id"]
+            _ = resp["room_id"]
 
             ws.send_json({"action": "end"})
             ws.receive_json()  # session_ended

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 
@@ -311,7 +311,10 @@ class DiscoveryEngine:
         _ALPHA_MAX = 13.0
         _BETA_MAX = 30.0
 
-        bands: dict[str, list[float]] = {"delta": [], "theta": [], "alpha": [], "beta": [], "gamma": []}
+        bands: dict[str, list[float]] = {
+            "delta": [], "theta": [], "alpha": [],
+            "beta": [], "gamma": [],
+        }
         for hz, evs in freq_evs:
             if hz < _DELTA_MAX:
                 bands["delta"].append(evs)

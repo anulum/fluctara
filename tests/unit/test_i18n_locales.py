@@ -13,8 +13,14 @@ from pathlib import Path
 
 LOCALES_DIR = Path(__file__).resolve().parents[2] / "src" / "fluctara" / "i18n" / "locales"
 
-REQUIRED_SECTIONS = {"meta", "common", "nav", "session", "evs", "protocol", "biometrics", "notifications", "auth", "errors", "onboarding"}
-REQUIRED_COMMON_KEYS = {"app_name", "ok", "cancel", "save", "delete", "loading", "error", "success", "settings", "login", "signup"}
+REQUIRED_SECTIONS = {
+    "meta", "common", "nav", "session", "evs", "protocol",
+    "biometrics", "notifications", "auth", "errors", "onboarding",
+}
+REQUIRED_COMMON_KEYS = {
+    "app_name", "ok", "cancel", "save", "delete", "loading",
+    "error", "success", "settings", "login", "signup",
+}
 
 
 def _load_locale(code: str) -> dict:
@@ -42,7 +48,7 @@ def test_all_locales_have_required_sections():
 
 
 def test_all_locales_have_common_keys():
-    en = _load_locale("en")
+    _ = _load_locale("en")
     for path in LOCALES_DIR.glob("*.json"):
         code = path.stem
         data = _load_locale(code)

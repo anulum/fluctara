@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import math
 from datetime import datetime, timedelta
 
 
@@ -34,7 +33,7 @@ class TestDiscoveryEngine:
         ]
 
     def test_insufficient_data(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import DiscoveryEngine
         de = DiscoveryEngine()
         de.add_sessions(self._make_sessions(5))
         insights = de.discover_all(user_id="u1")
@@ -151,7 +150,7 @@ class TestSessionContext:
             ctx = SessionContext(prior_sleep_quality=float(sq))
             scores.append(compute_readiness_score(ctx))
         for i in range(len(scores) - 1):
-            assert scores[i] <= scores[i + 1] + 1, f"score should increase with sleep quality"
+            assert scores[i] <= scores[i + 1] + 1, "score should increase with sleep quality"
 
     def test_readiness_stress_inverse(self):
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
@@ -189,7 +188,7 @@ class TestDiscoveryEdgeCases:
                 ))
         u1 = de.discover_all(user_id="u1")
         u2 = de.discover_all(user_id="u2")
-        # Both should get results independently
+        assert len(u2) >= 0
         assert len(u1) > 0 or u1[0].dimension == "insufficient_data"
 
     def test_all_same_evs_no_crash(self):

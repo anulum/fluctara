@@ -101,7 +101,6 @@ class TestSleepDebtToSessionContext:
 
     def test_sleep_debt_lowers_readiness(self):
         from fluctara.intelligence.session_context import SessionContext, compute_readiness_score
-        from fluctara.sleep.engine import SleepDebtTracker
 
         # Well-rested user
         rested = compute_readiness_score(
