@@ -145,47 +145,75 @@ mod tests {
 
     #[test]
     fn invalid_coherence_threshold() {
-        let c = FluctaraConfig { coherence_threshold: 1.5, ..Default::default() };
+        let c = FluctaraConfig {
+            coherence_threshold: 1.5,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
-        let c = FluctaraConfig { coherence_threshold: -0.1, ..Default::default() };
+        let c = FluctaraConfig {
+            coherence_threshold: -0.1,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_hard_limit() {
-        let c = FluctaraConfig { hard_limit: 2.0, ..Default::default() };
+        let c = FluctaraConfig {
+            hard_limit: 2.0,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_weights() {
-        let c = FluctaraConfig { w_logic: 0.7, w_fact: 0.5, ..Default::default() };
+        let c = FluctaraConfig {
+            w_logic: 0.7,
+            w_fact: 0.5,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_window_size() {
-        let c = FluctaraConfig { window_size: 0, ..Default::default() };
+        let c = FluctaraConfig {
+            window_size: 0,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_trend_window() {
-        let c = FluctaraConfig { trend_window: 1, ..Default::default() };
+        let c = FluctaraConfig {
+            trend_window: 1,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_trend_threshold() {
-        let c = FluctaraConfig { trend_threshold: 0.0, ..Default::default() };
+        let c = FluctaraConfig {
+            trend_threshold: 0.0,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
-        let c = FluctaraConfig { trend_threshold: -0.1, ..Default::default() };
+        let c = FluctaraConfig {
+            trend_threshold: -0.1,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_deadline() {
-        let c = FluctaraConfig { deadline_ms: 0, ..Default::default() };
+        let c = FluctaraConfig {
+            deadline_ms: 0,
+            ..Default::default()
+        };
         assert!(c.validate().is_err());
     }
 
