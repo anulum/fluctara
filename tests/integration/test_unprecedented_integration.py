@@ -21,10 +21,14 @@ class TestDiscoveryToRecommendation:
         de = DiscoveryEngine()
         base = datetime(2026, 1, 1, 9, 0)
 
-        # Generate 40 sessions with clear time-of-day pattern
+        # Generate 40 sessions with clear time-of-day pattern.
+        # Need 4+ distinct hours with 2+ sessions each for circadian detection.
+        # Morning hours get high EVS, evening hours get low EVS.
+        hour_cycle = [8, 9, 20, 21]
+        evs_by_hour = {8: 73.0, 9: 75.0, 20: 42.0, 21: 40.0}
         for i in range(40):
-            hour = 9 if i % 2 == 0 else 21
-            evs = 75.0 if hour == 9 else 40.0
+            hour = hour_cycle[i % 4]
+            evs = evs_by_hour[hour]
             de.add_session(
                 SessionRecord(
                     session_id=f"s{i}",

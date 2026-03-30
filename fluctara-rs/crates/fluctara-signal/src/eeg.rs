@@ -528,8 +528,8 @@ mod tests {
     fn test_artifact_blink() {
         // Large slow transient → blink
         let mut signal = vec![0.0f64; 256];
-        for i in 50..80 {
-            signal[i] = 120.0 * (PI * (i - 50) as f64 / 30.0).sin();
+        for (i, val) in signal[50..80].iter_mut().enumerate() {
+            *val = 120.0 * (PI * i as f64 / 30.0).sin();
         }
         let result = classify_artifact(&signal, 256.0);
         assert!(

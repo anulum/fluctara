@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import cast
 
 from fastapi import WebSocket, status
@@ -18,7 +17,9 @@ from fluctara.platform.auth import verify_token
 
 
 def _ws_secret() -> str:
-    return os.environ.get("FLUCTARA_AUTH_SECRET", "")
+    from fluctara.server import _AUTH_SECRET
+
+    return _AUTH_SECRET
 
 
 async def authenticate_ws(ws: WebSocket) -> str | None:

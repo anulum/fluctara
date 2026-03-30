@@ -38,7 +38,8 @@ def test_iaf_adjustment():
     user = UserProfile(iaf_hz=11.0)
     rp = _engine().create_profile(user, "relaxation", 30.0)
     assert rp.iaf_hz == 11.0
-    assert rp.beat_hz > 10.0
+    # IAF-relative: 11.0 × 0.9 (relaxation factor) = 9.9
+    assert abs(rp.beat_hz - 9.9) < 0.01
 
 
 def test_dosha_vata():

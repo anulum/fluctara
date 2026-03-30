@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
@@ -401,8 +401,10 @@ class GroupSessionManager:
 class ChallengeManager:
     def __init__(self) -> None:
         self._challenges: dict[str, Challenge] = {}
-        today = datetime.now(UTC).date().isoformat()
-        end_30 = str(datetime.now(UTC).date().replace(day=28))
+        today_dt = datetime.now(UTC).date()
+        today = today_dt.isoformat()
+        # End date: 30 days from now (avoids day=28 truncation on 29/30/31)
+        end_30 = str(today_dt + timedelta(days=30))
         for seed in _SEED_CHALLENGES:
             cid = _uid()
             c = Challenge(

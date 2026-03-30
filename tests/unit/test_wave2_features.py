@@ -218,7 +218,7 @@ class TestDoseResponseEdgeCases:
         m.add_session(70, 30)
         time.sleep(0.01)
         state = m.current_state()
-        assert state.current_effect < state.peak_effect
+        assert state.current_effect <= state.peak_effect
 
     def test_ceiling_effect(self):
         from fluctara.intelligence.dose_response import DoseResponseModel

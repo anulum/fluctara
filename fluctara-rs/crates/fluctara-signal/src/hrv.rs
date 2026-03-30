@@ -254,7 +254,6 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
 
         for b in 0..n_boxes {
             let start = b * box_size;
-            let end = start + box_size;
             // Linear detrend within box
             let (sx, sy, sxx, sxy) =
                 (0..box_size).fold((0.0, 0.0, 0.0, 0.0), |(sx, sy, sxx, sxy), k| {

@@ -145,55 +145,47 @@ mod tests {
 
     #[test]
     fn invalid_coherence_threshold() {
-        let mut c = FluctaraConfig::default();
-        c.coherence_threshold = 1.5;
+        let c = FluctaraConfig { coherence_threshold: 1.5, ..Default::default() };
         assert!(c.validate().is_err());
-        c.coherence_threshold = -0.1;
+        let c = FluctaraConfig { coherence_threshold: -0.1, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_hard_limit() {
-        let mut c = FluctaraConfig::default();
-        c.hard_limit = 2.0;
+        let c = FluctaraConfig { hard_limit: 2.0, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_weights() {
-        let mut c = FluctaraConfig::default();
-        c.w_logic = 0.7;
-        c.w_fact = 0.5; // sum = 1.2
+        let c = FluctaraConfig { w_logic: 0.7, w_fact: 0.5, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_window_size() {
-        let mut c = FluctaraConfig::default();
-        c.window_size = 0;
+        let c = FluctaraConfig { window_size: 0, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_trend_window() {
-        let mut c = FluctaraConfig::default();
-        c.trend_window = 1;
+        let c = FluctaraConfig { trend_window: 1, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_trend_threshold() {
-        let mut c = FluctaraConfig::default();
-        c.trend_threshold = 0.0;
+        let c = FluctaraConfig { trend_threshold: 0.0, ..Default::default() };
         assert!(c.validate().is_err());
-        c.trend_threshold = -0.1;
+        let c = FluctaraConfig { trend_threshold: -0.1, ..Default::default() };
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn invalid_deadline() {
-        let mut c = FluctaraConfig::default();
-        c.deadline_ms = 0;
+        let c = FluctaraConfig { deadline_ms: 0, ..Default::default() };
         assert!(c.validate().is_err());
     }
 

@@ -885,6 +885,20 @@ class TestAudioEngineWavEncoding:
 # ===========================================================================
 
 
+def _reset_rate_limiters(app) -> None:
+    """Clear all rate-limiter buckets so auth tests don't get 429."""
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+
+    # Force middleware stack to be built if it hasn't been yet
+    if getattr(app, "middleware_stack", None) is None:
+        app.build_middleware_stack()
+    middleware = app.middleware_stack
+    while middleware is not None:
+        if isinstance(middleware, RateLimiterMiddleware):
+            middleware._buckets.clear()
+        middleware = getattr(middleware, "app", None)
+
+
 class TestAuthAPIRoutes:
     """Cover register duplicate, login invalid, /me, /preferences error paths."""
 
@@ -987,6 +1001,8 @@ class TestAuthAPIRoutes:
         """GET /me without token — covers lines 114-116."""
         from fastapi.testclient import TestClient
 
+        _fresh_client()  # ensure _app is initialised
+        _reset_rate_limiters(_app)
         c = TestClient(_app)
         # No auth header
         resp = c.get("/api/v1/auth/me")
@@ -996,6 +1012,8 @@ class TestAuthAPIRoutes:
         """GET /me with garbage token — covers lines 117-119."""
         from fastapi.testclient import TestClient
 
+        _fresh_client()  # ensure _app is initialised
+        _reset_rate_limiters(_app)
         c = TestClient(_app)
         c.headers["Authorization"] = "Bearer garbage.token"
         resp = c.get("/api/v1/auth/me")
@@ -1005,6 +1023,7 @@ class TestAuthAPIRoutes:
         """PATCH /preferences — covers lines 140-147."""
         import fluctara.api.v1.auth as auth_mod
 
+        _reset_rate_limiters(_app)
         auth_mod._store = None
         c = _fresh_client()
         reg = c.post(

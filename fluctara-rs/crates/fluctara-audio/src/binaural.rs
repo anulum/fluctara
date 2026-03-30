@@ -96,6 +96,7 @@ impl BinauralGenerator {
     ///
     /// `chirp_depth_hz`: ± deviation from beat_hz (e.g., 2.0 → sweeps 8–12 Hz for beat=10).
     /// `chirp_period_s`: duration of one full sweep cycle.
+    #[allow(clippy::too_many_arguments)]
     pub fn generate_chirped(
         &self,
         carrier_hz: f64,

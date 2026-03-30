@@ -79,8 +79,15 @@ def test_cors_custom_origins():
     assert resp.headers.get("access-control-allow-origin") == "https://custom.dev"
 
 
-def test_access_log_emitted(capsys):
-    client = _fresh_client()
-    client.get("/health")
+def test_access_log_emitted(caplog, capsys):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="fluctara.access"):
+        client = _fresh_client()
+        client.get("/health")
+    # structlog routes through stdlib logging. Depending on handler setup
+    # timing, output may appear in caplog or in captured stdout/stderr.
+    log_text = caplog.text
     captured = capsys.readouterr()
-    assert "request" in captured.out or "/health" in captured.out
+    combined = log_text + captured.out + captured.err
+    assert "request" in combined or "/health" in combined

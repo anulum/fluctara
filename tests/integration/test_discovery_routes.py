@@ -13,17 +13,15 @@ import os
 
 from fastapi.testclient import TestClient
 
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _client() -> TestClient:
-    os.environ["FLUCTARA_AUTH_SECRET"] = "test-secret"
     os.environ["FLUCTARA_DEV_MODE"] = "1"
-    from fluctara.platform.auth import create_token
-
     app = create_app()
     c = TestClient(app)
-    tok = create_token("test-user", "test-secret")
+    tok = create_token("test-user", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {tok}"
     return c
 

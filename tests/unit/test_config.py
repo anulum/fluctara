@@ -48,5 +48,6 @@ def test_cors_origins_from_env(monkeypatch):
 
 def test_cors_origins_default_when_empty(monkeypatch):
     monkeypatch.setenv("FLUCTARA_CORS_ORIGINS", "")
+    monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
     cfg = load_config()
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
