@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
+    "https://app.fluctara.com",
+    "http://app.fluctara.com",
 ]
 
 DEV_CORS_ORIGINS = [
