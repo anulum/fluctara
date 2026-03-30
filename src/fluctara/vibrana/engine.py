@@ -20,13 +20,11 @@ from enum import StrEnum
 from typing import Any
 
 try:
-    from fluctara_engine import (
-        py_vibrana_sync as _rust_vibrana_sync,
-        py_thirteen_fold as _rust_thirteen_fold,
-        py_flower_of_life as _rust_flower_of_life,
-        py_torus as _rust_torus,
-        py_metatron_cube as _rust_metatron_cube,
-    )
+    from fluctara_engine import py_flower_of_life as _rust_flower_of_life  # noqa: F401
+    from fluctara_engine import py_metatron_cube as _rust_metatron_cube  # noqa: F401
+    from fluctara_engine import py_thirteen_fold as _rust_thirteen_fold
+    from fluctara_engine import py_torus as _rust_torus  # noqa: F401
+    from fluctara_engine import py_vibrana_sync as _rust_vibrana_sync
 
     HAS_RUST_VIBRANA = True
 except ImportError:

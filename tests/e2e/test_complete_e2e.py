@@ -7,8 +7,6 @@ endpoints, and the full user journey from onboarding to session completion."""
 
 from __future__ import annotations
 
-import json
-
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect

@@ -9,24 +9,37 @@ use std::f64::consts::PI;
 
 /// Detect dominant cycles in a signal via FFT with Hann windowing.
 /// Returns Vec of (frequency_hz, amplitude, phase, power).
-pub fn detect_cycles(data: &[f64], sample_rate: f64, min_freq: f64, max_freq: f64) -> Vec<(f64, f64, f64, f64)> {
+pub fn detect_cycles(
+    data: &[f64],
+    sample_rate: f64,
+    min_freq: f64,
+    max_freq: f64,
+) -> Vec<(f64, f64, f64, f64)> {
     let n = data.len();
     if n < 64 {
         return vec![];
     }
 
     let mean = data.iter().sum::<f64>() / n as f64;
-    let windowed: Vec<f64> = data.iter().enumerate().map(|(i, &v)| {
-        let w = 0.5 * (1.0 - (2.0 * PI * i as f64 / (n - 1) as f64).cos());
-        (v - mean) * w
-    }).collect();
+    let windowed: Vec<f64> = data
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| {
+            let w = 0.5 * (1.0 - (2.0 * PI * i as f64 / (n - 1) as f64).cos());
+            (v - mean) * w
+        })
+        .collect();
 
     let (re, im) = rfft(&windowed);
     let n_bins = re.len();
     let freq_step = sample_rate / n as f64;
 
     let mut peaks = Vec::new();
-    let power: Vec<f64> = re.iter().zip(im.iter()).map(|(r, i)| r * r + i * i).collect();
+    let power: Vec<f64> = re
+        .iter()
+        .zip(im.iter())
+        .map(|(r, i)| r * r + i * i)
+        .collect();
     let mean_power = power.iter().sum::<f64>() / power.len() as f64;
     let threshold = mean_power * 2.0;
 
@@ -107,10 +120,10 @@ pub fn cross_correlate(a: &[f64], b: &[f64], max_lag: usize) -> (f64, i32) {
         let lag = lag_i as i32 - ml as i32;
         let mut sum = 0.0;
         let mut count = 0usize;
-        for i in 0..n {
+        for (i, a_val) in a[..n].iter().enumerate() {
             let j = i as i32 + lag;
             if j >= 0 && (j as usize) < n {
-                sum += (a[i] - a_mean) * (b[j as usize] - b_mean);
+                sum += (a_val - a_mean) * (b[j as usize] - b_mean);
                 count += 1;
             }
         }
@@ -175,7 +188,9 @@ mod tests {
     #[test]
     fn test_detect_cycles_pure_sine() {
         let sr = 100.0;
-        let data: Vec<f64> = (0..256).map(|i| (2.0 * PI * 5.0 * i as f64 / sr).sin()).collect();
+        let data: Vec<f64> = (0..256)
+            .map(|i| (2.0 * PI * 5.0 * i as f64 / sr).sin())
+            .collect();
         let cycles = detect_cycles(&data, sr, 1.0, 50.0);
         assert!(!cycles.is_empty());
         assert!((cycles[0].0 - 5.0).abs() < 1.0);

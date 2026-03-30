@@ -88,4 +88,5 @@ def post_assessment(req: CognitiveTestRequest) -> Any:
 def get_results(user_id: str) -> Any:
     battery = _get_battery()
     from dataclasses import asdict
+
     return [asdict(r) for r in battery.get_results(user_id)]

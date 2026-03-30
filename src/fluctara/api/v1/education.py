@@ -107,7 +107,5 @@ def get_progress(user_id: str) -> Any:
         "user_id": user_id,
         "completion_pct": engine.completion_pct(user_id),
         "lessons_completed": [asdict(p) for p in progress],
-        "next_lesson": asdict(engine.next_lesson(user_id))
-        if engine.next_lesson(user_id)
-        else None,
+        "next_lesson": asdict(engine.next_lesson(user_id)) if engine.next_lesson(user_id) else None,
     }

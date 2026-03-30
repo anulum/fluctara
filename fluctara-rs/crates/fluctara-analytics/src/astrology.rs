@@ -6,8 +6,6 @@
 //! Simplified Meeus ephemeris: planet longitudes, aspects, houses.
 //! Orbital mechanics are valid astronomy; astrological interpretation is cultural.
 
-use std::f64::consts::PI;
-
 const J2000: f64 = 2451545.0;
 const OBLIQUITY: f64 = 23.4393;
 
@@ -36,13 +34,27 @@ const ASPECTS: &[(&str, f64, f64)] = &[
 ];
 
 const SIGNS: &[&str] = &[
-    "aries", "taurus", "gemini", "cancer", "leo", "virgo",
-    "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
+    "aries",
+    "taurus",
+    "gemini",
+    "cancer",
+    "leo",
+    "virgo",
+    "libra",
+    "scorpio",
+    "sagittarius",
+    "capricorn",
+    "aquarius",
+    "pisces",
 ];
 
 /// Julian Day Number from (year, month, day, hour, minute, second).
 pub fn julian_day(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> f64 {
-    let (y, m) = if month <= 2 { (year - 1, month + 12) } else { (year, month) };
+    let (y, m) = if month <= 2 {
+        (year - 1, month + 12)
+    } else {
+        (year, month)
+    };
     let a = y / 100;
     let b = 2 - a + a / 4;
     let day_frac = (hour as f64 + minute as f64 / 60.0 + second as f64 / 3600.0) / 24.0;
@@ -103,13 +115,28 @@ pub fn planet_longitude(planet: &str, jd: f64) -> Option<f64> {
 /// All planet longitudes at given JD.
 /// Returns Vec of (planet_name, longitude, sign, degree_in_sign, speed).
 pub fn all_positions(jd: f64) -> Vec<(&'static str, f64, &'static str, f64, f64)> {
-    let planets = ["sun", "moon", "mercury", "venus", "mars", "jupiter",
-                   "saturn", "uranus", "neptune", "pluto", "north_node", "chiron"];
-    planets.iter().filter_map(|&p| {
-        let lon = planet_longitude(p, jd)?;
-        let speed = planet_speed(p);
-        Some((p, lon, sign_name(lon), lon % 30.0, speed))
-    }).collect()
+    let planets = [
+        "sun",
+        "moon",
+        "mercury",
+        "venus",
+        "mars",
+        "jupiter",
+        "saturn",
+        "uranus",
+        "neptune",
+        "pluto",
+        "north_node",
+        "chiron",
+    ];
+    planets
+        .iter()
+        .filter_map(|&p| {
+            let lon = planet_longitude(p, jd)?;
+            let speed = planet_speed(p);
+            Some((p, lon, sign_name(lon), lon % 30.0, speed))
+        })
+        .collect()
 }
 
 fn planet_speed(planet: &str) -> f64 {
@@ -117,7 +144,10 @@ fn planet_speed(planet: &str) -> f64 {
         "sun" => 0.9856,
         "moon" => 13.176,
         "north_node" => -0.0530,
-        _ => ELEMENTS.iter().find(|(n, _, _)| *n == planet).map_or(0.0, |e| e.2),
+        _ => ELEMENTS
+            .iter()
+            .find(|(n, _, _)| *n == planet)
+            .map_or(0.0, |e| e.2),
     }
 }
 
@@ -150,9 +180,11 @@ pub fn ascendant(jd: f64, longitude_deg: f64, latitude_deg: f64) -> f64 {
     let lst_rad = (lst * 15.0).to_radians();
     let lat_rad = latitude_deg.to_radians();
     let obl_rad = OBLIQUITY.to_radians();
-    ((-lst_rad.cos()).atan2(
-        lst_rad.sin() * obl_rad.cos() + lat_rad.tan() * obl_rad.sin(),
-    ).to_degrees() + 360.0) % 360.0
+    ((-lst_rad.cos())
+        .atan2(lst_rad.sin() * obl_rad.cos() + lat_rad.tan() * obl_rad.sin())
+        .to_degrees()
+        + 360.0)
+        % 360.0
 }
 
 /// Equatorial to ecliptic coordinate conversion.
@@ -172,9 +204,9 @@ pub fn equatorial_to_galactic(ra_deg: f64, dec_deg: f64) -> (f64, f64) {
     let ra0 = 192.859508_f64.to_radians();
     let dec0 = 27.128336_f64.to_radians();
     let b = (dec.sin() * dec0.sin() + dec.cos() * dec0.cos() * (ra - ra0).cos()).asin();
-    let l = (ra - ra0).sin().atan2(
-        (ra - ra0).cos() * dec0.sin() - dec.tan() * dec0.cos(),
-    );
+    let l = (ra - ra0)
+        .sin()
+        .atan2((ra - ra0).cos() * dec0.sin() - dec.tan() * dec0.cos());
     (l.to_degrees() % 360.0, b.to_degrees())
 }
 

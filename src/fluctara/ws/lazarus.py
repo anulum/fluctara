@@ -42,11 +42,13 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
             if action == "start":
                 target = msg.get("target", "stress_reduction")
                 session = engine.create_session(target)
-                await ws.send_json({
-                    "type": "started",
-                    "session_id": session.session_id,
-                    "target": session.target.value,
-                })
+                await ws.send_json(
+                    {
+                        "type": "started",
+                        "session_id": session.session_id,
+                        "target": session.target.value,
+                    }
+                )
 
             elif action == "update":
                 dt = msg.get("dt", 0.01)
@@ -63,12 +65,14 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                 if s is None:
                     await ws.send_json({"type": "status", "active": False})
                 else:
-                    await ws.send_json({
-                        "type": "status",
-                        "active": True,
-                        "phi": round(s.phi, 4),
-                        "theurgic_mode": s.theurgic_mode,
-                    })
+                    await ws.send_json(
+                        {
+                            "type": "status",
+                            "active": True,
+                            "phi": round(s.phi, 4),
+                            "theurgic_mode": s.theurgic_mode,
+                        }
+                    )
 
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})

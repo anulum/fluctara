@@ -21,7 +21,7 @@ pub enum SoundscapeType {
 }
 
 impl SoundscapeType {
-    pub fn from_str(s: &str) -> Self {
+    pub fn parse(s: &str) -> Self {
         match s {
             "rain" => Self::Rain,
             "ocean" => Self::Ocean,
@@ -70,7 +70,8 @@ pub fn generate_soundscape(
             let sr = sample_rate as f64;
             for (i, s) in samples.iter_mut().enumerate() {
                 let t = i as f64 / sr;
-                *s = intensity * (2.0 * PI * 60.0 * t).sin()
+                *s = intensity
+                    * (2.0 * PI * 60.0 * t).sin()
                     * (1.0 + 0.3 * (2.0 * PI * 0.1 * t).sin());
             }
         }

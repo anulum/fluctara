@@ -37,16 +37,25 @@ pub fn sma(data: &[f64], window: usize) -> Vec<f64> {
 /// Risk score from feature values and weights (dot product, clamped 0-1).
 pub fn risk_score(features: &[f64], weights: &[f64]) -> f64 {
     let n = features.len().min(weights.len());
-    let score: f64 = features[..n].iter().zip(&weights[..n]).map(|(f, w)| f * w).sum();
+    let score: f64 = features[..n]
+        .iter()
+        .zip(&weights[..n])
+        .map(|(f, w)| f * w)
+        .sum();
     score.clamp(0.0, 1.0)
 }
 
 /// Classify risk level from score.
 pub fn risk_level(score: f64) -> &'static str {
-    if score >= 0.8 { "critical" }
-    else if score >= 0.6 { "high" }
-    else if score >= 0.3 { "moderate" }
-    else { "low" }
+    if score >= 0.8 {
+        "critical"
+    } else if score >= 0.6 {
+        "high"
+    } else if score >= 0.3 {
+        "moderate"
+    } else {
+        "low"
+    }
 }
 
 /// Predict next value via linear extrapolation from last N points.

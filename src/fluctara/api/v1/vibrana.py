@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from fluctara.vibrana.engine import VIBRANAEngine, VIBRANAMode, GeometryPattern
+from fluctara.vibrana.engine import GeometryPattern, VIBRANAEngine, VIBRANAMode
 
 router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 

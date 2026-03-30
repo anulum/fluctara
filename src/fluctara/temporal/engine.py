@@ -22,11 +22,9 @@ from functools import lru_cache
 from typing import Any
 
 try:
-    from fluctara_engine import (
-        py_detect_cycles as _rust_detect_cycles,
-        py_detect_trend as _rust_detect_trend,
-        py_cross_correlate as _rust_cross_correlate,
-    )
+    from fluctara_engine import py_cross_correlate as _rust_cross_correlate  # noqa: F401
+    from fluctara_engine import py_detect_cycles as _rust_detect_cycles  # noqa: F401
+    from fluctara_engine import py_detect_trend as _rust_detect_trend  # noqa: F401
 
     HAS_RUST_TEMPORAL = True
 except ImportError:

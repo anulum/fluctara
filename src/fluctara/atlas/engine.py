@@ -41,13 +41,25 @@ class ChakraInfo:
 
 
 CHAKRA_MAP: dict[Chakra, ChakraInfo] = {
-    Chakra.ROOT: ChakraInfo("Root", "Muladhara", "base of spine", 256.0, "#FF0000", "earth", (1, 2)),
-    Chakra.SACRAL: ChakraInfo("Sacral", "Svadhisthana", "lower abdomen", 288.0, "#FF8C00", "water", (3,)),
-    Chakra.SOLAR_PLEXUS: ChakraInfo("Solar Plexus", "Manipura", "upper abdomen", 320.0, "#FFD700", "fire", (4, 5)),
-    Chakra.HEART: ChakraInfo("Heart", "Anahata", "centre of chest", 341.3, "#00FF00", "air", (6, 7)),
+    Chakra.ROOT: ChakraInfo(
+        "Root", "Muladhara", "base of spine", 256.0, "#FF0000", "earth", (1, 2)
+    ),
+    Chakra.SACRAL: ChakraInfo(
+        "Sacral", "Svadhisthana", "lower abdomen", 288.0, "#FF8C00", "water", (3,)
+    ),
+    Chakra.SOLAR_PLEXUS: ChakraInfo(
+        "Solar Plexus", "Manipura", "upper abdomen", 320.0, "#FFD700", "fire", (4, 5)
+    ),
+    Chakra.HEART: ChakraInfo(
+        "Heart", "Anahata", "centre of chest", 341.3, "#00FF00", "air", (6, 7)
+    ),
     Chakra.THROAT: ChakraInfo("Throat", "Vishuddha", "throat", 384.0, "#00BFFF", "ether", (8, 9)),
-    Chakra.THIRD_EYE: ChakraInfo("Third Eye", "Ajna", "between eyebrows", 426.7, "#4B0082", "light", (10, 11, 12)),
-    Chakra.CROWN: ChakraInfo("Crown", "Sahasrara", "top of head", 480.0, "#9400D3", "consciousness", (13, 14, 15, 16)),
+    Chakra.THIRD_EYE: ChakraInfo(
+        "Third Eye", "Ajna", "between eyebrows", 426.7, "#4B0082", "light", (10, 11, 12)
+    ),
+    Chakra.CROWN: ChakraInfo(
+        "Crown", "Sahasrara", "top of head", 480.0, "#9400D3", "consciousness", (13, 14, 15, 16)
+    ),
 }
 
 

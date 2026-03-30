@@ -2069,7 +2069,12 @@ impl PyLazarusEngine {
         self.inner.set_target_weights(&weights);
     }
 
-    fn step<'py>(&mut self, py: Python<'py>, dt: f64, biometric_coherence: f64) -> PyResult<Bound<'py, PyDict>> {
+    fn step<'py>(
+        &mut self,
+        py: Python<'py>,
+        dt: f64,
+        biometric_coherence: f64,
+    ) -> PyResult<Bound<'py, PyDict>> {
         let result = self.inner.step(dt, biometric_coherence);
         let dict = PyDict::new(py);
         dict.set_item("phi", result.phi)?;
@@ -2110,7 +2115,11 @@ fn py_lissajous_pattern(freq_x: f64, freq_y: f64, phase: f64, n_points: usize) -
 // ─── Vibrana Sacred Geometry ───────────────────────────────────────
 
 #[pyfunction]
-fn py_vibrana_sync<'py>(py: Python<'py>, audio_freq: f64, coherence: f64) -> PyResult<Bound<'py, PyDict>> {
+fn py_vibrana_sync<'py>(
+    py: Python<'py>,
+    audio_freq: f64,
+    coherence: f64,
+) -> PyResult<Bound<'py, PyDict>> {
     let r = fluctara_audio::sync_with_entrainment(audio_freq, coherence);
     let dict = PyDict::new(py);
     dict.set_item("visual_frequency", r.visual_frequency)?;
@@ -2124,30 +2133,48 @@ fn py_vibrana_sync<'py>(py: Python<'py>, audio_freq: f64, coherence: f64) -> PyR
 
 #[pyfunction]
 fn py_thirteen_fold() -> Vec<(f64, f64)> {
-    fluctara_audio::vibrana::thirteen_fold().iter().map(|p| (p.x, p.y)).collect()
+    fluctara_audio::vibrana::thirteen_fold()
+        .iter()
+        .map(|p| (p.x, p.y))
+        .collect()
 }
 
 #[pyfunction]
 fn py_flower_of_life() -> Vec<(f64, f64, f64)> {
-    fluctara_audio::vibrana::flower_of_life().iter().map(|c| (c.cx, c.cy, c.r)).collect()
+    fluctara_audio::vibrana::flower_of_life()
+        .iter()
+        .map(|c| (c.cx, c.cy, c.r))
+        .collect()
 }
 
 #[pyfunction]
 fn py_torus(n_major: usize, n_minor: usize) -> Vec<(f64, f64, f64)> {
-    fluctara_audio::vibrana::torus(n_major, n_minor).iter().map(|p| (p.x, p.y, p.z)).collect()
+    fluctara_audio::vibrana::torus(n_major, n_minor)
+        .iter()
+        .map(|p| (p.x, p.y, p.z))
+        .collect()
 }
 
 #[pyfunction]
 fn py_metatron_cube() -> Vec<(f64, f64)> {
-    fluctara_audio::vibrana::metatron_cube().iter().map(|p| (p.x, p.y)).collect()
+    fluctara_audio::vibrana::metatron_cube()
+        .iter()
+        .map(|p| (p.x, p.y))
+        .collect()
 }
 
 // ─── Soundscape ────────────────────────────────────────────────────
 
 #[pyfunction]
 #[pyo3(signature = (soundscape_type, sample_rate = 44100, duration_s = 10.0, intensity = 0.5, seed = 42))]
-fn py_generate_soundscape(soundscape_type: &str, sample_rate: u32, duration_s: f64, intensity: f64, seed: u64) -> (Vec<f64>, f64) {
-    let st = fluctara_audio::SoundscapeType::from_str(soundscape_type);
+fn py_generate_soundscape(
+    soundscape_type: &str,
+    sample_rate: u32,
+    duration_s: f64,
+    intensity: f64,
+    seed: u64,
+) -> (Vec<f64>, f64) {
+    let st = fluctara_audio::SoundscapeType::parse(soundscape_type);
     fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed)
 }
 
@@ -2155,7 +2182,12 @@ fn py_generate_soundscape(soundscape_type: &str, sample_rate: u32, duration_s: f
 
 #[pyfunction]
 #[pyo3(signature = (data, sample_rate, min_freq = 0.001, max_freq = 1.0))]
-fn py_detect_cycles(data: Vec<f64>, sample_rate: f64, min_freq: f64, max_freq: f64) -> Vec<(f64, f64, f64, f64)> {
+fn py_detect_cycles(
+    data: Vec<f64>,
+    sample_rate: f64,
+    min_freq: f64,
+    max_freq: f64,
+) -> Vec<(f64, f64, f64, f64)> {
     fluctara_analytics::temporal::detect_cycles(&data, sample_rate, min_freq, max_freq)
 }
 
@@ -2189,7 +2221,15 @@ fn py_all_positions(jd: f64) -> Vec<(String, f64, String, f64, f64)> {
 fn py_compute_aspects(jd: f64) -> Vec<(String, String, String, f64, f64)> {
     fluctara_analytics::astrology::compute_aspects(jd)
         .into_iter()
-        .map(|(p1, p2, asp, orb, strength)| (p1.to_string(), p2.to_string(), asp.to_string(), orb, strength))
+        .map(|(p1, p2, asp, orb, strength)| {
+            (
+                p1.to_string(),
+                p2.to_string(),
+                asp.to_string(),
+                orb,
+                strength,
+            )
+        })
         .collect()
 }
 

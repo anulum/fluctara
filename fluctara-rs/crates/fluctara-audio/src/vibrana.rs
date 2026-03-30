@@ -64,17 +64,28 @@ pub fn thirteen_fold() -> Vec<Point2D> {
     (0..13)
         .map(|i| {
             let angle = i as f64 * THIRTEEN_FOLD_ANGLE;
-            Point2D { x: angle.cos(), y: angle.sin() }
+            Point2D {
+                x: angle.cos(),
+                y: angle.sin(),
+            }
         })
         .collect()
 }
 
 /// Flower of Life: centre circle + 6 surrounding.
 pub fn flower_of_life() -> Vec<Circle> {
-    let mut circles = vec![Circle { cx: 0.0, cy: 0.0, r: 1.0 }];
+    let mut circles = vec![Circle {
+        cx: 0.0,
+        cy: 0.0,
+        r: 1.0,
+    }];
     for i in 0..6 {
         let angle = i as f64 * PI / 3.0;
-        circles.push(Circle { cx: angle.cos(), cy: angle.sin(), r: 1.0 });
+        circles.push(Circle {
+            cx: angle.cos(),
+            cy: angle.sin(),
+            r: 1.0,
+        });
     }
     circles
 }
@@ -103,7 +114,10 @@ pub fn metatron_cube() -> Vec<Point2D> {
     for ring_r in [1.0, 2.0] {
         for i in 0..6 {
             let angle = i as f64 * 2.0 * PI / 6.0;
-            verts.push(Point2D { x: ring_r * angle.cos(), y: ring_r * angle.sin() });
+            verts.push(Point2D {
+                x: ring_r * angle.cos(),
+                y: ring_r * angle.sin(),
+            });
         }
     }
     verts
@@ -113,11 +127,30 @@ pub fn metatron_cube() -> Vec<Point2D> {
 pub fn merkaba() -> (Vec<Point3D>, Vec<Point3D>) {
     let s = 1.0;
     let up = vec![
-        Point3D { x: 0.0, y: s, z: 0.0 },
-        Point3D { x: s * 0.866, y: -s * 0.5, z: 0.0 },
-        Point3D { x: -s * 0.866, y: -s * 0.5, z: 0.0 },
+        Point3D {
+            x: 0.0,
+            y: s,
+            z: 0.0,
+        },
+        Point3D {
+            x: s * 0.866,
+            y: -s * 0.5,
+            z: 0.0,
+        },
+        Point3D {
+            x: -s * 0.866,
+            y: -s * 0.5,
+            z: 0.0,
+        },
     ];
-    let down: Vec<Point3D> = up.iter().map(|v| Point3D { x: -v.x, y: -v.y, z: v.z }).collect();
+    let down: Vec<Point3D> = up
+        .iter()
+        .map(|v| Point3D {
+            x: -v.x,
+            y: -v.y,
+            z: v.z,
+        })
+        .collect();
     (up, down)
 }
 

@@ -60,9 +60,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
             elif action == "hrv":
                 rr_intervals = msg.get("rr_intervals_ms", [])
                 coherence = engine.add_hrv(session_id, rr_intervals)
-                await ws.send_json(
-                    {"type": "coherence", "value": coherence}
-                )
+                await ws.send_json({"type": "coherence", "value": coherence})
 
             elif action == "stop":
                 summary = engine.stop_session(session_id)
@@ -102,9 +100,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 await ws.send_json({"type": "resonance_advance", **result})
 
             else:
-                await ws.send_json(
-                    {"type": "error", "msg": f"unknown action: {action}"}
-                )
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
     except WebSocketDisconnect:
         pass

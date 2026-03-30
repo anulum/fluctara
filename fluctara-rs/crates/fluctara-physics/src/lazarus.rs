@@ -13,8 +13,8 @@ use crate::params::{N_LAYERS, build_knm_matrix};
 
 /// Natural frequencies per SCPN layer (L1–L16, rad/s).
 const LAYER_FREQUENCIES: [f64; N_LAYERS] = [
-    1.329, 1.218, 1.155, 1.091, 1.047, 1.023, 1.012, 1.006,
-    1.003, 1.001, 1.000, 0.999, 0.998, 0.997, 0.995, 0.991,
+    1.329, 1.218, 1.155, 1.091, 1.047, 1.023, 1.012, 1.006, 1.003, 1.001, 1.000, 0.999, 0.998,
+    0.997, 0.995, 0.991,
 ];
 
 const PHI_THRESHOLD: f64 = 0.95;
@@ -53,7 +53,9 @@ impl LazarusKuramoto {
     pub fn randomise_phases(&mut self, seed: u64) {
         let mut state = seed.wrapping_add(1);
         for p in &mut self.phases {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             *p = (state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 * PI;
         }
     }
@@ -68,19 +70,19 @@ impl LazarusKuramoto {
     /// dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n)
     pub fn step(&mut self, dt: f64, _biometric_coherence: f64) -> LazarusStepResult {
         let mut coupling = [0.0f64; N_LAYERS];
-        for i in 0..N_LAYERS {
+        for (i, c) in coupling.iter_mut().enumerate() {
             let mut sum = 0.0;
             for j in 0..N_LAYERS {
                 sum += self.knm[i][j] * (self.phases[j] - self.phases[i]).sin();
             }
-            coupling[i] = sum;
+            *c = sum;
         }
 
-        for i in 0..N_LAYERS {
-            self.phases[i] += dt * (LAYER_FREQUENCIES[i] + coupling[i]);
-            self.phases[i] %= 2.0 * PI;
-            if self.phases[i] < 0.0 {
-                self.phases[i] += 2.0 * PI;
+        for (i, (phase, c)) in self.phases.iter_mut().zip(coupling.iter()).enumerate() {
+            *phase += dt * (LAYER_FREQUENCIES[i] + c);
+            *phase %= 2.0 * PI;
+            if *phase < 0.0 {
+                *phase += 2.0 * PI;
             }
         }
 
@@ -138,7 +140,7 @@ mod tests {
         let mut engine = LazarusKuramoto::new();
         engine.randomise_phases(42);
         let phi = engine.compute_phi();
-        assert!(phi >= 0.0 && phi <= 1.0);
+        assert!((0.0..=1.0).contains(&phi));
     }
 
     #[test]
@@ -146,7 +148,7 @@ mod tests {
         let mut engine = LazarusKuramoto::new();
         engine.randomise_phases(42);
         let result = engine.step(0.01, 0.5);
-        assert!(result.phi >= 0.0 && result.phi <= 1.0);
+        assert!((0.0..=1.0).contains(&result.phi));
         assert!(result.alpha_heal >= 1.0);
         assert_eq!(result.phases.len(), N_LAYERS);
         assert_eq!(result.layer_coherences.len(), N_LAYERS);
@@ -154,7 +156,7 @@ mod tests {
 
     #[test]
     fn test_convergence_over_time() {
-        let mut engine = LazarusKuramoto::new();
+        let engine = LazarusKuramoto::new();
         // Start from same phase = max coherence
         // phases already [0.0; 16]
         let phi = engine.compute_phi();
