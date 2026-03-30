@@ -18,7 +18,7 @@ router = APIRouter()
 _subscribers: list[WebSocket] = []
 
 
-async def broadcast_session_event(event: dict) -> None:
+async def broadcast_session_event(event: dict[str, object]) -> None:
     """Broadcast a session event to all connected subscribers."""
     disconnected = []
     for ws in _subscribers:

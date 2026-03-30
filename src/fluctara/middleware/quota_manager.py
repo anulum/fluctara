@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
+from collections.abc import Callable
+from typing import Any
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -43,14 +45,14 @@ RESOURCE_PATHS: dict[str, str] = {
 
 
 class QuotaManagerMiddleware(BaseHTTPMiddleware):
-    def __init__(self, app, default_tier: str = "free"):
+    def __init__(self, app: Any, default_tier: str = "free") -> None:
         super().__init__(app)
         self._default_tier = default_tier
         self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._reset_times: dict[str, float] = {}
         self._day_seconds = 86400
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
         user_id = getattr(request.state, "user_id", None) or "anonymous"
         tier = getattr(request.state, "tier", None) or self._default_tier
 
@@ -84,7 +86,8 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
                     )
                 break
 
-        return await call_next(request)
+        response: Response = await call_next(request)
+        return response
 
     def _maybe_reset(self, user_id: str) -> None:
         now = time.monotonic()

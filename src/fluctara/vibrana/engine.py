@@ -131,7 +131,7 @@ class VIBRANAEngine:
             self._state.rotation_speed = result["rotation_speed"]
             self._state.pulse_rate = result["pulse_rate"]
             self._state.particle_density = result["particle_density"]
-            return result
+            return dict(result)
         visual_freq = min(audio_freq, MAX_VISUAL_FREQ)
         self._state.sync_frequency = visual_freq
         self._state.coherence = coherence

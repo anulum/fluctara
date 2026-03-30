@@ -73,14 +73,14 @@ def list_tests() -> Any:
 @router.post("/assess/pre")
 def pre_assessment(req: CognitiveTestRequest) -> Any:
     battery = _get_battery()
-    result = battery.score_digit_span(req.user_id, forward=[5, 8, 2], backward=[3, 7])
+    result = battery.score_digit_span(req.user_id, max_span=7, direction="forward")
     return {"phase": "pre", "user_id": req.user_id, "result": result}
 
 
 @router.post("/assess/post")
 def post_assessment(req: CognitiveTestRequest) -> Any:
     battery = _get_battery()
-    result = battery.score_digit_span(req.user_id, forward=[5, 8, 2], backward=[3, 7])
+    result = battery.score_digit_span(req.user_id, max_span=7, direction="forward")
     return {"phase": "post", "user_id": req.user_id, "result": result}
 
 
