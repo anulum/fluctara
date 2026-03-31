@@ -5,7 +5,7 @@
 All modules wire into `SessionOrchestrator` via `configure()`. The orchestrator
 drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING → COOLDOWN → COMPLETE.
 
-**17 subsystem slots**, 15 actively wired on lazy init.
+**19 subsystem slots**, 17 actively wired on lazy init.
 
 ## Rust Path Benchmarks (PyO3, measured via Python)
 
@@ -42,8 +42,8 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 
 | Operation | Latency | Includes |
 |-----------|---------|----------|
-| **Full tick_entraining()** | **121 µs** | Lazarus + Vibrana + telemetry |
-| **Full _finalize()** | **~500 µs** | Atlas + Temporal + Wellness + Predictive + Gamification |
+| **Full tick_entraining()** | **~140 µs** | Lazarus + Vibrana + SpaceWeather + CGM + telemetry |
+| **Full _finalize()** | **~550 µs** | Atlas + Temporal + Wellness + Predictive + Gamification + SpaceWeather + CGM |
 
 ## Module Wiring Map
 
@@ -66,6 +66,11 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | **WellnessAI** | `_finalize` | Risk assessment | ✓ |
 | **Predictive** | `_finalize` | Next EVS forecast | ✓ |
 | **Gamification** | `_finalize` | XP award | ✓ |
+| **SpaceWeather** | `_select_protocol` | Storm → grounding override | ✓ |
+| **SpaceWeather** | `_tick_entraining` | Schumann real-time modulation | ✓ |
+| **SpaceWeather** | `_finalize` | Conditions snapshot in insights | ✓ |
+| **CGM** | `_tick_entraining` | Glucose-aware pause/shift | ✓ |
+| **CGM** | `_finalize` | CGM availability flag | ✓ |
 
 ### Standalone (user-initiated, correct design)
 
@@ -77,6 +82,7 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | **GENUS** | 40 Hz gamma protocol + cognitive battery |
 | **Breath Pacer** | Standalone HRV breathing |
 | **Cosmic/CGP** | Planetary ephemeris |
+| **fNIRS** | Brain imaging sessions |
 
 ## Middleware Pipeline (per-request)
 
@@ -88,11 +94,12 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 ## Data Flow
 
 ```
-                    ┌─────────────┐
-     VoiceAI ──────▶│  Protocol   │
-     (mood bias)    │  Selection  │
-                    └──────┬──────┘
-                           ▼
+ SpaceWeather ──────┐
+ (storm override)   │    ┌─────────────┐
+     VoiceAI ───────┼───▶│  Protocol   │
+     (mood bias)    │    │  Selection  │
+                    │    └──────┬──────┘
+                    │           ▼
 Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
                │              │              │
                ▼              ▼              ▼
@@ -100,8 +107,10 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
                │           (healing)     (visual)
                ▼              │              │
            Temporal ◀─────────┘──────────────┘
-               │
-               ▼
+               │                      │
+  SpaceWeather │ (Schumann modulation)│
+  CGM ─────────┤ (glucose adaptation) │
+               ▼                      ▼
      ┌─────────────────────────────────┐
      │         FINALIZE                │
      │  Atlas (chakra insights)        │
@@ -110,6 +119,8 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
      │  WellnessAI (risk check)       │
      │  Predictive (next EVS)         │
      │  Gamification (XP award)       │
+     │  SpaceWeather (conditions)     │
+     │  CGM (availability flag)       │
      │  Recommender (next protocol)   │
      └─────────────────────────────────┘
 ```
@@ -141,6 +152,8 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 - **30 PyClasses + 47 PyFunctions** exported via PyO3
 - Python fallback for all Rust functions (graceful degradation)
 - Critical path: EVS (0.4 µs) + Entrainment (0.2 µs) + PLL (0.2 µs) = **<1 µs per tick**
-- Full pipeline tick with Lazarus + Vibrana: **121 µs**
-- 50 Hz real-time budget = 20 ms → **165× headroom**
+- Full pipeline tick with Lazarus + Vibrana + SpaceWeather + CGM: **~140 µs**
+- 50 Hz real-time budget = 20 ms → **142× headroom**
 - Native PLL: **11.7 ns** — sub-nanosecond physics noop
+- SpaceWeather: Python-only (cached 300s, not compute-intensive — Rust not warranted)
+- CGM: Python-only (CGMReportEngine summary/hourly — I/O bound, not compute-bound)
