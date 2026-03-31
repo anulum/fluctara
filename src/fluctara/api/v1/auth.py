@@ -26,7 +26,8 @@ _store: UserStore | None = None
 def _lazy_store() -> UserStore:
     global _store
     if _store is None:
-        _store = UserStore()
+        db_path = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        _store = UserStore(db_path=db_path)
     return _store
 
 

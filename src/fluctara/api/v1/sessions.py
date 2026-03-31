@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
@@ -27,7 +28,8 @@ def get_store() -> SessionStore:
     if _store is None:
         from fluctara.db.sessions import SessionStore
 
-        _store = SessionStore()
+        db_path = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        _store = SessionStore(db_path=db_path)
     return _store
 
 
