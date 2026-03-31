@@ -418,3 +418,305 @@ def test_telemetry_capped():
     for _ in range(SessionOrchestrator.MAX_TELEMETRY + 100):
         orch.tick(_eeg_data())
     assert len(orch._telemetry) <= SessionOrchestrator.MAX_TELEMETRY
+
+
+# -- Subsystem wiring: Lazarus in tick --
+
+
+def _get_to_entraining(orch):
+    """Drive orchestrator to ENTRAINING state."""
+    evs = _mock_evs()
+    evs.add_sample = MagicMock(return_value={"evs_score": 50.0, "beat_hz": 10.0})
+    orch.configure(evs=evs, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=999))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # baseline → adapting
+    orch.tick(_eeg_data())  # adapting → entraining
+    return evs
+
+
+def test_lazarus_called_in_entraining():
+    orch = SessionOrchestrator()
+    lazarus = MagicMock()
+    lazarus.session = MagicMock()  # active session
+    lazarus.update = MagicMock(return_value={"phase": 0.5, "coherence": 0.7})
+    orch.configure(lazarus=lazarus)
+    _get_to_entraining(orch)
+    event = orch.tick({"eeg_channels": [[0.5]], "coherence": 0.6})
+    lazarus.update.assert_called()
+    assert "lazarus" in event
+
+
+def test_lazarus_not_called_when_no_session():
+    orch = SessionOrchestrator()
+    lazarus = MagicMock()
+    lazarus.session = None  # no active healing session
+    orch.configure(lazarus=lazarus)
+    _get_to_entraining(orch)
+    event = orch.tick(_eeg_data())
+    lazarus.update.assert_not_called()
+    assert "lazarus" not in event
+
+
+def test_vibrana_called_in_entraining():
+    orch = SessionOrchestrator()
+    vibrana = MagicMock()
+    vibrana.sync_with_entrainment = MagicMock(
+        return_value={"animation_rate": 8.5, "pattern": "flower_of_life"}
+    )
+    orch.configure(vibrana=vibrana)
+    _get_to_entraining(orch)
+    event = orch.tick(_eeg_data())
+    vibrana.sync_with_entrainment.assert_called()
+    assert "vibrana" in event
+
+
+def test_spaceweather_in_entraining_telemetry():
+    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    orch = SessionOrchestrator()
+    sw = SpaceWeatherEngine()
+    orch.configure(spaceweather=sw)
+    _get_to_entraining(orch)
+    event = orch.tick(_eeg_data())
+    assert "spaceweather" in event
+    assert "kp" in event["spaceweather"]
+    assert "schumann_hz" in event["spaceweather"]
+
+
+def test_cgm_in_entraining_with_readings():
+    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    orch = SessionOrchestrator()
+    orch.configure(cgm=CGMReportEngine())
+    _get_to_entraining(orch)
+    event = orch.tick({
+        "eeg_channels": [[0.5]],
+        "cgm_readings": [
+            {"value_mg_dl": 100.0, "timestamp": "2026-03-31T12:00:00Z"},
+            {"value_mg_dl": 110.0, "timestamp": "2026-03-31T12:15:00Z"},
+        ],
+    })
+    assert "cgm" in event
+    assert event["cgm"]["action"] == "continue"
+
+
+def test_cgm_in_entraining_without_readings():
+    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    orch = SessionOrchestrator()
+    orch.configure(cgm=CGMReportEngine())
+    _get_to_entraining(orch)
+    event = orch.tick(_eeg_data())  # no cgm_readings in data
+    assert "cgm" not in event  # omitted when no readings
+
+
+# -- Subsystem wiring: finalize insights --
+
+
+def _run_full_session(orch, **extra_config):
+    """Drive orchestrator through complete lifecycle."""
+    evs = _mock_evs()
+    evs.add_sample = MagicMock(return_value={"evs_score": 60.0})
+    orch.configure(evs=evs, coordinator=_mock_coordinator(), **extra_config)
+    orch.start(_default_config(
+        baseline_duration_s=0.01,
+        target_duration_s=0.01,
+        cooldown_s=0.01,
+    ))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # baseline → adapting
+    orch.tick(_eeg_data())  # adapting → entraining
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # entraining → cooldown
+    time.sleep(0.02)
+    return orch.tick(_eeg_data())  # cooldown → complete
+
+
+def test_finalize_temporal_evs_trend():
+    orch = SessionOrchestrator()
+    temporal = MagicMock()
+    temporal.ingest = MagicMock()
+    temporal.detect_trend = MagicMock(return_value={"slope": 0.3, "direction": "up"})
+    summary = _run_full_session(orch, temporal=temporal)
+    assert summary["state"] == "complete"
+    temporal.ingest.assert_called()
+    temporal.detect_trend.assert_called_once_with("evs_score")
+    assert "evs_trend" in summary["insights"]
+
+
+def test_finalize_atlas_chakra_insights():
+    orch = SessionOrchestrator()
+    atlas = MagicMock()
+    atlas.scpn_layer_to_chakra = MagicMock(
+        side_effect=lambda layer: {"name": f"chakra_{layer}"} if layer <= 7 else None
+    )
+    summary = _run_full_session(orch, atlas=atlas)
+    assert "chakra_activations" in summary["insights"]
+    assert len(summary["insights"]["chakra_activations"]) == 7
+
+
+def test_finalize_sleep_circadian():
+    orch = SessionOrchestrator()
+    sleep = MagicMock()
+    sleep.circadian_recommend = MagicMock(
+        return_value={"optimal_time": "22:00", "chronotype": "moderate_evening"}
+    )
+    summary = _run_full_session(orch, sleep=sleep)
+    sleep.circadian_recommend.assert_called_once_with("default")
+    assert "circadian_recommendation" in summary["insights"]
+
+
+def test_finalize_wellness_risk():
+    orch = SessionOrchestrator()
+    wellness = MagicMock()
+    wellness.assess_risk = MagicMock(
+        return_value={"risk_level": "low", "score": 0.15}
+    )
+    summary = _run_full_session(orch, wellnessai=wellness)
+    wellness.assess_risk.assert_called_once_with("default")
+    assert "wellness_risk" in summary["insights"]
+
+
+def test_finalize_predictive_forecast():
+    orch = SessionOrchestrator()
+    predictive = MagicMock()
+    predictive.forecast_outcome = MagicMock(return_value={"predicted_evs": 65.0})
+    summary = _run_full_session(orch, predictive=predictive)
+    predictive.forecast_outcome.assert_called_once()
+    assert "predicted_next_evs" in summary["insights"]
+
+
+def test_finalize_gamification_xp():
+    orch = SessionOrchestrator()
+    gam = MagicMock()
+    gam.award_session_xp = MagicMock(return_value={"xp": 120, "level_up": False})
+    summary = _run_full_session(orch, gamification=gam)
+    gam.award_session_xp.assert_called_once()
+    assert "xp_awarded" in summary["insights"]
+
+
+def test_finalize_spaceweather_snapshot():
+    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    orch = SessionOrchestrator()
+    summary = _run_full_session(orch, spaceweather=SpaceWeatherEngine())
+    assert "spaceweather" in summary["insights"]
+    sw = summary["insights"]["spaceweather"]
+    assert "kp" in sw
+    assert "schumann_hz" in sw
+    assert "recommendations" in sw
+
+
+def test_finalize_cgm_availability():
+    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    orch = SessionOrchestrator()
+    summary = _run_full_session(orch, cgm=CGMReportEngine())
+    assert summary["insights"].get("cgm_available") is True
+
+
+def test_finalize_lazarus_end_session():
+    orch = SessionOrchestrator()
+    lazarus = MagicMock()
+    lazarus.session = MagicMock()
+    lazarus.end_session = MagicMock(
+        return_value={"phases_completed": 3, "final_coherence": 0.82}
+    )
+    lazarus.update = MagicMock(return_value={"phase": 0.5})
+    summary = _run_full_session(orch, lazarus=lazarus)
+    lazarus.end_session.assert_called_once()
+    assert "lazarus" in summary["insights"]
+
+
+# -- Protocol selection: all paths --
+
+
+def test_protocol_voiceai_digital_twin():
+    orch = SessionOrchestrator()
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(
+        return_value={"recommended_protocol": "mood_uplift"}
+    )
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "mood_uplift"
+
+
+def test_protocol_spaceweather_storm_override():
+    from fluctara.spaceweather.engine import (
+        KpIndex,
+        SchumannResonance,
+        SolarWind,
+        SpaceWeatherEngine,
+        SpaceWeatherSnapshot,
+    )
+    eng = SpaceWeatherEngine()
+    # Force storm
+    eng._cache = SpaceWeatherSnapshot(
+        kp=KpIndex(value=7.0, timestamp=time.time()),
+        solar_wind=SolarWind(speed_km_s=600, density_cm3=10,
+                             temperature_k=200000, timestamp=time.time()),
+        schumann=SchumannResonance(primary_hz=7.85, amplitude=0.4,
+                                    quality=0.3, timestamp=time.time()),
+        cosmic_ray_flux=0.4,
+        geomagnetic_activity="severe_storm",
+        recommendations={},
+    )
+    eng._cache_time = time.monotonic()
+
+    orch = SessionOrchestrator()
+    orch.configure(spaceweather=eng, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "grounding_earth"
+
+
+def test_protocol_explicit_overrides_everything():
+    """Explicit protocol_id should override VoiceAI, SpaceWeather, recommender."""
+    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    orch = SessionOrchestrator()
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(return_value={"recommended_protocol": "x"})
+    orch.configure(
+        spaceweather=SpaceWeatherEngine(),
+        voiceai=voiceai,
+        coordinator=_mock_coordinator(),
+    )
+    orch.start(_default_config(protocol_id="my_custom", baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "my_custom"
+
+
+# -- All 19 subsystem slots --
+
+
+def test_all_19_subsystem_slots():
+    orch = SessionOrchestrator()
+    expected = [
+        "_evs", "_bio", "_entrainment", "_coordinator", "_recommender",
+        "_device_manager", "_session_store", "_outcome_tracker",
+        "_lazarus", "_vibrana", "_atlas", "_temporal", "_sleep",
+        "_wellnessai", "_predictive", "_voiceai", "_gamification",
+        "_spaceweather", "_cgm",
+    ]
+    for slot in expected:
+        assert hasattr(orch, slot), f"Missing slot: {slot}"
+        assert getattr(orch, slot) is None, f"Slot {slot} should be None by default"
+
+
+def test_configure_sets_all_subsystems():
+    orch = SessionOrchestrator()
+    mocks = {
+        "evs": MagicMock(), "bio": MagicMock(), "entrainment": MagicMock(),
+        "coordinator": MagicMock(), "recommender": MagicMock(),
+        "device_manager": MagicMock(), "session_store": MagicMock(),
+        "outcome_tracker": MagicMock(), "lazarus": MagicMock(),
+        "vibrana": MagicMock(), "atlas": MagicMock(), "temporal": MagicMock(),
+        "sleep": MagicMock(), "wellnessai": MagicMock(),
+        "predictive": MagicMock(), "voiceai": MagicMock(),
+        "gamification": MagicMock(), "spaceweather": MagicMock(),
+        "cgm": MagicMock(),
+    }
+    orch.configure(**mocks)
+    for key, mock in mocks.items():
+        assert getattr(orch, f"_{key}") is mock, f"_{key} not set"
