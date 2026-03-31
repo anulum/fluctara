@@ -19,11 +19,8 @@ Tests cover:
 
 from __future__ import annotations
 
-import math
 import time
 from dataclasses import asdict, fields
-from typing import Any
-from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -35,8 +32,8 @@ from fluctara.spaceweather.engine import (
     SpaceWeatherSnapshot,
 )
 
-
 # ─── Engine: field completeness ───
+
 
 class TestSnapshotFields:
     def test_snapshot_has_all_dataclass_fields(self) -> None:
@@ -44,8 +41,12 @@ class TestSnapshotFields:
         snap = eng.get_current()
         field_names = {f.name for f in fields(SpaceWeatherSnapshot)}
         assert field_names == {
-            "kp", "solar_wind", "schumann", "cosmic_ray_flux",
-            "geomagnetic_activity", "recommendations",
+            "kp",
+            "solar_wind",
+            "schumann",
+            "cosmic_ray_flux",
+            "geomagnetic_activity",
+            "recommendations",
         }
         for name in field_names:
             assert getattr(snap, name) is not None, f"{name} should not be None"
@@ -75,6 +76,7 @@ class TestSnapshotFields:
 
 
 # ─── Engine: physics invariants ───
+
 
 class TestPhysicsInvariants:
     def test_kp_bounded_0_to_9(self) -> None:
@@ -126,6 +128,7 @@ class TestPhysicsInvariants:
 
 # ─── Engine: caching ───
 
+
 class TestCaching:
     def test_cache_returns_same_object(self) -> None:
         eng = SpaceWeatherEngine()
@@ -151,42 +154,50 @@ class TestCaching:
 
 # ─── Storm level classification ───
 
+
 class TestStormClassification:
-    @pytest.mark.parametrize("kp,expected", [
-        (0.5, None),
-        (2.0, None),
-        (4.9, None),
-        (5.0, "G1-Minor"),
-        (5.5, "G1-Minor"),
-        (6.0, "G2-Moderate"),
-        (6.9, "G2-Moderate"),
-        (7.0, "G3-Strong"),
-        (7.9, "G3-Strong"),
-        (8.0, "G4-Severe"),
-        (9.0, "G4-Severe"),
-    ])
+    @pytest.mark.parametrize(
+        "kp,expected",
+        [
+            (0.5, None),
+            (2.0, None),
+            (4.9, None),
+            (5.0, "G1-Minor"),
+            (5.5, "G1-Minor"),
+            (6.0, "G2-Moderate"),
+            (6.9, "G2-Moderate"),
+            (7.0, "G3-Strong"),
+            (7.9, "G3-Strong"),
+            (8.0, "G4-Severe"),
+            (9.0, "G4-Severe"),
+        ],
+    )
     def test_storm_level_thresholds(self, kp: float, expected: str | None) -> None:
         idx = KpIndex(value=kp, timestamp=time.time())
         assert idx.storm_level == expected
 
-    @pytest.mark.parametrize("kp,expected", [
-        (0.5, "quiet"),
-        (2.9, "quiet"),
-        (3.0, "unsettled"),
-        (3.9, "unsettled"),
-        (4.0, "active"),
-        (4.9, "active"),
-        (5.0, "storm"),
-        (6.9, "storm"),
-        (7.0, "severe_storm"),
-        (9.0, "severe_storm"),
-    ])
+    @pytest.mark.parametrize(
+        "kp,expected",
+        [
+            (0.5, "quiet"),
+            (2.9, "quiet"),
+            (3.0, "unsettled"),
+            (3.9, "unsettled"),
+            (4.0, "active"),
+            (4.9, "active"),
+            (5.0, "storm"),
+            (6.9, "storm"),
+            (7.0, "severe_storm"),
+            (9.0, "severe_storm"),
+        ],
+    )
     def test_activity_classification(self, kp: float, expected: str) -> None:
         eng = SpaceWeatherEngine()
         assert eng._classify_activity(kp) == expected
 
 
 # ─── Recommendation logic ───
+
 
 class TestRecommendations:
     def test_recommendation_keys(self) -> None:
@@ -209,7 +220,9 @@ class TestRecommendations:
         eng = SpaceWeatherEngine()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
-        wind = SolarWind(speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time())
+        wind = SolarWind(
+            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
+        )
         recs = eng._build_recommendations(kp, sch, wind)
         assert 7.83 in recs["recommended_frequencies"]
 
@@ -217,7 +230,9 @@ class TestRecommendations:
         eng = SpaceWeatherEngine()
         kp = KpIndex(value=6.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.84, amplitude=0.8, quality=0.4, timestamp=time.time())
-        wind = SolarWind(speed_km_s=450.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time())
+        wind = SolarWind(
+            speed_km_s=450.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
+        )
         recs = eng._build_recommendations(kp, sch, wind)
         notes_text = " ".join(recs["notes"])
         assert "storm" in notes_text.lower() or "grounding" in notes_text.lower()
@@ -226,7 +241,9 @@ class TestRecommendations:
         eng = SpaceWeatherEngine()
         kp = KpIndex(value=2.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.3, quality=0.8, timestamp=time.time())
-        wind = SolarWind(speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time())
+        wind = SolarWind(
+            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
+        )
         recs = eng._build_recommendations(kp, sch, wind)
         notes_text = " ".join(recs["notes"])
         assert "amplitude" in notes_text.lower() or "extend" in notes_text.lower()
@@ -235,7 +252,9 @@ class TestRecommendations:
         eng = SpaceWeatherEngine()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.5, quality=0.9, timestamp=time.time())
-        wind = SolarWind(speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time())
+        wind = SolarWind(
+            speed_km_s=400.0, density_cm3=5.0, temperature_k=120000, timestamp=time.time()
+        )
         recs = eng._build_recommendations(kp, sch, wind)
         # Low Kp should include higher harmonics 14.1, 20.3
         assert 14.1 in recs["recommended_frequencies"]
@@ -244,21 +263,25 @@ class TestRecommendations:
 
 # ─── Pipeline wiring: orchestrator integration ───
 
+
 class TestPipelineWiring:
     def test_spaceweather_slot_in_orchestrator(self) -> None:
         from fluctara.sessions.orchestrator import SessionOrchestrator
+
         orch = SessionOrchestrator()
         assert hasattr(orch, "_spaceweather")
         assert orch._spaceweather is None
 
     def test_cgm_slot_in_orchestrator(self) -> None:
         from fluctara.sessions.orchestrator import SessionOrchestrator
+
         orch = SessionOrchestrator()
         assert hasattr(orch, "_cgm")
         assert orch._cgm is None
 
     def test_configure_accepts_spaceweather(self) -> None:
         from fluctara.sessions.orchestrator import SessionOrchestrator
+
         eng = SpaceWeatherEngine()
         orch = SessionOrchestrator()
         orch.configure(spaceweather=eng)
@@ -267,6 +290,7 @@ class TestPipelineWiring:
     def test_configure_accepts_cgm(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
         from fluctara.sessions.orchestrator import SessionOrchestrator
+
         cgm = CGMReportEngine()
         orch = SessionOrchestrator()
         orch.configure(cgm=cgm)
@@ -274,17 +298,24 @@ class TestPipelineWiring:
 
     def test_storm_overrides_protocol_selection(self) -> None:
         """Kp >= 5 should force grounding_earth protocol."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
         from fluctara.sessions.models import SessionGoal, StartSessionRequest
+        from fluctara.sessions.orchestrator import SessionOrchestrator
 
         eng = SpaceWeatherEngine()
         # Force a storm condition
         storm_kp = KpIndex(value=6.0, timestamp=time.time())
-        storm_wind = SolarWind(speed_km_s=500, density_cm3=8, temperature_k=200000, timestamp=time.time())
-        storm_sch = SchumannResonance(primary_hz=7.85, amplitude=0.6, quality=0.4, timestamp=time.time())
+        storm_wind = SolarWind(
+            speed_km_s=500, density_cm3=8, temperature_k=200000, timestamp=time.time()
+        )
+        storm_sch = SchumannResonance(
+            primary_hz=7.85, amplitude=0.6, quality=0.4, timestamp=time.time()
+        )
         eng._cache = SpaceWeatherSnapshot(
-            kp=storm_kp, solar_wind=storm_wind, schumann=storm_sch,
-            cosmic_ray_flux=0.5, geomagnetic_activity="storm",
+            kp=storm_kp,
+            solar_wind=storm_wind,
+            schumann=storm_sch,
+            cosmic_ray_flux=0.5,
+            geomagnetic_activity="storm",
             recommendations=eng._build_recommendations(storm_kp, storm_sch, storm_wind),
         )
         eng._cache_time = time.monotonic()
@@ -292,7 +323,8 @@ class TestPipelineWiring:
         orch = SessionOrchestrator()
         orch.configure(spaceweather=eng)
         orch._config = StartSessionRequest(
-            goal=SessionGoal.RELAX, protocol_id=None,
+            goal=SessionGoal.RELAX,
+            protocol_id=None,
             device_type="synthetic_eeg",
         )
         orch._select_protocol()
@@ -300,16 +332,19 @@ class TestPipelineWiring:
 
     def test_quiet_conditions_dont_override(self) -> None:
         """Kp < 5 should NOT force grounding protocol."""
-        from fluctara.sessions.orchestrator import SessionOrchestrator
         from fluctara.sessions.models import SessionGoal, StartSessionRequest
+        from fluctara.sessions.orchestrator import SessionOrchestrator
 
         eng = SpaceWeatherEngine()
         quiet_kp = KpIndex(value=2.0, timestamp=time.time())
         wind = SolarWind(speed_km_s=350, density_cm3=4, temperature_k=100000, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
         eng._cache = SpaceWeatherSnapshot(
-            kp=quiet_kp, solar_wind=wind, schumann=sch,
-            cosmic_ray_flux=0.8, geomagnetic_activity="quiet",
+            kp=quiet_kp,
+            solar_wind=wind,
+            schumann=sch,
+            cosmic_ray_flux=0.8,
+            geomagnetic_activity="quiet",
             recommendations=eng._build_recommendations(quiet_kp, sch, wind),
         )
         eng._cache_time = time.monotonic()
@@ -317,7 +352,8 @@ class TestPipelineWiring:
         orch = SessionOrchestrator()
         orch.configure(spaceweather=eng)
         orch._config = StartSessionRequest(
-            goal=SessionGoal.FOCUS, protocol_id=None,
+            goal=SessionGoal.FOCUS,
+            protocol_id=None,
             device_type="synthetic_eeg",
         )
         orch._select_protocol()
@@ -363,8 +399,8 @@ class TestPipelineWiring:
 # ─── REST API: spaceweather endpoints ───
 # Uses `client` fixture from conftest.py (authenticated TestClient)
 
-class TestSpaceWeatherAPI:
 
+class TestSpaceWeatherAPI:
     def test_current_returns_kp_schumann_wind(self, client) -> None:
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
@@ -445,8 +481,8 @@ class TestSpaceWeatherAPI:
 # ─── REST API: CGM endpoints ───
 # Uses `client` fixture from conftest.py (authenticated TestClient)
 
-class TestCGMAPI:
 
+class TestCGMAPI:
     def test_adaptation_returns_glucose_data(self, client) -> None:
         r = client.get("/api/v1/cgm/adaptation")
         assert r.status_code == 200
@@ -514,14 +550,17 @@ class TestCGMAPI:
 
 # ─── CGMReportEngine: unit tests ───
 
+
 class TestCGMReportEngine:
     def test_summarize_empty_returns_none(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+
         eng = CGMReportEngine()
         assert eng.summarize([]) is None
 
     def test_summarize_single_reading(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         s = eng.summarize([GlucoseReading(100.0, "2026-03-31T12:00:00Z")])
         assert s is not None
@@ -531,9 +570,10 @@ class TestCGMReportEngine:
 
     def test_time_in_range_with_mixed_values(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [
-            GlucoseReading(60.0, "2026-03-31T01:00:00Z"),   # below
+            GlucoseReading(60.0, "2026-03-31T01:00:00Z"),  # below
             GlucoseReading(100.0, "2026-03-31T02:00:00Z"),  # in range
             GlucoseReading(120.0, "2026-03-31T03:00:00Z"),  # in range
             GlucoseReading(200.0, "2026-03-31T04:00:00Z"),  # above
@@ -547,6 +587,7 @@ class TestCGMReportEngine:
     def test_gmi_formula(self) -> None:
         """GMI = 3.31 + 0.02392 × mean (validated formula)."""
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(150.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(10)]
         s = eng.summarize(readings)
@@ -556,6 +597,7 @@ class TestCGMReportEngine:
 
     def test_cv_calculation(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         # All same value → CV should be 0
         readings = [GlucoseReading(100.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(5)]
@@ -565,6 +607,7 @@ class TestCGMReportEngine:
 
     def test_export_csv_matches_reading_count(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(100.0 + i, f"2026-03-31T{i:02d}:00:00Z") for i in range(10)]
         csv = eng.export_csv(readings)
@@ -574,6 +617,7 @@ class TestCGMReportEngine:
 
 
 # ─── API orchestrator wiring ───
+
 
 class TestAPIWiring:
     def test_orchestrator_wires_spaceweather(self) -> None:
@@ -600,13 +644,28 @@ class TestAPIWiring:
     def test_all_19_subsystem_slots_exist(self) -> None:
         """Orchestrator must have all 19 subsystem slots."""
         from fluctara.sessions.orchestrator import SessionOrchestrator
+
         orch = SessionOrchestrator()
         expected = {
-            "_evs", "_bio", "_entrainment", "_coordinator", "_recommender",
-            "_device_manager", "_session_store", "_outcome_tracker",
-            "_lazarus", "_vibrana", "_atlas", "_temporal", "_sleep",
-            "_wellnessai", "_predictive", "_voiceai", "_gamification",
-            "_spaceweather", "_cgm",
+            "_evs",
+            "_bio",
+            "_entrainment",
+            "_coordinator",
+            "_recommender",
+            "_device_manager",
+            "_session_store",
+            "_outcome_tracker",
+            "_lazarus",
+            "_vibrana",
+            "_atlas",
+            "_temporal",
+            "_sleep",
+            "_wellnessai",
+            "_predictive",
+            "_voiceai",
+            "_gamification",
+            "_spaceweather",
+            "_cgm",
         }
         for slot in expected:
             assert hasattr(orch, slot), f"Missing slot: {slot}"

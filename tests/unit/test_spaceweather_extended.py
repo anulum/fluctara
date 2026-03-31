@@ -20,8 +20,6 @@ Complements test_spaceweather.py with:
 from __future__ import annotations
 
 import time
-from dataclasses import asdict
-from typing import Any
 
 import pytest
 
@@ -30,11 +28,10 @@ from fluctara.spaceweather.engine import (
     SchumannResonance,
     SolarWind,
     SpaceWeatherEngine,
-    SpaceWeatherSnapshot,
 )
 
-
 # ─── Statistical distribution ───
+
 
 class TestStatisticalProperties:
     """Verify simulated data has plausible distributions over many samples."""
@@ -74,6 +71,7 @@ class TestStatisticalProperties:
 
 
 # ─── Boundary values ───
+
 
 class TestBoundaryValues:
     def test_kp_at_zero(self) -> None:
@@ -123,6 +121,7 @@ class TestBoundaryValues:
 
 # ─── Recommendation edge cases ───
 
+
 class TestRecommendationEdgeCases:
     def test_optimal_conditions_high_score(self) -> None:
         """Perfect Schumann + low Kp → high optimal score."""
@@ -132,7 +131,9 @@ class TestRecommendationEdgeCases:
             primary_hz=7.83, amplitude=0.95, quality=0.95, timestamp=time.time()
         )
         wind = SolarWind(
-            speed_km_s=350, density_cm3=4, temperature_k=100000,
+            speed_km_s=350,
+            density_cm3=4,
+            temperature_k=100000,
             timestamp=time.time(),
         )
         recs = eng._build_recommendations(kp, sch, wind)
@@ -143,11 +144,11 @@ class TestRecommendationEdgeCases:
         """Extreme storm + bad Schumann → low score."""
         eng = SpaceWeatherEngine()
         kp = KpIndex(value=9.0, timestamp=time.time())
-        sch = SchumannResonance(
-            primary_hz=8.3, amplitude=0.2, quality=0.1, timestamp=time.time()
-        )
+        sch = SchumannResonance(primary_hz=8.3, amplitude=0.2, quality=0.1, timestamp=time.time())
         wind = SolarWind(
-            speed_km_s=700, density_cm3=15, temperature_k=300000,
+            speed_km_s=700,
+            density_cm3=15,
+            temperature_k=300000,
             timestamp=time.time(),
         )
         recs = eng._build_recommendations(kp, sch, wind)
@@ -162,7 +163,9 @@ class TestRecommendationEdgeCases:
                 primary_hz=7.83, amplitude=0.5, quality=0.5, timestamp=time.time()
             )
             wind = SolarWind(
-                speed_km_s=400, density_cm3=5, temperature_k=120000,
+                speed_km_s=400,
+                density_cm3=5,
+                temperature_k=120000,
                 timestamp=time.time(),
             )
             recs = eng._build_recommendations(kp, sch, wind)
@@ -171,10 +174,12 @@ class TestRecommendationEdgeCases:
 
 # ─── API boundary validation ───
 
+
 class TestAPIBoundaryValidation:
     @pytest.fixture()
     def client(self):
         from tests.conftest import make_authed_client
+
         return make_authed_client()
 
     def test_history_minimum_days(self, client) -> None:
@@ -217,9 +222,11 @@ class TestAPIBoundaryValidation:
 
 # ─── CGM edge cases ───
 
+
 class TestCGMEdgeCases:
     def test_summarize_all_below_range(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(60.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(10)]
         s = eng.summarize(readings)
@@ -230,6 +237,7 @@ class TestCGMEdgeCases:
 
     def test_summarize_all_above_range(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(200.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(10)]
         s = eng.summarize(readings)
@@ -239,6 +247,7 @@ class TestCGMEdgeCases:
 
     def test_summarize_all_in_range(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(100.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(10)]
         s = eng.summarize(readings)
@@ -247,6 +256,7 @@ class TestCGMEdgeCases:
 
     def test_summarize_urgent_low(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(50.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(5)]
         s = eng.summarize(readings)
@@ -256,6 +266,7 @@ class TestCGMEdgeCases:
 
     def test_summarize_min_max_correct(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [
             GlucoseReading(55.0, "2026-03-31T01:00:00Z"),
@@ -268,6 +279,7 @@ class TestCGMEdgeCases:
 
     def test_hourly_profile_invalid_timestamps(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+
         eng = CGMReportEngine()
         readings = [GlucoseReading(100.0, "invalid_ts")]
         result = eng.hourly_profile(readings)
@@ -277,12 +289,14 @@ class TestCGMEdgeCases:
 
     def test_export_csv_header(self) -> None:
         from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+
         eng = CGMReportEngine()
         csv = eng.export_csv([])
         assert csv == "timestamp,value_mg_dl,device"
 
 
 # ─── Cross-module integration: SW → Orchestrator → Finalize ───
+
 
 class TestCrossModuleIntegration:
     def test_finalize_includes_spaceweather_insights(self) -> None:
@@ -344,10 +358,12 @@ class TestCrossModuleIntegration:
 
 # ─── CGM API edge cases ───
 
+
 class TestCGMAPIEdgeCases:
     @pytest.fixture()
     def client(self):
         from tests.conftest import make_authed_client
+
         return make_authed_client()
 
     def test_summary_empty_readings_returns_error(self, client) -> None:
