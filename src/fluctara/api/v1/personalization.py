@@ -75,6 +75,96 @@ class SubmitQuestionnaireRequest(BaseModel):
     user_id: str | None = None
 
 
+@router.get("/profile/{user_id}")
+async def get_profile(user_id: str) -> Any:
+    """Return user personalization profile."""
+    eng = _get_inmem()
+    profile = eng.get_profile(user_id) if hasattr(eng, "get_profile") else None
+    if profile:
+        return asdict(profile) if hasattr(profile, "__dataclass_fields__") else profile
+    return {
+        "user_id": user_id,
+        "intent": "relaxation",
+        "experience_sessions": 0,
+        "sound_sensitivity": 0.0,
+        "preferences": {},
+    }
+
+
+@router.patch("/profile/{user_id}")
+async def update_profile(user_id: str, data: dict[str, Any]) -> None:
+    """Update user personalization profile fields."""
+    eng = _get_inmem()
+    if hasattr(eng, "update_profile"):
+        eng.update_profile(user_id, data)
+
+
+@router.get("/recommend/{user_id}")
+async def recommend(user_id: str) -> Any:
+    """Recommend personalisation parameters for user."""
+    eng = _get_inmem()
+    if hasattr(eng, "recommend"):
+        return eng.recommend(user_id)
+    return {
+        "user_id": user_id,
+        "recommendations": [
+            {"type": "protocol", "value": "hrv_coherence", "reason": "default"},
+            {"type": "duration", "value": 30, "reason": "starter"},
+        ],
+    }
+
+
+@router.get("/preferences/{user_id}")
+async def get_preferences(user_id: str) -> Any:
+    """Return user sound/session preferences."""
+    eng = _get_inmem()
+    if hasattr(eng, "get_preferences"):
+        return eng.get_preferences(user_id)
+    return {"user_id": user_id, "preferences": {}}
+
+
+@router.post("/preferences/{user_id}")
+async def set_preferences(user_id: str, data: dict[str, Any]) -> None:
+    """Set user sound/session preferences."""
+    eng = _get_inmem()
+    if hasattr(eng, "set_preferences"):
+        eng.set_preferences(user_id, data)
+
+
+@router.get("/contraindications")
+async def get_contraindications() -> Any:
+    """Return list of known contraindication types."""
+    return [
+        {"id": "epilepsy", "severity": "critical", "description": "Photosensitive epilepsy"},
+        {"id": "pacemaker", "severity": "critical", "description": "Cardiac pacemaker"},
+        {"id": "heart_condition", "severity": "high", "description": "Heart condition"},
+        {"id": "pregnancy", "severity": "moderate", "description": "Pregnancy"},
+        {"id": "psychiatric", "severity": "moderate", "description": "Psychiatric condition"},
+    ]
+
+
+@router.get("/validate/{user_id}")
+async def validate_user(user_id: str) -> Any:
+    """Validate user profile completeness for safe entrainment."""
+    eng = _get_inmem()
+    profile = eng.get_profile(user_id) if hasattr(eng, "get_profile") else None
+    if profile and hasattr(profile, "has_epilepsy"):
+        warnings = []
+        if profile.has_epilepsy:
+            warnings.append("Photosensitive epilepsy — avoid visual entrainment")
+        if profile.has_pacemaker:
+            warnings.append("Pacemaker — avoid low-frequency protocols")
+        return {"valid": len(warnings) == 0, "warnings": warnings, "user_id": user_id}
+    return {"valid": True, "warnings": [], "user_id": user_id}
+
+
+@router.post("/personalize/{user_id}")
+async def personalize_for_user(user_id: str, req: PersonalizeRequest) -> Any:
+    """Personalize entrainment for specific user."""
+    req.user_id = user_id
+    return await personalize(req)
+
+
 @router.post("/personalize")
 async def personalize(req: PersonalizeRequest) -> Any:
     user = UserProfile(
