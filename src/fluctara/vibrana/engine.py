@@ -178,8 +178,8 @@ class VIBRANAEngine:
 
     def _calc_flower_of_life(self) -> dict[str, Any]:
         if HAS_RUST_VIBRANA:
-            pts = _rust_flower_of_life()
-            circles = [{"cx": x, "cy": y, "r": 1.0} for x, y in pts]
+            pts = _rust_flower_of_life()  # Vec<(cx, cy, r)>
+            circles = [{"cx": cx, "cy": cy, "r": r} for cx, cy, r in pts]
             return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
         circles = [{"cx": 0.0, "cy": 0.0, "r": 1.0}]
         for i in range(6):
@@ -189,7 +189,7 @@ class VIBRANAEngine:
 
     def _calc_torus(self) -> dict[str, Any]:
         if HAS_RUST_VIBRANA:
-            pts = _rust_torus(36, 18, 2.0, 1.0)
+            pts = _rust_torus(36, 18)  # (n_major, n_minor)
             points = [{"x": x, "y": y, "z": z} for x, y, z in pts]
             return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
         points = []
