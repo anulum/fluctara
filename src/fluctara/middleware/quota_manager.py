@@ -29,8 +29,8 @@ TIER_QUOTAS: dict[str, int] = {
 # Resource-specific quotas per day
 RESOURCE_QUOTAS: dict[str, dict[str, int]] = {
     "free": {"audio_generations": 100, "exports": 50, "sessions": 200},
-    "premium": {"audio_generations": 100, "exports": 20, "sessions": 50},
-    "pro": {"audio_generations": 1000, "exports": 100, "sessions": 500},
+    "premium": {"audio_generations": 500, "exports": 100, "sessions": 500},
+    "pro": {"audio_generations": 2000, "exports": 500, "sessions": 1000},
     "enterprise": {"audio_generations": 10000, "exports": 1000, "sessions": 5000},
 }
 

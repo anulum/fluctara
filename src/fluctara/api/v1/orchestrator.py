@@ -99,6 +99,41 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
     except Exception:
         pass
 
+    try:
+        from fluctara.sleep.engine import SleepEngine
+
+        kwargs["sleep"] = SleepEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.wellnessai.engine import WellnessAIEngine
+
+        kwargs["wellnessai"] = WellnessAIEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.predictive.engine import PredictiveEngine
+
+        kwargs["predictive"] = PredictiveEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.voiceai.engine import VoiceAIEngine
+
+        kwargs["voiceai"] = VoiceAIEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.gamification.engine import GamificationEngine
+
+        kwargs["gamification"] = GamificationEngine()
+    except Exception:
+        pass
+
     orch.configure(**kwargs)
 
 

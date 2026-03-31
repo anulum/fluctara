@@ -60,6 +60,11 @@ class SessionOrchestrator:
         self._vibrana = None
         self._atlas = None
         self._temporal = None
+        self._sleep = None
+        self._wellnessai = None
+        self._predictive = None
+        self._voiceai = None
+        self._gamification = None
 
     @property
     def state(self) -> SessionState:
@@ -86,6 +91,11 @@ class SessionOrchestrator:
                 "vibrana",
                 "atlas",
                 "temporal",
+                "sleep",
+                "wellnessai",
+                "predictive",
+                "voiceai",
+                "gamification",
             ):
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
@@ -191,6 +201,17 @@ class SessionOrchestrator:
         if self._config and self._config.protocol_id:
             self._protocol_id = self._config.protocol_id
             return
+
+        # VoiceAI: check digital twin for mood-based protocol bias
+        if self._voiceai is not None:
+            try:
+                twin = self._voiceai.get_twin("default")
+                if twin and twin.get("recommended_protocol"):
+                    self._protocol_id = twin["recommended_protocol"]
+                    return
+            except Exception:
+                pass
+
         if self._recommender is not None and self._outcome_tracker is not None:
             outcomes = self._outcome_tracker.list_recent(5)
             recs = self._recommender.recommend(outcomes)
@@ -335,6 +356,46 @@ class SessionOrchestrator:
         # Lazarus: include healing summary if active
         if self._lazarus is not None and self._lazarus.session is not None:
             insights["lazarus"] = self._lazarus.end_session()
+
+        # Sleep: circadian recommendation for optimal next session
+        if self._sleep is not None:
+            try:
+                rec = self._sleep.circadian_recommend("default")
+                if rec:
+                    insights["circadian_recommendation"] = rec
+            except Exception:
+                pass
+
+        # WellnessAI: risk assessment post-session
+        if self._wellnessai is not None:
+            try:
+                risk = self._wellnessai.assess_risk("default")
+                if risk:
+                    insights["wellness_risk"] = risk
+            except Exception:
+                pass
+
+        # Predictive: forecast next session outcome
+        if self._predictive is not None:
+            try:
+                forecast = self._predictive.forecast_outcome(
+                    self._evs_avg(), self._adaptation_count
+                )
+                if forecast:
+                    insights["predicted_next_evs"] = forecast
+            except Exception:
+                pass
+
+        # Gamification: award XP for completed session
+        if self._gamification is not None:
+            try:
+                xp = self._gamification.award_session_xp(
+                    "default", elapsed, grade, self._adaptation_count
+                )
+                if xp:
+                    insights["xp_awarded"] = xp
+            except Exception:
+                pass
 
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
