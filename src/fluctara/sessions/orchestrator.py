@@ -59,6 +59,7 @@ class SessionOrchestrator:
         self._lazarus = None
         self._vibrana = None
         self._atlas = None
+        self._temporal = None
 
     @property
     def state(self) -> SessionState:
@@ -84,6 +85,7 @@ class SessionOrchestrator:
                 "lazarus",
                 "vibrana",
                 "atlas",
+                "temporal",
             ):
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
@@ -313,6 +315,13 @@ class SessionOrchestrator:
 
         recs: list[dict[str, Any]] = []
         insights: dict[str, Any] = {}
+
+        # Temporal: feed session EVS scores as a time series for trend detection
+        if self._temporal is not None and self._evs_scores:
+            for i, score in enumerate(self._evs_scores):
+                self._temporal.ingest("evs_score", score, float(i))
+            trend = self._temporal.detect_trend("evs_score")
+            insights["evs_trend"] = trend
 
         # Atlas: add chakra mapping to insights based on dominant frequency
         if self._atlas is not None:

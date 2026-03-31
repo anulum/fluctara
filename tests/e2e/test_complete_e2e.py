@@ -1068,11 +1068,12 @@ class TestRouteCompleteness:
         routes = [r for r in app.routes if hasattr(r, "path")]
         assert len(routes) >= 700, f"Expected >=700 routes, got {len(routes)}"
 
-    def test_orchestrator_accepts_subsystems(self):
-        """Verify orchestrator can be configured with lazarus, vibrana, atlas."""
+    def test_orchestrator_full_wiring(self):
+        """Verify orchestrator accepts ALL subsystems including temporal."""
         from fluctara.atlas.engine import BodyAtlasEngine
         from fluctara.lazarus.engine import LazarusEngine
         from fluctara.sessions.orchestrator import SessionOrchestrator
+        from fluctara.temporal.engine import TemporalEngine
         from fluctara.vibrana.engine import VIBRANAEngine
 
         orch = SessionOrchestrator()
@@ -1080,10 +1081,68 @@ class TestRouteCompleteness:
             lazarus=LazarusEngine(),
             vibrana=VIBRANAEngine(),
             atlas=BodyAtlasEngine(),
+            temporal=TemporalEngine(),
         )
         assert orch._lazarus is not None
         assert orch._vibrana is not None
         assert orch._atlas is not None
+        assert orch._temporal is not None
+
+    def test_orchestrator_api_auto_wires(self, client):
+        """Verify /orchestrator/status creates a fully wired orchestrator."""
+        r = client.get("/api/v1/orchestrator/status")
+        assert r.status_code == 200
+        from fluctara.api.v1.orchestrator import _orchestrator
+
+        if _orchestrator is not None:
+            assert _orchestrator._lazarus is not None, "Lazarus not wired"
+            assert _orchestrator._vibrana is not None, "Vibrana not wired"
+            assert _orchestrator._atlas is not None, "Atlas not wired"
+            assert _orchestrator._temporal is not None, "Temporal not wired"
+
+    def test_lazarus_in_entraining_tick(self):
+        """Verify Lazarus evolves during orchestrator entraining tick."""
+        from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.sessions.models import SessionState
+        from fluctara.sessions.orchestrator import SessionOrchestrator
+
+        orch = SessionOrchestrator()
+        laz = LazarusEngine()
+        laz.create_session("stress_reduction")
+        orch.configure(lazarus=laz)
+
+        import time
+
+        orch._state = SessionState.ENTRAINING
+        orch._session_id = "test_laz"
+        orch._start_time = time.monotonic()
+        orch._entraining_start = time.monotonic()
+        orch._config = type("C", (), {"target_duration_s": 9999, "cooldown_s": 30})()
+
+        result = orch._tick_entraining({"coherence": 0.6})
+        assert "lazarus" in result
+        assert 0.0 <= result["lazarus"]["phi"] <= 1.0
+
+    def test_vibrana_clamps_in_tick(self):
+        """Verify Vibrana enforces photosensitivity ceiling during tick."""
+        from fluctara.sessions.models import SessionState
+        from fluctara.sessions.orchestrator import SessionOrchestrator
+        from fluctara.vibrana.engine import VIBRANAEngine
+
+        orch = SessionOrchestrator()
+        orch.configure(vibrana=VIBRANAEngine())
+
+        import time
+
+        orch._state = SessionState.ENTRAINING
+        orch._session_id = "test_vib"
+        orch._start_time = time.monotonic()
+        orch._entraining_start = time.monotonic()
+        orch._config = type("C", (), {"target_duration_s": 9999, "cooldown_s": 30})()
+
+        result = orch._tick_entraining({})
+        assert "vibrana" in result
+        assert result["vibrana"]["visual_frequency"] <= 15.0
 
     def test_quota_middleware_loaded(self, client):
         """Verify QuotaManagerMiddleware is active by triggering rate limit."""

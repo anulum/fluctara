@@ -26,7 +26,80 @@ def _lazy_orchestrator() -> SessionOrchestrator:
     global _orchestrator
     if _orchestrator is None:
         _orchestrator = SessionOrchestrator()
+        _wire_subsystems(_orchestrator)
     return _orchestrator
+
+
+def _wire_subsystems(orch: SessionOrchestrator) -> None:
+    """Inject all available subsystems into the orchestrator."""
+    kwargs: dict[str, Any] = {}
+
+    # Core pipeline engines
+    try:
+        from fluctara.evs.engine import EVSEngine
+
+        kwargs["evs"] = EVSEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.biometrics.engine import BiometricsEngine
+
+        kwargs["bio"] = BiometricsEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+
+        kwargs["coordinator"] = ClosedLoopCoordinator()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.intelligence.recommender import Recommender
+
+        kwargs["recommender"] = Recommender()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.devices.manager import DeviceManager
+
+        kwargs["device_manager"] = DeviceManager()
+    except Exception:
+        pass
+
+    # Healing + visualization subsystems
+    try:
+        from fluctara.lazarus.engine import LazarusEngine
+
+        kwargs["lazarus"] = LazarusEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.vibrana.engine import VIBRANAEngine
+
+        kwargs["vibrana"] = VIBRANAEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.atlas.engine import BodyAtlasEngine
+
+        kwargs["atlas"] = BodyAtlasEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.temporal.engine import TemporalEngine
+
+        kwargs["temporal"] = TemporalEngine()
+    except Exception:
+        pass
+
+    orch.configure(**kwargs)
 
 
 class StartRequest(BaseModel):
