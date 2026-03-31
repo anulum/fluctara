@@ -26,9 +26,12 @@ _store: SessionStore | None = None
 def get_store() -> SessionStore:
     global _store
     if _store is None:
+        from pathlib import Path
+
         from fluctara.db.sessions import SessionStore
 
-        db_path = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        base_db = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        db_path = ":memory:" if base_db == ":memory:" else str(Path(base_db).parent / "sessions.db")
         _store = SessionStore(db_path=db_path)
     return _store
 

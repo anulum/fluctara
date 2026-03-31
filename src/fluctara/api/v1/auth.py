@@ -26,7 +26,11 @@ _store: UserStore | None = None
 def _lazy_store() -> UserStore:
     global _store
     if _store is None:
-        db_path = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        from pathlib import Path
+
+        base_db = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+        # UserStore has its own schema — keep it separate from ORM DB
+        db_path = ":memory:" if base_db == ":memory:" else str(Path(base_db).parent / "auth.db")
         _store = UserStore(db_path=db_path)
     return _store
 
