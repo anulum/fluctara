@@ -292,6 +292,52 @@ class CGMReadingsRequest(BaseModel):
     readings: list[dict[str, Any]]
 
 
+@cgm_router.get("/adaptation")
+async def cgm_adaptation() -> Any:
+    """Glucose-based entrainment protocol adaptation recommendations."""
+    import random
+
+    from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
+
+    glucose = round(random.gauss(105, 15), 1)
+    trend = random.choice(["rising", "falling", "stable"])
+    adaptation: dict[str, Any] = {"current_glucose_mg_dl": glucose, "trend": trend}
+    if glucose < TARGET_LOW:
+        adaptation["recommendation"] = "Hypoglycaemia detected — pause entrainment, alert user"
+        adaptation["protocol_action"] = "pause"
+        adaptation["severity"] = "critical"
+    elif glucose > TARGET_HIGH:
+        adaptation["recommendation"] = "Hyperglycaemia — shift to calming alpha protocols"
+        adaptation["protocol_action"] = "shift_alpha"
+        adaptation["severity"] = "warning"
+    else:
+        adaptation["recommendation"] = "Glucose in range — standard entrainment"
+        adaptation["protocol_action"] = "continue"
+        adaptation["severity"] = "normal"
+    adaptation["optimal_session_window"] = (
+        "post-meal 60–90 min" if trend == "falling" else "anytime" if trend == "stable" else "wait 30 min"
+    )
+    return adaptation
+
+
+@cgm_router.post("/demo-readings")
+async def cgm_demo_readings() -> Any:
+    """Generate 24h of simulated CGM readings for demonstration."""
+    import random
+
+    readings = []
+    for h in range(24):
+        for m in (0, 15, 30, 45):
+            base = 100 + 20 * (1 if 7 <= h <= 9 or 12 <= h <= 14 or 18 <= h <= 20 else 0)
+            value = round(max(50, min(300, random.gauss(base, 12))), 1)
+            readings.append({
+                "value_mg_dl": value,
+                "timestamp": f"2026-03-31T{h:02d}:{m:02d}:00Z",
+                "device": "demo_cgm",
+            })
+    return {"count": len(readings), "readings": readings}
+
+
 @cgm_router.post("/summary")
 async def cgm_summary(req: CGMReadingsRequest) -> Any:
     from fluctara.devices.metabolic.cgm_reports import GlucoseReading
