@@ -17,7 +17,18 @@ from starlette.responses import JSONResponse, Response
 
 from fluctara.platform.auth import verify_token
 
-EXEMPT_PREFIXES = ("/health", "/api/v1/auth/", "/docs", "/openapi.json")
+EXEMPT_PREFIXES = (
+    "/health",
+    "/api/v1/auth/",
+    "/api/v1/entrainment/protocols",
+    "/api/v1/entrainment/bands",
+    "/api/v1/membership/tiers",
+    "/api/v1/onboarding/goals",
+    "/api/v1/onboarding/contraindications",
+    "/api/v1/onboarding/experience-levels",
+    "/docs",
+    "/openapi.json",
+)
 # WebSocket auth is handled per-endpoint via ws.auth.authenticate_ws (query param token)
 
 
