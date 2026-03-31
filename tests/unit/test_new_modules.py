@@ -298,6 +298,8 @@ class TestPipelineWiring:
             "_predictive",
             "_voiceai",
             "_gamification",
+            "_spaceweather",
+            "_cgm",
         ):
             assert hasattr(orch, attr), f"Missing subsystem slot: {attr}"
 
@@ -316,9 +318,13 @@ class TestPipelineWiring:
             predictive=dummy,
             voiceai=dummy,
             gamification=dummy,
+            spaceweather=dummy,
+            cgm=dummy,
         )
         assert orch._lazarus is dummy
         assert orch._gamification is dummy
+        assert orch._spaceweather is dummy
+        assert orch._cgm is dummy
 
     def test_api_lazy_init_wires_subsystems(self):
         # Reset global
@@ -332,6 +338,8 @@ class TestPipelineWiring:
         assert orch._atlas is not None
         assert orch._temporal is not None
         assert orch._voiceai is not None
+        assert orch._spaceweather is not None
+        assert orch._cgm is not None
         # Reset for other tests
         mod._orchestrator = None
 
