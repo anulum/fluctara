@@ -21,11 +21,13 @@ def test_content_list(client):
 def test_content_categories(client):
     r = client.get("/api/v1/content/categories")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_content_featured(client):
     r = client.get("/api/v1/content/featured")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_content_create_playlist(client):
@@ -40,6 +42,7 @@ def test_content_create_playlist(client):
 def test_content_get_playlists(client):
     r = client.get("/api/v1/content/playlists")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 # --- Sleep ---
@@ -59,6 +62,7 @@ def test_sleep_update_stage(client):
         json={"stage": "n2", "duration_min": 10.0},
     )
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_sleep_stop(client):
@@ -66,6 +70,7 @@ def test_sleep_stop(client):
     sid = start.json()["session_id"]
     r = client.post(f"/api/v1/sleep/sessions/{sid}/stop")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_sleep_circadian_profile(client):
@@ -74,6 +79,7 @@ def test_sleep_circadian_profile(client):
         json={"user_id": "u1", "chronotype": "early"},
     )
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_sleep_dream_start(client):
@@ -91,11 +97,13 @@ def test_predictive_record_metric(client):
         json={"user_id": "u1", "metric_type": "heart_rate", "value": 72.0},
     )
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_predictive_get_metrics(client):
     r = client.get("/api/v1/predictive/metrics/u1")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_predictive_trend(client):
@@ -107,6 +115,7 @@ def test_predictive_trend(client):
 def test_predictive_risk(client):
     r = client.post("/api/v1/predictive/risk/u1")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_predictive_create_intervention(client):
@@ -115,11 +124,13 @@ def test_predictive_create_intervention(client):
         json={"user_id": "u1", "name": "Sleep program"},
     )
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_predictive_forecast(client):
     r = client.get("/api/v1/predictive/forecast/u1/heart_rate")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 # --- Protocols ---
@@ -128,6 +139,7 @@ def test_predictive_forecast(client):
 def test_protocols_info(client):
     r = client.get("/api/v1/protocols/info/gamma")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))
 
 
 def test_protocols_start_session(client):
@@ -142,3 +154,4 @@ def test_protocols_start_session(client):
 def test_protocols_list_sessions(client):
     r = client.get("/api/v1/protocols/sessions")
     assert r.status_code == 200
+    assert isinstance(r.json(), (dict, list))

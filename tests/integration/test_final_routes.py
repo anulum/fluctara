@@ -1619,6 +1619,7 @@ class TestProtocolsGaps:
             json={"signal": signal, "sample_rate": 256.0},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_iaf_estimate_invalid_state(self, client):
         r = client.post(
@@ -1637,6 +1638,7 @@ class TestSDKLifecycle:
             json={"name": "TestOrg", "contact_email": "t@t.com"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         org = r.json()
         org_id = org.get("org_id", "")
 
@@ -1705,6 +1707,7 @@ class TestSDKLifecycle:
             json={"api_key": "test_key_123"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_upgrade_license(self, client):
         org = client.post(
@@ -1726,6 +1729,7 @@ class TestSDKLifecycle:
             json={"event_type": "session_start"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get(f"/api/v1/sdk/organizations/{oid}/usage")
         assert r2.status_code == 200
 
@@ -1762,6 +1766,7 @@ class TestMobileGaps:
                 json={"device_id": did, "items": [{"action": "create", "type": "session"}]},
             )
             assert r.status_code == 200
+            assert isinstance(r.json(), (dict, list))
 
 
 class TestCrossmodalGaps:
@@ -1827,6 +1832,7 @@ class TestEntrainmentMocked:
         monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/tick", json={"session_id": "s1", "dt_s": 1.0})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_snapshot(self, client, monkeypatch):
         eng = self._mock_eng()
@@ -1848,18 +1854,21 @@ class TestEntrainmentMocked:
         monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.get("/api/v1/entrainment/target/s1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_pause(self, client, monkeypatch):
         eng = self._mock_eng()
         monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/pause/s1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_resume(self, client, monkeypatch):
         eng = self._mock_eng()
         monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
         r = client.post("/api/v1/entrainment/resume/s1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_stop(self, client, monkeypatch):
         from fluctara.api.v1 import entrainment as ent_mod
@@ -1952,6 +1961,7 @@ class TestEVSRouteMocked:
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.post("/api/v1/evs/baseline/start")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_baseline_sample(self, client, monkeypatch):
         eng = self._mock_evs()
@@ -1966,6 +1976,7 @@ class TestEVSRouteMocked:
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.post("/api/v1/evs/baseline/finalize")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_session_start(self, client, monkeypatch):
         eng = self._mock_evs()
@@ -1979,12 +1990,14 @@ class TestEVSRouteMocked:
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.post("/api/v1/evs/session/stop")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_add_sample(self, client, monkeypatch):
         eng = self._mock_evs()
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.post("/api/v1/evs/sample", json={"voltage": 0.5})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_add_samples(self, client, monkeypatch):
         eng = self._mock_evs()
@@ -1998,18 +2011,21 @@ class TestEVSRouteMocked:
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.get("/api/v1/evs/snapshot")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_history(self, client, monkeypatch):
         eng = self._mock_evs()
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.get("/api/v1/evs/history?n=10")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_reset(self, client, monkeypatch):
         eng = self._mock_evs()
         monkeypatch.setattr("fluctara.api.v1.evs._lazy_engine", lambda: eng)
         r = client.post("/api/v1/evs/reset")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 class TestWellnessAIGaps:
@@ -2025,6 +2041,7 @@ class TestWellnessAIGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_get_trajectory(self, client):
         r = client.post(
@@ -2032,6 +2049,7 @@ class TestWellnessAIGaps:
             json={"user_id": "u1", "days_ahead": 5},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_risk_assess(self, client):
         r = client.post(
@@ -2065,10 +2083,12 @@ class TestWellnessAIGaps:
             json={"user_id": "final-trends", "metrics": ["mood"]},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_patterns(self, client):
         r = client.get("/api/v1/wellnessai/patterns/u1/mood")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_daily_insights(self, client):
         r = client.post(
@@ -2076,10 +2096,12 @@ class TestWellnessAIGaps:
             json={"user_id": "u1"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_insights_summary(self, client):
         r = client.get("/api/v1/wellnessai/insights/u1/summary")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_dashboard(self, client):
         seeded = client.post(
@@ -2095,6 +2117,7 @@ class TestWellnessAIGaps:
         assert seeded.status_code == 200
         r = client.get("/api/v1/wellnessai/dashboard/final-dashboard")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_model_info(self, client):
         r = client.get("/api/v1/wellnessai/model/info")
@@ -2104,6 +2127,7 @@ class TestWellnessAIGaps:
     def test_interventions(self, client):
         r = client.get("/api/v1/wellnessai/recommendations/interventions")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 class TestBiometricsRouteMocked:
@@ -2157,6 +2181,7 @@ class TestBiometricsRouteMocked:
         signal = [0.1] * 256
         r = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": signal})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_eeg_peak_frequency(self, client, monkeypatch):
         bio = self._mock_bio()
@@ -2189,18 +2214,21 @@ class TestBiometricsRouteMocked:
         monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
         r = client.get("/api/v1/biometrics/loop/state")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_loop_start(self, client, monkeypatch):
         loop = self._mock_loop()
         monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
         r = client.post("/api/v1/biometrics/loop/start")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_loop_stop(self, client, monkeypatch):
         loop = self._mock_loop()
         monkeypatch.setattr("fluctara.api.v1.biometrics._lazy_loop", lambda: loop)
         r = client.post("/api/v1/biometrics/loop/stop")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_loop_adapt(self, client, monkeypatch):
         loop = self._mock_loop()

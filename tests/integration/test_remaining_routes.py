@@ -114,6 +114,7 @@ class TestCommunityGaps:
     def test_marketplace_user_library(self, client):
         r = client.get("/api/v1/community/marketplace/user/cu_dl/library")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_session_lifecycle(self, client):
         r = client.post(
@@ -125,6 +126,7 @@ class TestCommunityGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         sid = r.json().get("session_id") or r.json().get("id", "")
 
         r2 = client.post(
@@ -346,6 +348,7 @@ class TestClinicalValidationGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_get_instrument(self, client):
         r = client.get("/api/v1/clinicalvalidation/instruments/phq9")
@@ -361,6 +364,7 @@ class TestClinicalValidationGaps:
             json={"instrument_id": "phq9", "responses": [1, 2, 3, 4, 5, 6, 7, 8, 9]},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_report_adverse_event(self, client):
         r = client.post(
@@ -372,6 +376,7 @@ class TestClinicalValidationGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_list_adverse_events(self, client):
         s = client.post(
@@ -396,6 +401,7 @@ class TestClinicalValidationGaps:
             json={"study_id": "cs1", "region": "US"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_compliance_update(self, client):
         r = client.post(
@@ -403,22 +409,27 @@ class TestClinicalValidationGaps:
             json={"study_id": "cs1", "requirement": "irb_approval", "status": "done"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_compliance_report(self, client):
         r = client.get("/api/v1/clinicalvalidation/compliance/cs1/report")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_audit_trail(self, client):
         r = client.get("/api/v1/clinicalvalidation/compliance/cs1/audit-trail")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_studies_filter_by_status(self, client):
         r = client.get("/api/v1/clinicalvalidation/studies?status=active")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_instruments_filter_by_domain(self, client):
         r = client.get("/api/v1/clinicalvalidation/instruments?domain=anxiety")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_responder_rate(self, client):
         r = client.post(
@@ -426,6 +437,7 @@ class TestClinicalValidationGaps:
             json={"pre_scores": [10.0, 15.0, 20.0], "post_scores": [5.0, 8.0, 12.0], "mcid": 5},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_paired_t_test(self, client):
         r = client.post(
@@ -437,6 +449,7 @@ class TestClinicalValidationGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -451,6 +464,7 @@ class TestEnterpriseGaps:
             json={"name": "TestOrg", "admin_email": "a@test.com"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         oid = r.json().get("org_id") or r.json().get("id", "")
         r2 = client.get(f"/api/v1/enterprise/organization/{oid}")
         assert r2.status_code in (200, 404)
@@ -670,6 +684,7 @@ class TestFNIRSGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_training_lifecycle(self, client):
         s = client.post("/api/v1/fnirs/session/start", json={})
@@ -679,6 +694,7 @@ class TestFNIRSGaps:
             json={"session_id": sid},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         tid = r.json().get("training_id") or r.json().get("id", "")
         r2 = client.post(
             f"/api/v1/fnirs/training/{tid}/feedback",
@@ -716,6 +732,7 @@ class TestFNIRSGaps:
             json={"fnirs": {"hbo": 0.5, "hbr": -0.2}},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_heatmap(self, client):
         r = client.post(
@@ -723,6 +740,7 @@ class TestFNIRSGaps:
             json={"activation_map": {"ch1": 0.5, "ch2": 0.3}},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -774,6 +792,7 @@ class TestGamificationGaps:
     def test_challenge_templates(self, client):
         r = client.get("/api/v1/gamification/challenges/templates")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_purchase_reward_not_found(self, client):
         r = client.post(
@@ -788,14 +807,17 @@ class TestGamificationGaps:
             json={"user_id": "gu1"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_partner_rewards(self, client):
         r = client.get("/api/v1/gamification/rewards/partners")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_summary(self, client):
         r = client.get("/api/v1/gamification/summary/gu1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -916,18 +938,22 @@ class TestGlobalexpGaps:
     def test_residency_filter(self, client):
         r = client.get("/api/v1/globalexp/residency?region=eu")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_partners_filter(self, client):
         r = client.get("/api/v1/globalexp/partners?region=eu")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_documents_filter(self, client):
         r = client.get("/api/v1/globalexp/documents?region=eu&doc_type=privacy")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_deployments_filter(self, client):
         r = client.get("/api/v1/globalexp/deployments?region=eu")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -939,6 +965,7 @@ class TestTherapyGaps:
     def test_session_lifecycle(self, client):
         r = client.post("/api/v1/therapy/session/start", json={})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         sid = r.json().get("session_id") or r.json().get("id", "")
 
         r2 = client.post(
@@ -966,6 +993,7 @@ class TestTherapyGaps:
             json={"text": "I feel very sad and hopeless today"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_recommend_interventions(self, client):
         r = client.post(
@@ -973,16 +1001,19 @@ class TestTherapyGaps:
             json={"emotional_state": "anxious"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_exercises(self, client):
         r = client.get("/api/v1/therapy/exercises")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get("/api/v1/therapy/exercises?framework=cbt")
         assert r2.status_code == 200
 
     def test_exercise_categories(self, client):
         r = client.get("/api/v1/therapy/exercises/categories")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_exercise_not_found(self, client):
         r = client.get("/api/v1/therapy/exercises/nonexistent999")
@@ -991,14 +1022,17 @@ class TestTherapyGaps:
     def test_content_affirmation(self, client):
         r = client.post("/api/v1/therapy/content/affirmation", json={})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_content_journaling(self, client):
         r = client.post("/api/v1/therapy/content/journaling", json={})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_content_meditation(self, client):
         r = client.post("/api/v1/therapy/content/meditation", json={})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_content_reframe(self, client):
         r = client.post(
@@ -1006,10 +1040,12 @@ class TestTherapyGaps:
             json={"thought": "I will never succeed"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_assessments(self, client):
         r = client.get("/api/v1/therapy/assessments")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_assessment_get_not_found(self, client):
         r = client.get("/api/v1/therapy/assessments/nonexistent999")
@@ -1018,6 +1054,7 @@ class TestTherapyGaps:
     def test_mood(self, client):
         r = client.post("/api/v1/therapy/mood/entry", json={})
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
         r2 = client.get("/api/v1/therapy/mood/entries/default")
         assert r2.status_code == 200
@@ -1028,6 +1065,7 @@ class TestTherapyGaps:
     def test_profile(self, client):
         r = client.get("/api/v1/therapy/profile/default")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
         r2 = client.patch(
             "/api/v1/therapy/profile/default",
@@ -1038,10 +1076,12 @@ class TestTherapyGaps:
     def test_frameworks(self, client):
         r = client.get("/api/v1/therapy/frameworks")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_crisis_resources(self, client):
         r = client.get("/api/v1/therapy/crisis-resources")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1121,6 +1161,7 @@ class TestClinicalCertGaps:
     def test_insurance_codes_by_service(self, client):
         r = client.get("/api/v1/clinicalcert/insurance/codes/neurofeedback")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1151,6 +1192,7 @@ class TestResearchCollabGaps:
         cid = comment.json().get("comment_id") or comment.json().get("id", "")
         r = client.get(f"/api/v1/researchcollab/studies/study_th/comments/{cid}/thread")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_dataset_versions(self, client):
         r = client.post(
@@ -1158,6 +1200,7 @@ class TestResearchCollabGaps:
             json={"version_tag": "v1.0"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
         r2 = client.get("/api/v1/researchcollab/datasets/ds1/versions")
         assert r2.status_code == 200
@@ -1278,6 +1321,7 @@ class TestResearchGaps:
             json={"demographic_group": "group_a"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         pid = r.json().get("participant_id") or r.json().get("id", "")
 
         r2 = client.get(f"/api/v1/research/studies/{sid}/participants")
@@ -1292,6 +1336,7 @@ class TestResearchGaps:
             json={"description": "Headache", "severity": "mild"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_data(self, client):
         r = client.post(
@@ -1299,6 +1344,7 @@ class TestResearchGaps:
             json={"participant_id": "p1", "metric": "hrv", "value": 55.0},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get("/api/v1/research/studies/s_data/data")
         assert r2.status_code == 200
         r3 = client.get("/api/v1/research/studies/s_data/data?metric=hrv")
@@ -1307,10 +1353,12 @@ class TestResearchGaps:
     def test_statistics(self, client):
         r = client.get("/api/v1/research/studies/s_data/statistics")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_export(self, client):
         r = client.get("/api/v1/research/studies/s_data/export")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_publications(self, client):
         r = client.post(
@@ -1318,6 +1366,7 @@ class TestResearchGaps:
             json={"title": "My Paper", "journal": "Nature"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get("/api/v1/research/publications")
         assert r2.status_code == 200
 
@@ -1328,10 +1377,12 @@ class TestResearchGaps:
     def test_dashboard(self, client):
         r = client.get("/api/v1/research/dashboard")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_studies_filter(self, client):
         r = client.get("/api/v1/research/studies?status=active")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1482,6 +1533,7 @@ class TestNotificationsGaps:
     def test_user_stats(self, client):
         r = client.get("/api/v1/notifications/nu_d/stats")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_delete_rule(self, client):
         templates = client.get("/api/v1/notifications/templates").json().get("templates", [])
@@ -1511,6 +1563,7 @@ class TestNotificationsGaps:
             json={"user_id": "nu_eval", "metrics": {"stress": 9.0}},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1534,6 +1587,7 @@ class TestIntelligenceGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_optimize_adapt(self, client):
         r = client.post(
@@ -1541,6 +1595,7 @@ class TestIntelligenceGaps:
             json={"biometric_state": [0.5, 0.6, 0.7, 0.8]},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_monitor_sample(self, client):
         start = client.post("/api/v1/intelligence/monitor/start")
@@ -1555,6 +1610,7 @@ class TestIntelligenceGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1649,20 +1705,24 @@ class TestContentGaps:
             json={"content_id": "c_play1"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_history(self, client):
         r = client.get("/api/v1/content/history/default")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_favorites(self, client):
         r = client.post("/api/v1/content/favorites/default/fav_c1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get("/api/v1/content/favorites/default")
         assert r2.status_code == 200
 
     def test_recommendations(self, client):
         r = client.get("/api/v1/content/recommendations/default")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_playlist_not_found(self, client):
         r = client.get("/api/v1/content/playlists/nonexistent999")
@@ -1684,6 +1744,7 @@ class TestContentGaps:
     def test_items_with_search(self, client):
         r = client.get("/api/v1/content/items?search=meditation")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1731,6 +1792,7 @@ class TestSleepGaps:
     def test_list_sessions(self, client):
         r = client.get("/api/v1/sleep/sessions")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_circadian_not_found(self, client):
         r = client.get("/api/v1/sleep/circadian/nonexistent999")
@@ -1817,6 +1879,7 @@ class TestPredictiveGaps:
     def test_interventions_filter(self, client):
         r = client.get("/api/v1/predictive/interventions?user_id=can_u")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
@@ -1833,6 +1896,7 @@ class TestCGPGaps:
         rid = room.json().get("room_id") or room.json().get("id", "")
         r = client.get(f"/api/v1/sessions/group/rooms/{rid}/evs")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_group_room_get(self, client):
         room = client.post(
@@ -1842,6 +1906,7 @@ class TestCGPGaps:
         rid = room.json().get("room_id") or room.json().get("id", "")
         r = client.get(f"/api/v1/sessions/group/rooms/{rid}")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_group_room_not_found(self, client):
         r = client.get("/api/v1/sessions/group/rooms/nonexistent999")
@@ -1855,6 +1920,7 @@ class TestCGPGaps:
         rid = room.json().get("room_id") or room.json().get("id", "")
         r = client.post(f"/api/v1/sessions/group/rooms/{rid}/end")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_group_room_join(self, client):
         room = client.post(
@@ -1867,6 +1933,7 @@ class TestCGPGaps:
             json={"user_id": "joiner", "display_name": "Joiner"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_group_room_start(self, client):
         room = client.post(
@@ -1876,10 +1943,12 @@ class TestCGPGaps:
         rid = room.json().get("room_id") or room.json().get("id", "")
         r = client.post(f"/api/v1/sessions/group/rooms/{rid}/start?host_user_id=grp_start")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_edu_lessons(self, client):
         r = client.get("/api/v1/education/lessons")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
         r2 = client.get("/api/v1/education/lessons?category=neuroscience")
         assert r2.status_code == 200
 
@@ -1889,6 +1958,7 @@ class TestCGPGaps:
             lid = lessons[0].get("lesson_id") or lessons[0].get("id", "")
             r = client.get(f"/api/v1/education/lessons/{lid}")
             assert r.status_code == 200
+            assert isinstance(r.json(), (dict, list))
 
     def test_edu_complete_lesson(self, client):
         lessons = client.get("/api/v1/education/lessons").json()
@@ -1896,14 +1966,17 @@ class TestCGPGaps:
             lid = lessons[0].get("lesson_id") or lessons[0].get("id", "")
             r = client.post(f"/api/v1/education/lessons/{lid}/complete?user_id=edu_u1")
             assert r.status_code == 200
+            assert isinstance(r.json(), (dict, list))
 
     def test_edu_progress(self, client):
         r = client.get("/api/v1/education/progress/edu_u1")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_edu_next(self, client):
         r = client.get("/api/v1/education/next/edu_u2")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_coach_start(self, client):
         r = client.post(
@@ -1911,6 +1984,7 @@ class TestCGPGaps:
             json={"user_id": "coach_u"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_coach_message(self, client):
         start = client.post(
@@ -1923,6 +1997,7 @@ class TestCGPGaps:
             json={"text": "How should I improve my sessions?"},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_coach_debrief(self, client):
         start = client.post(
@@ -1941,6 +2016,7 @@ class TestCGPGaps:
             },
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_cgm_summary(self, client):
         r = client.post(
@@ -1948,6 +2024,7 @@ class TestCGPGaps:
             json={"readings": [{"value_mg_dl": 100}, {"value_mg_dl": 110}]},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_cgm_hourly(self, client):
         r = client.post(
@@ -1955,14 +2032,17 @@ class TestCGPGaps:
             json={"readings": [{"value_mg_dl": 100}]},
         )
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_knowledge_search(self, client):
         r = client.get("/api/v1/knowledge/search?q=entrainment")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
     def test_knowledge_categories(self, client):
         r = client.get("/api/v1/knowledge/categories")
         assert r.status_code == 200
+        assert isinstance(r.json(), (dict, list))
 
 
 # ======================================================================
