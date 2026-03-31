@@ -105,3 +105,59 @@ def match_templates(channel: str, threshold: float = 0.7) -> Any:
 def events_near(date: str, window_days: int = 30) -> Any:
     dt = datetime.fromisoformat(date)
     return {"events": _get_inmem().get_events_near(dt, window_days)}
+
+
+@router.get("/patterns/{user_id}")
+def get_patterns(user_id: str) -> Any:
+    """Detected temporal patterns for a user's session data."""
+    eng = _get_inmem()
+    channels = list(eng._buffers.keys()) if eng._buffers else []
+    patterns = []
+    for ch in channels:
+        cycles = eng.detect_cycles(ch)
+        if cycles:
+            patterns.append({"channel": ch, "cycles": cycles})
+    return {"user_id": user_id, "patterns": patterns}
+
+
+@router.get("/rhythms/{user_id}")
+def get_rhythms(user_id: str) -> Any:
+    """Circadian and ultradian rhythm analysis for user."""
+    eng = _get_inmem()
+    channels = list(eng._buffers.keys()) if eng._buffers else []
+    rhythms: dict[str, Any] = {"user_id": user_id}
+    for ch in channels[:3]:
+        cycles = eng.detect_cycles(ch, min_freq=1e-5, max_freq=0.001)
+        circadian = [c for c in cycles if 20 * 3600 <= c.get("period_s", 0) <= 28 * 3600]
+        ultradian = [c for c in cycles if 60 * 60 <= c.get("period_s", 0) < 20 * 3600]
+        rhythms[ch] = {"circadian": circadian, "ultradian": ultradian}
+    return rhythms
+
+
+@router.get("/optimal/{user_id}")
+def get_optimal(user_id: str) -> Any:
+    """Optimal session timing based on trend analysis."""
+    eng = _get_inmem()
+    channels = list(eng._buffers.keys()) if eng._buffers else []
+    optimal: dict[str, Any] = {"user_id": user_id, "recommendation": "anytime"}
+    for ch in channels[:1]:
+        trend = eng.detect_trend(ch)
+        if trend.get("direction") == "rising":
+            optimal["recommendation"] = "now — rising trend"
+        elif trend.get("direction") == "falling":
+            optimal["recommendation"] = "wait 2h — falling trend"
+        optimal["trend"] = trend
+    return optimal
+
+
+@router.get("/forecast/{user_id}")
+def get_forecast(user_id: str, days: int = 7) -> Any:
+    """Forecast future values for user's primary signal."""
+    eng = _get_inmem()
+    channels = list(eng._buffers.keys()) if eng._buffers else []
+    if not channels:
+        return {"user_id": user_id, "days": days, "forecasts": []}
+    ch = channels[0]
+    horizon_s = days * 86400.0
+    prediction = eng.predict(ch, horizon_s, n_points=days * 4)
+    return {"user_id": user_id, "days": days, "channel": ch, **prediction}
