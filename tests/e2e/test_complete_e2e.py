@@ -549,9 +549,100 @@ class TestCGP:
 
 
 class TestSpaceWeather:
-    def test_current_has_kp_index(self, client):
+    def test_current_has_kp_schumann_wind(self, client):
         r = client.get("/api/v1/spaceweather/current")
         assert r.status_code == 200
+        d = r.json()
+        assert "kp" in d
+        assert "solar_wind" in d
+        assert "schumann" in d
+        assert d["kp"]["value"] >= 0
+        assert d["schumann"]["primary_hz"] > 7.0
+
+    def test_history_returns_entries(self, client):
+        r = client.get("/api/v1/spaceweather/history?days=7")
+        assert r.status_code == 200
+        d = r.json()
+        assert "history" in d
+        assert isinstance(d["history"], list)
+        assert d["count"] >= 1
+
+    def test_correlations_for_user(self, client):
+        r = client.get("/api/v1/spaceweather/correlations/e2e-test-user")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["user_id"] == "e2e-test-user"
+        assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
+
+    def test_recommendations_user_specific(self, client):
+        r = client.get("/api/v1/spaceweather/recommendations/e2e-test-user")
+        assert r.status_code == 200
+        d = r.json()
+        assert "optimal_score" in d
+        assert "recommended_frequencies" in d
+        assert d["user_id"] == "e2e-test-user"
+
+    def test_recommendations_generic(self, client):
+        r = client.get("/api/v1/spaceweather/recommendations")
+        assert r.status_code == 200
+        d = r.json()
+        assert "optimal_score" in d
+
+    def test_alerts_evaluate(self, client):
+        r = client.post("/api/v1/spaceweather/alerts/evaluate")
+        assert r.status_code == 200
+        d = r.json()
+        assert "alert_count" in d
+        assert isinstance(d["alerts"], list)
+
+    def test_hrv_correlation(self, client):
+        r = client.get("/api/v1/spaceweather/alerts/hrv-correlation")
+        assert r.status_code == 200
+        d = r.json()
+        assert "hrv_impact_estimate" in d
+        assert d["interpretation"] in {"positive", "negative", "neutral"}
+
+
+class TestCGM:
+    def test_adaptation_endpoint(self, client):
+        r = client.get("/api/v1/cgm/adaptation")
+        assert r.status_code == 200
+        d = r.json()
+        assert "current_glucose_mg_dl" in d
+        assert d["trend"] in {"rising", "falling", "stable"}
+        assert d["protocol_action"] in {"pause", "shift_alpha", "continue"}
+
+    def test_demo_readings_generates_96(self, client):
+        r = client.post("/api/v1/cgm/demo-readings")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["count"] == 96
+        assert len(d["readings"]) == 96
+
+    def test_summary_with_readings(self, client):
+        r = client.post("/api/v1/cgm/demo-readings")
+        readings = r.json()["readings"]
+        s = client.post("/api/v1/cgm/summary", json={"readings": readings})
+        assert s.status_code == 200
+        d = s.json()
+        assert d["readings_count"] == 96
+        assert 0.0 <= d["time_in_range_pct"] <= 100.0
+
+    def test_hourly_profile(self, client):
+        r = client.post("/api/v1/cgm/demo-readings")
+        readings = r.json()["readings"]
+        h = client.post("/api/v1/cgm/hourly", json={"readings": readings})
+        assert h.status_code == 200
+        assert len(h.json()) == 24
+
+    def test_export_csv(self, client):
+        r = client.post("/api/v1/cgm/demo-readings")
+        readings = r.json()["readings"]
+        c = client.post("/api/v1/cgm/export/csv", json={"readings": readings})
+        assert c.status_code == 200
+        lines = c.text.strip().split("\n")
+        assert lines[0] == "timestamp,value_mg_dl,device"
+        assert len(lines) == 97
 
 
 # ======================================================================
