@@ -20,10 +20,10 @@ from enum import StrEnum
 from typing import Any
 
 try:
-    from fluctara_engine import py_flower_of_life as _rust_flower_of_life  # noqa: F401
-    from fluctara_engine import py_metatron_cube as _rust_metatron_cube  # noqa: F401
+    from fluctara_engine import py_flower_of_life as _rust_flower_of_life
+    from fluctara_engine import py_metatron_cube as _rust_metatron_cube
     from fluctara_engine import py_thirteen_fold as _rust_thirteen_fold
-    from fluctara_engine import py_torus as _rust_torus  # noqa: F401
+    from fluctara_engine import py_torus as _rust_torus
     from fluctara_engine import py_vibrana_sync as _rust_vibrana_sync
 
     HAS_RUST_VIBRANA = True
@@ -177,6 +177,10 @@ class VIBRANAEngine:
         return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
 
     def _calc_flower_of_life(self) -> dict[str, Any]:
+        if HAS_RUST_VIBRANA:
+            pts = _rust_flower_of_life()
+            circles = [{"cx": x, "cy": y, "r": 1.0} for x, y in pts]
+            return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
         circles = [{"cx": 0.0, "cy": 0.0, "r": 1.0}]
         for i in range(6):
             angle = i * math.pi / 3
@@ -184,6 +188,10 @@ class VIBRANAEngine:
         return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
 
     def _calc_torus(self) -> dict[str, Any]:
+        if HAS_RUST_VIBRANA:
+            pts = _rust_torus(36, 18, 2.0, 1.0)
+            points = [{"x": x, "y": y, "z": z} for x, y, z in pts]
+            return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
         points = []
         for i in range(36):
             theta = i * math.pi / 18
@@ -200,6 +208,10 @@ class VIBRANAEngine:
         return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
 
     def _calc_metatron_cube(self) -> dict[str, Any]:
+        if HAS_RUST_VIBRANA:
+            pts = _rust_metatron_cube()
+            verts = [{"x": x, "y": y} for x, y in pts]
+            return {"pattern": "metatron_cube", "vertices": verts, "symmetry": 6}
         verts = [{"x": 0.0, "y": 0.0}]
         for ring, r in [(6, 1.0), (6, 2.0)]:
             for i in range(ring):

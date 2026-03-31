@@ -140,17 +140,24 @@ class TemporalEngine:
         if not buf or len(buf.values) < 64:
             return []
 
-        # Rust path
+        # Rust path: returns Vec<(freq, period, amplitude, power)>
         if HAS_RUST_TEMPORAL:
             values = list(buf.values)
             ts = list(buf.timestamps)
             sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
             raw = _rust_detect_cycles(values, sr, min_freq, max_freq)
             cycles = []
-            for c in (raw if isinstance(raw, list) else []):
-                period = 1.0 / c["frequency_hz"] if c.get("frequency_hz", 0) > 0 else 0
-                c["time_scale"] = _classify_timescale(period)
-                cycles.append(c)
+            for item in (raw if isinstance(raw, list) else []):
+                freq, period, amplitude, power = item
+                cycles.append({
+                    "frequency_hz": round(freq, 6),
+                    "period_s": round(period, 2),
+                    "amplitude": round(amplitude, 4),
+                    "phase": 0.0,
+                    "power": round(power, 2),
+                    "time_scale": _classify_timescale(period),
+                })
+            cycles.sort(key=lambda c: c["power"], reverse=True)
             return cycles[:10]
 
         # NumPy fallback
@@ -194,12 +201,16 @@ class TemporalEngine:
         if not buf or len(buf.values) < 10:
             return {"direction": "stable", "strength": 0.0}
 
-        # Rust path
+        # Rust path: returns (slope, strength, direction_int)
         if HAS_RUST_TEMPORAL:
             values = list(buf.values)
-            result = _rust_detect_trend(values)
-            if isinstance(result, dict):
-                return result
+            slope, strength, direction_int = _rust_detect_trend(values)
+            directions = {-1: "falling", 0: "stable", 1: "rising"}
+            return {
+                "direction": directions.get(direction_int, "stable"),
+                "strength": round(strength, 4),
+                "slope": round(slope, 6),
+            }
 
         # NumPy fallback
         np = _np()
@@ -265,14 +276,16 @@ class TemporalEngine:
                 v1 = list(b1.values)[-n:]
                 v2 = list(b2.values)[-n:]
 
-                # Rust path
+                # Rust path: returns (coefficient, lag)
                 if HAS_RUST_TEMPORAL:
-                    raw = _rust_cross_correlate(v1, v2, max_lag)
-                    if isinstance(raw, dict) and abs(raw.get("coefficient", 0)) > 0.3:
+                    coeff, lag = _rust_cross_correlate(v1, v2, max_lag)
+                    if abs(coeff) > 0.3:
                         results.append({
                             "source": s1,
                             "target": s2,
-                            **raw,
+                            "coefficient": round(coeff, 4),
+                            "lag_samples": lag,
+                            "type": "direct" if lag == 0 else "lagged",
                         })
                     continue
 
