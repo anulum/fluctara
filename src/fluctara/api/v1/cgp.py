@@ -314,9 +314,12 @@ async def cgm_adaptation() -> Any:
         adaptation["recommendation"] = "Glucose in range — standard entrainment"
         adaptation["protocol_action"] = "continue"
         adaptation["severity"] = "normal"
-    adaptation["optimal_session_window"] = (
-        "post-meal 60–90 min" if trend == "falling" else "anytime" if trend == "stable" else "wait 30 min"
-    )
+    if trend == "falling":
+        adaptation["optimal_session_window"] = "post-meal 60–90 min"
+    elif trend == "stable":
+        adaptation["optimal_session_window"] = "anytime"
+    else:
+        adaptation["optimal_session_window"] = "wait 30 min"
     return adaptation
 
 

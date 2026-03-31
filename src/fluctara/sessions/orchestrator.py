@@ -65,6 +65,8 @@ class SessionOrchestrator:
         self._predictive = None
         self._voiceai = None
         self._gamification = None
+        self._spaceweather = None
+        self._cgm = None
 
     @property
     def state(self) -> SessionState:
@@ -96,6 +98,8 @@ class SessionOrchestrator:
                 "predictive",
                 "voiceai",
                 "gamification",
+                "spaceweather",
+                "cgm",
             ):
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
@@ -202,6 +206,16 @@ class SessionOrchestrator:
             self._protocol_id = self._config.protocol_id
             return
 
+        # SpaceWeather: geomagnetic storms override to grounding protocols
+        if self._spaceweather is not None:
+            try:
+                snap = self._spaceweather.get_current()
+                if snap.kp.value >= 5:
+                    self._protocol_id = "grounding_earth"
+                    return
+            except Exception:
+                pass
+
         # VoiceAI: check digital twin for mood-based protocol bias
         if self._voiceai is not None:
             try:
@@ -257,6 +271,55 @@ class SessionOrchestrator:
             bio_coherence = device_data.get("coherence", 0.0)
             lazarus_state = self._lazarus.update(dt=0.05, biometric_coherence=bio_coherence)
 
+        # SpaceWeather: Schumann resonance real-time modulation
+        sw_modulation = None
+        if self._spaceweather is not None:
+            try:
+                sw_snap = self._spaceweather.get_current()
+                schumann_q = max(
+                    0, 1.0 - abs(sw_snap.schumann.primary_hz - 7.83) / 0.5
+                )
+                sw_modulation = {
+                    "schumann_hz": sw_snap.schumann.primary_hz,
+                    "schumann_quality": round(schumann_q, 3),
+                    "kp": sw_snap.kp.value,
+                    "geomagnetic_activity": sw_snap.geomagnetic_activity,
+                }
+            except Exception:
+                pass
+
+        # CGM: glucose-aware session adaptation
+        cgm_adaptation = None
+        if self._cgm is not None:
+            try:
+                readings = device_data.get("cgm_readings", [])
+                if readings:
+                    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
+
+                    glucose_objs = [
+                        GlucoseReading(
+                            r["value_mg_dl"],
+                            r.get("timestamp", ""),
+                            r.get("device", "unknown"),
+                        )
+                        for r in readings
+                    ]
+                    summary = self._cgm.summarize(glucose_objs)
+                    if summary is not None:
+                        cgm_adaptation = {
+                            "mean_glucose": summary.mean_mg_dl,
+                            "time_in_range_pct": summary.time_in_range_pct,
+                            "action": (
+                                "pause"
+                                if summary.min_mg_dl < 54
+                                else "shift_alpha"
+                                if summary.max_mg_dl > 250
+                                else "continue"
+                            ),
+                        }
+            except Exception:
+                pass
+
         # Vibrana: sync visual parameters to current entrainment frequency
         vibrana_sync = None
         if self._vibrana is not None:
@@ -275,6 +338,8 @@ class SessionOrchestrator:
                 adaptation=adaptation,
                 lazarus=lazarus_state,
                 vibrana=vibrana_sync,
+                spaceweather=sw_modulation,
+                cgm=cgm_adaptation,
             )
 
         return self._make_telemetry(
@@ -283,6 +348,8 @@ class SessionOrchestrator:
             adaptation=adaptation,
             lazarus=lazarus_state,
             vibrana=vibrana_sync,
+            spaceweather=sw_modulation,
+            cgm=cgm_adaptation,
         )
 
     def _begin_cooldown(self) -> None:
@@ -386,6 +453,23 @@ class SessionOrchestrator:
             except Exception:
                 pass
 
+        # SpaceWeather: record conditions at session end
+        if self._spaceweather is not None:
+            try:
+                sw = self._spaceweather.get_current()
+                insights["spaceweather"] = {
+                    "kp": sw.kp.value,
+                    "schumann_hz": sw.schumann.primary_hz,
+                    "geomagnetic_activity": sw.geomagnetic_activity,
+                    "recommendations": sw.recommendations,
+                }
+            except Exception:
+                pass
+
+        # CGM: glucose state at session end
+        if self._cgm is not None:
+            insights["cgm_available"] = True
+
         # Gamification: award XP for completed session
         if self._gamification is not None:
             try:
@@ -449,6 +533,8 @@ class SessionOrchestrator:
         adaptation: dict[str, Any] | None = None,
         lazarus: dict[str, Any] | None = None,
         vibrana: dict[str, Any] | None = None,
+        spaceweather: dict[str, Any] | None = None,
+        cgm: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         event: dict[str, Any] = {
             "timestamp": time.time(),
@@ -464,6 +550,10 @@ class SessionOrchestrator:
             event["lazarus"] = lazarus
         if vibrana:
             event["vibrana"] = vibrana
+        if spaceweather:
+            event["spaceweather"] = spaceweather
+        if cgm:
+            event["cgm"] = cgm
         with self._lock:
             self._telemetry.append(event)
             if len(self._telemetry) > self.MAX_TELEMETRY:

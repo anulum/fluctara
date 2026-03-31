@@ -134,6 +134,20 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
     except Exception:
         pass
 
+    try:
+        from fluctara.spaceweather.engine import SpaceWeatherEngine
+
+        kwargs["spaceweather"] = SpaceWeatherEngine()
+    except Exception:
+        pass
+
+    try:
+        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+
+        kwargs["cgm"] = CGMReportEngine()
+    except Exception:
+        pass
+
     orch.configure(**kwargs)
 
 
