@@ -22,9 +22,9 @@ from functools import lru_cache
 from typing import Any
 
 try:
-    from fluctara_engine import py_cross_correlate as _rust_cross_correlate  # noqa: F401
-    from fluctara_engine import py_detect_cycles as _rust_detect_cycles  # noqa: F401
-    from fluctara_engine import py_detect_trend as _rust_detect_trend  # noqa: F401
+    from fluctara_engine import py_cross_correlate as _rust_cross_correlate
+    from fluctara_engine import py_detect_cycles as _rust_detect_cycles
+    from fluctara_engine import py_detect_trend as _rust_detect_trend
 
     HAS_RUST_TEMPORAL = True
 except ImportError:
@@ -135,11 +135,26 @@ class TemporalEngine:
     def detect_cycles(
         self, signal_name: str, min_freq: float = 0.001, max_freq: float = 1.0
     ) -> list[dict[str, Any]]:
-        """FFT-based cycle detection with Hann windowing."""
-        np = _np()
+        """FFT-based cycle detection with Hann windowing. Rust-accelerated when available."""
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 64:
             return []
+
+        # Rust path
+        if HAS_RUST_TEMPORAL:
+            values = list(buf.values)
+            ts = list(buf.timestamps)
+            sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
+            raw = _rust_detect_cycles(values, sr, min_freq, max_freq)
+            cycles = []
+            for c in (raw if isinstance(raw, list) else []):
+                period = 1.0 / c["frequency_hz"] if c.get("frequency_hz", 0) > 0 else 0
+                c["time_scale"] = _classify_timescale(period)
+                cycles.append(c)
+            return cycles[:10]
+
+        # NumPy fallback
+        np = _np()
         data = np.array(buf.values)
         ts = np.array(buf.timestamps)
         sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
@@ -174,10 +189,20 @@ class TemporalEngine:
         return cycles[:10]
 
     def detect_trend(self, signal_name: str) -> dict[str, Any]:
-        np = _np()
+        """Linear trend detection. Rust-accelerated when available."""
         buf = self._buffers.get(signal_name)
         if not buf or len(buf.values) < 10:
             return {"direction": "stable", "strength": 0.0}
+
+        # Rust path
+        if HAS_RUST_TEMPORAL:
+            values = list(buf.values)
+            result = _rust_detect_trend(values)
+            if isinstance(result, dict):
+                return result
+
+        # NumPy fallback
+        np = _np()
         data = np.array(buf.values)
         x = np.arange(len(data), dtype=float)
         x_mean, y_mean = x.mean(), data.mean()
@@ -226,8 +251,7 @@ class TemporalEngine:
         }
 
     def correlate(self, signal_names: list[str], max_lag: int = 100) -> list[dict[str, Any]]:
-        """Pairwise cross-correlation between buffered signals."""
-        np = _np()
+        """Pairwise cross-correlation. Rust-accelerated when available."""
         results = []
         for i, s1 in enumerate(signal_names):
             for s2 in signal_names[i + 1 :]:
@@ -237,8 +261,25 @@ class TemporalEngine:
                 n = min(len(b1.values), len(b2.values))
                 if n < 50:
                     continue
-                a1 = np.array(list(b1.values)[-n:])
-                a2 = np.array(list(b2.values)[-n:])
+
+                v1 = list(b1.values)[-n:]
+                v2 = list(b2.values)[-n:]
+
+                # Rust path
+                if HAS_RUST_TEMPORAL:
+                    raw = _rust_cross_correlate(v1, v2, max_lag)
+                    if isinstance(raw, dict) and abs(raw.get("coefficient", 0)) > 0.3:
+                        results.append({
+                            "source": s1,
+                            "target": s2,
+                            **raw,
+                        })
+                    continue
+
+                # NumPy fallback
+                np = _np()
+                a1 = np.array(v1)
+                a2 = np.array(v2)
                 a1 = (a1 - a1.mean()) / (a1.std() + 1e-10)
                 a2 = (a2 - a2.mean()) / (a2.std() + 1e-10)
                 corr = np.correlate(a1, a2, mode="full") / n
