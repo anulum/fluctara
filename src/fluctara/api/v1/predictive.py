@@ -54,6 +54,19 @@ class EffectivenessRequest(BaseModel):
 # --- Metrics ---
 
 
+@router.get("/metrics")
+def list_metric_types(eng: ORMPredictiveEngine = Depends(_engine)) -> Any:
+    """List available metric types."""
+    return [
+        {"id": "evs", "name": "EVS Score", "unit": "score"},
+        {"id": "hrv_rmssd", "name": "HRV RMSSD", "unit": "ms"},
+        {"id": "hrv_coherence", "name": "HRV Coherence", "unit": "ratio"},
+        {"id": "sleep_score", "name": "Sleep Score", "unit": "score"},
+        {"id": "session_duration", "name": "Session Duration", "unit": "seconds"},
+        {"id": "adaptation_count", "name": "Adaptations", "unit": "count"},
+    ]
+
+
 @router.post("/metrics")
 def record_metric(
     req: MetricRequest,

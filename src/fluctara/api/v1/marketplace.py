@@ -118,6 +118,22 @@ def add_version(
     return v
 
 
+@router.get("/plugins")
+def list_plugins(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+    """List all published plugins."""
+    if hasattr(eng, "list_plugins"):
+        return eng.list_plugins()
+    return eng.search_plugins("", None)
+
+
+@router.get("/plugins/{plugin_id}/versions")
+def list_versions(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+    """List versions for a plugin."""
+    if hasattr(eng, "list_versions"):
+        return eng.list_versions(plugin_id)
+    return []
+
+
 @router.get("/plugins/{plugin_id}")
 def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
     p = eng.get_plugin(plugin_id)

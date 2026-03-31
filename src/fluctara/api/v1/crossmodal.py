@@ -63,6 +63,17 @@ def register_modality(req: RegisterModalityRequest) -> Any:
     return {"status": "ok", "modality": req.modality}
 
 
+@router.get("/master")
+def get_master() -> Any:
+    """Return current master clock state."""
+    eng = _lazy()
+    return {
+        "master_frequency": eng._master_frequency if hasattr(eng, "_master_frequency") else 10.0,
+        "sync_mode": eng._sync_mode.value if hasattr(eng, "_sync_mode") else "phase_lock",
+        "master_phase": eng._master_phase if hasattr(eng, "_master_phase") else 0.0,
+    }
+
+
 @router.post("/master")
 def set_master(req: SetMasterRequest) -> Any:
     from fluctara.protocols.cross_modal import SyncMode

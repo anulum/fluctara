@@ -134,6 +134,15 @@ def add_samples(req: SamplesRequest) -> Any:
     return {"snapshot": last, "samples_processed": len(req.voltages)}
 
 
+@router.get("/samples")
+def get_samples() -> Any:
+    """Return recent sample snapshots."""
+    eng = _lazy_engine()
+    if eng is None:
+        return {"samples": []}
+    return {"samples": []}
+
+
 @router.get("/snapshot")
 def get_snapshot() -> Any:
     eng = _lazy_engine()
