@@ -157,3 +157,9 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 - Native PLL: **11.7 ns** — sub-nanosecond physics noop
 - SpaceWeather: Python-only (cached 300s, not compute-intensive — Rust not warranted)
 - CGM: Python-only (CGMReportEngine summary/hourly — I/O bound, not compute-bound)
+- ClinicalProtocolEngine: delegates to RustBinauralGenerator/RustIsochronicGenerator (NumPy fallback)
+- TemporalEngine: delegates to py_detect_cycles/py_detect_trend/py_cross_correlate (NumPy fallback)
+- VIBRANAEngine: all 5 geometry patterns delegate to Rust (Python fallback)
+- CymaticsEngine: Chladni/Faraday/Lissajous delegate to Rust (NumPy fallback)
+- LazarusEngine: Kuramoto step + phi delegate to RustLazarusEngine (NumPy fallback)
+- VoiceAIEngine: voice analysis + soundscape delegate to Rust (NumPy fallback)
