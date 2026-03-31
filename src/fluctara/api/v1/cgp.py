@@ -333,11 +333,13 @@ async def cgm_demo_readings() -> Any:
         for m in (0, 15, 30, 45):
             base = 100 + 20 * (1 if 7 <= h <= 9 or 12 <= h <= 14 or 18 <= h <= 20 else 0)
             value = round(max(50, min(300, random.gauss(base, 12))), 1)
-            readings.append({
-                "value_mg_dl": value,
-                "timestamp": f"2026-03-31T{h:02d}:{m:02d}:00Z",
-                "device": "demo_cgm",
-            })
+            readings.append(
+                {
+                    "value_mg_dl": value,
+                    "timestamp": f"2026-03-31T{h:02d}:{m:02d}:00Z",
+                    "device": "demo_cgm",
+                }
+            )
     return {"count": len(readings), "readings": readings}
 
 

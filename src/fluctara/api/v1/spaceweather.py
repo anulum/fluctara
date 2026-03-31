@@ -102,33 +102,41 @@ def evaluate_alerts() -> Any:
     snap = _lazy().get_current()
     alerts: list[dict[str, str]] = []
     if snap.kp.value >= 5:
-        alerts.append({
-            "level": "warning",
-            "type": "geomagnetic_storm",
-            "message": f"Kp={snap.kp.value} — geomagnetic storm active",
-            "action": "Consider grounding protocols, reduce delta entrainment",
-        })
+        alerts.append(
+            {
+                "level": "warning",
+                "type": "geomagnetic_storm",
+                "message": f"Kp={snap.kp.value} — geomagnetic storm active",
+                "action": "Consider grounding protocols, reduce delta entrainment",
+            }
+        )
     if snap.schumann.amplitude < 0.5:
-        alerts.append({
-            "level": "info",
-            "type": "low_schumann",
-            "message": "Schumann resonance amplitude below threshold",
-            "action": "Extend session duration by 15–20%",
-        })
+        alerts.append(
+            {
+                "level": "info",
+                "type": "low_schumann",
+                "message": "Schumann resonance amplitude below threshold",
+                "action": "Extend session duration by 15–20%",
+            }
+        )
     if snap.solar_wind.speed_km_s > 500:
-        alerts.append({
-            "level": "warning",
-            "type": "solar_wind",
-            "message": f"Elevated solar wind ({snap.solar_wind.speed_km_s} km/s)",
-            "action": "Monitor for sudden impulse, adjust carrier frequencies",
-        })
+        alerts.append(
+            {
+                "level": "warning",
+                "type": "solar_wind",
+                "message": f"Elevated solar wind ({snap.solar_wind.speed_km_s} km/s)",
+                "action": "Monitor for sudden impulse, adjust carrier frequencies",
+            }
+        )
     if snap.cosmic_ray_flux < 0.5:
-        alerts.append({
-            "level": "info",
-            "type": "forbush_decrease",
-            "message": "Cosmic ray flux suppressed (Forbush decrease)",
-            "action": "No direct action — correlations experimental",
-        })
+        alerts.append(
+            {
+                "level": "info",
+                "type": "forbush_decrease",
+                "message": "Cosmic ray flux suppressed (Forbush decrease)",
+                "action": "No direct action — correlations experimental",
+            }
+        )
     return {
         "alert_count": len(alerts),
         "alerts": alerts,
@@ -150,9 +158,7 @@ def hrv_correlation() -> Any:
         "schumann_quality": round(schumann_q, 3),
         "schumann_hz": snap.schumann.primary_hz,
         "interpretation": (
-            "positive" if hrv_impact > 0.05
-            else "negative" if hrv_impact < -0.05
-            else "neutral"
+            "positive" if hrv_impact > 0.05 else "negative" if hrv_impact < -0.05 else "neutral"
         ),
         "confidence": round(snap.schumann.quality * 0.7, 3),
         "note": "Experimental — based on Sátori et al. 2005 Schumann–Kp coupling model",

@@ -147,16 +147,18 @@ class TemporalEngine:
             sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
             raw = _rust_detect_cycles(values, sr, min_freq, max_freq)
             cycles = []
-            for item in (raw if isinstance(raw, list) else []):
+            for item in raw if isinstance(raw, list) else []:
                 freq, period, amplitude, power = item
-                cycles.append({
-                    "frequency_hz": round(freq, 6),
-                    "period_s": round(period, 2),
-                    "amplitude": round(amplitude, 4),
-                    "phase": 0.0,
-                    "power": round(power, 2),
-                    "time_scale": _classify_timescale(period),
-                })
+                cycles.append(
+                    {
+                        "frequency_hz": round(freq, 6),
+                        "period_s": round(period, 2),
+                        "amplitude": round(amplitude, 4),
+                        "phase": 0.0,
+                        "power": round(power, 2),
+                        "time_scale": _classify_timescale(period),
+                    }
+                )
             cycles.sort(key=lambda c: c["power"], reverse=True)
             return cycles[:10]
 
@@ -280,13 +282,15 @@ class TemporalEngine:
                 if HAS_RUST_TEMPORAL:
                     coeff, lag = _rust_cross_correlate(v1, v2, max_lag)
                     if abs(coeff) > 0.3:
-                        results.append({
-                            "source": s1,
-                            "target": s2,
-                            "coefficient": round(coeff, 4),
-                            "lag_samples": lag,
-                            "type": "direct" if lag == 0 else "lagged",
-                        })
+                        results.append(
+                            {
+                                "source": s1,
+                                "target": s2,
+                                "coefficient": round(coeff, 4),
+                                "lag_samples": lag,
+                                "type": "direct" if lag == 0 else "lagged",
+                            }
+                        )
                     continue
 
                 # NumPy fallback

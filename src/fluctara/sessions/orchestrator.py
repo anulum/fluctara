@@ -276,9 +276,7 @@ class SessionOrchestrator:
         if self._spaceweather is not None:
             try:
                 sw_snap = self._spaceweather.get_current()
-                schumann_q = max(
-                    0, 1.0 - abs(sw_snap.schumann.primary_hz - 7.83) / 0.5
-                )
+                schumann_q = max(0, 1.0 - abs(sw_snap.schumann.primary_hz - 7.83) / 0.5)
                 sw_modulation = {
                     "schumann_hz": sw_snap.schumann.primary_hz,
                     "schumann_quality": round(schumann_q, 3),

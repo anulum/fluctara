@@ -110,12 +110,8 @@ class ClinicalProtocolEngine:
     def __init__(self, sample_rate: int = 44100):
         self._sr = sample_rate
         self._sessions: dict[str, ProtocolSession] = {}
-        self._rust_binaural = (
-            RustBinauralGenerator(sample_rate) if HAS_RUST_AUDIO else None
-        )
-        self._rust_isochronic = (
-            RustIsochronicGenerator(sample_rate) if HAS_RUST_AUDIO else None
-        )
+        self._rust_binaural = RustBinauralGenerator(sample_rate) if HAS_RUST_AUDIO else None
+        self._rust_isochronic = RustIsochronicGenerator(sample_rate) if HAS_RUST_AUDIO else None
 
     def generate_gamma(
         self, duration_s: float, config: GammaConfig | None = None
@@ -132,7 +128,11 @@ class ClinicalProtocolEngine:
         if self._rust_binaural is not None and cfg.include_binaural:
             # Rust path: binaural carrier at carrier_freq with gamma beat
             left, right = self._rust_binaural.generate(
-                cfg.carrier_frequency, GAMMA_FREQ, 0.8, 0.0, n_samples,
+                cfg.carrier_frequency,
+                GAMMA_FREQ,
+                0.8,
+                0.0,
+                n_samples,
             )
             peak_l = max(abs(v) for v in left) if left else 0.0
             peak_r = max(abs(v) for v in right) if right else 0.0
@@ -143,7 +143,12 @@ class ClinicalProtocolEngine:
             # Rust isochronic path for mono
             if self._rust_isochronic is not None:
                 samples = self._rust_isochronic.generate(
-                    cfg.carrier_frequency, GAMMA_FREQ, 0.8, 0.5, 64, n_samples,
+                    cfg.carrier_frequency,
+                    GAMMA_FREQ,
+                    0.8,
+                    0.5,
+                    64,
+                    n_samples,
                 )
                 result["peak"] = float(max(abs(v) for v in samples)) if samples else 0.0
             else:
@@ -152,15 +157,11 @@ class ClinicalProtocolEngine:
             # NumPy fallback
             t = np.linspace(0, duration_s, n_samples)
             carrier = np.sin(2 * np.pi * cfg.carrier_frequency * t)
-            modulation = 0.5 * (
-                1 + cfg.modulation_depth * np.sin(2 * np.pi * GAMMA_FREQ * t)
-            )
+            modulation = 0.5 * (1 + cfg.modulation_depth * np.sin(2 * np.pi * GAMMA_FREQ * t))
             audio = carrier * modulation
             envelope = self._envelope(n_samples, cfg.ramp_seconds)
             if cfg.include_binaural:
-                left_np = 0.5 * audio + 0.3 * np.sin(
-                    2 * np.pi * cfg.carrier_frequency * t
-                )
+                left_np = 0.5 * audio + 0.3 * np.sin(2 * np.pi * cfg.carrier_frequency * t)
                 right_np = 0.5 * audio + 0.3 * np.sin(
                     2 * np.pi * (cfg.carrier_frequency + GAMMA_FREQ) * t
                 )
@@ -183,16 +184,18 @@ class ClinicalProtocolEngine:
         if self._rust_binaural is not None:
             # Rust path: use binaural generator with vagus modulation rate
             left, right = self._rust_binaural.generate(
-                center, cfg.modulation_rate, float(cfg.intensity), 0.0, n_samples,
+                center,
+                cfg.modulation_rate,
+                float(cfg.intensity),
+                0.0,
+                n_samples,
             )
             peak = max(abs(v) for v in left) if left else 0.0
         else:
             # NumPy fallback
             t = np.linspace(0, duration_s, n_samples)
             carrier = np.sin(2 * np.pi * center * t)
-            mod = cfg.intensity * (
-                0.5 + 0.5 * np.sin(2 * np.pi * cfg.modulation_rate * t)
-            )
+            mod = cfg.intensity * (0.5 + 0.5 * np.sin(2 * np.pi * cfg.modulation_rate * t))
             peak = float(np.max(np.abs(carrier * mod)))
 
         return {
@@ -213,7 +216,12 @@ class ClinicalProtocolEngine:
         if self._rust_isochronic is not None:
             # Rust path: isochronic tone at breathing rate
             samples = self._rust_isochronic.generate(
-                440.0, breath_hz, 0.5, 0.5, 128, n_samples,
+                440.0,
+                breath_hz,
+                0.5,
+                0.5,
+                128,
+                n_samples,
             )
             peak = max(abs(v) for v in samples) if samples else 0.0
         else:
@@ -248,7 +256,11 @@ class ClinicalProtocolEngine:
         # the carrier synthesis path which delegates to Rust when available
         if self._rust_binaural is not None:
             left, right = self._rust_binaural.generate(
-                cfg.tinnitus_frequency, 0.0, 0.3, 0.0, n_samples,
+                cfg.tinnitus_frequency,
+                0.0,
+                0.3,
+                0.0,
+                n_samples,
             )
             info["rust_accelerated"] = True
 
