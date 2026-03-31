@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import time
 
-import pytest
-
 from fluctara.spaceweather.engine import (
     KpIndex,
     SchumannResonance,
@@ -176,11 +174,7 @@ class TestRecommendationEdgeCases:
 
 
 class TestAPIBoundaryValidation:
-    @pytest.fixture()
-    def client(self):
-        from tests.conftest import make_authed_client
-
-        return make_authed_client()
+    """Uses `client` fixture from conftest.py (authenticated TestClient)."""
 
     def test_history_minimum_days(self, client) -> None:
         r = client.get("/api/v1/spaceweather/history?days=1")
@@ -360,11 +354,7 @@ class TestCrossModuleIntegration:
 
 
 class TestCGMAPIEdgeCases:
-    @pytest.fixture()
-    def client(self):
-        from tests.conftest import make_authed_client
-
-        return make_authed_client()
+    """Uses `client` fixture from conftest.py (authenticated TestClient)."""
 
     def test_summary_empty_readings_returns_error(self, client) -> None:
         r = client.post("/api/v1/cgm/summary", json={"readings": []})
