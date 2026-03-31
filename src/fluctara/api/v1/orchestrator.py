@@ -57,9 +57,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.intelligence.recommender import Recommender
+        from fluctara.intelligence.recommender import ProtocolRecommender
 
-        kwargs["recommender"] = Recommender()
+        kwargs["recommender"] = ProtocolRecommender()
     except Exception:
         pass
 
