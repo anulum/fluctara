@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
-    from fluctara.db.sessions import SessionStore
+    from fluctara.db.sessions import RecordingSample, SessionStore
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
@@ -47,6 +47,33 @@ class UpdateSessionRequest(BaseModel):
     evs_avg: float | None = None
     evs_peak: float | None = None
     state: dict[str, Any] | None = None
+
+
+class RecordingSampleRequest(BaseModel):
+    """Single telemetry sample from the frontend."""
+
+    t_s: float
+    evs_score: float | None = None
+    evs_verified: bool = False
+    phase_name: str | None = None
+    target_hz: float | None = None
+    carrier_hz: float | None = None
+    intensity: float | None = None
+    hrv_rmssd: float | None = None
+    hrv_coherence: float | None = None
+    heart_rate: float | None = None
+    eeg_delta: float | None = None
+    eeg_theta: float | None = None
+    eeg_alpha: float | None = None
+    eeg_beta: float | None = None
+    eeg_gamma: float | None = None
+    extra: dict[str, Any] | None = None
+
+
+class RecordingBatchRequest(BaseModel):
+    """Batch of telemetry samples."""
+
+    samples: list[RecordingSampleRequest]
 
 
 @router.post("")
@@ -94,3 +121,85 @@ async def delete_session(session_id: str) -> Any:
     if not deleted:
         raise HTTPException(status_code=404, detail="session not found")
     return {"status": "deleted"}
+
+
+# ── Recording endpoints ──────────────────────────────────────────
+
+
+def _to_recording_sample(r: RecordingSampleRequest) -> RecordingSample:
+    from fluctara.db.sessions import RecordingSample as RS
+
+    return RS(
+        t_s=r.t_s,
+        evs_score=r.evs_score,
+        evs_verified=r.evs_verified,
+        phase_name=r.phase_name,
+        target_hz=r.target_hz,
+        carrier_hz=r.carrier_hz,
+        intensity=r.intensity,
+        hrv_rmssd=r.hrv_rmssd,
+        hrv_coherence=r.hrv_coherence,
+        heart_rate=r.heart_rate,
+        eeg_delta=r.eeg_delta,
+        eeg_theta=r.eeg_theta,
+        eeg_alpha=r.eeg_alpha,
+        eeg_beta=r.eeg_beta,
+        eeg_gamma=r.eeg_gamma,
+        extra=r.extra or {},
+    )
+
+
+@router.post("/{session_id}/recording")
+async def add_recording_batch(
+    session_id: str,
+    body: RecordingBatchRequest,
+) -> Any:
+    """Append a batch of telemetry samples to a session recording."""
+    s = get_store()
+    session = s.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    samples = [_to_recording_sample(r) for r in body.samples]
+    count = s.add_recording_batch(session_id, samples)
+    return {"session_id": session_id, "samples_added": count}
+
+
+@router.get("/{session_id}/recording")
+async def get_recording(session_id: str) -> Any:
+    """Retrieve the full recording timeline for replay."""
+    s = get_store()
+    session = s.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    samples = s.get_recording(session_id)
+    return {
+        "session_id": session_id,
+        "sample_count": len(samples),
+        "duration_s": samples[-1].t_s if samples else 0.0,
+        "samples": [s.recording_sample_to_dict(sample) for sample in samples],
+    }
+
+
+@router.get("/{session_id}/recording/summary")
+async def recording_summary(session_id: str) -> Any:
+    """Get recording metadata without the full sample data."""
+    s = get_store()
+    session = s.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    count = s.recording_sample_count(session_id)
+    recording = s.get_recording(session_id) if count > 0 else []
+    return {
+        "session_id": session_id,
+        "sample_count": count,
+        "duration_s": recording[-1].t_s if recording else 0.0,
+        "has_recording": count > 0,
+    }
+
+
+@router.delete("/{session_id}/recording")
+async def delete_recording(session_id: str) -> Any:
+    """Delete all recording samples for a session."""
+    s = get_store()
+    deleted = s.delete_recording(session_id)
+    return {"session_id": session_id, "samples_deleted": deleted}
