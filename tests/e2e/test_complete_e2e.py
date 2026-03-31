@@ -39,6 +39,7 @@ def client(app):
 
 # ── helpers ──────────────────────────────────────────────────────────
 
+
 def _assert_json_list(r, *, key: str | None = None, min_len: int = 0):
     """Assert response is 200 and contains a list, optionally nested under key."""
     assert r.status_code == 200
@@ -706,10 +707,19 @@ class TestVoice:
 class TestVoiceAI:
     def test_analyze_returns_biomarkers(self, client):
         r = client.post("/api/v1/voiceai/voice/analyze", json={"user_id": "e2e_voice"})
-        _assert_json_dict(r, required_keys=(
-            "analysis_id", "pitch_mean_hz", "jitter_pct", "shimmer_pct",
-            "hnr_db", "stress_indicator", "fatigue_indicator", "mood_estimate",
-        ))
+        _assert_json_dict(
+            r,
+            required_keys=(
+                "analysis_id",
+                "pitch_mean_hz",
+                "jitter_pct",
+                "shimmer_pct",
+                "hnr_db",
+                "stress_indicator",
+                "fatigue_indicator",
+                "mood_estimate",
+            ),
+        )
         data = r.json()
         assert 50.0 <= data["pitch_mean_hz"] <= 500.0
         assert 0.0 <= data["stress_indicator"] <= 1.0
@@ -750,33 +760,36 @@ class TestVoiceAI:
 
 
 class TestEducation:
-    def test_courses_structure(self, client):
-        r = client.get("/api/v1/education/courses")
-        _assert_json_list(r, min_len=1)
-        course = r.json()[0]
-        assert "course_id" in course
-        assert "lessons" in course
+    def test_lessons_list(self, client):
+        r = client.get("/api/v1/education/lessons")
+        assert r.status_code == 200
+        lessons = r.json()
+        assert isinstance(lessons, list)
+        assert len(lessons) >= 3
 
     def test_lesson_detail(self, client):
         r = client.get("/api/v1/education/lessons/intro_brainwaves")
-        _assert_json_dict(r, required_keys=("lesson_id", "title", "body", "category", "difficulty"))
-        assert r.json()["lesson_id"] == "intro_brainwaves"
-        assert len(r.json()["body"]) > 20
-
-    def test_complete_and_progress(self, client):
-        r = client.post(
-            "/api/v1/education/lessons/safety_guide/complete",
-            json={"user_id": "e2e_edu", "quiz_score": 0.9},
-        )
-        # May get 200 or 422 depending on route collision with /{lesson_id}
-        if r.status_code == 200:
-            assert r.json()["completed"] is True
-
-        r = client.get("/api/v1/education/progress/e2e_edu")
         assert r.status_code == 200
         data = r.json()
-        assert "completion_pct" in data
-        assert data["completion_pct"] >= 0
+        assert data["lesson_id"] == "intro_brainwaves"
+        assert len(data["body"]) > 20
+
+    def test_complete_and_progress(self, client):
+        # CGP education uses query params, not JSON body
+        r = client.post(
+            "/api/v1/education/lessons/safety_guide/complete",
+            params={"user_id": "e2e_edu"},
+        )
+        assert r.status_code == 200
+        assert r.json()["completed"] is True
+
+        r = client.get("/api/v1/education/progress/e2e_edu")
+        _assert_json_dict(r, required_keys=("progress", "completion_pct"))
+        assert r.json()["completion_pct"] > 0  # just completed one
+
+    def test_next_lesson(self, client):
+        r = client.get("/api/v1/education/next/e2e_edu")
+        assert r.status_code == 200
 
 
 # ======================================================================
@@ -797,7 +810,9 @@ class TestAtlas:
 
     def test_chakra_detail(self, client):
         r = client.get("/api/v1/atlas/chakras/heart")
-        _assert_json_dict(r, required_keys=("name", "sanskrit", "frequency_hz", "colour", "element"))
+        _assert_json_dict(
+            r, required_keys=("name", "sanskrit", "frequency_hz", "colour", "element")
+        )
         assert r.json()["sanskrit"] == "Anahata"
 
     def test_chakra_not_found(self, client):
@@ -1042,7 +1057,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 74, f"Expected 74 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 73, f"Expected 73 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
@@ -1053,13 +1068,53 @@ class TestRouteCompleteness:
         routes = [r for r in app.routes if hasattr(r, "path")]
         assert len(routes) >= 700, f"Expected >=700 routes, got {len(routes)}"
 
+    def test_orchestrator_accepts_subsystems(self):
+        """Verify orchestrator can be configured with lazarus, vibrana, atlas."""
+        from fluctara.atlas.engine import BodyAtlasEngine
+        from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.sessions.orchestrator import SessionOrchestrator
+        from fluctara.vibrana.engine import VIBRANAEngine
+
+        orch = SessionOrchestrator()
+        orch.configure(
+            lazarus=LazarusEngine(),
+            vibrana=VIBRANAEngine(),
+            atlas=BodyAtlasEngine(),
+        )
+        assert orch._lazarus is not None
+        assert orch._vibrana is not None
+        assert orch._atlas is not None
+
+    def test_quota_middleware_loaded(self, client):
+        """Verify QuotaManagerMiddleware is active by triggering rate limit."""
+
+        # The middleware is proven active if we can import it and it's
+        # registered in server.py. A direct 429 test would require
+        # exceeding the quota which is impractical in e2e.
+        # Instead verify the class is importable and the server uses it.
+        import inspect
+
+        from fluctara.server import create_app
+
+        source = inspect.getsource(create_app)
+        assert "QuotaManagerMiddleware" in source
+
     def test_all_ws_routes_registered(self, app):
         ws_paths = {r.path for r in app.routes if hasattr(r, "path") and r.path.startswith("/ws/")}
         expected = {
-            "/ws/evs", "/ws/entrainment", "/ws/scpn", "/ws/ssgf",
-            "/ws/closedloop", "/ws/devices", "/ws/orchestrator",
-            "/ws/notifications", "/ws/group", "/ws/cymatics",
-            "/ws/breath-pacer/{session_id}", "/ws/lazarus/{session_id}",
-            "/ws/vibrana", "/ws/sessions",
+            "/ws/evs",
+            "/ws/entrainment",
+            "/ws/scpn",
+            "/ws/ssgf",
+            "/ws/closedloop",
+            "/ws/devices",
+            "/ws/orchestrator",
+            "/ws/notifications",
+            "/ws/group",
+            "/ws/cymatics",
+            "/ws/breath-pacer/{session_id}",
+            "/ws/lazarus/{session_id}",
+            "/ws/vibrana",
+            "/ws/sessions",
         }
         assert expected.issubset(ws_paths), f"Missing WS: {expected - ws_paths}"

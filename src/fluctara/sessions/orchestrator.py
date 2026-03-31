@@ -56,6 +56,9 @@ class SessionOrchestrator:
         self._session_store = None
         self._outcome_tracker = None
         self._device_id: str | None = None
+        self._lazarus = None
+        self._vibrana = None
+        self._atlas = None
 
     @property
     def state(self) -> SessionState:
@@ -78,6 +81,9 @@ class SessionOrchestrator:
                 "device_manager",
                 "session_store",
                 "outcome_tracker",
+                "lazarus",
+                "vibrana",
+                "atlas",
             ):
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
@@ -222,15 +228,38 @@ class SessionOrchestrator:
             with self._lock:
                 self._evs_scores.append(snap["evs_score"])
 
+        # Lazarus: evolve healing phases if active
+        lazarus_state = None
+        if self._lazarus is not None and self._lazarus.session is not None:
+            bio_coherence = device_data.get("coherence", 0.0)
+            lazarus_state = self._lazarus.update(dt=0.05, biometric_coherence=bio_coherence)
+
+        # Vibrana: sync visual parameters to current entrainment frequency
+        vibrana_sync = None
+        if self._vibrana is not None:
+            freq = snap.get("beat_hz", 10.0) if snap else 10.0
+            coherence = (
+                snap.get("evs_score", 0.0) / 100.0 if snap and snap.get("evs_score") else 0.0
+            )
+            vibrana_sync = self._vibrana.sync_with_entrainment(freq, coherence)
+
         elapsed = time.monotonic() - self._entraining_start if self._entraining_start else 0.0
         if self._config and elapsed >= self._config.target_duration_s:
             self._begin_cooldown()
             return self._make_telemetry(
-                SessionState.COOLDOWN, evs_snapshot=snap, adaptation=adaptation
+                SessionState.COOLDOWN,
+                evs_snapshot=snap,
+                adaptation=adaptation,
+                lazarus=lazarus_state,
+                vibrana=vibrana_sync,
             )
 
         return self._make_telemetry(
-            SessionState.ENTRAINING, evs_snapshot=snap, adaptation=adaptation
+            SessionState.ENTRAINING,
+            evs_snapshot=snap,
+            adaptation=adaptation,
+            lazarus=lazarus_state,
+            vibrana=vibrana_sync,
         )
 
     def _begin_cooldown(self) -> None:
@@ -284,6 +313,20 @@ class SessionOrchestrator:
 
         recs: list[dict[str, Any]] = []
         insights: dict[str, Any] = {}
+
+        # Atlas: add chakra mapping to insights based on dominant frequency
+        if self._atlas is not None:
+            for layer in range(1, 17):
+                chakra = self._atlas.scpn_layer_to_chakra(layer)
+                if chakra:
+                    insights.setdefault("chakra_activations", []).append(
+                        {"layer": layer, "chakra": chakra["name"]}
+                    )
+
+        # Lazarus: include healing summary if active
+        if self._lazarus is not None and self._lazarus.session is not None:
+            insights["lazarus"] = self._lazarus.end_session()
+
         if self._outcome_tracker is not None and self._protocol_id:
             outcome = self._outcome_tracker.record(
                 protocol_id=self._protocol_id,
@@ -334,6 +377,8 @@ class SessionOrchestrator:
         state: SessionState,
         evs_snapshot: dict[str, Any] | None = None,
         adaptation: dict[str, Any] | None = None,
+        lazarus: dict[str, Any] | None = None,
+        vibrana: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         event: dict[str, Any] = {
             "timestamp": time.time(),
@@ -345,6 +390,10 @@ class SessionOrchestrator:
             event["evs_snapshot"] = evs_snapshot
         if adaptation:
             event["adaptation"] = adaptation
+        if lazarus:
+            event["lazarus"] = lazarus
+        if vibrana:
+            event["vibrana"] = vibrana
         with self._lock:
             self._telemetry.append(event)
             if len(self._telemetry) > self.MAX_TELEMETRY:

@@ -23,6 +23,7 @@ from fluctara.config import DEFAULT_CORS_ORIGINS, load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
+from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 
@@ -79,6 +80,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(QuotaManagerMiddleware, default_tier="free")
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
