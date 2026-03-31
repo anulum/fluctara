@@ -114,6 +114,27 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
      └─────────────────────────────────┘
 ```
 
+## Native Rust Criterion Benchmarks
+
+| Benchmark | Native Rust | Via PyO3 |
+|-----------|------------|----------|
+| binaural 1s 44.1kHz | **1.49 ms** | ~2 ms |
+| isochronic 1s 44.1kHz | **1.70 ms** | ~2 ms |
+| pink noise 1s | **239 µs** | ~300 µs |
+| spatial 1s | **27 µs** | ~50 µs |
+| binaural 30 min | **6.23 s** | N/A |
+| pearson_r(1000) | **4.0 µs** | 32 µs |
+| lagged_correlation(7) | **4.3 µs** | ~8 µs |
+| PLL update | **11.7 ns** | 0.2 µs |
+| freq_tracker estimate | **433 ns** | 0.2 µs |
+| safety_kernel(10 tok) | **132 ns** | N/A |
+| safety_kernel(100 tok) | **954 ns** | N/A |
+| streaming_kernel(10 tok) | **2.50 µs** | N/A |
+| scorer_review | **2.52 µs** | N/A |
+| full_pipeline(10 tok) | **3.86 µs** | N/A |
+| SSGF decode 16×16 | **3.02 µs** | N/A |
+| physics noop | **592 ps** | N/A |
+
 ## Rust Acceleration Summary
 
 - **13 crates**, 518 tests, edition 2024
@@ -122,3 +143,4 @@ Device ──▶ Biometrics ──▶ ClosedLoop ──▶ Entrainment
 - Critical path: EVS (0.4 µs) + Entrainment (0.2 µs) + PLL (0.2 µs) = **<1 µs per tick**
 - Full pipeline tick with Lazarus + Vibrana: **121 µs**
 - 50 Hz real-time budget = 20 ms → **165× headroom**
+- Native PLL: **11.7 ns** — sub-nanosecond physics noop
