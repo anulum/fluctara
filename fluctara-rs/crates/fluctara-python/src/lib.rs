@@ -19,7 +19,7 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
-    AttractorType, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine, XRMapper, XRNode,
+    AttractorType, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine, XRMapper, XRNode, HapticPattern, SomaticEngine, SomaticNode,
     BinauralGenerator, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
     Position3D, SpatialProcessor,
     mixer::{CarrierConfig, MixerConfig},
@@ -984,6 +984,48 @@ fn py_map_metatron_xr(radius: f64) -> PyResult<Vec<PyObject>> {
         }
         Ok(py_nodes)
     })
+}
+
+// ─── Audio: PySomaticEngine ────────────────────────────────────────
+
+#[pyclass(name = "RustSomaticEngine")]
+struct PySomaticEngine {
+    inner: SomaticEngine,
+}
+
+#[pymethods]
+impl PySomaticEngine {
+    #[new]
+    #[pyo3(signature = (sample_rate = 44100))]
+    fn new(sample_rate: u32) -> Self {
+        Self { inner: SomaticEngine::new(sample_rate) }
+    }
+
+    #[pyo3(signature = (pattern, frequency_hz, base_intensity, duration_s))]
+    fn generate_pattern(&self, pattern: &str, frequency_hz: f64, base_intensity: f32, duration_s: f64) -> PyResult<Vec<f32>> {
+        let p = match pattern {
+            "sine" => HapticPattern::Sine,
+            "pulse" => HapticPattern::Pulse,
+            "wave" => HapticPattern::Wave,
+            "impulse" => HapticPattern::Impulse,
+            _ => return Err(PyValueError::new_err(format!("invalid haptic pattern: {}", pattern))),
+        };
+        Ok(self.inner.generate_pattern(p, frequency_hz, base_intensity, duration_s))
+    }
+
+    fn map_to_nodes(&self, frequencies: Vec<f64>) -> Vec<PyObject> {
+        let nodes = self.inner.map_to_nodes(&frequencies);
+        Python::with_gil(|py| {
+            nodes.into_iter().map(|n| {
+                let dict = pyo3::types::PyDict::new(py);
+                dict.set_item("id", n.id).unwrap();
+                dict.set_item("index", n.index).unwrap();
+                dict.set_item("label", n.label).unwrap();
+                dict.set_item("intensity", n.intensity).unwrap();
+                dict.to_object(py)
+            }).collect()
+        })
+    }
 }
 #[pyclass(name = "RustGenerativeEngine")]
 struct PyGenerativeEngine {
@@ -2471,6 +2513,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyMultiCarrierMixer>()?;
     m.add_class::<PyChaosEngine>()?;
     m.add_class::<PyGenerativeEngine>()?;
+    m.add_class::<PySomaticEngine>()?;
     // Signal processing
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;
