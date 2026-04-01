@@ -370,10 +370,20 @@ dependencies = [
  "fluctara-evs",
  "fluctara-physics",
  "fluctara-protocols",
+ "fluctara-sc",
  "fluctara-signal",
  "fluctara-ssgf",
  "fluctara-types",
  "pyo3",
+]
+
+[[package]]
+name = "fluctara-sc"
+version = "0.1.0"
+dependencies = [
+ "fluctara-types",
+ "rand",
+ "serde",
 ]
 
 [[package]]

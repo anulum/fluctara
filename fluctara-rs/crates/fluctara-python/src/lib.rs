@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -34,6 +35,7 @@ use fluctara_physics::{
     params::N_LAYERS,
 };
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};
+use fluctara_sc::StochasticSCPN;
 
 // ─── PyFluctaraConfig ───────────────────────────────────────────────
 
@@ -2528,6 +2530,34 @@ impl PyFederatedAggregator {
     }
 }
 
+
+// ─── Stochastic Computing: PyStochasticSCPN ───────────────────────
+
+#[pyclass(name = "RustStochasticSCPN")]
+struct PyStochasticSCPN {
+    inner: StochasticSCPN,
+}
+
+#[pymethods]
+impl PyStochasticSCPN {
+    #[new]
+    #[pyo3(signature = (num_oscillators, bit_len = 1024, dt = 0.01))]
+    fn new(num_oscillators: usize, bit_len: usize, dt: f64) -> Self {
+        Self {
+            inner: StochasticSCPN::new(num_oscillators, bit_len, dt),
+        }
+    }
+
+    fn step(&mut self) {
+        self.inner.step();
+    }
+
+    #[getter]
+    fn phases(&self) -> Vec<f64> {
+        self.inner.phases.clone()
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2597,6 +2627,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyLazarusEngine>()?;
     m.add_class::<PyFederatedAggregator>()?;
     m.add_class::<PyProtocolWeights>()?;
+    m.add_class::<PyStochasticSCPN>()?;
     // Cymatics
     m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Any
 
 try:
-    from fluctara_engine import RustL16Controller, RustSECFunctional, RustUPDEStepper
+    from fluctara_engine import RustL16Controller, RustSECFunctional, RustUPDEStepper, RustStochasticSCPN
 
     HAS_RUST = True
 except ImportError:
@@ -152,3 +152,43 @@ class SCPNBridge:
         self._r_global = state["r_global"]
         self._step_count = state["step_count"]
         self._prev_theta = None
+
+class StochasticSCPNBridge:
+    """Ultra-dense SCPN bridge utilizing bit-stream Stochastic Computing."""
+
+    def __init__(self, num_oscillators: int = 16, bit_len: int = 1024, dt: float = 0.01) -> None:
+        _require_rust()
+        self._engine = RustStochasticSCPN(num_oscillators, bit_len, dt)
+        self._step_count = 0
+        self._dt = dt
+
+    @property
+    def theta(self) -> list[float]:
+        return list(self._engine.phases)
+
+    @property
+    def r_global(self) -> float:
+        import math
+        # Calculate Kuramoto order parameter r
+        phases = self._engine.phases
+        if not phases: return 0.0
+        n = len(phases)
+        sum_cos = sum(math.cos(p) for p in phases)
+        sum_sin = sum(math.sin(p) for p in phases)
+        return math.sqrt(sum_cos**2 + sum_sin**2) / n
+
+    @property
+    def step_count(self) -> int:
+        return self._step_count
+
+    def step(self, n_steps: int = 1) -> UPDESnapshot:
+        for _ in range(n_steps):
+            self._engine.step()
+            self._step_count += 1
+            
+        return UPDESnapshot(
+            theta=self.theta,
+            t=self._step_count * self._dt,
+            r_global=self.r_global,
+            step_count=self._step_count,
+        )

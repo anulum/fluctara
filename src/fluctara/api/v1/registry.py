@@ -70,7 +70,6 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.federated"),
     LazyRouter("fluctara.api.v1.webxr"),
     LazyRouter("fluctara.api.v1.somatic"),
-    LazyRouter("fluctara.api.v1.federated"),
     LazyRouter("fluctara.api.v1.research"),
     LazyRouter("fluctara.api.v1.sdk"),
     LazyRouter("fluctara.api.v1.i18n"),
@@ -105,9 +104,6 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.vibrana"),
     LazyRouter("fluctara.api.v1.atlas"),
     LazyRouter("fluctara.api.v1.genus"),
-    LazyRouter("fluctara.api.v1.webxr"),
-    LazyRouter("fluctara.api.v1.somatic"),
-    LazyRouter("fluctara.api.v1.federated"),
 ]
 
 WS_ROUTERS: list[LazyRouter] = [

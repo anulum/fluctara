@@ -19,7 +19,7 @@ from fluctara.scpn.knowledge import KnowledgeStore
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 
-_bridge: SCPNBridge | None = None
+_bridge: SCPNBridge | StochasticSCPNBridge | None = None
 
 
 def _get_bridge() -> SCPNBridge:

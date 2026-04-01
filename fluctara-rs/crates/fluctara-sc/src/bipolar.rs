@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Bipolar Stochastic Encoding and Logic
+
+use rand::Rng;
+use std::ops::{BitXor, Not};
+
+/// Represents a stochastic bitstream using packed 64-bit blocks for efficiency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bitstream {
+    pub blocks: Vec<u64>,
+    pub bit_len: usize,
+}
+
+impl Bitstream {
+    /// Create an empty bitstream
+    pub fn new(bit_len: usize) -> Self {
+        let num_blocks = (bit_len + 63) / 64;
+        Self {
+            blocks: vec![0; num_blocks],
+            bit_len,
+        }
+    }
+
+    /// Generate a bipolar bitstream from a float in [-1.0, 1.0]
+    pub fn from_f64(value: f64, bit_len: usize) -> Self {
+        let mut bs = Self::new(bit_len);
+        let mut rng = rand::rng();
+        // Bipolar encoding: P(1) = (x + 1) / 2
+        let p = ((value + 1.0) / 2.0).clamp(0.0, 1.0);
+        let threshold = (p * (u64::MAX as f64)) as u64;
+
+        for block in &mut bs.blocks {
+            let mut current_block = 0u64;
+            for i in 0..64 {
+                if rng.random::<u64>() < threshold {
+                    current_block |= 1 << i;
+                }
+            }
+            *block = current_block;
+        }
+        bs
+    }
+
+    /// Decode bipolar bitstream back to f64
+    pub fn to_f64(&self) -> f64 {
+        let mut ones = 0;
+        let mut total = 0;
+        
+        for (i, &block) in self.blocks.iter().enumerate() {
+            let bits = if i == self.blocks.len() - 1 && self.bit_len % 64 != 0 {
+                // Mask the last block
+                let mask = (1u64 << (self.bit_len % 64)) - 1;
+                (block & mask).count_ones()
+            } else {
+                block.count_ones()
+            };
+            ones += bits;
+            total += if i == self.blocks.len() - 1 && self.bit_len % 64 != 0 {
+                self.bit_len % 64
+            } else {
+                64
+            };
+        }
+
+        let p = ones as f64 / total as f64;
+        // x = 2p - 1
+        2.0 * p - 1.0
+    }
+
+    /// Stochastic Multiplication using XNOR logic
+    /// P(A XNOR B) correctly computes A * B in bipolar logic.
+    pub fn mul(&self, other: &Self) -> Self {
+        assert_eq!(self.bit_len, other.bit_len);
+        let mut result = Self::new(self.bit_len);
+        for i in 0..self.blocks.len() {
+            // XNOR is NOT XOR
+            result.blocks[i] = !(self.blocks[i] ^ other.blocks[i]);
+        }
+        result
+    }
+
+    /// Scaled Addition using a MUX (multiplexer)
+    /// Performs (A + B) / 2 using a random 0.5 probability select line
+    pub fn add_scaled(&self, other: &Self) -> Self {
+        assert_eq!(self.bit_len, other.bit_len);
+        let mut result = Self::new(self.bit_len);
+        let mut rng = rand::rng();
+
+        for i in 0..self.blocks.len() {
+            let sel = rng.random::<u64>(); // 50% probability mask
+            // MUX logic: (A AND sel) OR (B AND NOT sel)
+            result.blocks[i] = (self.blocks[i] & sel) | (other.blocks[i] & !sel);
+        }
+        result
+    }
+}
+
+pub struct BipolarStochastic;
