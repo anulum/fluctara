@@ -103,6 +103,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.vibrana"),
     LazyRouter("fluctara.api.v1.atlas"),
     LazyRouter("fluctara.api.v1.genus"),
+    LazyRouter("fluctara.api.v1.webxr"),
 ]
 
 WS_ROUTERS: list[LazyRouter] = [

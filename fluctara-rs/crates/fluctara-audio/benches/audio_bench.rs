@@ -13,6 +13,7 @@ use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
 use fluctara_audio::noise::{NoiseColor, NoiseGenerator};
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
+use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 
 fn bench_binaural_1s(c: &mut Criterion) {
     let bg = BinauralGenerator::default();
@@ -66,6 +67,21 @@ fn bench_mixer_3_carriers_1s(c: &mut Criterion) {
     });
 }
 
+
+fn bench_generative_inference(c: &mut Criterion) {
+    let cfg = GenerativeConfig {
+        model_path: "non_existent.onnx".to_string(),
+        latent_dim: 128,
+        sample_rate: 44100,
+    };
+    let mut engine = GenerativeEngine::new(cfg);
+    let latent = engine.create_latent(400.0, 10.0, 0.5);
+    
+    c.bench_function("generative_fallback_1024", |b| {
+        b.iter(|| engine.generate(latent.clone()))
+    });
+}
+
 fn bench_binaural_30min(c: &mut Criterion) {
     let bg = BinauralGenerator::default();
     let samples = 44100 * 60 * 30; // 30 minutes
@@ -81,6 +97,7 @@ criterion_group!(
     bench_pink_noise_1s,
     bench_spatial_1s,
     bench_mixer_3_carriers_1s,
+    bench_generative_inference,
     bench_binaural_30min,
 );
 criterion_main!(benches);

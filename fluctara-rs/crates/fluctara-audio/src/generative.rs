@@ -56,3 +56,36 @@ impl GenerativeEngine {
         latent
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_latent_creation() {
+        let cfg = GenerativeConfig {
+            model_path: "missing.onnx".to_string(),
+            latent_dim: 16,
+            sample_rate: 44100,
+        };
+        let engine = GenerativeEngine::new(cfg);
+        let latent = engine.create_latent(400.0, 10.0, 0.5);
+        assert_eq!(latent.len(), 16);
+        // Verify deterministic mapping
+        let latent2 = engine.create_latent(400.0, 10.0, 0.5);
+        assert_eq!(latent, latent2);
+    }
+
+    #[test]
+    fn test_fallback_without_model() {
+        let cfg = GenerativeConfig {
+            model_path: "non_existent.onnx".to_string(),
+            latent_dim: 128,
+            sample_rate: 44100,
+        };
+        let mut engine = GenerativeEngine::new(cfg);
+        let samples = engine.generate(vec![0.0; 128]);
+        assert_eq!(samples.len(), 1024);
+        assert!(samples.iter().all(|&s| s == 0.0));
+    }
+}

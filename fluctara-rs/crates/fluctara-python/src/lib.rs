@@ -19,7 +19,7 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
-    AttractorType, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
+    AttractorType, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine, XRMapper, XRNode,
     BinauralGenerator, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
     Position3D, SpatialProcessor,
     mixer::{CarrierConfig, MixerConfig},
@@ -965,6 +965,26 @@ impl PySSGFEngine {
 
 // ─── Audio: PyGenerativeEngine ─────────────────────────────────────
 
+
+// ─── WebXR: Immersive Mapping ─────────────────────────────────────
+
+#[pyfunction]
+fn py_map_metatron_xr(radius: f64) -> PyResult<Vec<PyObject>> {
+    let nodes = XRMapper::map_metatron(radius);
+    Python::with_gil(|py| {
+        let mut py_nodes = Vec::new();
+        for n in nodes {
+            let dict = pyo3::types::PyDict::new(py);
+            dict.set_item("id", n.id)?;
+            dict.set_item("azimuth", n.position.azimuth)?;
+            dict.set_item("elevation", n.position.elevation)?;
+            dict.set_item("distance", n.position.distance)?;
+            dict.set_item("frequency_hz", n.frequency_hz)?;
+            py_nodes.push(dict.to_object(py));
+        }
+        Ok(py_nodes)
+    })
+}
 #[pyclass(name = "RustGenerativeEngine")]
 struct PyGenerativeEngine {
     inner: GenerativeEngine,
