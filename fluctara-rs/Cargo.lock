@@ -340,6 +340,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluctara-llm"
+version = "0.1.0"
+dependencies = [
+ "fluctara-types",
+ "ort",
+ "serde",
+]
+
+[[package]]
 name = "fluctara-physics"
 version = "0.1.0"
 dependencies = [
@@ -368,6 +377,7 @@ dependencies = [
  "fluctara-core",
  "fluctara-entrainment",
  "fluctara-evs",
+ "fluctara-llm",
  "fluctara-physics",
  "fluctara-protocols",
  "fluctara-sc",

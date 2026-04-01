@@ -1,0 +1,10 @@
+[package]
+name = "fluctara-llm"
+version = "0.1.0"
+edition = "2021"
+description = "Local ONNX-based LLM engine for Arcane Sapience integration"
+
+[dependencies]
+ort = { workspace = true }
+serde = { workspace = true }
+fluctara-types = { path = "../fluctara-types" }

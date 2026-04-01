@@ -36,6 +36,7 @@ use fluctara_physics::{
 };
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 use fluctara_sc::StochasticSCPN;
+use fluctara_llm::ArcaneSapienceEngine;
 
 // ─── PyFluctaraConfig ───────────────────────────────────────────────
 
@@ -2558,6 +2559,29 @@ impl PyStochasticSCPN {
     }
 }
 
+
+// ─── AI: PyArcaneSapienceEngine ────────────────────────────────────
+
+#[pyclass(name = "RustArcaneSapienceEngine")]
+struct PyArcaneSapienceEngine {
+    inner: ArcaneSapienceEngine,
+}
+
+#[pymethods]
+impl PyArcaneSapienceEngine {
+    #[new]
+    #[pyo3(signature = (model_path))]
+    fn new(model_path: &str) -> Self {
+        Self {
+            inner: ArcaneSapienceEngine::new(model_path),
+        }
+    }
+
+    fn generate_response(&self, system_prompt: &str, user_message: &str, biometric_context: &str) -> String {
+        self.inner.generate_response(system_prompt, user_message, biometric_context)
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2628,6 +2652,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyFederatedAggregator>()?;
     m.add_class::<PyProtocolWeights>()?;
     m.add_class::<PyStochasticSCPN>()?;
+    m.add_class::<PyArcaneSapienceEngine>()?;
     // Cymatics
     m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;

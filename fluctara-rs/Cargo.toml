@@ -9,12 +9,14 @@ members = [
     "crates/fluctara-ssgf",
     "crates/fluctara-signal",
     "crates/fluctara-sc",
+    "crates/fluctara-llm",
     "crates/fluctara-entrainment",
     "crates/fluctara-closedloop",
     "crates/fluctara-evs",
     "crates/fluctara-protocols",
     "crates/fluctara-analytics",
     "crates/fluctara-python", "crates/fluctara-wasm", "crates/fluctara-sc",
+    "crates/fluctara-llm", "crates/fluctara-llm",
 ]
 
 [workspace.package]
