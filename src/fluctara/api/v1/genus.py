@@ -55,6 +55,18 @@ class GenusSessionRequest(BaseModel):
     include_visual: bool = True
 
 
+
+class CognitiveScoreRequest(BaseModel):
+    user_id: str = "default"
+    correct: int | None = None
+    total: int | None = None
+    time_s: float | None = None
+    errors: int | None = None
+    version: str | None = None
+    word_count: int | None = None
+    response_ms: float | None = None
+    is_match: bool | None = None
+
 class CognitiveTestRequest(BaseModel):
     user_id: str = "default"
     test_type: str = "all"
@@ -90,3 +102,33 @@ def get_results(user_id: str) -> Any:
     from dataclasses import asdict
 
     return [asdict(r) for r in battery.get_results(user_id)]
+
+@router.post("/score/face-name")
+def score_face_name(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_face_name(req.user_id, req.correct or 0, req.total or 8)
+
+@router.post("/score/trail-making")
+def score_trail_making(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_trail_making(req.user_id, req.time_s or 0.0, req.errors or 0, req.version or "A")
+
+@router.post("/score/verbal-fluency")
+def score_verbal_fluency(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_verbal_fluency(req.user_id, req.word_count or 0)
+
+@router.post("/score/stroop")
+def score_stroop(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_stroop(req.user_id, req.response_ms or 0.0, req.errors or 0)
+
+@router.post("/score/n-back")
+def score_n_back(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_n_back(req.user_id, req.is_match or False, req.response_ms or 0.0)
+
+@router.post("/score/clock-drawing")
+def score_clock_drawing(req: CognitiveScoreRequest) -> Any:
+    b = _get_battery()
+    return b.score_clock_drawing(req.user_id, req.correct or 0)

@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from fluctara.scpn.bridge import HAS_RUST, SCPNBridge
+from fluctara.scpn.knowledge import KnowledgeStore
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 
@@ -79,3 +80,22 @@ async def scpn_reset() -> Any:
     if _bridge is not None:
         _bridge.reset()
     return {"status": "reset"}
+
+_store: KnowledgeStore | None = None
+
+def _get_store() -> KnowledgeStore:
+    global _store
+    if _store is None:
+        _store = KnowledgeStore()
+    return _store
+
+@router.get("/knowledge/search")
+async def search_knowledge(query: str) -> Any:
+    s = _get_store()
+    return {"query": query, "result": s.retrieve(query)}
+
+@router.post("/knowledge/sync")
+async def sync_knowledge(path: str = "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection/03_CODE/CLAUDE_RAG_GENERATION_SUITE/INTEGRATED_DATABASE/parameter_catalogue_integrated.json") -> Any:
+    s = _get_store()
+    count = s.load_from_catalogue(path)
+    return {"status": "synced", "parameters_loaded": count}

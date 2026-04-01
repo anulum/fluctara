@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Chaos Routes
+
+from __future__ import annotations
+
+def test_chaos_route_registered(client):
+    routes = [r.path for r in client.app.routes]
+    assert "/api/v1/audio/chaos" in routes
+
+def test_chaos_returns_503_without_rust(client):
+    try:
+        from fluctara_engine import RustChaosEngine # noqa: F401
+        return
+    except ImportError:
+        pass
+    resp = client.post("/api/v1/audio/chaos", json={})
+    assert resp.status_code == 503
+
+def test_chaos_returns_wav_with_rust(client):
+    try:
+        from fluctara_engine import RustChaosEngine # noqa: F401
+    except ImportError:
+        import pytest
+        pytest.skip("Rust engine not available")
+        
+    resp = client.post("/api/v1/audio/chaos", json={
+        "attractor_type": "lorenz",
+        "duration_s": 0.1
+    })
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"
+    assert len(resp.content) > 44 # WAV header size
+
+def test_binaural_chaos_route(client):
+    try:
+        from fluctara_engine import RustChaosEngine # noqa: F401
+    except ImportError:
+        import pytest
+        pytest.skip("Rust engine not available")
+    resp = client.post("/api/v1/audio/binaural/chaos", json={
+        "carrier_hz": 400, "beat_hz": 10, "chaos_type": "lorenz", "duration_s": 0.1
+    })
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"
+
+def test_isochronic_chaos_route(client):
+    try:
+        from fluctara_engine import RustChaosEngine # noqa: F401
+    except ImportError:
+        import pytest
+        pytest.skip("Rust engine not available")
+    resp = client.post("/api/v1/audio/isochronic/chaos", json={
+        "carrier_hz": 340, "pulse_hz": 40, "chaos_type": "rossler", "duration_s": 0.1
+    })
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"

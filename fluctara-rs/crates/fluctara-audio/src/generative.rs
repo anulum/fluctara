@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// Fluctara — Generative AI Soundscapes
+
+use ort::session::Session;
+use ort::value::Value;
+use std::path::Path;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GenerativeConfig {
+    pub model_path: String,
+    pub latent_dim: usize,
+    pub sample_rate: u32,
+}
+
+pub struct GenerativeEngine {
+    session: Option<Session>,
+    config: GenerativeConfig,
+}
+
+impl GenerativeEngine {
+    pub fn new(config: GenerativeConfig) -> Self {
+        let session = if Path::new(&config.model_path).exists() {
+            Session::builder()
+                .unwrap()
+                .commit_from_file(&config.model_path)
+                .ok()
+        } else {
+            None
+        };
+
+        Self { session, config }
+    }
+
+    /// Generate audio block conditioned by a latent vector.
+    pub fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
+        let Some(ref mut session) = self.session else {
+            return vec![0.0; 1024]; 
+        };
+
+        let input_value = Value::from_array((vec![1, self.config.latent_dim], latent)).unwrap();
+        let outputs = session.run(vec![("input", input_value)]).unwrap();
+        let output_tensor = outputs["output"].try_extract_tensor::<f32>().unwrap();
+        
+        output_tensor.1.to_vec()
+    }
+
+    /// Condition latent space based on entrainment frequencies.
+    pub fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
+        let mut latent = vec![0.0f32; self.config.latent_dim];
+        for i in 0..latent.len() {
+            let freq = if i % 2 == 0 { carrier_hz } else { beat_hz };
+            latent[i] = (freq * (i + 1) as f64 * phase).sin() as f32;
+        }
+        latent
+    }
+}

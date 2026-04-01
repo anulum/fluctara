@@ -21,6 +21,30 @@ use crate::isochronic::IsochronicGenerator;
 
 /// Golden ratio for phase offset calculation.
 const PHI: f64 = 1.618_033_988_749_895;
+/// Metatron Cube node for body mapping.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MetatronNode {
+    CoreTorso,
+    HeadCrown,
+    UpperLimbProximal,
+    UpperLimbDistal,
+    PelvisRoot,
+    LowerLimbProximal,
+    LowerLimbDistal,
+}
+
+/// TCM Five Elements.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TcmElement {
+    Wood,
+    Fire,
+    Earth,
+    Metal,
+    Water,
+}
+
 
 /// Carrier modulation type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,10 +60,10 @@ pub struct CarrierConfig {
     pub beat_hz: f64,
     pub amplitude: f32,
     pub carrier_type: CarrierType,
-    /// Duty cycle for isochronic mode, in [0, 1].
     pub duty_cycle: f64,
-    /// Edge smoothing samples for isochronic mode.
     pub edge_samples: usize,
+    pub node: Option<MetatronNode>,
+    pub element: Option<TcmElement>,
 }
 
 impl CarrierConfig {
@@ -51,6 +75,8 @@ impl CarrierConfig {
             carrier_type: CarrierType::Binaural,
             duty_cycle: 0.5,
             edge_samples: 220,
+            node: None,
+            element: None,
         }
     }
 
@@ -62,6 +88,8 @@ impl CarrierConfig {
             carrier_type: CarrierType::Isochronic,
             duty_cycle: 0.5,
             edge_samples: 220,
+            node: None,
+            element: None,
         }
     }
 }
@@ -178,6 +206,36 @@ impl MultiCarrierMixer {
 
     /// Generate mixed stereo output for `num_samples` samples.
     /// Returns (left, right).
+    /// Generate multi-channel audio buffers. Returns Map of (ChannelID, Buffer).
+    pub fn generate_multichannel(&self, num_samples: usize) -> std::collections::HashMap<String, Vec<f32>> {
+        let mut outputs = std::collections::HashMap::new();
+        
+        for (i, cfg) in self.config.carriers.iter().enumerate() {
+            let mut buf = vec![0.0f32; num_samples];
+            let channel_id = if let Some(node) = cfg.node {
+                format!("ch_{}_{:?}", i, node)
+            } else {
+                format!("ch_{}", i)
+            };
+
+            let amp = cfg.amplitude * self.config.master_amplitude;
+            
+            match cfg.carrier_type {
+                CarrierType::Binaural => {
+                    let mut r_buf = vec![0.0f32; num_samples];
+                    self.binaural.generate_into(cfg.carrier_hz, cfg.beat_hz, amp, 0.0, &mut buf, &mut r_buf);
+                    outputs.insert(format!("{}_L", channel_id), buf);
+                    outputs.insert(format!("{}_R", channel_id), r_buf);
+                }
+                CarrierType::Isochronic => {
+                    self.isochronic.generate_into(cfg.carrier_hz, cfg.beat_hz, amp, cfg.duty_cycle, cfg.edge_samples, &mut buf);
+                    outputs.insert(channel_id, buf);
+                }
+            }
+        }
+        outputs
+    }
+
     pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];

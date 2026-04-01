@@ -53,13 +53,13 @@ class GeometryPattern(StrEnum):
     SRI_YANTRA = "sri_yantra"
 
 
-MODE_FREQUENCIES: dict[VIBRANAMode, tuple[float, float]] = {
-    VIBRANAMode.THEURGIC: (7.83, 15.66),  # Schumann fundamental + 1st harmonic
-    VIBRANAMode.HEALING: (10.0, 40.0),
-    VIBRANAMode.MEDITATION: (6.0, 10.0),
-    VIBRANAMode.COSMIC: (7.83, 14.3),
-    VIBRANAMode.FOCUS: (14.0, 30.0),
-    VIBRANAMode.CREATIVITY: (8.0, 12.0),
+MODE_FREQUENCIES: dict[VIBRANAMode, dict[str, float]] = {
+    VIBRANAMode.THEURGIC: {"base": 7.83, "harmonic": 14.3},
+    VIBRANAMode.HEALING: {"base": 528.0, "harmonic": 432.0},
+    VIBRANAMode.MEDITATION: {"base": 4.0, "harmonic": 7.83},
+    VIBRANAMode.COSMIC: {"base": 136.1, "harmonic": 272.2},
+    VIBRANAMode.FOCUS: {"base": 14.0, "harmonic": 18.0},
+    VIBRANAMode.CREATIVITY: {"base": 10.0, "harmonic": 12.0},
 }
 
 MODE_COLORS: dict[VIBRANAMode, dict[str, str]] = {
@@ -150,6 +150,29 @@ class VIBRANAEngine:
         valid = [i for i in indices if 0 <= i < 13]
         self._state.active_petals = valid
         return valid
+
+    def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[np.ndarray, np.ndarray]:
+        """Generate mode-specific sacred geometry audio."""
+        from fluctara.audio.engine import AudioEngine, BinauralParams, MixerParams
+        
+        engine = AudioEngine(sample_rate)
+        mode = self._state.mode
+        freqs = MODE_FREQUENCIES[mode]
+        base = freqs["base"]
+        harmonic = freqs["harmonic"]
+        
+        if mode in [VIBRANAMode.THEURGIC, VIBRANAMode.MEDITATION, VIBRANAMode.CREATIVITY]:
+            # Use binaural for these
+            p = BinauralParams(carrier_hz=base * 20 if base < 20 else base, beat_hz=base if base < 20 else 10.0)
+            return engine.binaural(p, duration_s)
+        else:
+            # Use multi-carrier for others
+            carriers = [
+                {"type": "sine", "frequency": base, "amplitude": 0.5},
+                {"type": "sine", "frequency": harmonic, "amplitude": 0.3}
+            ]
+            params = MixerParams(carriers=carriers, master_amplitude=self._state.field_strength)
+            return engine.mix(params, duration_s)
 
     def calculate_geometry(self, pattern: str | None = None) -> dict[str, Any]:
         p = GeometryPattern(pattern) if pattern else self._state.pattern

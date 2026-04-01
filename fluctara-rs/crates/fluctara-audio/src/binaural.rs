@@ -60,6 +60,37 @@ impl BinauralGenerator {
     }
 
     /// Generate stereo binaural beat, returning (left, right) buffers.
+    /// Generate chaos-modulated binaural beat.
+    pub fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        chaos_engine: &mut crate::chaos::ChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let mut left = vec![0.0f32; num_samples];
+        let mut right = vec![0.0f32; num_samples];
+        let amp = amplitude as f64;
+        let omega_l = TAU * carrier_hz;
+        let omega_r = TAU * (carrier_hz + beat_hz);
+        let dt = self.inv_sr;
+        let intensity = chaos_intensity as f64;
+
+        for i in 0..num_samples {
+            let t = i as f64 * dt;
+            let p = chaos_engine.step();
+            let chaos_val = 0.5 * p.x + 0.3 * p.y + 0.2 * p.z;
+            let mod_amp = amp * (1.0 + intensity * (chaos_val / 20.0)).max(0.0);
+
+            left[i] = (mod_amp * (omega_l * t + phase_offset).sin()) as f32;
+            right[i] = (mod_amp * (omega_r * t + phase_offset).sin()) as f32;
+        }
+        (left, right)
+    }
+
     pub fn generate(
         &self,
         carrier_hz: f64,

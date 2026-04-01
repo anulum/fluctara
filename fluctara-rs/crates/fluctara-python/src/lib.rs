@@ -19,6 +19,7 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
+    AttractorType, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
     BinauralGenerator, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
     Position3D, SpatialProcessor,
     mixer::{CarrierConfig, MixerConfig},
@@ -958,6 +959,73 @@ impl PySSGFEngine {
 
 // ─── Audio: PyBinauralGenerator ──────────────────────────────────────
 
+
+// ─── Audio: PyChaosEngine ──────────────────────────────────────────
+
+
+// ─── Audio: PyGenerativeEngine ─────────────────────────────────────
+
+#[pyclass(name = "RustGenerativeEngine")]
+struct PyGenerativeEngine {
+    inner: GenerativeEngine,
+}
+
+#[pymethods]
+impl PyGenerativeEngine {
+    #[new]
+    #[pyo3(signature = (model_path, latent_dim = 128, sample_rate = 44100))]
+    fn new(model_path: String, latent_dim: usize, sample_rate: u32) -> Self {
+        let cfg = GenerativeConfig { model_path, latent_dim, sample_rate };
+        Self { inner: GenerativeEngine::new(cfg) }
+    }
+
+    fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
+        self.inner.generate(latent)
+    }
+
+    fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
+        self.inner.create_latent(carrier_hz, beat_hz, phase)
+    }
+}
+#[pyclass(name = "RustChaosEngine")]
+struct PyChaosEngine {
+    inner: ChaosEngine,
+}
+
+#[pymethods]
+impl PyChaosEngine {
+    #[new]
+    #[pyo3(signature = (attractor_type = "lorenz", dt = 0.01))]
+    fn new(attractor_type: &str, dt: f64) -> PyResult<Self> {
+        let at = match attractor_type {
+            "lorenz" => AttractorType::Lorenz,
+            "rossler" => AttractorType::Rossler,
+            "chen" => AttractorType::Chen,
+            "sprott" => AttractorType::Sprott,
+            "chua" => AttractorType::Chua,
+            "halvorsen" => AttractorType::Halvorsen,
+            "thomas" => AttractorType::Thomas,
+            "aizawa" => AttractorType::Aizawa,
+            _ => return Err(PyValueError::new_err(format!("invalid attractor type: {}", attractor_type))),
+        };
+        Ok(Self {
+            inner: ChaosEngine::new(at, dt),
+        })
+    }
+
+    fn set_state(&mut self, x: f64, y: f64, z: f64) {
+        self.inner.set_state(ChaosPoint::new(x, y, z));
+    }
+
+    fn step(&mut self) -> (f64, f64, f64) {
+        let p = self.inner.step();
+        (p.x, p.y, p.z)
+    }
+
+    fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
+        self.inner.generate_modulation(n)
+    }
+}
 #[pyclass(name = "RustBinauralGenerator")]
 struct PyBinauralGenerator {
     inner: BinauralGenerator,
@@ -985,6 +1053,28 @@ impl PyBinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         self.inner
             .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
+    }
+
+    #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, num_samples))]
+    fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        self.inner.generate_chaos_modulated(
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            phase_offset,
+            &mut chaos_engine.inner,
+            chaos_intensity,
+            num_samples,
+        )
     }
 
     #[getter]
@@ -1027,6 +1117,30 @@ impl PyIsochronicGenerator {
             amplitude,
             duty_cycle,
             edge_samples,
+            num_samples,
+        )
+    }
+
+    #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, num_samples))]
+    fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        self.inner.generate_chaos_modulated(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            edge_samples,
+            &mut chaos_engine.inner,
+            chaos_intensity,
             num_samples,
         )
     }
@@ -1212,6 +1326,11 @@ impl PyMultiCarrierMixer {
     }
 
     /// Generate mixed stereo output. Returns (left, right).
+
+    /// Generate multi-channel buffers. Returns dict {id: [samples]}.
+    fn generate_multichannel(&self, num_samples: usize) -> std::collections::HashMap<String, Vec<f32>> {
+        self.inner.generate_multichannel(num_samples)
+    }
     fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         self.inner.generate(num_samples)
     }
@@ -2330,6 +2449,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyNoiseGenerator>()?;
     m.add_class::<PySpatialProcessor>()?;
     m.add_class::<PyMultiCarrierMixer>()?;
+    m.add_class::<PyChaosEngine>()?;
+    m.add_class::<PyGenerativeEngine>()?;
     // Signal processing
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;
