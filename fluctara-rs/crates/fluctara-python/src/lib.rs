@@ -2044,7 +2044,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
+use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion, FederatedAggregator, ProtocolWeights};
 use fluctara_protocols::{breath, iaf, pac, pll};
 use fluctara_signal::voice_analysis as rust_voice;
 
@@ -2483,6 +2483,51 @@ fn py_std_dev(data: Vec<f64>) -> f64 {
     fluctara_analytics::wellness::std_dev(&data)
 }
 
+
+// ─── Analytics: Federated Aggregator ──────────────────────────────
+
+#[pyclass(name = "RustProtocolWeights")]
+#[derive(Clone)]
+struct PyProtocolWeights {
+    inner: ProtocolWeights,
+}
+
+#[pymethods]
+impl PyProtocolWeights {
+    #[new]
+    fn new(protocol_id: String, parameters: std::collections::HashMap<String, f64>, evs_score: f64) -> Self {
+        Self {
+            inner: ProtocolWeights { protocol_id, parameters, evs_score }
+        }
+    }
+
+    #[getter]
+    fn protocol_id(&self) -> String { self.inner.protocol_id.clone() }
+    #[getter]
+    fn parameters(&self) -> std::collections::HashMap<String, f64> { self.inner.parameters.clone() }
+    #[getter]
+    fn evs_score(&self) -> f64 { self.inner.evs_score }
+}
+
+#[pyclass(name = "RustFederatedAggregator")]
+struct PyFederatedAggregator {
+    inner: FederatedAggregator,
+}
+
+#[pymethods]
+impl PyFederatedAggregator {
+    #[new]
+    #[pyo3(signature = (epsilon = 1.0))]
+    fn new(epsilon: f64) -> Self {
+        Self { inner: FederatedAggregator::new(epsilon) }
+    }
+
+    fn aggregate(&self, updates: Vec<PyProtocolWeights>) -> Option<PyProtocolWeights> {
+        let weights: Vec<ProtocolWeights> = updates.into_iter().map(|pw| pw.inner).collect();
+        self.inner.aggregate(weights).map(|inner| PyProtocolWeights { inner })
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2550,6 +2595,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_welch_psd, m)?)?;
     // Lazarus Kuramoto engine
     m.add_class::<PyLazarusEngine>()?;
+    m.add_class::<PyFederatedAggregator>()?;
+    m.add_class::<PyProtocolWeights>()?;
     // Cymatics
     m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;
