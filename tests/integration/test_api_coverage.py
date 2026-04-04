@@ -1213,10 +1213,10 @@ class TestMultitenant:
         r6 = client.get(f"/api/v1/tenants/{tid}/members")
         assert r6.status_code == 200
 
-        r7 = client.delete(f"/api/v1/tenants/{tid}/members")
+        r7 = client.delete(f"/api/v1/tenants/{tid}/members/mu1")
         assert r7.status_code == 200
 
-        r8 = client.patch(f"/api/v1/tenants/{tid}/members")
+        r8 = client.patch(f"/api/v1/tenants/{tid}/members/mu1/role?role=member")
         assert r8.status_code == 200
 
     def test_usage(self, client):
