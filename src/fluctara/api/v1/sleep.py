@@ -94,9 +94,10 @@ def list_sessions(
 @router.post("/circadian/profile")
 def set_circadian(
     req: CircadianRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return eng.set_circadian_profile(req.user_id, req.chronotype, req.wake_time, req.sleep_time)
+    return eng.set_circadian_profile(user_id, req.chronotype, req.wake_time, req.sleep_time)
 
 
 @router.get("/circadian")
