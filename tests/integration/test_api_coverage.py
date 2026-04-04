@@ -561,7 +561,7 @@ class TestCollab:
         ch = client.post("/api/v1/collab/channels", json={"name": "typing_ch"}).json()
         ch_id = ch["channel_id"]
 
-        r = client.post(f"/api/v1/collab/channels/{ch_id}/typing", json={})
+        r = client.post(f"/api/v1/collab/channels/{ch_id}/typing", json={"user_id": "test_user"})
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
