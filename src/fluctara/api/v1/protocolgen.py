@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.protocolgen.engine import ProtocolGenEngine
 from fluctara.protocolgen.orm_engine import ORMProtocolGenEngine
@@ -144,6 +145,6 @@ def predict_efficacy(goal: str, user_id: str = "") -> Any:
     return _get_inmem().predict_efficacy(goal, user_id)
 
 
-@router.get("/recommendations/{user_id}")
-def recommend_goals(user_id: str) -> Any:
+@router.get("/recommendations")
+def recommend_goals(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"recommendations": _get_inmem().recommend_goals(user_id)}

@@ -111,14 +111,14 @@ def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -
     return {"members": eng.list_members()}
 
 
-@router.delete("/{tenant_id}/members/{user_id}")
-def remove_member(tenant_id: str, user_id: str) -> Any:
+@router.delete("/{tenant_id}/members/{member_id}")
+def remove_member(tenant_id: str, member_id: str) -> Any:
     return {"removed": True}
 
 
-@router.patch("/{tenant_id}/members/{user_id}/role")
-def update_role(tenant_id: str, user_id: str, role: str) -> Any:
-    return {"user_id": user_id, "role": role}
+@router.patch("/{tenant_id}/members/{member_id}/role")
+def update_role(tenant_id: str, member_id: str, role: str) -> Any:
+    return {"user_id": member_id, "role": role}
 
 
 @router.get("/{tenant_id}/usage")

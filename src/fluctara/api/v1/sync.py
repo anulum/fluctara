@@ -12,9 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.platform.cloud_sync import CloudSyncEngine
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
@@ -55,8 +56,8 @@ def backup_session(req: BackupRequest) -> Any:
     return asdict(result)
 
 
-@router.get("/backups/{user_id}")
-def get_backups(user_id: str, limit: int = 50) -> Any:
+@router.get("/backups")
+def get_backups(user_id: str = Depends(get_current_user_id), limit: int = 50) -> Any:
     return {"backups": [asdict(b) for b in _lazy().get_backups(user_id, limit)]}
 
 

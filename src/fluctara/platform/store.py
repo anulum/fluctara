@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -51,12 +52,12 @@ def hash_password(password: str) -> str:
 
 def _verify_hash(password: str, stored: str) -> bool:
     if ":" not in stored:
-        # Legacy SHA-256 hash (no salt) — compare directly
-        return hashlib.sha256(password.encode()).hexdigest() == stored
+        candidate = hashlib.sha256(password.encode()).hexdigest()
+        return hmac.compare_digest(candidate, stored)
     salt_hex, dk_hex = stored.split(":", 1)
     salt = bytes.fromhex(salt_hex)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations=600_000)
-    return dk.hex() == dk_hex
+    return hmac.compare_digest(dk.hex(), dk_hex)
 
 
 class UserStore:

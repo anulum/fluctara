@@ -48,9 +48,9 @@ class KnowledgeStore:
                 matches.append(f"{key} is {value}")
         return "; ".join(matches) if matches else None
 
-    def load_from_catalogue(self, path: str | Path) -> int:
-        """Load parameters from a JSON catalogue file."""
-        p = Path(path)
+    def load_from_catalogue(self) -> int:
+        """Load parameters from the bundled SCPN catalogue."""
+        p = Path(__file__).parent / "data" / "parameter_catalogue.json"
         if not p.exists():
             return 0
         with open(p) as f:

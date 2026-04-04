@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.gamification.engine import (
     LEVEL_XP,
@@ -133,9 +134,9 @@ def update_streak(
     return eng.update_streak(req.user_id)
 
 
-@router.get("/progress/{user_id}")
+@router.get("/progress")
 def get_progress(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     return eng.get_progress(user_id)
@@ -166,9 +167,9 @@ def check_achievements(
     return {"earned": eng.check_achievements(req.user_id, req.stats)}
 
 
-@router.get("/achievements/user/{user_id}")
+@router.get("/achievements/user")
 def get_user_achievements(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
@@ -306,18 +307,19 @@ def get_global_leaderboard(
     return {"leaderboard": eng.get_global_leaderboard(limit, offset)}
 
 
-@router.post("/leaderboard/friends/{user_id}")
+@router.post("/leaderboard/friends")
 def add_friend(
-    user_id: str,
     req: AddFriendRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
+
     return eng.add_friend(user_id, req.friend_id)
 
 
-@router.get("/leaderboard/friends/{user_id}")
+@router.get("/leaderboard/friends")
 def get_friends_leaderboard(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     return {"leaderboard": eng.get_friends_leaderboard(user_id)}
@@ -366,9 +368,9 @@ def redeem_reward(
 # --- Summary ---
 
 
-@router.get("/summary/{user_id}")
+@router.get("/summary")
 def get_summary(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     return eng.get_summary(user_id)

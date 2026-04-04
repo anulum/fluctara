@@ -15,12 +15,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
-
 
 _inmem: NotificationEngine | None = None
 
@@ -94,18 +94,20 @@ def send_notification(req: SendRequest) -> Any:
     return asdict(n)
 
 
-@router.get("/{user_id}")
-def list_notifications(user_id: str, limit: int = 50, status: str | None = None) -> Any:
+@router.get("")
+def list_notifications(
+    user_id: str = Depends(get_current_user_id), limit: int = 50, status: str | None = None
+) -> Any:
     return {"notifications": _get_inmem().list_notifications(user_id, limit, status)}
 
 
-@router.get("/{user_id}/unread_count")
-def unread_count(user_id: str) -> Any:
+@router.get("/unread_count")
+def unread_count(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"unread": _get_inmem().unread_count(user_id)}
 
 
-@router.get("/{user_id}/stats")
-def user_stats(user_id: str) -> Any:
+@router.get("/stats")
+def user_stats(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().user_stats(user_id)
 
 
@@ -123,8 +125,8 @@ def dismiss(notification_id: str) -> Any:
     return {"dismissed": True}
 
 
-@router.post("/{user_id}/read_all")
-def mark_all_read(user_id: str) -> Any:
+@router.post("/read_all")
+def mark_all_read(user_id: str = Depends(get_current_user_id)) -> Any:
     count = _get_inmem().mark_all_read(user_id)
     return {"marked_read": count}
 
@@ -143,8 +145,8 @@ def create_rule(req: RuleRequest) -> Any:
     return asdict(rule)
 
 
-@router.get("/rules/{user_id}")
-def list_rules(user_id: str) -> Any:
+@router.get("/rules")
+def list_rules(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"rules": _get_inmem().list_rules(user_id)}
 
 
@@ -172,13 +174,13 @@ def list_escalation() -> Any:
     return {"policies": _get_inmem().list_escalation_policies()}
 
 
-@router.get("/preferences/{user_id}")
-def get_preferences(user_id: str) -> Any:
+@router.get("/preferences")
+def get_preferences(user_id: str = Depends(get_current_user_id)) -> Any:
     return asdict(_get_inmem().get_preferences(user_id))
 
 
-@router.put("/preferences/{user_id}")
-def update_preferences(user_id: str, req: PreferencesRequest) -> Any:
+@router.put("/preferences")
+def update_preferences(req: PreferencesRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     prefs = _get_inmem().update_preferences(
         user_id,
         req.enabled_channels,

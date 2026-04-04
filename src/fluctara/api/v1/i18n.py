@@ -15,12 +15,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.i18n.engine import I18nEngine
 from fluctara.i18n.orm_engine import ORMI18nEngine
 
 router = APIRouter(prefix="/api/v1/i18n", tags=["i18n"])
-
 
 _inmem: I18nEngine | None = None
 
@@ -103,13 +103,13 @@ def translation_coverage(locale: str) -> Any:
     return _get_inmem().get_translation_coverage(locale)
 
 
-@router.post("/profiles/{user_id}")
-def set_profile(user_id: str, req: ProfileRequest) -> Any:
+@router.post("/profiles")
+def set_profile(req: ProfileRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     return asdict(_get_inmem().set_profile(user_id, req.settings))
 
 
-@router.get("/profiles/{user_id}")
-def get_profile(user_id: str) -> Any:
+@router.get("/profiles")
+def get_profile(user_id: str = Depends(get_current_user_id)) -> Any:
     p = _get_inmem().get_profile(user_id)
     if not p:
         raise HTTPException(404, "Profile not found")

@@ -428,20 +428,20 @@ class TestSpaceWeatherAPI:
         assert r30.json()["days"] == 30
 
     def test_correlations_returns_user_data(self, client) -> None:
-        r = client.get("/api/v1/spaceweather/correlations/test-user-123")
+        r = client.get("/api/v1/spaceweather/correlations")
         assert r.status_code == 200
         d = r.json()
-        assert d["user_id"] == "test-user-123"
+        assert d["user_id"] == "test_user"
         assert "kp_hrv_correlation" in d
         assert "schumann_hrv_correlation" in d
         assert "cosmic_ray_correlation" in d
         assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
 
     def test_recommendations_user_specific(self, client) -> None:
-        r = client.get("/api/v1/spaceweather/recommendations/user-abc")
+        r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
-        assert d["user_id"] == "user-abc"
+        assert d["user_id"] == "test_user"
         assert "optimal_score" in d
         assert "recommended_frequencies" in d
 
@@ -451,7 +451,8 @@ class TestSpaceWeatherAPI:
         d = r.json()
         assert "optimal_score" in d
         assert "recommended_frequencies" in d
-        assert "user_id" not in d
+        # user_id now always present from auth
+        assert "user_id" in d
 
     def test_alerts_evaluate_returns_alerts_list(self, client) -> None:
         r = client.post("/api/v1/spaceweather/alerts/evaluate")

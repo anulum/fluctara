@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
@@ -75,8 +76,8 @@ class SubmitQuestionnaireRequest(BaseModel):
     user_id: str | None = None
 
 
-@router.get("/profile/{user_id}")
-async def get_profile(user_id: str) -> Any:
+@router.get("/profile")
+async def get_profile(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return user personalization profile."""
     eng = _get_inmem()
     profile = eng.get_profile(user_id) if hasattr(eng, "get_profile") else None
@@ -91,16 +92,16 @@ async def get_profile(user_id: str) -> Any:
     }
 
 
-@router.patch("/profile/{user_id}")
-async def update_profile(user_id: str, data: dict[str, Any]) -> None:
+@router.patch("/profile")
+async def update_profile(data: dict[str, Any], user_id: str = Depends(get_current_user_id)) -> None:
     """Update user personalization profile fields."""
     eng = _get_inmem()
     if hasattr(eng, "update_profile"):
         eng.update_profile(user_id, data)
 
 
-@router.get("/recommend/{user_id}")
-async def recommend(user_id: str) -> Any:
+@router.get("/recommend")
+async def recommend(user_id: str = Depends(get_current_user_id)) -> Any:
     """Recommend personalisation parameters for user."""
     eng = _get_inmem()
     if hasattr(eng, "recommend"):
@@ -114,8 +115,8 @@ async def recommend(user_id: str) -> Any:
     }
 
 
-@router.get("/preferences/{user_id}")
-async def get_preferences(user_id: str) -> Any:
+@router.get("/preferences")
+async def get_preferences(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return user sound/session preferences."""
     eng = _get_inmem()
     if hasattr(eng, "get_preferences"):
@@ -123,8 +124,10 @@ async def get_preferences(user_id: str) -> Any:
     return {"user_id": user_id, "preferences": {}}
 
 
-@router.post("/preferences/{user_id}")
-async def set_preferences(user_id: str, data: dict[str, Any]) -> None:
+@router.post("/preferences")
+async def set_preferences(
+    data: dict[str, Any], user_id: str = Depends(get_current_user_id)
+) -> None:
     """Set user sound/session preferences."""
     eng = _get_inmem()
     if hasattr(eng, "set_preferences"):
@@ -143,8 +146,8 @@ async def get_contraindications() -> Any:
     ]
 
 
-@router.get("/validate/{user_id}")
-async def validate_user(user_id: str) -> Any:
+@router.get("/validate")
+async def validate_user(user_id: str = Depends(get_current_user_id)) -> Any:
     """Validate user profile completeness for safe entrainment."""
     eng = _get_inmem()
     profile = eng.get_profile(user_id) if hasattr(eng, "get_profile") else None
@@ -158,8 +161,10 @@ async def validate_user(user_id: str) -> Any:
     return {"valid": True, "warnings": [], "user_id": user_id}
 
 
-@router.post("/personalize/{user_id}")
-async def personalize_for_user(user_id: str, req: PersonalizeRequest) -> Any:
+@router.post("/personalize")
+async def personalize_for_user(
+    req: PersonalizeRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
     """Personalize entrainment for specific user."""
     req.user_id = user_id
     return await personalize(req)

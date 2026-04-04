@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -69,8 +70,8 @@ def analyze_voice(req: AnalyzeRequest) -> Any:
     return asdict(result)
 
 
-@router.get("/voice/history/{user_id}")
-def voice_history(user_id: str, limit: int = 20) -> Any:
+@router.get("/voice/history")
+def voice_history(user_id: str = Depends(get_current_user_id), limit: int = 20) -> Any:
     return {"history": _get_inmem().get_biomarker_history(user_id, limit)}
 
 
@@ -93,16 +94,16 @@ def soundscape_types() -> Any:
     return {"types": _get_inmem().get_soundscape_types()}
 
 
-@router.post("/twin/{user_id}")
-def update_twin(user_id: str, req: TwinUpdateRequest) -> Any:
+@router.post("/twin")
+def update_twin(req: TwinUpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     twin = _get_inmem().update_twin(
         user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence
     )
     return asdict(twin)
 
 
-@router.get("/twin/{user_id}")
-def get_twin(user_id: str) -> Any:
+@router.get("/twin")
+def get_twin(user_id: str = Depends(get_current_user_id)) -> Any:
     twin = _get_inmem().get_twin(user_id)
     if not twin:
         raise HTTPException(404, "No digital twin found")

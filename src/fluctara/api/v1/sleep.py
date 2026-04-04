@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.sleep.orm_engine import ORMSleepEngine
 
@@ -93,14 +94,15 @@ def list_sessions(
 @router.post("/circadian/profile")
 def set_circadian(
     req: CircadianRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return eng.set_circadian_profile(req.user_id, req.chronotype, req.wake_time, req.sleep_time)
+    return eng.set_circadian_profile(user_id, req.chronotype, req.wake_time, req.sleep_time)
 
 
-@router.get("/circadian/{user_id}")
+@router.get("/circadian")
 def get_circadian(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
     p = eng.get_circadian_profile(user_id)
@@ -109,9 +111,9 @@ def get_circadian(
     return p
 
 
-@router.get("/circadian/{user_id}/recommend")
+@router.get("/circadian/recommend")
 def circadian_recommend(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     hour: int = 12,
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:

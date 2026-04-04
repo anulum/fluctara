@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.wellnessai.engine import (
     PredictionType,
@@ -111,8 +112,10 @@ def record_batch(req: BatchRequest) -> Any:
     return _get_inmem().record_batch(req.user_id, points)
 
 
-@router.get("/data/{user_id}/history")
-def get_history(user_id: str, metric: str | None = None, limit: int = 100) -> Any:
+@router.get("/data/history")
+def get_history(
+    user_id: str = Depends(get_current_user_id), metric: str | None = None, limit: int = 100
+) -> Any:
     return {"history": _get_inmem().get_history(user_id, metric, limit)}
 
 
@@ -187,8 +190,8 @@ def get_trends(req: TrendsRequest) -> Any:
     return {"trends": _get_inmem().get_trends(req.user_id, req.metrics, req.window_days)}
 
 
-@router.get("/patterns/{user_id}/{metric}")
-def get_patterns(user_id: str, metric: str) -> Any:
+@router.get("/patterns/{metric}")
+def get_patterns(metric: str, user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_patterns(user_id, metric)
 
 
@@ -197,8 +200,8 @@ def daily_insights(req: InsightsRequest) -> Any:
     return {"insights": _get_inmem().get_daily_insights(req.user_id, req.features)}
 
 
-@router.get("/insights/{user_id}/summary")
-def insights_summary(user_id: str) -> Any:
+@router.get("/insights/summary")
+def insights_summary(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_inmem()
     pts = engine._user_data(user_id)
     recent_features: dict[str, float] = {}
@@ -214,8 +217,8 @@ def insights_summary(user_id: str) -> Any:
     }
 
 
-@router.get("/dashboard/{user_id}")
-def get_dashboard(user_id: str) -> Any:
+@router.get("/dashboard")
+def get_dashboard(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_dashboard(user_id)
 
 

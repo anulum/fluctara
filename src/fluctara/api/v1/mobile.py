@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -105,8 +106,8 @@ def update_push_token(device_id: str, req: UpdatePushTokenRequest) -> Any:
         raise HTTPException(404, str(e)) from None
 
 
-@router.get("/device/user/{user_id}")
-def get_user_devices(user_id: str) -> Any:
+@router.get("/device/user")
+def get_user_devices(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"devices": _get_inmem().get_user_devices(user_id)}
 
 

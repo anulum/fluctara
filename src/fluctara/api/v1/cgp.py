@@ -13,8 +13,10 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.content.educational import EducationalEngine
@@ -148,7 +150,7 @@ async def join_room(room_id: str, req: JoinRoomRequest) -> Any:
 
 
 @group_router.post("/rooms/{room_id}/start")
-async def start_room(room_id: str, host_user_id: str) -> Any:
+async def start_room(room_id: str, host_user_id: str = Depends(get_current_user_id)) -> Any:
     return {"started": _get_group_mgr().start_room(room_id, host_user_id)}
 
 
@@ -189,13 +191,15 @@ async def get_lesson(lesson_id: str) -> Any:
 
 
 @edu_router.post("/lessons/{lesson_id}/complete")
-async def complete_lesson(lesson_id: str, user_id: str, quiz_score: float | None = None) -> Any:
+async def complete_lesson(
+    lesson_id: str, user_id: str = Depends(get_current_user_id), quiz_score: float | None = None
+) -> Any:
     progress = _get_edu().complete_lesson(user_id, lesson_id, quiz_score)
     return asdict(progress)
 
 
-@edu_router.get("/progress/{user_id}")
-async def get_progress(user_id: str) -> Any:
+@edu_router.get("/progress")
+async def get_progress(user_id: str = Depends(get_current_user_id)) -> Any:
     edu = _get_edu()
     return {
         "progress": [asdict(p) for p in edu.get_progress(user_id)],
@@ -203,8 +207,8 @@ async def get_progress(user_id: str) -> Any:
     }
 
 
-@edu_router.get("/next/{user_id}")
-async def next_lesson(user_id: str) -> Any:
+@edu_router.get("/next")
+async def next_lesson(user_id: str = Depends(get_current_user_id)) -> Any:
     ls = _get_edu().next_lesson(user_id)
     return asdict(ls) if ls else {"message": "All lessons completed"}
 

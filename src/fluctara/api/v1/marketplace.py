@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
 
@@ -175,7 +176,7 @@ def trending(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
 @router.post("/plugins/{plugin_id}/install")
 def install_plugin(
     plugin_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
     inst = eng.install_plugin(plugin_id, user_id)
@@ -187,7 +188,7 @@ def install_plugin(
 @router.post("/plugins/{plugin_id}/uninstall")
 def uninstall_plugin(
     plugin_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
     if not eng.uninstall_plugin(plugin_id, user_id):
@@ -195,8 +196,11 @@ def uninstall_plugin(
     return {"uninstalled": True}
 
 
-@router.get("/installs/{user_id}")
-def user_installs(user_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+@router.get("/installs")
+def user_installs(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
     return {"installs": eng.list_user_installs(user_id)}
 
 

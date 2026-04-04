@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from fluctara.analytics.engine import SessionRecord
 from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -47,10 +48,14 @@ class CreateGoalRequest(BaseModel):
 
 
 @router.post("/sessions/record")
-def record_session(req: RecordSessionRequest, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
+def record_session(
+    req: RecordSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
     rec = SessionRecord(
         session_id=uuid.uuid4().hex[:16],
-        user_id=req.user_id,
+        user_id=user_id,
         protocol_type=req.protocol_type,
         started_at=datetime.now(UTC).isoformat(),
         duration_seconds=req.duration_seconds,
@@ -63,21 +68,29 @@ def record_session(req: RecordSessionRequest, eng: ORMAnalyticsEngine = Depends(
     return eng.record_session(rec)
 
 
-@router.get("/metrics/{user_id}")
+@router.get("/metrics")
 def get_metrics(
-    user_id: str, time_range: str = "month", eng: ORMAnalyticsEngine = Depends(_engine)
+    time_range: str = "month",
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     return eng.get_metrics(user_id, time_range)
 
 
-@router.get("/history/{user_id}")
-def get_history(user_id: str, limit: int = 50, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
+@router.get("/history")
+def get_history(
+    limit: int = 50,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
     return {"sessions": eng.get_history(user_id, limit)}
 
 
-@router.get("/trends/{user_id}")
+@router.get("/trends")
 def get_trends(
-    user_id: str, metric: str = "duration", eng: ORMAnalyticsEngine = Depends(_engine)
+    metric: str = "duration",
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     return eng.get_trends(user_id, metric)
 
@@ -87,14 +100,20 @@ def create_goal(req: CreateGoalRequest, eng: ORMAnalyticsEngine = Depends(_engin
     return eng.create_goal(req.user_id, req.goal_type, req.target_value, req.unit)
 
 
-@router.get("/goals/{user_id}")
-def get_goals(user_id: str, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
+@router.get("/goals")
+def get_goals(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
     return {"goals": eng.get_goals(user_id)}
 
 
-@router.patch("/goals/{user_id}/{goal_id}")
+@router.patch("/goals/{goal_id}")
 def update_goal(
-    user_id: str, goal_id: str, current: float = 0.0, eng: ORMAnalyticsEngine = Depends(_engine)
+    goal_id: str,
+    current: float = 0.0,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     g = eng.update_goal(user_id, goal_id, current)
     if not g:
@@ -102,14 +121,20 @@ def update_goal(
     return g
 
 
-@router.get("/insights/{user_id}")
-def get_insights(user_id: str, limit: int = 10, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
+@router.get("/insights")
+def get_insights(
+    limit: int = 10,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
     return {"insights": eng.get_insights(user_id, limit)}
 
 
-@router.post("/insights/{user_id}/{insight_id}/dismiss")
+@router.post("/insights/{insight_id}/dismiss")
 def dismiss_insight(
-    user_id: str, insight_id: str, eng: ORMAnalyticsEngine = Depends(_engine)
+    insight_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     ok = eng.dismiss_insight(user_id, insight_id)
     if not ok:

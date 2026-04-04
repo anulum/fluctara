@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.predictive.orm_engine import ORMPredictiveEngine
 
@@ -75,9 +76,9 @@ def record_metric(
     return eng.record_metric(req.user_id, req.metric_type, req.value, req.source)
 
 
-@router.get("/metrics/{user_id}")
+@router.get("/metrics")
 def get_metrics(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     metric_type: str | None = None,
     limit: int = 100,
     eng: ORMPredictiveEngine = Depends(_engine),
@@ -85,11 +86,11 @@ def get_metrics(
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
-@router.get("/trends/{user_id}/{metric_type}")
+@router.get("/trends/{metric_type}")
 def compute_trend(
-    user_id: str,
     metric_type: str,
     window: int = 14,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     return eng.compute_trend(user_id, metric_type, window)
@@ -98,17 +99,17 @@ def compute_trend(
 # --- Risk ---
 
 
-@router.post("/risk/{user_id}")
+@router.post("/risk")
 def assess_risk(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     return eng.assess_risk(user_id)
 
 
-@router.get("/risk/{user_id}")
+@router.get("/risk")
 def get_risk(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     p = eng.get_risk(user_id)
@@ -156,10 +157,10 @@ def add_member(
     return c
 
 
-@router.delete("/cohorts/{cohort_id}/members/{user_id}")
+@router.delete("/cohorts/{cohort_id}/members")
 def remove_member(
     cohort_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     c = eng.remove_from_cohort(cohort_id, user_id)
@@ -236,11 +237,11 @@ def cancel_intervention(
 # --- Forecasting ---
 
 
-@router.get("/forecast/{user_id}/{metric_type}")
+@router.get("/forecast/{metric_type}")
 def forecast(
-    user_id: str,
     metric_type: str,
     horizon_days: int = 7,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     return eng.forecast(user_id, metric_type, horizon_days)
