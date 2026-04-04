@@ -6,14 +6,14 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
-[![Tests](https://img.shields.io/badge/tests-4517_passing-brightgreen)](https://github.com/anulum/fluctara)
+[![Tests](https://img.shields.io/badge/tests-4952_passing-brightgreen)](https://github.com/anulum/fluctara)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
 **Version:** 0.1.0
-**Status:** 4,105 Python tests + 412 Rust tests passing | 16 Rust crates | 357 Python modules across 68 packages | 74 REST routers + 14 WebSocket routers | 54 Sphinx documentation pages | 30+ device integrations
+**Status:** 4,540 Python tests + 412 Rust tests passing | 16 Rust crates | 357 Python modules across 68 packages | 74 REST routers + 14 WebSocket routers | 54 Sphinx documentation pages | 30+ device integrations
 
 Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalized binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 734 versioned REST endpoints and 7 real-time WebSocket streams.
 
@@ -30,7 +30,7 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 74 REST routers, 14 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 36 SQLAlchemy-backed engines, Alembic migrations, repository pattern |
-| **Test Coverage** | 4,517+ tests (4,105 Python + 412 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 4,952 tests (4,540 Python + 412 Rust), 90% coverage gate in CI |
 | **Unprecedented (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -194,15 +194,15 @@ docker compose up
 
 ## Test Suite
 
-4,517+ tests across two languages:
+4,952 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 412 | `cargo test` |
-| Python unit tests | ~2,800 | pytest |
-| Python integration | ~1,100 | pytest |
-| Python e2e | ~200 | pytest |
-| **Total** | **4,517+** | |
+| Python unit tests | 3,330 | pytest |
+| Python integration | 1,070 | pytest |
+| Python e2e | 140 | pytest |
+| **Total** | **4,952** | |
 
 CI runs the full suite on Python 3.11/3.12/3.13 + Rust (fmt, clippy, test) on every push.
 Coverage gate: 90% minimum (enforced in CI).

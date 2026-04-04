@@ -22,7 +22,7 @@ orchestration logic. The two are bridged via PyO3/maturin.
    * - Device adapters
      - 30+ (EEG, HRV, fNIRS, CGM, wearables)
    * - Test files
-     - 170 (4,517+ tests passing)
+     - 170 (4,952 tests passing)
 
 Boundary Principle
 -------------------

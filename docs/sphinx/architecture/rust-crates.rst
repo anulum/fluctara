@@ -95,7 +95,6 @@ Dependency Graph
                     └── fluctara-core ────────── fluctara-types
 
    fluctara-wasm ──────┬── fluctara-audio
-                       ├── fluctara-entrainment
                        └── fluctara-types
 
 All crates depend on ``fluctara-types`` for shared type definitions.
