@@ -281,6 +281,17 @@ Fluctara is a research tool and audio engine. It is **not** FDA-cleared, CE-mark
 
 ---
 
-© 1996–2026 Miroslav Šotek. All rights reserved.
-Contact: [www.anulum.li](https://www.anulum.li) | protoscience@anulum.li
-ORCID: [0009-0009-3560-0851](https://orcid.org/0009-0009-3560-0851)
+<p align="center">
+  <a href="https://www.anulum.li">
+    <img src="docs/assets/anulum_logo_company.jpg" width="180" alt="ANULUM">
+  </a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://www.anulum.li">
+    <img src="docs/assets/fortis_studio_logo.jpg" width="180" alt="Fortis Studio">
+  </a>
+  <br>
+  <em>Developed by <a href="https://www.anulum.li">ANULUM</a> / Fortis Studio</em>
+  <br>
+  © 1996–2026 Miroslav Šotek. All rights reserved. |
+  <a href="https://orcid.org/0009-0009-3560-0851">ORCID: 0009-0009-3560-0851</a>
+</p>
