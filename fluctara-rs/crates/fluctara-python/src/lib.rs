@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -19,8 +20,9 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
-    BinauralGenerator, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
-    Position3D, SpatialProcessor,
+    AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
+    HapticPattern, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator, Position3D,
+    SomaticEngine, SpatialProcessor, XRMapper,
     mixer::{CarrierConfig, MixerConfig},
 };
 use fluctara_consciousness::{
@@ -28,10 +30,12 @@ use fluctara_consciousness::{
 };
 use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState, all_protocols};
 use fluctara_evs::{EVSConfig, EVSEngine};
+use fluctara_llm::ArcaneSapienceEngine;
 use fluctara_physics::{
     L16Controller, SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs,
     params::N_LAYERS,
 };
+use fluctara_sc::StochasticSCPN;
 use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 
 // ─── PyFluctaraConfig ───────────────────────────────────────────────
@@ -958,6 +962,162 @@ impl PySSGFEngine {
 
 // ─── Audio: PyBinauralGenerator ──────────────────────────────────────
 
+// ─── Audio: PyChaosEngine ──────────────────────────────────────────
+
+// ─── Audio: PyGenerativeEngine ─────────────────────────────────────
+
+// ─── WebXR: Immersive Mapping ─────────────────────────────────────
+
+#[pyfunction]
+#[allow(dead_code)]
+fn py_map_metatron_xr(radius: f64) -> PyResult<Vec<PyObject>> {
+    let nodes = XRMapper::map_metatron(radius);
+    Python::with_gil(|py| {
+        let mut py_nodes = Vec::new();
+        for n in nodes {
+            let dict = pyo3::types::PyDict::new(py);
+            dict.set_item("id", n.id)?;
+            dict.set_item("azimuth", n.position.azimuth)?;
+            dict.set_item("elevation", n.position.elevation)?;
+            dict.set_item("distance", n.position.distance)?;
+            dict.set_item("frequency_hz", n.frequency_hz)?;
+            py_nodes.push(dict.to_object(py));
+        }
+        Ok(py_nodes)
+    })
+}
+
+// ─── Audio: PySomaticEngine ────────────────────────────────────────
+
+#[pyclass(name = "RustSomaticEngine")]
+struct PySomaticEngine {
+    inner: SomaticEngine,
+}
+
+#[pymethods]
+impl PySomaticEngine {
+    #[new]
+    #[pyo3(signature = (sample_rate = 44100))]
+    fn new(sample_rate: u32) -> Self {
+        Self {
+            inner: SomaticEngine::new(sample_rate),
+        }
+    }
+
+    #[pyo3(signature = (pattern, frequency_hz, base_intensity, duration_s))]
+    fn generate_pattern(
+        &self,
+        pattern: &str,
+        frequency_hz: f64,
+        base_intensity: f32,
+        duration_s: f64,
+    ) -> PyResult<Vec<f32>> {
+        let p = match pattern {
+            "sine" => HapticPattern::Sine,
+            "pulse" => HapticPattern::Pulse,
+            "wave" => HapticPattern::Wave,
+            "impulse" => HapticPattern::Impulse,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "invalid haptic pattern: {}",
+                    pattern
+                )));
+            }
+        };
+        Ok(self
+            .inner
+            .generate_pattern(p, frequency_hz, base_intensity, duration_s))
+    }
+
+    fn map_to_nodes(&self, frequencies: Vec<f64>) -> Vec<PyObject> {
+        let nodes = self.inner.map_to_nodes(&frequencies);
+        Python::with_gil(|py| {
+            nodes
+                .into_iter()
+                .map(|n| {
+                    let dict = pyo3::types::PyDict::new(py);
+                    dict.set_item("id", n.id).unwrap();
+                    dict.set_item("index", n.index).unwrap();
+                    dict.set_item("label", n.label).unwrap();
+                    dict.set_item("intensity", n.intensity).unwrap();
+                    dict.to_object(py)
+                })
+                .collect()
+        })
+    }
+}
+#[pyclass(name = "RustGenerativeEngine")]
+struct PyGenerativeEngine {
+    inner: GenerativeEngine,
+}
+
+#[pymethods]
+impl PyGenerativeEngine {
+    #[new]
+    #[pyo3(signature = (model_path, latent_dim = 128, sample_rate = 44100))]
+    fn new(model_path: String, latent_dim: usize, sample_rate: u32) -> Self {
+        let cfg = GenerativeConfig {
+            model_path,
+            latent_dim,
+            sample_rate,
+        };
+        Self {
+            inner: GenerativeEngine::new(cfg),
+        }
+    }
+
+    fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
+        self.inner.generate(latent)
+    }
+
+    fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
+        self.inner.create_latent(carrier_hz, beat_hz, phase)
+    }
+}
+#[pyclass(name = "RustChaosEngine")]
+struct PyChaosEngine {
+    inner: ChaosEngine,
+}
+
+#[pymethods]
+impl PyChaosEngine {
+    #[new]
+    #[pyo3(signature = (attractor_type = "lorenz", dt = 0.01))]
+    fn new(attractor_type: &str, dt: f64) -> PyResult<Self> {
+        let at = match attractor_type {
+            "lorenz" => AttractorType::Lorenz,
+            "rossler" => AttractorType::Rossler,
+            "chen" => AttractorType::Chen,
+            "sprott" => AttractorType::Sprott,
+            "chua" => AttractorType::Chua,
+            "halvorsen" => AttractorType::Halvorsen,
+            "thomas" => AttractorType::Thomas,
+            "aizawa" => AttractorType::Aizawa,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "invalid attractor type: {}",
+                    attractor_type
+                )));
+            }
+        };
+        Ok(Self {
+            inner: ChaosEngine::new(at, dt),
+        })
+    }
+
+    fn set_state(&mut self, x: f64, y: f64, z: f64) {
+        self.inner.set_state(ChaosPoint::new(x, y, z));
+    }
+
+    fn step(&mut self) -> (f64, f64, f64) {
+        let p = self.inner.step();
+        (p.x, p.y, p.z)
+    }
+
+    fn generate_modulation(&mut self, n: usize) -> Vec<f32> {
+        self.inner.generate_modulation(n)
+    }
+}
 #[pyclass(name = "RustBinauralGenerator")]
 struct PyBinauralGenerator {
     inner: BinauralGenerator,
@@ -985,6 +1145,29 @@ impl PyBinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         self.inner
             .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, num_samples))]
+    fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> (Vec<f32>, Vec<f32>) {
+        self.inner.generate_chaos_modulated(
+            carrier_hz,
+            beat_hz,
+            amplitude,
+            phase_offset,
+            &mut chaos_engine.inner,
+            chaos_intensity,
+            num_samples,
+        )
     }
 
     #[getter]
@@ -1027,6 +1210,31 @@ impl PyIsochronicGenerator {
             amplitude,
             duty_cycle,
             edge_samples,
+            num_samples,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, num_samples))]
+    fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        chaos_engine: &mut PyChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        self.inner.generate_chaos_modulated(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            edge_samples,
+            &mut chaos_engine.inner,
+            chaos_intensity,
             num_samples,
         )
     }
@@ -1211,7 +1419,13 @@ impl PyMultiCarrierMixer {
         })
     }
 
-    /// Generate mixed stereo output. Returns (left, right).
+    /// Generate multi-channel buffers. Returns dict {id: [samples]}.
+    fn generate_multichannel(
+        &self,
+        num_samples: usize,
+    ) -> std::collections::HashMap<String, Vec<f32>> {
+        self.inner.generate_multichannel(num_samples)
+    }
     fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         self.inner.generate(num_samples)
     }
@@ -1863,7 +2077,9 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
-use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
+use fluctara_analytics::{
+    FederatedAggregator, ProtocolWeights, correlation as rust_corr, fusion as rust_fusion,
+};
 use fluctara_protocols::{breath, iaf, pac, pll};
 use fluctara_signal::voice_analysis as rust_voice;
 
@@ -2302,6 +2518,123 @@ fn py_std_dev(data: Vec<f64>) -> f64 {
     fluctara_analytics::wellness::std_dev(&data)
 }
 
+// ─── Analytics: Federated Aggregator ──────────────────────────────
+
+#[pyclass(name = "RustProtocolWeights")]
+#[derive(Clone)]
+struct PyProtocolWeights {
+    inner: ProtocolWeights,
+}
+
+#[pymethods]
+impl PyProtocolWeights {
+    #[new]
+    fn new(
+        protocol_id: String,
+        parameters: std::collections::HashMap<String, f64>,
+        evs_score: f64,
+    ) -> Self {
+        Self {
+            inner: ProtocolWeights {
+                protocol_id,
+                parameters,
+                evs_score,
+            },
+        }
+    }
+
+    #[getter]
+    fn protocol_id(&self) -> String {
+        self.inner.protocol_id.clone()
+    }
+    #[getter]
+    fn parameters(&self) -> std::collections::HashMap<String, f64> {
+        self.inner.parameters.clone()
+    }
+    #[getter]
+    fn evs_score(&self) -> f64 {
+        self.inner.evs_score
+    }
+}
+
+#[pyclass(name = "RustFederatedAggregator")]
+struct PyFederatedAggregator {
+    inner: FederatedAggregator,
+}
+
+#[pymethods]
+impl PyFederatedAggregator {
+    #[new]
+    #[pyo3(signature = (epsilon = 1.0))]
+    fn new(epsilon: f64) -> Self {
+        Self {
+            inner: FederatedAggregator::new(epsilon),
+        }
+    }
+
+    fn aggregate(&self, updates: Vec<PyProtocolWeights>) -> Option<PyProtocolWeights> {
+        let weights: Vec<ProtocolWeights> = updates.into_iter().map(|pw| pw.inner).collect();
+        self.inner
+            .aggregate(weights)
+            .map(|inner| PyProtocolWeights { inner })
+    }
+}
+
+// ─── Stochastic Computing: PyStochasticSCPN ───────────────────────
+
+#[pyclass(name = "RustStochasticSCPN")]
+struct PyStochasticSCPN {
+    inner: StochasticSCPN,
+}
+
+#[pymethods]
+impl PyStochasticSCPN {
+    #[new]
+    #[pyo3(signature = (num_oscillators, bit_len = 1024, dt = 0.01))]
+    fn new(num_oscillators: usize, bit_len: usize, dt: f64) -> Self {
+        Self {
+            inner: StochasticSCPN::new(num_oscillators, bit_len, dt),
+        }
+    }
+
+    fn step(&mut self) {
+        self.inner.step();
+    }
+
+    #[getter]
+    fn phases(&self) -> Vec<f64> {
+        self.inner.phases.clone()
+    }
+}
+
+// ─── AI: PyArcaneSapienceEngine ────────────────────────────────────
+
+#[pyclass(name = "RustArcaneSapienceEngine")]
+struct PyArcaneSapienceEngine {
+    inner: ArcaneSapienceEngine,
+}
+
+#[pymethods]
+impl PyArcaneSapienceEngine {
+    #[new]
+    #[pyo3(signature = (model_path))]
+    fn new(model_path: &str) -> Self {
+        Self {
+            inner: ArcaneSapienceEngine::new(model_path),
+        }
+    }
+
+    fn generate_response(
+        &self,
+        system_prompt: &str,
+        user_message: &str,
+        biometric_context: &str,
+    ) -> String {
+        self.inner
+            .generate_response(system_prompt, user_message, biometric_context)
+    }
+}
+
 // ─── Module Registration ────────────────────────────────────────────
 
 /// Fluctara Engine — Rust-accelerated core for Director-Class AI and audio synthesis.
@@ -2330,6 +2663,9 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyNoiseGenerator>()?;
     m.add_class::<PySpatialProcessor>()?;
     m.add_class::<PyMultiCarrierMixer>()?;
+    m.add_class::<PyChaosEngine>()?;
+    m.add_class::<PyGenerativeEngine>()?;
+    m.add_class::<PySomaticEngine>()?;
     // Signal processing
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;
@@ -2366,6 +2702,10 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_welch_psd, m)?)?;
     // Lazarus Kuramoto engine
     m.add_class::<PyLazarusEngine>()?;
+    m.add_class::<PyFederatedAggregator>()?;
+    m.add_class::<PyProtocolWeights>()?;
+    m.add_class::<PyStochasticSCPN>()?;
+    m.add_class::<PyArcaneSapienceEngine>()?;
     // Cymatics
     m.add_function(wrap_pyfunction!(py_chladni_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;

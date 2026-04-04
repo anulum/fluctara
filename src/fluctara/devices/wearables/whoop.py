@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -27,3 +28,22 @@ class WHOOPAdapter(WearableAdapter):
         for rr in parsed["rr_intervals_ms"]:
             payload["hr_rr_ms"] = rr
         self._callback(payload)
+
+
+class WhoopCloudClient(OAuthClient):
+    AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"
+    TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token"
+    API_BASE = "https://api.prod.whoop.com/developer/v1/"
+    ENV_PREFIX = "WHOOP"
+
+    async def get_recovery(self) -> dict[str, Any]:
+        return await self.api_get("recovery")
+
+    async def get_cycle(self) -> dict[str, Any]:
+        return await self.api_get("cycle")
+
+    async def get_sleep(self) -> dict[str, Any]:
+        return await self.api_get("activity/sleep")
+
+    async def get_workout(self) -> dict[str, Any]:
+        return await self.api_get("activity/workout")

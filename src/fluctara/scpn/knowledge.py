@@ -13,6 +13,9 @@ Pure Python fallback — works without the Rust engine.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 _DEFAULT_FACTS: dict[str, str] = {
     "sky color": "blue",
     "scpn layers": "16",
@@ -44,6 +47,26 @@ class KnowledgeStore:
             if any(word in query_lower for word in key.split()):
                 matches.append(f"{key} is {value}")
         return "; ".join(matches) if matches else None
+
+    def load_from_catalogue(self, path: str | Path) -> int:
+        """Load parameters from a JSON catalogue file."""
+        p = Path(path)
+        if not p.exists():
+            return 0
+        with open(p) as f:
+            data = json.load(f)
+
+        params = data.get("parameters", {})
+        count = 0
+        for pid, info in params.items():
+            name = info.get("name", pid)
+            val = info.get("value")
+            desc = info.get("description", "")
+            fact = f"{val} ({desc})" if val is not None else desc
+            if fact:
+                self.add_fact(name.lower(), fact)
+                count += 1
+        return count
 
     @property
     def fact_count(self) -> int:

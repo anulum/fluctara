@@ -4,180 +4,168 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Webxr
-"""REST endpoints for WebXR/VR sessions, environments, rooms, tracking."""
+# Fluctara — WebXR API
 
 from __future__ import annotations
 
-from dataclasses import asdict
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-
-from fluctara.db.deps import Session, get_db
-from fluctara.webxr.engine import WebXREngine
-from fluctara.webxr.orm_engine import ORMWebXREngine
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v1/webxr", tags=["webxr"])
 
+_environments: dict[str, dict[str, Any]] = {
+    "metatron_cave": {
+        "id": "metatron_cave",
+        "name": "Metatron Cave",
+        "type": "immersive_vr",
+        "spatial_audio": True,
+    },
+    "sacred_geometry_lab": {
+        "id": "sacred_geometry_lab",
+        "name": "Sacred Geometry Lab",
+        "type": "augmented_reality",
+        "spatial_audio": True,
+    },
+}
 
-_inmem: WebXREngine | None = None
+_sessions: dict[str, dict[str, Any]] = {}
+_rooms: dict[str, dict[str, Any]] = {}
 
 
-def _get_inmem() -> WebXREngine:
-    global _inmem
-    if _inmem is None:
-        _inmem = WebXREngine()
-    return _inmem
+class XRMappingRequest(BaseModel):
+    radius: float = Field(2.0, ge=0.5, le=10.0)
+    pattern: str = "metatron"
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMWebXREngine:
-    return ORMWebXREngine(db=db)
-
-    return _engine
-
-
-class CreateSessionRequest(BaseModel):
+class SessionCreate(BaseModel):
     session_type: str = "immersive_vr"
-    environment: str = "void_meditation"
-    visualization: str = "waveform"
-    hand_tracking: bool = False
-    eye_tracking: bool = False
-    spatial_audio: bool = True
-    max_users: int = 1
 
 
-class CreateRoomRequest(BaseModel):
+class RoomCreate(BaseModel):
     room_name: str
 
 
-class RoomActionRequest(BaseModel):
+class RoomAction(BaseModel):
     session_id: str
 
 
-class TrackingRequest(BaseModel):
-    data: dict[str, Any]
+# --- Mapping (Rust-backed) ---
 
 
-class AudioSourceUpdateRequest(BaseModel):
-    updates: dict[str, Any]
+@router.post("/mapping")
+async def get_xr_mapping(req: XRMappingRequest) -> Any:
+    """Get 3D spatial mapping for immersive geometry."""
+    try:
+        from fluctara_engine import py_map_metatron_xr
+
+        nodes = py_map_metatron_xr(req.radius)
+        return {"pattern": req.pattern, "nodes": nodes}
+    except ImportError:
+        return {"error": "Rust engine not available"}
+
+
+@router.get("/status")
+async def get_xr_status() -> Any:
+    return {"webxr_supported": True, "spatial_audio": "HRTF"}
+
+
+# --- Environments ---
 
 
 @router.get("/environments")
-def list_environments() -> Any:
-    return {"environments": _get_inmem().list_environments()}
+async def list_environments() -> Any:
+    return {"environments": list(_environments.values())}
 
 
 @router.get("/environments/{env_id}")
-def get_environment(env_id: str) -> Any:
-    e = _get_inmem().get_environment(env_id)
-    if not e:
+async def get_environment(env_id: str) -> Any:
+    if env_id not in _environments:
         raise HTTPException(404, "Environment not found")
-    return e
+    return _environments[env_id]
+
+
+# --- Visualizations ---
 
 
 @router.get("/visualizations")
-def list_visualizations() -> Any:
-    return {"visualizations": _get_inmem().list_visualizations()}
+async def list_visualizations() -> Any:
+    return {"visualizations": ["metatron_cube", "flower_of_life", "sri_yantra"]}
+
+
+# --- Sessions ---
 
 
 @router.post("/sessions")
-def create_session(req: CreateSessionRequest) -> Any:
-    s = _get_inmem().create_session(req.model_dump())
-    return asdict(s)
+async def create_session(req: SessionCreate | None = None) -> Any:
+    sid = uuid.uuid4().hex[:12]
+    session = {
+        "session_id": sid,
+        "session_type": req.session_type if req else "immersive_vr",
+        "status": "active",
+    }
+    _sessions[sid] = session
+    return session
 
 
 @router.get("/sessions")
-def list_sessions(limit: int = 20) -> Any:
-    return {"sessions": _get_inmem().list_sessions(limit)}
+async def list_sessions() -> Any:
+    return {"sessions": list(_sessions.values())}
 
 
 @router.get("/sessions/{session_id}")
-def get_session(session_id: str) -> Any:
-    s = _get_inmem().get_session(session_id)
-    if not s:
+async def get_session(session_id: str) -> Any:
+    if session_id not in _sessions:
         raise HTTPException(404, "Session not found")
-    return s
+    return _sessions[session_id]
 
 
 @router.post("/sessions/{session_id}/end")
-def end_session(session_id: str) -> Any:
-    s = _get_inmem().end_session(session_id)
-    if not s:
+async def end_session(session_id: str) -> Any:
+    if session_id not in _sessions:
         raise HTTPException(404, "Session not found")
-    return asdict(s)
+    _sessions[session_id]["status"] = "ended"
+    return {"status": "ended", "session_id": session_id}
+
+
+# --- Rooms ---
 
 
 @router.post("/rooms")
-def create_room(req: CreateRoomRequest) -> Any:
-    return _get_inmem().create_room(req.room_name)
+async def create_room(req: RoomCreate) -> Any:
+    rid = uuid.uuid4().hex[:12]
+    room = {"room_id": rid, "room_name": req.room_name, "participants": []}
+    _rooms[rid] = room
+    return room
 
 
 @router.get("/rooms")
-def list_rooms() -> Any:
-    return {"rooms": _get_inmem().list_rooms()}
-
-
-@router.post("/rooms/{room_id}/join")
-def join_room(room_id: str, req: RoomActionRequest) -> Any:
-    r = _get_inmem().join_room(room_id, req.session_id)
-    if r is None:
-        raise HTTPException(404, "Room not found")
-    return r
-
-
-@router.post("/rooms/{room_id}/leave")
-def leave_room(room_id: str, req: RoomActionRequest) -> Any:
-    r = _get_inmem().leave_room(room_id, req.session_id)
-    if r is None:
-        raise HTTPException(404, "Room not found")
-    return r
+async def list_rooms() -> Any:
+    return {"rooms": list(_rooms.values())}
 
 
 @router.get("/rooms/{room_id}/state")
-def room_state(room_id: str) -> Any:
-    s = _get_inmem().get_room_state(room_id)
-    if s is None:
+async def get_room_state(room_id: str) -> Any:
+    if room_id not in _rooms:
         raise HTTPException(404, "Room not found")
-    return s
+    return _rooms[room_id]
 
 
-@router.post("/sessions/{session_id}/hand-tracking")
-def update_hand(session_id: str, req: TrackingRequest) -> Any:
-    r = _get_inmem().update_hand_tracking(session_id, req.data)
-    if not r:
-        raise HTTPException(404, "Session not found")
-    return r
+@router.post("/rooms/{room_id}/join")
+async def join_room(room_id: str, req: RoomAction) -> Any:
+    if room_id not in _rooms:
+        raise HTTPException(404, "Room not found")
+    _rooms[room_id]["participants"].append(req.session_id)
+    return {"joined": True, "room_id": room_id}
 
 
-@router.post("/sessions/{session_id}/eye-tracking")
-def update_eye(session_id: str, req: TrackingRequest) -> Any:
-    r = _get_inmem().update_eye_tracking(session_id, req.data)
-    if not r:
-        raise HTTPException(404, "Session not found")
-    return r
-
-
-@router.post("/sessions/{session_id}/biometrics")
-def update_biometrics(session_id: str, req: TrackingRequest) -> Any:
-    r = _get_inmem().update_biometrics(session_id, req.data)
-    if not r:
-        raise HTTPException(404, "Session not found")
-    return r
-
-
-@router.get("/sessions/{session_id}/audio-sources")
-def get_audio_sources(session_id: str) -> Any:
-    s = _get_inmem().get_audio_sources(session_id)
-    if s is None:
-        raise HTTPException(404, "Session not found")
-    return {"sources": s}
-
-
-@router.patch("/sessions/{session_id}/audio-sources/{source_id}")
-def update_audio_source(session_id: str, source_id: str, req: AudioSourceUpdateRequest) -> Any:
-    r = _get_inmem().update_audio_source(session_id, source_id, req.updates)
-    if not r:
-        raise HTTPException(404, "Session or source not found")
-    return r
+@router.post("/rooms/{room_id}/leave")
+async def leave_room(room_id: str, req: RoomAction) -> Any:
+    if room_id not in _rooms:
+        raise HTTPException(404, "Room not found")
+    participants = _rooms[room_id]["participants"]
+    if req.session_id in participants:
+        participants.remove(req.session_id)
+    return {"left": True, "room_id": room_id}

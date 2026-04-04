@@ -78,6 +78,52 @@ impl IsochronicGenerator {
     }
 
     /// Generate isochronic tone, returning a mono buffer.
+    /// Generate chaos-modulated isochronic tone.
+    #[allow(clippy::too_many_arguments)]
+    pub fn generate_chaos_modulated(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        chaos_engine: &mut crate::chaos::ChaosEngine,
+        chaos_intensity: f32,
+        num_samples: usize,
+    ) -> Vec<f32> {
+        let mut out = vec![0.0f32; num_samples];
+        let amp = amplitude as f64;
+        let dt = self.inv_sr;
+        let pulse_period = 1.0 / pulse_hz;
+        let on_time = pulse_period * duty_cycle.clamp(0.0, 1.0);
+        let omega = TAU * carrier_hz;
+        let intensity = chaos_intensity as f64;
+
+        let half_edge = (edge_samples as f64 * dt).min(on_time * 0.5);
+
+        for (i, sample) in out.iter_mut().enumerate() {
+            let t = i as f64 * dt;
+            let cycle_pos = t % pulse_period;
+            let p = chaos_engine.step();
+            let chaos_val = 0.5 * p.x + 0.3 * p.y + 0.2 * p.z;
+            let mod_amp = amp * (1.0 + intensity * (chaos_val / 20.0)).max(0.0);
+
+            let envelope = if cycle_pos >= on_time {
+                0.0
+            } else if cycle_pos < half_edge {
+                0.5 * (1.0 - (PI * cycle_pos / half_edge).cos())
+            } else if cycle_pos > on_time - half_edge {
+                0.5 * (1.0 - (PI * (on_time - cycle_pos) / half_edge).cos())
+            } else {
+                1.0
+            };
+
+            let carrier = (omega * t).sin();
+            *sample = (mod_amp * envelope * carrier) as f32;
+        }
+        out
+    }
+
     pub fn generate(
         &self,
         carrier_hz: f64,

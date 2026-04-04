@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -27,3 +28,21 @@ class OuraAdapter(WearableAdapter):
         for rr in parsed["rr_intervals_ms"]:
             payload["hr_rr_ms"] = rr
         self._callback(payload)
+
+
+class OuraCloudClient(OAuthClient):
+    AUTH_URL = "https://cloud.ouraring.com/oauth/authorize"
+    TOKEN_URL = "https://api.ouraring.com/oauth/token"
+    API_BASE = "https://api.ouraring.com/v2/usercollection/"
+    ENV_PREFIX = "OURA"
+
+    async def get_readiness(self, start_date: str, end_date: str) -> dict[str, Any]:
+        return await self.api_get(f"daily_readiness?start_date={start_date}&end_date={end_date}")
+
+    async def get_sleep(self, start_date: str, end_date: str) -> dict[str, Any]:
+        return await self.api_get(f"daily_sleep?start_date={start_date}&end_date={end_date}")
+
+    async def get_heart_rate(self, start_datetime: str, end_datetime: str) -> dict[str, Any]:
+        return await self.api_get(
+            f"heartrate?start_datetime={start_datetime}&end_datetime={end_datetime}"
+        )

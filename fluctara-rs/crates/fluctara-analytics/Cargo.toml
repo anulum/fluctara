@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 description = "Analytics computation — correlation, sensor fusion, UCB optimization"
 
+[dependencies]
+serde = { workspace = true }
+rand = { workspace = true }
+rand_distr = { workspace = true }
+
 [dev-dependencies]
 criterion = { workspace = true }
 

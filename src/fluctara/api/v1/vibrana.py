@@ -10,9 +10,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 
 from fluctara.vibrana.engine import GeometryPattern, VIBRANAEngine, VIBRANAMode
@@ -32,6 +32,12 @@ def _get_engine() -> VIBRANAEngine:
 class ConfigureRequest(BaseModel):
     mode: str | None = None
     pattern: str | None = None
+
+
+class VibranaAudioRequest(BaseModel):
+    duration_s: float = Field(5.0, ge=0.1, le=3600.0)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
 
 
 class SyncRequest(BaseModel):
@@ -85,3 +91,13 @@ def get_geometry(pattern: str | None = None) -> Any:
 def get_state() -> Any:
     engine = _get_engine()
     return asdict(engine.state)
+
+
+@router.post("/audio")
+def generate_vibrana_audio(req: VibranaAudioRequest) -> Response:
+    from fluctara.audio.engine import stereo_to_wav_bytes
+
+    engine = _get_engine()
+    left, right = engine.generate_audio(req.duration_s, req.sample_rate)
+    wav = stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth)
+    return Response(content=wav, media_type="audio/wav")

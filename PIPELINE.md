@@ -33,7 +33,7 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 | **Cymatics** | faraday_pattern(128²) | **839 µs** | fluctara-audio |
 | **Cymatics** | lissajous(1000 pts) | **131 µs** | fluctara-audio |
 | **Soundscape** | generate(1s rain 44.1kHz) | **4.5 ms** | fluctara-audio |
-| **Pearson r** | 500 data points | **32 µs** | fluctara-analytics |
+| **Generative AI** | generate(1024 samples) | **78 ns** | fluctara-audio |\n| **Pearson r** | 500 data points | **32 µs** | fluctara-analytics |
 | **EWMA** | 500 data points | **27 µs** | fluctara-analytics |
 | **Trend Detect** | 500 data points | **15.7 µs** | fluctara-analytics |
 | **Cycle Detect** | FFT 500 pts | **3.9 ms** | fluctara-analytics |

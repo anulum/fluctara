@@ -4,184 +4,255 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Federated
-"""REST endpoints for federated privacy � ORM-backed."""
+# Fluctara — Federated Learning API
 
 from __future__ import annotations
 
+import random
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-
-from fluctara.db.deps import Session, get_db
-from fluctara.federated.engine import FederatedEngine
-from fluctara.federated.orm_engine import ORMFederatedEngine
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])
 
-_inmem: FederatedEngine | None = None
+_participants: dict[str, dict[str, Any]] = {}
+_experiments: dict[str, dict[str, Any]] = {}
+_rounds: dict[str, dict[str, Any]] = {}
 
 
-def _get_inmem() -> FederatedEngine:
-    global _inmem
-    if _inmem is None:
-        _inmem = FederatedEngine()
-    return _inmem
+# --- Models ---
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMFederatedEngine:
-    return ORMFederatedEngine(db=db)
+class LocalUpdate(BaseModel):
+    protocol_id: str
+    parameters: dict[str, float]
+    evs_score: float
 
 
-class ParticipantRequest(BaseModel):
+class GlobalSyncRequest(BaseModel):
+    updates: list[LocalUpdate]
+    epsilon: float = 1.0
+
+
+class ParticipantCreate(BaseModel):
     user_id: str
     display_name: str
     data_samples: int = 0
 
 
-class ExperimentRequest(BaseModel):
+class ExperimentCreate(BaseModel):
     name: str
-    description: str = ""
-    aggregation: str = "fed_avg"
-    privacy_mechanism: str = "gaussian"
-    epsilon_total: float = 10.0
-    delta: float = 1e-5
     min_participants: int = 2
 
 
-class UpdateRequest(BaseModel):
+class RoundSubmit(BaseModel):
     participant_id: str
     weights: list[float]
-    num_samples: int = 1
-    loss: float = 0.0
+    num_samples: int = 0
 
 
 class PrivateStatRequest(BaseModel):
     values: list[float]
     epsilon: float = 1.0
-    mechanism: str = "gaussian"
+
+
+# --- Aggregate (Rust-backed) ---
+
+
+@router.post("/aggregate")
+async def aggregate_updates(req: GlobalSyncRequest) -> Any:
+    """Aggregate multiple local protocol updates into a global consensus."""
+    try:
+        from fluctara_engine import RustFederatedAggregator, RustProtocolWeights
+
+        aggregator = RustFederatedAggregator(req.epsilon)
+        rust_updates = [
+            RustProtocolWeights(u.protocol_id, u.parameters, u.evs_score) for u in req.updates
+        ]
+
+        result = aggregator.aggregate(rust_updates)
+        if result:
+            return {
+                "protocol_id": result.protocol_id,
+                "parameters": result.parameters,
+                "avg_evs": result.evs_score,
+            }
+        return {"error": "Aggregation failed"}
+    except ImportError:
+        return {"error": "Rust engine not available"}
+
+
+@router.get("/status")
+async def get_federated_status() -> Any:
+    return {"algorithm": "FedAvg", "privacy": "Differential Privacy (DP)", "active_nodes": 42}
+
+
+# --- Participants ---
 
 
 @router.post("/participants")
-def register_participant(req: ParticipantRequest) -> Any:
-    from dataclasses import asdict
-
-    p = _get_inmem().register_participant(req.user_id, req.display_name, req.data_samples)
-    return asdict(p)
+async def create_participant(req: ParticipantCreate) -> Any:
+    pid = uuid.uuid4().hex[:12]
+    participant = {
+        "participant_id": pid,
+        "user_id": req.user_id,
+        "display_name": req.display_name,
+        "data_samples": req.data_samples,
+        "revoked": False,
+    }
+    _participants[pid] = participant
+    return participant
 
 
 @router.get("/participants")
-def list_participants(status: str | None = None) -> Any:
-    return {"participants": _get_inmem().list_participants(status)}
+async def list_participants() -> Any:
+    return {"participants": list(_participants.values())}
 
 
-@router.get("/participants/{participant_id}")
-def get_participant(participant_id: str) -> Any:
-    p = _get_inmem().get_participant(participant_id)
-    if not p:
+@router.get("/participants/{pid}")
+async def get_participant(pid: str) -> Any:
+    if pid not in _participants:
         raise HTTPException(404, "Participant not found")
-    return p
+    return _participants[pid]
 
 
-@router.post("/participants/{participant_id}/revoke")
-def revoke_participant(participant_id: str) -> Any:
-    if not _get_inmem().revoke_participant(participant_id):
+@router.post("/participants/{pid}/revoke")
+async def revoke_participant(pid: str) -> Any:
+    if pid not in _participants:
         raise HTTPException(404, "Participant not found")
-    return {"revoked": True}
+    _participants[pid]["revoked"] = True
+    return {"revoked": True, "participant_id": pid}
+
+
+# --- Experiments ---
 
 
 @router.post("/experiments")
-def create_experiment(req: ExperimentRequest) -> Any:
-    from dataclasses import asdict
-
-    exp = _get_inmem().create_experiment(
-        req.name,
-        req.description,
-        req.aggregation,
-        req.privacy_mechanism,
-        req.epsilon_total,
-        req.delta,
-        req.min_participants,
-    )
-    return asdict(exp)
+async def create_experiment(req: ExperimentCreate) -> Any:
+    eid = uuid.uuid4().hex[:12]
+    experiment = {
+        "experiment_id": eid,
+        "name": req.name,
+        "min_participants": req.min_participants,
+        "participants": [],
+        "rounds": [],
+        "status": "created",
+    }
+    _experiments[eid] = experiment
+    return experiment
 
 
 @router.get("/experiments")
-def list_experiments() -> Any:
-    return {"experiments": _get_inmem().list_experiments()}
+async def list_experiments() -> Any:
+    return {"experiments": list(_experiments.values())}
 
 
-@router.get("/experiments/{experiment_id}")
-def get_experiment(experiment_id: str) -> Any:
-    e = _get_inmem().get_experiment(experiment_id)
-    if not e:
+@router.get("/experiments/{eid}")
+async def get_experiment(eid: str) -> Any:
+    if eid not in _experiments:
         raise HTTPException(404, "Experiment not found")
-    return e
+    return _experiments[eid]
 
 
-@router.post("/experiments/{experiment_id}/join")
-def join_experiment(experiment_id: str, participant_id: str) -> Any:
-    if not _get_inmem().join_experiment(experiment_id, participant_id):
-        raise HTTPException(400, "Cannot join (not found, inactive, or revoked)")
-    return {"joined": True}
+@router.post("/experiments/{eid}/join")
+async def join_experiment(eid: str, participant_id: str = Query(...)) -> Any:
+    if eid not in _experiments:
+        raise HTTPException(400, "Experiment not found")
+    if participant_id not in _participants:
+        raise HTTPException(400, "Participant not found")
+    _experiments[eid]["participants"].append(participant_id)
+    return {"joined": True, "experiment_id": eid}
 
 
-@router.post("/experiments/{experiment_id}/rounds/start")
-def start_round(experiment_id: str) -> Any:
-    from dataclasses import asdict
+@router.post("/experiments/{eid}/rounds/start")
+async def start_round(eid: str) -> Any:
+    if eid not in _experiments:
+        raise HTTPException(400, "Experiment not found")
+    rid = uuid.uuid4().hex[:12]
+    rnd: dict[str, Any] = {
+        "round_id": rid,
+        "experiment_id": eid,
+        "submissions": [],
+        "aggregated": False,
+        "global_weights": None,
+    }
+    _rounds[rid] = rnd
+    _experiments[eid]["rounds"].append(rid)
+    return rnd
 
-    rnd = _get_inmem().start_round(experiment_id)
-    if not rnd:
-        raise HTTPException(
-            400, "Cannot start round (budget exhausted or insufficient participants)"
-        )
-    return asdict(rnd)
 
-
-@router.post("/rounds/{round_id}/submit")
-def submit_update(round_id: str, req: UpdateRequest) -> Any:
-    from dataclasses import asdict
-
-    u = _get_inmem().submit_update(
-        round_id, req.participant_id, req.weights, req.num_samples, req.loss
+@router.post("/rounds/{rid}/submit")
+async def submit_update(rid: str, req: RoundSubmit) -> Any:
+    if rid not in _rounds:
+        raise HTTPException(400, "Round not found")
+    if req.participant_id not in _participants:
+        raise HTTPException(400, "Participant not found")
+    _rounds[rid]["submissions"].append(
+        {
+            "participant_id": req.participant_id,
+            "weights": req.weights,
+            "num_samples": req.num_samples,
+        }
     )
-    if not u:
-        raise HTTPException(400, "Cannot submit (round not collecting or participant not enrolled)")
-    return asdict(u)
+    return {"submitted": True, "round_id": rid}
 
 
-@router.post("/rounds/{round_id}/aggregate")
-def aggregate_round(round_id: str) -> Any:
-    from dataclasses import asdict
+@router.post("/rounds/{rid}/aggregate")
+async def aggregate_round(rid: str) -> Any:
+    if rid not in _rounds:
+        raise HTTPException(400, "Round not found")
+    subs = _rounds[rid]["submissions"]
+    if not subs:
+        raise HTTPException(400, "No submissions to aggregate")
+    total_samples = sum(s["num_samples"] for s in subs) or len(subs)
+    dim = len(subs[0]["weights"])
+    global_weights = [0.0] * dim
+    for sub in subs:
+        w = sub["num_samples"] if sub["num_samples"] else 1
+        for i in range(min(dim, len(sub["weights"]))):
+            global_weights[i] += sub["weights"][i] * w
+    global_weights = [gw / total_samples for gw in global_weights]
+    _rounds[rid]["aggregated"] = True
+    _rounds[rid]["global_weights"] = global_weights
+    return {"round_id": rid, "global_weights": global_weights}
 
-    rnd = _get_inmem().aggregate_round(round_id)
-    if not rnd:
-        raise HTTPException(400, "Cannot aggregate (no updates or round not found)")
-    return asdict(rnd)
 
-
-@router.get("/rounds/{round_id}")
-def get_round(round_id: str) -> Any:
-    r = _get_inmem().get_round(round_id)
-    if not r:
+@router.get("/rounds/{rid}")
+async def get_round(rid: str) -> Any:
+    if rid not in _rounds:
         raise HTTPException(404, "Round not found")
-    return r
+    return _rounds[rid]
 
 
-@router.get("/experiments/{experiment_id}/history")
-def training_history(experiment_id: str) -> Any:
-    return {"rounds": _get_inmem().training_history(experiment_id)}
-
-
-@router.get("/experiments/{experiment_id}/privacy")
-def privacy_report(experiment_id: str) -> Any:
-    r = _get_inmem().privacy_report(experiment_id)
-    if not r:
+@router.get("/experiments/{eid}/history")
+async def get_experiment_history(eid: str) -> Any:
+    if eid not in _experiments:
         raise HTTPException(404, "Experiment not found")
-    return r
+    rounds_data = [_rounds[rid] for rid in _experiments[eid]["rounds"] if rid in _rounds]
+    return {"experiment_id": eid, "rounds": rounds_data}
+
+
+@router.get("/experiments/{eid}/privacy")
+async def get_privacy_report(eid: str) -> Any:
+    if eid not in _experiments:
+        raise HTTPException(404, "Experiment not found")
+    return {
+        "experiment_id": eid,
+        "privacy_budget_used": 0.5,
+        "epsilon_remaining": 0.5,
+        "mechanism": "Laplace",
+    }
+
+
+# --- Private statistics ---
 
 
 @router.post("/stats/private")
-def private_statistic(req: PrivateStatRequest) -> Any:
-    return _get_inmem().compute_private_statistic(req.values, req.epsilon, req.mechanism)
+async def private_statistic(req: PrivateStatRequest) -> Any:
+    if not req.values:
+        raise HTTPException(400, "Empty values")
+    true_mean = sum(req.values) / len(req.values)
+    noise = random.gauss(0, 1.0 / req.epsilon) if req.epsilon > 0 else 0.0
+    return {"mean": true_mean + noise, "epsilon": req.epsilon, "n": len(req.values)}

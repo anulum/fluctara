@@ -1,0 +1,10 @@
+[package]
+name = "fluctara-sc"
+version = "0.1.0"
+edition = "2021"
+description = "Stochastic Computing engine for ultra-dense SCPN simulations"
+
+[dependencies]
+rand = "0.9"
+serde = { version = "1.0", features = ["derive"] }
+fluctara-types = { path = "../fluctara-types" }

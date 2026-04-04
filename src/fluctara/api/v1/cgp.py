@@ -242,6 +242,7 @@ class CoachStartRequest(BaseModel):
 
 class CoachMessageRequest(BaseModel):
     text: str
+    biometric_context: str = "HRV: Normal, EEG: Baseline"
 
 
 class DebriefRequest(BaseModel):
@@ -266,7 +267,7 @@ async def coach_start(req: CoachStartRequest) -> Any:
 
 @coach_router.post("/{session_id}/message")
 async def coach_message(session_id: str, req: CoachMessageRequest) -> Any:
-    msg = _get_coach().process_message(session_id, req.text)
+    msg = _get_coach().process_message(session_id, req.text, req.biometric_context)
     return {"response": msg.text} if msg else {"error": "Session not found"}
 
 

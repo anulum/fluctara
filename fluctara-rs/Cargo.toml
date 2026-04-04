@@ -8,12 +8,15 @@ members = [
     "crates/fluctara-core",
     "crates/fluctara-ssgf",
     "crates/fluctara-signal",
+    "crates/fluctara-sc",
+    "crates/fluctara-llm",
     "crates/fluctara-entrainment",
     "crates/fluctara-closedloop",
     "crates/fluctara-evs",
     "crates/fluctara-protocols",
     "crates/fluctara-analytics",
-    "crates/fluctara-python",
+    "crates/fluctara-python", "crates/fluctara-wasm", "crates/fluctara-sc",
+    "crates/fluctara-llm", "crates/fluctara-llm",
 ]
 
 [workspace.package]
@@ -34,6 +37,7 @@ fluctara-physics = { path = "crates/fluctara-physics" }
 fluctara-consciousness = { path = "crates/fluctara-consciousness" }
 fluctara-ssgf = { path = "crates/fluctara-ssgf" }
 fluctara-signal = { path = "crates/fluctara-signal" }
+fluctara-sc = { path = "crates/fluctara-sc" }
 fluctara-entrainment = { path = "crates/fluctara-entrainment" }
 fluctara-core = { path = "crates/fluctara-core" }
 fluctara-closedloop = { path = "crates/fluctara-closedloop" }
@@ -44,9 +48,11 @@ fluctara-analytics = { path = "crates/fluctara-analytics" }
 ndarray = "0.16"
 num-complex = "0.4"
 rand = "0.9"
+rand_distr = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+ort = "2.0.0-rc.12"
 pyo3 = { version = "0.24", features = ["extension-module"] }
 criterion = { version = "0.5", features = ["html_reports"] }
 
