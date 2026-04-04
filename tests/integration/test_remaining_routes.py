@@ -1505,7 +1505,7 @@ class TestNotificationsGaps:
     def test_template_get(self, client):
         templates = client.get("/api/v1/notifications").json().get("templates", [])
         if templates:
-            tid = templates[0].get("template_id", "")
+            templates[0].get("template_id", "")
             r = client.get("/api/v1/notifications")
             assert r.status_code in (200, 404)
 
@@ -1522,7 +1522,7 @@ class TestNotificationsGaps:
             "/api/v1/notifications",
             json={"user_id": "nu_d", "template_id": tid},
         )
-        nid = sent.json().get("notification_id", "")
+        sent.json().get("notification_id", "")
         r = client.post("/api/v1/notifications")
         assert r.status_code in (200, 404)
 
@@ -1549,7 +1549,7 @@ class TestNotificationsGaps:
                 "template_id": tid,
             },
         )
-        rid = rule.json().get("rule_id") or rule.json().get("id", "")
+        rule.json().get("rule_id") or rule.json().get("id", "")
         r = client.delete("/api/v1/notifications")
         assert r.status_code in (200, 404)
 
@@ -2069,7 +2069,7 @@ class TestAnalyticsGaps:
                 "unit": "sessions",
             },
         )
-        gid = goal.json().get("goal_id") or goal.json().get("id", "")
+        goal.json().get("goal_id") or goal.json().get("id", "")
         r = client.patch("/api/v1/analytics/goals")
         assert r.status_code in (200, 404)
 

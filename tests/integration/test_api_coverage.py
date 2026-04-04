@@ -1829,7 +1829,7 @@ class TestNotifications:
         )
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
-        nid = r.json()["notification_id"]
+        r.json()["notification_id"]
 
         r2 = client.get("/api/v1/notifications")
         assert r2.status_code == 200
