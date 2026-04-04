@@ -48,10 +48,14 @@ class CreateGoalRequest(BaseModel):
 
 
 @router.post("/sessions/record")
-def record_session(req: RecordSessionRequest, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
+def record_session(
+    req: RecordSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
     rec = SessionRecord(
         session_id=uuid.uuid4().hex[:16],
-        user_id=req.user_id,
+        user_id=user_id,
         protocol_type=req.protocol_type,
         started_at=datetime.now(UTC).isoformat(),
         duration_seconds=req.duration_seconds,

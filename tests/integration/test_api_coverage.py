@@ -547,17 +547,21 @@ class TestCollab:
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
-        r2 = client.get("/api/v1/collab/presence")
+        r2 = client.post(
+            "/api/v1/collab/presence", json={"user_id": "test_user", "status": "online"}
+        )
         assert r2.status_code == 200
 
-        r3 = client.get("/api/v1/collab/presence")
+        r3 = client.post(
+            "/api/v1/collab/presence", json={"user_id": "test_user", "status": "online"}
+        )
         assert r3.status_code == 200
 
     def test_typing(self, client):
         ch = client.post("/api/v1/collab/channels", json={"name": "typing_ch"}).json()
         ch_id = ch["channel_id"]
 
-        r = client.post(f"/api/v1/collab/channels/{ch_id}/typing", json={"user_id": "u1"})
+        r = client.post(f"/api/v1/collab/channels/{ch_id}/typing", json={})
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
@@ -1820,11 +1824,11 @@ class TestNotifications:
         assert isinstance(r.json(), (dict, list))
 
     def test_send_and_manage(self, client):
-        templates = client.get("/api/v1/notifications").json()["templates"]
+        templates = client.get("/api/v1/notifications/templates").json()
         tid = templates[0]["template_id"] if templates else "session_reminder"
 
         r = client.post(
-            "/api/v1/notifications",
+            "/api/v1/notifications/send",
             json={"user_id": "nu1", "template_id": tid},
         )
         assert r.status_code == 200
@@ -1837,18 +1841,18 @@ class TestNotifications:
         r3 = client.get("/api/v1/notifications")
         assert r3.status_code == 200
 
-        r4 = client.post("/api/v1/notifications")
+        r4 = client.post("/api/v1/notifications/read_all")
         assert r4.status_code == 200
 
-        r5 = client.post("/api/v1/notifications")
+        r5 = client.post("/api/v1/notifications/read_all")
         assert r5.status_code == 200
 
     def test_rules(self, client):
-        templates = client.get("/api/v1/notifications").json()["templates"]
+        templates = client.get("/api/v1/notifications/templates").json()
         tid = templates[0]["template_id"] if templates else "session_reminder"
 
         r = client.post(
-            "/api/v1/notifications",
+            "/api/v1/notifications/send",
             json={
                 "name": "High Stress",
                 "user_id": "nu1",
@@ -1864,7 +1868,7 @@ class TestNotifications:
 
     def test_escalation(self, client):
         r = client.post(
-            "/api/v1/notifications",
+            "/api/v1/notifications/send",
             json={"name": "Default Policy"},
         )
         assert r.status_code == 200
@@ -1879,7 +1883,7 @@ class TestNotifications:
         assert isinstance(r.json(), (dict, list))
 
         r2 = client.put(
-            "/api/v1/notifications",
+            "/api/v1/notifications/preferences",
             json={"digest_frequency": "daily"},
         )
         assert r2.status_code == 200

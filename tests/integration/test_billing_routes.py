@@ -118,7 +118,7 @@ def test_subscription_after_checkout():
     assert d["tier"] == "PREMIUM"
     assert d["status"] == "active"
     assert d["interval"] == "monthly"
-    assert d["user_id"] == "u1"
+    assert d["user_id"] == "test"
 
 
 # ── 5. User tier (default FREE, after upgrade) ──────────────────────
@@ -185,7 +185,7 @@ def test_invoices_after_checkout():
     invs = r.json()["invoices"]
     assert len(invs) == 1
     assert invs[0]["amount_cents"] == 999
-    assert invs[0]["user_id"] == "u1"
+    assert invs[0]["user_id"] == "test"
     assert invs[0]["status"] == "paid"
 
 

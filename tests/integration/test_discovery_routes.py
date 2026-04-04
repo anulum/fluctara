@@ -131,7 +131,7 @@ def test_dose_add_and_get():
 def test_dose_optimal_timing():
     c = _client()
     c.post("/api/v1/discovery/dose", json={"evs_score": 60, "duration_min": 20})
-    r = c.get("/api/v1/discovery/dose")
+    r = c.get("/api/v1/discovery/dose/optimal-timing")
     assert r.status_code == 200
     assert r.json()["optimal_next_session_hours"] > 0
 

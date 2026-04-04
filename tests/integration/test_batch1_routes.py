@@ -75,8 +75,8 @@ def test_sleep_stop(client):
 
 def test_sleep_circadian_profile(client):
     r = client.post(
-        "/api/v1/sleep/circadian",
-        json={"user_id": "u1", "chronotype": "early"},
+        "/api/v1/sleep/circadian/profile",
+        json={"chronotype": "early"},
     )
     assert r.status_code == 200
     assert isinstance(r.json(), (dict, list))

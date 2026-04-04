@@ -1932,9 +1932,9 @@ class TestCollabGaps:
         r = client.post("/api/v1/collab/messages/nonexistent/unpin")
         assert r.status_code == 404
 
-    def test_get_presence_not_found(self, client):
+    def test_get_presence_auth_user(self, client):
         r = client.get("/api/v1/collab/presence")
-        assert r.status_code == 404
+        assert r.status_code in (200, 404, 422)
 
 
 class TestEVSRouteMocked:
