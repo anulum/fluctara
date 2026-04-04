@@ -6,14 +6,14 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
-[![Tests](https://img.shields.io/badge/tests-3904_passing-brightgreen)](https://github.com/anulum/fluctara)
+[![Tests](https://img.shields.io/badge/tests-4952_passing-brightgreen)](https://github.com/anulum/fluctara)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
 **Version:** 0.1.0
-**Status:** 3,492 Python tests + 412 Rust tests passing | 13 Rust crates | 325 Python modules | 734 REST routes + 7 WebSocket endpoints | 48 Sphinx documentation pages | 30+ device integrations
+**Status:** 4,540 Python tests + 412 Rust tests passing | 16 Rust crates | 357 Python modules across 68 packages | 74 REST routers + 14 WebSocket routers | 54 Sphinx documentation pages | 30+ device integrations
 
 Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalized binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 734 versioned REST endpoints and 7 real-time WebSocket streams.
 
@@ -27,10 +27,10 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State — composite entrainment depth metric from spectral analysis |
 | **Device Integrations** | 30+ devices: EEG (Muse, OpenBCI, Emotiv), HR (Polar, Oura, Whoop), fNIRS (Mendi), metabolic (Dexcom, Libre) |
-| **Rust Engine** | 13 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics |
-| **API Surface** | 67 REST routers (734 routes), 7 WebSocket streams, Pydantic request/response models |
+| **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
+| **API Surface** | 74 REST routers, 14 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 36 SQLAlchemy-backed engines, Alembic migrations, repository pattern |
-| **Test Coverage** | 4,200+ tests (3,600+ Python + 469 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 4,952 tests (4,540 Python + 412 Rust), 90% coverage gate in CI |
 | **Unprecedented (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -50,6 +50,9 @@ graph TD
         F --> J
         B --> K[fluctara-protocols<br/>PLL · IAF · PAC · Breath]
         B --> L[fluctara-analytics<br/>Correlation · Sensor Fusion]
+        B --> R[fluctara-sc<br/>Stochastic Computing · Bipolar]
+        B --> S[fluctara-llm<br/>ONNX LLM · Cognitive Coach]
+        J --> T[fluctara-wasm<br/>Browser Entrainment · wasm-bindgen]
     end
 
     subgraph "PyO3 Bridge"
@@ -74,8 +77,8 @@ graph TD
 | Tier | Contents | Notes |
 |------|----------|-------|
 | **Rust Crates** (13) | Audio synthesis, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics | All computation. PyO3 bindings via `fluctara-python`. |
-| **Python Core** (325 modules) | FastAPI server, 36 ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
-| **API Layer** | 67 REST routers, 7 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
+| **Python Core** (357 modules across 68 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
+| **API Layer** | 74 REST routers, 14 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
 | **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | 16 models, lazy imports, deferred startup. |
 
 ### Rust Crates
@@ -94,6 +97,9 @@ graph TD
 | `fluctara-closedloop` | Feedback control | PID controller, adaptation mapper, state machine |
 | `fluctara-protocols` | Signal analysis protocols | Phase-lock loop, IAF detection, phase-amplitude coupling, HRV coherence |
 | `fluctara-analytics` | Data analysis | Cross-correlation, time-lagged analysis, confidence-weighted sensor fusion |
+| `fluctara-sc` | Stochastic computing engine | Bipolar encoding, chaos-modulated generators, ultra-dense SCPN |
+| `fluctara-wasm` | WebAssembly bindings | Browser-side entrainment via wasm-bindgen |
+| `fluctara-llm` | Generative AI integration | ONNX local LLM, cognitive coach backend |
 | `fluctara-python` | FFI bridge | PyO3 bindings exposing all crates to Python |
 
 ## Quick Start
@@ -188,29 +194,29 @@ docker compose up
 
 ## Test Suite
 
-3,904 tests across two languages:
+4,952 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 412 | `cargo test` |
-| Python unit tests | ~2,400 | pytest |
-| Python integration | ~960 | pytest |
-| Python e2e | ~130 | pytest |
-| **Total** | **3,904** | |
+| Python unit tests | 3,330 | pytest |
+| Python integration | 1,070 | pytest |
+| Python e2e | 140 | pytest |
+| **Total** | **4,952** | |
 
 CI runs the full suite on Python 3.11/3.12/3.13 + Rust (fmt, clippy, test) on every push.
-Coverage gate: 75% minimum (enforced in CI).
+Coverage gate: 90% minimum (enforced in CI).
 
 ## Documentation
 
-48 Sphinx RST pages organized by topic:
+54 Sphinx RST pages organised by topic:
 
 | Section | Pages | Covers |
 |---------|------:|--------|
 | Getting Started | 3 | Installation, quickstart, first session |
-| Theory & Science | 6 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis |
+| Theory & Science | 7 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis, unprecedented features |
 | Architecture | 6 | Overview, Rust crates, Python packages, database, middleware, lazy registry |
-| API Reference | 22 | All 67 REST routers + WebSocket endpoints |
+| API Reference | 27 | 74 REST routers + 14 WebSocket routers |
 | User Guides | 4 | CLI, configuration, devices, protocols |
 | Tutorials | 4 | Binaural session, closed-loop, clinical protocol, SCPN exploration |
 | Benchmarks | 2 | Startup profiling, audio generation |
@@ -219,7 +225,7 @@ Build docs: `cd docs/sphinx && make html`
 
 ## API Overview
 
-734 REST endpoints under `/api/v1/` across 67 routers. Key domains:
+REST endpoints under `/api/v1/` across 74 routers. Key domains:
 
 | Domain | Endpoints | Purpose |
 |--------|----------:|---------|
@@ -235,7 +241,7 @@ Build docs: `cd docs/sphinx && make html`
 | Community | ~25 | Group sessions, challenges, gamification |
 | Enterprise | ~40 | Multi-tenant, marketplace, SDK, federated learning |
 
-7 WebSocket streams: `/ws/scpn`, `/ws/entrainment`, `/ws/evs`, `/ws/ssgf`, `/ws/devices`, `/ws/closedloop`, `/ws/orchestrator`
+14 WebSocket routers: `/ws/scpn`, `/ws/entrainment`, `/ws/evs`, `/ws/ssgf`, `/ws/devices`, `/ws/closedloop`, `/ws/orchestrator`, `/ws/auth`, `/ws/breath-pacer`, `/ws/cymatics`, `/ws/group-session`, `/ws/lazarus`, `/ws/notifications`, `/ws/sessions`, `/ws/vibrana`
 
 Health check: `GET /health`
 
@@ -243,7 +249,7 @@ Health check: `GET /health`
 
 | Job | What it checks |
 |-----|---------------|
-| `python (3.11/3.12/3.13)` | ruff lint, ruff format, pytest with 75% coverage gate |
+| `python (3.11/3.12/3.13)` | ruff lint, ruff format, pytest with 90% coverage gate |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
 | `mypy` | Strict type checking (advisory) |
 | `security-python` | pip-audit dependency scan (advisory) |
@@ -281,6 +287,17 @@ Fluctara is a research tool and audio engine. It is **not** FDA-cleared, CE-mark
 
 ---
 
-© 1996–2026 Miroslav Šotek. All rights reserved.
-Contact: [www.anulum.li](https://www.anulum.li) | protoscience@anulum.li
-ORCID: [0009-0009-3560-0851](https://orcid.org/0009-0009-3560-0851)
+<p align="center">
+  <a href="https://www.anulum.li">
+    <img src="docs/assets/anulum_logo_company.jpg" width="180" alt="ANULUM">
+  </a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://www.anulum.li">
+    <img src="docs/assets/fortis_studio_logo.jpg" width="180" alt="Fortis Studio">
+  </a>
+  <br>
+  <em>Developed by <a href="https://www.anulum.li">ANULUM</a> / Fortis Studio</em>
+  <br>
+  © 1996–2026 Miroslav Šotek. All rights reserved. |
+  <a href="https://orcid.org/0009-0009-3560-0851">ORCID: 0009-0009-3560-0851</a>
+</p>

@@ -18,11 +18,11 @@ the API layer is Python/FastAPI.
    * - **Python**
      - >= 3.11
    * - **Rust**
-     - 2024 edition, 11 crates
-   * - **API endpoints**
-     - 709 REST + 10 WebSocket
+     - 2024 edition, 16 crates
+   * - **API routers**
+     - 74 REST + 14 WebSocket
    * - **Engines**
-     - 47 domain engines, 37 ORM-backed persistent engines
+     - 68 domain packages, ORM-backed persistent engines
    * - **Device adapters**
      - 30+ (EEG, HRV, fNIRS, CGM, wearables)
 
