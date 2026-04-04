@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.privacy.engine import AnonymizationLevel
 from fluctara.privacy.orm_engine import ORMPrivacyEngine
@@ -27,7 +28,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMPrivacyEngine:
 
 
 class ConsentRequest(BaseModel):
-    user_id: str
     purpose: str
     granted: bool
     consent_text: str | None = None
@@ -39,34 +39,47 @@ class AnonymizeRequest(BaseModel):
 
 
 @router.post("/consent")
-async def record_consent(req: ConsentRequest, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
-    status = eng.record_consent(req.user_id, req.purpose, req.granted, req.consent_text)
+async def record_consent(
+    req: ConsentRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMPrivacyEngine = Depends(_engine),
+) -> Any:
+    status = eng.record_consent(user_id, req.purpose, req.granted, req.consent_text)
     return asdict(status)
 
 
-@router.get("/consent/{user_id}")
-async def get_consents(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
+@router.get("/consent")
+async def get_consents(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMPrivacyEngine = Depends(_engine),
+) -> Any:
     return [asdict(c) for c in eng.get_consents(user_id)]
 
 
-@router.post("/consent/{user_id}/withdraw/{purpose}")
+@router.post("/consent/withdraw/{purpose}")
 async def withdraw_consent(
-    user_id: str,
     purpose: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPrivacyEngine = Depends(_engine),
 ) -> Any:
     ok = eng.withdraw_consent(user_id, purpose)
     return {"withdrawn": ok}
 
 
-@router.get("/export/{user_id}")
-async def export_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
+@router.get("/export")
+async def export_data(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMPrivacyEngine = Depends(_engine),
+) -> Any:
     export = eng.export_user_data(user_id)
     return asdict(export)
 
 
-@router.delete("/data/{user_id}")
-async def delete_data(user_id: str, eng: ORMPrivacyEngine = Depends(_engine)) -> Any:
+@router.delete("/data")
+async def delete_data(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMPrivacyEngine = Depends(_engine),
+) -> Any:
     return eng.delete_user_data(user_id)
 
 
@@ -76,10 +89,10 @@ async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyEngine = Depends(_engi
     return eng.anonymize_record(req.record, level)
 
 
-@router.get("/audit/{user_id}")
+@router.get("/audit")
 async def audit_log(
-    user_id: str,
     limit: int = 100,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPrivacyEngine = Depends(_engine),
 ) -> Any:
     return [asdict(a) for a in eng.get_audit_log(user_id, limit)]

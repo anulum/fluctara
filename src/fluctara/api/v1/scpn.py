@@ -106,13 +106,7 @@ async def search_knowledge(query: str) -> Any:
 
 
 @router.post("/knowledge/sync")
-async def sync_knowledge(
-    path: str = (
-        "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
-        "/03_CODE/CLAUDE_RAG_GENERATION_SUITE/INTEGRATED_DATABASE"
-        "/parameter_catalogue_integrated.json"
-    ),
-) -> Any:
+async def sync_knowledge() -> Any:
     s = _get_store()
-    count = s.load_from_catalogue(path)
+    count = s.load_from_catalogue()
     return {"status": "synced", "parameters_loaded": count}

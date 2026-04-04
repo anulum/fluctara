@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.engine import BillingEngine
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
@@ -29,25 +30,23 @@ def _get_engine() -> BillingEngine:
 
 
 class CheckoutRequest(BaseModel):
-    user_id: str
     tier: str = Field(..., pattern="^(PREMIUM|PRO|ENTERPRISE)$")
     interval: str = Field("monthly", pattern="^(monthly|yearly)$")
     success_url: str = ""
     cancel_url: str = ""
 
 
-class CancelRequest(BaseModel):
-    user_id: str
-
-
 # --- Checkout ---
 
 
 @router.post("/checkout/session")
-async def create_checkout(req: CheckoutRequest) -> Any:
+async def create_checkout(
+    req: CheckoutRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     engine = _get_engine()
     session = engine.create_checkout_session(
-        user_id=req.user_id,
+        user_id=user_id,
         tier=req.tier,
         interval=req.interval,
         success_url=req.success_url,
@@ -79,8 +78,8 @@ async def complete_checkout(session_id: str) -> Any:
 # --- Subscriptions ---
 
 
-@router.get("/subscription/{user_id}")
-async def get_subscription(user_id: str) -> Any:
+@router.get("/subscription")
+async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
     sub = engine.get_subscription(user_id)
     if not sub:
@@ -89,14 +88,14 @@ async def get_subscription(user_id: str) -> Any:
 
 
 @router.post("/subscription/cancel")
-async def cancel_subscription(req: CancelRequest) -> Any:
+async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
-    ok = engine.cancel_subscription(req.user_id)
+    ok = engine.cancel_subscription(user_id)
     return {"ok": ok}
 
 
-@router.get("/tier/{user_id}")
-async def get_user_tier(user_id: str) -> Any:
+@router.get("/tier")
+async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
     return {"tier": engine.user_tier(user_id)}
 
@@ -104,8 +103,11 @@ async def get_user_tier(user_id: str) -> Any:
 # --- Invoices ---
 
 
-@router.get("/invoices/{user_id}")
-async def get_invoices(user_id: str, limit: int = 20) -> Any:
+@router.get("/invoices")
+async def get_invoices(
+    limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     engine = _get_engine()
     return {"invoices": engine.get_invoices(user_id, limit)}
 
