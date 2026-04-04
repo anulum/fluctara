@@ -33,26 +33,26 @@ def test_get_metrics(client):
             "completed": True,
         },
     )
-    r = client.get("/api/v1/analytics/metrics/u1")
+    r = client.get("/api/v1/analytics/metrics")
     assert r.status_code == 200
     data = r.json()
     assert data["total_sessions"] >= 1
 
 
 def test_get_metrics_empty(client):
-    r = client.get("/api/v1/analytics/metrics/nobody")
+    r = client.get("/api/v1/analytics/metrics")
     assert r.status_code == 200
     assert r.json()["total_sessions"] == 0
 
 
 def test_get_history(client):
-    r = client.get("/api/v1/analytics/history/u1")
+    r = client.get("/api/v1/analytics/history")
     assert r.status_code == 200
     assert "sessions" in r.json()
 
 
 def test_get_trends(client):
-    r = client.get("/api/v1/analytics/trends/u1")
+    r = client.get("/api/v1/analytics/trends")
     assert r.status_code == 200
     assert "direction" in r.json()
 
@@ -71,12 +71,12 @@ def test_create_goal(client):
 
 
 def test_get_goals(client):
-    r = client.get("/api/v1/analytics/goals/u1")
+    r = client.get("/api/v1/analytics/goals")
     assert r.status_code == 200
     assert "goals" in r.json()
 
 
 def test_get_insights(client):
-    r = client.get("/api/v1/analytics/insights/u1")
+    r = client.get("/api/v1/analytics/insights")
     assert r.status_code == 200
     assert "insights" in r.json()

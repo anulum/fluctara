@@ -115,7 +115,7 @@ def test_polyvagal_ventral():
 def test_dose_add_and_get():
     c = _client()
     r = c.post(
-        "/api/v1/discovery/dose/u1",
+        "/api/v1/discovery/dose",
         json={"evs_score": 70, "duration_min": 30},
     )
     assert r.status_code == 200
@@ -123,15 +123,15 @@ def test_dose_add_and_get():
     assert data["session_count"] == 1
     assert data["cumulative_dose"] > 0
 
-    r2 = c.get("/api/v1/discovery/dose/u1")
+    r2 = c.get("/api/v1/discovery/dose")
     assert r2.status_code == 200
     assert r2.json()["session_count"] == 1
 
 
 def test_dose_optimal_timing():
     c = _client()
-    c.post("/api/v1/discovery/dose/u2", json={"evs_score": 60, "duration_min": 20})
-    r = c.get("/api/v1/discovery/dose/u2/optimal-timing")
+    c.post("/api/v1/discovery/dose", json={"evs_score": 60, "duration_min": 20})
+    r = c.get("/api/v1/discovery/dose")
     assert r.status_code == 200
     assert r.json()["optimal_next_session_hours"] > 0
 
@@ -141,22 +141,22 @@ def test_dose_optimal_timing():
 
 def test_washout_flow():
     c = _client()
-    r = c.post("/api/v1/discovery/washout/u1/peak?peak_evs=80")
+    r = c.post("/api/v1/discovery/washout/peak?peak_evs=80")
     assert r.status_code == 200
 
     r = c.post(
-        "/api/v1/discovery/washout/u1/baseline",
+        "/api/v1/discovery/washout/baseline",
         json={"measured_effect": 60, "hours_since_session": 2},
     )
     assert r.status_code == 200
 
     r = c.post(
-        "/api/v1/discovery/washout/u1/baseline",
+        "/api/v1/discovery/washout/baseline",
         json={"measured_effect": 40, "hours_since_session": 6},
     )
     assert r.status_code == 200
 
-    r = c.get("/api/v1/discovery/washout/u1/remaining?hours_since=12")
+    r = c.get("/api/v1/discovery/washout/remaining?hours_since=12")
     assert r.status_code == 200
     assert "effect_remaining" in r.json()
 
@@ -166,7 +166,7 @@ def test_washout_flow():
 
 def test_insights_empty_user():
     c = _client()
-    r = c.get("/api/v1/discovery/insights/unknown_user")
+    r = c.get("/api/v1/discovery/insights")
     assert r.status_code == 200
     insights = r.json()["insights"]
     assert len(insights) >= 1

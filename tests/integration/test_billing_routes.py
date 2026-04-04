@@ -40,10 +40,10 @@ def _reset_billing_engine():
 # ── helpers ──────────────────────────────────────────────────────────
 
 
-def _create_checkout(client, *, user_id="u1", tier="PREMIUM", interval="monthly"):
+def _create_checkout(client, *, tier="PREMIUM", interval="monthly"):
     return client.post(
         "/api/v1/billing/checkout/session",
-        json={"user_id": user_id, "tier": tier, "interval": interval},
+        json={"tier": tier, "interval": interval},
     )
 
 
@@ -100,7 +100,7 @@ def test_complete_checkout_creates_subscription():
 
 def test_subscription_before_checkout():
     c = _fresh_client()
-    r = c.get("/api/v1/billing/subscription/u1")
+    r = c.get("/api/v1/billing/subscription")
     assert r.status_code == 200
     d = r.json()
     assert d["tier"] == "FREE"
@@ -112,7 +112,7 @@ def test_subscription_after_checkout():
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
 
-    r = c.get("/api/v1/billing/subscription/u1")
+    r = c.get("/api/v1/billing/subscription")
     assert r.status_code == 200
     d = r.json()
     assert d["tier"] == "PREMIUM"
@@ -126,7 +126,7 @@ def test_subscription_after_checkout():
 
 def test_tier_default_free():
     c = _fresh_client()
-    r = c.get("/api/v1/billing/tier/unknown_user")
+    r = c.get("/api/v1/billing/tier")
     assert r.status_code == 200
     assert r.json()["tier"] == "FREE"
 
@@ -136,7 +136,7 @@ def test_tier_after_upgrade():
     sid = _create_checkout(c, tier="PRO").json()["session_id"]
     _complete(c, sid)
 
-    r = c.get("/api/v1/billing/tier/u1")
+    r = c.get("/api/v1/billing/tier")
     assert r.status_code == 200
     assert r.json()["tier"] == "PRO"
 
@@ -149,18 +149,18 @@ def test_cancel_subscription():
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
 
-    r = c.post("/api/v1/billing/subscription/cancel", json={"user_id": "u1"})
+    r = c.post("/api/v1/billing/subscription/cancel")
     assert r.status_code == 200
     assert r.json()["ok"] is True
 
     # tier falls back to FREE after cancel
-    r2 = c.get("/api/v1/billing/tier/u1")
+    r2 = c.get("/api/v1/billing/tier")
     assert r2.json()["tier"] == "FREE"
 
 
 def test_cancel_nonexistent_subscription():
     c = _fresh_client()
-    r = c.post("/api/v1/billing/subscription/cancel", json={"user_id": "nobody"})
+    r = c.post("/api/v1/billing/subscription/cancel")
     assert r.status_code == 200
     assert r.json()["ok"] is False
 
@@ -170,7 +170,7 @@ def test_cancel_nonexistent_subscription():
 
 def test_invoices_empty():
     c = _fresh_client()
-    r = c.get("/api/v1/billing/invoices/u1")
+    r = c.get("/api/v1/billing/invoices")
     assert r.status_code == 200
     assert r.json()["invoices"] == []
 
@@ -180,7 +180,7 @@ def test_invoices_after_checkout():
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
 
-    r = c.get("/api/v1/billing/invoices/u1")
+    r = c.get("/api/v1/billing/invoices")
     assert r.status_code == 200
     invs = r.json()["invoices"]
     assert len(invs) == 1
@@ -209,7 +209,7 @@ def test_webhook_checkout_completed():
     assert d["ok"] is True
 
     # subscription should now exist
-    r2 = c.get("/api/v1/billing/tier/u1")
+    r2 = c.get("/api/v1/billing/tier")
     assert r2.json()["tier"] == "PREMIUM"
 
 
@@ -247,7 +247,7 @@ def test_invalid_tier_rejected():
     c = _fresh_client()
     r = c.post(
         "/api/v1/billing/checkout/session",
-        json={"user_id": "u1", "tier": "INVALID", "interval": "monthly"},
+        json={"tier": "INVALID", "interval": "monthly"},
     )
     assert r.status_code == 422  # Pydantic validation
 
@@ -256,7 +256,7 @@ def test_invalid_interval_rejected():
     c = _fresh_client()
     r = c.post(
         "/api/v1/billing/checkout/session",
-        json={"user_id": "u1", "tier": "PREMIUM", "interval": "weekly"},
+        json={"tier": "PREMIUM", "interval": "weekly"},
     )
     assert r.status_code == 422
 

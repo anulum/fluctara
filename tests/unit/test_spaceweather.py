@@ -428,7 +428,7 @@ class TestSpaceWeatherAPI:
         assert r30.json()["days"] == 30
 
     def test_correlations_returns_user_data(self, client) -> None:
-        r = client.get("/api/v1/spaceweather/correlations/test-user-123")
+        r = client.get("/api/v1/spaceweather/correlations")
         assert r.status_code == 200
         d = r.json()
         assert d["user_id"] == "test-user-123"
@@ -438,7 +438,7 @@ class TestSpaceWeatherAPI:
         assert -1.0 <= d["kp_hrv_correlation"] <= 1.0
 
     def test_recommendations_user_specific(self, client) -> None:
-        r = client.get("/api/v1/spaceweather/recommendations/user-abc")
+        r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         d = r.json()
         assert d["user_id"] == "user-abc"

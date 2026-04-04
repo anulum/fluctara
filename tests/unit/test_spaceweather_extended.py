@@ -196,12 +196,12 @@ class TestAPIBoundaryValidation:
 
     def test_correlations_empty_user(self, client) -> None:
         """Even empty user_id should work — no validation on user format."""
-        r = client.get("/api/v1/spaceweather/correlations/x")
+        r = client.get("/api/v1/spaceweather/correlations")
         assert r.status_code == 200
         assert r.json()["user_id"] == "x"
 
     def test_recommendations_user_with_special_chars(self, client) -> None:
-        r = client.get("/api/v1/spaceweather/recommendations/user-123-abc")
+        r = client.get("/api/v1/spaceweather/recommendations")
         assert r.status_code == 200
         assert r.json()["user_id"] == "user-123-abc"
 

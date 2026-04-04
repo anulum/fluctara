@@ -75,7 +75,7 @@ def test_sleep_stop(client):
 
 def test_sleep_circadian_profile(client):
     r = client.post(
-        "/api/v1/sleep/circadian/profile",
+        "/api/v1/sleep/circadian",
         json={"user_id": "u1", "chronotype": "early"},
     )
     assert r.status_code == 200
@@ -101,19 +101,19 @@ def test_predictive_record_metric(client):
 
 
 def test_predictive_get_metrics(client):
-    r = client.get("/api/v1/predictive/metrics/u1")
+    r = client.get("/api/v1/predictive/metrics")
     assert r.status_code == 200
     assert isinstance(r.json(), (dict, list))
 
 
 def test_predictive_trend(client):
-    r = client.get("/api/v1/predictive/trends/u1/heart_rate")
+    r = client.get("/api/v1/predictive/trends/heart_rate")
     assert r.status_code == 200
     assert "trend" in r.json()
 
 
 def test_predictive_risk(client):
-    r = client.post("/api/v1/predictive/risk/u1")
+    r = client.post("/api/v1/predictive/risk")
     assert r.status_code == 200
     assert isinstance(r.json(), (dict, list))
 
@@ -128,7 +128,7 @@ def test_predictive_create_intervention(client):
 
 
 def test_predictive_forecast(client):
-    r = client.get("/api/v1/predictive/forecast/u1/heart_rate")
+    r = client.get("/api/v1/predictive/forecast/heart_rate")
     assert r.status_code == 200
     assert isinstance(r.json(), (dict, list))
 
