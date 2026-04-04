@@ -79,6 +79,7 @@ impl IsochronicGenerator {
 
     /// Generate isochronic tone, returning a mono buffer.
     /// Generate chaos-modulated isochronic tone.
+    #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
         carrier_hz: f64,
@@ -100,7 +101,7 @@ impl IsochronicGenerator {
 
         let half_edge = (edge_samples as f64 * dt).min(on_time * 0.5);
 
-        for i in 0..num_samples {
+        for (i, sample) in out.iter_mut().enumerate() {
             let t = i as f64 * dt;
             let cycle_pos = t % pulse_period;
             let p = chaos_engine.step();
@@ -118,7 +119,7 @@ impl IsochronicGenerator {
             };
 
             let carrier = (omega * t).sin();
-            out[i] = (mod_amp * envelope * carrier) as f32;
+            *sample = (mod_amp * envelope * carrier) as f32;
         }
         out
     }

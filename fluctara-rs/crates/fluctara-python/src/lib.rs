@@ -22,7 +22,7 @@ use fluctara_types::{FluctaraConfig, StreamSession};
 use fluctara_audio::{
     AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, GenerativeConfig, GenerativeEngine,
     HapticPattern, IsochronicGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator, Position3D,
-    SomaticEngine, SomaticNode, SpatialProcessor, XRMapper, XRNode,
+    SomaticEngine, SpatialProcessor, XRMapper,
     mixer::{CarrierConfig, MixerConfig},
 };
 use fluctara_consciousness::{
@@ -969,6 +969,7 @@ impl PySSGFEngine {
 // ─── WebXR: Immersive Mapping ─────────────────────────────────────
 
 #[pyfunction]
+#[allow(dead_code)]
 fn py_map_metatron_xr(radius: f64) -> PyResult<Vec<PyObject>> {
     let nodes = XRMapper::map_metatron(radius);
     Python::with_gil(|py| {
@@ -1146,6 +1147,7 @@ impl PyBinauralGenerator {
             .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, chaos_engine, chaos_intensity, num_samples))]
     fn generate_chaos_modulated(
         &self,
@@ -1212,6 +1214,7 @@ impl PyIsochronicGenerator {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, chaos_engine, chaos_intensity, num_samples))]
     fn generate_chaos_modulated(
         &self,
@@ -1415,8 +1418,6 @@ impl PyMultiCarrierMixer {
             inner: MultiCarrierMixer::new(mix_cfg),
         })
     }
-
-    /// Generate mixed stereo output. Returns (left, right).
 
     /// Generate multi-channel buffers. Returns dict {id: [samples]}.
     fn generate_multichannel(

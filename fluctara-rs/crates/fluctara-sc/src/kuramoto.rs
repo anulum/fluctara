@@ -25,6 +25,7 @@ impl StochasticSCPN {
     }
 
     /// Performs one integration step using Stochastic Computing logic
+    #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self) {
         let mut new_phases = self.phases.clone();
 

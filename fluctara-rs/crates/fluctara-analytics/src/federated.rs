@@ -3,8 +3,7 @@
 // Fluctara — Federated Learning for Global Protocol Evolution
 
 use rand::prelude::*;
-use rand::thread_rng;
-use rand_distr::{Distribution, StandardNormal};
+use rand_distr::StandardNormal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -45,7 +44,7 @@ impl FederatedAggregator {
 
         // Weighted average based on EVS performance
         let mut global_params = HashMap::new();
-        let mut rng = thread_rng();
+        let mut rng = rand::rng();
 
         for (key, val) in sum_params {
             let mut avg = val / total_evs;

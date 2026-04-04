@@ -49,9 +49,9 @@ impl GenerativeEngine {
     /// Condition latent space based on entrainment frequencies.
     pub fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
         let mut latent = vec![0.0f32; self.config.latent_dim];
-        for i in 0..latent.len() {
+        for (i, sample) in latent.iter_mut().enumerate() {
             let freq = if i % 2 == 0 { carrier_hz } else { beat_hz };
-            latent[i] = (freq * (i + 1) as f64 * phase).sin() as f32;
+            *sample = (freq * (i + 1) as f64 * phase).sin() as f32;
         }
         latent
     }

@@ -48,7 +48,7 @@ impl SomaticEngine {
         let mut buffer = vec![0.0f32; num_samples];
         let amp = base_intensity as f64;
 
-        for i in 0..num_samples {
+        for (i, sample) in buffer.iter_mut().enumerate() {
             let t = i as f64 * self.inv_sr;
             let val = match pattern {
                 HapticPattern::Sine => 0.5 * (1.0 + (TAU * frequency_hz * t).sin()),
@@ -77,7 +77,7 @@ impl SomaticEngine {
                     }
                 }
             };
-            buffer[i] = (val * amp) as f32;
+            *sample = (val * amp) as f32;
         }
         buffer
     }

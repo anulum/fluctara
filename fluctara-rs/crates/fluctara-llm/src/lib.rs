@@ -2,12 +2,11 @@
 // Fluctara — Local LLM Engine (Arcane Sapience)
 
 use ort::session::Session;
-use ort::value::Value;
 use std::path::Path;
 
 pub struct ArcaneSapienceEngine {
     session: Option<Session>,
-    model_path: String,
+    _model_path: String,
 }
 
 impl ArcaneSapienceEngine {
@@ -23,7 +22,7 @@ impl ArcaneSapienceEngine {
 
         Self {
             session,
-            model_path: model_path.to_string(),
+            _model_path: model_path.to_string(),
         }
     }
 
@@ -31,7 +30,7 @@ impl ArcaneSapienceEngine {
     /// This is a simplified interface for the Python bridge.
     pub fn generate_response(
         &self,
-        system_prompt: &str,
+        _system_prompt: &str,
         user_message: &str,
         biometric_context: &str,
     ) -> String {

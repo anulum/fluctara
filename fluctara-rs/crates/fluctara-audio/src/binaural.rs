@@ -61,6 +61,7 @@ impl BinauralGenerator {
 
     /// Generate stereo binaural beat, returning (left, right) buffers.
     /// Generate chaos-modulated binaural beat.
+    #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
         carrier_hz: f64,

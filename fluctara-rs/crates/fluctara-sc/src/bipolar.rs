@@ -2,7 +2,6 @@
 // Bipolar Stochastic Encoding and Logic
 
 use rand::Rng;
-use std::ops::{BitXor, Not};
 
 /// Represents a stochastic bitstream using packed 64-bit blocks for efficiency.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,7 +13,7 @@ pub struct Bitstream {
 impl Bitstream {
     /// Create an empty bitstream
     pub fn new(bit_len: usize) -> Self {
-        let num_blocks = (bit_len + 63) / 64;
+        let num_blocks = bit_len.div_ceil(64);
         Self {
             blocks: vec![0; num_blocks],
             bit_len,
@@ -47,7 +46,7 @@ impl Bitstream {
         let mut total = 0;
 
         for (i, &block) in self.blocks.iter().enumerate() {
-            let bits = if i == self.blocks.len() - 1 && self.bit_len % 64 != 0 {
+            let bits = if i == self.blocks.len() - 1 && !self.bit_len.is_multiple_of(64) {
                 // Mask the last block
                 let mask = (1u64 << (self.bit_len % 64)) - 1;
                 (block & mask).count_ones()
@@ -55,7 +54,7 @@ impl Bitstream {
                 block.count_ones()
             };
             ones += bits;
-            total += if i == self.blocks.len() - 1 && self.bit_len % 64 != 0 {
+            total += if i == self.blocks.len() - 1 && !self.bit_len.is_multiple_of(64) {
                 self.bit_len % 64
             } else {
                 64
