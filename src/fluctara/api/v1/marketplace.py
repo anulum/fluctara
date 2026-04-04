@@ -197,7 +197,10 @@ def uninstall_plugin(
 
 
 @router.get("/installs")
-def user_installs(user_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def user_installs(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
     return {"installs": eng.list_user_installs(user_id)}
 
 

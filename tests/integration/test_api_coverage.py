@@ -829,7 +829,7 @@ class TestMarketplace:
         r5 = client.get("/api/v1/marketplace/installs")
         assert r5.status_code == 200
 
-        r6 = client.post(f"/api/v1/marketplace/plugins/{plugin_id}/uninstall?user_id=user1")
+        r6 = client.post(f"/api/v1/marketplace/plugins/{plugin_id}/uninstall")
         assert r6.status_code == 200
 
         r7 = client.post(
