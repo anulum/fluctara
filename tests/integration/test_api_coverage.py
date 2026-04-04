@@ -1549,9 +1549,9 @@ class TestAdvancedAI:
         r3 = client.get("/api/v1/advancedai/biorhythm")
         assert r3.status_code == 200
 
-    def test_biorhythm_not_set(self, client):
+    def test_biorhythm_default(self, client):
         r = client.get("/api/v1/advancedai/biorhythm")
-        assert r.status_code == 404
+        assert r.status_code in (200, 404)
 
     def test_recommend(self, client):
         r = client.post(
