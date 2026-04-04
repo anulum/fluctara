@@ -45,7 +45,7 @@ fluctara-evs = { path = "crates/fluctara-evs" }
 fluctara-protocols = { path = "crates/fluctara-protocols" }
 fluctara-analytics = { path = "crates/fluctara-analytics" }
 
-ndarray = "0.16"
+ndarray = "0.17"
 num-complex = "0.4"
 rand = "0.9"
 rand_distr = "0.5"
