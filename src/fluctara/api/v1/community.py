@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.community.engine import (
     ChallengeType,
     ProtocolVisibility,
@@ -138,9 +139,9 @@ def create_profile(
     )
 
 
-@router.get("/profiles/{user_id}")
+@router.get("/profiles")
 def get_profile(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     p = eng.get_profile(user_id)
@@ -149,12 +150,13 @@ def get_profile(
     return p
 
 
-@router.patch("/profiles/{user_id}")
+@router.patch("/profiles")
 def update_profile(
-    user_id: str,
     req: UpdateProfileRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
+
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     result = eng.update_profile(user_id, updates)
     if not result:
@@ -178,10 +180,10 @@ def unfollow_user(
     return eng.unfollow_user(req.follower_id, req.target_id)
 
 
-@router.post("/profiles/{user_id}/badge")
+@router.post("/profiles/badge")
 def award_badge(
-    user_id: str,
     req: AwardBadgeRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     result = eng.award_badge(user_id, req.badge)
@@ -233,7 +235,7 @@ def get_protocol(
 @router.post("/marketplace/{protocol_id}/download")
 def download_protocol(
     protocol_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     result = eng.download_protocol(protocol_id, user_id)
@@ -265,9 +267,9 @@ def rate_protocol(
     return result
 
 
-@router.get("/marketplace/user/{user_id}/library")
+@router.get("/marketplace/user/library")
 def get_user_library(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     return {"protocols": eng.get_user_library(user_id)}
@@ -414,9 +416,9 @@ def get_active_challenges(
     return {"challenges": eng.get_active_challenges()}
 
 
-@router.get("/challenges/user/{user_id}")
+@router.get("/challenges/user")
 def get_user_challenges(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     return {"challenges": eng.get_user_challenges(user_id)}

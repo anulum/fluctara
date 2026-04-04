@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.multitenant.engine import MultitenantEngine
 from fluctara.multitenant.orm_engine import ORMMultitenantEngine
@@ -111,13 +112,13 @@ def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -
     return {"members": eng.list_members()}
 
 
-@router.delete("/{tenant_id}/members/{user_id}")
-def remove_member(tenant_id: str, user_id: str) -> Any:
+@router.delete("/{tenant_id}/members")
+def remove_member(tenant_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     return {"removed": True}
 
 
-@router.patch("/{tenant_id}/members/{user_id}/role")
-def update_role(tenant_id: str, user_id: str, role: str) -> Any:
+@router.patch("/{tenant_id}/members/role")
+def update_role(tenant_id: str, role: str, user_id: str = Depends(get_current_user_id)) -> Any:
     return {"user_id": user_id, "role": role}
 
 

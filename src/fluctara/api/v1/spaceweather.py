@@ -13,8 +13,9 @@ import time
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.spaceweather.engine import SpaceWeatherEngine
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
@@ -59,8 +60,8 @@ def get_history(days: int = Query(default=7, ge=1, le=90)) -> Any:
     return {"days": days, "count": len(entries), "history": entries}
 
 
-@router.get("/correlations/{user_id}")
-def get_correlations(user_id: str) -> Any:
+@router.get("/correlations")
+def get_correlations(user_id: str = Depends(get_current_user_id)) -> Any:
     """HRV–geomagnetic correlation summary for a user."""
     eng = _lazy()
     snap = eng.get_current()
@@ -78,8 +79,8 @@ def get_correlations(user_id: str) -> Any:
     }
 
 
-@router.get("/recommendations/{user_id}")
-def get_recommendations(user_id: str) -> Any:
+@router.get("/recommendations")
+def get_recommendations(user_id: str = Depends(get_current_user_id)) -> Any:
     """Personalised entrainment recommendations based on current conditions."""
     eng = _lazy()
     snap = eng.get_current()

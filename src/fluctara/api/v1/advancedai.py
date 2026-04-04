@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -94,8 +95,10 @@ def set_birthdate(req: BirthDateRequest) -> Any:
     }
 
 
-@router.get("/biorhythm/{user_id}")
-def get_biorhythm(user_id: str, target_date: date | None = None) -> Any:
+@router.get("/biorhythm")
+def get_biorhythm(
+    user_id: str = Depends(get_current_user_id), target_date: date | None = None
+) -> Any:
     from dataclasses import asdict
 
     result = _get_inmem().get_biorhythm(user_id, target_date)
@@ -104,8 +107,8 @@ def get_biorhythm(user_id: str, target_date: date | None = None) -> Any:
     return asdict(result)
 
 
-@router.get("/biorhythm/{user_id}/forecast")
-def get_forecast(user_id: str, days: int = 7) -> Any:
+@router.get("/biorhythm/forecast")
+def get_forecast(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
     result = _get_inmem().get_biorhythm_forecast(user_id, days)
     if result is None:
         raise HTTPException(404, "Birth date not set for user")
@@ -142,8 +145,8 @@ def record_session(
     return {"status": "recorded"}
 
 
-@router.get("/learn/patterns/{user_id}")
-def get_patterns(user_id: str) -> Any:
+@router.get("/learn/patterns")
+def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_user_patterns(user_id)
 
 

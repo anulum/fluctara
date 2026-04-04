@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.therapy.engine import (
     _EXERCISES,
@@ -240,8 +241,8 @@ def score_assessment(measure_id: str, req: ScoreAssessmentRequest) -> Any:
         raise HTTPException(404, "Measure not found") from None
 
 
-@router.get("/assessments/{measure_id}/progress/{user_id}")
-def get_progress(measure_id: str, user_id: str) -> Any:
+@router.get("/assessments/{measure_id}/progress")
+def get_progress(measure_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     try:
         _get_inmem().outcomes.get_assessment(measure_id)
     except KeyError:
@@ -252,13 +253,13 @@ def get_progress(measure_id: str, user_id: str) -> Any:
 # --- Profile ---
 
 
-@router.get("/profile/{user_id}")
-def get_profile(user_id: str) -> Any:
+@router.get("/profile")
+def get_profile(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_profile(user_id)
 
 
-@router.patch("/profile/{user_id}")
-def update_profile(user_id: str, req: UpdateProfileRequest) -> Any:
+@router.patch("/profile")
+def update_profile(req: UpdateProfileRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
     return _get_inmem().update_profile(user_id, updates)
 
@@ -271,13 +272,13 @@ def log_mood(req: MoodEntryRequest) -> Any:
     return _get_inmem().log_mood(req.user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
 
 
-@router.get("/mood/entries/{user_id}")
-def get_mood_entries(user_id: str, limit: int = 30) -> Any:
+@router.get("/mood/entries")
+def get_mood_entries(user_id: str = Depends(get_current_user_id), limit: int = 30) -> Any:
     return {"entries": _get_inmem().get_mood_entries(user_id, limit)}
 
 
-@router.get("/mood/summary/{user_id}")
-def get_mood_summary(user_id: str, days: int = 7) -> Any:
+@router.get("/mood/summary")
+def get_mood_summary(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
     return _get_inmem().get_mood_summary(user_id, days)
 
 

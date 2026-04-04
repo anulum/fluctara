@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -107,8 +108,8 @@ def events_near(date: str, window_days: int = 30) -> Any:
     return {"events": _get_inmem().get_events_near(dt, window_days)}
 
 
-@router.get("/patterns/{user_id}")
-def get_patterns(user_id: str) -> Any:
+@router.get("/patterns")
+def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
     """Detected temporal patterns for a user's session data."""
     eng = _get_inmem()
     channels = list(eng._buffers.keys()) if eng._buffers else []
@@ -120,8 +121,8 @@ def get_patterns(user_id: str) -> Any:
     return {"user_id": user_id, "patterns": patterns}
 
 
-@router.get("/rhythms/{user_id}")
-def get_rhythms(user_id: str) -> Any:
+@router.get("/rhythms")
+def get_rhythms(user_id: str = Depends(get_current_user_id)) -> Any:
     """Circadian and ultradian rhythm analysis for user."""
     eng = _get_inmem()
     channels = list(eng._buffers.keys()) if eng._buffers else []
@@ -134,8 +135,8 @@ def get_rhythms(user_id: str) -> Any:
     return rhythms
 
 
-@router.get("/optimal/{user_id}")
-def get_optimal(user_id: str) -> Any:
+@router.get("/optimal")
+def get_optimal(user_id: str = Depends(get_current_user_id)) -> Any:
     """Optimal session timing based on trend analysis."""
     eng = _get_inmem()
     channels = list(eng._buffers.keys()) if eng._buffers else []
@@ -150,8 +151,8 @@ def get_optimal(user_id: str) -> Any:
     return optimal
 
 
-@router.get("/forecast/{user_id}")
-def get_forecast(user_id: str, days: int = 7) -> Any:
+@router.get("/forecast")
+def get_forecast(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
     """Forecast future values for user's primary signal."""
     eng = _get_inmem()
     channels = list(eng._buffers.keys()) if eng._buffers else []

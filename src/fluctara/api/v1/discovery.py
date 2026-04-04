@@ -13,11 +13,12 @@ import threading
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
+from fluctara.api.v1.deps import get_current_user_id
 
+router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
 
 # ─── Discovery Engine ───────────────────────────────────────────────
 
@@ -33,8 +34,8 @@ def _lazy_discovery() -> Any:
     return _discovery_engine
 
 
-@router.get("/insights/{user_id}")
-def get_insights(user_id: str) -> Any:
+@router.get("/insights")
+def get_insights(user_id: str = Depends(get_current_user_id)) -> Any:
     eng = _lazy_discovery()
     insights = eng.discover_all(user_id=user_id)
     return {"insights": [asdict(i) for i in insights]}
@@ -83,7 +84,7 @@ _dose_models: dict[str, Any] = {}
 _dose_lock = threading.Lock()
 
 
-def _lazy_dose(user_id: str) -> Any:
+def _lazy_dose(user_id: str = Depends(get_current_user_id)) -> Any:
     with _dose_lock:
         if user_id not in _dose_models:
             from fluctara.intelligence.dose_response import DoseResponseModel
@@ -97,21 +98,21 @@ class DoseRequest(BaseModel):
     duration_min: float = Field(..., gt=0)
 
 
-@router.post("/dose/{user_id}")
-def add_dose(user_id: str, req: DoseRequest) -> Any:
+@router.post("/dose")
+def add_dose(req: DoseRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     model = _lazy_dose(user_id)
     state = model.add_session(req.evs_score, req.duration_min)
     return asdict(state)
 
 
-@router.get("/dose/{user_id}")
-def get_dose_state(user_id: str) -> Any:
+@router.get("/dose")
+def get_dose_state(user_id: str = Depends(get_current_user_id)) -> Any:
     model = _lazy_dose(user_id)
     return asdict(model.current_state())
 
 
-@router.get("/dose/{user_id}/optimal-timing")
-def optimal_timing(user_id: str) -> Any:
+@router.get("/dose/optimal-timing")
+def optimal_timing(user_id: str = Depends(get_current_user_id)) -> Any:
     model = _lazy_dose(user_id)
     return {"optimal_next_session_hours": round(model.optimal_next_session_hours(), 1)}
 
@@ -169,7 +170,7 @@ _washout_trackers: dict[str, Any] = {}
 _washout_lock = threading.Lock()
 
 
-def _lazy_washout(user_id: str) -> Any:
+def _lazy_washout(user_id: str = Depends(get_current_user_id)) -> Any:
     with _washout_lock:
         if user_id not in _washout_trackers:
             from fluctara.intelligence.washout import WashoutTracker
@@ -183,22 +184,24 @@ class WashoutBaselineRequest(BaseModel):
     hours_since_session: float
 
 
-@router.post("/washout/{user_id}/peak")
-def set_washout_peak(user_id: str, peak_evs: float = 70.0) -> Any:
+@router.post("/washout/peak")
+def set_washout_peak(user_id: str = Depends(get_current_user_id), peak_evs: float = 70.0) -> Any:
     tracker = _lazy_washout(user_id)
     tracker.set_peak(peak_evs)
     return {"status": "ok", "peak_evs": peak_evs}
 
 
-@router.post("/washout/{user_id}/baseline")
-def add_washout_baseline(user_id: str, req: WashoutBaselineRequest) -> Any:
+@router.post("/washout/baseline")
+def add_washout_baseline(
+    req: WashoutBaselineRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
     tracker = _lazy_washout(user_id)
     tracker.record_baseline(req.measured_effect, req.hours_since_session)
     hl = tracker.estimate_half_life()
     return {"half_life_hours": round(hl, 1) if hl else None}
 
 
-@router.get("/washout/{user_id}/remaining")
-def washout_remaining(user_id: str, hours_since: float = 0.0) -> Any:
+@router.get("/washout/remaining")
+def washout_remaining(user_id: str = Depends(get_current_user_id), hours_since: float = 0.0) -> Any:
     tracker = _lazy_washout(user_id)
     return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}

@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.collab.orm_engine import ORMCollabEngine
 from fluctara.db.deps import Session, get_db
 
@@ -90,7 +91,7 @@ def get_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any
 @router.post("/channels/{channel_id}/join")
 def join_channel(
     channel_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
     ch = eng.join_channel(channel_id, user_id)
@@ -102,7 +103,7 @@ def join_channel(
 @router.post("/channels/{channel_id}/leave")
 def leave_channel(
     channel_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
     ch = eng.leave_channel(channel_id, user_id)
@@ -186,10 +187,11 @@ def add_reaction(
 @router.delete("/messages/{message_id}/reactions")
 def remove_reaction(
     message_id: str,
-    user_id: str,
     emoji: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
+
     msg = eng.remove_reaction(message_id, user_id, emoji)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -230,7 +232,7 @@ def update_presence(req: PresenceRequest, eng: ORMCollabEngine = Depends(_engine
     return eng.update_presence(req.user_id, req.status)
 
 
-@router.get("/presence/{user_id}")
+@router.get("/presence")
 def get_presence(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     p = eng.get_presence(user_id)
     if not p:
@@ -258,7 +260,7 @@ def set_typing(
 @router.delete("/channels/{channel_id}/typing")
 def clear_typing(
     channel_id: str,
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
     return eng.clear_typing(channel_id, user_id)
@@ -277,15 +279,15 @@ def set_notification_pref(req: NotifPrefRequest, eng: ORMCollabEngine = Depends(
     return eng.set_notification_pref(req.user_id, req.channel_id, req.level, req.muted_until)
 
 
-@router.get("/notifications/prefs/{user_id}/{channel_id}")
+@router.get("/notifications/prefs/{channel_id}")
 def get_notification_pref(
-    user_id: str,
     channel_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
     return eng.get_notification_pref(user_id, channel_id)
 
 
-@router.get("/notifications/prefs/{user_id}")
+@router.get("/notifications/prefs")
 def list_notification_prefs(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
     return {"prefs": eng.list_notification_prefs(user_id)}

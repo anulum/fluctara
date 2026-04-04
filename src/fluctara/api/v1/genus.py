@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinical.cognitive_battery import CognitiveBattery, TestType
 
 router = APIRouter(prefix="/api/v1/genus", tags=["genus"])
@@ -106,8 +107,8 @@ def post_assessment(req: CognitiveTestRequest) -> Any:
     return {"phase": "post", "user_id": req.user_id, "result": result}
 
 
-@router.get("/results/{user_id}")
-def get_results(user_id: str) -> Any:
+@router.get("/results")
+def get_results(user_id: str = Depends(get_current_user_id)) -> Any:
     battery = _get_battery()
     from dataclasses import asdict
 

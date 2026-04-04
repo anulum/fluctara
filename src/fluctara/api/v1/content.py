@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.content.orm_engine import ORMContentLibrary
 from fluctara.db.deps import Session, get_db
 
@@ -95,35 +96,36 @@ def record_play(
     return eng.record_play(req.user_id, req.content_id, req.completed)
 
 
-@router.get("/history/{user_id}")
+@router.get("/history")
 def get_history(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     limit: int = 20,
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     return {"history": eng.get_history(user_id, limit)}
 
 
-@router.post("/favorites/{user_id}/{content_id}")
+@router.post("/favorites/{content_id}")
 def toggle_favorite(
-    user_id: str,
     content_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
+
     return eng.toggle_favorite(user_id, content_id)
 
 
-@router.get("/favorites/{user_id}")
+@router.get("/favorites")
 def get_favorites(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     return {"favorites": eng.get_favorites(user_id)}
 
 
-@router.get("/recommendations/{user_id}")
+@router.get("/recommendations")
 def get_recommendations(
-    user_id: str,
+    user_id: str = Depends(get_current_user_id),
     limit: int = 5,
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
