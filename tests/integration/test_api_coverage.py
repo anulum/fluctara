@@ -1538,7 +1538,7 @@ class TestAdvancedAI:
     def test_biorhythm(self, client):
         r = client.post(
             "/api/v1/advancedai/biorhythm/set-birthdate",
-            json={"birth_date": "1990-06-15"},
+            json={"user_id": "test_user", "birth_date": "1990-06-15"},
         )
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
