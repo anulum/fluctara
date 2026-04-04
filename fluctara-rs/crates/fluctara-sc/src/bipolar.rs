@@ -45,7 +45,7 @@ impl Bitstream {
     pub fn to_f64(&self) -> f64 {
         let mut ones = 0;
         let mut total = 0;
-        
+
         for (i, &block) in self.blocks.iter().enumerate() {
             let bits = if i == self.blocks.len() - 1 && self.bit_len % 64 != 0 {
                 // Mask the last block
@@ -88,7 +88,7 @@ impl Bitstream {
 
         for i in 0..self.blocks.len() {
             let sel = rng.random::<u64>(); // 50% probability mask
-            // MUX logic: (A AND sel) OR (B AND NOT sel)
+                                           // MUX logic: (A AND sel) OR (B AND NOT sel)
             result.blocks[i] = (self.blocks[i] & sel) | (other.blocks[i] & !sel);
         }
         result

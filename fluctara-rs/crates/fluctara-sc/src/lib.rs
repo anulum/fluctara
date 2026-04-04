@@ -4,5 +4,5 @@
 pub mod bipolar;
 pub mod kuramoto;
 
-pub use bipolar::{Bitstream, BipolarStochastic};
+pub use bipolar::{BipolarStochastic, Bitstream};
 pub use kuramoto::StochasticSCPN;

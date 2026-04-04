@@ -9,11 +9,11 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;
+use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
 use fluctara_audio::noise::{NoiseColor, NoiseGenerator};
 use fluctara_audio::spatial::{Position3D, SpatialProcessor};
-use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 
 fn bench_binaural_1s(c: &mut Criterion) {
     let bg = BinauralGenerator::default();
@@ -67,7 +67,6 @@ fn bench_mixer_3_carriers_1s(c: &mut Criterion) {
     });
 }
 
-
 fn bench_generative_inference(c: &mut Criterion) {
     let cfg = GenerativeConfig {
         model_path: "non_existent.onnx".to_string(),
@@ -76,7 +75,7 @@ fn bench_generative_inference(c: &mut Criterion) {
     };
     let mut engine = GenerativeEngine::new(cfg);
     let latent = engine.create_latent(400.0, 10.0, 0.5);
-    
+
     c.bench_function("generative_fallback_1024", |b| {
         b.iter(|| engine.generate(latent.clone()))
     });

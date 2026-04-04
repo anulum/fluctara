@@ -10,9 +10,9 @@
 
 pub mod astrology;
 pub mod correlation;
+pub mod federated;
 pub mod fusion;
 pub mod temporal;
 pub mod wellness;
-pub mod federated;
 
 pub use federated::{FederatedAggregator, ProtocolWeights};

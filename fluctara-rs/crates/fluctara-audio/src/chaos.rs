@@ -141,11 +141,19 @@ impl ChaosEngine {
         let p = self.state;
 
         let k1 = self.derivatives(p);
-        
-        let p2 = ChaosPoint::new(p.x + h * 0.5 * k1.x, p.y + h * 0.5 * k1.y, p.z + h * 0.5 * k1.z);
+
+        let p2 = ChaosPoint::new(
+            p.x + h * 0.5 * k1.x,
+            p.y + h * 0.5 * k1.y,
+            p.z + h * 0.5 * k1.z,
+        );
         let k2 = self.derivatives(p2);
 
-        let p3 = ChaosPoint::new(p.x + h * 0.5 * k2.x, p.y + h * 0.5 * k2.y, p.z + h * 0.5 * k2.z);
+        let p3 = ChaosPoint::new(
+            p.x + h * 0.5 * k2.x,
+            p.y + h * 0.5 * k2.y,
+            p.z + h * 0.5 * k2.z,
+        );
         let k3 = self.derivatives(p3);
 
         let p4 = ChaosPoint::new(p.x + h * k3.x, p.y + h * k3.y, p.z + h * k3.z);
@@ -169,8 +177,12 @@ impl ChaosEngine {
             let p = self.step();
             let val = 0.5 * p.x + 0.3 * p.y + 0.2 * p.z;
             raw.push(val);
-            if val < min_val { min_val = val; }
-            if val > max_val { max_val = val; }
+            if val < min_val {
+                min_val = val;
+            }
+            if val > max_val {
+                max_val = val;
+            }
         }
 
         let range = max_val - min_val;

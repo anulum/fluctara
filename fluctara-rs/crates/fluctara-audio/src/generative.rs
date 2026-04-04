@@ -4,8 +4,8 @@
 
 use ort::session::Session;
 use ort::value::Value;
-use std::path::Path;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GenerativeConfig {
@@ -36,13 +36,13 @@ impl GenerativeEngine {
     /// Generate audio block conditioned by a latent vector.
     pub fn generate(&mut self, latent: Vec<f32>) -> Vec<f32> {
         let Some(ref mut session) = self.session else {
-            return vec![0.0; 1024]; 
+            return vec![0.0; 1024];
         };
 
         let input_value = Value::from_array((vec![1, self.config.latent_dim], latent)).unwrap();
         let outputs = session.run(vec![("input", input_value)]).unwrap();
         let output_tensor = outputs["output"].try_extract_tensor::<f32>().unwrap();
-        
+
         output_tensor.1.to_vec()
     }
 

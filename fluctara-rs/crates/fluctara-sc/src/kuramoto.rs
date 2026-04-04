@@ -29,27 +29,29 @@ impl StochasticSCPN {
         let mut new_phases = self.phases.clone();
 
         for i in 0..self.num_oscillators {
-            // We encode the coupling sums. In SC, it's highly efficient to do this 
-            // via probability, but for demonstration of the bridge, we map the continuous 
-            // sin(j - i) into a bitstream, multiply it by the weight bitstream (XNOR), 
+            // We encode the coupling sums. In SC, it's highly efficient to do this
+            // via probability, but for demonstration of the bridge, we map the continuous
+            // sin(j - i) into a bitstream, multiply it by the weight bitstream (XNOR),
             // and accumulate.
 
             let mut sum_stream = Bitstream::from_f64(0.0, self.bit_len);
 
             for j in 0..self.num_oscillators {
-                if i == j { continue; }
-                
+                if i == j {
+                    continue;
+                }
+
                 // Continuous phase difference mapped to [-1, 1] for bipolar SC
                 let phase_diff = self.phases[j] - self.phases[i];
-                let sin_diff = phase_diff.sin(); 
-                
+                let sin_diff = phase_diff.sin();
+
                 // 1. Encode signals
                 let sin_stream = Bitstream::from_f64(sin_diff, self.bit_len);
                 let weight_stream = Bitstream::from_f64(self.coupling_matrix[i][j], self.bit_len);
-                
+
                 // 2. SC Multiplication (1 cycle per 64-bits via XNOR)
                 let interaction = weight_stream.mul(&sin_stream);
-                
+
                 // 3. SC Addition (MUX)
                 // Note: True SC addition scales down by 2, so we account for that in the decode step
                 sum_stream = sum_stream.add_scaled(&interaction);
@@ -63,7 +65,8 @@ impl StochasticSCPN {
             // (Assuming a balanced tree MUX, but simple linear accumulation divides by N here)
             decoded_sum *= n;
 
-            new_phases[i] = self.phases[i] + self.dt * (self.omegas[i] + decoded_sum / self.num_oscillators as f64);
+            new_phases[i] = self.phases[i]
+                + self.dt * (self.omegas[i] + decoded_sum / self.num_oscillators as f64);
             new_phases[i] %= std::f64::consts::TAU;
         }
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
 
-use wasm_bindgen::prelude::*;
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
+use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct WasmAudioEngine {
@@ -28,8 +28,16 @@ impl WasmAudioEngine {
     }
 
     /// Generate a block of binaural audio. Returns interleaved stereo Float32Array.
-    pub fn generate_binaural(&self, carrier_hz: f64, beat_hz: f64, amplitude: f32, num_samples: usize) -> js_sys::Float32Array {
-        let (left, right) = self.binaural.generate(carrier_hz, beat_hz, amplitude, 0.0, num_samples);
+    pub fn generate_binaural(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        num_samples: usize,
+    ) -> js_sys::Float32Array {
+        let (left, right) =
+            self.binaural
+                .generate(carrier_hz, beat_hz, amplitude, 0.0, num_samples);
         let mut interleaved = vec![0.0f32; num_samples * 2];
         for i in 0..num_samples {
             interleaved[i * 2] = left[i];
@@ -39,8 +47,22 @@ impl WasmAudioEngine {
     }
 
     /// Generate a block of isochronic audio. Returns mono Float32Array.
-    pub fn generate_isochronic(&self, carrier_hz: f64, pulse_hz: f64, amplitude: f32, duty_cycle: f64, num_samples: usize) -> js_sys::Float32Array {
-        let mono = self.isochronic.generate(carrier_hz, pulse_hz, amplitude, duty_cycle, 220, num_samples);
+    pub fn generate_isochronic(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        num_samples: usize,
+    ) -> js_sys::Float32Array {
+        let mono = self.isochronic.generate(
+            carrier_hz,
+            pulse_hz,
+            amplitude,
+            duty_cycle,
+            220,
+            num_samples,
+        );
         js_sys::Float32Array::from(mono.as_slice())
     }
 }

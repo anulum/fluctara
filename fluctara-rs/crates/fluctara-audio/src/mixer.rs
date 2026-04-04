@@ -45,7 +45,6 @@ pub enum TcmElement {
     Water,
 }
 
-
 /// Carrier modulation type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CarrierType {
@@ -207,9 +206,12 @@ impl MultiCarrierMixer {
     /// Generate mixed stereo output for `num_samples` samples.
     /// Returns (left, right).
     /// Generate multi-channel audio buffers. Returns Map of (ChannelID, Buffer).
-    pub fn generate_multichannel(&self, num_samples: usize) -> std::collections::HashMap<String, Vec<f32>> {
+    pub fn generate_multichannel(
+        &self,
+        num_samples: usize,
+    ) -> std::collections::HashMap<String, Vec<f32>> {
         let mut outputs = std::collections::HashMap::new();
-        
+
         for (i, cfg) in self.config.carriers.iter().enumerate() {
             let mut buf = vec![0.0f32; num_samples];
             let channel_id = if let Some(node) = cfg.node {
@@ -219,16 +221,30 @@ impl MultiCarrierMixer {
             };
 
             let amp = cfg.amplitude * self.config.master_amplitude;
-            
+
             match cfg.carrier_type {
                 CarrierType::Binaural => {
                     let mut r_buf = vec![0.0f32; num_samples];
-                    self.binaural.generate_into(cfg.carrier_hz, cfg.beat_hz, amp, 0.0, &mut buf, &mut r_buf);
+                    self.binaural.generate_into(
+                        cfg.carrier_hz,
+                        cfg.beat_hz,
+                        amp,
+                        0.0,
+                        &mut buf,
+                        &mut r_buf,
+                    );
                     outputs.insert(format!("{}_L", channel_id), buf);
                     outputs.insert(format!("{}_R", channel_id), r_buf);
                 }
                 CarrierType::Isochronic => {
-                    self.isochronic.generate_into(cfg.carrier_hz, cfg.beat_hz, amp, cfg.duty_cycle, cfg.edge_samples, &mut buf);
+                    self.isochronic.generate_into(
+                        cfg.carrier_hz,
+                        cfg.beat_hz,
+                        amp,
+                        cfg.duty_cycle,
+                        cfg.edge_samples,
+                        &mut buf,
+                    );
                     outputs.insert(channel_id, buf);
                 }
             }

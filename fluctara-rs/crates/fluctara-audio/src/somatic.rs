@@ -53,16 +53,28 @@ impl SomaticEngine {
             let val = match pattern {
                 HapticPattern::Sine => 0.5 * (1.0 + (TAU * frequency_hz * t).sin()),
                 HapticPattern::Pulse => {
-                    if (t * frequency_hz) % 1.0 < 0.5 { 1.0 } else { 0.0 }
+                    if (t * frequency_hz) % 1.0 < 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    }
                 }
                 HapticPattern::Wave => {
                     let phase = (t * frequency_hz) % 1.0;
-                    if phase < 0.25 { phase * 4.0 }
-                    else if phase < 0.75 { 2.0 - phase * 4.0 }
-                    else { phase * 4.0 - 4.0 }
+                    if phase < 0.25 {
+                        phase * 4.0
+                    } else if phase < 0.75 {
+                        2.0 - phase * 4.0
+                    } else {
+                        phase * 4.0 - 4.0
+                    }
                 }
                 HapticPattern::Impulse => {
-                    if (t * frequency_hz) % 1.0 < 0.05 { 1.0 } else { 0.0 }
+                    if (t * frequency_hz) % 1.0 < 0.05 {
+                        1.0
+                    } else {
+                        0.0
+                    }
                 }
             };
             buffer[i] = (val * amp) as f32;
@@ -74,16 +86,34 @@ impl SomaticEngine {
     pub fn map_to_nodes(&self, frequencies: &[f64]) -> Vec<SomaticNode> {
         // Example mapping for a standard 20-node haptic suit (e.g. Tactot)
         let labels = [
-            "Chest_L", "Chest_R", "Abs_L", "Abs_R",
-            "Shoulder_L", "Shoulder_R", "Arm_L", "Arm_R",
-            "Waist_L", "Shoulder_Back_L", "Shoulder_Back_R", "Waist_R",
-            "Back_Upper_L", "Back_Upper_R", "Back_Lower_L", "Back_Lower_R",
-            "Back_Spine_Top", "Back_Spine_Mid", "Back_Spine_Bottom", "Core"
+            "Chest_L",
+            "Chest_R",
+            "Abs_L",
+            "Abs_R",
+            "Shoulder_L",
+            "Shoulder_R",
+            "Arm_L",
+            "Arm_R",
+            "Waist_L",
+            "Shoulder_Back_L",
+            "Shoulder_Back_R",
+            "Waist_R",
+            "Back_Upper_L",
+            "Back_Upper_R",
+            "Back_Lower_L",
+            "Back_Lower_R",
+            "Back_Spine_Top",
+            "Back_Spine_Mid",
+            "Back_Spine_Bottom",
+            "Core",
         ];
 
         let mut nodes = Vec::new();
         for (i, &label) in labels.iter().enumerate() {
-            let freq = frequencies.get(i % frequencies.len()).copied().unwrap_or(10.0);
+            let freq = frequencies
+                .get(i % frequencies.len())
+                .copied()
+                .unwrap_or(10.0);
             nodes.push(SomaticNode {
                 id: format!("node_{}", i),
                 index: i,

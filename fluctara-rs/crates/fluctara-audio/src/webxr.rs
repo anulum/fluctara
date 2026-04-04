@@ -2,8 +2,8 @@
 // Commercial license available
 // Fluctara — WebXR Immersive Spatial Mapping
 
-use serde::{Deserialize, Serialize};
 use crate::spatial::Position3D;
+use serde::{Deserialize, Serialize};
 
 /// A node in 3D immersive space, linked to a VIBRANA vertex.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,7 +24,11 @@ impl XRMapper {
         // Map 2D (x, y) [-1, 1] to azimuth and elevation
         let azimuth = x * 180.0; // [-180, 180]
         let elevation = y * 90.0; // [-90, 90]
-        Position3D { azimuth, elevation, distance: radius }
+        Position3D {
+            azimuth,
+            elevation,
+            distance: radius,
+        }
     }
 
     /// Map Metatron Cube vertices to XR nodes.
@@ -33,18 +37,26 @@ impl XRMapper {
         // Core center node
         nodes.push(XRNode {
             id: "core".to_string(),
-            position: Position3D { azimuth: 0.0, elevation: 0.0, distance: 0.0 },
+            position: Position3D {
+                azimuth: 0.0,
+                elevation: 0.0,
+                distance: 0.0,
+            },
             frequency_hz: 136.1, // Earth OM
             phase: 0.0,
             intensity: 1.0,
         });
-        
+
         // Outer vertices (simplified 6-fold for XR base)
         for i in 0..6 {
             let angle = (i as f64) * 60.0;
             nodes.push(XRNode {
                 id: format!("vertex_{}", i),
-                position: Position3D { azimuth: angle, elevation: 0.0, distance: radius },
+                position: Position3D {
+                    azimuth: angle,
+                    elevation: 0.0,
+                    distance: radius,
+                },
                 frequency_hz: 432.0,
                 phase: 0.0,
                 intensity: 0.8,
