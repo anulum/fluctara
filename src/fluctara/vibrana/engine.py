@@ -98,8 +98,8 @@ class VIBRANAEngine:
     def configure(self, mode: str | None = None, pattern: str | None = None) -> VIBRANAState:
         if mode is not None:
             self._state.mode = VIBRANAMode(mode)
-            base, _ = MODE_FREQUENCIES[self._state.mode]
-            self._state.sync_frequency = base
+            freqs = MODE_FREQUENCIES[self._state.mode]
+            self._state.sync_frequency = freqs["base"]
         if pattern is not None:
             self._state.pattern = GeometryPattern(pattern)
         return self._state
@@ -151,25 +151,27 @@ class VIBRANAEngine:
         self._state.active_petals = valid
         return valid
 
-    def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[np.ndarray, np.ndarray]:
+    def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[Any, Any]:
         """Generate mode-specific sacred geometry audio."""
         from fluctara.audio.engine import AudioEngine, BinauralParams, MixerParams
-        
+
         engine = AudioEngine(sample_rate)
         mode = self._state.mode
         freqs = MODE_FREQUENCIES[mode]
         base = freqs["base"]
         harmonic = freqs["harmonic"]
-        
+
         if mode in [VIBRANAMode.THEURGIC, VIBRANAMode.MEDITATION, VIBRANAMode.CREATIVITY]:
             # Use binaural for these
-            p = BinauralParams(carrier_hz=base * 20 if base < 20 else base, beat_hz=base if base < 20 else 10.0)
+            p = BinauralParams(
+                carrier_hz=base * 20 if base < 20 else base, beat_hz=base if base < 20 else 10.0
+            )
             return engine.binaural(p, duration_s)
         else:
             # Use multi-carrier for others
             carriers = [
                 {"type": "sine", "frequency": base, "amplitude": 0.5},
-                {"type": "sine", "frequency": harmonic, "amplitude": 0.3}
+                {"type": "sine", "frequency": harmonic, "amplitude": 0.3},
             ]
             params = MixerParams(carriers=carriers, master_amplitude=self._state.field_strength)
             return engine.mix(params, duration_s)

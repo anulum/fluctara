@@ -12,6 +12,8 @@ All endpoints return WAV audio as binary response.
 
 from __future__ import annotations
 
+import io
+import zipfile
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -59,6 +61,7 @@ class ChaosRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+
 class BinauralChaosRequest(BaseModel):
     carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
@@ -70,14 +73,19 @@ class BinauralChaosRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+
 class GenerativeRequest(BaseModel):
-    model_path: str = "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
+    model_path: str = (
+        "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
+        "/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
+    )
     latent_dim: int = 128
     carrier_hz: float = 400.0
     beat_hz: float = 10.0
     duration_s: float = 5.0
     sample_rate: int = 44100
     bit_depth: Literal[16, 24, 32] = 16
+
 
 class IsochronicChaosRequest(BaseModel):
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
@@ -90,6 +98,7 @@ class IsochronicChaosRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+
 
 class MixRequest(BaseModel):
     carriers: list[dict[str, Any]] = Field(default_factory=list)
@@ -168,50 +177,79 @@ async def generate_mix(req: MixRequest) -> Response:
     left, right = engine.mix(params, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
+
 @router.post("/chaos")
 async def generate_chaos(req: ChaosRequest) -> Response:
     from fluctara.audio.engine import ChaosParams, stereo_to_wav_bytes
+
     engine = _lazy_engine(req.sample_rate)
-    params = ChaosParams(attractor_type=req.attractor_type, dt=req.dt, initial_state=req.initial_state)
+    params = ChaosParams(
+        attractor_type=req.attractor_type, dt=req.dt, initial_state=req.initial_state
+    )
     mono = engine.generate_chaos(params, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
+
 
 @router.post("/binaural/chaos")
 async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
     from fluctara.audio.engine import BinauralParams, ChaosParams, stereo_to_wav_bytes
+
     engine = _lazy_engine(req.sample_rate)
-    p = BinauralParams(carrier_hz=req.carrier_hz, beat_hz=req.beat_hz, amplitude=req.amplitude, phase_offset=req.phase_offset)
+    p = BinauralParams(
+        carrier_hz=req.carrier_hz,
+        beat_hz=req.beat_hz,
+        amplitude=req.amplitude,
+        phase_offset=req.phase_offset,
+    )
     c = ChaosParams(attractor_type=req.chaos_type)
     left, right = engine.binaural_chaos(p, c, req.chaos_intensity, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
+
 @router.post("/isochronic/chaos")
 async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
-    from fluctara.audio.engine import IsochronicParams, ChaosParams, stereo_to_wav_bytes
+    from fluctara.audio.engine import ChaosParams, IsochronicParams, stereo_to_wav_bytes
+
     engine = _lazy_engine(req.sample_rate)
-    p = IsochronicParams(carrier_hz=req.carrier_hz, pulse_hz=req.pulse_hz, amplitude=req.amplitude, duty_cycle=req.duty_cycle, edge_samples=req.edge_samples)
+    p = IsochronicParams(
+        carrier_hz=req.carrier_hz,
+        pulse_hz=req.pulse_hz,
+        amplitude=req.amplitude,
+        duty_cycle=req.duty_cycle,
+        edge_samples=req.edge_samples,
+    )
     c = ChaosParams(attractor_type=req.chaos_type)
     mono = engine.isochronic_chaos(p, c, req.chaos_intensity, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
+
 @router.post("/multichannel")
 async def generate_multichannel(req: MixRequest) -> Response:
     from fluctara.audio.engine import MixerParams, mono_to_wav_bytes
+
     engine = _lazy_engine(req.sample_rate)
-    params = MixerParams(carriers=req.carriers, master_amplitude=req.master_amplitude, ramp_seconds=req.ramp_seconds)
+    params = MixerParams(
+        carriers=req.carriers, master_amplitude=req.master_amplitude, ramp_seconds=req.ramp_seconds
+    )
     channel_map = engine.mix_multichannel(params, req.duration_s)
-    
+
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w") as zf:
         for ch_id, data in channel_map.items():
             wav = mono_to_wav_bytes(data, req.sample_rate, req.bit_depth)
             zf.writestr(f"{ch_id}.wav", wav)
-    
-    return Response(content=zip_buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": "attachment; filename=multichannel.zip"})
+
+    return Response(
+        content=zip_buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=multichannel.zip"},
+    )
+
 
 @router.post("/generative")
 async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
     from fluctara.audio.engine import GenerativeParams, mono_to_wav_bytes
+
     engine = _lazy_engine(req.sample_rate)
     params = GenerativeParams(model_path=req.model_path, latent_dim=req.latent_dim)
     mono = engine.ai_soundscape(params, req.carrier_hz, req.beat_hz, req.duration_s)

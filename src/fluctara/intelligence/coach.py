@@ -55,8 +55,12 @@ class BrainCoach:
         self._sessions: dict[str, CoachSession] = {}
         try:
             from fluctara_engine import RustArcaneSapienceEngine
+
             # Path to a quantized ONNX NLP model (e.g. Phi-3 mini)
-            model_path = "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
+            model_path = (
+                "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
+                "/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
+            )
             self._engine = RustArcaneSapienceEngine(model_path)
         except ImportError:
             self._engine = None
@@ -76,18 +80,20 @@ class BrainCoach:
         self._sessions[sid] = session
         return session
 
-    def process_message(self, session_id: str, text: str, biometric_context: str = "HRV: Normal, EVS: High") -> CoachMessage | None:
+    def process_message(
+        self, session_id: str, text: str, biometric_context: str = "HRV: Normal, EVS: High"
+    ) -> CoachMessage | None:
         session = self._sessions.get(session_id)
         if session is None:
             return None
         session.messages.append(CoachMessage("user", text, datetime.now(UTC).isoformat()))
-        
+
         if self._engine:
             system_prompt = f"You are a {session.style.value} cognitive coach."
             response = self._engine.generate_response(system_prompt, text, biometric_context)
         else:
-            response = self._respond(session, text) # Fallback to template
-            
+            response = self._respond(session, text)  # Fallback to template
+
         msg = CoachMessage("coach", response, datetime.now(UTC).isoformat())
         session.messages.append(msg)
         return msg

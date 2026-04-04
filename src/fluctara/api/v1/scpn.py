@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from fluctara.scpn.bridge import HAS_RUST, SCPNBridge
+from fluctara.scpn.bridge import HAS_RUST, SCPNBridge, StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 _bridge: SCPNBridge | StochasticSCPNBridge | None = None
 
 
-def _get_bridge() -> SCPNBridge:
+def _get_bridge() -> SCPNBridge | StochasticSCPNBridge:
     global _bridge
     if _bridge is None:
         _bridge = SCPNBridge()
@@ -48,7 +48,10 @@ async def scpn_init(
 async def scpn_step(n_steps: int = 1) -> Any:
     b = _get_bridge()
     snap = b.step(n_steps)
-    return {"snapshot": asdict(snap), "audio_mapping": b.audio_mapping()}
+    result: dict[str, Any] = {"snapshot": asdict(snap)}
+    if isinstance(b, SCPNBridge):
+        result["audio_mapping"] = b.audio_mapping()
+    return result
 
 
 @router.get("/state")
@@ -64,12 +67,16 @@ async def scpn_state() -> Any:
 @router.get("/audio")
 async def scpn_audio() -> Any:
     b = _get_bridge()
+    if not isinstance(b, SCPNBridge):
+        return {"error": "audio_mapping not available for stochastic bridge"}
     return b.audio_mapping()
 
 
 @router.get("/sec")
 async def scpn_sec(dt: float = 0.01) -> Any:
     b = _get_bridge()
+    if not isinstance(b, SCPNBridge):
+        return {"error": "SEC not available for stochastic bridge"}
     sec = b.evaluate_sec(dt)
     return asdict(sec)
 
@@ -77,11 +84,13 @@ async def scpn_sec(dt: float = 0.01) -> Any:
 @router.post("/reset")
 async def scpn_reset() -> Any:
     global _bridge
-    if _bridge is not None:
+    if _bridge is not None and hasattr(_bridge, "reset"):
         _bridge.reset()
     return {"status": "reset"}
 
+
 _store: KnowledgeStore | None = None
+
 
 def _get_store() -> KnowledgeStore:
     global _store
@@ -89,13 +98,21 @@ def _get_store() -> KnowledgeStore:
         _store = KnowledgeStore()
     return _store
 
+
 @router.get("/knowledge/search")
 async def search_knowledge(query: str) -> Any:
     s = _get_store()
     return {"query": query, "result": s.retrieve(query)}
 
+
 @router.post("/knowledge/sync")
-async def sync_knowledge(path: str = "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection/03_CODE/CLAUDE_RAG_GENERATION_SUITE/INTEGRATED_DATABASE/parameter_catalogue_integrated.json") -> Any:
+async def sync_knowledge(
+    path: str = (
+        "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
+        "/03_CODE/CLAUDE_RAG_GENERATION_SUITE/INTEGRATED_DATABASE"
+        "/parameter_catalogue_integrated.json"
+    ),
+) -> Any:
     s = _get_store()
     count = s.load_from_catalogue(path)
     return {"status": "synced", "parameters_loaded": count}

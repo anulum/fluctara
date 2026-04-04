@@ -223,8 +223,9 @@ class TestVIBRANAEngine:
 
         for mode in VIBRANAMode:
             assert mode in MODE_FREQUENCIES
-            low, high = MODE_FREQUENCIES[mode]
-            assert 0 < low < high < 100
+            freqs = MODE_FREQUENCIES[mode]
+            assert freqs["base"] > 0
+            assert freqs["harmonic"] > 0
 
     def test_session_start_stop(self):
         self.engine.start_session()

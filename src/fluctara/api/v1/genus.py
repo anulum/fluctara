@@ -55,7 +55,6 @@ class GenusSessionRequest(BaseModel):
     include_visual: bool = True
 
 
-
 class CognitiveScoreRequest(BaseModel):
     user_id: str = "default"
     correct: int | None = None
@@ -66,6 +65,17 @@ class CognitiveScoreRequest(BaseModel):
     word_count: int | None = None
     response_ms: float | None = None
     is_match: bool | None = None
+    hits: int | None = None
+    misses: int | None = None
+    false_alarms: int | None = None
+    n_level: int = 2
+    contour_ok: bool = True
+    numbers_present: bool = True
+    numbers_order: bool = True
+    numbers_position: bool = True
+    hands_present: bool = True
+    hands_correct_time: bool = True
+
 
 class CognitiveTestRequest(BaseModel):
     user_id: str = "default"
@@ -103,32 +113,52 @@ def get_results(user_id: str) -> Any:
 
     return [asdict(r) for r in battery.get_results(user_id)]
 
+
 @router.post("/score/face-name")
 def score_face_name(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
     return b.score_face_name(req.user_id, req.correct or 0, req.total or 8)
+
 
 @router.post("/score/trail-making")
 def score_trail_making(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
     return b.score_trail_making(req.user_id, req.time_s or 0.0, req.errors or 0, req.version or "A")
 
+
 @router.post("/score/verbal-fluency")
 def score_verbal_fluency(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
     return b.score_verbal_fluency(req.user_id, req.word_count or 0)
+
 
 @router.post("/score/stroop")
 def score_stroop(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
     return b.score_stroop(req.user_id, req.response_ms or 0.0, req.errors or 0)
 
+
 @router.post("/score/n-back")
 def score_n_back(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
-    return b.score_n_back(req.user_id, req.is_match or False, req.response_ms or 0.0)
+    return b.score_n_back(
+        req.user_id,
+        req.hits or 0,
+        req.misses or 0,
+        req.false_alarms or 0,
+        req.n_level,
+    )
+
 
 @router.post("/score/clock-drawing")
 def score_clock_drawing(req: CognitiveScoreRequest) -> Any:
     b = _get_battery()
-    return b.score_clock_drawing(req.user_id, req.correct or 0)
+    return b.score_clock_drawing(
+        req.user_id,
+        req.contour_ok,
+        req.numbers_present,
+        req.numbers_order,
+        req.numbers_position,
+        req.hands_present,
+        req.hands_correct_time,
+    )

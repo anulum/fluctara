@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import pytest
-from fluctara.scpn.bridge import StochasticSCPNBridge, HAS_RUST
+
+from fluctara.scpn.bridge import HAS_RUST, StochasticSCPNBridge
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_initialization():
@@ -8,21 +10,23 @@ def test_stochastic_scpn_initialization():
     assert len(bridge.theta) == 16
     assert bridge.step_count == 0
 
+
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_step():
     bridge = StochasticSCPNBridge(num_oscillators=16, bit_len=1024, dt=0.01)
     initial_phases = list(bridge.theta)
-    
+
     # Run 10 steps
     snap = bridge.step(10)
-    
+
     assert snap.step_count == 10
     assert len(snap.theta) == 16
     assert snap.r_global >= 0.0 and snap.r_global <= 1.0
-    
-    # Phases should have changed (unless omegas and coupling somehow perfectly cancel, which is highly unlikely)
-    changed = any(abs(a - b) > 1e-6 for a, b in zip(initial_phases, snap.theta))
+
+    # Phases should have changed (coupling cancellation is highly unlikely)
+    changed = any(abs(a - b) > 1e-6 for a, b in zip(initial_phases, snap.theta, strict=False))
     assert changed, "Phases did not evolve during stochastic integration"
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_massive_swarm():

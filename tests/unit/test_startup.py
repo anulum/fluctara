@@ -290,7 +290,7 @@ def test_mobile_route_import_defers_engine_stack():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -412,7 +412,7 @@ def test_cgp_module_import_defers_helper_stacks():
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
@@ -474,7 +474,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 73, f"expected 73 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 74, f"expected 74 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()

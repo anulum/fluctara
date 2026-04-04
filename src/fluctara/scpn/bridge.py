@@ -17,7 +17,12 @@ from dataclasses import dataclass
 from typing import Any
 
 try:
-    from fluctara_engine import RustL16Controller, RustSECFunctional, RustUPDEStepper, RustStochasticSCPN
+    from fluctara_engine import (
+        RustL16Controller,
+        RustSECFunctional,
+        RustStochasticSCPN,
+        RustUPDEStepper,
+    )
 
     HAS_RUST = True
 except ImportError:
@@ -153,6 +158,7 @@ class SCPNBridge:
         self._step_count = state["step_count"]
         self._prev_theta = None
 
+
 class StochasticSCPNBridge:
     """Ultra-dense SCPN bridge utilizing bit-stream Stochastic Computing."""
 
@@ -169,9 +175,11 @@ class StochasticSCPNBridge:
     @property
     def r_global(self) -> float:
         import math
+
         # Calculate Kuramoto order parameter r
         phases = self._engine.phases
-        if not phases: return 0.0
+        if not phases:
+            return 0.0
         n = len(phases)
         sum_cos = sum(math.cos(p) for p in phases)
         sum_sin = sum(math.sin(p) for p in phases)
@@ -185,7 +193,7 @@ class StochasticSCPNBridge:
         for _ in range(n_steps):
             self._engine.step()
             self._step_count += 1
-            
+
         return UPDESnapshot(
             theta=self.theta,
             t=self._step_count * self._dt,

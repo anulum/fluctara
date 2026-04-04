@@ -39,6 +39,7 @@ class VibranaAudioRequest(BaseModel):
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
+
 class SyncRequest(BaseModel):
     audio_freq: float = Field(10.0, ge=0.1, le=100.0)
     coherence: float = Field(0.0, ge=0.0, le=1.0)
@@ -91,9 +92,11 @@ def get_state() -> Any:
     engine = _get_engine()
     return asdict(engine.state)
 
+
 @router.post("/audio")
 def generate_vibrana_audio(req: VibranaAudioRequest) -> Response:
     from fluctara.audio.engine import stereo_to_wav_bytes
+
     engine = _get_engine()
     left, right = engine.generate_audio(req.duration_s, req.sample_rate)
     wav = stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth)

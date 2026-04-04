@@ -12,7 +12,6 @@ objects and an AudioEngine facade that orchestrates generators.
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
 
 import struct
 from dataclasses import dataclass, field
@@ -40,7 +39,7 @@ NoiseColorName = Literal["white", "pink", "brown", "blue", "violet"]
 
 DEFAULT_SAMPLE_RATE = 44100
 
-@dataclass
+
 @dataclass
 class GenerativeParams:
     model_path: str
@@ -48,10 +47,12 @@ class GenerativeParams:
     intensity: float = 0.5
 
 
+@dataclass
 class ChaosParams:
     attractor_type: str = "lorenz"
     dt: float = 0.01
     initial_state: tuple[float, float, float] | None = None
+
 
 @dataclass(frozen=True)
 class BinauralParams:
@@ -145,29 +146,61 @@ class AudioEngine:
         return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
 
     def generate_chaos(self, params: ChaosParams, duration_s: float) -> np.ndarray:
-        if not HAS_RUST: raise RuntimeError("fluctara_engine not available")
+        if not HAS_RUST:
+            raise RuntimeError("fluctara_engine not available")
         engine = RustChaosEngine(params.attractor_type, params.dt)
-        if params.initial_state: engine.set_state(*params.initial_state)
-        return np.array(engine.generate_modulation(int(self.sample_rate * duration_s)), dtype=np.float32)
+        if params.initial_state:
+            engine.set_state(*params.initial_state)
+        return np.array(
+            engine.generate_modulation(int(self.sample_rate * duration_s)), dtype=np.float32
+        )
 
-    def binaural_chaos(self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
-        if not HAS_RUST: raise RuntimeError("fluctara_engine not available")
+    def binaural_chaos(
+        self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if not HAS_RUST:
+            raise RuntimeError("fluctara_engine not available")
         engine = RustBinauralGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
-        if chaos.initial_state: c_engine.set_state(*chaos.initial_state)
-        l, r = engine.generate_chaos_modulated(params.carrier_hz, params.beat_hz, params.amplitude, params.phase_offset, c_engine, intensity, int(self.sample_rate * duration_s))
-        return np.array(l, dtype=np.float32), np.array(r, dtype=np.float32)
+        if chaos.initial_state:
+            c_engine.set_state(*chaos.initial_state)
+        left, right = engine.generate_chaos_modulated(
+            params.carrier_hz,
+            params.beat_hz,
+            params.amplitude,
+            params.phase_offset,
+            c_engine,
+            intensity,
+            int(self.sample_rate * duration_s),
+        )
+        return np.array(left, dtype=np.float32), np.array(right, dtype=np.float32)
 
-    def isochronic_chaos(self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float) -> np.ndarray:
-        if not HAS_RUST: raise RuntimeError("fluctara_engine not available")
+    def isochronic_chaos(
+        self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
+    ) -> np.ndarray:
+        if not HAS_RUST:
+            raise RuntimeError("fluctara_engine not available")
         engine = RustIsochronicGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
-        if chaos.initial_state: c_engine.set_state(*chaos.initial_state)
-        mono = engine.generate_chaos_modulated(params.carrier_hz, params.pulse_hz, params.amplitude, params.duty_cycle, params.edge_samples, c_engine, intensity, int(self.sample_rate * duration_s))
+        if chaos.initial_state:
+            c_engine.set_state(*chaos.initial_state)
+        mono = engine.generate_chaos_modulated(
+            params.carrier_hz,
+            params.pulse_hz,
+            params.amplitude,
+            params.duty_cycle,
+            params.edge_samples,
+            c_engine,
+            intensity,
+            int(self.sample_rate * duration_s),
+        )
         return np.array(mono, dtype=np.float32)
 
-    def ai_soundscape(self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float) -> np.ndarray:
-        if not HAS_RUST: raise RuntimeError("fluctara_engine not available")
+    def ai_soundscape(
+        self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float
+    ) -> np.ndarray:
+        if not HAS_RUST:
+            raise RuntimeError("fluctara_engine not available")
         engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
         latent = engine.create_latent(carrier_hz, beat_hz, 0.0)
         # Block-based generation for AI soundscapes
@@ -176,9 +209,10 @@ class AudioEngine:
         return np.array(samples, dtype=np.float32)
 
     def mix_multichannel(self, params: MixerParams, duration_s: float) -> dict[str, np.ndarray]:
-        if not HAS_RUST: raise RuntimeError("fluctara_engine not available")
+        if not HAS_RUST:
+            raise RuntimeError("fluctara_engine not available")
         mixer = RustMultiCarrierMixer(
-            carriers=[asdict(c) for c in params.carriers],
+            carriers=params.carriers,
             sample_rate=self.sample_rate,
             master_amplitude=params.master_amplitude,
             ramp_seconds=params.ramp_seconds,
@@ -266,3 +300,12 @@ def stereo_to_wav_bytes(
     buf.write(struct.pack("<I", data_size))
     buf.write(data_bytes)
     return buf.getvalue()
+
+
+def mono_to_wav_bytes(
+    mono: np.ndarray,
+    sample_rate: int = DEFAULT_SAMPLE_RATE,
+    bit_depth: int = 16,
+) -> bytes:
+    """Encode mono float32 array as WAV by duplicating to stereo."""
+    return stereo_to_wav_bytes(mono, mono, sample_rate, bit_depth)

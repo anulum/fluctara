@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fluctara.devices.catalog import DeviceInfo
+from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.wearables.base import WearableAdapter
 
 
@@ -28,7 +29,6 @@ class WHOOPAdapter(WearableAdapter):
             payload["hr_rr_ms"] = rr
         self._callback(payload)
 
-from fluctara.devices.oauth import OAuthClient
 
 class WhoopCloudClient(OAuthClient):
     AUTH_URL = "https://api.prod.whoop.com/oauth/oauth2/auth"

@@ -6,14 +6,23 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Chaos Engine
 
-import pytest
 import numpy as np
-from fluctara.audio.engine import AudioEngine, ChaosParams, BinauralParams, IsochronicParams, HAS_RUST
+import pytest
+
+from fluctara.audio.engine import (
+    HAS_RUST,
+    AudioEngine,
+    BinauralParams,
+    ChaosParams,
+    IsochronicParams,
+)
+
 
 def test_chaos_params_default():
     params = ChaosParams()
     assert params.attractor_type == "lorenz"
     assert params.dt == 0.01
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos():
@@ -21,31 +30,34 @@ def test_audio_engine_generate_chaos():
     params = ChaosParams(attractor_type="lorenz", dt=0.01)
     duration = 0.1
     signal = engine.generate_chaos(params, duration)
-    
+
     assert isinstance(signal, np.ndarray)
     assert len(signal) == int(44100 * duration)
     # Signal should be normalized to roughly [-1, 1]
     assert np.max(np.abs(signal)) <= 1.05
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos_all_types():
     engine = AudioEngine(44100)
     duration = 0.01
     types = ["lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "thomas", "aizawa"]
-    
+
     for t in types:
         params = ChaosParams(attractor_type=t)
         signal = engine.generate_chaos(params, duration)
         assert len(signal) == int(44100 * duration)
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_binaural_chaos():
     engine = AudioEngine(44100)
     p = BinauralParams(400, 10, 0.8)
     c = ChaosParams("lorenz")
-    l, r = engine.binaural_chaos(p, c, 0.5, 0.1)
-    assert len(l) == 4410
-    assert len(r) == 4410
+    left, right = engine.binaural_chaos(p, c, 0.5, 0.1)
+    assert len(left) == 4410
+    assert len(right) == 4410
+
 
 @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_isochronic_chaos():

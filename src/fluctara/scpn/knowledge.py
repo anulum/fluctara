@@ -53,9 +53,9 @@ class KnowledgeStore:
         p = Path(path)
         if not p.exists():
             return 0
-        with open(p, "r") as f:
+        with open(p) as f:
             data = json.load(f)
-        
+
         params = data.get("parameters", {})
         count = 0
         for pid, info in params.items():
