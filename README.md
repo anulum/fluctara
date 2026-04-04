@@ -12,6 +12,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
+> **Active Development** — Fluctara is under intensive development. The Rust audio engine (16 crates, 518 tests), SCPN physics bridge, closed-loop control pipeline, and all 71 API modules (745 REST endpoints, 14 WebSocket routers) are fully functional and deployed at [api.fluctara.com](https://api.fluctara.com). The SvelteKit web platform is live at [app.fluctara.com](https://app.fluctara.com). We are currently completing clinical validation protocols, production hardening, and real-device integration testing. APIs may evolve as this work progresses.
+
 **Version:** 0.1.0
 **Status:** 4,540 Python tests + 412 Rust tests passing | 16 Rust crates | 357 Python modules across 68 packages | 74 REST routers + 14 WebSocket routers | 54 Sphinx documentation pages | 30+ device integrations
 
