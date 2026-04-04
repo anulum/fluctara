@@ -126,10 +126,11 @@ class AwardBadgeRequest(BaseModel):
 @router.post("/profiles")
 def create_profile(
     req: CreateProfileRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     return eng.create_profile(
-        req.user_id,
+        user_id,
         req.display_name,
         {
             "bio": req.bio,
