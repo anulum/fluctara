@@ -1,7 +1,7 @@
 Rust Workspace
 ==============
 
-The Rust workspace at ``fluctara-rs/`` contains 11 crates that handle
+The Rust workspace at ``fluctara-rs/`` contains 16 crates that handle
 all numerical computation. The workspace uses Rust 2024 edition with
 release-profile LTO, single codegen unit, and stripped binaries for
 minimal deployment size.
@@ -58,6 +58,15 @@ Crate Map
      - Closed-loop controller: biometric→audio feedback pipeline, PID
        controllers with anti-windup, prediction model, session state
        machine (calibration → active → cooldown).
+   * - ``fluctara-sc``
+     - Stochastic computing engine: bipolar encoding, chaos-modulated
+       generators, ultra-dense SCPN computation.
+   * - ``fluctara-wasm``
+     - WebAssembly bindings via ``wasm-bindgen``: browser-side
+       entrainment, real-time audio synthesis in the browser.
+   * - ``fluctara-llm``
+     - Generative AI integration: ONNX local LLM runtime, cognitive
+       coach backend, tokenisation helpers.
    * - ``fluctara-python``
      - PyO3 bindings: exposes all crate functions to Python via
        ``maturin``. This is the only crate with I/O — it handles the
@@ -81,11 +90,18 @@ Dependency Graph
                     ├── fluctara-closedloop ──┬─ fluctara-signal
                     │                         ├─ fluctara-entrainment
                     │                         └─ fluctara-types
+                    ├── fluctara-sc ──────────── fluctara-types
+                    ├── fluctara-llm ─────────── fluctara-types
                     └── fluctara-core ────────── fluctara-types
 
+   fluctara-wasm ──────┬── fluctara-audio
+                       ├── fluctara-entrainment
+                       └── fluctara-types
+
 All crates depend on ``fluctara-types`` for shared type definitions.
-The ``fluctara-python`` crate is the only leaf that depends on all
-others — it aggregates the entire workspace for the Python bridge.
+The ``fluctara-python`` crate aggregates the entire workspace for the
+Python bridge. The ``fluctara-wasm`` crate provides browser-side
+bindings via ``wasm-bindgen``.
 
 Building
 ---------

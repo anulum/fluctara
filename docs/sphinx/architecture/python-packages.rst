@@ -1,7 +1,7 @@
 Python Packages
 ===============
 
-The Python layer at ``src/fluctara/`` contains 62 domain packages, each
+The Python layer at ``src/fluctara/`` contains 68 domain packages, each
 encapsulating a self-contained area of functionality. This page provides
 a complete inventory.
 
@@ -81,6 +81,8 @@ Signal Processing & Physics
        prediction, cross-correlation, template matching
    * - ``vibrana``
      - Sacred geometry entrainment patterns
+   * - ``somatic``
+     - Somatic routing, haptic feedback SDK, body-map scoring
 
 Clinical & Protocols
 ---------------------

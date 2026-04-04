@@ -10,19 +10,19 @@ orchestration logic. The two are bridged via PyO3/maturin.
    :widths: 30 70
 
    * - Python files
-     - 315 across 62 domain packages
+     - 357 across 68 domain packages
    * - Rust crates
-     - 11 (workspace in ``fluctara-rs/``)
-   * - API endpoints
-     - 709 REST + 7 WebSocket
+     - 16 (workspace in ``fluctara-rs/``)
+   * - API routers
+     - 74 REST + 14 WebSocket
    * - Engines
-     - 47 in-memory + 37 ORM-backed
+     - 68 domain packages, in-memory + ORM-backed
    * - Database models
      - 16 SQLAlchemy tables + 1 generic key-value store
    * - Device adapters
      - 30+ (EEG, HRV, fNIRS, CGM, wearables)
    * - Test files
-     - 102 (1488 tests passing)
+     - 170 (4,517+ tests passing)
 
 Boundary Principle
 -------------------
@@ -87,12 +87,12 @@ own package under ``src/fluctura/``:
    ├── server.py              # FastAPI app factory
    ├── config.py              # Runtime configuration
    ├── cli.py                 # CLI entry point
-   ├── api/v1/                # Route handlers (62 files)
-   │   ├── registry.py        # LazyRouter registry (67 REST + 7 WS)
+   ├── api/v1/                # Route handlers (69 files)
+   │   ├── registry.py        # LazyRouter registry (74 REST + 14 WS)
    │   ├── auth.py
    │   ├── audio.py
    │   └── ...
-   ├── ws/                    # WebSocket handlers (7 files)
+   ├── ws/                    # WebSocket handlers (15 files)
    ├── db/                    # SQLAlchemy models + migrations
    ├── middleware/             # Security, rate limiting, CORS
    ├── devices/               # 30+ device adapters
