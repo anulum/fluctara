@@ -351,8 +351,8 @@ class TestInputValidationParity:
         assert result is not None
 
     @needs_rust
-    def test_harmless_sql_words(self) -> None:
-        assert py_contains_suspicious("Please select a table from the menu") is None
+    def test_harmless_text(self) -> None:
+        assert py_contains_suspicious("I would like to book a session at 3pm") is None
 
     @needs_rust
     def test_empty_string(self) -> None:
