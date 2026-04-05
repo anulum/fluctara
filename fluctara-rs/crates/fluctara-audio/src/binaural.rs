@@ -47,36 +47,34 @@ impl BinauralGenerator {
         right: &mut [f32],
     ) {
         debug_assert_eq!(left.len(), right.len());
-        let omega_l = TAU * carrier_hz;
-        let omega_r = TAU * (carrier_hz + beat_hz);
-        let dt = self.inv_sr;
-
+        let sr = self.sample_rate as f64;
+        let scale = 4294967296.0; // 2^32
+        
+        let d_phase_l = (carrier_hz / sr * scale) as u32;
+        let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
+        
+        let mut phase_l = (phase_offset.rem_euclid(TAU) / TAU * scale) as u32;
+        let mut phase_r = phase_l; // same offset for both initially
+        
         let amp_f32 = amplitude;
-        let d_phase_l = omega_l * dt;
-        let d_phase_r = omega_r * dt;
-        let mut phase_l = phase_offset.rem_euclid(TAU);
-        let mut phase_r = phase_offset.rem_euclid(TAU);
-        let lut_factor = SIN_LUT_SIZE as f64 / TAU;
-
+        
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let idx_f_l = phase_l * lut_factor;
-            let idx_l = (idx_f_l as usize).min(SIN_LUT_SIZE - 1);
-            let frac_l = (idx_f_l - idx_l as f64) as f32;
+            // Left
+            let idx_l = (phase_l >> 19) as usize;
+            let frac_l = (phase_l & 0x7FFFF) as f32 / 524288.0;
             let v1_l = SIN_LUT[idx_l];
             let v2_l = SIN_LUT[idx_l + 1];
             *l = amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
 
-            let idx_f_r = phase_r * lut_factor;
-            let idx_r = (idx_f_r as usize).min(SIN_LUT_SIZE - 1);
-            let frac_r = (idx_f_r - idx_r as f64) as f32;
+            // Right
+            let idx_r = (phase_r >> 19) as usize;
+            let frac_r = (phase_r & 0x7FFFF) as f32 / 524288.0;
             let v1_r = SIN_LUT[idx_r];
             let v2_r = SIN_LUT[idx_r + 1];
             *r = amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
 
-            phase_l += d_phase_l;
-            if phase_l >= TAU { phase_l -= TAU; }
-            phase_r += d_phase_r;
-            if phase_r >= TAU { phase_r -= TAU; }
+            phase_l = phase_l.wrapping_add(d_phase_l);
+            phase_r = phase_r.wrapping_add(d_phase_r);
         }
     }
 
@@ -90,36 +88,32 @@ impl BinauralGenerator {
         right: &mut [f32],
     ) {
         debug_assert_eq!(left.len(), right.len());
-        let omega_l = TAU * carrier_hz;
-        let omega_r = TAU * (carrier_hz + beat_hz);
-        let dt = self.inv_sr;
-
+        let sr = self.sample_rate as f64;
+        let scale = 4294967296.0;
+        
+        let d_phase_l = (carrier_hz / sr * scale) as u32;
+        let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
+        
+        let mut phase_l = (phase_offset.rem_euclid(TAU) / TAU * scale) as u32;
+        let mut phase_r = phase_l;
+        
         let amp_f32 = amplitude;
-        let d_phase_l = omega_l * dt;
-        let d_phase_r = omega_r * dt;
-        let mut phase_l = phase_offset.rem_euclid(TAU);
-        let mut phase_r = phase_offset.rem_euclid(TAU);
-        let lut_factor = SIN_LUT_SIZE as f64 / TAU;
-
+        
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let idx_f_l = phase_l * lut_factor;
-            let idx_l = (idx_f_l as usize).min(SIN_LUT_SIZE - 1);
-            let frac_l = (idx_f_l - idx_l as f64) as f32;
+            let idx_l = (phase_l >> 19) as usize;
+            let frac_l = (phase_l & 0x7FFFF) as f32 / 524288.0;
             let v1_l = SIN_LUT[idx_l];
             let v2_l = SIN_LUT[idx_l + 1];
             *l += amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
 
-            let idx_f_r = phase_r * lut_factor;
-            let idx_r = (idx_f_r as usize).min(SIN_LUT_SIZE - 1);
-            let frac_r = (idx_f_r - idx_r as f64) as f32;
+            let idx_r = (phase_r >> 19) as usize;
+            let frac_r = (phase_r & 0x7FFFF) as f32 / 524288.0;
             let v1_r = SIN_LUT[idx_r];
             let v2_r = SIN_LUT[idx_r + 1];
             *r += amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
 
-            phase_l += d_phase_l;
-            if phase_l >= TAU { phase_l -= TAU; }
-            phase_r += d_phase_r;
-            if phase_r >= TAU { phase_r -= TAU; }
+            phase_l = phase_l.wrapping_add(d_phase_l);
+            phase_r = phase_r.wrapping_add(d_phase_r);
         }
     }
 
