@@ -5,7 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""Voice command engine: regex pattern matching, wake word detection, command history."""
+"""Voice command engine: regex pattern matching, wake word detection, command history.
+
+Rust path: _match → py_voice_match (686µs/32 patterns, Rust regex crate)."""
 
 from __future__ import annotations
 

@@ -9,6 +9,8 @@
 
 Threshold-based alerts with adaptive baselines. Trend analysis over
 sliding windows: improving/declining/stable classification.
+
+Rust path: get_trends → py_trend_metrics for slope + pct_change computation.
 """
 
 from __future__ import annotations

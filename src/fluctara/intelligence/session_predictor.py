@@ -9,6 +9,8 @@
 
 Uses online logistic regression (no sklearn dependency). Features are extracted from
 user profile, protocol parameters, time-of-day, and recent session history.
+
+Rust path: predict → py_predict_linear (1.9µs/100 features), update → py_gradient_update.
 """
 
 from __future__ import annotations

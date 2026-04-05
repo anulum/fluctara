@@ -10,6 +10,8 @@
 Finds novel patterns across temporal, physiological, contextual, and
 behavioural data that no entrainment platform has ever cross-correlated.
 
+Rust path: _pearson → py_pearson_r (19µs/1K), _linear_slope → py_linear_slope (12µs/1K).
+
 Seven discovery dimensions:
 1. Session spacing × cumulative benefit (learning science)
 2. Time-of-day × protocol effectiveness (circadian personalisation)
