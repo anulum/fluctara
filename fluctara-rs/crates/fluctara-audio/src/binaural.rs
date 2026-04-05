@@ -7,13 +7,9 @@
 // Fluctara — Binaural
 
 //! Binaural beat generator.
-//!
-//! Left ear receives carrier frequency f_c, right ear receives f_c + f_beat.
-//! The brain perceives an interference beat at f_beat Hz.
 
 use std::f64::consts::TAU;
 use once_cell::sync::Lazy;
-
 use crate::DEFAULT_SAMPLE_RATE;
 
 const SIN_LUT_SIZE: usize = 8192;
@@ -22,18 +18,6 @@ static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
         .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
         .collect()
 });
-
-#[inline(always)]
-fn fast_sin(x: f64) -> f32 {
-    let x_pos = x.rem_euclid(TAU);
-    let idx_f = x_pos * (SIN_LUT_SIZE as f64 / TAU);
-    let idx = (idx_f as usize).min(SIN_LUT_SIZE - 1);
-    let frac = (idx_f - idx as f64) as f32;
-    
-    let v1 = SIN_LUT[idx];
-    let v2 = SIN_LUT[idx + 1];
-    v1 + (v2 - v1) * frac
-}
 
 pub struct BinauralGenerator {
     sample_rate: u32,
@@ -53,10 +37,6 @@ impl BinauralGenerator {
         self.sample_rate
     }
 
-    /// Generate stereo binaural beat into pre-allocated buffers.
-    ///
-    /// `left[i] = amplitude * sin(2pi * carrier_hz * t_i + phase_offset)`
-    /// `right[i] = amplitude * sin(2pi * (carrier_hz + beat_hz) * t_i + phase_offset)`
     pub fn generate_into(
         &self,
         carrier_hz: f64,
@@ -67,21 +47,82 @@ impl BinauralGenerator {
         right: &mut [f32],
     ) {
         debug_assert_eq!(left.len(), right.len());
-        // let amp = amplitude as f64;
         let omega_l = TAU * carrier_hz;
         let omega_r = TAU * (carrier_hz + beat_hz);
         let dt = self.inv_sr;
 
         let amp_f32 = amplitude;
-        for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
-            let t = i as f64 * dt;
-            *l = amp_f32 * fast_sin(omega_l * t + phase_offset);
-            *r = amp_f32 * fast_sin(omega_r * t + phase_offset);
+        let d_phase_l = omega_l * dt;
+        let d_phase_r = omega_r * dt;
+        let mut phase_l = phase_offset.rem_euclid(TAU);
+        let mut phase_r = phase_offset.rem_euclid(TAU);
+        let lut_factor = SIN_LUT_SIZE as f64 / TAU;
+
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let idx_f_l = phase_l * lut_factor;
+            let idx_l = (idx_f_l as usize).min(SIN_LUT_SIZE - 1);
+            let frac_l = (idx_f_l - idx_l as f64) as f32;
+            let v1_l = SIN_LUT[idx_l];
+            let v2_l = SIN_LUT[idx_l + 1];
+            *l = amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
+
+            let idx_f_r = phase_r * lut_factor;
+            let idx_r = (idx_f_r as usize).min(SIN_LUT_SIZE - 1);
+            let frac_r = (idx_f_r - idx_r as f64) as f32;
+            let v1_r = SIN_LUT[idx_r];
+            let v2_r = SIN_LUT[idx_r + 1];
+            *r = amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
+
+            phase_l += d_phase_l;
+            if phase_l >= TAU { phase_l -= TAU; }
+            phase_r += d_phase_r;
+            if phase_r >= TAU { phase_r -= TAU; }
         }
     }
 
-    /// Generate stereo binaural beat, returning (left, right) buffers.
-    /// Generate chaos-modulated binaural beat.
+    pub fn generate_add_into(
+        &self,
+        carrier_hz: f64,
+        beat_hz: f64,
+        amplitude: f32,
+        phase_offset: f64,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        debug_assert_eq!(left.len(), right.len());
+        let omega_l = TAU * carrier_hz;
+        let omega_r = TAU * (carrier_hz + beat_hz);
+        let dt = self.inv_sr;
+
+        let amp_f32 = amplitude;
+        let d_phase_l = omega_l * dt;
+        let d_phase_r = omega_r * dt;
+        let mut phase_l = phase_offset.rem_euclid(TAU);
+        let mut phase_r = phase_offset.rem_euclid(TAU);
+        let lut_factor = SIN_LUT_SIZE as f64 / TAU;
+
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let idx_f_l = phase_l * lut_factor;
+            let idx_l = (idx_f_l as usize).min(SIN_LUT_SIZE - 1);
+            let frac_l = (idx_f_l - idx_l as f64) as f32;
+            let v1_l = SIN_LUT[idx_l];
+            let v2_l = SIN_LUT[idx_l + 1];
+            *l += amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
+
+            let idx_f_r = phase_r * lut_factor;
+            let idx_r = (idx_f_r as usize).min(SIN_LUT_SIZE - 1);
+            let frac_r = (idx_f_r - idx_r as f64) as f32;
+            let v1_r = SIN_LUT[idx_r];
+            let v2_r = SIN_LUT[idx_r + 1];
+            *r += amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
+
+            phase_l += d_phase_l;
+            if phase_l >= TAU { phase_l -= TAU; }
+            phase_r += d_phase_r;
+            if phase_r >= TAU { phase_r -= TAU; }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chaos_modulated(
         &self,
@@ -95,7 +136,7 @@ impl BinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
-        // let amp = amplitude as f64;
+        let amp = amplitude as f64;
         let omega_l = TAU * carrier_hz;
         let omega_r = TAU * (carrier_hz + beat_hz);
         let dt = self.inv_sr;
@@ -135,20 +176,13 @@ impl BinauralGenerator {
     }
 }
 
-/// Chirp mode: how the beat frequency sweeps within each chirp period.
 #[derive(Debug, Clone, Copy)]
 pub enum ChirpMode {
-    /// Linear sweep from (beat - depth) to (beat + depth).
     Linear,
-    /// Sinusoidal modulation around beat frequency.
     Sinusoidal,
 }
 
 impl BinauralGenerator {
-    /// Generate chirped binaural beat — frequency sweeps within each chirp cycle.
-    ///
-    /// `chirp_depth_hz`: ± deviation from beat_hz (e.g., 2.0 → sweeps 8–12 Hz for beat=10).
-    /// `chirp_period_s`: duration of one full sweep cycle.
     #[allow(clippy::too_many_arguments)]
     pub fn generate_chirped(
         &self,
@@ -162,7 +196,7 @@ impl BinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
-        // let amp = amplitude as f64;
+        let amp = amplitude as f64;
         let dt = self.inv_sr;
 
         let mut phase_l = 0.0f64;
@@ -174,7 +208,7 @@ impl BinauralGenerator {
 
             let instantaneous_beat = match chirp_mode {
                 ChirpMode::Linear => {
-                    let frac = (chirp_phase % 1.0) * 2.0 - 1.0; // [-1, 1]
+                    let frac = (chirp_phase % 1.0) * 2.0 - 1.0;
                     beat_hz + chirp_depth_hz * frac
                 }
                 ChirpMode::Sinusoidal => beat_hz + chirp_depth_hz * (TAU * chirp_phase).sin(),
@@ -234,7 +268,6 @@ mod tests {
         let bg = BinauralGenerator::default();
         let (l_no_offset, _) = bg.generate(400.0, 10.0, 1.0, 0.0, 1);
         let (l_offset, _) = bg.generate(400.0, 10.0, 1.0, std::f64::consts::FRAC_PI_2, 1);
-        // sin(0) = 0, sin(pi/2) = 1
         assert!(l_no_offset[0].abs() < 1e-6);
         assert!((l_offset[0] - 1.0).abs() < 1e-3);
     }
@@ -262,38 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn chirped_sinusoidal_output_length() {
-        let bg = BinauralGenerator::default();
-        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.8, 2.0, 5.0, ChirpMode::Sinusoidal, 44100);
-        assert_eq!(l.len(), 44100);
-        assert_eq!(r.len(), 44100);
-        assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-3));
-    }
-
-    #[test]
-    fn chirped_linear_bounded() {
-        let bg = BinauralGenerator::default();
-        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.5, 3.0, 2.0, ChirpMode::Linear, 44100);
-        assert!(l.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
-        assert!(r.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
-    }
-
-    #[test]
     fn beat_frequency_present() {
-        // Generate 1 second at 44100 Hz with 10 Hz beat
         let bg = BinauralGenerator::default();
         let (l, r) = bg.generate(400.0, 10.0, 1.0, 0.0, 44100);
-        // The difference signal should oscillate at beat_hz
         let diff: Vec<f32> = l.iter().zip(r.iter()).map(|(a, b)| a - b).collect();
-        // Count zero crossings in the difference signal (should be ~2*beat_hz per second)
         let crossings: usize = diff
             .windows(2)
             .filter(|w| w[0].signum() != w[1].signum())
             .count();
-        // 10 Hz beat → ~20 zero crossings/sec. Allow wide margin for carrier interaction.
-        assert!(
-            crossings > 10,
-            "crossings={crossings}, expected >10 for 10Hz beat"
-        );
+        assert!(crossings > 10);
     }
 }

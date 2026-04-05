@@ -11,6 +11,9 @@
 //! Provides binaural beat generation, isochronic tones, colored noise,
 //! HRTF-based spatial positioning, and multi-carrier mixing.
 
+use std::f64::consts::TAU;
+use once_cell::sync::Lazy;
+
 pub mod binaural;
 pub mod chaos;
 pub mod cymatics;
@@ -35,6 +38,25 @@ pub use soundscape::{SoundscapeType, generate_soundscape};
 pub use spatial::{Position3D, SpatialProcessor};
 pub use vibrana::{VibranaSyncResult, sync_with_entrainment};
 pub use webxr::{XRMapper, XRNode};
+
+const SIN_LUT_SIZE: usize = 8192;
+static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
+    (0..=SIN_LUT_SIZE)
+        .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
+        .collect()
+});
+
+#[inline(always)]
+pub fn fast_sin(x: f64) -> f32 {
+    let x_pos = x.rem_euclid(TAU);
+    let idx_f = x_pos * (SIN_LUT_SIZE as f64 / TAU);
+    let idx = (idx_f as usize).min(SIN_LUT_SIZE - 1);
+    let frac = (idx_f - idx as f64) as f32;
+    
+    let v1 = SIN_LUT[idx];
+    let v2 = SIN_LUT[idx + 1];
+    v1 + (v2 - v1) * frac
+}
 
 /// Default sample rate (CD quality). Engine supports up to 192 kHz.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;

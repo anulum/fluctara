@@ -266,7 +266,6 @@ impl MultiCarrierMixer {
         let weight = self.config.master_amplitude / (n as f32).sqrt();
 
         let mut carrier_l = vec![0.0f32; num_samples];
-        let mut carrier_r = vec![0.0f32; num_samples];
 
         for (i, cfg) in self.config.carriers.iter().enumerate() {
             let loudness_gain = if self.config.loudness_normalise {
@@ -279,18 +278,14 @@ impl MultiCarrierMixer {
 
             match cfg.carrier_type {
                 CarrierType::Binaural => {
-                    self.binaural.generate_into(
+                    self.binaural.generate_add_into(
                         cfg.carrier_hz,
                         cfg.beat_hz,
                         amp,
                         offset,
-                        &mut carrier_l,
-                        &mut carrier_r,
+                        &mut left,
+                        &mut right,
                     );
-                    for j in 0..num_samples {
-                        left[j] += carrier_l[j];
-                        right[j] += carrier_r[j];
-                    }
                 }
                 CarrierType::Isochronic => {
                     self.isochronic.generate_into(
