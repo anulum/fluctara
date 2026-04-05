@@ -36,7 +36,7 @@ class TestCommunityRoutes:
     def test_create_profile(self, client):
         r = client.post(
             "/api/v1/community/profiles",
-            json={"display_name": "TestUser", "bio": "Tester"},
+            json={"user_id": "test_user", "display_name": "TestUser"},
         )
         assert r.status_code == 200
 
@@ -87,15 +87,15 @@ class TestCollabRoutes:
         assert r.status_code == 200
 
     def test_search_messages(self, client):
-        r = client.get("/api/v1/collab/search?q=hello")
+        r = client.get("/api/v1/collab/search?query=hello")
         assert r.status_code == 200
 
     def test_get_presence(self, client):
-        r = client.get("/api/v1/collab/presence")
+        r = client.get("/api/v1/collab/presence?user_id=test_user")
         assert r.status_code == 200
 
     def test_list_notification_prefs(self, client):
-        r = client.get("/api/v1/collab/notifications/prefs")
+        r = client.get("/api/v1/collab/notifications/prefs?user_id=test_user")
         assert r.status_code == 200
 
 
@@ -161,7 +161,10 @@ class TestGamificationRoutes:
         assert r.status_code == 200
 
     def test_update_streak(self, client):
-        r = client.post("/api/v1/gamification/streak/update")
+        r = client.post(
+            "/api/v1/gamification/streak/update",
+            json={"user_id": "test_user"},
+        )
         assert r.status_code == 200
 
 
@@ -498,7 +501,7 @@ class TestMultitenantRoutes:
     def test_create_tenant(self, client):
         r = client.post(
             "/api/v1/tenants/",
-            json={"name": "Test Tenant", "plan": "pro"},
+            json={"name": "Test Tenant", "slug": "test-tenant", "plan": "pro"},
         )
         assert r.status_code == 200
 
