@@ -1,4 +1,3 @@
-#![allow(deprecated)]
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -41,7 +40,7 @@ use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 // ─── PyFluctaraConfig ───────────────────────────────────────────────
 
 /// Python-visible configuration for the Fluctara Engine.
-#[pyclass(name = "FluctaraConfig")]
+#[pyclass(name = "FluctaraConfig", from_py_object)]
 #[derive(Clone)]
 struct PyFluctaraConfig {
     inner: FluctaraConfig,
@@ -118,7 +117,7 @@ impl PyFluctaraConfig {
 // ─── PyCoherenceScore ───────────────────────────────────────────────
 
 /// Python-visible coherence score result.
-#[pyclass(name = "CoherenceScore")]
+#[pyclass(name = "CoherenceScore", from_py_object)]
 #[derive(Clone)]
 struct PyCoherenceScore {
     inner: CoherenceScore,
@@ -166,7 +165,7 @@ impl PyCoherenceScore {
 // ─── PyStreamSession ────────────────────────────────────────────────
 
 /// Python-visible streaming session trace.
-#[pyclass(name = "StreamSession")]
+#[pyclass(name = "StreamSession", from_py_object)]
 #[derive(Clone)]
 struct PyStreamSession {
     inner: StreamSession,
@@ -261,14 +260,15 @@ impl PySafetyKernel {
         &self,
         py: Python<'_>,
         tokens: Vec<String>,
-        coherence_callback: PyObject,
+        coherence_callback: Py<PyAny>,
     ) -> PyResult<String> {
         let token_refs: Vec<&str> = tokens.iter().map(|s| s.as_str()).collect();
         let cb = |token: &str| -> f64 {
-            Python::with_gil(|py| match coherence_callback.call1(py, (token,)) {
+            Python::try_attach(|py| match coherence_callback.call1(py, (token,)) {
                 Ok(result) => result.extract::<f64>(py).unwrap_or(0.0),
                 Err(_) => 0.0,
             })
+            .unwrap_or(0.0)
         };
         let _ = py;
         Ok(self.inner.stream_output(&token_refs, &cb))
@@ -316,14 +316,15 @@ impl PyStreamingKernel {
         &self,
         py: Python<'_>,
         tokens: Vec<String>,
-        coherence_callback: PyObject,
+        coherence_callback: Py<PyAny>,
     ) -> PyResult<PyStreamSession> {
         let token_refs: Vec<&str> = tokens.iter().map(|s| s.as_str()).collect();
         let cb = |token: &str| -> f64 {
-            Python::with_gil(|py| match coherence_callback.call1(py, (token,)) {
+            Python::try_attach(|py| match coherence_callback.call1(py, (token,)) {
                 Ok(result) => result.extract::<f64>(py).unwrap_or(0.0),
                 Err(_) => 0.0,
             })
+            .unwrap_or(0.0)
         };
         let _ = py;
         let session = self.inner.stream_tokens(&token_refs, &cb);
@@ -335,14 +336,15 @@ impl PyStreamingKernel {
         &self,
         py: Python<'_>,
         tokens: Vec<String>,
-        coherence_callback: PyObject,
+        coherence_callback: Py<PyAny>,
     ) -> PyResult<String> {
         let token_refs: Vec<&str> = tokens.iter().map(|s| s.as_str()).collect();
         let cb = |token: &str| -> f64 {
-            Python::with_gil(|py| match coherence_callback.call1(py, (token,)) {
+            Python::try_attach(|py| match coherence_callback.call1(py, (token,)) {
                 Ok(result) => result.extract::<f64>(py).unwrap_or(0.0),
                 Err(_) => 0.0,
             })
+            .unwrap_or(0.0)
         };
         let _ = py;
         Ok(self.inner.stream_output(&token_refs, &cb))
@@ -385,17 +387,18 @@ impl PyCoherenceScorer {
     #[pyo3(signature = (config = None, nli_callback = None, knowledge_callback = None))]
     fn new(
         config: Option<PyFluctaraConfig>,
-        nli_callback: Option<PyObject>,
-        knowledge_callback: Option<PyObject>,
+        nli_callback: Option<Py<PyAny>>,
+        knowledge_callback: Option<Py<PyAny>>,
     ) -> PyResult<Self> {
         let cfg = config.map(|c| c.inner).unwrap_or_default();
 
         let nli: Arc<dyn fluctara_core::nli::NliBackend> = match nli_callback {
             Some(cb) => Arc::new(ExternalNli::new(move |premise: &str, hypothesis: &str| {
-                Python::with_gil(|py| match cb.call1(py, (premise, hypothesis)) {
+                Python::try_attach(|py| match cb.call1(py, (premise, hypothesis)) {
                     Ok(result) => result.extract::<f64>(py).unwrap_or(0.5),
                     Err(_) => 0.5,
                 })
+                .unwrap_or(0.5)
             })),
             None => Arc::new(fluctara_core::HeuristicNli),
         };
@@ -403,10 +406,11 @@ impl PyCoherenceScorer {
         let knowledge: Arc<dyn fluctara_core::knowledge::GroundTruthStore> =
             match knowledge_callback {
                 Some(cb) => Arc::new(ExternalKnowledge::new(move |query: &str| {
-                    Python::with_gil(|py| match cb.call1(py, (query,)) {
+                    Python::try_attach(|py| match cb.call1(py, (query,)) {
                         Ok(result) => result.extract::<Option<String>>(py).unwrap_or(None),
                         Err(_) => None,
                     })
+                    .unwrap_or(None)
                 })),
                 None => Arc::new(InMemoryKnowledge::new()),
             };
@@ -465,47 +469,41 @@ impl PyUPDEStepper {
 
     /// Create initial state with given phases.
     #[staticmethod]
-    fn create_state(theta: Vec<f64>) -> PyResult<PyObject> {
+    fn create_state(py: Python<'_>, theta: Vec<f64>) -> PyResult<Py<PyAny>> {
         let state = UPDEState::new(theta);
-        Python::with_gil(|py| {
-            let dict = PyDict::new(py);
-            dict.set_item("theta", state.theta.clone())?;
-            dict.set_item("t", state.t)?;
-            dict.set_item("r_global", state.r_global)?;
-            dict.set_item("step_count", state.step_count)?;
-            Ok(dict.into())
-        })
+        let dict = PyDict::new(py);
+        dict.set_item("theta", state.theta.clone())?;
+        dict.set_item("t", state.t)?;
+        dict.set_item("r_global", state.r_global)?;
+        dict.set_item("step_count", state.step_count)?;
+        Ok(dict.into())
     }
 
     /// Create random initial state.
     #[staticmethod]
-    fn random_state() -> PyResult<PyObject> {
+    fn random_state(py: Python<'_>) -> PyResult<Py<PyAny>> {
         let state = UPDEState::random(N_LAYERS);
-        Python::with_gil(|py| {
-            let dict = PyDict::new(py);
-            dict.set_item("theta", state.theta.clone())?;
-            dict.set_item("t", state.t)?;
-            dict.set_item("r_global", state.r_global)?;
-            dict.set_item("step_count", state.step_count)?;
-            Ok(dict.into())
-        })
+        let dict = PyDict::new(py);
+        dict.set_item("theta", state.theta.clone())?;
+        dict.set_item("t", state.t)?;
+        dict.set_item("r_global", state.r_global)?;
+        dict.set_item("step_count", state.step_count)?;
+        Ok(dict.into())
     }
 
     /// Advance by n_steps. Returns dict with theta, t, r_global, step_count.
-    fn run(&mut self, theta: Vec<f64>, n_steps: u64) -> PyResult<PyObject> {
+    fn run(&mut self, py: Python<'_>, theta: Vec<f64>, n_steps: u64) -> PyResult<Py<PyAny>> {
         let state = UPDEState::new(theta);
         let result = self
             .inner
             .run(&state, n_steps)
             .map_err(PyValueError::new_err)?;
-        Python::with_gil(|py| {
-            let dict = PyDict::new(py);
-            dict.set_item("theta", result.theta.clone())?;
-            dict.set_item("t", result.t)?;
-            dict.set_item("r_global", result.r_global)?;
-            dict.set_item("step_count", result.step_count)?;
-            Ok(dict.into())
-        })
+        let dict = PyDict::new(py);
+        dict.set_item("theta", result.theta.clone())?;
+        dict.set_item("t", result.t)?;
+        dict.set_item("r_global", result.r_global)?;
+        dict.set_item("step_count", result.step_count)?;
+        Ok(dict.into())
     }
 }
 
@@ -531,27 +529,26 @@ impl PySECFunctional {
     #[pyo3(signature = (theta, theta_prev = None, dt = 0.01))]
     fn evaluate(
         &mut self,
+        py: Python<'_>,
         theta: Vec<f64>,
         theta_prev: Option<Vec<f64>>,
         dt: f64,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let prev_ref = theta_prev.as_deref();
         let result = self
             .inner
             .evaluate(&theta, prev_ref, dt)
             .map_err(PyValueError::new_err)?;
-        Python::with_gil(|py| {
-            let dict = PyDict::new(py);
-            dict.set_item("v", result.v)?;
-            dict.set_item("v_normalised", result.v_normalised)?;
-            dict.set_item("r_global", result.r_global)?;
-            dict.set_item("dv_dt", result.dv_dt)?;
-            dict.set_item("coherence_score", result.coherence_score)?;
-            dict.set_item("v_coupling", result.v_coupling)?;
-            dict.set_item("v_frequency", result.v_frequency)?;
-            dict.set_item("v_entropy", result.v_entropy)?;
-            Ok(dict.into())
-        })
+        let dict = PyDict::new(py);
+        dict.set_item("v", result.v)?;
+        dict.set_item("v_normalised", result.v_normalised)?;
+        dict.set_item("r_global", result.r_global)?;
+        dict.set_item("dv_dt", result.dv_dt)?;
+        dict.set_item("coherence_score", result.coherence_score)?;
+        dict.set_item("v_coupling", result.v_coupling)?;
+        dict.set_item("v_frequency", result.v_frequency)?;
+        dict.set_item("v_entropy", result.v_entropy)?;
+        Ok(dict.into())
     }
 
     /// Critical coupling K_c estimate.
@@ -607,6 +604,7 @@ impl PyL16Controller {
     #[allow(clippy::too_many_arguments)]
     fn step(
         &mut self,
+        py: Python<'_>,
         theta: Vec<f64>,
         r_global: f64,
         plv: f64,
@@ -616,7 +614,7 @@ impl PyL16Controller {
         p_h1: f64,
         h_frob: f64,
         dt: f64,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let costs = L16CostInputs {
             c7_symbolic: c7,
             c8_phase: c8,
@@ -627,21 +625,19 @@ impl PyL16Controller {
         let result = self
             .inner
             .step(&theta, &[], 0, &[], 0, r_global, plv, &costs, dt);
-        Python::with_gil(|py| {
-            let dict = PyDict::new(py);
-            dict.set_item("lambda7", result.lambda7)?;
-            dict.set_item("lambda8", result.lambda8)?;
-            dict.set_item("lambda10", result.lambda10)?;
-            dict.set_item("nu_star", result.nu_star)?;
-            dict.set_item("gate_open", result.gate_open)?;
-            dict.set_item("refusal", result.refusal)?;
-            dict.set_item("h_rec", result.h_rec)?;
-            dict.set_item("avg_plv", result.avg_plv)?;
-            dict.set_item("lr_z_scale", result.lr_z_scale)?;
-            dict.set_item("d_theta_scale", result.d_theta_scale)?;
-            dict.set_item("tau_d_scale", result.tau_d_scale)?;
-            Ok(dict.into())
-        })
+        let dict = PyDict::new(py);
+        dict.set_item("lambda7", result.lambda7)?;
+        dict.set_item("lambda8", result.lambda8)?;
+        dict.set_item("lambda10", result.lambda10)?;
+        dict.set_item("nu_star", result.nu_star)?;
+        dict.set_item("gate_open", result.gate_open)?;
+        dict.set_item("refusal", result.refusal)?;
+        dict.set_item("h_rec", result.h_rec)?;
+        dict.set_item("avg_plv", result.avg_plv)?;
+        dict.set_item("lr_z_scale", result.lr_z_scale)?;
+        dict.set_item("d_theta_scale", result.d_theta_scale)?;
+        dict.set_item("tau_d_scale", result.tau_d_scale)?;
+        Ok(dict.into())
     }
 
     /// Check if PLV precedence gate is open.
@@ -771,7 +767,7 @@ impl PyPGBOEngine {
     }
 
     /// Compute PGBO from current phases. Returns dict with u_mu, h_munu, u_norm, h_frob.
-    fn compute(&mut self, py: Python<'_>, theta: Vec<f64>, dt: f64) -> PyResult<PyObject> {
+    fn compute(&mut self, py: Python<'_>, theta: Vec<f64>, dt: f64) -> PyResult<Py<PyAny>> {
         self.inner.compute(&theta, dt);
         let dict = PyDict::new(py);
         dict.set_item("u_mu", self.inner.u_mu.clone())?;
@@ -873,7 +869,7 @@ impl PySSGFEngine {
     }
 
     /// Run n outer-cycle steps. Returns list of step log dicts.
-    fn run(&mut self, py: Python<'_>, n_outer: usize) -> PyResult<PyObject> {
+    fn run(&mut self, py: Python<'_>, n_outer: usize) -> PyResult<Py<PyAny>> {
         let logs = self.inner.run(n_outer);
         let list = pyo3::types::PyList::empty(py);
         for log in &logs {
@@ -899,7 +895,7 @@ impl PySSGFEngine {
     }
 
     /// Execute one outer-cycle step. Returns step log dict.
-    fn outer_step(&mut self, py: Python<'_>) -> PyResult<PyObject> {
+    fn outer_step(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let log = self.inner.outer_step();
         let dict = PyDict::new(py);
         dict.set_item("step", log.step)?;
@@ -921,7 +917,7 @@ impl PySSGFEngine {
     }
 
     /// Get audio mapping from current state.
-    fn audio_mapping(&self, py: Python<'_>) -> PyResult<PyObject> {
+    fn audio_mapping(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let m = self.inner.audio_mapping();
         let dict = PyDict::new(py);
         dict.set_item("r_global", m.r_global)?;
@@ -970,21 +966,19 @@ impl PySSGFEngine {
 
 #[pyfunction]
 #[allow(dead_code)]
-fn py_map_metatron_xr(radius: f64) -> PyResult<Vec<PyObject>> {
+fn py_map_metatron_xr(py: Python<'_>, radius: f64) -> PyResult<Vec<Py<PyAny>>> {
     let nodes = XRMapper::map_metatron(radius);
-    Python::with_gil(|py| {
-        let mut py_nodes = Vec::new();
-        for n in nodes {
-            let dict = pyo3::types::PyDict::new(py);
-            dict.set_item("id", n.id)?;
-            dict.set_item("azimuth", n.position.azimuth)?;
-            dict.set_item("elevation", n.position.elevation)?;
-            dict.set_item("distance", n.position.distance)?;
-            dict.set_item("frequency_hz", n.frequency_hz)?;
-            py_nodes.push(dict.to_object(py));
-        }
-        Ok(py_nodes)
-    })
+    let mut py_nodes = Vec::new();
+    for n in nodes {
+        let dict = pyo3::types::PyDict::new(py);
+        dict.set_item("id", n.id)?;
+        dict.set_item("azimuth", n.position.azimuth)?;
+        dict.set_item("elevation", n.position.elevation)?;
+        dict.set_item("distance", n.position.distance)?;
+        dict.set_item("frequency_hz", n.frequency_hz)?;
+        py_nodes.push(dict.unbind().into_any());
+    }
+    Ok(py_nodes)
 }
 
 // ─── Audio: PySomaticEngine ────────────────────────────────────────
@@ -1029,21 +1023,19 @@ impl PySomaticEngine {
             .generate_pattern(p, frequency_hz, base_intensity, duration_s))
     }
 
-    fn map_to_nodes(&self, frequencies: Vec<f64>) -> Vec<PyObject> {
+    fn map_to_nodes(&self, py: Python<'_>, frequencies: Vec<f64>) -> Vec<Py<PyAny>> {
         let nodes = self.inner.map_to_nodes(&frequencies);
-        Python::with_gil(|py| {
-            nodes
-                .into_iter()
-                .map(|n| {
-                    let dict = pyo3::types::PyDict::new(py);
-                    dict.set_item("id", n.id).unwrap();
-                    dict.set_item("index", n.index).unwrap();
-                    dict.set_item("label", n.label).unwrap();
-                    dict.set_item("intensity", n.intensity).unwrap();
-                    dict.to_object(py)
-                })
-                .collect()
-        })
+        nodes
+            .into_iter()
+            .map(|n| {
+                let dict = pyo3::types::PyDict::new(py);
+                dict.set_item("id", n.id).unwrap();
+                dict.set_item("index", n.index).unwrap();
+                dict.set_item("label", n.label).unwrap();
+                dict.set_item("intensity", n.intensity).unwrap();
+                dict.unbind().into_any()
+            })
+            .collect()
     }
 }
 #[pyclass(name = "RustGenerativeEngine")]
@@ -1456,7 +1448,7 @@ impl PyHRVAnalyzer {
         self.inner.buffer_len()
     }
 
-    fn analyze(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn analyze(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.analyze() {
             None => Ok(None),
             Some(m) => {
@@ -1496,7 +1488,7 @@ impl PyEEGProcessor {
         }
     }
 
-    fn band_powers(&self, py: Python<'_>, signal: Vec<f64>) -> PyResult<PyObject> {
+    fn band_powers(&self, py: Python<'_>, signal: Vec<f64>) -> PyResult<Py<PyAny>> {
         let bp = self.inner.band_powers(&signal);
         let dict = PyDict::new(py);
         dict.set_item("delta", bp.delta)?;
@@ -1702,7 +1694,7 @@ impl PyAdaptationEngine {
         }
     }
 
-    fn evaluate(&mut self, py: Python<'_>, metrics: Vec<f64>, time_s: f64) -> PyResult<PyObject> {
+    fn evaluate(&mut self, py: Python<'_>, metrics: Vec<f64>, time_s: f64) -> PyResult<Py<PyAny>> {
         let outcomes = self.inner.evaluate(&metrics, time_s);
         let list = pyo3::types::PyList::empty(py);
         for o in &outcomes {
@@ -1824,7 +1816,7 @@ impl PyProtocolRunner {
         self.inner.current_phase_name().map(|s| s.to_string())
     }
 
-    fn current_target(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn current_target(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.current_target() {
             None => Ok(None),
             Some(ft) => {
@@ -1840,7 +1832,7 @@ impl PyProtocolRunner {
         }
     }
 
-    fn snapshot(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn snapshot(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.snapshot() {
             None => Ok(None),
             Some(s) => {
@@ -1867,7 +1859,7 @@ impl PyProtocolRunner {
     }
 }
 
-fn list_protocols_impl(py: Python<'_>) -> PyResult<PyObject> {
+fn list_protocols_impl(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let list = pyo3::types::PyList::empty(py);
     for p in &all_protocols() {
         let dict = PyDict::new(py);
@@ -1881,7 +1873,7 @@ fn list_protocols_impl(py: Python<'_>) -> PyResult<PyObject> {
     Ok(list.into())
 }
 
-fn brainwave_bands_impl(py: Python<'_>) -> PyResult<PyObject> {
+fn brainwave_bands_impl(py: Python<'_>) -> PyResult<Py<PyAny>> {
     let bands = [
         BrainwaveBand::Delta,
         BrainwaveBand::Theta,
@@ -1908,12 +1900,12 @@ fn classify_frequency_impl(hz: f64) -> Option<String> {
 }
 
 #[pyfunction]
-fn py_list_protocols(py: Python<'_>) -> PyResult<PyObject> {
+fn py_list_protocols(py: Python<'_>) -> PyResult<Py<PyAny>> {
     list_protocols_impl(py)
 }
 
 #[pyfunction]
-fn py_brainwave_bands(py: Python<'_>) -> PyResult<PyObject> {
+fn py_brainwave_bands(py: Python<'_>) -> PyResult<Py<PyAny>> {
     brainwave_bands_impl(py)
 }
 
@@ -1968,7 +1960,7 @@ impl PyEVSEngine {
         self.inner.add_baseline_sample(voltage);
     }
 
-    fn finalize_baseline(&mut self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn finalize_baseline(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.finalize_baseline() {
             None => Ok(None),
             Some(bp) => {
@@ -1989,14 +1981,14 @@ impl PyEVSEngine {
         self.inner.has_baseline()
     }
 
-    fn add_sample(&mut self, voltage: f64, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn add_sample(&mut self, voltage: f64, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.add_sample(voltage) {
             None => Ok(None),
             Some(snap) => Ok(Some(evs_snapshot_to_dict(py, &snap)?)),
         }
     }
 
-    fn add_samples(&mut self, voltages: Vec<f64>, py: Python<'_>) -> PyResult<PyObject> {
+    fn add_samples(&mut self, voltages: Vec<f64>, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let snaps = self.inner.add_samples(&voltages);
         let list = pyo3::types::PyList::empty(py);
         for snap in &snaps {
@@ -2005,14 +1997,14 @@ impl PyEVSEngine {
         Ok(list.into())
     }
 
-    fn latest_snapshot(&self, py: Python<'_>) -> PyResult<Option<PyObject>> {
+    fn latest_snapshot(&self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         match self.inner.latest_snapshot() {
             None => Ok(None),
             Some(snap) => Ok(Some(evs_snapshot_to_dict(py, snap)?)),
         }
     }
 
-    fn history(&self, py: Python<'_>, n: usize) -> PyResult<PyObject> {
+    fn history(&self, py: Python<'_>, n: usize) -> PyResult<Py<PyAny>> {
         let list = pyo3::types::PyList::empty(py);
         for snap in self.inner.history(n) {
             list.append(evs_snapshot_to_dict(py, snap)?)?;
@@ -2030,7 +2022,7 @@ impl PyEVSEngine {
         self.inner.artifact_count()
     }
 
-    fn session_summary(&self, py: Python<'_>, duration_s: f64) -> PyResult<PyObject> {
+    fn session_summary(&self, py: Python<'_>, duration_s: f64) -> PyResult<Py<PyAny>> {
         let s = self.inner.session_summary(duration_s);
         let dict = PyDict::new(py);
         dict.set_item("total_duration_s", s.total_duration_s)?;
@@ -2050,7 +2042,7 @@ impl PyEVSEngine {
     }
 }
 
-fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyResult<PyObject> {
+fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyResult<Py<PyAny>> {
     let dict = PyDict::new(py);
     dict.set_item("target_hz", snap.target_hz)?;
     dict.set_item("target_band", &snap.target_band)?;
@@ -2520,7 +2512,7 @@ fn py_std_dev(data: Vec<f64>) -> f64 {
 
 // ─── Analytics: Federated Aggregator ──────────────────────────────
 
-#[pyclass(name = "RustProtocolWeights")]
+#[pyclass(name = "RustProtocolWeights", from_py_object)]
 #[derive(Clone)]
 struct PyProtocolWeights {
     inner: ProtocolWeights,
