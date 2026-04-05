@@ -99,7 +99,7 @@ class SpaceWeatherEngine:
 
     def _simulate_kp(self) -> KpIndex:
         return KpIndex(
-            value=round(max(0, min(9, random.gauss(2.5, 0.8))), 1),
+            value=round(max(0.0, min(9.0, random.gauss(2.5, 0.8))), 1),
             timestamp=time.time(),
         )
 
@@ -107,7 +107,7 @@ class SpaceWeatherEngine:
         return SolarWind(
             speed_km_s=round(random.gauss(400, 50), 1),
             density_cm3=round(max(0.1, random.gauss(5.0, 2.0)), 1),
-            temperature_k=round(max(1e4, random.gauss(1.2e5, 3e4))),
+            temperature_k=round(max(1e4, random.gauss(1.2e5, 3e4)), 0),
             timestamp=time.time(),
         )
 
@@ -125,7 +125,7 @@ class SpaceWeatherEngine:
 
     def _estimate_cosmic_rays(self, kp: float, wind_speed: float) -> float:
         # Forbush effect: inversely proportional to solar activity
-        return round(max(0.1, 1.0 - 0.05 * kp - max(0, (wind_speed - 400)) / 2000), 3)
+        return round(max(0.1, 1.0 - 0.05 * kp - max(0.0, (wind_speed - 400)) / 2000), 3)
 
     def _classify_activity(self, kp: float) -> str:
         if kp >= 7:
@@ -141,8 +141,8 @@ class SpaceWeatherEngine:
     def _build_recommendations(
         self, kp: KpIndex, sch: SchumannResonance, wind: SolarWind
     ) -> dict[str, Any]:
-        schumann_q = max(0, 1.0 - abs(sch.primary_hz - 7.83) / 0.5)
-        kp_factor = max(0, 1.0 - kp.value / 9.0)
+        schumann_q = max(0.0, 1.0 - abs(sch.primary_hz - 7.83) / 0.5)
+        kp_factor = max(0.0, 1.0 - kp.value / 9.0)
         score = round(schumann_q * 0.5 + kp_factor * 0.3 + sch.amplitude * 0.2, 3)
 
         freqs = [7.83]
