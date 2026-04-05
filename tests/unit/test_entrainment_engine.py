@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.entrainment.engine import HAS_RUST
+from fluctara.entrainment.engine import _HAS_RUST
 
-pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
 def _make():

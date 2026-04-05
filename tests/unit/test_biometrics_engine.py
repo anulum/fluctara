@@ -13,9 +13,9 @@ import math
 
 import pytest
 
-from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine, ClosedLoopEngine
+from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine, ClosedLoopEngine
 
-pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
 class TestBiometricsEngine:

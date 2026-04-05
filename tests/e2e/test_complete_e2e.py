@@ -20,9 +20,9 @@ from fluctara.server import _AUTH_SECRET, create_app
 try:
     import fluctara_engine  # noqa: F401
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 
 @pytest.fixture(scope="module")
@@ -245,7 +245,7 @@ class TestSessions:
 
 
 class TestEntrainment:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_protocols_non_empty(self, client):
         r = client.get("/api/v1/entrainment/protocols")
         assert r.status_code == 200
@@ -253,7 +253,7 @@ class TestEntrainment:
         assert len(protos) > 0
         assert "id" in protos[0]
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_bands_structure(self, client):
         r = client.get("/api/v1/entrainment/bands")
         assert r.status_code == 200
@@ -285,7 +285,7 @@ class TestEntrainment:
 
 
 class TestEVS:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_baseline_workflow(self, client):
         r = client.post("/api/v1/evs/baseline/start")
         assert r.status_code == 200
@@ -293,7 +293,7 @@ class TestEVS:
         r = client.get("/api/v1/evs/snapshot")
         assert r.status_code == 200
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_history_returns_list(self, client):
         r = client.get("/api/v1/evs/history?n=5")
         assert r.status_code == 200
@@ -305,7 +305,7 @@ class TestEVS:
 
 
 class TestSCPN:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_init_and_state(self, client):
         r = client.post("/api/v1/scpn/init")
         _assert_json_dict(r, required_keys=("status",))
@@ -315,7 +315,7 @@ class TestSCPN:
 
 
 class TestSSGF:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_init_and_state(self, client):
         r = client.post("/api/v1/ssgf/init", json={})
         _assert_json_dict(r, required_keys=("status",))
@@ -330,20 +330,20 @@ class TestSSGF:
 
 
 class TestBiometrics:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_hrv_returns_buffer_len(self, client):
         r = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 850})
         _assert_json_dict(r, required_keys=("buffer_len",))
         assert r.json()["buffer_len"] >= 1
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_eeg_band_powers_shape(self, client):
         r = client.post("/api/v1/biometrics/eeg/band_powers", json={"signal": [0.1] * 256})
         assert r.status_code == 200
 
 
 class TestClosedLoop:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine required")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_lifecycle(self, client):
         r = client.post("/api/v1/closedloop/start", json={"rules": []})
         assert r.status_code == 200

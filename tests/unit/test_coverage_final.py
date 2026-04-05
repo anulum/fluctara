@@ -153,8 +153,8 @@ class TestAudioEngineMixMocked:
             from fluctara.audio import engine as ae_mod
 
             # Patch the module-level flag and classes
-            orig_has = ae_mod.HAS_RUST
-            ae_mod.HAS_RUST = True
+            orig_has = ae_mod._HAS_RUST
+            ae_mod._HAS_RUST = True
             ae_mod.RustBinauralGenerator = fake.RustBinauralGenerator
             ae_mod.RustIsochronicGenerator = fake.RustIsochronicGenerator
             ae_mod.RustSpatialProcessor = fake.RustSpatialProcessor
@@ -174,7 +174,7 @@ class TestAudioEngineMixMocked:
                 assert left.dtype == np.float32
                 assert len(left) == 4000  # 0.5s * 8000
             finally:
-                ae_mod.HAS_RUST = orig_has
+                ae_mod._HAS_RUST = orig_has
 
 
 # ---------------------------------------------------------------------------

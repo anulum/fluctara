@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import pytest
 
-from fluctara.scpn.bridge import HAS_RUST, StochasticSCPNBridge
+from fluctara.scpn.bridge import _HAS_RUST, StochasticSCPNBridge
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_initialization():
     bridge = StochasticSCPNBridge(num_oscillators=16, bit_len=1024, dt=0.01)
     assert len(bridge.theta) == 16
     assert bridge.step_count == 0
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_step():
     bridge = StochasticSCPNBridge(num_oscillators=16, bit_len=1024, dt=0.01)
     initial_phases = list(bridge.theta)
@@ -28,7 +28,7 @@ def test_stochastic_scpn_step():
     assert changed, "Phases did not evolve during stochastic integration"
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_stochastic_scpn_massive_swarm():
     # Test that we can instantiate and run a massive 1000-node swarm effortlessly
     bridge = StochasticSCPNBridge(num_oscillators=1000, bit_len=256, dt=0.01)

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.scpn.ssgf import HAS_RUST
+from fluctara.scpn.ssgf import _HAS_RUST
 
 # ---------------------------------------------------------------------------
 # api/v1/enterprise.py — lines 109, 119, 124-136, 146, 151-157, 174-176, 190-191
@@ -1267,7 +1267,7 @@ class TestClosedloopRoutes:
 
 
 class TestSSGFRoutes:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_ssgf_state(self, client):
         """Cover line 25 (_get_bridge)."""
         resp = client.get("/api/v1/ssgf/state")
@@ -1606,7 +1606,6 @@ class TestProtocolsGaps:
         assert r.status_code == 200
         assert "iaf_hz" in r.json()
 
-    @pytest.mark.skip(reason="Route bug: measure_pac() called with 5 args, function takes 4")
     def test_theta_gamma_pac(self, client):
         import math
 

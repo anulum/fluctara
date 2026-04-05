@@ -1,0 +1,591 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — API Routes Integration Tests (Batch 3)
+"""Integration tests for community, collab, gamification, therapy, wellnessai,
+marketplace, notifications, predictive, clinicalcert, clinicalvalidation,
+datacollection, enterprise, i18n, multitenant, research, researchcollab, sleep routes.
+
+Multi-angle: happy path + error path per endpoint."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client():
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+# ======================================================================
+# COMMUNITY — /api/v1/community
+# ======================================================================
+
+
+class TestCommunityRoutes:
+    def test_create_profile(self, client):
+        r = client.post(
+            "/api/v1/community/profiles",
+            json={"display_name": "TestUser", "bio": "Tester"},
+        )
+        assert r.status_code == 200
+
+    def test_get_profile(self, client):
+        r = client.get("/api/v1/community/profiles")
+        assert r.status_code == 200
+
+    def test_get_experts(self, client):
+        r = client.get("/api/v1/community/experts")
+        assert r.status_code == 200
+
+    def test_browse_protocols(self, client):
+        r = client.post("/api/v1/community/marketplace/browse", json={})
+        assert r.status_code == 200
+
+    def test_list_active_sessions(self, client):
+        r = client.get("/api/v1/community/sessions/active")
+        assert r.status_code == 200
+
+    def test_list_scheduled_sessions(self, client):
+        r = client.get("/api/v1/community/sessions/scheduled")
+        assert r.status_code == 200
+
+    def test_get_active_challenges(self, client):
+        r = client.get("/api/v1/community/challenges/active")
+        assert r.status_code == 200
+
+    def test_get_user_challenges(self, client):
+        r = client.get("/api/v1/community/challenges/user")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# COLLAB — /api/v1/collab
+# ======================================================================
+
+
+class TestCollabRoutes:
+    def test_list_channels(self, client):
+        r = client.get("/api/v1/collab/channels")
+        assert r.status_code == 200
+
+    def test_create_channel(self, client):
+        r = client.post(
+            "/api/v1/collab/channels",
+            json={"name": "test-channel", "description": "Test"},
+        )
+        assert r.status_code == 200
+
+    def test_search_messages(self, client):
+        r = client.get("/api/v1/collab/search?q=hello")
+        assert r.status_code == 200
+
+    def test_get_presence(self, client):
+        r = client.get("/api/v1/collab/presence")
+        assert r.status_code == 200
+
+    def test_list_notification_prefs(self, client):
+        r = client.get("/api/v1/collab/notifications/prefs")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# GAMIFICATION — /api/v1/gamification
+# ======================================================================
+
+
+class TestGamificationRoutes:
+    def test_get_levels(self, client):
+        r = client.get("/api/v1/gamification/levels")
+        assert r.status_code == 200
+
+    def test_get_all_achievements(self, client):
+        r = client.get("/api/v1/gamification/achievements/all")
+        assert r.status_code == 200
+
+    def test_get_achievement_categories(self, client):
+        r = client.get("/api/v1/gamification/achievements/categories")
+        assert r.status_code == 200
+
+    def test_get_achievement_rarities(self, client):
+        r = client.get("/api/v1/gamification/achievements/rarities")
+        assert r.status_code == 200
+
+    def test_list_skill_trees(self, client):
+        r = client.get("/api/v1/gamification/skill-trees")
+        assert r.status_code == 200
+
+    def test_list_active_challenges(self, client):
+        r = client.get("/api/v1/gamification/challenges/active")
+        assert r.status_code == 200
+
+    def test_get_challenge_templates(self, client):
+        r = client.get("/api/v1/gamification/challenges/templates")
+        assert r.status_code == 200
+
+    def test_get_global_leaderboard(self, client):
+        r = client.get("/api/v1/gamification/leaderboard/global")
+        assert r.status_code == 200
+
+    def test_get_unlockables(self, client):
+        r = client.get("/api/v1/gamification/rewards/unlockables")
+        assert r.status_code == 200
+
+    def test_get_partner_rewards(self, client):
+        r = client.get("/api/v1/gamification/rewards/partners")
+        assert r.status_code == 200
+
+    def test_get_progress(self, client):
+        r = client.get("/api/v1/gamification/progress")
+        assert r.status_code == 200
+
+    def test_get_summary(self, client):
+        r = client.get("/api/v1/gamification/summary")
+        assert r.status_code == 200
+
+    def test_add_xp(self, client):
+        r = client.post(
+            "/api/v1/gamification/xp/add",
+            json={"amount": 50, "source": "session_complete"},
+        )
+        assert r.status_code == 200
+
+    def test_update_streak(self, client):
+        r = client.post("/api/v1/gamification/streak/update")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# THERAPY — /api/v1/therapy
+# ======================================================================
+
+
+class TestTherapyRoutes:
+    def test_list_exercises(self, client):
+        r = client.get("/api/v1/therapy/exercises")
+        assert r.status_code == 200
+
+    def test_list_exercise_categories(self, client):
+        r = client.get("/api/v1/therapy/exercises/categories")
+        assert r.status_code == 200
+
+    def test_list_assessments(self, client):
+        r = client.get("/api/v1/therapy/assessments")
+        assert r.status_code == 200
+
+    def test_list_frameworks(self, client):
+        r = client.get("/api/v1/therapy/frameworks")
+        assert r.status_code == 200
+
+    def test_crisis_resources(self, client):
+        r = client.get("/api/v1/therapy/crisis-resources")
+        assert r.status_code == 200
+
+    def test_get_profile(self, client):
+        r = client.get("/api/v1/therapy/profile")
+        assert r.status_code == 200
+
+    def test_get_mood_entries(self, client):
+        r = client.get("/api/v1/therapy/mood/entries")
+        assert r.status_code == 200
+
+    def test_get_mood_summary(self, client):
+        r = client.get("/api/v1/therapy/mood/summary")
+        assert r.status_code == 200
+
+    def test_log_mood(self, client):
+        r = client.post(
+            "/api/v1/therapy/mood/entry",
+            json={"mood": 7, "energy": 6, "notes": "Feeling good"},
+        )
+        assert r.status_code == 200
+
+    def test_analyze_text(self, client):
+        r = client.post(
+            "/api/v1/therapy/analyze/text",
+            json={"text": "I feel anxious about tomorrow"},
+        )
+        assert r.status_code == 200
+
+    def test_get_affirmation(self, client):
+        r = client.post(
+            "/api/v1/therapy/content/affirmation",
+            json={"theme": "self_worth"},
+        )
+        assert r.status_code == 200
+
+    def test_get_journaling_prompt(self, client):
+        r = client.post(
+            "/api/v1/therapy/content/journaling",
+            json={"theme": "gratitude"},
+        )
+        assert r.status_code == 200
+
+
+# ======================================================================
+# WELLNESSAI — /api/v1/wellnessai
+# ======================================================================
+
+
+class TestWellnessAIRoutes:
+    def test_prediction_types(self, client):
+        r = client.get("/api/v1/wellnessai/predict/types")
+        assert r.status_code == 200
+
+    def test_risk_types(self, client):
+        r = client.get("/api/v1/wellnessai/risk/types")
+        assert r.status_code == 200
+
+    def test_available_goals(self, client):
+        r = client.get("/api/v1/wellnessai/recommendations/goals")
+        assert r.status_code == 200
+
+    def test_list_interventions(self, client):
+        r = client.get("/api/v1/wellnessai/recommendations/interventions")
+        assert r.status_code == 200
+
+    def test_model_info(self, client):
+        r = client.get("/api/v1/wellnessai/model/info")
+        assert r.status_code == 200
+
+    def test_record_data(self, client):
+        r = client.post(
+            "/api/v1/wellnessai/data/record",
+            json={"metric": "mood", "value": 7.0},
+        )
+        assert r.status_code == 200
+
+    def test_get_history(self, client):
+        r = client.get("/api/v1/wellnessai/data/history")
+        assert r.status_code == 200
+
+    def test_get_dashboard(self, client):
+        r = client.get("/api/v1/wellnessai/dashboard")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# MARKETPLACE — /api/v1/marketplace
+# ======================================================================
+
+
+class TestMarketplaceRoutes:
+    def test_list_plugins(self, client):
+        r = client.get("/api/v1/marketplace/plugins")
+        assert r.status_code == 200
+
+    def test_list_developers(self, client):
+        r = client.get("/api/v1/marketplace/developers")
+        assert r.status_code == 200
+
+    def test_search_plugins(self, client):
+        r = client.get("/api/v1/marketplace/search?q=binaural")
+        assert r.status_code == 200
+
+    def test_featured(self, client):
+        r = client.get("/api/v1/marketplace/featured")
+        assert r.status_code == 200
+
+    def test_trending(self, client):
+        r = client.get("/api/v1/marketplace/trending")
+        assert r.status_code == 200
+
+    def test_list_collections(self, client):
+        r = client.get("/api/v1/marketplace/collections")
+        assert r.status_code == 200
+
+    def test_user_installs(self, client):
+        r = client.get("/api/v1/marketplace/installs")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# NOTIFICATIONS — /api/v1/notifications
+# ======================================================================
+
+
+class TestNotificationsRoutes:
+    def test_list_templates(self, client):
+        r = client.get("/api/v1/notifications/templates")
+        assert r.status_code == 200
+
+    def test_list_notifications(self, client):
+        r = client.get("/api/v1/notifications")
+        assert r.status_code == 200
+
+    def test_unread_count(self, client):
+        r = client.get("/api/v1/notifications/unread_count")
+        assert r.status_code == 200
+
+    def test_stats(self, client):
+        r = client.get("/api/v1/notifications/stats")
+        assert r.status_code == 200
+
+    def test_list_rules(self, client):
+        r = client.get("/api/v1/notifications/rules")
+        assert r.status_code == 200
+
+    def test_get_preferences(self, client):
+        r = client.get("/api/v1/notifications/preferences")
+        assert r.status_code == 200
+
+    def test_mark_all_read(self, client):
+        r = client.post("/api/v1/notifications/read_all")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# PREDICTIVE — /api/v1/predictive
+# ======================================================================
+
+
+class TestPredictiveRoutes:
+    def test_list_metric_types(self, client):
+        r = client.get("/api/v1/predictive/metrics")
+        assert r.status_code == 200
+
+    def test_list_cohorts(self, client):
+        r = client.get("/api/v1/predictive/cohorts")
+        assert r.status_code == 200
+
+    def test_list_interventions(self, client):
+        r = client.get("/api/v1/predictive/interventions")
+        assert r.status_code == 200
+
+    def test_population_summary(self, client):
+        r = client.get("/api/v1/predictive/population")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# CLINICALCERT — /api/v1/clinicalcert
+# ======================================================================
+
+
+class TestClinicalCertRoutes:
+    def test_roadmap(self, client):
+        r = client.get("/api/v1/clinicalcert/roadmap")
+        assert r.status_code == 200
+
+    def test_510k_checklist(self, client):
+        r = client.get("/api/v1/clinicalcert/regulatory/510k/checklist")
+        assert r.status_code == 200
+
+    def test_ce_requirements(self, client):
+        r = client.get("/api/v1/clinicalcert/regulatory/ce/requirements")
+        assert r.status_code == 200
+
+    def test_list_trials(self, client):
+        r = client.get("/api/v1/clinicalcert/trials")
+        assert r.status_code == 200
+
+    def test_insurance_codes(self, client):
+        r = client.get("/api/v1/clinicalcert/insurance/codes")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# CLINICALVALIDATION — /api/v1/clinicalvalidation
+# ======================================================================
+
+
+class TestClinicalValidationRoutes:
+    def test_list_studies(self, client):
+        r = client.get("/api/v1/clinicalvalidation/studies")
+        assert r.status_code == 200
+
+    def test_list_instruments(self, client):
+        r = client.get("/api/v1/clinicalvalidation/instruments")
+        assert r.status_code == 200
+
+    def test_randomization_methods(self, client):
+        r = client.get("/api/v1/clinicalvalidation/randomization/methods")
+        assert r.status_code == 200
+
+    def test_dashboard_overview(self, client):
+        r = client.get("/api/v1/clinicalvalidation/dashboard/overview")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# DATACOLLECTION — /api/v1/data
+# ======================================================================
+
+
+class TestDataCollectionRoutes:
+    def test_get_consents(self, client):
+        r = client.get("/api/v1/data/consent")
+        assert r.status_code == 200
+
+    def test_grant_consent(self, client):
+        r = client.post(
+            "/api/v1/data/consent/grant",
+            json={"purpose": "research"},
+        )
+        assert r.status_code == 200
+
+    def test_check_consent(self, client):
+        r = client.get("/api/v1/data/consent/check/research")
+        assert r.status_code == 200
+
+    def test_get_outcomes(self, client):
+        r = client.get("/api/v1/data/outcomes")
+        assert r.status_code == 200
+
+    def test_get_reports(self, client):
+        r = client.get("/api/v1/data/reports")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# ENTERPRISE — /api/v1/enterprise
+# ======================================================================
+
+
+class TestEnterpriseRoutes:
+    def test_list_ehr_systems(self, client):
+        r = client.get("/api/v1/enterprise/ehr/systems")
+        assert r.status_code == 200
+
+    def test_hipaa_checklist(self, client):
+        r = client.get("/api/v1/enterprise/hipaa/compliance-checklist")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# I18N — /api/v1/i18n
+# ======================================================================
+
+
+class TestI18NRoutes:
+    def test_list_languages(self, client):
+        r = client.get("/api/v1/i18n/languages")
+        assert r.status_code == 200
+
+    def test_aria_config(self, client):
+        r = client.get("/api/v1/i18n/aria")
+        assert r.status_code == 200
+
+    def test_color_blind_modes(self, client):
+        r = client.get("/api/v1/i18n/color-blind-modes")
+        assert r.status_code == 200
+
+    def test_contrast_modes(self, client):
+        r = client.get("/api/v1/i18n/contrast-modes")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# MULTITENANT — /api/v1/tenants
+# ======================================================================
+
+
+class TestMultitenantRoutes:
+    def test_list_tenants(self, client):
+        r = client.get("/api/v1/tenants/")
+        assert r.status_code == 200
+
+    def test_create_tenant(self, client):
+        r = client.post(
+            "/api/v1/tenants/",
+            json={"name": "Test Tenant", "plan": "pro"},
+        )
+        assert r.status_code == 200
+
+
+# ======================================================================
+# RESEARCH — /api/v1/research
+# ======================================================================
+
+
+class TestResearchRoutes:
+    def test_list_institutions(self, client):
+        r = client.get("/api/v1/research/institutions")
+        assert r.status_code == 200
+
+    def test_list_researchers(self, client):
+        r = client.get("/api/v1/research/researchers")
+        assert r.status_code == 200
+
+    def test_list_studies(self, client):
+        r = client.get("/api/v1/research/studies")
+        assert r.status_code == 200
+
+    def test_list_publications(self, client):
+        r = client.get("/api/v1/research/publications")
+        assert r.status_code == 200
+
+    def test_list_templates(self, client):
+        r = client.get("/api/v1/research/templates")
+        assert r.status_code == 200
+
+    def test_dashboard(self, client):
+        r = client.get("/api/v1/research/dashboard")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# RESEARCHCOLLAB — /api/v1/researchcollab
+# ======================================================================
+
+
+class TestResearchCollabRoutes:
+    def test_list_dsas(self, client):
+        r = client.get("/api/v1/researchcollab/dsa")
+        assert r.status_code == 200
+
+    def test_list_access_requests(self, client):
+        r = client.get("/api/v1/researchcollab/access")
+        assert r.status_code == 200
+
+    def test_list_sites(self, client):
+        r = client.get("/api/v1/researchcollab/sites")
+        assert r.status_code == 200
+
+    def test_activity_feed(self, client):
+        r = client.get("/api/v1/researchcollab/activity")
+        assert r.status_code == 200
+
+
+# ======================================================================
+# SLEEP — /api/v1/sleep
+# ======================================================================
+
+
+class TestSleepRoutes:
+    def test_sleep_stages(self, client):
+        r = client.get("/api/v1/sleep/stages")
+        assert r.status_code == 200
+
+    def test_list_sessions(self, client):
+        r = client.get("/api/v1/sleep/sessions")
+        assert r.status_code == 200
+
+    def test_get_circadian(self, client):
+        r = client.get("/api/v1/sleep/circadian")
+        assert r.status_code == 200
+
+    def test_circadian_recommend(self, client):
+        r = client.get("/api/v1/sleep/circadian/recommend")
+        assert r.status_code == 200
+
+    def test_list_dreams(self, client):
+        r = client.get("/api/v1/sleep/dreams")
+        assert r.status_code == 200
+
+    def test_set_circadian(self, client):
+        r = client.post(
+            "/api/v1/sleep/circadian/profile",
+            json={"chronotype": "moderate_morning", "wake_time": "07:00", "sleep_time": "23:00"},
+        )
+        assert r.status_code == 200

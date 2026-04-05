@@ -22,19 +22,32 @@ import pytest
 
 try:
     from fluctara_engine import (
+        py_cgp_angular_separation,
         py_compute_streak,
         py_contains_suspicious,
         py_dose_effect,
+        py_equatorial_to_ecliptic,
+        py_equatorial_to_galactic,
+        py_estimate_half_life,
+        py_ewma,
         py_gradient_update,
         py_hrv_improvement,
         py_inv_distance_predict,
+        py_julian_day,
+        py_lagged_correlation,
+        py_linear_predict,
         py_linear_slope,
         py_neural_efficiency,
         py_normalised_distance,
         py_pearson_r,
+        py_planetary_frequency_hz,
         py_predict_linear,
         py_q_update,
+        py_risk_level,
+        py_risk_score,
         py_score_effectiveness,
+        py_sma,
+        py_std_dev,
         py_stress_reduction,
         py_trend_metrics,
         py_ucb1_select,
@@ -42,11 +55,11 @@ try:
         py_voice_match,
     )
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
-needs_rust = pytest.mark.skipif(not HAS_RUST, reason="fluctara_engine not built")
+needs_rust = pytest.mark.skipif(not _HAS_RUST, reason="fluctara_engine not built")
 
 TOL = 1e-9
 

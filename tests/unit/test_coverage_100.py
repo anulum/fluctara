@@ -109,8 +109,8 @@ class TestCLIGenerate:
         with patch.dict(sys.modules, {"fluctara_engine": fake}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake.RustSpatialProcessor
@@ -123,7 +123,7 @@ class TestCLIGenerate:
                 assert ret == 0
                 assert (tmp_path / "out.wav").exists()
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
     def test_generate_with_noise(self, tmp_path):
         """Generate with --noise pink — covers lines 90-93, 107-108."""
@@ -131,8 +131,8 @@ class TestCLIGenerate:
         with patch.dict(sys.modules, {"fluctara_engine": fake}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake.RustSpatialProcessor
@@ -156,7 +156,7 @@ class TestCLIGenerate:
                 )
                 assert ret == 0
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
     def test_generate_bad_directory(self, tmp_path):
         """Output directory doesn't exist — covers lines 78-80."""
@@ -164,8 +164,8 @@ class TestCLIGenerate:
         with patch.dict(sys.modules, {"fluctara_engine": fake}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake.RustSpatialProcessor
@@ -177,7 +177,7 @@ class TestCLIGenerate:
                 ret = main(["generate", "-o", bad, "-d", "0.1"])
                 assert ret == 1
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
 
 class TestCLICalibrate:
@@ -617,9 +617,9 @@ class TestBiometricsEngineNoRust:
 
     def test_biometrics_engine_requires_rust(self):
         """BiometricsEngine.__init__ raises RuntimeError without Rust."""
-        from fluctara.biometrics.engine import HAS_RUST
+        from fluctara.biometrics.engine import _HAS_RUST
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         from fluctara.biometrics.engine import BiometricsEngine
 
@@ -628,9 +628,9 @@ class TestBiometricsEngineNoRust:
 
     def test_closedloop_engine_requires_rust(self):
         """ClosedLoopEngine.__init__ raises RuntimeError without Rust."""
-        from fluctara.biometrics.engine import HAS_RUST
+        from fluctara.biometrics.engine import _HAS_RUST
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         from fluctara.biometrics.engine import ClosedLoopEngine
 
@@ -638,41 +638,41 @@ class TestBiometricsEngineNoRust:
             ClosedLoopEngine()
 
     def test_coherence_index_requires_rust(self):
-        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
+        from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             BiometricsEngine.coherence_index([1.0], [1.0])
 
     def test_pearson_correlation_requires_rust(self):
-        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
+        from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             BiometricsEngine.pearson_correlation([1.0], [1.0])
 
     def test_phi_approximation_requires_rust(self):
-        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
+        from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             BiometricsEngine.phi_approximation([[1.0]])
 
     def test_biquad_filter_requires_rust(self):
-        from fluctara.biometrics.engine import HAS_RUST, BiometricsEngine
+        from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             BiometricsEngine.biquad_filter("lowpass", 44100.0, 1000.0)
 
     def test_pid_controller_requires_rust(self):
-        from fluctara.biometrics.engine import HAS_RUST, ClosedLoopEngine
+        from fluctara.biometrics.engine import _HAS_RUST, ClosedLoopEngine
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built — can't test fallback")
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
             ClosedLoopEngine.pid_controller(1.0, 0.1, 0.01)
@@ -733,9 +733,9 @@ class TestAudioEngineWavEncoding:
 
     def test_audio_engine_requires_rust(self):
         """AudioEngine without Rust — covers _require_rust (lines 79-83)."""
-        from fluctara.audio.engine import HAS_RUST
+        from fluctara.audio.engine import _HAS_RUST
 
-        if HAS_RUST:
+        if _HAS_RUST:
             pytest.skip("Rust engine is built")
         from fluctara.audio.engine import AudioEngine
 
@@ -777,8 +777,8 @@ class TestAudioEngineWavEncoding:
         with patch.dict(sys.modules, {"fluctara_engine": fake_mod}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake_mod.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake_mod.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake_mod.RustSpatialProcessor
@@ -792,7 +792,7 @@ class TestAudioEngineWavEncoding:
                 assert isinstance(left, np.ndarray)
                 assert len(left) == 100
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
     def test_audio_engine_isochronic_mocked(self):
         """Cover isochronic method (lines 103-113) via mock."""
@@ -824,8 +824,8 @@ class TestAudioEngineWavEncoding:
         with patch.dict(sys.modules, {"fluctara_engine": fake_mod}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake_mod.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake_mod.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake_mod.RustSpatialProcessor
@@ -838,7 +838,7 @@ class TestAudioEngineWavEncoding:
                 assert isinstance(buf, np.ndarray)
                 assert buf.dtype == np.float32
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
     def test_audio_engine_noise_mocked(self):
         """Cover noise method (lines 115-119) via mock."""
@@ -870,8 +870,8 @@ class TestAudioEngineWavEncoding:
         with patch.dict(sys.modules, {"fluctara_engine": fake_mod}):
             from fluctara.audio import engine as ae
 
-            orig = ae.HAS_RUST
-            ae.HAS_RUST = True
+            orig = ae._HAS_RUST
+            ae._HAS_RUST = True
             ae.RustBinauralGenerator = fake_mod.RustBinauralGenerator
             ae.RustIsochronicGenerator = fake_mod.RustIsochronicGenerator
             ae.RustSpatialProcessor = fake_mod.RustSpatialProcessor
@@ -884,7 +884,7 @@ class TestAudioEngineWavEncoding:
                 assert isinstance(buf, np.ndarray)
                 assert len(buf) == 800  # 0.1 * 8000
             finally:
-                ae.HAS_RUST = orig
+                ae._HAS_RUST = orig
 
 
 # ===========================================================================

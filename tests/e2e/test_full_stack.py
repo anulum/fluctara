@@ -21,9 +21,9 @@ from fluctara.server import _AUTH_SECRET, create_app
 try:
     import fluctara_engine  # noqa: F401
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 
 @pytest.fixture(autouse=True)
@@ -73,7 +73,7 @@ def test_session_lifecycle(client):
     assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 def test_audio_binaural_endpoint(client):
     resp = client.post(
         "/api/v1/audio/binaural",
@@ -85,7 +85,7 @@ def test_audio_binaural_endpoint(client):
     assert len(resp.content) > 44
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 def test_entrainment_protocol_lifecycle(client):
     data = client.get("/api/v1/entrainment/protocols").json()
     protos = data["protocols"]
