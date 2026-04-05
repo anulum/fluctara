@@ -133,13 +133,13 @@ class ContinuousMonitor:
             values = [getattr(s, metric, 0) for s in session.samples if getattr(s, metric, 0) > 0]
             if len(values) < 6:
                 continue
+            start = sum(values[:3]) / 3
+            current = sum(values[-3:]) / 3
+            if start == 0:
+                continue
             if _HAS_RUST:
                 _slope, change = _rust_trend(values, 3)
             else:
-                start = sum(values[:3]) / 3
-                current = sum(values[-3:]) / 3
-                if start == 0:
-                    continue
                 change = (current - start) / start * 100
             thresholds = TREND_THRESHOLDS[metric]
             if change >= thresholds["improving"]:
