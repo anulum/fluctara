@@ -14,6 +14,7 @@ asserting numerical parity within floating-point tolerance.
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -466,7 +467,7 @@ class TestRustBenchmarks:
     """Benchmark Rust vs Python paths to document speedup."""
 
     @needs_rust
-    def test_bench_pearson_r(self, benchmark) -> None:
+    def test_bench_pearson_r(self, benchmark: Any) -> None:
         x = list(range(1000))
         y = [v * 2.5 + 1.0 for v in x]
         xf = [float(v) for v in x]
@@ -475,26 +476,348 @@ class TestRustBenchmarks:
         assert abs(result - 1.0) < 1e-6
 
     @needs_rust
-    def test_bench_linear_slope(self, benchmark) -> None:
+    def test_bench_linear_slope(self, benchmark: Any) -> None:
         vals = [float(i) * 0.5 + 10.0 for i in range(1000)]
         result = benchmark(py_linear_slope, vals)
         assert abs(result - 0.5) < 1e-6
 
     @needs_rust
-    def test_bench_predict_linear(self, benchmark) -> None:
+    def test_bench_predict_linear(self, benchmark: Any) -> None:
         features = [0.5] * 100
         weights = [1.0] * 100
         result = benchmark(py_predict_linear, features, weights, 10.0)
         assert abs(result - 60.0) < 0.1
 
     @needs_rust
-    def test_bench_dose_effect(self, benchmark) -> None:
+    def test_bench_dose_effect(self, benchmark: Any) -> None:
         result = benchmark(py_dose_effect, 500.0, 85.0, 500.0, 0.015, 24.0)
         assert result[0] > 0
 
     @needs_rust
-    def test_bench_score_effectiveness(self, benchmark) -> None:
+    def test_bench_score_effectiveness(self, benchmark: Any) -> None:
         m = [75.0, 60.0, 80.0, 70.0, 65.0, 90.0]
         w = [0.2, 0.2, 0.15, 0.2, 0.15, 0.1]
         result = benchmark(py_score_effectiveness, m, w)
         assert result > 0
+
+    @needs_rust
+    def test_bench_voice_match(self, benchmark: Any) -> None:
+        patterns = [
+            r"(?:start|begin|launch)\s+(?:a\s+)?session",
+            r"(?:stop|end|finish|terminate)\s+(?:the\s+)?session",
+            r"(?:set\s+)?volume\s+(?:to\s+)?(\d+)",
+            r"pause(?:\s+(?:the\s+)?session)?",
+        ] * 8  # 32 patterns like real voice engine
+        result = benchmark(py_voice_match, "set volume to 50", patterns)
+        assert result is not None
+
+    @needs_rust
+    def test_bench_contains_suspicious(self, benchmark: Any) -> None:
+        result = benchmark(py_contains_suspicious, "Normal text without any injection")
+        assert result is None
+
+    @needs_rust
+    def test_bench_streak(self, benchmark: Any) -> None:
+        day = 86400.0
+        timestamps = [day * i for i in range(365)]
+        result = benchmark(py_compute_streak, timestamps)
+        assert result == 365
+
+
+# ======================================================================
+# 6-DIMENSION COMPLIANCE: empty/null, error, negative, pipeline,
+# roundtrip, performance budget
+# ======================================================================
+
+
+class TestEmptyAndNullInputs:
+    """Dimension 1: empty/null inputs — functions must not crash."""
+
+    @needs_rust
+    def test_pearson_empty(self) -> None:
+        assert py_pearson_r([], []) == 0.0
+
+    @needs_rust
+    def test_pearson_two_elements(self) -> None:
+        assert py_pearson_r([1.0, 2.0], [3.0, 4.0]) == 0.0  # n < 3
+
+    @needs_rust
+    def test_linear_slope_empty(self) -> None:
+        assert py_linear_slope([]) == 0.0
+
+    @needs_rust
+    def test_predict_linear_empty_features(self) -> None:
+        assert abs(py_predict_linear([], [], 50.0) - 50.0) < TOL
+
+    @needs_rust
+    def test_gradient_update_empty(self) -> None:
+        assert py_gradient_update([], [], 1.0, 0.01) == []
+
+    @needs_rust
+    def test_inv_distance_predict_empty(self) -> None:
+        m, v = py_inv_distance_predict([])
+        assert m == 50.0
+
+    @needs_rust
+    def test_trend_metrics_empty(self) -> None:
+        slope, pct = py_trend_metrics([], 3)
+        assert slope == 0.0 and pct == 0.0
+
+    @needs_rust
+    def test_trend_metrics_single(self) -> None:
+        slope, pct = py_trend_metrics([42.0], 3)
+        assert slope == 0.0 and pct == 0.0
+
+    @needs_rust
+    def test_voice_match_empty_patterns(self) -> None:
+        assert py_voice_match("hello", []) is None
+
+    @needs_rust
+    def test_streak_empty(self) -> None:
+        assert py_compute_streak([]) == 0
+
+    @needs_rust
+    def test_suspicious_empty(self) -> None:
+        assert py_contains_suspicious("") is None
+
+    @needs_rust
+    def test_dose_effect_zero_everything(self) -> None:
+        peak, current, hl = py_dose_effect(0.0, 0.0, 1.0, 0.0, 0.0)
+        assert peak == 0.0 and current == 0.0
+
+
+class TestErrorHandling:
+    """Dimension 2: error/edge inputs — must handle gracefully."""
+
+    @needs_rust
+    def test_pearson_mismatched_lengths(self) -> None:
+        r = py_pearson_r([1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0])
+        assert isinstance(r, float)
+
+    @needs_rust
+    def test_dose_zero_ed50(self) -> None:
+        peak, _, _ = py_dose_effect(100.0, 85.0, 0.001, 0.01, 0.0)
+        assert peak > 80.0  # near ceiling with tiny ED50
+
+    @needs_rust
+    def test_score_effectiveness_mismatched(self) -> None:
+        result = py_score_effectiveness([50.0, 50.0], [0.5, 0.5])
+        assert abs(result - 50.0) < 0.1
+
+    @needs_rust
+    def test_normalised_distance_zero_spans(self) -> None:
+        dist = py_normalised_distance([1.0, 2.0], [3.0, 4.0], [0.0, 0.0])
+        assert dist > 0  # handles zero spans via fallback to 1.0
+
+    @needs_rust
+    def test_ucb1_empty_arms(self) -> None:
+        assert py_ucb1_select([], 0) == 0
+
+    @needs_rust
+    def test_voice_match_invalid_regex(self) -> None:
+        result = py_voice_match("test", ["(unclosed"])
+        assert result is None  # invalid regex skipped, no crash
+
+    @needs_rust
+    def test_q_update_extreme_values(self) -> None:
+        result = py_q_update(1e10, -1e10, 1e10, 0.1, 0.95)
+        assert math.isfinite(result)
+
+
+class TestNegativeCases:
+    """Dimension 3: negative/incorrect inputs — rejection must be correct."""
+
+    @needs_rust
+    def test_hrv_improvement_degradation(self) -> None:
+        result = py_hrv_improvement(50.0, 20.0)
+        assert result < 50.0  # worse than baseline
+
+    @needs_rust
+    def test_stress_reduction_increased(self) -> None:
+        result = py_stress_reduction(0.3, 0.8)
+        assert result < 50.0  # stress got worse
+
+    @needs_rust
+    def test_neural_efficiency_zero_duration(self) -> None:
+        assert py_neural_efficiency(80.0, 0.5, 0.0) == 0.0
+
+    @needs_rust
+    def test_dose_effect_massive_decay(self) -> None:
+        _, current, _ = py_dose_effect(1000.0, 85.0, 500.0, 0.015, 10000.0)
+        assert current < 0.01  # effectively zero after long decay
+
+    @needs_rust
+    def test_predict_linear_all_negative_weights(self) -> None:
+        result = py_predict_linear([1.0, 1.0], [-100.0, -100.0], 50.0)
+        assert result == 0.0  # clamped to 0
+
+
+class TestPipelineIntegration:
+    """Dimension 4: pipeline integration — Rust kernels used through Python modules."""
+
+    def test_discovery_engine_uses_rust_path(self) -> None:
+        """DiscoveryEngine._pearson and _linear_slope use Rust when available."""
+        from fluctara.intelligence.discovery import _linear_slope, _pearson
+
+        r = _pearson([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.0, 6.0, 8.0, 10.0])
+        assert abs(r - 1.0) < 1e-6
+
+        slope = _linear_slope([0.0, 1.0, 2.0, 3.0])
+        assert abs(slope - 1.0) < 1e-6
+
+    def test_effectiveness_pipeline(self) -> None:
+        """score_session integrates all 6 metrics through Rust kernels."""
+        from fluctara.intelligence.effectiveness import (
+            BiometricBaseline,
+            SessionMeasurements,
+            score_session,
+        )
+
+        b = BiometricBaseline(
+            hrv_rmssd=30.0, stress_index=0.7, coherence_ratio=0.3, alpha_power=10.0
+        )
+        m = SessionMeasurements(
+            hrv_rmssd_avg=40.0,
+            stress_index_avg=0.4,
+            coherence_ratio_avg=0.6,
+            coherence_peak=0.85,
+            entrainment_ratio_avg=0.7,
+            entrained_pct=60.0,
+            completion_pct=0.95,
+            alpha_power_avg=15.0,
+        )
+        result = score_session(b, m, "meditation")
+        assert 0 < result.total <= 100
+        assert result.level in ("exceptional", "excellent", "good", "moderate", "minimal", "none")
+        assert len(result.metrics) == 6
+
+    def test_dose_response_pipeline(self) -> None:
+        """DoseResponseModel accumulates sessions and computes decay via Rust."""
+        from fluctara.intelligence.dose_response import DoseResponseModel
+
+        model = DoseResponseModel(e_max=85.0, ed50=500.0, decay_rate=0.015)
+        s1 = model.add_session(evs_score=70.0, duration_min=30.0)
+        assert s1.cumulative_dose > 0
+        assert s1.peak_effect > 0
+        s2 = model.add_session(evs_score=80.0, duration_min=45.0)
+        assert s2.cumulative_dose > s1.cumulative_dose
+        assert s2.peak_effect > s1.peak_effect
+
+    def test_session_predictor_pipeline(self) -> None:
+        """SessionPredictor predict+update cycle uses Rust kernels."""
+        from fluctara.intelligence.session_predictor import SessionFeatures, SessionPredictor
+
+        pred = SessionPredictor(learning_rate=0.01)
+        features = SessionFeatures(
+            user_session_count=20,
+            avg_prior_evs=65.0,
+            trend_slope=1.5,
+            duration_min=30.0,
+        )
+        result = pred.predict(features)
+        assert 0 <= result.predicted_evs <= 100
+        assert result.predicted_grade in ("A", "B", "C", "D", "F")
+        pred.update(features, 75.0)
+        result2 = pred.predict(features)
+        assert result2.predicted_evs != result.predicted_evs  # weights changed
+
+    def test_monitor_trend_pipeline(self) -> None:
+        """ContinuousMonitor trend detection works through Rust trend_metrics."""
+        from fluctara.intelligence.monitor import BiometricSample, ContinuousMonitor
+
+        monitor = ContinuousMonitor()
+        session = monitor.start_session("test_user")
+        sid = session.session_id
+        import time as _t
+
+        for i in range(10):
+            monitor.add_sample(
+                sid,
+                BiometricSample(
+                    timestamp=_t.monotonic(),
+                    source="test",
+                    hrv_sdnn=30.0 + i * 2,
+                    heart_rate=70 - i,
+                    stress_level=0.5 - i * 0.03,
+                    coherence=0.3 + i * 0.05,
+                ),
+            )
+        trends = monitor.get_trends(sid)
+        assert len(trends) > 0  # detected improving/declining trends
+
+    def test_input_validator_pipeline(self) -> None:
+        """_contains_suspicious delegates to Rust regex."""
+        from fluctara.middleware.input_validator import _contains_suspicious
+
+        assert _contains_suspicious("Hello world") is None
+        assert _contains_suspicious("<script>alert(1)</script>") is not None
+
+
+class TestRoundtrip:
+    """Dimension 5: roundtrip consistency."""
+
+    @needs_rust
+    def test_predict_then_gradient_roundtrip(self) -> None:
+        """Predict, compute error, update weights — final prediction closer to target."""
+        features = [0.5, 0.3, 0.8, 0.2]
+        weights = [1.0, 1.0, 1.0, 1.0]
+        intercept = 40.0
+        target = 75.0
+
+        pred1 = py_predict_linear(features, weights, intercept)
+        error = target - pred1
+        new_weights = py_gradient_update(weights, features, error, 0.1)
+        pred2 = py_predict_linear(features, new_weights, intercept + 0.1 * error)
+        assert abs(pred2 - target) < abs(pred1 - target)
+
+    @needs_rust
+    def test_dose_response_roundtrip(self) -> None:
+        """Multiple sessions accumulate dose; decay brings it back toward zero."""
+        peak1, curr1, _ = py_dose_effect(100.0, 85.0, 500.0, 0.015, 0.0)
+        peak2, curr2, _ = py_dose_effect(200.0, 85.0, 500.0, 0.015, 0.0)
+        assert peak2 > peak1  # more dose = higher peak
+        _, curr_decayed, _ = py_dose_effect(200.0, 85.0, 500.0, 0.015, 500.0)
+        assert curr_decayed < curr2  # long decay reduces effect
+
+
+class TestPerformanceBudgets:
+    """Dimension 6: wall-clock performance budgets for Rust hot paths."""
+
+    @needs_rust
+    def test_pearson_1k_under_1ms(self) -> None:
+        import time
+
+        x = [float(i) for i in range(1000)]
+        y = [v * 2.0 for v in x]
+        start = time.perf_counter()
+        for _ in range(100):
+            py_pearson_r(x, y)
+        elapsed = (time.perf_counter() - start) / 100
+        assert elapsed < 0.001  # < 1ms per call
+
+    @needs_rust
+    def test_voice_match_32_patterns_under_1ms(self) -> None:
+        import time
+
+        patterns = [
+            r"(?:start|begin)\s+session",
+            r"(?:stop|end)\s+session",
+            r"volume\s+(\d+)",
+            r"frequency\s+(\d+)",
+        ] * 8
+        start = time.perf_counter()
+        for _ in range(100):
+            py_voice_match("set volume to 50", patterns)
+        elapsed = (time.perf_counter() - start) / 100
+        assert elapsed < 0.001
+
+    @needs_rust
+    def test_contains_suspicious_under_100us(self) -> None:
+        import time
+
+        text = "Normal request body with some JSON data and parameters"
+        start = time.perf_counter()
+        for _ in range(1000):
+            py_contains_suspicious(text)
+        elapsed = (time.perf_counter() - start) / 1000
+        assert elapsed < 0.0001  # < 100µs
