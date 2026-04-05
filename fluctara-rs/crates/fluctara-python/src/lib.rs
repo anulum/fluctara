@@ -2198,11 +2198,7 @@ fn py_dose_effect(
 /// weights: [w1..w6] (must sum to 1.0)
 #[pyfunction]
 fn py_score_effectiveness(metrics: Vec<f64>, weights: Vec<f64>) -> f64 {
-    let total: f64 = metrics
-        .iter()
-        .zip(weights.iter())
-        .map(|(m, w)| m * w)
-        .sum();
+    let total: f64 = metrics.iter().zip(weights.iter()).map(|(m, w)| m * w).sum();
     (total.clamp(0.0, 100.0) * 10.0).round() / 10.0
 }
 

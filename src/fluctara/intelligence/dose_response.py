@@ -87,8 +87,11 @@ class DoseResponseModel:
 
         if _HAS_RUST:
             peak, current, half_life = _rust_dose(
-                self._cumulative_dose, self.e_max, self.ed50,
-                self.decay_rate, hours_since,
+                self._cumulative_dose,
+                self.e_max,
+                self.ed50,
+                self.decay_rate,
+                hours_since,
             )
         else:
             raw_effect = self.e_max * (1.0 - math.exp(-self._cumulative_dose / self.ed50))

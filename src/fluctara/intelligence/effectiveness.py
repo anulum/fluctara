@@ -137,8 +137,12 @@ def score_session(
     }
     weights = GOAL_WEIGHTS.get(goal, DEFAULT_WEIGHTS) if goal else DEFAULT_WEIGHTS
     metric_order = [
-        "hrv_improvement", "stress_reduction", "coherence_increase",
-        "entrainment_quality", "relaxation_depth", "session_engagement",
+        "hrv_improvement",
+        "stress_reduction",
+        "coherence_increase",
+        "entrainment_quality",
+        "relaxation_depth",
+        "session_engagement",
     ]
     if _HAS_RUST:
         total = float(
