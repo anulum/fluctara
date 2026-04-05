@@ -354,7 +354,8 @@ def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, li
 
 
 def detect_aspects(
-    positions: dict[Planet, PlanetPosition], include_minor: bool = True,
+    positions: dict[Planet, PlanetPosition],
+    include_minor: bool = True,
 ) -> list[Aspect]:
     planets = list(positions.keys())
     results = []
@@ -442,10 +443,16 @@ class AstrologyEngine:
             aspects = []
             for p1_name, p2_name, asp_type, orb_val, strength in raw_aspects:
                 try:
-                    aspects.append(Aspect(
-                        Planet(p1_name), Planet(p2_name), asp_type,
-                        round(orb_val, 2), False, round(strength, 3),
-                    ))
+                    aspects.append(
+                        Aspect(
+                            Planet(p1_name),
+                            Planet(p2_name),
+                            asp_type,
+                            round(orb_val, 2),
+                            False,
+                            round(strength, 3),
+                        )
+                    )
                 except ValueError:
                     continue
         else:

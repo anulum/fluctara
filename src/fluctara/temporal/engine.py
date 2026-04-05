@@ -363,7 +363,9 @@ class TemporalEngine:
         return results
 
     def welch_psd(
-        self, signal_name: str, segment_len: int = 256,
+        self,
+        signal_name: str,
+        segment_len: int = 256,
     ) -> list[tuple[float, float]] | None:
         """Welch's periodogram (frequencies, power density). Rust path: py_welch_psd."""
         buf = self._buffers.get(signal_name)

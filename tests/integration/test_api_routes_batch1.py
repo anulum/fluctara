@@ -121,8 +121,12 @@ class TestCosmicRoutes:
         r = client.post(
             "/api/v1/cosmic/chart",
             json={
-                "year": 1990, "month": 6, "day": 15,
-                "hour": 12, "latitude": 47.0, "longitude": 8.0,
+                "year": 1990,
+                "month": 6,
+                "day": 15,
+                "hour": 12,
+                "latitude": 47.0,
+                "longitude": 8.0,
             },
         )
         assert r.status_code == 200

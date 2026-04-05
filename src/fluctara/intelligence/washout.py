@@ -63,11 +63,7 @@ class WashoutTracker:
             result: float | None = _rust_half_life(self._peak_effect, times, effects)
             return result
 
-        valid = [
-            (t, e)
-            for t, e in zip(times, effects, strict=True)
-            if e > 0 and t > 0
-        ]
+        valid = [(t, e) for t, e in zip(times, effects, strict=True) if e > 0 and t > 0]
         if len(valid) < 2:
             return None
 
