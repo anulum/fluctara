@@ -7,6 +7,7 @@ description = "Audio synthesis engine — binaural, isochronic, carriers, spatia
 
 [dependencies]
 serde = { workspace = true }
+once_cell = { workspace = true }
 ort = { workspace = true }
 ndarray = { workspace = true }
 

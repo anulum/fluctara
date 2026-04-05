@@ -12,8 +12,28 @@
 //! The brain perceives an interference beat at f_beat Hz.
 
 use std::f64::consts::TAU;
+use once_cell::sync::Lazy;
 
 use crate::DEFAULT_SAMPLE_RATE;
+
+const SIN_LUT_SIZE: usize = 8192;
+static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
+    (0..=SIN_LUT_SIZE)
+        .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
+        .collect()
+});
+
+#[inline(always)]
+fn fast_sin(x: f64) -> f32 {
+    let x_pos = x.rem_euclid(TAU);
+    let idx_f = x_pos * (SIN_LUT_SIZE as f64 / TAU);
+    let idx = (idx_f as usize).min(SIN_LUT_SIZE - 1);
+    let frac = (idx_f - idx as f64) as f32;
+    
+    let v1 = SIN_LUT[idx];
+    let v2 = SIN_LUT[idx + 1];
+    v1 + (v2 - v1) * frac
+}
 
 pub struct BinauralGenerator {
     sample_rate: u32,
@@ -47,15 +67,16 @@ impl BinauralGenerator {
         right: &mut [f32],
     ) {
         debug_assert_eq!(left.len(), right.len());
-        let amp = amplitude as f64;
+        // let amp = amplitude as f64;
         let omega_l = TAU * carrier_hz;
         let omega_r = TAU * (carrier_hz + beat_hz);
         let dt = self.inv_sr;
 
+        let amp_f32 = amplitude;
         for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             let t = i as f64 * dt;
-            *l = (amp * (omega_l * t + phase_offset).sin()) as f32;
-            *r = (amp * (omega_r * t + phase_offset).sin()) as f32;
+            *l = amp_f32 * fast_sin(omega_l * t + phase_offset);
+            *r = amp_f32 * fast_sin(omega_r * t + phase_offset);
         }
     }
 
@@ -74,7 +95,7 @@ impl BinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
-        let amp = amplitude as f64;
+        // let amp = amplitude as f64;
         let omega_l = TAU * carrier_hz;
         let omega_r = TAU * (carrier_hz + beat_hz);
         let dt = self.inv_sr;
@@ -141,7 +162,7 @@ impl BinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
-        let amp = amplitude as f64;
+        // let amp = amplitude as f64;
         let dt = self.inv_sr;
 
         let mut phase_l = 0.0f64;
