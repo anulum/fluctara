@@ -16,6 +16,13 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+try:
+    from fluctara_engine import py_voice_match as _rust_match
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class CommandCategory(StrEnum):
     SESSION = "session"
@@ -307,6 +314,22 @@ class VoiceEngine:
         return cmd
 
     def _match(self, text: str) -> tuple[str, str, dict[str, Any], str, float]:
+        if _HAS_RUST:
+            patterns = [cp.pattern for cp in COMMAND_PATTERNS]
+            result = _rust_match(text, patterns)
+            if result is not None:
+                idx, groups = result
+                cp = COMMAND_PATTERNS[idx]
+                params: dict[str, Any] = {}
+                for i, name in enumerate(cp.param_names):
+                    if i < len(groups) and groups[i]:
+                        params[name] = groups[i].strip()
+                response = cp.response_template
+                for i, g in enumerate(groups):
+                    if g:
+                        response = response.replace(f"{{{i}}}", g.strip())
+                return cp.intent, cp.category, params, response, 1.0
+            return CommandIntent.UNKNOWN, "", {}, "Sorry, I didn't understand that.", 0.0
         for cp, rx in _COMPILED:
             m = rx.search(text)
             if m:

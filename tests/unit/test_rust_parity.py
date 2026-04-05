@@ -38,6 +38,7 @@ try:
         py_trend_metrics,
         py_ucb1_select,
         py_ucb_score,
+        py_voice_match,
     )
 
     HAS_RUST = True
@@ -387,6 +388,73 @@ class TestAnalyticsParity:
         day = 86400.0
         timestamps = [day * 1, day * 1 + 3600, day * 2, day * 2 + 7200, day * 3]
         assert py_compute_streak(timestamps) == 3
+
+
+# ======================================================================
+# Voice Command Regex Matching
+# ======================================================================
+
+
+class TestVoiceMatchParity:
+    """Rust regex matching matches Python re for voice commands."""
+
+    PATTERNS = [
+        r"(?:start|begin|launch)\s+(?:a\s+)?session",
+        r"(?:stop|end|finish|terminate)\s+(?:the\s+)?session",
+        r"(?:set\s+)?volume\s+(?:to\s+)?(\d+)",
+        r"(?:set\s+)?(?:the\s+)?frequency\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(?:hz|hertz)?",
+        r"pause(?:\s+(?:the\s+)?session)?",
+    ]
+
+    @needs_rust
+    def test_match_start_session(self) -> None:
+        result = py_voice_match("start a session", self.PATTERNS)
+        assert result is not None
+        idx, groups = result
+        assert idx == 0
+
+    @needs_rust
+    def test_match_stop_session(self) -> None:
+        result = py_voice_match("end the session", self.PATTERNS)
+        assert result is not None
+        assert result[0] == 1
+
+    @needs_rust
+    def test_match_volume_with_capture(self) -> None:
+        result = py_voice_match("set volume to 75", self.PATTERNS)
+        assert result is not None
+        idx, groups = result
+        assert idx == 2
+        assert groups[0] == "75"
+
+    @needs_rust
+    def test_match_frequency_with_capture(self) -> None:
+        result = py_voice_match("set frequency to 10.5 hz", self.PATTERNS)
+        assert result is not None
+        idx, groups = result
+        assert idx == 3
+        assert "10.5" in groups[0]
+
+    @needs_rust
+    def test_match_pause(self) -> None:
+        result = py_voice_match("pause", self.PATTERNS)
+        assert result is not None
+        assert result[0] == 4
+
+    @needs_rust
+    def test_no_match(self) -> None:
+        result = py_voice_match("play some jazz music", self.PATTERNS)
+        assert result is None
+
+    @needs_rust
+    def test_case_insensitive(self) -> None:
+        result = py_voice_match("START A SESSION", self.PATTERNS)
+        assert result is not None
+        assert result[0] == 0
+
+    @needs_rust
+    def test_empty_text(self) -> None:
+        assert py_voice_match("", self.PATTERNS) is None
 
 
 # ======================================================================
