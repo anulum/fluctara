@@ -16,6 +16,13 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
+try:
+    from fluctara_engine import py_compute_streak as _rust_streak
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class MetricType(StrEnum):
     SESSION_COUNT = "session_count"
@@ -261,6 +268,9 @@ class AnalyticsEngine:
         sessions = self._sessions.get(user_id, [])
         if not sessions:
             return 0
+        if _HAS_RUST:
+            timestamps = [datetime.fromisoformat(s.started_at).timestamp() for s in sessions]
+            return int(_rust_streak(timestamps))
         dates = sorted({s.started_at[:10] for s in sessions}, reverse=True)
         streak = 1
         for i in range(1, len(dates)):

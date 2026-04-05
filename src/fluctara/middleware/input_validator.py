@@ -12,6 +12,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
+try:
+    from fluctara_engine import py_contains_suspicious as _rust_suspicious
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -27,6 +34,9 @@ _SQL_INJECTION = re.compile(
 
 
 def _contains_suspicious(text: str) -> str | None:
+    if _HAS_RUST:
+        result: str | None = _rust_suspicious(text)
+        return result
     if _SCRIPT_TAG.search(text):
         return "HTML script tags not allowed"
     if _EVENT_HANDLER.search(text):

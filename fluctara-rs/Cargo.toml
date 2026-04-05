@@ -54,6 +54,7 @@ serde_json = "1"
 thiserror = "2"
 ort = "2.0.0-rc.12"
 pyo3 = { version = "0.28", features = ["extension-module"] }
+regex = "1"
 criterion = { version = "0.8", features = ["html_reports"] }
 
 [profile.release]

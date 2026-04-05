@@ -2366,6 +2366,66 @@ fn py_trend_metrics(values: Vec<f64>, window: usize) -> (f64, f64) {
     (slope, pct)
 }
 
+// ── Input validation + regex ─────────────────────────────────────
+
+/// Check text for XSS/SQL injection patterns.
+/// Returns None if clean, Some(reason) if suspicious.
+#[pyfunction]
+fn py_contains_suspicious(text: &str) -> Option<String> {
+    use regex::RegexBuilder;
+    let script = RegexBuilder::new(r"<\s*script")
+        .case_insensitive(true)
+        .build()
+        .unwrap();
+    let event = RegexBuilder::new(r"\bon\w+\s*=")
+        .case_insensitive(true)
+        .build()
+        .unwrap();
+    let sql = RegexBuilder::new(
+        r"(\b(UNION|SELECT|INSERT|UPDATE|DELETE|DROP|ALTER)\b.*\b(FROM|INTO|TABLE|SET)\b)",
+    )
+    .case_insensitive(true)
+    .build()
+    .unwrap();
+
+    if script.is_match(text) {
+        return Some("HTML script tags not allowed".to_string());
+    }
+    if event.is_match(text) {
+        return Some("HTML event handlers not allowed".to_string());
+    }
+    if sql.is_match(text) {
+        return Some("Suspicious SQL pattern detected".to_string());
+    }
+    None
+}
+
+/// Compute analytics streak: max consecutive days with sessions.
+#[pyfunction]
+fn py_compute_streak(timestamps_epoch: Vec<f64>) -> u64 {
+    if timestamps_epoch.is_empty() {
+        return 0;
+    }
+    let mut days: Vec<i64> = timestamps_epoch
+        .iter()
+        .map(|t| (*t / 86400.0) as i64)
+        .collect();
+    days.sort_unstable();
+    days.dedup();
+
+    let mut max_streak: u64 = 1;
+    let mut current: u64 = 1;
+    for i in 1..days.len() {
+        if days[i] == days[i - 1] + 1 {
+            current += 1;
+            max_streak = max_streak.max(current);
+        } else {
+            current = 1;
+        }
+    }
+    max_streak
+}
+
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
@@ -2913,6 +2973,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_ucb1_select, m)?)?;
     m.add_function(wrap_pyfunction!(py_normalised_distance, m)?)?;
     m.add_function(wrap_pyfunction!(py_trend_metrics, m)?)?;
+    m.add_function(wrap_pyfunction!(py_contains_suspicious, m)?)?;
+    m.add_function(wrap_pyfunction!(py_compute_streak, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis

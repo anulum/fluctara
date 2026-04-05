@@ -25,3 +25,4 @@ fluctara-evs = { workspace = true }
 fluctara-protocols = { workspace = true }
 fluctara-analytics = { workspace = true }
 pyo3 = { workspace = true }
+regex = { workspace = true }

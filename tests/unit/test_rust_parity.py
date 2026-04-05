@@ -21,6 +21,8 @@ import pytest
 
 try:
     from fluctara_engine import (
+        py_compute_streak,
+        py_contains_suspicious,
         py_dose_effect,
         py_gradient_update,
         py_hrv_improvement,
@@ -306,6 +308,85 @@ class TestOptimisationParity:
         slope, pct = py_trend_metrics(vals, 3)
         assert slope > 9.0
         assert pct > 100.0  # (50-20)/20 * 100 = 150%
+
+
+# ======================================================================
+# Input Validation + Analytics
+# ======================================================================
+
+
+class TestInputValidationParity:
+    """Rust regex-based input validation matches Python re patterns."""
+
+    @needs_rust
+    def test_clean_input(self) -> None:
+        assert py_contains_suspicious("Hello world") is None
+
+    @needs_rust
+    def test_script_tag(self) -> None:
+        result = py_contains_suspicious("<script>alert('xss')</script>")
+        assert result is not None
+        assert "script" in result.lower()
+
+    @needs_rust
+    def test_script_tag_spaced(self) -> None:
+        result = py_contains_suspicious("< script src='evil.js'>")
+        assert result is not None
+
+    @needs_rust
+    def test_event_handler(self) -> None:
+        result = py_contains_suspicious('onclick = "alert(1)"')
+        assert result is not None
+        assert "event" in result.lower()
+
+    @needs_rust
+    def test_sql_injection(self) -> None:
+        result = py_contains_suspicious("1; DROP TABLE users; SELECT * FROM admin")
+        assert result is not None
+        assert "SQL" in result
+
+    @needs_rust
+    def test_sql_union(self) -> None:
+        result = py_contains_suspicious("' UNION SELECT password FROM users --")
+        assert result is not None
+
+    @needs_rust
+    def test_harmless_sql_words(self) -> None:
+        assert py_contains_suspicious("Please select a table from the menu") is None
+
+    @needs_rust
+    def test_empty_string(self) -> None:
+        assert py_contains_suspicious("") is None
+
+
+class TestAnalyticsParity:
+    """Rust streak computation matches Python implementation."""
+
+    @needs_rust
+    def test_empty_streak(self) -> None:
+        assert py_compute_streak([]) == 0
+
+    @needs_rust
+    def test_single_day(self) -> None:
+        assert py_compute_streak([1000000.0]) == 1
+
+    @needs_rust
+    def test_consecutive_days(self) -> None:
+        day = 86400.0
+        timestamps = [day * 10, day * 11, day * 12, day * 13]
+        assert py_compute_streak(timestamps) == 4
+
+    @needs_rust
+    def test_gap_breaks_streak(self) -> None:
+        day = 86400.0
+        timestamps = [day * 1, day * 2, day * 5, day * 6]
+        assert py_compute_streak(timestamps) == 2
+
+    @needs_rust
+    def test_same_day_dedup(self) -> None:
+        day = 86400.0
+        timestamps = [day * 1, day * 1 + 3600, day * 2, day * 2 + 7200, day * 3]
+        assert py_compute_streak(timestamps) == 3
 
 
 # ======================================================================
