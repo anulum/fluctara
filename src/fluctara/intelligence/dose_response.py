@@ -23,6 +23,13 @@ import math
 import time
 from dataclasses import dataclass
 
+try:
+    from fluctara_engine import py_dose_effect as _rust_dose
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 @dataclass
 class SessionDose:
@@ -78,19 +85,26 @@ class DoseResponseModel:
         now = time.monotonic()
         hours_since = (now - self._last_time) / 3600.0 if self._last_time > 0 else 0.0
 
-        # Emax model with exponential decay
-        raw_effect = self.e_max * (1.0 - math.exp(-self._cumulative_dose / self.ed50))
-        decayed = raw_effect * math.exp(-self.decay_rate * hours_since)
-
-        half_life = math.log(2) / self.decay_rate if self.decay_rate > 0 else 999.0
+        if _HAS_RUST:
+            peak, current, half_life = _rust_dose(
+                self._cumulative_dose, self.e_max, self.ed50,
+                self.decay_rate, hours_since,
+            )
+        else:
+            raw_effect = self.e_max * (1.0 - math.exp(-self._cumulative_dose / self.ed50))
+            decayed = raw_effect * math.exp(-self.decay_rate * hours_since)
+            half_life = math.log(2) / self.decay_rate if self.decay_rate > 0 else 999.0
+            peak = round(raw_effect, 2)
+            current = round(max(0.0, decayed), 2)
+            half_life = round(half_life, 1)
 
         return DoseResponseState(
             cumulative_dose=round(self._cumulative_dose, 2),
             session_count=len(self._sessions),
             last_session_time=self._last_time,
-            peak_effect=round(raw_effect, 2),
-            current_effect=round(max(0.0, decayed), 2),
-            estimated_half_life_h=round(half_life, 1),
+            peak_effect=peak,
+            current_effect=current,
+            estimated_half_life_h=half_life,
             estimated_ceiling=self.e_max,
         )
 

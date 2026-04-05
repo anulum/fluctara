@@ -15,6 +15,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+try:
+    from fluctara_engine import (
+        py_hrv_improvement as _rust_hrv,
+    )
+    from fluctara_engine import (
+        py_neural_efficiency as _rust_nei,
+    )
+    from fluctara_engine import (
+        py_score_effectiveness as _rust_score,
+    )
+    from fluctara_engine import (
+        py_stress_reduction as _rust_stress,
+    )
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 @dataclass
 class BiometricBaseline:
@@ -118,8 +136,20 @@ def score_session(
         "session_engagement": _engagement(measurements),
     }
     weights = GOAL_WEIGHTS.get(goal, DEFAULT_WEIGHTS) if goal else DEFAULT_WEIGHTS
-    total = sum(metrics[k] * weights.get(k, 0) for k in metrics)
-    total = round(max(0, min(100, total)), 1)
+    metric_order = [
+        "hrv_improvement", "stress_reduction", "coherence_increase",
+        "entrainment_quality", "relaxation_depth", "session_engagement",
+    ]
+    if _HAS_RUST:
+        total = float(
+            _rust_score(
+                [metrics[k] for k in metric_order],
+                [weights.get(k, 0.0) for k in metric_order],
+            )
+        )
+    else:
+        total = sum(metrics[k] * weights.get(k, 0) for k in metrics)
+        total = round(max(0, min(100, total)), 1)
 
     level = "none"
     for threshold, name in LEVELS:
@@ -139,6 +169,8 @@ def score_session(
 
 
 def _hrv_improvement(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    if _HAS_RUST:
+        return float(_rust_hrv(b.hrv_rmssd, m.hrv_rmssd_avg))
     if b.hrv_rmssd <= 0:
         return 50.0
     change = (m.hrv_rmssd_avg - b.hrv_rmssd) / b.hrv_rmssd
@@ -146,6 +178,8 @@ def _hrv_improvement(b: BiometricBaseline, m: SessionMeasurements) -> float:
 
 
 def _stress_reduction(b: BiometricBaseline, m: SessionMeasurements) -> float:
+    if _HAS_RUST:
+        return float(_rust_stress(b.stress_index, m.stress_index_avg))
     if b.stress_index <= 0:
         return 50.0
     change = (b.stress_index - m.stress_index_avg) / b.stress_index
@@ -188,6 +222,8 @@ def neural_efficiency(evs_score: float, audio_power_rms: float, duration_s: floa
 
     Returns value typically in range 0–100 (unitless, normalised).
     """
+    if _HAS_RUST:
+        return float(_rust_nei(evs_score, audio_power_rms, duration_s))
     denominator = audio_power_rms * (duration_s / 60.0)
     if denominator < 1e-10:
         return 0.0
