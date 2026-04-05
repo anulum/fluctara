@@ -8,7 +8,9 @@
 
 use std::sync::Arc;
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use std::hint::black_box;
+
+use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_core::{
     CoherenceScorer, HeuristicNli, InMemoryKnowledge, SafetyKernel, StreamingKernel,
