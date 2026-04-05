@@ -5,7 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""Analytics & insights engine: metrics, goals, trends, personalized insights."""
+"""Analytics & insights engine: metrics, goals, trends, personalised insights.
+
+Rust path: _calc_streak → py_compute_streak (4.5µs/365 days)."""
 
 from __future__ import annotations
 

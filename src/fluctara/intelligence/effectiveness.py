@@ -7,6 +7,9 @@
 # Fluctara — Effectiveness
 """Objective effectiveness scoring — composite 0–100 session score.
 
+Rust path: score_session → py_score_effectiveness (287ns), _hrv_improvement → py_hrv_improvement,
+_stress_reduction → py_stress_reduction, neural_efficiency → py_neural_efficiency.
+
 Six metrics weighted by session goal. HRV improvement follows
 Task Force of ESC/NASPE 1996 standards (RMSSD, SDNN).
 """

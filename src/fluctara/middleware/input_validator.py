@@ -5,7 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Input Validator
-"""Input validation middleware: reject oversized bodies and suspicious payloads."""
+"""Input validation middleware: reject oversized bodies and suspicious payloads.
+
+Rust path: _contains_suspicious → py_contains_suspicious (808µs, Rust regex crate)."""
 
 from __future__ import annotations
 

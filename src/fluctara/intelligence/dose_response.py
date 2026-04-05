@@ -7,6 +7,8 @@
 # Fluctara — Dose Response
 """Dose-response modelling for entrainment — pharmacokinetic analogy.
 
+Rust path: current_state → py_dose_effect (191ns/call).
+
 No product models cumulative entrainment exposure. Like drug PK:
 each session adds 'dose', effect builds with repeated exposure,
 plateaus at ceiling, decays between sessions.

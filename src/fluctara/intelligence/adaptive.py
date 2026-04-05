@@ -5,7 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Adaptive
-"""Adaptive protocol engine: Bayesian optimization of entrainment parameters."""
+"""Adaptive protocol engine: Bayesian optimisation of entrainment parameters.
+
+Rust path: _predict → py_inv_distance_predict, _ucb → py_ucb_score,
+_distance → py_normalised_distance."""
 
 from __future__ import annotations
 

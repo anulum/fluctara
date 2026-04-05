@@ -5,10 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Optimizer
-"""Protocol optimizer — UCB acquisition + Q-table hybrid for parameter tuning.
+"""Protocol optimiser — UCB acquisition + Q-table hybrid for parameter tuning.
 
-Bayesian-like optimization via Upper Confidence Bound (UCB1) on discretized
+Bayesian-like optimisation via Upper Confidence Bound (UCB1) on discretised
 parameter space. Q-learning (α=0.1, γ=0.95) for real-time session adaptation.
+
+Rust path: suggest → py_ucb1_select, Q-update → py_q_update.
 """
 
 from __future__ import annotations
