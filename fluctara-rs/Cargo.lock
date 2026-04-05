@@ -413,6 +413,7 @@ dependencies = [
  "fluctara-ssgf",
  "fluctara-types",
  "pyo3",
+ "regex",
 ]
 
 [[package]]
