@@ -14,6 +14,15 @@ import random
 from dataclasses import dataclass
 from enum import StrEnum
 
+try:
+    from fluctara_engine import py_inv_distance_predict as _rust_idp
+    from fluctara_engine import py_normalised_distance as _rust_dist
+    from fluctara_engine import py_ucb_score as _rust_ucb
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class OptimizationGoal(StrEnum):
     MAXIMIZE_ENTRAINMENT = "maximize_entrainment"
@@ -91,6 +100,10 @@ class BayesianOptimizer:
     def _predict(self, candidate: dict[str, float]) -> tuple[float, float]:
         if not self._observations:
             return 0.0, 1.0
+        if _HAS_RUST:
+            obs = [(self._distance(candidate, p), s) for p, s in self._observations]
+            m, v = _rust_idp(obs)
+            return float(m), float(v)
         weights = []
         scores = []
         for params, score in self._observations:
@@ -104,9 +117,15 @@ class BayesianOptimizer:
 
     def _ucb(self, candidate: dict[str, float], exploration: float) -> float:
         mean, var = self._predict(candidate)
+        if _HAS_RUST:
+            return float(_rust_ucb(mean, exploration, var))
         return mean + exploration * math.sqrt(var + 0.01)
 
     def _distance(self, a: dict[str, float], b: dict[str, float]) -> float:
+        if _HAS_RUST:
+            keys = list(a.keys())
+            spans = [max(self._bounds[k][1] - self._bounds[k][0], 1.0) for k in keys]
+            return float(_rust_dist([a[k] for k in keys], [b.get(k, 0.0) for k in keys], spans))
         total = 0.0
         for k in a:
             lo, hi = self._bounds[k]

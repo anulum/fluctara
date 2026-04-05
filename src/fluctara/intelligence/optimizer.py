@@ -19,6 +19,14 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+try:
+    from fluctara_engine import py_q_update as _rust_q
+    from fluctara_engine import py_ucb1_select as _rust_ucb1
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 import numpy as np
 
 LEARNING_RATE = 0.1
@@ -87,14 +95,21 @@ class UCBOptimizer:
         if self._total <= self._n:
             return _random_params()
 
-        best_ucb, best_idx = -1.0, 0
+        # Check for unvisited arms first
         for i in range(self._n):
             if self._counts[i] == 0:
                 return _indexed_params(i, self._n)
-            avg = self._rewards[i] / self._counts[i]
-            ucb = avg + math.sqrt(2 * math.log(self._total) / self._counts[i])
-            if ucb > best_ucb:
-                best_ucb, best_idx = ucb, i
+
+        if _HAS_RUST:
+            arms = [(self._rewards[i] / self._counts[i], self._counts[i]) for i in range(self._n)]
+            best_idx = _rust_ucb1(arms, self._total)
+        else:
+            best_ucb, best_idx = -1.0, 0
+            for i in range(self._n):
+                avg = self._rewards[i] / self._counts[i]
+                ucb = avg + math.sqrt(2 * math.log(self._total) / self._counts[i])
+                if ucb > best_ucb:
+                    best_ucb, best_idx = ucb, i
         return _indexed_params(best_idx, self._n)
 
     def update(self, params: dict[str, float], reward: float) -> None:
@@ -126,7 +141,12 @@ class QTable:
         a = _params_to_index(action, STATE_BINS**2)
         ns = _discretize(next_state)
         max_q_next = max(self._q[ns].values()) if self._q[ns] else 0.0
-        self._q[s][a] += LEARNING_RATE * (reward + DISCOUNT * max_q_next - self._q[s][a])
+        if _HAS_RUST:
+            self._q[s][a] = float(
+                _rust_q(self._q[s][a], reward, max_q_next, LEARNING_RATE, DISCOUNT)
+            )
+        else:
+            self._q[s][a] += LEARNING_RATE * (reward + DISCOUNT * max_q_next - self._q[s][a])
 
 
 class ProtocolOptimizer:
