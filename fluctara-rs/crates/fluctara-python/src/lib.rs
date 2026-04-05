@@ -2426,6 +2426,28 @@ fn py_compute_streak(timestamps_epoch: Vec<f64>) -> u64 {
     max_streak
 }
 
+/// Match text against a list of regex patterns (case-insensitive).
+/// Returns (pattern_index, captured_groups) for the first match, or None.
+#[pyfunction]
+fn py_voice_match(text: &str, patterns: Vec<String>) -> Option<(usize, Vec<String>)> {
+    for (i, pat) in patterns.iter().enumerate() {
+        let rx = match regex::RegexBuilder::new(pat).case_insensitive(true).build() {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        if let Some(caps) = rx.captures(text) {
+            let groups: Vec<String> = (1..caps.len())
+                .map(|j| {
+                    caps.get(j)
+                        .map_or(String::new(), |m| m.as_str().to_string())
+                })
+                .collect();
+            return Some((i, groups));
+        }
+    }
+    None
+}
+
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
@@ -2975,6 +2997,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_trend_metrics, m)?)?;
     m.add_function(wrap_pyfunction!(py_contains_suspicious, m)?)?;
     m.add_function(wrap_pyfunction!(py_compute_streak, m)?)?;
+    m.add_function(wrap_pyfunction!(py_voice_match, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis
