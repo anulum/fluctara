@@ -20,6 +20,8 @@ import numpy as np
 try:
     from fluctara_engine import (
         py_analyze_voice as _rust_analyze_voice,
+    )
+    from fluctara_engine import (
         py_generate_soundscape as _rust_generate_soundscape,
     )
 

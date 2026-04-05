@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from fluctara.scpn.ssgf import __HAS_RUST, SSGFBridge
+from fluctara.scpn.ssgf import _HAS_RUST, SSGFBridge
 
 router = APIRouter(prefix="/api/v1/ssgf", tags=["ssgf"])
 

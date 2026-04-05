@@ -21,6 +21,8 @@ from dataclasses import dataclass
 try:
     from fluctara_engine import (
         py_lagged_correlation as _rust_lagged_corr,
+    )
+    from fluctara_engine import (
         py_pearson_r as _rust_pearson_r,
     )
 

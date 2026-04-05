@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from fluctara.scpn.bridge import __HAS_RUST, SCPNBridge, StochasticSCPNBridge
+from fluctara.scpn.bridge import _HAS_RUST, SCPNBridge, StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
