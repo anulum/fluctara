@@ -74,7 +74,7 @@ def _pearson(x: list[float], y: list[float]) -> float:
     if n < 3:
         return 0.0
     if _HAS_RUST:
-        return _rust_pearson(x[:n], y[:n])
+        return float(_rust_pearson(x[:n], y[:n]))
     mx = sum(x[:n]) / n
     my = sum(y[:n]) / n
     cov = sum((x[i] - mx) * (y[i] - my) for i in range(n))
@@ -89,7 +89,7 @@ def _linear_slope(values: list[float]) -> float:
     if n < 2:
         return 0.0
     if _HAS_RUST:
-        return _rust_slope(values)
+        return float(_rust_slope(values))
     sx = sum(range(n))
     sy = sum(values)
     sxy = sum(i * v for i, v in enumerate(values))
