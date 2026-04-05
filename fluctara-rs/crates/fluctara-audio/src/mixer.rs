@@ -11,6 +11,7 @@
 //! Combines multiple binaural/isochronic carriers into a stereo mix.
 //! Applies per-carrier amplitude weighting and session envelope (ramp in/out).
 
+use rayon::prelude::*;
 use std::f64::consts::TAU;
 
 use serde::{Deserialize, Serialize};
