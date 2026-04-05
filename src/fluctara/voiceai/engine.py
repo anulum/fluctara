@@ -18,18 +18,14 @@ from typing import Any
 import numpy as np
 
 try:
-    from fluctara_engine import py_analyze_voice as _rust_analyze_voice
+    from fluctara_engine import (
+        py_analyze_voice as _rust_analyze_voice,
+        py_generate_soundscape as _rust_generate_soundscape,
+    )
 
-    HAS_RUST_VOICE = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_VOICE = False
-
-try:
-    from fluctara_engine import py_generate_soundscape as _rust_generate_soundscape
-
-    HAS_RUST_SOUNDSCAPE = True
-except ImportError:
-    HAS_RUST_SOUNDSCAPE = False
+    _HAS_RUST = False
 
 
 class SoundscapeType(StrEnum):
@@ -111,7 +107,7 @@ class VoiceAIEngine:
             arr = np.array(audio_samples)
             rms = float(np.sqrt(np.mean(arr**2)))
 
-            if HAS_RUST_VOICE:
+            if _HAS_RUST:
                 pitch_hz, jitter_rel, shimmer_rel, hnr_val = _rust_analyze_voice(
                     audio_samples, float(self._sr)
                 )
@@ -164,7 +160,7 @@ class VoiceAIEngine:
 
     def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict[str, Any]:
         cfg = config or SoundscapeConfig()
-        if HAS_RUST_SOUNDSCAPE:
+        if _HAS_RUST:
             samples, rms = _rust_generate_soundscape(
                 cfg.soundscape_type, self._sr, 10.0, cfg.intensity, 42
             )

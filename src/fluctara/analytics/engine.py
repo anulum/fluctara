@@ -7,7 +7,11 @@
 # Fluctara — Engine
 """Analytics & insights engine: metrics, goals, trends, personalised insights.
 
-Rust path: _calc_streak → py_compute_streak (4.5µs/365 days)."""
+Rust path: _calc_streak → py_compute_streak (4.5µs/365 days),
+py_ewma (exponentially weighted moving average),
+py_sma (simple moving average),
+py_std_dev (standard deviation),
+py_linear_predict (linear extrapolation forecast)."""
 
 from __future__ import annotations
 
@@ -19,7 +23,13 @@ from enum import StrEnum
 from typing import Any
 
 try:
-    from fluctara_engine import py_compute_streak as _rust_streak
+    from fluctara_engine import (
+        py_compute_streak as _rust_streak,
+        py_ewma as _rust_ewma,
+        py_linear_predict as _rust_linear_predict,
+        py_sma as _rust_sma,
+        py_std_dev as _rust_std_dev,
+    )
 
     _HAS_RUST = True
 except ImportError:
@@ -299,6 +309,59 @@ class AnalyticsEngine:
                 sum(s.duration_seconds for s in sessions if s.started_at >= goal.start_date) / 60.0
             )
         return goal.current_value
+
+    @staticmethod
+    def ewma(data: list[float], alpha: float = 0.3) -> list[float]:
+        """Exponentially weighted moving average. Rust path: py_ewma."""
+        if _HAS_RUST:
+            return _rust_ewma(data, alpha)
+        if not data:
+            return []
+        result = [data[0]]
+        for v in data[1:]:
+            result.append(alpha * v + (1.0 - alpha) * result[-1])
+        return result
+
+    @staticmethod
+    def sma(data: list[float], window: int = 7) -> list[float]:
+        """Simple moving average. Rust path: py_sma."""
+        if _HAS_RUST:
+            return _rust_sma(data, window)
+        if len(data) < window or window == 0:
+            return []
+        result = []
+        s = sum(data[:window])
+        result.append(s / window)
+        for i in range(window, len(data)):
+            s += data[i] - data[i - window]
+            result.append(s / window)
+        return result
+
+    @staticmethod
+    def std_dev(data: list[float]) -> float:
+        """Standard deviation. Rust path: py_std_dev."""
+        if _HAS_RUST:
+            return float(_rust_std_dev(data))
+        if len(data) < 2:
+            return 0.0
+        mean = sum(data) / len(data)
+        return (sum((v - mean) ** 2 for v in data) / len(data)) ** 0.5
+
+    @staticmethod
+    def linear_predict(data: list[float], n_ahead: int = 7) -> list[float]:
+        """Linear extrapolation forecast. Rust path: py_linear_predict."""
+        if _HAS_RUST:
+            return _rust_linear_predict(data, n_ahead)
+        n = len(data)
+        if n < 2:
+            return [data[-1] if data else 0.0] * n_ahead
+        x_mean = (n - 1) / 2.0
+        y_mean = sum(data) / n
+        num = sum((i - x_mean) * (v - y_mean) for i, v in enumerate(data))
+        den = sum((i - x_mean) ** 2 for i in range(n))
+        slope = num / den if abs(den) > 1e-15 else 0.0
+        intercept = y_mean - slope * x_mean
+        return [slope * (n + i) + intercept for i in range(n_ahead)]
 
     def _empty_metrics(self, user_id: str, time_range: str) -> dict[str, Any]:
         return {

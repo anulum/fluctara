@@ -2777,6 +2777,13 @@ fn py_planetary_frequency_hz(period_days: f64) -> f64 {
     fluctara_physics::cgp::planetary_frequency_hz(period_days)
 }
 
+// ─── Washout Decay ─────────────────────────────────────────────────
+
+#[pyfunction]
+fn py_estimate_half_life(peak: f64, times: Vec<f64>, effects: Vec<f64>) -> Option<f64> {
+    fluctara_analytics::wellness::estimate_half_life(peak, &times, &effects)
+}
+
 // ─── Wellness Analytics ────────────────────────────────────────────
 
 #[pyfunction]
@@ -3042,6 +3049,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_cgp_ecliptic_longitude, m)?)?;
     m.add_function(wrap_pyfunction!(py_cgp_angular_separation, m)?)?;
     m.add_function(wrap_pyfunction!(py_planetary_frequency_hz, m)?)?;
+    // Washout decay
+    m.add_function(wrap_pyfunction!(py_estimate_half_life, m)?)?;
     // Wellness analytics
     m.add_function(wrap_pyfunction!(py_ewma, m)?)?;
     m.add_function(wrap_pyfunction!(py_sma, m)?)?;

@@ -21,9 +21,9 @@ import numpy as np
 try:
     from fluctara_engine import py_detect_iaf as _rust_detect_iaf
 
-    HAS_RUST_IAF = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_IAF = False
+    _HAS_RUST = False
 
 POPULATION_IAF = 10.0  # Hz — Klimesch 1999
 IAF_MIN, IAF_MAX = 7.5, 13.0
@@ -107,7 +107,7 @@ def detect_iaf_from_eeg(eeg_data: np.ndarray, sample_rate: float = 256.0) -> IAF
     Delegates to Rust ``py_detect_iaf`` when the compiled extension is
     available, falling back to numpy otherwise.
     """
-    if HAS_RUST_IAF:
+    if _HAS_RUST:
         peak_hz, confidence, detected = _rust_detect_iaf(eeg_data.tolist(), sample_rate)
         source = "eeg_measured" if detected else "default"
         return IAFProfile(peak_hz, confidence, source)

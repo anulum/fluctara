@@ -9,7 +9,8 @@
 
 Phase-locked loop (PI controller) maintains phase coherence across modalities
 (audio, visual, haptic, EEG neurofeedback). 50 Hz update rate.
-"""
+
+Rust path: py_phase_locking_value (stimulus-brain synchronisation, 0–1 scale)."""
 
 from __future__ import annotations
 
@@ -21,11 +22,15 @@ from enum import StrEnum
 from typing import Any
 
 try:
-    from fluctara_engine import RustFrequencyTracker, RustPhaseLockLoop
+    from fluctara_engine import (
+        RustFrequencyTracker,
+        RustPhaseLockLoop,
+        py_phase_locking_value as _rust_plv,
+    )
 
-    HAS_RUST_PLL = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_PLL = False
+    _HAS_RUST = False
 
 PHI = 1.6180339887498949
 
@@ -59,7 +64,7 @@ class PhaseLockLoop:
         self.kp = kp
         self.ki = ki
         self.bandwidth = bandwidth
-        if HAS_RUST_PLL:
+        if _HAS_RUST:
             self._rust = RustPhaseLockLoop(kp, ki, bandwidth)
         else:
             self._rust = None
@@ -88,7 +93,7 @@ class FrequencyTracker:
     """
 
     def __init__(self, window: int = 20):
-        if HAS_RUST_PLL:
+        if _HAS_RUST:
             self._rust = RustFrequencyTracker(window)
         else:
             self._rust = None
@@ -232,6 +237,13 @@ class CrossModalEngine:
             "avg_error_deg": round(avg_error_deg, 2),
             "corrections": corrections,
         }
+
+    @staticmethod
+    def phase_locking_value(stimulus: list[float], response: list[float]) -> float:
+        """Stimulus-brain phase synchronisation (0–1). Rust path: py_phase_locking_value."""
+        if not _HAS_RUST:
+            raise RuntimeError("phase_locking_value requires the Rust engine.")
+        return float(_rust_plv(stimulus, response))
 
     def get_status(self) -> dict[str, Any]:
         return {

@@ -13,13 +13,13 @@ from typing import Any
 try:
     from fluctara_engine import RustEVSEngine  # noqa: F401
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 
 def _require_rust(name: str) -> None:
-    if not HAS_RUST:
+    if not _HAS_RUST:
         raise RuntimeError(f"{name} requires the compiled Rust extension")
 
 

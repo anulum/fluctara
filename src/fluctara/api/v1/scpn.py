@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from fluctara.scpn.bridge import HAS_RUST, SCPNBridge, StochasticSCPNBridge
+from fluctara.scpn.bridge import __HAS_RUST, SCPNBridge, StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
@@ -41,7 +41,7 @@ async def scpn_init(
         field_pressure=field_pressure,
         noise_amplitude=noise_amplitude,
     )
-    return {"status": "initialized", "has_rust": HAS_RUST}
+    return {"status": "initialized", "has_rust": _HAS_RUST}
 
 
 @router.post("/step")

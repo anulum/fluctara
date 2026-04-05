@@ -5,12 +5,27 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cgp
-"""CGP — Cosmic Geometry Protocol: scoring, temporal evolution, transit interpretation."""
+"""CGP — Cosmic Geometry Protocol: scoring, temporal evolution, transit interpretation.
+
+Rust path: angular diff → py_cgp_angular_separation,
+ecliptic longitude → py_cgp_ecliptic_longitude,
+planetary frequency → py_planetary_frequency_hz."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+
+try:
+    from fluctara_engine import (
+        py_cgp_angular_separation as _rust_angular_sep,
+        py_cgp_ecliptic_longitude as _rust_ecl_lon,
+        py_planetary_frequency_hz as _rust_freq_hz,
+    )
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 
 from fluctara.cosmic.astrology import all_positions
 
@@ -65,6 +80,20 @@ _TRANSIT_PROTOCOLS: dict[str, str] = {
 }
 
 
+def ecliptic_longitude(planet: str, jd: float) -> float | None:
+    """Single planet ecliptic longitude via Rust CGP path."""
+    if _HAS_RUST:
+        return _rust_ecl_lon(planet, jd)
+    return None
+
+
+def planetary_frequency_hz(period_days: float) -> float:
+    """Orbital period → brainwave-range frequency (Hz). Rust path: py_planetary_frequency_hz."""
+    if _HAS_RUST:
+        return _rust_freq_hz(period_days)
+    return 1.0 / (period_days * 86400) if period_days > 0 else 0.0
+
+
 def calculate_cgp(dt: datetime | None = None) -> CGPScore:
     dt = dt or datetime.now(UTC)
     positions = all_positions(dt)
@@ -82,9 +111,12 @@ def calculate_cgp(dt: datetime | None = None) -> CGPScore:
         for name_b, lon_b in planet_lons.items():
             if name_a >= name_b:
                 continue
-            diff = abs(lon_a - lon_b) % 360
-            if diff > 180:
-                diff = 360 - diff
+            if _HAS_RUST:
+                diff = _rust_angular_sep(lon_a, lon_b)
+            else:
+                diff = abs(lon_a - lon_b) % 360
+                if diff > 180:
+                    diff = 360 - diff
             for _aspect_name, angle, orb, weight in _ASPECTS:
                 if abs(diff - angle) <= orb:
                     strength = 1.0 - abs(diff - angle) / orb
@@ -138,9 +170,12 @@ def interpret_transits(dt: datetime | None = None) -> list[TransitInterpretation
             key = (name_a, name_b)
             if key in seen:
                 continue
-            diff = abs(lon_a - lon_b) % 360
-            if diff > 180:
-                diff = 360 - diff
+            if _HAS_RUST:
+                diff = _rust_angular_sep(lon_a, lon_b)
+            else:
+                diff = abs(lon_a - lon_b) % 360
+                if diff > 180:
+                    diff = 360 - diff
             for asp_name, angle, orb, weight in _ASPECTS:
                 if abs(diff - angle) <= orb:
                     seen.add(key)

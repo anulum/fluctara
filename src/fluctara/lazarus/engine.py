@@ -26,9 +26,9 @@ import numpy as np
 try:
     from fluctara_engine import RustLazarusEngine
 
-    HAS_RUST_LAZARUS = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_LAZARUS = False
+    _HAS_RUST = False
 
 PHI_THRESHOLD = 0.95
 ALPHA_HEAL_MAX = 1.80  # maximum healing acceleration factor
@@ -131,7 +131,7 @@ class LazarusEngine:
         self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
         self._session: LazarusSession | None = None
         self._rust_engine: Any = None
-        if HAS_RUST_LAZARUS:
+        if _HAS_RUST:
             self._rust_engine = RustLazarusEngine(seed=42)
 
     @property

@@ -31,9 +31,9 @@ try:
         RustSpatialProcessor,
     )
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 NoiseColorName = Literal["white", "pink", "brown", "blue", "violet"]
 
@@ -94,7 +94,7 @@ class MixerParams:
 
 
 def _require_rust() -> None:
-    if not HAS_RUST:
+    if not _HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
         )
@@ -146,7 +146,7 @@ class AudioEngine:
         return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
 
     def generate_chaos(self, params: ChaosParams, duration_s: float) -> np.ndarray:
-        if not HAS_RUST:
+        if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustChaosEngine(params.attractor_type, params.dt)
         if params.initial_state:
@@ -158,7 +158,7 @@ class AudioEngine:
     def binaural_chaos(
         self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> tuple[np.ndarray, np.ndarray]:
-        if not HAS_RUST:
+        if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustBinauralGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
@@ -178,7 +178,7 @@ class AudioEngine:
     def isochronic_chaos(
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> np.ndarray:
-        if not HAS_RUST:
+        if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustIsochronicGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
@@ -199,7 +199,7 @@ class AudioEngine:
     def ai_soundscape(
         self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float
     ) -> np.ndarray:
-        if not HAS_RUST:
+        if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
         latent = engine.create_latent(carrier_hz, beat_hz, 0.0)
@@ -209,7 +209,7 @@ class AudioEngine:
         return np.array(samples, dtype=np.float32)
 
     def mix_multichannel(self, params: MixerParams, duration_s: float) -> dict[str, np.ndarray]:
-        if not HAS_RUST:
+        if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         mixer = RustMultiCarrierMixer(
             carriers=params.carriers,

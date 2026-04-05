@@ -12,12 +12,20 @@ Track EVS/baseline decay over hours. Estimate personal half-life.
 
 Model: E(t) = E_peak × e^{-λt}
 Half-life: t½ = ln(2) / λ
-"""
+
+Rust path: estimate_half_life → py_estimate_half_life (log-linear OLS regression)."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+
+try:
+    from fluctara_engine import py_estimate_half_life as _rust_half_life
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 
 
 @dataclass
@@ -43,44 +51,49 @@ class WashoutTracker:
         """Estimate decay half-life via log-linear regression.
 
         Returns hours, or None if insufficient data.
+        Rust path: py_estimate_half_life (OLS on ln(E/E_peak) vs time).
         """
         if self._peak_effect <= 0 or len(self._observations) < 2:
             return None
 
-        # Filter valid observations
+        times = [o.hours_since_session for o in self._observations]
+        effects = [o.measured_effect for o in self._observations]
+
+        if _HAS_RUST:
+            result: float | None = _rust_half_life(self._peak_effect, times, effects)
+            return result
+
         valid = [
-            (o.hours_since_session, o.measured_effect)
-            for o in self._observations
-            if o.measured_effect > 0 and o.hours_since_session > 0
+            (t, e)
+            for t, e in zip(times, effects, strict=True)
+            if e > 0 and t > 0
         ]
         if len(valid) < 2:
             return None
 
-        # Log-linear fit: ln(E) = ln(E_peak) - λt
         log_ratios = []
-        times = []
+        valid_times = []
         for t, e in valid:
             ratio = e / self._peak_effect
             if 0 < ratio < 1:
                 log_ratios.append(math.log(ratio))
-                times.append(t)
+                valid_times.append(t)
 
-        if len(times) < 2:
+        if len(valid_times) < 2:
             return None
 
-        # Linear regression: log_ratio = -λ × time
-        n = len(times)
-        sx = sum(times)
+        n = len(valid_times)
+        sx = sum(valid_times)
         sy = sum(log_ratios)
-        sxy = sum(t * lr for t, lr in zip(times, log_ratios, strict=True))
-        sxx = sum(t * t for t in times)
+        sxy = sum(t * lr for t, lr in zip(valid_times, log_ratios, strict=True))
+        sxx = sum(t * t for t in valid_times)
         denom = n * sxx - sx * sx
         if abs(denom) < 1e-30:
             return None
 
-        slope = (n * sxy - sx * sy) / denom  # should be negative
+        slope = (n * sxy - sx * sy) / denom
         if slope >= 0:
-            return None  # effect not decaying
+            return None
 
         decay_rate = -slope
         return math.log(2) / decay_rate

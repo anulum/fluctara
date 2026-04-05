@@ -8,7 +8,10 @@
 """Thin Python wrapper around Rust signal processing + closed-loop engines.
 
 All DSP and PID control runs in Rust via PyO3.
-"""
+
+Rust path: py_permutation_entropy (Bandt & Pompe 2002),
+py_classify_artifact (EEG artifact classification),
+py_heart_brain_coherence (Park et al. 2014)."""
 
 from __future__ import annotations
 
@@ -23,15 +26,18 @@ try:
         RustHRVAnalyzer,
         RustPidController,
         RustSessionStateMachine,
+        py_classify_artifact as _rust_classify_artifact,
+        py_heart_brain_coherence as _rust_heart_brain_coherence,
+        py_permutation_entropy as _rust_permutation_entropy,
     )
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 
 def _require_rust(name: str) -> None:
-    if not HAS_RUST:
+    if not _HAS_RUST:
         raise RuntimeError(
             f"{name} requires the Rust engine. "
             "Install with: pip install -e '.[dev]' after maturin develop."
@@ -93,6 +99,24 @@ class BiometricsEngine:
     ) -> RustBiquadFilter:
         _require_rust("biquad_filter")
         return RustBiquadFilter(filter_type, sample_rate, freq, q)
+
+    @staticmethod
+    def permutation_entropy(signal: list[float], order: int = 3, delay: int = 1) -> float:
+        """Ordinal pattern complexity (Bandt & Pompe 2002). Rust path: py_permutation_entropy."""
+        _require_rust("permutation_entropy")
+        return float(_rust_permutation_entropy(signal, order, delay))
+
+    @staticmethod
+    def classify_artifact(signal: list[float]) -> str:
+        """EEG artifact classification (Clean/Blink/Muscle/Movement). Rust path: py_classify_artifact."""
+        _require_rust("classify_artifact")
+        return str(_rust_classify_artifact(signal))
+
+    @staticmethod
+    def heart_brain_coherence(hrv: list[float], eeg_alpha: list[float]) -> float:
+        """HRV × EEG alpha coupling (Park et al. 2014). Rust path: py_heart_brain_coherence."""
+        _require_rust("heart_brain_coherence")
+        return float(_rust_heart_brain_coherence(hrv, eeg_alpha))
 
 
 class ClosedLoopEngine:
