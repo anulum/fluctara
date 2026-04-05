@@ -25,9 +25,17 @@ from typing import Any
 try:
     from fluctara_engine import (
         py_compute_streak as _rust_streak,
+    )
+    from fluctara_engine import (
         py_ewma as _rust_ewma,
+    )
+    from fluctara_engine import (
         py_linear_predict as _rust_linear_predict,
+    )
+    from fluctara_engine import (
         py_sma as _rust_sma,
+    )
+    from fluctara_engine import (
         py_std_dev as _rust_std_dev,
     )
 
@@ -314,7 +322,7 @@ class AnalyticsEngine:
     def ewma(data: list[float], alpha: float = 0.3) -> list[float]:
         """Exponentially weighted moving average. Rust path: py_ewma."""
         if _HAS_RUST:
-            return _rust_ewma(data, alpha)
+            return list(_rust_ewma(data, alpha))
         if not data:
             return []
         result = [data[0]]
@@ -326,7 +334,7 @@ class AnalyticsEngine:
     def sma(data: list[float], window: int = 7) -> list[float]:
         """Simple moving average. Rust path: py_sma."""
         if _HAS_RUST:
-            return _rust_sma(data, window)
+            return list(_rust_sma(data, window))
         if len(data) < window or window == 0:
             return []
         result = []
@@ -345,13 +353,14 @@ class AnalyticsEngine:
         if len(data) < 2:
             return 0.0
         mean = sum(data) / len(data)
-        return (sum((v - mean) ** 2 for v in data) / len(data)) ** 0.5
+        variance = sum((v - mean) ** 2 for v in data) / len(data)
+        return float(variance**0.5)
 
     @staticmethod
     def linear_predict(data: list[float], n_ahead: int = 7) -> list[float]:
         """Linear extrapolation forecast. Rust path: py_linear_predict."""
         if _HAS_RUST:
-            return _rust_linear_predict(data, n_ahead)
+            return list(_rust_linear_predict(data, n_ahead))
         n = len(data)
         if n < 2:
             return [data[-1] if data else 0.0] * n_ahead

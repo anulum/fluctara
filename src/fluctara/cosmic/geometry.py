@@ -23,6 +23,8 @@ from typing import Any
 try:
     from fluctara_engine import (
         py_equatorial_to_ecliptic as _rust_eq_to_ecl,
+    )
+    from fluctara_engine import (
         py_equatorial_to_galactic as _rust_eq_to_gal,
     )
 
@@ -112,7 +114,8 @@ GALACTIC_NORTH_DEC = 27.128336
 def equatorial_to_galactic(eq: EquatorialCoord) -> tuple[float, float]:
     """Rust path: py_equatorial_to_galactic (Reid & Brunthaler 2004)."""
     if _HAS_RUST:
-        return _rust_eq_to_gal(eq.ra_degrees, eq.dec_degrees)
+        l_deg, b_deg = _rust_eq_to_gal(eq.ra_degrees, eq.dec_degrees)
+        return float(l_deg), float(b_deg)
     ra = math.radians(eq.ra_degrees)
     dec = math.radians(eq.dec_degrees)
     ra0 = math.radians(GALACTIC_NORTH_RA)

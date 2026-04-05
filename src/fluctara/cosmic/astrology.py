@@ -30,9 +30,17 @@ from typing import Any
 try:
     from fluctara_engine import (
         py_all_positions as _rust_all_positions,
+    )
+    from fluctara_engine import (
         py_ascendant as _rust_ascendant,
+    )
+    from fluctara_engine import (
         py_compute_aspects as _rust_compute_aspects,
+    )
+    from fluctara_engine import (
         py_julian_day as _rust_julian_day,
+    )
+    from fluctara_engine import (
         py_planet_longitude as _rust_planet_longitude,
     )
 
@@ -179,7 +187,7 @@ class NatalChart:
 def _julian_day(dt: datetime) -> float:
     """Rust path: py_julian_day (Meeus Ch. 7)."""
     if _HAS_RUST:
-        return _rust_julian_day(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second)
+        return float(_rust_julian_day(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second))
     y, m = dt.year, dt.month
     if m <= 2:
         y -= 1
@@ -216,7 +224,7 @@ def _planet_longitude(planet: Planet, d: float) -> float:
         jd = d + J2000
         result = _rust_planet_longitude(planet.value, jd)
         if result is not None:
-            return result
+            return float(result)
     if planet == Planet.SUN:
         return _sun_longitude(d)
     if planet == Planet.MOON:
@@ -265,7 +273,11 @@ def all_positions(dt: datetime) -> dict[Planet, PlanetPosition]:
             positions[planet] = PlanetPosition(
                 planet=planet,
                 longitude=lon,
-                sign=ZodiacSign(sign_str) if sign_str in ZodiacSign.__members__.values() else _sign(lon),
+                sign=(
+                    ZodiacSign(sign_str)
+                    if sign_str in ZodiacSign.__members__.values()
+                    else _sign(lon)
+                ),
                 degree_in_sign=deg,
                 retrograde=speed < 0,
                 speed=speed,
@@ -295,7 +307,7 @@ def _local_sidereal_time(dt: datetime, longitude: float) -> float:
 def _ascendant(lst_h: float, lat: float, jd: float = 0.0, lon: float = 0.0) -> float:
     """Rust path: py_ascendant (rising sign calculation)."""
     if _HAS_RUST and jd > 0:
-        return _rust_ascendant(jd, lon, lat)
+        return float(_rust_ascendant(jd, lon, lat))
     lst = math.radians(lst_h * 15)
     la = math.radians(lat)
     obl = math.radians(23.4393)

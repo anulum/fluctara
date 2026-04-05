@@ -22,6 +22,8 @@ from typing import Any
 try:
     from fluctara_engine import (
         py_risk_level as _rust_risk_level,
+    )
+    from fluctara_engine import (
         py_risk_score as _rust_risk_score,
     )
 
@@ -336,7 +338,8 @@ class RiskAssessor:
         if _HAS_RUST:
             return float(_rust_risk_score(features, weights))
         n = min(len(features), len(weights))
-        return max(0.0, min(1.0, sum(f * w for f, w in zip(features[:n], weights[:n], strict=True))))
+        dot = sum(f * w for f, w in zip(features[:n], weights[:n], strict=True))
+        return max(0.0, min(1.0, dot))
 
     @staticmethod
     def quick_risk_level(score: float) -> str:

@@ -120,7 +120,10 @@ class TestCosmicRoutes:
     def test_calculate_chart(self, client):
         r = client.post(
             "/api/v1/cosmic/chart",
-            json={"year": 1990, "month": 6, "day": 15, "hour": 12, "latitude": 47.0, "longitude": 8.0},
+            json={
+                "year": 1990, "month": 6, "day": 15,
+                "hour": 12, "latitude": 47.0, "longitude": 8.0,
+            },
         )
         assert r.status_code == 200
         data = r.json()

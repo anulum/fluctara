@@ -26,8 +26,14 @@ try:
         RustHRVAnalyzer,
         RustPidController,
         RustSessionStateMachine,
+    )
+    from fluctara_engine import (
         py_classify_artifact as _rust_classify_artifact,
+    )
+    from fluctara_engine import (
         py_heart_brain_coherence as _rust_heart_brain_coherence,
+    )
+    from fluctara_engine import (
         py_permutation_entropy as _rust_permutation_entropy,
     )
 
@@ -108,7 +114,7 @@ class BiometricsEngine:
 
     @staticmethod
     def classify_artifact(signal: list[float]) -> str:
-        """EEG artifact classification (Clean/Blink/Muscle/Movement). Rust path: py_classify_artifact."""
+        """EEG artifact classification. Rust path: py_classify_artifact."""
         _require_rust("classify_artifact")
         return str(_rust_classify_artifact(signal))
 

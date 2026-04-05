@@ -19,7 +19,11 @@ from datetime import UTC, datetime
 try:
     from fluctara_engine import (
         py_cgp_angular_separation as _rust_angular_sep,
+    )
+    from fluctara_engine import (
         py_cgp_ecliptic_longitude as _rust_ecl_lon,
+    )
+    from fluctara_engine import (
         py_planetary_frequency_hz as _rust_freq_hz,
     )
 
@@ -83,14 +87,15 @@ _TRANSIT_PROTOCOLS: dict[str, str] = {
 def ecliptic_longitude(planet: str, jd: float) -> float | None:
     """Single planet ecliptic longitude via Rust CGP path."""
     if _HAS_RUST:
-        return _rust_ecl_lon(planet, jd)
+        result = _rust_ecl_lon(planet, jd)
+        return float(result) if result is not None else None
     return None
 
 
 def planetary_frequency_hz(period_days: float) -> float:
     """Orbital period → brainwave-range frequency (Hz). Rust path: py_planetary_frequency_hz."""
     if _HAS_RUST:
-        return _rust_freq_hz(period_days)
+        return float(_rust_freq_hz(period_days))
     return 1.0 / (period_days * 86400) if period_days > 0 else 0.0
 
 
