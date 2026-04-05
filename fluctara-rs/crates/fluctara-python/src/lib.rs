@@ -2169,6 +2169,69 @@ fn py_linear_slope(values: Vec<f64>) -> f64 {
     }
 }
 
+/// Dose-response model: E(t) = E_max × (1 - e^{-D/ED50}) × e^{-λ·h}
+/// Returns (peak_effect, current_effect, half_life_h).
+#[pyfunction]
+fn py_dose_effect(
+    cumulative_dose: f64,
+    e_max: f64,
+    ed50: f64,
+    decay_rate: f64,
+    hours_since_last: f64,
+) -> (f64, f64, f64) {
+    let raw = e_max * (1.0 - (-cumulative_dose / ed50).exp());
+    let decayed = raw * (-decay_rate * hours_since_last).exp();
+    let half_life = if decay_rate > 0.0 {
+        (2.0_f64).ln() / decay_rate
+    } else {
+        999.0
+    };
+    (
+        (raw * 100.0).round() / 100.0,
+        ((decayed.max(0.0)) * 100.0).round() / 100.0,
+        (half_life * 10.0).round() / 10.0,
+    )
+}
+
+/// Effectiveness scoring: 6-metric weighted composite → 0–100.
+/// metrics: [hrv_imp, stress_red, coh_inc, entr_qual, relax_depth, engagement]
+/// weights: [w1..w6] (must sum to 1.0)
+#[pyfunction]
+fn py_score_effectiveness(metrics: Vec<f64>, weights: Vec<f64>) -> f64 {
+    let total: f64 = metrics.iter().zip(weights.iter()).map(|(m, w)| m * w).sum();
+    (total.clamp(0.0, 100.0) * 10.0).round() / 10.0
+}
+
+/// HRV improvement sub-metric: baseline-relative change → 0–100.
+#[pyfunction]
+fn py_hrv_improvement(baseline_rmssd: f64, session_rmssd: f64) -> f64 {
+    if baseline_rmssd <= 0.0 {
+        return 50.0;
+    }
+    let change = (session_rmssd - baseline_rmssd) / baseline_rmssd;
+    (50.0 + change * 250.0).clamp(0.0, 100.0)
+}
+
+/// Stress reduction sub-metric: baseline-relative decrease → 0–100.
+#[pyfunction]
+fn py_stress_reduction(baseline_stress: f64, session_stress: f64) -> f64 {
+    if baseline_stress <= 0.0 {
+        return 50.0;
+    }
+    let change = (baseline_stress - session_stress) / baseline_stress;
+    (50.0 + change * 167.0).clamp(0.0, 100.0)
+}
+
+/// Neural efficiency: EVS / (power × duration/60) × 10, clamped 0–100.
+#[pyfunction]
+fn py_neural_efficiency(evs_score: f64, audio_power_rms: f64, duration_s: f64) -> f64 {
+    let denominator = audio_power_rms * (duration_s / 60.0);
+    if denominator < 1e-10 {
+        return 0.0;
+    }
+    (evs_score / denominator * 10.0).min(100.0)
+}
+
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
@@ -2703,6 +2766,11 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Analytics
     m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
     m.add_function(wrap_pyfunction!(py_linear_slope, m)?)?;
+    m.add_function(wrap_pyfunction!(py_dose_effect, m)?)?;
+    m.add_function(wrap_pyfunction!(py_score_effectiveness, m)?)?;
+    m.add_function(wrap_pyfunction!(py_hrv_improvement, m)?)?;
+    m.add_function(wrap_pyfunction!(py_stress_reduction, m)?)?;
+    m.add_function(wrap_pyfunction!(py_neural_efficiency, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis
