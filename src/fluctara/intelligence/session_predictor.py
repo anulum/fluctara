@@ -17,6 +17,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+try:
+    from fluctara_engine import py_gradient_update as _rust_grad
+    from fluctara_engine import py_predict_linear as _rust_predict
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 @dataclass
 class SessionFeatures:
@@ -86,16 +94,24 @@ class SessionPredictor:
 
     def predict(self, features: SessionFeatures) -> PredictionResult:
         fv = self._featurize(features)
-        raw = self._weights.get("intercept", 45.0)
+        names = list(fv.keys())
+        vals = [fv[n] for n in names]
+        weights = [self._weights.get(n, 0.0) for n in names]
+        intercept = self._weights.get("intercept", 45.0)
+
+        if _HAS_RUST:
+            predicted_evs = float(_rust_predict(vals, weights, intercept))
+        else:
+            predicted_evs = max(
+                0.0, min(100.0, intercept + sum(v * w for v, w in zip(vals, weights, strict=False)))
+            )
+
         importances: dict[str, float] = {}
-        for name, val in fv.items():
+        for name, val in zip(names, vals, strict=False):
             w = self._weights.get(name, 0.0)
             contrib = w * val
-            raw += contrib
             if abs(contrib) > 0.01:
                 importances[name] = round(contrib, 2)
-
-        predicted_evs = max(0.0, min(100.0, raw))
         grade = _grade_from_evs(predicted_evs)
 
         # Confidence increases with training data and decreases with extreme predictions
@@ -116,17 +132,23 @@ class SessionPredictor:
     def update(self, features: SessionFeatures, actual_evs: float) -> None:
         """Online gradient descent update from observed outcome."""
         fv = self._featurize(features)
-        predicted = self._weights.get("intercept", 45.0)
-        for name, val in fv.items():
-            predicted += self._weights.get(name, 0.0) * val
+        names = list(fv.keys())
+        vals = [fv[n] for n in names]
+        old_weights = [self._weights.get(n, 0.0) for n in names]
+        intercept = self._weights.get("intercept", 45.0)
 
+        predicted = intercept + sum(v * w for v, w in zip(vals, old_weights, strict=False))
         error = actual_evs - predicted
 
-        # Update weights proportional to error × feature value
-        self._weights["intercept"] = self._weights.get("intercept", 45.0) + self._lr * error
-        for name, val in fv.items():
-            self._weights[name] = self._weights.get(name, 0.0) + self._lr * error * val
+        if _HAS_RUST:
+            new_weights = _rust_grad(old_weights, vals, error, self._lr)
+            for n, nw in zip(names, new_weights, strict=False):
+                self._weights[n] = nw
+        else:
+            for name, val in zip(names, vals, strict=False):
+                self._weights[name] = self._weights.get(name, 0.0) + self._lr * error * val
 
+        self._weights["intercept"] = intercept + self._lr * error
         self._n_updates += 1
 
     def get_weights(self) -> dict[str, float]:

@@ -2232,6 +2232,140 @@ fn py_neural_efficiency(evs_score: f64, audio_power_rms: f64, duration_s: f64) -
     (evs_score / denominator * 10.0).min(100.0)
 }
 
+// ── Intelligence kernels ──────────────────────────────────────────
+
+/// Linear prediction: intercept + Σ(weight_i × feature_i), clamped 0–100.
+#[pyfunction]
+fn py_predict_linear(features: Vec<f64>, weights: Vec<f64>, intercept: f64) -> f64 {
+    let raw: f64 = intercept
+        + features
+            .iter()
+            .zip(weights.iter())
+            .map(|(f, w)| f * w)
+            .sum::<f64>();
+    raw.clamp(0.0, 100.0)
+}
+
+/// Online gradient descent: weight_i += alpha × error × feature_i.
+/// Returns updated weights.
+#[pyfunction]
+fn py_gradient_update(weights: Vec<f64>, features: Vec<f64>, error: f64, alpha: f64) -> Vec<f64> {
+    weights
+        .iter()
+        .zip(features.iter())
+        .map(|(w, f)| w + alpha * error * f)
+        .collect()
+}
+
+/// Upper Confidence Bound: mean + exploration × √(variance + eps).
+#[pyfunction]
+#[pyo3(signature = (mean, exploration, variance, eps=0.01))]
+fn py_ucb_score(mean: f64, exploration: f64, variance: f64, eps: f64) -> f64 {
+    mean + exploration * (variance + eps).sqrt()
+}
+
+/// Inverse-distance weighted prediction from observations.
+/// observations: [(params_distance, score)] → (predicted_mean, predicted_var).
+#[pyfunction]
+fn py_inv_distance_predict(observations: Vec<(f64, f64)>) -> (f64, f64) {
+    if observations.is_empty() {
+        return (50.0, 25.0);
+    }
+    let weights: Vec<f64> = observations.iter().map(|(d, _)| 1.0 / (d + 0.1)).collect();
+    let w_sum: f64 = weights.iter().sum();
+    if w_sum < 1e-10 {
+        return (50.0, 25.0);
+    }
+    let mean: f64 = observations
+        .iter()
+        .zip(weights.iter())
+        .map(|((_, s), w)| w * s)
+        .sum::<f64>()
+        / w_sum;
+    let var: f64 = observations
+        .iter()
+        .zip(weights.iter())
+        .map(|((_, s), w)| w * (s - mean).powi(2))
+        .sum::<f64>()
+        / w_sum;
+    (mean, var)
+}
+
+/// Q-learning update: Q += α × (reward + γ × max_next_Q - Q).
+#[pyfunction]
+fn py_q_update(q_val: f64, reward: f64, max_next_q: f64, alpha: f64, gamma: f64) -> f64 {
+    q_val + alpha * (reward + gamma * max_next_q - q_val)
+}
+
+/// UCB1 selection: argmax of avg + √(2·ln(total)/count).
+/// arms: [(avg_reward, count)] → index of best arm.
+#[pyfunction]
+fn py_ucb1_select(arms: Vec<(f64, u64)>, total: u64) -> usize {
+    if arms.is_empty() {
+        return 0;
+    }
+    let ln_total = (total.max(1) as f64).ln();
+    arms.iter()
+        .enumerate()
+        .map(|(i, (avg, count))| {
+            if *count == 0 {
+                (i, f64::INFINITY)
+            } else {
+                (i, avg + (2.0 * ln_total / *count as f64).sqrt())
+            }
+        })
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(i, _)| i)
+        .unwrap_or(0)
+}
+
+/// Euclidean distance with range normalisation.
+/// params_a, params_b: flat Vec; spans: range for each dimension.
+#[pyfunction]
+fn py_normalised_distance(params_a: Vec<f64>, params_b: Vec<f64>, spans: Vec<f64>) -> f64 {
+    params_a
+        .iter()
+        .zip(params_b.iter())
+        .zip(spans.iter())
+        .map(|((a, b), s)| {
+            let s = if *s < 1e-10 { 1.0 } else { *s };
+            ((a - b) / s).powi(2)
+        })
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// Trend classification from a series of values.
+/// Returns (slope, pct_change) where slope is OLS and pct_change = (last_avg - first_avg)/first_avg × 100.
+#[pyfunction]
+fn py_trend_metrics(values: Vec<f64>, window: usize) -> (f64, f64) {
+    let n = values.len();
+    if n < 2 {
+        return (0.0, 0.0);
+    }
+    let w = window.min(n);
+    let start_avg: f64 = values[..w].iter().sum::<f64>() / w as f64;
+    let end_avg: f64 = values[n - w..].iter().sum::<f64>() / w as f64;
+    let pct = if start_avg.abs() > 1e-10 {
+        (end_avg - start_avg) / start_avg * 100.0
+    } else {
+        0.0
+    };
+    // OLS slope
+    let nf = n as f64;
+    let sx: f64 = (0..n).map(|i| i as f64).sum();
+    let sy: f64 = values.iter().sum();
+    let sxy: f64 = values.iter().enumerate().map(|(i, v)| i as f64 * v).sum();
+    let sxx: f64 = (0..n).map(|i| (i * i) as f64).sum();
+    let denom = nf * sxx - sx * sx;
+    let slope = if denom.abs() > 1e-10 {
+        (nf * sxy - sx * sy) / denom
+    } else {
+        0.0
+    };
+    (slope, pct)
+}
+
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
@@ -2771,6 +2905,14 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_hrv_improvement, m)?)?;
     m.add_function(wrap_pyfunction!(py_stress_reduction, m)?)?;
     m.add_function(wrap_pyfunction!(py_neural_efficiency, m)?)?;
+    m.add_function(wrap_pyfunction!(py_predict_linear, m)?)?;
+    m.add_function(wrap_pyfunction!(py_gradient_update, m)?)?;
+    m.add_function(wrap_pyfunction!(py_ucb_score, m)?)?;
+    m.add_function(wrap_pyfunction!(py_inv_distance_predict, m)?)?;
+    m.add_function(wrap_pyfunction!(py_q_update, m)?)?;
+    m.add_function(wrap_pyfunction!(py_ucb1_select, m)?)?;
+    m.add_function(wrap_pyfunction!(py_normalised_distance, m)?)?;
+    m.add_function(wrap_pyfunction!(py_trend_metrics, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis
