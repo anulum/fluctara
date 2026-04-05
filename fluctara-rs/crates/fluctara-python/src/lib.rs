@@ -2149,6 +2149,26 @@ fn py_pearson_r(x: Vec<f64>, y: Vec<f64>) -> f64 {
     rust_corr::pearson_r(&x, &y)
 }
 
+/// Ordinary least-squares slope of a sequence (x = 0..n-1).
+#[pyfunction]
+fn py_linear_slope(values: Vec<f64>) -> f64 {
+    let n = values.len();
+    if n < 2 {
+        return 0.0;
+    }
+    let nf = n as f64;
+    let sx: f64 = (0..n).map(|i| i as f64).sum();
+    let sy: f64 = values.iter().sum();
+    let sxy: f64 = values.iter().enumerate().map(|(i, v)| i as f64 * v).sum();
+    let sxx: f64 = (0..n).map(|i| (i * i) as f64).sum();
+    let denom = nf * sxx - sx * sx;
+    if denom.abs() < 1e-10 {
+        0.0
+    } else {
+        (nf * sxy - sx * sy) / denom
+    }
+}
+
 /// Lagged cross-correlation. Returns list of (lag, r) tuples.
 #[pyfunction]
 #[pyo3(signature = (x, y, max_lag=7))]
@@ -2682,6 +2702,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_measure_pac, m)?)?;
     // Analytics
     m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
+    m.add_function(wrap_pyfunction!(py_linear_slope, m)?)?;
     m.add_function(wrap_pyfunction!(py_lagged_correlation, m)?)?;
     m.add_function(wrap_pyfunction!(py_fuse_weighted, m)?)?;
     // Voice analysis

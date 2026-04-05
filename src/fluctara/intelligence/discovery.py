@@ -30,6 +30,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+try:
+    from fluctara_engine import py_linear_slope as _rust_slope
+    from fluctara_engine import py_pearson_r as _rust_pearson
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 @dataclass
 class DiscoveryInsight:
@@ -65,6 +73,8 @@ def _pearson(x: list[float], y: list[float]) -> float:
     n = min(len(x), len(y))
     if n < 3:
         return 0.0
+    if _HAS_RUST:
+        return float(_rust_pearson(x[:n], y[:n]))
     mx = sum(x[:n]) / n
     my = sum(y[:n]) / n
     cov = sum((x[i] - mx) * (y[i] - my) for i in range(n))
@@ -78,6 +88,8 @@ def _linear_slope(values: list[float]) -> float:
     n = len(values)
     if n < 2:
         return 0.0
+    if _HAS_RUST:
+        return float(_rust_slope(values))
     sx = sum(range(n))
     sy = sum(values)
     sxy = sum(i * v for i, v in enumerate(values))
