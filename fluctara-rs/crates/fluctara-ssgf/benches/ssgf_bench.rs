@@ -6,7 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Fluctara Engine SSGF Benchmarks
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use std::hint::black_box;
+
+use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_physics::params::{OMEGA_N, build_knm_matrix};
 use fluctara_ssgf::GradientMethod;
