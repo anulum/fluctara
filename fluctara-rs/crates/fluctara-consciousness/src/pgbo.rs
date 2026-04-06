@@ -130,26 +130,28 @@ impl PGBOEngine {
             self.u_norm *= scale;
         }
 
-        // Induced metric perturbation: h_munu = kappa * u_mu outer u_mu
+                // Induced metric perturbation: h_munu = kappa * u_mu outer u_mu
+        let u_sq = self.u_norm * self.u_norm;
+        
         for i in 0..d {
+            let ui = self.u_mu[i];
             for j in 0..d {
-                self.h_munu[i * d + j] = self.cfg.kappa * self.u_mu[i] * self.u_mu[j];
+                self.h_munu[i * d + j] = self.cfg.kappa * ui * self.u_mu[j];
             }
         }
 
-        // Optional traceless projection: h -= (Tr(h) / D) * I
         if self.cfg.traceless {
-            let trace: f64 = (0..d).map(|i| self.h_munu[i * d + i]).sum();
+            let trace = self.cfg.kappa * u_sq;
             let corr = trace / d as f64;
             for i in 0..d {
                 self.h_munu[i * d + i] -= corr;
             }
-            self.h_trace = 0.0; // traceless by construction
+            self.h_trace = 0.0;
+            self.h_frob = self.cfg.kappa * u_sq * (1.0 - 1.0 / d as f64).sqrt();
         } else {
-            self.h_trace = (0..d).map(|i| self.h_munu[i * d + i]).sum();
+            self.h_trace = self.cfg.kappa * u_sq;
+            self.h_frob = self.cfg.kappa * u_sq;
         }
-
-        self.h_frob = self.h_munu.iter().map(|&v| v * v).sum::<f64>().sqrt();
 
         (&self.u_mu, &self.h_munu)
     }
@@ -206,12 +208,13 @@ pub fn phase_geometry_bridge(
         .collect();
 
     // Saturation
-    let u_norm = u_mu.iter().map(|&v| v * v).sum::<f64>().sqrt();
+    let mut u_norm = u_mu.iter().map(|&v| v * v).sum::<f64>().sqrt();
     if u_norm > 1e-12 {
         let scale = 1.0 / (1.0 + u_norm / u_cap);
         for v in u_mu.iter_mut() {
             *v *= scale;
         }
+        u_norm *= scale;
     }
 
     // Outer product: h_munu = kappa * u outer u
@@ -224,7 +227,7 @@ pub fn phase_geometry_bridge(
 
     // Traceless projection
     if traceless {
-        let trace: f64 = (0..d).map(|i| h_munu[i * d + i]).sum();
+        let trace = kappa * u_norm * u_norm;
         let corr = trace / d as f64;
         for i in 0..d {
             h_munu[i * d + i] -= corr;
