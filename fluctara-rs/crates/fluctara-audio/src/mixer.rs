@@ -291,7 +291,7 @@ impl MultiCarrierMixer {
                     let on_time = pulse_period * cfg.duty_cycle.clamp(0.0, 1.0);
                     let dt = 1.0 / sr;
                     let half_edge = (cfg.edge_samples as f64 * dt).min(on_time * 0.5);
-                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt: _ }
+                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt }
                 }
             }
         }).collect();
@@ -309,11 +309,11 @@ impl MultiCarrierMixer {
                     InternalCarrier::Binaural { d_l, d_r, p_l, p_r, amp } => {
                         let idx_l = (*p_l >> 19) as usize;
                         let frac_l = (*p_l & 0x7FFFF) as f32 / 524288.0;
-                        l_acc += *amp * (crate::SIN_LUT[idx_l] + (crate::SIN_LUT[idx_l + 1] - crate::SIN_LUT[idx_l]) * frac_l);
+                        l_acc += *amp * (crate::SIN_LUT[idx_l * 2] + crate::SIN_LUT[idx_l * 2 + 1] * frac_l);
 
                         let idx_r = (*p_r >> 19) as usize;
                         let frac_r = (*p_r & 0x7FFFF) as f32 / 524288.0;
-                        r_acc += *amp * (crate::SIN_LUT[idx_r] + (crate::SIN_LUT[idx_r + 1] - crate::SIN_LUT[idx_r]) * frac_r);
+                        r_acc += *amp * (crate::SIN_LUT[idx_r * 2] + crate::SIN_LUT[idx_r * 2 + 1] * frac_r);
 
                         *p_l = p_l.wrapping_add(*d_l);
                         *p_r = p_r.wrapping_add(*d_r);
@@ -327,8 +327,8 @@ impl MultiCarrierMixer {
                         
                         let idx = (*p >> 19) as usize;
                         let frac = (*p & 0x7FFFF) as f32 / 524288.0;
-                        let carrier = (crate::SIN_LUT[idx] + (crate::SIN_LUT[idx + 1] - crate::SIN_LUT[idx]) * frac) as f64;
-                        let sample = (*amp as f64 * envelope * carrier) as f32;
+                        let carrier = crate::SIN_LUT[idx * 2] + crate::SIN_LUT[idx * 2 + 1] * frac;
+                        let sample = (*amp as f64 * envelope * carrier as f64) as f32;
                         l_acc += sample;
                         r_acc += sample;
                         *p = p.wrapping_add(*d);

@@ -7,9 +7,6 @@
 // Fluctara — Lib
 
 //! Audio synthesis engine for consciousness-grade entrainment.
-//!
-//! Provides binaural beat generation, isochronic tones, colored noise,
-//! HRTF-based spatial positioning, and multi-carrier mixing.
 
 use std::f64::consts::TAU;
 use once_cell::sync::Lazy;
@@ -39,11 +36,16 @@ pub use spatial::{Position3D, SpatialProcessor};
 pub use vibrana::{VibranaSyncResult, sync_with_entrainment};
 pub use webxr::{XRMapper, XRNode};
 
-const SIN_LUT_SIZE: usize = 8192;
+pub const SIN_LUT_SIZE: usize = 8192;
 pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
-    (0..=SIN_LUT_SIZE)
-        .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
-        .collect()
+    let mut table = Vec::with_capacity(SIN_LUT_SIZE * 2 + 2);
+    for i in 0..=SIN_LUT_SIZE {
+        let v1 = (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
+        let v2 = (((i + 1) % SIN_LUT_SIZE) as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
+        table.push(v1);
+        table.push(v2 - v1);
+    }
+    table
 });
 
 #[inline(always)]
@@ -53,12 +55,11 @@ pub fn fast_sin(x: f64) -> f32 {
     let idx = (idx_f as usize).min(SIN_LUT_SIZE - 1);
     let frac = (idx_f - idx as f64) as f32;
     
-    let v1 = SIN_LUT[idx];
-    let v2 = SIN_LUT[idx + 1];
-    v1 + (v2 - v1) * frac
+    let v1 = SIN_LUT[idx * 2];
+    let diff = SIN_LUT[idx * 2 + 1];
+    v1 + diff * frac
 }
 
-/// Default sample rate (CD quality). Engine supports up to 192 kHz.
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;
 
 pub fn version() -> &'static str {

@@ -102,15 +102,11 @@ impl BinauralGenerator {
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let idx_l = (phase_l >> 19) as usize;
             let frac_l = (phase_l & 0x7FFFF) as f32 / 524288.0;
-            let v1_l = SIN_LUT[idx_l];
-            let v2_l = SIN_LUT[idx_l + 1];
-            *l += amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
+            *l += amp_f32 * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_l);
 
             let idx_r = (phase_r >> 19) as usize;
             let frac_r = (phase_r & 0x7FFFF) as f32 / 524288.0;
-            let v1_r = SIN_LUT[idx_r];
-            let v2_r = SIN_LUT[idx_r + 1];
-            *r += amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
+            *r += amp_f32 * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_r);
 
             phase_l = phase_l.wrapping_add(d_phase_l);
             phase_r = phase_r.wrapping_add(d_phase_r);
