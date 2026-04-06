@@ -9,6 +9,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;
+use fluctara_audio::cymatics::{chladni_pattern, faraday_pattern};
 use fluctara_audio::chaos::{AttractorType, ChaosEngine};
 use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
@@ -99,6 +100,13 @@ fn bench_chaos_modulated_1s(c: &mut Criterion) {
     });
 }
 
+
+fn bench_cymatics_chladni_256(c: &mut Criterion) {
+    c.bench_function("cymatics_chladni_256", |b| {
+        b.iter(|| chladni_pattern(256, 3, 5, 440.0))
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -109,5 +117,6 @@ criterion_group!(
     bench_generative_inference,
     bench_binaural_30min,
     bench_chaos_modulated_1s,
+    bench_cymatics_chladni_256,
 );
 criterion_main!(benches);
