@@ -136,6 +136,14 @@ impl EEGProcessor {
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
     }
+    pub fn fft(&self) -> &FFTProcessor {
+        &self.fft
+    }
+
+    pub fn power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        self.fft.power_spectrum(signal)
+    }
+
 
     /// Check for artifact contamination.
     pub fn has_artifact(&self, signal: &[f64]) -> bool {

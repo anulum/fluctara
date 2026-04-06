@@ -7,3 +7,10 @@ description = "Entrainment Verification Score — real-time composite EEG-audio 
 
 [dependencies]
 fluctara-signal = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "evs_bench"
+harness = false

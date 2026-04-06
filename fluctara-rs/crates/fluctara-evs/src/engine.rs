@@ -157,21 +157,33 @@ impl EVSEngine {
     // -- Core EVS computation --
 
     fn compute_evs(&mut self, target_hz: f64, target_band: BrainwaveBand) -> Option<EVSSnapshot> {
+        // let (_s1, _s2) = self.sample_buf.as_slices();
+        // Combine slices if needed for FFT, but EEGProcessor::has_artifact can use them.
+        // Actually, we need a contiguous slice for FFT.
         let samples: Vec<f64> = self.sample_buf.iter().copied().collect();
         self.total_windows += 1;
 
-        // Artifact rejection
         if self.eeg.has_artifact(&samples) {
             self.artifact_count += 1;
             return None;
         }
 
         let signal_quality = signal_quality_metric(&samples);
-        let current = self.eeg.band_powers(&samples);
+        
+        // --- Optimised: compute power spectrum ONCE ---
+        let (freqs, power) = self.eeg.power_spectrum(&samples);
+        
+        let current = fluctara_signal::BandPower {
+            delta: self.eeg.fft().band_power(&freqs, &power, 0.5, 4.0),
+            theta: self.eeg.fft().band_power(&freqs, &power, 4.0, 8.0),
+            alpha: self.eeg.fft().band_power(&freqs, &power, 8.0, 13.0),
+            beta: self.eeg.fft().band_power(&freqs, &power, 15.0, 30.0),
+            gamma: self.eeg.fft().band_power(&freqs, &power, 30.0, 100.0),
+        };
+        
         let target_power = current.power_for_band(target_band);
         let total_power = current.total();
 
-        // Baseline comparison
         let baseline_power = self
             .baseline_powers
             .as_ref()
@@ -184,42 +196,38 @@ impl EVSEngine {
             0.0
         };
 
-        // Peak alignment
         let (lo, hi) = target_band.freq_range();
         let band_width = hi - lo;
-        let spectral_peak_hz = self
-            .eeg
-            .peak_in_band(&samples, target_band)
-            .unwrap_or(target_hz);
+        let spectral_peak_hz = self.eeg.fft().peak_frequency(&freqs, &power, lo, hi).unwrap_or(target_hz);
+        
         let peak_alignment = if band_width > 0.0 {
             (1.0 - (spectral_peak_hz - target_hz).abs() / band_width).max(0.0)
         } else {
             0.0
         };
 
-        // Band dominance
         let band_dominance = if total_power > 0.0 {
             target_power / total_power
         } else {
             0.0
         };
 
-        // Temporal consistency
         let temporal_consistency = if self.rolling_evs.len() >= 2 {
-            let mean = self.rolling_evs.iter().sum::<f64>() / self.rolling_evs.len() as f64;
-            let variance = self
-                .rolling_evs
-                .iter()
-                .map(|v| (v - mean).powi(2))
-                .sum::<f64>()
-                / (self.rolling_evs.len() - 1) as f64;
-            let std = variance.sqrt();
+            let n_roll = self.rolling_evs.len() as f64;
+            let mut sum = 0.0;
+            let mut sum_sq = 0.0;
+            for &v in &self.rolling_evs {
+                sum += v;
+                sum_sq += v * v;
+            }
+            // let _mean = sum / n_roll;
+            let variance = (sum_sq - (sum * sum) / n_roll) / (n_roll - 1.0);
+            let std = variance.max(0.0).sqrt();
             (1.0 - (std / 30.0).min(1.0)).max(0.0)
         } else {
             0.5
         };
 
-        // Composite (0-100)
         let evs_score = (relative_increase.min(1.0) * 40.0
             + peak_alignment * 30.0
             + band_dominance.min(1.0) * 20.0
@@ -232,10 +240,8 @@ impl EVSEngine {
             self.rolling_evs.pop_front();
         }
 
-        // Confidence
         let n = self.rolling_evs.len();
-        let confidence =
-            (n as f64 / self.config.min_samples_for_score.max(1) as f64).min(1.0) * signal_quality;
+        let confidence = (n as f64 / self.config.min_samples_for_score.max(1) as f64).min(1.0) * signal_quality;
         let is_verified = evs_score >= 50.0 && confidence >= 0.6;
 
         let rel = current.relative();
@@ -356,18 +362,16 @@ impl EVSEngine {
 /// Signal quality heuristic: 0-1 based on voltage variance.
 /// Good EEG: ~10-100 uV^2. Too low = flat line. Too high = noise.
 fn signal_quality_metric(samples: &[f64]) -> f64 {
-    if samples.is_empty() {
-        return 0.0;
-    }
+    if samples.is_empty() { return 0.0; }
     let n = samples.len() as f64;
-    let mean = samples.iter().sum::<f64>() / n;
-    let variance = samples.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / n;
-    if variance < 1.0 {
-        return 0.3;
+    let mut sum = 0.0;
+    let mut sum_sq = 0.0;
+    for &s in samples {
+        sum += s;
+        sum_sq += s * s;
     }
-    if variance > 10_000.0 {
-        return 0.3;
-    }
+    let variance = (sum_sq - (sum * sum) / n) / n;
+    if variance < 1.0 || variance > 10_000.0 { return 0.3; }
     (1.0 - (variance.max(1.0).log10() - 2.5).abs() / 3.0).clamp(0.5, 1.0)
 }
 
