@@ -298,11 +298,58 @@ impl MultiCarrierMixer {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
 
-        for j in 0..num_samples {
+                let n_block = num_samples - (num_samples % 8);
+        for j in (0..n_block).step_by(8) {
+            let mut l_acc = [0.0f32; 8];
+            let mut r_acc = [0.0f32; 8];
+            
+            for c in carriers.iter_mut() {
+                match c {
+                    InternalCarrier::Binaural { d_l, d_r, p_l, p_r, amp } => {
+                        for k in 0..8 {
+                            let idx_l = (*p_l >> 19) as usize;
+                            let frac_l = (*p_l & 0x7FFFF) as f32;
+                            l_acc[k] += *amp * (crate::SIN_LUT[idx_l * 2] + crate::SIN_LUT[idx_l * 2 + 1] * frac_l);
+
+                            let idx_r = (*p_r >> 19) as usize;
+                            let frac_r = (*p_r & 0x7FFFF) as f32;
+                            r_acc[k] += *amp * (crate::SIN_LUT[idx_r * 2] + crate::SIN_LUT[idx_r * 2 + 1] * frac_r);
+
+                            *p_l = p_l.wrapping_add(*d_l);
+                            *p_r = p_r.wrapping_add(*d_r);
+                        }
+                    }
+                    InternalCarrier::Isochronic { d, p, amp, pulse_d, pulse_p, on_phase, edge_phase } => {
+                        for k in 0..8 {
+                            let envelope = if *pulse_p >= *on_phase { 0.0 }
+                                else if *pulse_p < *edge_phase && *edge_phase > 0 {
+                                    0.5 * (1.0 - (std::f64::consts::PI * *pulse_p as f64 / *edge_phase as f64).cos())
+                                } else if *pulse_p > *on_phase - *edge_phase && *edge_phase > 0 {
+                                    0.5 * (1.0 - (std::f64::consts::PI * (*on_phase - *pulse_p) as f64 / *edge_phase as f64).cos())
+                                } else { 1.0 };
+                            
+                            let idx = (*p >> 19) as usize;
+                            let frac = (*p & 0x7FFFF) as f32;
+                            let carrier = crate::SIN_LUT[idx * 2] + crate::SIN_LUT[idx * 2 + 1] * frac;
+                            let sample = (*amp as f64 * envelope * carrier as f64) as f32;
+                            l_acc[k] += sample;
+                            r_acc[k] += sample;
+                            *p = p.wrapping_add(*d);
+                            *pulse_p = pulse_p.wrapping_add(*pulse_d);
+                        }
+                    }
+                }
+            }
+            for k in 0..8 {
+                left[j + k] = l_acc[k];
+                right[j + k] = r_acc[k];
+            }
+        }
+
+        // Remainder
+        for j in n_block..num_samples {
             let mut l_acc = 0.0f32;
             let mut r_acc = 0.0f32;
-            
-            
             for c in carriers.iter_mut() {
                 match c {
                     InternalCarrier::Binaural { d_l, d_r, p_l, p_r, amp } => {
@@ -320,10 +367,6 @@ impl MultiCarrierMixer {
                     InternalCarrier::Isochronic { d, p, amp, pulse_d, pulse_p, on_phase, edge_phase } => {
                         let envelope = if *pulse_p >= *on_phase { 0.0 }
                             else if *pulse_p < *edge_phase && *edge_phase > 0 {
-                                
-                                // Simplified ramp: use SIN_LUT for cosine too
-                                // cos(x) = sin(x + PI/2)
-                                // 0.5 * (1 - cos(PI * pulse_p / edge_phase))
                                 0.5 * (1.0 - (std::f64::consts::PI * *pulse_p as f64 / *edge_phase as f64).cos())
                             } else if *pulse_p > *on_phase - *edge_phase && *edge_phase > 0 {
                                 0.5 * (1.0 - (std::f64::consts::PI * (*on_phase - *pulse_p) as f64 / *edge_phase as f64).cos())
@@ -342,9 +385,7 @@ impl MultiCarrierMixer {
             }
             left[j] = l_acc;
             right[j] = r_acc;
-        }
-
-        self.apply_ramp(&mut left, &mut right);
+        }self.apply_ramp(&mut left, &mut right);
         (left, right)
     }
     /// Apply raised-cosine ramp at start and end of buffers.
