@@ -181,15 +181,19 @@ pub struct MultiCarrierMixer {
     config: MixerConfig,
     binaural: BinauralGenerator,
     isochronic: IsochronicGenerator,
+    phase_offsets: Vec<f64>,
 }
 
 impl MultiCarrierMixer {
     pub fn new(config: MixerConfig) -> Self {
         let sr = config.sample_rate;
+        let n = config.carriers.len();
+        let phase_offsets = Self::golden_phase_offsets(n);
         Self {
             config,
             binaural: BinauralGenerator::new(sr),
             isochronic: IsochronicGenerator::new(sr),
+            phase_offsets,
         }
     }
 
@@ -258,7 +262,7 @@ impl MultiCarrierMixer {
         }
 
         let n = self.config.carriers.len();
-        let phase_offsets = Self::golden_phase_offsets(n);
+        let phase_offsets = &self.phase_offsets;
         let weight = self.config.master_amplitude / (n as f32).sqrt();
         let sr = self.config.sample_rate as f64;
         let scale = 4294967296.0;
