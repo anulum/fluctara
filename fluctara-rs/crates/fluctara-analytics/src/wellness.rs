@@ -129,11 +129,15 @@ pub fn estimate_half_life(peak: f64, times: &[f64], effects: &[f64]) -> Option<f
 /// Standard deviation.
 pub fn std_dev(data: &[f64]) -> f64 {
     let n = data.len();
-    if n < 2 {
-        return 0.0;
+    if n < 2 { return 0.0; }
+    let nf = n as f64;
+    let mut sum = 0.0;
+    let mut sum_sq = 0.0;
+    for &v in data {
+        sum += v;
+        sum_sq += v * v;
     }
-    let mean = data.iter().sum::<f64>() / n as f64;
-    (data.iter().map(|&v| (v - mean).powi(2)).sum::<f64>() / n as f64).sqrt()
+    ((sum_sq - (sum * sum) / nf) / nf).max(0.0).sqrt()
 }
 
 #[cfg(test)]
