@@ -14,14 +14,37 @@ use std::f64::consts::PI;
 pub struct FFTProcessor {
     sample_rate: f64,
     window: Vec<f64>,
+    twiddles: Vec<num_complex::Complex64>,
+    bit_rev: Vec<usize>,
 }
 
 impl FFTProcessor {
-    pub fn new(sample_rate: f64, window_size: usize) -> Self {
+        pub fn new(sample_rate: f64, window_size: usize) -> Self {
+        assert!(window_size.is_power_of_two(), "window_size must be power of 2");
         let window = hanning_window(window_size);
+        
+        let mut twiddles = Vec::with_capacity(window_size / 2);
+        for k in 0..window_size / 2 {
+            let angle = -2.0 * std::f64::consts::PI * k as f64 / window_size as f64;
+            twiddles.push(num_complex::Complex64::new(angle.cos(), angle.sin()));
+        }
+
+        let mut bit_rev = vec![0; window_size];
+        for i in 0..window_size {
+            let mut rev = 0;
+            let mut temp_i = i;
+            for _ in 0..(window_size.trailing_zeros()) {
+                rev = (rev << 1) | (temp_i & 1);
+                temp_i >>= 1;
+            }
+            bit_rev[i] = rev;
+        }
+
         Self {
             sample_rate,
             window,
+            twiddles,
+            bit_rev,
         }
     }
 
@@ -32,6 +55,37 @@ impl FFTProcessor {
     pub fn window_size(&self) -> usize {
         self.window.len()
     }
+    /// In-place FFT using pre-calculated twiddles and bit-reversal.
+    pub fn fft_in_place(&self, buf: &mut [num_complex::Complex64]) {
+        let n = self.window.len();
+        debug_assert_eq!(buf.len(), n);
+
+        // Bit-reversal
+        for i in 0..n {
+            let j = self.bit_rev[i];
+            if i < j {
+                buf.swap(i, j);
+            }
+        }
+
+        // Butterfly passes
+        let mut len = 2;
+        while len <= n {
+            let half = len / 2;
+            let step = n / len;
+            for start in (0..n).step_by(len) {
+                for k in 0..half {
+                    let w = self.twiddles[k * step];
+                    let u = buf[start + k];
+                    let t = w * buf[start + k + half];
+                    buf[start + k] = u + t;
+                    buf[start + k + half] = u - t;
+                }
+            }
+            len <<= 1;
+        }
+    }
+
 
     /// Apply Hanning window and compute power spectrum (magnitude squared).
     /// Returns (frequencies, power) vectors. Length = window_size/2 + 1.
@@ -45,7 +99,7 @@ impl FFTProcessor {
             .map(|(&s, &w)| Complex64::new(s * w, 0.0))
             .collect();
 
-        fft_in_place(&mut buf);
+        self.fft_in_place(&mut buf);
 
         let half = n / 2 + 1;
         let norm = 1.0 / (n as f64);
@@ -109,8 +163,8 @@ pub fn welch_psd(
         "overlap must be in [0, 1)"
     );
 
-    let window = hanning_window(segment_len);
-    let win_power: f64 = window.iter().map(|w| w * w).sum::<f64>();
+    let proc = FFTProcessor::new(sample_rate, segment_len);
+    let win_power: f64 = proc.window.iter().map(|w| w * w).sum::<f64>();
 
     let step = ((1.0 - overlap_frac) * segment_len as f64) as usize;
     let step = step.max(1);
@@ -119,18 +173,17 @@ pub fn welch_psd(
     let mut psd = vec![0.0f64; half];
     let mut n_segments = 0u64;
 
+    let mut buf = vec![num_complex::Complex64::new(0.0, 0.0); segment_len];
     let mut offset = 0;
     while offset + segment_len <= signal.len() {
-        let mut buf: Vec<Complex64> = signal[offset..offset + segment_len]
-            .iter()
-            .zip(window.iter())
-            .map(|(&s, &w)| Complex64::new(s * w, 0.0))
-            .collect();
+        for (i, (&s, &w)) in signal[offset..offset + segment_len].iter().zip(proc.window.iter()).enumerate() {
+            buf[i] = num_complex::Complex64::new(s * w, 0.0);
+        }
 
-        fft_in_place(&mut buf);
+        proc.fft_in_place(&mut buf);
 
-        for (i, p) in psd.iter_mut().enumerate() {
-            *p += buf[i].norm_sqr();
+        for i in 0..half {
+            psd[i] += buf[i].norm_sqr();
         }
         n_segments += 1;
         offset += step;
@@ -238,7 +291,8 @@ mod tests {
     #[test]
     fn test_fft_dc_signal() {
         let mut buf: Vec<Complex64> = vec![Complex64::new(1.0, 0.0); 8];
-        fft_in_place(&mut buf);
+        let proc = FFTProcessor::new(256.0, 8);
+        proc.fft_in_place(&mut buf);
         assert!((buf[0].re - 8.0).abs() < 1e-10);
         for c in &buf[1..] {
             assert!(c.norm() < 1e-10);
@@ -256,7 +310,8 @@ mod tests {
                 Complex64::new((2.0 * PI * freq * t).sin(), 0.0)
             })
             .collect();
-        fft_in_place(&mut buf);
+        let proc = FFTProcessor::new(sr, n);
+        proc.fft_in_place(&mut buf);
 
         let magnitudes: Vec<f64> = buf.iter().map(|c| c.norm()).collect();
         let peak_bin = magnitudes[..n / 2]

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Signal Benches
+use criterion::{Criterion, criterion_group, criterion_main};
+use fluctara_signal::filters::{BiquadFilter, FilterType};
+use fluctara_signal::fft::{FFTProcessor, fft_in_place};
+use num_complex::Complex64;
+
+fn bench_biquad_filter_1s(c: &mut Criterion) {
+    let mut filter = BiquadFilter::new(FilterType::Lowpass, 44100.0, 1000.0, 0.707);
+    let mut buffer = vec![0.1f64; 44100];
+    c.bench_function("biquad_filter_1s", |b| {
+        b.iter(|| filter.process_buffer(&mut buffer))
+    });
+}
+
+fn bench_fft_1024(c: &mut Criterion) {
+    let mut buf = vec![Complex64::new(0.1, 0.0); 1024];
+    c.bench_function("fft_in_place_1024", |b| {
+        let proc = FFTProcessor::new(44100.0, 1024); b.iter(|| proc.fft_in_place(&mut buf))
+    });
+}
+
+fn bench_welch_psd_4096(c: &mut Criterion) {
+    let signal = vec![0.1f64; 4096];
+    c.bench_function("welch_psd_4096", |b| {
+        b.iter(|| fluctara_signal::fft::welch_psd(&signal, 256.0, 256, 0.5))
+    });
+}
+
+criterion_group!(benches, bench_biquad_filter_1s, bench_fft_1024, bench_welch_psd_4096);
+criterion_main!(benches);
