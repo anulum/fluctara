@@ -81,20 +81,33 @@ impl BinauralGenerator {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut left = vec![0.0f32; num_samples];
         let mut right = vec![0.0f32; num_samples];
+        let sr = self.sample_rate as f64;
+        let scale = 4294967296.0;
+        
+        let d_phase_l = (carrier_hz / sr * scale) as u32;
+        let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
+        
+        let mut phase_l = (phase_offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
+        let mut phase_r = phase_l;
+        
         let amp = amplitude as f64;
-        let omega_l = TAU * carrier_hz;
-        let omega_r = TAU * (carrier_hz + beat_hz);
-        let dt = self.inv_sr;
         let intensity = chaos_intensity as f64;
 
         for i in 0..num_samples {
-            let t = i as f64 * dt;
             let p = chaos_engine.step();
             let chaos_val = 0.5 * p.x + 0.3 * p.y + 0.2 * p.z;
-            let mod_amp = amp * (1.0 + intensity * (chaos_val / 20.0)).max(0.0);
+            let mod_amp = (amp * (1.0 + intensity * (chaos_val / 20.0)).max(0.0)) as f32;
 
-            left[i] = (mod_amp * (omega_l * t + phase_offset).sin()) as f32;
-            right[i] = (mod_amp * (omega_r * t + phase_offset).sin()) as f32;
+            let idx_l = (phase_l >> 19) as usize;
+            let frac_l = (phase_l & 0x7FFFF) as f32;
+            left[i] = mod_amp * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_l);
+
+            let idx_r = (phase_r >> 19) as usize;
+            let frac_r = (phase_r & 0x7FFFF) as f32;
+            right[i] = mod_amp * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_r);
+
+            phase_l = phase_l.wrapping_add(d_phase_l);
+            phase_r = phase_r.wrapping_add(d_phase_r);
         }
         (left, right)
     }
