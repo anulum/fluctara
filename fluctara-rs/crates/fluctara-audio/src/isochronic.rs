@@ -13,7 +13,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::DEFAULT_SAMPLE_RATE;
+use crate::{DEFAULT_SAMPLE_RATE, SIN_LUT, SIN_LUT_SIZE};
 
 pub struct IsochronicGenerator {
     sample_rate: u32,

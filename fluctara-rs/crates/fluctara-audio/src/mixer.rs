@@ -307,11 +307,11 @@ impl MultiCarrierMixer {
                 match c {
                     InternalCarrier::Binaural { d_l, d_r, p_l, p_r, amp } => {
                         let idx_l = (*p_l >> 19) as usize;
-                        let frac_l = (*p_l & 0x7FFFF) as f32 / 524288.0;
+                        let frac_l = (*p_l & 0x7FFFF) as f32;
                         l_acc += *amp * (crate::SIN_LUT[idx_l * 2] + crate::SIN_LUT[idx_l * 2 + 1] * frac_l);
 
                         let idx_r = (*p_r >> 19) as usize;
-                        let frac_r = (*p_r & 0x7FFFF) as f32 / 524288.0;
+                        let frac_r = (*p_r & 0x7FFFF) as f32;
                         r_acc += *amp * (crate::SIN_LUT[idx_r * 2] + crate::SIN_LUT[idx_r * 2 + 1] * frac_r);
 
                         *p_l = p_l.wrapping_add(*d_l);
@@ -330,7 +330,7 @@ impl MultiCarrierMixer {
                             } else { 1.0 };
                         
                         let idx = (*p >> 19) as usize;
-                        let frac = (*p & 0x7FFFF) as f32 / 524288.0;
+                        let frac = (*p & 0x7FFFF) as f32;
                         let carrier = crate::SIN_LUT[idx * 2] + crate::SIN_LUT[idx * 2 + 1] * frac;
                         let sample = (*amp as f64 * envelope * carrier as f64) as f32;
                         l_acc += sample;

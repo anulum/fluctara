@@ -39,11 +39,12 @@ pub use webxr::{XRMapper, XRNode};
 pub const SIN_LUT_SIZE: usize = 8192;
 pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
     let mut table = Vec::with_capacity(SIN_LUT_SIZE * 2 + 2);
+    let inv_frac_scale = 1.0 / 524288.0; // 1 / 2^19
     for i in 0..=SIN_LUT_SIZE {
         let v1 = (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
         let v2 = (((i + 1) % SIN_LUT_SIZE) as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
         table.push(v1);
-        table.push(v2 - v1);
+        table.push(((v2 - v1) * inv_frac_scale as f32));
     }
     table
 });
@@ -56,8 +57,8 @@ pub fn fast_sin(x: f64) -> f32 {
     let frac = (idx_f - idx as f64) as f32;
     
     let v1 = SIN_LUT[idx * 2];
-    let diff = SIN_LUT[idx * 2 + 1];
-    v1 + diff * frac
+    let diff_scaled = SIN_LUT[idx * 2 + 1];
+    v1 + diff_scaled * (frac * 524288.0)
 }
 
 pub const DEFAULT_SAMPLE_RATE: u32 = 44100;

@@ -9,15 +9,10 @@
 //! Binaural beat generator.
 
 use std::f64::consts::TAU;
-use once_cell::sync::Lazy;
+use crate::{SIN_LUT, SIN_LUT_SIZE};
 use crate::DEFAULT_SAMPLE_RATE;
 
-const SIN_LUT_SIZE: usize = 8192;
-static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
-    (0..=SIN_LUT_SIZE)
-        .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
-        .collect()
-});
+
 
 pub struct BinauralGenerator {
     sample_rate: u32,
@@ -60,53 +55,13 @@ impl BinauralGenerator {
         
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             // Left
-            let idx_l = (phase_l >> 19) as usize;
-            let frac_l = (phase_l & 0x7FFFF) as f32 / 524288.0;
-            let v1_l = SIN_LUT[idx_l];
-            let v2_l = SIN_LUT[idx_l + 1];
-            *l = amp_f32 * (v1_l + (v2_l - v1_l) * frac_l);
-
-            // Right
-            let idx_r = (phase_r >> 19) as usize;
-            let frac_r = (phase_r & 0x7FFFF) as f32 / 524288.0;
-            let v1_r = SIN_LUT[idx_r];
-            let v2_r = SIN_LUT[idx_r + 1];
-            *r = amp_f32 * (v1_r + (v2_r - v1_r) * frac_r);
-
-            phase_l = phase_l.wrapping_add(d_phase_l);
-            phase_r = phase_r.wrapping_add(d_phase_r);
-        }
-    }
-
-    pub fn generate_add_into(
-        &self,
-        carrier_hz: f64,
-        beat_hz: f64,
-        amplitude: f32,
-        phase_offset: f64,
-        left: &mut [f32],
-        right: &mut [f32],
-    ) {
-        debug_assert_eq!(left.len(), right.len());
-        let sr = self.sample_rate as f64;
-        let scale = 4294967296.0;
-        
-        let d_phase_l = (carrier_hz / sr * scale) as u32;
-        let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
-        
-        let mut phase_l = (phase_offset.rem_euclid(TAU) / TAU * scale) as u32;
-        let mut phase_r = phase_l;
-        
-        let amp_f32 = amplitude;
-        
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let idx_l = (phase_l >> 19) as usize;
-            let frac_l = (phase_l & 0x7FFFF) as f32 / 524288.0;
-            *l += amp_f32 * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_l);
+                                    let idx_l = (phase_l >> 19) as usize;
+            let frac_bits_l = (phase_l & 0x7FFFF) as f32;
+            *l += amp_f32 * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_bits_l);
 
             let idx_r = (phase_r >> 19) as usize;
-            let frac_r = (phase_r & 0x7FFFF) as f32 / 524288.0;
-            *r += amp_f32 * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_r);
+            let frac_bits_r = (phase_r & 0x7FFFF) as f32;
+            *r += amp_f32 * (SIN_LUT[idx_r * 2] + SIN_LUT[idx_r * 2 + 1] * frac_bits_r);
 
             phase_l = phase_l.wrapping_add(d_phase_l);
             phase_r = phase_r.wrapping_add(d_phase_r);
