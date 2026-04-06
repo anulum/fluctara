@@ -28,19 +28,22 @@ impl Bitstream {
     /// Generate a bipolar bitstream from a float in [-1.0, 1.0]
     pub fn from_f64(value: f64, bit_len: usize) -> Self {
         let mut bs = Self::new(bit_len);
-        let mut rng = rand::rng();
-        // Bipolar encoding: P(1) = (x + 1) / 2
+        let mut rng_state = rand::random::<u64>();
         let p = ((value + 1.0) / 2.0).clamp(0.0, 1.0);
         let threshold = (p * (u64::MAX as f64)) as u64;
 
         for block in &mut bs.blocks {
-            let mut current_block = 0u64;
+            let mut val = 0u64;
             for i in 0..64 {
-                if rng.random::<u64>() < threshold {
-                    current_block |= 1 << i;
+                // Xorshift64
+                rng_state ^= rng_state << 13;
+                rng_state ^= rng_state >> 7;
+                rng_state ^= rng_state << 17;
+                if rng_state < threshold {
+                    val |= 1 << i;
                 }
             }
-            *block = current_block;
+            *block = val;
         }
         bs
     }
