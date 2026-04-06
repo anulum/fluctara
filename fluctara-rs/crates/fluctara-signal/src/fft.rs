@@ -56,6 +56,20 @@ impl FFTProcessor {
         self.window.len()
     }
     /// In-place FFT using pre-calculated twiddles and bit-reversal.
+    
+    /// Inverse FFT using pre-calculated twiddles and conjugate trick.
+    pub fn ifft_in_place(&self, buf: &mut [num_complex::Complex64]) {
+        let n = buf.len();
+        for d in buf.iter_mut() {
+            *d = d.conj();
+        }
+        self.fft_in_place(buf);
+        let scale = 1.0 / n as f64;
+        for d in buf.iter_mut() {
+            *d = d.conj() * scale;
+        }
+    }
+
     pub fn fft_in_place(&self, buf: &mut [num_complex::Complex64]) {
         let n = self.window.len();
         debug_assert_eq!(buf.len(), n);
