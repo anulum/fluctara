@@ -265,7 +265,7 @@ impl MultiCarrierMixer {
 
         enum InternalCarrier {
             Binaural { d_l: u32, d_r: u32, p_l: u32, p_r: u32, amp: f32 },
-            Isochronic { d: u32, p: u32, amp: f32, pulse_period: f64, on_time: f64, half_edge: f64, dt: f64 },
+            Isochronic { d: u32, p: u32, amp: f32, pulse_d: u32, pulse_p: u32, on_phase: u32, edge_phase: u32 },
         }
 
         let mut carriers: Vec<InternalCarrier> = self.config.carriers.iter().enumerate().map(|(i, cfg)| {
@@ -287,11 +287,10 @@ impl MultiCarrierMixer {
                 CarrierType::Isochronic => {
                     let d = (cfg.carrier_hz / sr * scale) as u32;
                     let p = (offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
-                    let pulse_period = 1.0 / cfg.beat_hz;
-                    let on_time = pulse_period * cfg.duty_cycle.clamp(0.0, 1.0);
-                    let dt = 1.0 / sr;
-                    let half_edge = (cfg.edge_samples as f64 * dt).min(on_time * 0.5);
-                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt }
+                    let pulse_d = (cfg.beat_hz / sr * scale) as u32;
+                    let on_phase = (cfg.duty_cycle.clamp(0.0, 1.0) * scale) as u32;
+                    let edge_phase = (cfg.edge_samples as f64 / sr * scale) as u32;
+                    InternalCarrier::Isochronic { d, p, amp, pulse_d, pulse_p: 0, on_phase, edge_phase }
                 }
             }
         }).collect();
@@ -302,7 +301,7 @@ impl MultiCarrierMixer {
         for j in 0..num_samples {
             let mut l_acc = 0.0f32;
             let mut r_acc = 0.0f32;
-            let t = j as f64 / sr;
+            
             
             for c in carriers.iter_mut() {
                 match c {
@@ -318,12 +317,17 @@ impl MultiCarrierMixer {
                         *p_l = p_l.wrapping_add(*d_l);
                         *p_r = p_r.wrapping_add(*d_r);
                     }
-                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt: _ } => {
-                        let cycle_pos = t % *pulse_period;
-                        let envelope = if cycle_pos >= *on_time { 0.0 }
-                            else if cycle_pos < *half_edge { 0.5 * (1.0 - (std::f64::consts::PI * cycle_pos / *half_edge).cos()) }
-                            else if cycle_pos > *on_time - *half_edge { 0.5 * (1.0 - (std::f64::consts::PI * (*on_time - cycle_pos) / *half_edge).cos()) }
-                            else { 1.0 };
+                    InternalCarrier::Isochronic { d, p, amp, pulse_d, pulse_p, on_phase, edge_phase } => {
+                        let envelope = if *pulse_p >= *on_phase { 0.0 }
+                            else if *pulse_p < *edge_phase && *edge_phase > 0 {
+                                
+                                // Simplified ramp: use SIN_LUT for cosine too
+                                // cos(x) = sin(x + PI/2)
+                                // 0.5 * (1 - cos(PI * pulse_p / edge_phase))
+                                0.5 * (1.0 - (std::f64::consts::PI * *pulse_p as f64 / *edge_phase as f64).cos())
+                            } else if *pulse_p > *on_phase - *edge_phase && *edge_phase > 0 {
+                                0.5 * (1.0 - (std::f64::consts::PI * (*on_phase - *pulse_p) as f64 / *edge_phase as f64).cos())
+                            } else { 1.0 };
                         
                         let idx = (*p >> 19) as usize;
                         let frac = (*p & 0x7FFFF) as f32 / 524288.0;
@@ -332,6 +336,7 @@ impl MultiCarrierMixer {
                         l_acc += sample;
                         r_acc += sample;
                         *p = p.wrapping_add(*d);
+                        *pulse_p = pulse_p.wrapping_add(*pulse_d);
                     }
                 }
             }
