@@ -15,7 +15,7 @@ use fluctara_ssgf::GradientMethod;
 use fluctara_ssgf::costs::{
     CostWeights, compute_costs, cost_c8_phase, cost_c10_boundary, cost_micro, regularise_graph,
 };
-use fluctara_ssgf::decoder::{
+use fluctara_ssgf::decoder::{gradient_analytic_rbf, 
     decode_gram_softplus, decode_rbf, gradient_analytic_gram, gradient_fd,
 };
 use fluctara_ssgf::engine::{SSGFConfig, SSGFEngine};
@@ -402,7 +402,22 @@ criterion_group!(
     bench_compute_costs_all,
 );
 
-criterion_group!(gradient, bench_gradient_fd, bench_gradient_analytic_gram,);
+
+fn bench_gradient_analytic_rbf(c: &mut Criterion) {
+    let n = 16;
+    let d = 8;
+    let z = vec![0.1; n * d];
+    let w = vec![0.5; n * n];
+    let mask = vec![false; n];
+    let weights = fluctara_ssgf::costs::CostWeights::default();
+    let mut du_dw = vec![0.0; n * n];
+    c.bench_function("gradient_analytic_rbf_128dim", |b| {
+        b.iter(|| gradient_analytic_rbf(black_box(&z), n, 1.0, black_box(&w), black_box(&mask), black_box(&weights), &mut du_dw))
+    });
+}
+
+criterion_group!(gradient, bench_gradient_fd, bench_gradient_analytic_gram,
+    bench_gradient_analytic_rbf,);
 
 criterion_group!(
     engine,

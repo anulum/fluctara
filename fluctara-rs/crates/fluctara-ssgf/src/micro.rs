@@ -61,8 +61,8 @@ impl MicroCycleEngine {
         let sqrt_dt = self.dt_micro.sqrt();
         let tau = std::f64::consts::TAU;
 
-        let mut s_j = vec![0.0; n];
-        let mut c_j = vec![0.0; n];
+        let mut s_j = [0.0; 16];
+        let mut c_j = [0.0; 16];
         for j in 0..n {
             s_j[j] = theta[j].sin();
             c_j[j] = theta[j].cos();
