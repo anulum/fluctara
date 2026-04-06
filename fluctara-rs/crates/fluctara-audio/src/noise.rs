@@ -55,14 +55,18 @@ impl Rng {
     fn next_f64(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
     }
+
+    fn next_f32(&mut self) -> f32 {
+        (self.next_u64() >> 40) as f32 / 16777216.0 * 2.0 - 1.0
+    }
 }
 
 pub struct NoiseGenerator {
     rng: Rng,
     // Pink noise state (Paul Kellet 3-tap IIR)
-    pink_b0: f64,
-    pink_b1: f64,
-    pink_b2: f64,
+    pink_b0: f32,
+    pink_b1: f32,
+    pink_b2: f32,
     // Brown noise state
     brown_acc: f64,
     // Blue/violet state
@@ -74,9 +78,9 @@ impl NoiseGenerator {
     pub fn new(seed: u64) -> Self {
         Self {
             rng: Rng::new(seed),
-            pink_b0: 0.0,
-            pink_b1: 0.0,
-            pink_b2: 0.0,
+            pink_b0: 0.0f32,
+            pink_b1: 0.0f32,
+            pink_b2: 0.0f32,
             brown_acc: 0.0,
             prev_white: 0.0,
             prev_blue: 0.0,
@@ -124,21 +128,23 @@ impl NoiseGenerator {
     }
 
     fn gen_white(&mut self, amp: f64, out: &mut [f32]) {
+        let amp_f32 = amp as f32;
         for s in out.iter_mut() {
-            *s = (amp * self.rng.next_f64()) as f32;
+            *s = amp_f32 * self.rng.next_f32();
         }
     }
 
     // Paul Kellet pink noise filter.
     // Coefficients from musicdsp.org (widely used in audio DSP).
     fn gen_pink(&mut self, amp: f64, out: &mut [f32]) {
+        let amp_f32 = amp as f32;
         for s in out.iter_mut() {
-            let white = self.rng.next_f64();
+            let white = self.rng.next_f32();
             self.pink_b0 = 0.99765 * self.pink_b0 + white * 0.0990460;
             self.pink_b1 = 0.96300 * self.pink_b1 + white * 0.2965164;
             self.pink_b2 = 0.57000 * self.pink_b2 + white * 1.0526913;
             let pink = self.pink_b0 + self.pink_b1 + self.pink_b2 + white * 0.1848;
-            *s = (amp * pink * 0.11) as f32;
+            *s = amp_f32 * pink * 0.11;
         }
     }
 
