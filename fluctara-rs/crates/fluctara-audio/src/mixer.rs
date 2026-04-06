@@ -355,13 +355,17 @@ impl MultiCarrierMixer {
             return;
         }
         let n = left.len();
+        let pi = std::f64::consts::PI;
+        let inv_ramp = 1.0 / ramp_samples as f64;
         for i in 0..ramp_samples {
-            let env = (0.5 * (1.0 - (std::f64::consts::PI * i as f64 / ramp_samples as f64).cos()))
-                as f32;
-            left[i] *= env;
-            right[i] *= env;
-            left[n - 1 - i] *= env;
-            right[n - 1 - i] *= env;
+            let theta = pi * i as f64 * inv_ramp;
+            // fast_sin expects raw radians
+            let env = 0.5 * (1.0 - crate::fast_sin(theta + std::f64::consts::FRAC_PI_2) as f64);
+            let env_f32 = env as f32;
+            left[i] *= env_f32;
+            right[i] *= env_f32;
+            left[n - 1 - i] *= env_f32;
+            right[n - 1 - i] *= env_f32;
         }
     }
 }
