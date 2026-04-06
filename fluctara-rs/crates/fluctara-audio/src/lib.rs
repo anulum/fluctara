@@ -40,7 +40,7 @@ pub use vibrana::{VibranaSyncResult, sync_with_entrainment};
 pub use webxr::{XRMapper, XRNode};
 
 const SIN_LUT_SIZE: usize = 8192;
-static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
+pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
     (0..=SIN_LUT_SIZE)
         .map(|i| (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32)
         .collect()

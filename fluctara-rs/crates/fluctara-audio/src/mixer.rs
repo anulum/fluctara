@@ -11,7 +11,6 @@
 //! Combines multiple binaural/isochronic carriers into a stereo mix.
 //! Applies per-carrier amplitude weighting and session envelope (ramp in/out).
 
-use rayon::prelude::*;
 use std::f64::consts::TAU;
 
 use serde::{Deserialize, Serialize};
@@ -253,22 +252,23 @@ impl MultiCarrierMixer {
         outputs
     }
 
-    pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
-        let mut left = vec![0.0f32; num_samples];
-        let mut right = vec![0.0f32; num_samples];
-
+        pub fn generate(&self, num_samples: usize) -> (Vec<f32>, Vec<f32>) {
         if self.config.carriers.is_empty() {
-            return (left, right);
+            return (vec![0.0f32; num_samples], vec![0.0f32; num_samples]);
         }
 
         let n = self.config.carriers.len();
         let phase_offsets = Self::golden_phase_offsets(n);
-        // Equal amplitude weighting, scaled by master amplitude
         let weight = self.config.master_amplitude / (n as f32).sqrt();
+        let sr = self.config.sample_rate as f64;
+        let scale = 4294967296.0;
 
-        let mut carrier_l = vec![0.0f32; num_samples];
+        enum InternalCarrier {
+            Binaural { d_l: u32, d_r: u32, p_l: u32, p_r: u32, amp: f32 },
+            Isochronic { d: u32, p: u32, amp: f32, pulse_period: f64, on_time: f64, half_edge: f64, dt: f64 },
+        }
 
-        for (i, cfg) in self.config.carriers.iter().enumerate() {
+        let mut carriers: Vec<InternalCarrier> = self.config.carriers.iter().enumerate().map(|(i, cfg)| {
             let loudness_gain = if self.config.loudness_normalise {
                 db_to_linear(iso226_compensation_db(cfg.carrier_hz)) as f32
             } else {
@@ -276,42 +276,72 @@ impl MultiCarrierMixer {
             };
             let amp = cfg.amplitude * weight * loudness_gain.clamp(0.1, 3.0);
             let offset = phase_offsets[i];
-
+            
             match cfg.carrier_type {
                 CarrierType::Binaural => {
-                    self.binaural.generate_add_into(
-                        cfg.carrier_hz,
-                        cfg.beat_hz,
-                        amp,
-                        offset,
-                        &mut left,
-                        &mut right,
-                    );
+                    let d_l = (cfg.carrier_hz / sr * scale) as u32;
+                    let d_r = ((cfg.carrier_hz + cfg.beat_hz) / sr * scale) as u32;
+                    let p = (offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
+                    InternalCarrier::Binaural { d_l, d_r, p_l: p, p_r: p, amp }
                 }
                 CarrierType::Isochronic => {
-                    self.isochronic.generate_into(
-                        cfg.carrier_hz,
-                        cfg.beat_hz,
-                        amp,
-                        cfg.duty_cycle,
-                        cfg.edge_samples,
-                        &mut carrier_l,
-                    );
-                    // Isochronic is mono — duplicate to both channels
-                    for j in 0..num_samples {
-                        left[j] += carrier_l[j];
-                        right[j] += carrier_l[j];
+                    let d = (cfg.carrier_hz / sr * scale) as u32;
+                    let p = (offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
+                    let pulse_period = 1.0 / cfg.beat_hz;
+                    let on_time = pulse_period * cfg.duty_cycle.clamp(0.0, 1.0);
+                    let dt = 1.0 / sr;
+                    let half_edge = (cfg.edge_samples as f64 * dt).min(on_time * 0.5);
+                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt: _ }
+                }
+            }
+        }).collect();
+
+        let mut left = vec![0.0f32; num_samples];
+        let mut right = vec![0.0f32; num_samples];
+
+        for j in 0..num_samples {
+            let mut l_acc = 0.0f32;
+            let mut r_acc = 0.0f32;
+            let t = j as f64 / sr;
+            
+            for c in carriers.iter_mut() {
+                match c {
+                    InternalCarrier::Binaural { d_l, d_r, p_l, p_r, amp } => {
+                        let idx_l = (*p_l >> 19) as usize;
+                        let frac_l = (*p_l & 0x7FFFF) as f32 / 524288.0;
+                        l_acc += *amp * (crate::SIN_LUT[idx_l] + (crate::SIN_LUT[idx_l + 1] - crate::SIN_LUT[idx_l]) * frac_l);
+
+                        let idx_r = (*p_r >> 19) as usize;
+                        let frac_r = (*p_r & 0x7FFFF) as f32 / 524288.0;
+                        r_acc += *amp * (crate::SIN_LUT[idx_r] + (crate::SIN_LUT[idx_r + 1] - crate::SIN_LUT[idx_r]) * frac_r);
+
+                        *p_l = p_l.wrapping_add(*d_l);
+                        *p_r = p_r.wrapping_add(*d_r);
+                    }
+                    InternalCarrier::Isochronic { d, p, amp, pulse_period, on_time, half_edge, dt: _ } => {
+                        let cycle_pos = t % *pulse_period;
+                        let envelope = if cycle_pos >= *on_time { 0.0 }
+                            else if cycle_pos < *half_edge { 0.5 * (1.0 - (std::f64::consts::PI * cycle_pos / *half_edge).cos()) }
+                            else if cycle_pos > *on_time - *half_edge { 0.5 * (1.0 - (std::f64::consts::PI * (*on_time - cycle_pos) / *half_edge).cos()) }
+                            else { 1.0 };
+                        
+                        let idx = (*p >> 19) as usize;
+                        let frac = (*p & 0x7FFFF) as f32 / 524288.0;
+                        let carrier = (crate::SIN_LUT[idx] + (crate::SIN_LUT[idx + 1] - crate::SIN_LUT[idx]) * frac) as f64;
+                        let sample = (*amp as f64 * envelope * carrier) as f32;
+                        l_acc += sample;
+                        r_acc += sample;
+                        *p = p.wrapping_add(*d);
                     }
                 }
             }
+            left[j] = l_acc;
+            right[j] = r_acc;
         }
 
-        // Apply session ramp envelope
         self.apply_ramp(&mut left, &mut right);
-
         (left, right)
     }
-
     /// Apply raised-cosine ramp at start and end of buffers.
     fn apply_ramp(&self, left: &mut [f32], right: &mut [f32]) {
         let ramp_samples = (self.config.ramp_seconds * self.config.sample_rate as f64) as usize;
