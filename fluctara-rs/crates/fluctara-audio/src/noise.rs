@@ -157,23 +157,25 @@ impl NoiseGenerator {
         }
     }
 
-    fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
+        fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
+        let amp_f32 = amp as f32;
         for s in out.iter_mut() {
-            let white = self.rng.next_f64();
-            let blue = white - self.prev_white;
-            self.prev_white = white;
-            *s = (amp * blue * 0.5) as f32;
+            let white = self.rng.next_f32();
+            let blue = white - self.prev_white as f32;
+            self.prev_white = white as f64;
+            *s = amp_f32 * blue * 0.5f32;
         }
     }
 
-    fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
+        fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
+        let amp_f32 = amp as f32;
         for s in out.iter_mut() {
-            let white = self.rng.next_f64();
-            let blue = white - self.prev_white;
-            let violet = blue - self.prev_blue;
-            self.prev_white = white;
-            self.prev_blue = blue;
-            *s = (amp * violet * 0.25) as f32;
+            let white = self.rng.next_f32();
+            let blue = white - self.prev_white as f32;
+            let violet = blue - self.prev_blue as f32;
+            self.prev_white = white as f64;
+            self.prev_blue = blue as f64;
+            *s = amp_f32 * violet * 0.25f32;
         }
     }
 }
@@ -194,13 +196,18 @@ pub fn apply_stochastic_resonance(signal: &[f32], noise_ratio: f64, seed: u64) -
     let noise_amp = (rms * ratio) as f32;
 
     let mut ng = NoiseGenerator::new(seed);
-    let noise = ng.generate(NoiseColor::Pink, noise_amp, signal.len());
-
-    signal
-        .iter()
-        .zip(noise.iter())
-        .map(|(&s, &n)| s + n)
-        .collect()
+    let mut result = signal.to_vec();
+    // We can't easily add pink noise directly into result because 
+    // gen_pink expects a clean buffer to write into.
+    // Wait! I can add a gen_pink_add_into if I want.
+    // But for now, let's just avoid the extra Vec if possible.
+    // Actually, gen_white/pink/etc. overwrite.
+    let mut noise = vec![0.0f32; signal.len()];
+    ng.generate_into(NoiseColor::Pink, noise_amp, &mut noise);
+    for (r, n) in result.iter_mut().zip(noise.iter()) {
+        *r += *n;
+    }
+    result
 }
 
 #[cfg(test)]
