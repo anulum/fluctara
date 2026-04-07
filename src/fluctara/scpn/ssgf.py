@@ -19,13 +19,13 @@ from typing import Any
 try:
     from fluctara_engine import RustSSGFEngine
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
 
 def _require_rust() -> None:
-    if not HAS_RUST:
+    if not _HAS_RUST:
         raise RuntimeError(
             "fluctara_engine not available. Build with: cd fluctara-rs && maturin develop --release"
         )

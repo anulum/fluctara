@@ -14,7 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from fluctara.scpn.ssgf import HAS_RUST, SSGFBridge
+from fluctara.scpn.ssgf import _HAS_RUST, SSGFBridge
 
 router = APIRouter(prefix="/api/v1/ssgf", tags=["ssgf"])
 
@@ -46,7 +46,7 @@ async def ssgf_init(
         pgbo_enabled=pgbo_enabled,
         seed=seed,
     )
-    return {"status": "initialized", "has_rust": HAS_RUST}
+    return {"status": "initialized", "has_rust": _HAS_RUST}
 
 
 @router.post("/step")

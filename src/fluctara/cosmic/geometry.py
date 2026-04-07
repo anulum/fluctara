@@ -9,7 +9,9 @@
 
 Coordinate transforms follow standard spherical astronomy (Meeus, Ch. 13).
 Frequency mappings assign brainwave-range Hz to celestial objects for CCW audio.
-"""
+
+Rust path: equatorial_to_ecliptic → py_equatorial_to_ecliptic,
+equatorial_to_galactic → py_equatorial_to_galactic."""
 
 from __future__ import annotations
 
@@ -17,6 +19,18 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
+
+try:
+    from fluctara_engine import (
+        py_equatorial_to_ecliptic as _rust_eq_to_ecl,
+    )
+    from fluctara_engine import (
+        py_equatorial_to_galactic as _rust_eq_to_gal,
+    )
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 
 OBLIQUITY = 23.439291  # J2000.0 mean obliquity, degrees — IAU 2006
 
@@ -78,6 +92,10 @@ class CosmicBody:
 
 
 def equatorial_to_ecliptic(eq: EquatorialCoord) -> EclipticCoord:
+    """Rust path: py_equatorial_to_ecliptic (Meeus Ch. 13)."""
+    if _HAS_RUST:
+        lon, lat = _rust_eq_to_ecl(eq.ra_degrees, eq.dec_degrees)
+        return EclipticCoord(lon, lat)
     ra = math.radians(eq.ra_degrees)
     dec = math.radians(eq.dec_degrees)
     obl = math.radians(OBLIQUITY)
@@ -94,6 +112,10 @@ GALACTIC_NORTH_DEC = 27.128336
 
 
 def equatorial_to_galactic(eq: EquatorialCoord) -> tuple[float, float]:
+    """Rust path: py_equatorial_to_galactic (Reid & Brunthaler 2004)."""
+    if _HAS_RUST:
+        l_deg, b_deg = _rust_eq_to_gal(eq.ra_degrees, eq.dec_degrees)
+        return float(l_deg), float(b_deg)
     ra = math.radians(eq.ra_degrees)
     dec = math.radians(eq.dec_degrees)
     ra0 = math.radians(GALACTIC_NORTH_RA)

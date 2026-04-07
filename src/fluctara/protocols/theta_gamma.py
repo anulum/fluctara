@@ -23,9 +23,9 @@ import numpy as np
 try:
     from fluctara_engine import py_measure_pac as _rust_measure_pac
 
-    HAS_RUST_PAC = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_PAC = False
+    _HAS_RUST = False
 
 
 class CouplingMode(StrEnum):
@@ -95,7 +95,7 @@ def measure_pac(
     Delegates to Rust ``py_measure_pac`` when the compiled extension is
     available, falling back to numpy otherwise.
     """
-    if HAS_RUST_PAC:
+    if _HAS_RUST:
         mi, pref, cs, tp, gp = _rust_measure_pac(
             eeg_data.tolist(), sample_rate, theta_band, gamma_band
         )

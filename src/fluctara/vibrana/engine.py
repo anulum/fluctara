@@ -26,9 +26,9 @@ try:
     from fluctara_engine import py_torus as _rust_torus
     from fluctara_engine import py_vibrana_sync as _rust_vibrana_sync
 
-    HAS_RUST_VIBRANA = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_VIBRANA = False
+    _HAS_RUST = False
 
 PHI = 1.6180339887498949
 THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
@@ -123,7 +123,7 @@ class VIBRANAEngine:
 
     def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
         """Map audio entrainment → visual parameters with safety clamping."""
-        if HAS_RUST_VIBRANA:
+        if _HAS_RUST:
             result = _rust_vibrana_sync(audio_freq, coherence)
             self._state.sync_frequency = result["visual_frequency"]
             self._state.coherence = coherence
@@ -191,7 +191,7 @@ class VIBRANAEngine:
         return self._calc_sri_yantra()
 
     def _calc_thirteen_fold(self) -> dict[str, Any]:
-        if HAS_RUST_VIBRANA:
+        if _HAS_RUST:
             pts = _rust_thirteen_fold()
             points = [{"x": x, "y": y, "petal": i} for i, (x, y) in enumerate(pts)]
             return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
@@ -202,7 +202,7 @@ class VIBRANAEngine:
         return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
 
     def _calc_flower_of_life(self) -> dict[str, Any]:
-        if HAS_RUST_VIBRANA:
+        if _HAS_RUST:
             pts = _rust_flower_of_life()  # Vec<(cx, cy, r)>
             circles = [{"cx": cx, "cy": cy, "r": r} for cx, cy, r in pts]
             return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
@@ -213,7 +213,7 @@ class VIBRANAEngine:
         return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
 
     def _calc_torus(self) -> dict[str, Any]:
-        if HAS_RUST_VIBRANA:
+        if _HAS_RUST:
             pts = _rust_torus(36, 18)  # (n_major, n_minor)
             points = [{"x": x, "y": y, "z": z} for x, y, z in pts]
             return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
@@ -233,7 +233,7 @@ class VIBRANAEngine:
         return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
 
     def _calc_metatron_cube(self) -> dict[str, Any]:
-        if HAS_RUST_VIBRANA:
+        if _HAS_RUST:
             pts = _rust_metatron_cube()
             verts = [{"x": x, "y": y} for x, y in pts]
             return {"pattern": "metatron_cube", "vertices": verts, "symmetry": 6}

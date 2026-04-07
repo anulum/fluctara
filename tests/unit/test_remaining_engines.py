@@ -1784,7 +1784,7 @@ class TestSCIP:
 # 31-32. audio/biometrics (Rust-dependent, test fallback paths only)
 # ---------------------------------------------------------------------------
 
-from fluctara.audio.engine import HAS_RUST as AUDIO_HAS_RUST
+from fluctara.audio.engine import _HAS_RUST as AUDIO_HAS_RUST
 from fluctara.audio.engine import stereo_to_wav_bytes
 
 
@@ -1805,7 +1805,7 @@ class TestAudio:
             AudioEngine()
 
 
-from fluctara.biometrics.engine import HAS_RUST as BIO_HAS_RUST
+from fluctara.biometrics.engine import _HAS_RUST as BIO_HAS_RUST
 
 
 class TestBiometrics:

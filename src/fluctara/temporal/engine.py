@@ -10,7 +10,8 @@
 Consolidates Babylon temporal system (macro-scale forecasting, historical
 event correlation) and temporal pattern intelligence (signal-level FFT,
 cross-correlation, template matching).
-"""
+
+Rust path: py_detect_cycles, py_detect_trend, py_cross_correlate, py_welch_psd."""
 
 from __future__ import annotations
 
@@ -25,10 +26,11 @@ try:
     from fluctara_engine import py_cross_correlate as _rust_cross_correlate
     from fluctara_engine import py_detect_cycles as _rust_detect_cycles
     from fluctara_engine import py_detect_trend as _rust_detect_trend
+    from fluctara_engine import py_welch_psd as _rust_welch_psd
 
-    HAS_RUST_TEMPORAL = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_TEMPORAL = False
+    _HAS_RUST = False
 
 HISTORICAL_EVENTS = [
     {
@@ -141,7 +143,7 @@ class TemporalEngine:
             return []
 
         # Rust path: returns Vec<(freq, period, amplitude, power)>
-        if HAS_RUST_TEMPORAL:
+        if _HAS_RUST:
             values = list(buf.values)
             ts = list(buf.timestamps)
             sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
@@ -204,7 +206,7 @@ class TemporalEngine:
             return {"direction": "stable", "strength": 0.0}
 
         # Rust path: returns (slope, strength, direction_int)
-        if HAS_RUST_TEMPORAL:
+        if _HAS_RUST:
             values = list(buf.values)
             slope, strength, direction_int = _rust_detect_trend(values)
             directions = {-1: "falling", 0: "stable", 1: "rising"}
@@ -279,7 +281,7 @@ class TemporalEngine:
                 v2 = list(b2.values)[-n:]
 
                 # Rust path: returns (coefficient, lag)
-                if HAS_RUST_TEMPORAL:
+                if _HAS_RUST:
                     coeff, lag = _rust_cross_correlate(v1, v2, max_lag)
                     if abs(coeff) > 0.3:
                         results.append(
@@ -359,6 +361,23 @@ class TemporalEngine:
             except ValueError:
                 pass
         return results
+
+    def welch_psd(
+        self,
+        signal_name: str,
+        segment_len: int = 256,
+    ) -> list[tuple[float, float]] | None:
+        """Welch's periodogram (frequencies, power density). Rust path: py_welch_psd."""
+        buf = self._buffers.get(signal_name)
+        if not buf or len(buf.values) < segment_len:
+            return None
+        if not _HAS_RUST:
+            return None
+        values = list(buf.values)
+        ts = list(buf.timestamps)
+        sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
+        freqs, powers = _rust_welch_psd(values, sr, segment_len)
+        return list(zip(freqs, powers, strict=True))
 
     def buffer_size(self, signal_name: str) -> int:
         buf = self._buffers.get(signal_name)

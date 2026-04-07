@@ -20,9 +20,9 @@ import numpy as np
 try:
     from fluctara_engine import RustBinauralGenerator, RustIsochronicGenerator
 
-    HAS_RUST_AUDIO = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_AUDIO = False
+    _HAS_RUST = False
 
 
 class GammaProtocolType(StrEnum):
@@ -110,8 +110,8 @@ class ClinicalProtocolEngine:
     def __init__(self, sample_rate: int = 44100):
         self._sr = sample_rate
         self._sessions: dict[str, ProtocolSession] = {}
-        self._rust_binaural = RustBinauralGenerator(sample_rate) if HAS_RUST_AUDIO else None
-        self._rust_isochronic = RustIsochronicGenerator(sample_rate) if HAS_RUST_AUDIO else None
+        self._rust_binaural = RustBinauralGenerator(sample_rate) if _HAS_RUST else None
+        self._rust_isochronic = RustIsochronicGenerator(sample_rate) if _HAS_RUST else None
 
     def generate_gamma(
         self, duration_s: float, config: GammaConfig | None = None

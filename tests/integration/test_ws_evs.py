@@ -13,11 +13,11 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.evs.engine import HAS_RUST
+from fluctara.evs.engine import _HAS_RUST
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
-pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 _app = None
 _token = None

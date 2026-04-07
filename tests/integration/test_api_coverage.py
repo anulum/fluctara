@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
-from fluctara.scpn.bridge import HAS_RUST
+from fluctara.scpn.bridge import _HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -3215,7 +3215,7 @@ class TestClinical:
 
 
 class TestSCPN:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_init_step_state(self, client):
         r = client.post("/api/v1/scpn/init")
         assert r.status_code == 200
@@ -3243,7 +3243,7 @@ class TestSCPN:
 
 
 class TestSSGF:
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_init_step_state(self, client):
         r = client.post("/api/v1/ssgf/init")
         assert r.status_code == 200

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from fluctara.audio.engine import (
-    HAS_RUST,
+    _HAS_RUST,
     AudioEngine,
     BinauralParams,
     ChaosParams,
@@ -24,7 +24,7 @@ def test_chaos_params_default():
     assert params.dt == 0.01
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos():
     engine = AudioEngine(44100)
     params = ChaosParams(attractor_type="lorenz", dt=0.01)
@@ -37,7 +37,7 @@ def test_audio_engine_generate_chaos():
     assert np.max(np.abs(signal)) <= 1.05
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos_all_types():
     engine = AudioEngine(44100)
     duration = 0.01
@@ -49,7 +49,7 @@ def test_audio_engine_generate_chaos_all_types():
         assert len(signal) == int(44100 * duration)
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_binaural_chaos():
     engine = AudioEngine(44100)
     p = BinauralParams(400, 10, 0.8)
@@ -59,7 +59,7 @@ def test_audio_engine_binaural_chaos():
     assert len(right) == 4410
 
 
-@pytest.mark.skipif(not HAS_RUST, reason="Rust engine not available")
+@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_isochronic_chaos():
     engine = AudioEngine(44100)
     p = IsochronicParams(340, 40, 0.6)

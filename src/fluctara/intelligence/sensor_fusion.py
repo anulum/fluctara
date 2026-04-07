@@ -20,9 +20,9 @@ from dataclasses import dataclass
 try:
     from fluctara_engine import py_fuse_weighted as _rust_fuse
 
-    HAS_RUST_FUSION = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_FUSION = False
+    _HAS_RUST = False
 
 # Device reliability priors (0-1), based on peer-reviewed validation studies
 _DEVICE_CONFIDENCE: dict[str, float] = {
@@ -106,7 +106,7 @@ class SignatureAggregator:
             read_conf = r.confidence if r.confidence is not None else 1.0
             weighted.append((r.value, dev_conf * read_conf))
 
-        if HAS_RUST_FUSION:
+        if _HAS_RUST:
             val, conf, count, agree, rej = _rust_fuse(weighted, self._outlier_z)
             return FusedReading(metric, val, conf, count, agree, rej)
 

@@ -23,14 +23,14 @@ from typing import Any
 try:
     from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
 
-    HAS_RUST_BREATH = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_BREATH = False
+    _HAS_RUST = False
 
 
 def _compute_coherence(rr_intervals_ms: list[float]) -> float:
     """Compute coherence from RR intervals. Delegates to Rust when available."""
-    if HAS_RUST_BREATH:
+    if _HAS_RUST:
         result: Any = _rust_hrv_coherence(rr_intervals_ms)
         return float(result[2]) if result is not None else 0.0
     n = len(rr_intervals_ms)

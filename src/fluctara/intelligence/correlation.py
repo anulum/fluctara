@@ -9,7 +9,9 @@
 
 Computes Pearson correlation matrix, lagged cross-correlations, and generates
 human-readable insights from signal co-occurrence patterns.
-"""
+
+Rust path: py_pearson_r (correlation coefficient),
+py_lagged_correlation (cross-correlation at multiple lags)."""
 
 from __future__ import annotations
 
@@ -17,11 +19,16 @@ import math
 from dataclasses import dataclass
 
 try:
-    from fluctara_engine import py_pearson_r as _rust_pearson_r
+    from fluctara_engine import (
+        py_lagged_correlation as _rust_lagged_corr,
+    )
+    from fluctara_engine import (
+        py_pearson_r as _rust_pearson_r,
+    )
 
-    HAS_RUST_CORR = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_CORR = False
+    _HAS_RUST = False
 
 
 @dataclass
@@ -49,7 +56,7 @@ def pearson_r(x: list[float], y: list[float]) -> float:
 
     Delegates to Rust when the compiled extension is available.
     """
-    if HAS_RUST_CORR:
+    if _HAS_RUST:
         return _rust_pearson_r(x, y)  # type: ignore[no-any-return]
     n = min(len(x), len(y))
     if n < 3:
@@ -121,11 +128,31 @@ class CorrelationEngine:
         """Compute cross-correlation at multiple lags to find lead/lag relationships.
 
         Positive lag means metric_a leads metric_b by N days.
+        Rust path: py_lagged_correlation (cross-correlation at multiple lags).
         """
         metrics = self._data.get(user_id, {})
         a_vals = metrics.get(metric_a, [])
         b_vals = metrics.get(metric_b, [])
         results: list[CorrelationResult] = []
+
+        if _HAS_RUST and len(a_vals) >= 3 and len(b_vals) >= 3:
+            raw = _rust_lagged_corr(a_vals, b_vals, self._max_lag)
+            for lag, r in raw:
+                n = min(len(a_vals), len(b_vals)) - abs(lag)
+                if n < 3:
+                    continue
+                results.append(
+                    CorrelationResult(
+                        metric_a=metric_a,
+                        metric_b=metric_b,
+                        r=round(r, 3),
+                        strength=_strength(r),
+                        direction=_direction(r),
+                        lag_days=lag,
+                        sample_size=n,
+                    )
+                )
+            return results
 
         for lag in range(-self._max_lag, self._max_lag + 1):
             if lag >= 0:

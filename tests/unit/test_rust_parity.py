@@ -42,11 +42,11 @@ try:
         py_voice_match,
     )
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
-needs_rust = pytest.mark.skipif(not HAS_RUST, reason="fluctara_engine not built")
+needs_rust = pytest.mark.skipif(not _HAS_RUST, reason="fluctara_engine not built")
 
 TOL = 1e-9
 

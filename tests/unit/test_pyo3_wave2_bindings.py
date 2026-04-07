@@ -16,11 +16,11 @@ import pytest
 try:
     import fluctara_engine
 
-    HAS_RUST = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST = False
+    _HAS_RUST = False
 
-pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust extension not built")
+pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust extension not built")
 
 
 class TestPyO3PermutationEntropy:

@@ -205,9 +205,9 @@ def test_stereo_to_wav_bytes_invalid_bit_depth():
 
 
 def test_audio_engine_requires_rust():
-    from fluctara.audio.engine import HAS_RUST, AudioEngine
+    from fluctara.audio.engine import _HAS_RUST, AudioEngine
 
-    if HAS_RUST:
+    if _HAS_RUST:
         return  # can't test absence when Rust is present
     with __import__("pytest").raises(RuntimeError, match="fluctara_engine not available"):
         AudioEngine()

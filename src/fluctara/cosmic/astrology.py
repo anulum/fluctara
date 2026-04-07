@@ -14,7 +14,10 @@ is cultural tradition. Do not use for clinical or medical decisions.
 
 Ephemeris uses simplified mean orbital elements (Meeus, Ch. 31).
 Aspect orbs follow standard practice (Houlding 2006).
-"""
+
+Rust path: _julian_day → py_julian_day, _planet_longitude → py_planet_longitude,
+all_positions → py_all_positions, detect_aspects → py_compute_aspects,
+_ascendant → py_ascendant."""
 
 from __future__ import annotations
 
@@ -23,6 +26,27 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+try:
+    from fluctara_engine import (
+        py_all_positions as _rust_all_positions,
+    )
+    from fluctara_engine import (
+        py_ascendant as _rust_ascendant,
+    )
+    from fluctara_engine import (
+        py_compute_aspects as _rust_compute_aspects,
+    )
+    from fluctara_engine import (
+        py_julian_day as _rust_julian_day,
+    )
+    from fluctara_engine import (
+        py_planet_longitude as _rust_planet_longitude,
+    )
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 
 
 class Planet(StrEnum):
@@ -161,6 +185,9 @@ class NatalChart:
 
 
 def _julian_day(dt: datetime) -> float:
+    """Rust path: py_julian_day (Meeus Ch. 7)."""
+    if _HAS_RUST:
+        return float(_rust_julian_day(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second))
     y, m = dt.year, dt.month
     if m <= 2:
         y -= 1
@@ -192,6 +219,12 @@ def _moon_longitude(d: float) -> float:
 
 
 def _planet_longitude(planet: Planet, d: float) -> float:
+    """Rust path: py_planet_longitude (Meeus Ch. 31, simplified elements)."""
+    if _HAS_RUST:
+        jd = d + J2000
+        result = _rust_planet_longitude(planet.value, jd)
+        if result is not None:
+            return float(result)
     if planet == Planet.SUN:
         return _sun_longitude(d)
     if planet == Planet.MOON:
@@ -227,6 +260,29 @@ def _is_retrograde(planet: Planet, dt: datetime) -> bool:
 
 
 def all_positions(dt: datetime) -> dict[Planet, PlanetPosition]:
+    """Rust path: py_all_positions (all planets at Julian Day)."""
+    if _HAS_RUST:
+        jd = _julian_day(dt)
+        raw = _rust_all_positions(jd)
+        positions = {}
+        for name, lon, sign_str, deg, speed in raw:
+            try:
+                planet = Planet(name)
+            except ValueError:
+                continue
+            positions[planet] = PlanetPosition(
+                planet=planet,
+                longitude=lon,
+                sign=(
+                    ZodiacSign(sign_str)
+                    if sign_str in ZodiacSign.__members__.values()
+                    else _sign(lon)
+                ),
+                degree_in_sign=deg,
+                retrograde=speed < 0,
+                speed=speed,
+            )
+        return positions
     d = _days_j2000(dt)
     positions = {}
     for p in Planet:
@@ -248,7 +304,10 @@ def _local_sidereal_time(dt: datetime, longitude: float) -> float:
     return ((gst + longitude) % 360) / 15.0
 
 
-def _ascendant(lst_h: float, lat: float) -> float:
+def _ascendant(lst_h: float, lat: float, jd: float = 0.0, lon: float = 0.0) -> float:
+    """Rust path: py_ascendant (rising sign calculation)."""
+    if _HAS_RUST and jd > 0:
+        return float(_rust_ascendant(jd, lon, lat))
     lst = math.radians(lst_h * 15)
     la = math.radians(lat)
     obl = math.radians(23.4393)
@@ -279,7 +338,7 @@ def _midheaven(lst_h: float) -> float:
 
 def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
     lst = _local_sidereal_time(dt, lon)
-    asc = _ascendant(lst, lat)
+    asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
     idx = int(asc / 30) % 12
     houses = [House(i + 1, ((idx + i) % 12) * 30.0, SIGN_LIST[(idx + i) % 12]) for i in range(12)]
@@ -288,14 +347,15 @@ def whole_sign_houses(dt: datetime, lat: float, lon: float) -> tuple[float, floa
 
 def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
     lst = _local_sidereal_time(dt, lon)
-    asc = _ascendant(lst, lat)
+    asc = _ascendant(lst, lat, _julian_day(dt), lon)
     mc = _midheaven(lst)
     houses = [House(i + 1, (asc + i * 30) % 360, _sign((asc + i * 30) % 360)) for i in range(12)]
     return asc, mc, houses
 
 
 def detect_aspects(
-    positions: dict[Planet, PlanetPosition], include_minor: bool = True
+    positions: dict[Planet, PlanetPosition],
+    include_minor: bool = True,
 ) -> list[Aspect]:
     planets = list(positions.keys())
     results = []
@@ -371,12 +431,32 @@ class AstrologyEngine:
         tz_offset: float = 0,
         house_system: str = "whole_sign",
     ) -> NatalChart:
+        """Rust path: py_all_positions + py_compute_aspects for chart data."""
         positions = all_positions(dt)
         if house_system == "equal":
             asc, mc, houses = equal_houses(dt, lat, lon)
         else:
             asc, mc, houses = whole_sign_houses(dt, lat, lon)
-        aspects = detect_aspects(positions)
+        if _HAS_RUST:
+            jd = _julian_day(dt)
+            raw_aspects = _rust_compute_aspects(jd)
+            aspects = []
+            for p1_name, p2_name, asp_type, orb_val, strength in raw_aspects:
+                try:
+                    aspects.append(
+                        Aspect(
+                            Planet(p1_name),
+                            Planet(p2_name),
+                            asp_type,
+                            round(orb_val, 2),
+                            False,
+                            round(strength, 3),
+                        )
+                    )
+                except ValueError:
+                    continue
+        else:
+            aspects = detect_aspects(positions)
         patterns = detect_patterns(aspects)
         return NatalChart(
             dt=dt,

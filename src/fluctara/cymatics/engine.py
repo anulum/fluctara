@@ -25,9 +25,9 @@ try:
         py_lissajous_pattern as _rust_lissajous,
     )
 
-    HAS_RUST_CYMATICS = True
+    _HAS_RUST = True
 except ImportError:
-    HAS_RUST_CYMATICS = False
+    _HAS_RUST = False
 
 
 class PatternType(StrEnum):
@@ -44,7 +44,7 @@ class CymaticsEngine:
 
     def chladni(self, m: int = 3, n: int = 5, frequency: float = 440.0) -> dict[str, Any]:
         """Chladni plate pattern: cos(m*pi*x)*cos(n*pi*y) - cos(n*pi*x)*cos(m*pi*y) = 0"""
-        if HAS_RUST_CYMATICS:
+        if _HAS_RUST:
             flat = _rust_chladni(self._res, n, m, frequency)
             data = [flat[i * self._res : (i + 1) * self._res] for i in range(self._res)]
             nodal = sum(1 for v in flat if abs(v) < 0.05) / len(flat)
@@ -78,7 +78,7 @@ class CymaticsEngine:
         self, frequency: float = 80.0, amplitude: float = 0.8, viscosity: float = 0.1
     ) -> dict[str, Any]:
         """Faraday wave pattern on circular domain."""
-        if HAS_RUST_CYMATICS:
+        if _HAS_RUST:
             flat = _rust_faraday(self._res, frequency, viscosity)
             data = [flat[i * self._res : (i + 1) * self._res] for i in range(self._res)]
             return {
@@ -107,7 +107,7 @@ class CymaticsEngine:
     def lissajous(
         self, freq_x: float = 3.0, freq_y: float = 4.0, phase: float = 0.0, n_points: int = 1000
     ) -> dict[str, Any]:
-        if HAS_RUST_CYMATICS:
+        if _HAS_RUST:
             pts = _rust_lissajous(freq_x, freq_y, phase, n_points)
             return {
                 "type": "lissajous",

@@ -5,7 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""Predictive wellness AI: trend analysis, forecasting, risk assessment, recommendations."""
+"""Predictive wellness AI: trend analysis, forecasting, risk assessment, recommendations.
+
+Rust path: py_risk_score (weighted dot product, clamped 0–1),
+py_risk_level (score → Low/Moderate/High/Critical classification)."""
 
 from __future__ import annotations
 
@@ -15,6 +18,18 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+try:
+    from fluctara_engine import (
+        py_risk_level as _rust_risk_level,
+    )
+    from fluctara_engine import (
+        py_risk_score as _rust_risk_score,
+    )
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 
 
 class PredictionType(StrEnum):
@@ -315,6 +330,30 @@ _RISK_CONFIGS: dict[str, dict[str, Any]] = {
 
 
 class RiskAssessor:
+    """Rust path: py_risk_score for weighted scoring, py_risk_level for classification."""
+
+    @staticmethod
+    def quick_risk_score(features: list[float], weights: list[float]) -> float:
+        """Weighted dot product risk score (0–1). Rust path: py_risk_score."""
+        if _HAS_RUST:
+            return float(_rust_risk_score(features, weights))
+        n = min(len(features), len(weights))
+        dot = sum(f * w for f, w in zip(features[:n], weights[:n], strict=True))
+        return max(0.0, min(1.0, dot))
+
+    @staticmethod
+    def quick_risk_level(score: float) -> str:
+        """Score → risk classification. Rust path: py_risk_level."""
+        if _HAS_RUST:
+            return str(_rust_risk_level(score))
+        if score >= 0.8:
+            return "critical"
+        if score >= 0.6:
+            return "high"
+        if score >= 0.3:
+            return "moderate"
+        return "low"
+
     def assess_risk(self, risk_type: str, indicators: dict[str, float]) -> RiskAssessment:
         cfg = _RISK_CONFIGS.get(risk_type)
         if cfg is None:

@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
-from fluctara.scpn.bridge import HAS_RUST
+from fluctara.scpn.bridge import _HAS_RUST
 from fluctara.server import _AUTH_SECRET, create_app
 
 _TEST_TOKEN = None
@@ -186,7 +186,7 @@ class TestWSEntrainment:
             resp = ws.receive_json()
             assert resp["type"] == "stopped"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
         with client.websocket_connect(_ws_url("/ws/entrainment")) as ws:
             ws.send_json({"action": "start", "protocol_id": "instant_calm"})
@@ -245,14 +245,14 @@ class TestWSEVS:
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_baseline_start_auto_init(self, client):
         with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "baseline_start"})
             resp = ws.receive_json()
             assert resp["type"] == "baseline_started"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_start_auto_init(self, client):
         with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json({"action": "start", "target_hz": 10.0})
@@ -265,7 +265,7 @@ class TestWSEVS:
             resp = ws.receive_json()
             assert resp["type"] == "reset"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_full_flow(self, client):
         with client.websocket_connect(_ws_url("/ws/evs")) as ws:
             ws.send_json(
@@ -375,7 +375,7 @@ class TestWSSCPN:
             resp = ws.receive_json()
             assert resp["type"] == "reset"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
         with client.websocket_connect(_ws_url("/ws/scpn")) as ws:
             ws.send_json({"action": "init", "dt": 0.01})
@@ -427,7 +427,7 @@ class TestWSSSGF:
             resp = ws.receive_json()
             assert resp["type"] == "error"
 
-    @pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
+    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
     def test_full_lifecycle(self, client):
         with client.websocket_connect(_ws_url("/ws/ssgf")) as ws:
             ws.send_json(

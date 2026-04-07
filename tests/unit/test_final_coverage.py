@@ -349,10 +349,10 @@ class TestCollabEngine:
 
 class TestBiometricsEngine:
     def test_import_error_path(self):
-        """Cover lines 26-27 (HAS_RUST=False) and 32 (_require_rust)."""
-        from fluctara.biometrics.engine import HAS_RUST, _require_rust
+        """Cover lines 26-27 (_HAS_RUST=False) and 32 (_require_rust)."""
+        from fluctara.biometrics.engine import _HAS_RUST, _require_rust
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -362,7 +362,7 @@ class TestBiometricsEngine:
         """Cover line 81-82 (phi_approximation requires rust)."""
         from fluctara.biometrics import engine
 
-        if not engine.HAS_RUST:
+        if not engine._HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -372,7 +372,7 @@ class TestBiometricsEngine:
         """Cover line 91-92 (biquad_filter requires rust)."""
         from fluctara.biometrics import engine
 
-        if not engine.HAS_RUST:
+        if not engine._HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -382,7 +382,7 @@ class TestBiometricsEngine:
         """Cover lines 121-133 (ClosedLoopEngine methods)."""
         from fluctara.biometrics import engine
 
-        if not engine.HAS_RUST:
+        if not engine._HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -396,9 +396,9 @@ class TestBiometricsEngine:
 
 class TestAudioEngine:
     def test_import_error_path(self):
-        from fluctara.audio.engine import HAS_RUST, _require_rust
+        from fluctara.audio.engine import _HAS_RUST, _require_rust
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -407,7 +407,7 @@ class TestAudioEngine:
     def test_engine_no_rust(self):
         from fluctara.audio import engine
 
-        if not engine.HAS_RUST:
+        if not engine._HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -421,9 +421,9 @@ class TestAudioEngine:
 
 class TestEVSEngine:
     def test_require_rust(self):
-        from fluctara.evs.engine import HAS_RUST, _require_rust
+        from fluctara.evs.engine import _HAS_RUST, _require_rust
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -437,9 +437,9 @@ class TestEVSEngine:
 
 class TestEntrainmentEngine:
     def test_require_rust(self):
-        from fluctara.entrainment.engine import HAS_RUST, _require_rust
+        from fluctara.entrainment.engine import _HAS_RUST, _require_rust
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -453,9 +453,9 @@ class TestEntrainmentEngine:
 
 class TestSSGF:
     def test_require_rust(self):
-        from fluctara.scpn.ssgf import HAS_RUST, _require_rust
+        from fluctara.scpn.ssgf import _HAS_RUST, _require_rust
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
@@ -469,9 +469,9 @@ class TestSSGF:
 
 class TestSCPNBridge:
     def test_require_rust(self):
-        from fluctara.scpn.bridge import HAS_RUST
+        from fluctara.scpn.bridge import _HAS_RUST
 
-        if not HAS_RUST:
+        if not _HAS_RUST:
             import pytest
 
             with pytest.raises(RuntimeError):
