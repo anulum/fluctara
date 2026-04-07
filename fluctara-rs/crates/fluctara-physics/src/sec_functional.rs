@@ -95,7 +95,7 @@ impl SECFunctional {
             sum_cos_cos += c_i[i] * row_cos;
             sum_sin_sin += s_i[i] * row_sin;
         }
-        
+
         (self.knm_total - (sum_cos_cos + sum_sin_sin)).max(0.0)
     }
 

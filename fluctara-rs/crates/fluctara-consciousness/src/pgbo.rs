@@ -130,9 +130,9 @@ impl PGBOEngine {
             self.u_norm *= scale;
         }
 
-                // Induced metric perturbation: h_munu = kappa * u_mu outer u_mu
+        // Induced metric perturbation: h_munu = kappa * u_mu outer u_mu
         let u_sq = self.u_norm * self.u_norm;
-        
+
         for i in 0..d {
             let ui = self.u_mu[i];
             for j in 0..d {

@@ -43,12 +43,6 @@ pub fn softplus_deriv(x: f64) -> f64 {
     }
 }
 
-/// Fill a symmetric n×n matrix `a_out` from upper-triangle vector z.
-///
-/// z must have length n*(n-1)/2.
-/// a_out must have length n*n (row-major).
-
-
 /// Decode z → W via Gram-softplus.
 ///
 /// W = softplus(A) where A is symmetric from z, then diag(W) = 0.
@@ -275,7 +269,7 @@ pub fn gradient_analytic_rbf(
             let zj = z_chunks[j];
             let du_ij = du_dw[i * n + j] + du_dw[j * n + i];
             let factor = du_ij * w[i * n + j] * inv_sigma2;
-            
+
             for dd in 0..d {
                 let diff = zj[dd] - zi[dd];
                 grad[i * d + dd] += factor * diff;

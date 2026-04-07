@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Soundscape Generator
 
 //! AI-generated ambient soundscapes: rain, ocean, forest, wind, drone, singing bowls.
@@ -62,7 +65,7 @@ pub fn generate_soundscape(
             for s in &mut samples {
                 b0 = 0.99886 * b0 + *s * 0.0555179;
                 b1 = 0.99332 * b1 + *s * 0.0750759;
-                b2 = 0.96900 * b2 + *s * 0.1538520;
+                b2 = 0.96900 * b2 + *s * 0.153_852;
                 *s = b0 + b1 + b2 + *s * 0.5362;
             }
         }

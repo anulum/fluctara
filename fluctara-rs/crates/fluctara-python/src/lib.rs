@@ -2682,7 +2682,12 @@ fn py_generate_soundscape(
     seed: u64,
 ) -> (Vec<f64>, f64) {
     let st = fluctara_audio::SoundscapeType::parse(soundscape_type);
-    fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed)
+    let (samples_f32, peak_f32) =
+        fluctara_audio::generate_soundscape(st, sample_rate, duration_s, intensity, seed);
+    (
+        samples_f32.into_iter().map(|s| s as f64).collect(),
+        peak_f32 as f64,
+    )
 }
 
 // ─── Temporal Intelligence ─────────────────────────────────────────

@@ -13,7 +13,7 @@
 
 use std::f64::consts::{PI, TAU};
 
-use crate::{DEFAULT_SAMPLE_RATE, SIN_LUT, SIN_LUT_SIZE};
+use crate::DEFAULT_SAMPLE_RATE;
 
 pub struct IsochronicGenerator {
     sample_rate: u32,
@@ -37,7 +37,7 @@ impl IsochronicGenerator {
     ///
     /// `duty_cycle` in [0, 1]: fraction of each pulse period that is "on".
     /// Edges are smoothed with a raised cosine over `edge_samples` samples.
-        pub fn generate_into(
+    pub fn generate_into(
         &self,
         carrier_hz: f64,
         pulse_hz: f64,
@@ -71,7 +71,7 @@ impl IsochronicGenerator {
             *sample = (amp * envelope * carrier as f64) as f32;
         }
     }
-        pub fn generate_add_into(
+    pub fn generate_add_into(
         &self,
         carrier_hz: f64,
         pulse_hz: f64,
@@ -105,7 +105,6 @@ impl IsochronicGenerator {
             *sample += (amp * envelope * carrier as f64) as f32;
         }
     }
-
 
     /// Generate isochronic tone, returning a mono buffer.
     /// Generate chaos-modulated isochronic tone.
@@ -234,6 +233,27 @@ mod tests {
         assert!(
             rms > 0.5,
             "rms={rms:.3}, expected >0.5 for continuous carrier"
+        );
+    }
+
+    #[test]
+    fn generate_into_matches_generate() {
+        let ig = IsochronicGenerator::default();
+        let buf1 = ig.generate(340.0, 40.0, 0.6, 0.5, 220, 4410);
+        let mut buf2 = vec![0.0f32; 4410];
+        ig.generate_into(340.0, 40.0, 0.6, 0.5, 220, &mut buf2);
+        assert_eq!(buf1, buf2);
+    }
+
+    #[test]
+    fn generate_add_into_accumulates() {
+        let ig = IsochronicGenerator::default();
+        let mut buf = vec![1.0f32; 4410];
+        ig.generate_add_into(340.0, 40.0, 0.6, 0.5, 220, &mut buf);
+        let changed = buf.iter().filter(|&&s| (s - 1.0).abs() > 1e-6).count();
+        assert!(
+            changed > 0,
+            "generate_add_into should add to existing buffer"
         );
     }
 

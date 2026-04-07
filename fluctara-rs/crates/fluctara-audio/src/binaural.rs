@@ -8,11 +8,9 @@
 
 //! Binaural beat generator.
 
-use std::f64::consts::TAU;
-use crate::{SIN_LUT, SIN_LUT_SIZE};
 use crate::DEFAULT_SAMPLE_RATE;
-
-
+use crate::SIN_LUT;
+use std::f64::consts::TAU;
 
 pub struct BinauralGenerator {
     sample_rate: u32,
@@ -44,18 +42,18 @@ impl BinauralGenerator {
         debug_assert_eq!(left.len(), right.len());
         let sr = self.sample_rate as f64;
         let scale = 4294967296.0; // 2^32
-        
+
         let d_phase_l = (carrier_hz / sr * scale) as u32;
         let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
-        
+
         let mut phase_l = (phase_offset.rem_euclid(TAU) / TAU * scale) as u32;
         let mut phase_r = phase_l; // same offset for both initially
-        
+
         let amp_f32 = amplitude;
-        
+
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             // Left
-                                    let idx_l = (phase_l >> 19) as usize;
+            let idx_l = (phase_l >> 19) as usize;
             let frac_bits_l = (phase_l & 0x7FFFF) as f32;
             *l += amp_f32 * (SIN_LUT[idx_l * 2] + SIN_LUT[idx_l * 2 + 1] * frac_bits_l);
 
@@ -83,13 +81,14 @@ impl BinauralGenerator {
         let mut right = vec![0.0f32; num_samples];
         let sr = self.sample_rate as f64;
         let scale = 4294967296.0;
-        
+
         let d_phase_l = (carrier_hz / sr * scale) as u32;
         let d_phase_r = ((carrier_hz + beat_hz) / sr * scale) as u32;
-        
-        let mut phase_l = (phase_offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
+
+        let mut phase_l =
+            (phase_offset.rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU * scale) as u32;
         let mut phase_r = phase_l;
-        
+
         let amp = amplitude as f64;
         let intensity = chaos_intensity as f64;
 
@@ -250,6 +249,23 @@ mod tests {
         assert_eq!(r.len(), 192000);
         assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
         assert!(r.iter().all(|&s| s.abs() <= 0.8 + 1e-6));
+    }
+
+    #[test]
+    fn chirped_sinusoidal_output_length() {
+        let bg = BinauralGenerator::default();
+        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.8, 2.0, 5.0, ChirpMode::Sinusoidal, 44100);
+        assert_eq!(l.len(), 44100);
+        assert_eq!(r.len(), 44100);
+        assert!(l.iter().all(|&s| s.abs() <= 0.8 + 1e-3));
+    }
+
+    #[test]
+    fn chirped_linear_bounded() {
+        let bg = BinauralGenerator::default();
+        let (l, r) = bg.generate_chirped(400.0, 10.0, 0.5, 3.0, 2.0, ChirpMode::Linear, 44100);
+        assert!(l.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
+        assert!(r.iter().all(|&s| s.abs() <= 0.5 + 1e-3));
     }
 
     #[test]

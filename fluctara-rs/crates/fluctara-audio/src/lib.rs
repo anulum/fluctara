@@ -8,8 +8,8 @@
 
 //! Audio synthesis engine for consciousness-grade entrainment.
 
-use std::f64::consts::TAU;
 use once_cell::sync::Lazy;
+use std::f64::consts::TAU;
 
 pub mod binaural;
 pub mod chaos;
@@ -44,7 +44,7 @@ pub static SIN_LUT: Lazy<Vec<f32>> = Lazy::new(|| {
         let v1 = (i as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
         let v2 = (((i + 1) % SIN_LUT_SIZE) as f64 * TAU / SIN_LUT_SIZE as f64).sin() as f32;
         table.push(v1);
-        table.push(((v2 - v1) * inv_frac_scale as f32));
+        table.push((v2 - v1) * inv_frac_scale as f32);
     }
     table
 });
@@ -55,7 +55,7 @@ pub fn fast_sin(x: f64) -> f32 {
     let idx_f = x_pos * (SIN_LUT_SIZE as f64 / TAU);
     let idx = (idx_f as usize).min(SIN_LUT_SIZE - 1);
     let frac = (idx_f - idx as f64) as f32;
-    
+
     let v1 = SIN_LUT[idx * 2];
     let diff_scaled = SIN_LUT[idx * 2 + 1];
     v1 + diff_scaled * (frac * 524288.0)
@@ -65,4 +65,68 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 44100;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::{FRAC_PI_2, PI, TAU};
+
+    #[test]
+    fn fast_sin_matches_std_at_key_points() {
+        let cases = [0.0, FRAC_PI_2, PI, 3.0 * FRAC_PI_2, TAU];
+        for &x in &cases {
+            let expected = x.sin() as f32;
+            let got = fast_sin(x);
+            assert!(
+                (got - expected).abs() < 1e-3,
+                "fast_sin({x}) = {got}, expected {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn fast_sin_negative_input() {
+        let x: f64 = -1.5;
+        let expected = x.sin() as f32;
+        let got = fast_sin(x);
+        assert!(
+            (got - expected).abs() < 1e-3,
+            "fast_sin({x}) = {got}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn fast_sin_large_input_wraps() {
+        let x = 100.0 * TAU + 0.5;
+        let expected = (0.5_f64).sin() as f32;
+        let got = fast_sin(x);
+        assert!(
+            (got - expected).abs() < 1e-3,
+            "fast_sin({x}) = {got}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn fast_sin_sweep_max_error_below_threshold() {
+        let n = 10000;
+        let mut max_err: f32 = 0.0;
+        for i in 0..n {
+            let x = i as f64 * TAU / n as f64;
+            let err = (fast_sin(x) - x.sin() as f32).abs();
+            if err > max_err {
+                max_err = err;
+            }
+        }
+        assert!(
+            max_err < 5e-3,
+            "fast_sin max error over full sweep: {max_err}"
+        );
+    }
+
+    #[test]
+    fn sin_lut_size_correct() {
+        assert_eq!(SIN_LUT_SIZE, 8192);
+        assert_eq!(SIN_LUT.len(), (SIN_LUT_SIZE + 1) * 2);
+    }
 }

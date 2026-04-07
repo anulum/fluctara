@@ -169,10 +169,10 @@ impl EVSEngine {
         }
 
         let signal_quality = signal_quality_metric(&samples);
-        
+
         // --- Optimised: compute power spectrum ONCE ---
         let (freqs, power) = self.eeg.power_spectrum(&samples);
-        
+
         let current = fluctara_signal::BandPower {
             delta: self.eeg.fft().band_power(&freqs, &power, 0.5, 4.0),
             theta: self.eeg.fft().band_power(&freqs, &power, 4.0, 8.0),
@@ -180,7 +180,7 @@ impl EVSEngine {
             beta: self.eeg.fft().band_power(&freqs, &power, 15.0, 30.0),
             gamma: self.eeg.fft().band_power(&freqs, &power, 30.0, 100.0),
         };
-        
+
         let target_power = current.power_for_band(target_band);
         let total_power = current.total();
 
@@ -198,8 +198,12 @@ impl EVSEngine {
 
         let (lo, hi) = target_band.freq_range();
         let band_width = hi - lo;
-        let spectral_peak_hz = self.eeg.fft().peak_frequency(&freqs, &power, lo, hi).unwrap_or(target_hz);
-        
+        let spectral_peak_hz = self
+            .eeg
+            .fft()
+            .peak_frequency(&freqs, &power, lo, hi)
+            .unwrap_or(target_hz);
+
         let peak_alignment = if band_width > 0.0 {
             (1.0 - (spectral_peak_hz - target_hz).abs() / band_width).max(0.0)
         } else {
@@ -241,7 +245,8 @@ impl EVSEngine {
         }
 
         let n = self.rolling_evs.len();
-        let confidence = (n as f64 / self.config.min_samples_for_score.max(1) as f64).min(1.0) * signal_quality;
+        let confidence =
+            (n as f64 / self.config.min_samples_for_score.max(1) as f64).min(1.0) * signal_quality;
         let is_verified = evs_score >= 50.0 && confidence >= 0.6;
 
         let rel = current.relative();
@@ -362,7 +367,9 @@ impl EVSEngine {
 /// Signal quality heuristic: 0-1 based on voltage variance.
 /// Good EEG: ~10-100 uV^2. Too low = flat line. Too high = noise.
 fn signal_quality_metric(samples: &[f64]) -> f64 {
-    if samples.is_empty() { return 0.0; }
+    if samples.is_empty() {
+        return 0.0;
+    }
     let n = samples.len() as f64;
     let mut sum = 0.0;
     let mut sum_sq = 0.0;
@@ -371,7 +378,9 @@ fn signal_quality_metric(samples: &[f64]) -> f64 {
         sum_sq += s * s;
     }
     let variance = (sum_sq - (sum * sum) / n) / n;
-    if variance < 1.0 || variance > 10_000.0 { return 0.3; }
+    if !(1.0..=10_000.0).contains(&variance) {
+        return 0.3;
+    }
     (1.0 - (variance.max(1.0).log10() - 2.5).abs() / 3.0).clamp(0.5, 1.0)
 }
 

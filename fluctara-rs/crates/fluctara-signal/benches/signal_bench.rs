@@ -5,10 +5,11 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Signal Benches
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
+use fluctara_signal::fft::FFTProcessor;
 use fluctara_signal::filters::{BiquadFilter, FilterType};
-use fluctara_signal::fft::{FFTProcessor};
 use num_complex::Complex64;
+use std::hint::black_box;
 
 fn bench_biquad_filter_1s(c: &mut Criterion) {
     let mut filter = BiquadFilter::new(FilterType::Lowpass, 44100.0, 1000.0, 0.707);
@@ -40,5 +41,11 @@ fn bench_permutation_entropy_1024(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_biquad_filter_1s, bench_fft_1024, bench_welch_psd_4096, bench_permutation_entropy_1024);
+criterion_group!(
+    benches,
+    bench_biquad_filter_1s,
+    bench_fft_1024,
+    bench_welch_psd_4096,
+    bench_permutation_entropy_1024
+);
 criterion_main!(benches);

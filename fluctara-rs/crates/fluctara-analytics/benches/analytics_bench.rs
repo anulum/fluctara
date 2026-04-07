@@ -6,14 +6,17 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Analytics Benchmarks
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_analytics::correlation::{lagged_correlation, pearson_r};
 use fluctara_analytics::wellness::std_dev;
+use std::hint::black_box;
 
 fn bench_pearson_r_1024(c: &mut Criterion) {
     let x = vec![0.1; 1024];
     let y = vec![0.2; 1024];
-    c.bench_function("pearson_r_1024", |b| b.iter(|| pearson_r(black_box(&x), black_box(&y))));
+    c.bench_function("pearson_r_1024", |b| {
+        b.iter(|| pearson_r(black_box(&x), black_box(&y)))
+    });
 }
 
 fn bench_std_dev_1024(c: &mut Criterion) {
@@ -29,5 +32,10 @@ fn bench_lagged(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_pearson_r_1024, bench_std_dev_1024, bench_lagged);
+criterion_group!(
+    benches,
+    bench_pearson_r_1024,
+    bench_std_dev_1024,
+    bench_lagged
+);
 criterion_main!(benches);

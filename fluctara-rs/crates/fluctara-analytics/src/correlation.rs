@@ -25,9 +25,11 @@
 /// ```
 pub fn pearson_r(x: &[f64], y: &[f64]) -> f64 {
     let n = x.len().min(y.len());
-    if n < 3 { return 0.0; }
+    if n < 3 {
+        return 0.0;
+    }
     let nf = n as f64;
-    
+
     let mut sum_x = 0.0;
     let mut sum_y = 0.0;
     let mut sum_xy = 0.0;

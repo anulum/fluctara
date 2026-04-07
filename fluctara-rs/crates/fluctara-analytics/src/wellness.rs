@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Wellness Analytics
 
 //! Trend analysis, moving averages, risk scoring, wellness prediction.
@@ -129,7 +132,9 @@ pub fn estimate_half_life(peak: f64, times: &[f64], effects: &[f64]) -> Option<f
 /// Standard deviation.
 pub fn std_dev(data: &[f64]) -> f64 {
     let n = data.len();
-    if n < 2 { return 0.0; }
+    if n < 2 {
+        return 0.0;
+    }
     let nf = n as f64;
     let mut sum = 0.0;
     let mut sum_sq = 0.0;

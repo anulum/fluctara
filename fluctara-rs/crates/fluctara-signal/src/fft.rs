@@ -19,10 +19,13 @@ pub struct FFTProcessor {
 }
 
 impl FFTProcessor {
-        pub fn new(sample_rate: f64, window_size: usize) -> Self {
-        assert!(window_size.is_power_of_two(), "window_size must be power of 2");
+    pub fn new(sample_rate: f64, window_size: usize) -> Self {
+        assert!(
+            window_size.is_power_of_two(),
+            "window_size must be power of 2"
+        );
         let window = hanning_window(window_size);
-        
+
         let mut twiddles = Vec::with_capacity(window_size / 2);
         for k in 0..window_size / 2 {
             let angle = -2.0 * std::f64::consts::PI * k as f64 / window_size as f64;
@@ -30,14 +33,14 @@ impl FFTProcessor {
         }
 
         let mut bit_rev = vec![0; window_size];
-        for i in 0..window_size {
+        for (i, slot) in bit_rev.iter_mut().enumerate() {
             let mut rev = 0;
             let mut temp_i = i;
             for _ in 0..(window_size.trailing_zeros()) {
                 rev = (rev << 1) | (temp_i & 1);
                 temp_i >>= 1;
             }
-            bit_rev[i] = rev;
+            *slot = rev;
         }
 
         Self {
@@ -55,8 +58,6 @@ impl FFTProcessor {
     pub fn window_size(&self) -> usize {
         self.window.len()
     }
-    /// In-place FFT using pre-calculated twiddles and bit-reversal.
-    
     /// Inverse FFT using pre-calculated twiddles and conjugate trick.
     pub fn ifft_in_place(&self, buf: &mut [num_complex::Complex64]) {
         let n = buf.len();
@@ -99,7 +100,6 @@ impl FFTProcessor {
             len <<= 1;
         }
     }
-
 
     /// Apply Hanning window and compute power spectrum (magnitude squared).
     /// Returns (frequencies, power) vectors. Length = window_size/2 + 1.
@@ -190,7 +190,11 @@ pub fn welch_psd(
     let mut buf = vec![num_complex::Complex64::new(0.0, 0.0); segment_len];
     let mut offset = 0;
     while offset + segment_len <= signal.len() {
-        for (i, (&s, &w)) in signal[offset..offset + segment_len].iter().zip(proc.window.iter()).enumerate() {
+        for (i, (&s, &w)) in signal[offset..offset + segment_len]
+            .iter()
+            .zip(proc.window.iter())
+            .enumerate()
+        {
             buf[i] = num_complex::Complex64::new(s * w, 0.0);
         }
 
@@ -393,6 +397,58 @@ mod tests {
             (peak_hz - 10.0).abs() < 2.0,
             "peak at {peak_hz} Hz, expected ~10"
         );
+    }
+
+    #[test]
+    fn test_fftprocessor_accessors() {
+        let proc = FFTProcessor::new(512.0, 128);
+        assert_eq!(proc.sample_rate(), 512.0);
+        assert_eq!(proc.window_size(), 128);
+    }
+
+    #[test]
+    fn test_ifft_roundtrip() {
+        let proc = FFTProcessor::new(256.0, 8);
+        let mut data = vec![
+            Complex64::new(1.0, 0.0),
+            Complex64::new(2.0, 0.0),
+            Complex64::new(3.0, 0.0),
+            Complex64::new(4.0, 0.0),
+            Complex64::new(5.0, 0.0),
+            Complex64::new(6.0, 0.0),
+            Complex64::new(7.0, 0.0),
+            Complex64::new(8.0, 0.0),
+        ];
+        let original: Vec<Complex64> = data.clone();
+        proc.fft_in_place(&mut data);
+        proc.ifft_in_place(&mut data);
+        for (a, b) in data.iter().zip(original.iter()) {
+            assert!(
+                (a - b).norm() < 1e-10,
+                "FFT→IFFT roundtrip failed: {a} vs {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_ifft_recovers_sine() {
+        let n = 256;
+        let sr = 256.0;
+        let freq = 10.0;
+        let proc = FFTProcessor::new(sr, n);
+        let original: Vec<f64> = (0..n)
+            .map(|i| (2.0 * PI * freq * i as f64 / sr).sin())
+            .collect();
+        let mut buf: Vec<Complex64> = original.iter().map(|&v| Complex64::new(v, 0.0)).collect();
+        proc.fft_in_place(&mut buf);
+        proc.ifft_in_place(&mut buf);
+        for (i, (&orig, c)) in original.iter().zip(buf.iter()).enumerate() {
+            assert!(
+                (c.re - orig).abs() < 1e-10,
+                "sample {i}: recovered {}, expected {orig}",
+                c.re
+            );
+        }
     }
 
     #[test]

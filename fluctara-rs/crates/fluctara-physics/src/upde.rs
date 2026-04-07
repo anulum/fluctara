@@ -167,7 +167,6 @@ impl UPDEStepper {
         Self::new(0.01, 0.1, 0.05)
     }
 
-    
     /// Compute all deterministic drifts for all oscillators.
     /// Optimised Kuramoto: sin(a-b) = sin(a)cos(b) - cos(a)sin(b)
     /// Reduces O(N^2) sin() calls to O(N).
@@ -191,7 +190,6 @@ impl UPDEStepper {
             drifts[n] = self.omega[n] + coupling + self.field_pressure * c_m[n];
         }
     }
-
 
     /// Advance the state by one timestep.
     ///

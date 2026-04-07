@@ -7,9 +7,13 @@
 // Fluctara — Pac
 
 //! Phase-Amplitude Coupling (PAC) via mean vector length.
+//!
+//! Canolty et al. (Nature Neuroscience 2006): theta (4–8 Hz) organises
+//! temporal windows; gamma (30–100 Hz) carries local computation.
+//! Modulation index = |mean(gamma_amp * exp(i*theta_phase))|.
 
-use num_complex::Complex64;
 use fluctara_signal::fft::FFTProcessor;
+use num_complex::Complex64;
 
 /// PAC measurement result.
 #[derive(Debug, Clone)]
@@ -40,7 +44,7 @@ pub fn measure_pac(
 
     let fft_size = n.next_power_of_two();
     let proc = FFTProcessor::new(sample_rate, fft_size);
-    
+
     let mut spectrum = vec![Complex64::new(0.0, 0.0); fft_size];
     for (i, &val) in eeg_data.iter().enumerate() {
         spectrum[i] = Complex64::new(val, 0.0);
@@ -59,16 +63,16 @@ pub fn measure_pac(
     for i in 0..n {
         let t_z = theta_analytic[i];
         let g_z = gamma_analytic[i];
-        
+
         let t_norm = t_z.norm();
         let g_norm = g_z.norm();
-        
+
         // modulation = mean( g_amp * exp(i * t_phase) )
         // exp(i * arg(t_z)) = t_z / t_norm
         if t_norm > 1e-12 {
             z_sum += t_z * (g_norm / t_norm);
         }
-        
+
         theta_power_sum += t_z.norm_sqr();
         gamma_power_sum += g_z.norm_sqr();
     }
@@ -117,12 +121,14 @@ mod tests {
     use std::f64::consts::PI;
 
     fn coupled_signal(n: usize, sr: f64, theta_hz: f64, gamma_hz: f64) -> Vec<f64> {
-        (0..n).map(|i| {
-            let t = i as f64 / sr;
-            let theta = (2.0 * PI * theta_hz * t).sin();
-            let gamma = (2.0 * PI * gamma_hz * t).sin();
-            theta + 0.3 * gamma
-        }).collect()
+        (0..n)
+            .map(|i| {
+                let t = i as f64 / sr;
+                let theta = (2.0 * PI * theta_hz * t).sin();
+                let gamma = (2.0 * PI * gamma_hz * t).sin();
+                theta + 0.3 * gamma
+            })
+            .collect()
     }
 
     #[test]
@@ -130,5 +136,60 @@ mod tests {
         let signal = coupled_signal(1024, 256.0, 6.0, 40.0);
         let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
         assert!(result.modulation_index >= 0.0);
+        assert!(result.theta_power > 0.0);
+        assert!(result.gamma_power > 0.0);
+    }
+
+    #[test]
+    fn pure_theta_no_gamma() {
+        let signal: Vec<f64> = (0..512)
+            .map(|i| (2.0 * PI * 6.0 * i as f64 / 256.0).sin())
+            .collect();
+        let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert!(result.gamma_power < 0.01);
+    }
+
+    #[test]
+    fn empty_signal() {
+        let result = measure_pac(&[], 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert_eq!(result.modulation_index, 0.0);
+    }
+
+    #[test]
+    fn short_signal() {
+        let result = measure_pac(&[0.1; 4], 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert_eq!(result.modulation_index, 0.0);
+    }
+
+    #[test]
+    fn coupling_strength_clamped() {
+        let signal = coupled_signal(1024, 256.0, 6.0, 40.0);
+        let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert!(result.coupling_strength <= 1.0);
+        assert!(result.coupling_strength >= 0.0);
+    }
+
+    #[test]
+    fn preferred_phase_in_range() {
+        let signal = coupled_signal(1024, 256.0, 6.0, 40.0);
+        let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert!(result.preferred_phase >= -PI && result.preferred_phase <= PI);
+    }
+
+    #[test]
+    fn ifft_roundtrip() {
+        let proc = FFTProcessor::new(256.0, 4);
+        let mut data = vec![
+            Complex64::new(1.0, 0.0),
+            Complex64::new(2.0, 0.0),
+            Complex64::new(3.0, 0.0),
+            Complex64::new(4.0, 0.0),
+        ];
+        let original: Vec<Complex64> = data.clone();
+        proc.fft_in_place(&mut data);
+        proc.ifft_in_place(&mut data);
+        for (a, b) in data.iter().zip(original.iter()) {
+            assert!((a - b).norm() < 1e-10);
+        }
     }
 }

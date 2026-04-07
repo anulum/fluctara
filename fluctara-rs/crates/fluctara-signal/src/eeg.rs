@@ -144,7 +144,6 @@ impl EEGProcessor {
         self.fft.power_spectrum(signal)
     }
 
-
     /// Check for artifact contamination.
     pub fn has_artifact(&self, signal: &[f64]) -> bool {
         if signal.is_empty() {
@@ -246,15 +245,17 @@ pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
     if signal.len() < (order - 1) * delay + 1 {
         return 0.0;
     }
-    
+
     let n_patterns = signal.len() - (order - 1) * delay;
     // For order <= 8, max permutations = 8! = 40320.
     // Use factorial array for Lehmer code mapping.
     let mut fact = [1usize; 9];
-    for i in 2..=8 { fact[i] = fact[i-1] * i; }
-    
+    for i in 2..=8 {
+        fact[i] = fact[i - 1] * i;
+    }
+
     let mut counts = vec![0u64; fact[order]];
-    
+
     let mut values = [0.0f64; 8];
     let mut items = [0usize; 8];
 
@@ -263,7 +264,7 @@ pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
             values[k] = signal[i + k * delay];
             items[k] = k;
         }
-        
+
         // Sort items by values
         for a in 0..order {
             for b in (a + 1)..order {
@@ -272,7 +273,7 @@ pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
                 }
             }
         }
-        
+
         // Compute Lehmer-like rank for the permutation
         let mut rank = 0;
         let temp_items = items;

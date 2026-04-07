@@ -71,7 +71,7 @@ impl MicroCycleEngine {
         for i in 0..n {
             let si = s_j[i];
             let ci = c_j[i];
-            
+
             let mut sum_sk = 0.0;
             let mut sum_ck = 0.0;
             let mut sum_sw = 0.0;
@@ -82,15 +82,15 @@ impl MicroCycleEngine {
             for j in 0..n {
                 let sj = s_j[j];
                 let cj = c_j[j];
-                
+
                 let kj = self.k[i * n + j];
                 sum_sk += kj * sj;
                 sum_ck += kj * cj;
-                
+
                 let wj = w[i * n + j];
                 sum_sw += wj * sj;
                 sum_cw += wj * cj;
-                
+
                 if let Some(h) = h_munu {
                     let hj = h[i * n + j];
                     sum_sh += hj * sj;

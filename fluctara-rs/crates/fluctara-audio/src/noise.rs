@@ -157,7 +157,7 @@ impl NoiseGenerator {
         }
     }
 
-        fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
+    fn gen_blue(&mut self, amp: f64, out: &mut [f32]) {
         let amp_f32 = amp as f32;
         for s in out.iter_mut() {
             let white = self.rng.next_f32();
@@ -167,7 +167,7 @@ impl NoiseGenerator {
         }
     }
 
-        fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
+    fn gen_violet(&mut self, amp: f64, out: &mut [f32]) {
         let amp_f32 = amp as f32;
         for s in out.iter_mut() {
             let white = self.rng.next_f32();
@@ -197,7 +197,7 @@ pub fn apply_stochastic_resonance(signal: &[f32], noise_ratio: f64, seed: u64) -
 
     let mut ng = NoiseGenerator::new(seed);
     let mut result = signal.to_vec();
-    // We can't easily add pink noise directly into result because 
+    // We can't easily add pink noise directly into result because
     // gen_pink expects a clean buffer to write into.
     // Wait! I can add a gen_pink_add_into if I want.
     // But for now, let's just avoid the extra Vec if possible.
