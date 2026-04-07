@@ -50,11 +50,8 @@ impl IsochronicGenerator {
         let dt = self.inv_sr;
         let pulse_period = 1.0 / pulse_hz;
         let on_time = pulse_period * duty_cycle.clamp(0.0, 1.0);
-        let omega = TAU * carrier_hz;
-
-        // Edge smoothing width in seconds
-        let edge_sec = edge_samples as f64 * dt;
-        let half_edge = edge_sec.min(on_time * 0.5);
+        let omega = std::f64::consts::TAU * carrier_hz;
+        let half_edge = (edge_samples as f64 * dt).min(on_time * 0.5);
 
         for (i, sample) in out.iter_mut().enumerate() {
             let t = i as f64 * dt;
@@ -63,17 +60,49 @@ impl IsochronicGenerator {
             let envelope = if cycle_pos >= on_time {
                 0.0
             } else if cycle_pos < half_edge {
-                // Raised cosine ramp up
-                0.5 * (1.0 - (PI * cycle_pos / half_edge).cos())
+                0.5 * (1.0 - (std::f64::consts::PI * cycle_pos / half_edge).cos())
             } else if cycle_pos > on_time - half_edge {
-                // Raised cosine ramp down
-                0.5 * (1.0 - (PI * (on_time - cycle_pos) / half_edge).cos())
+                0.5 * (1.0 - (std::f64::consts::PI * (on_time - cycle_pos) / half_edge).cos())
             } else {
                 1.0
             };
 
-            let carrier = (omega * t).sin();
-            *sample = (amp * envelope * carrier) as f32;
+            let carrier = crate::fast_sin(omega * t);
+            *sample = (amp * envelope * carrier as f64) as f32;
+        }
+    }
+    pub fn generate_add_into(
+        &self,
+        carrier_hz: f64,
+        pulse_hz: f64,
+        amplitude: f32,
+        duty_cycle: f64,
+        edge_samples: usize,
+        out: &mut [f32],
+    ) {
+        let amp = amplitude as f64;
+        let dt = self.inv_sr;
+        let pulse_period = 1.0 / pulse_hz;
+        let on_time = pulse_period * duty_cycle.clamp(0.0, 1.0);
+        let omega = std::f64::consts::TAU * carrier_hz;
+        let half_edge = (edge_samples as f64 * dt).min(on_time * 0.5);
+
+        for (i, sample) in out.iter_mut().enumerate() {
+            let t = i as f64 * dt;
+            let cycle_pos = t % pulse_period;
+
+            let envelope = if cycle_pos >= on_time {
+                0.0
+            } else if cycle_pos < half_edge {
+                0.5 * (1.0 - (std::f64::consts::PI * cycle_pos / half_edge).cos())
+            } else if cycle_pos > on_time - half_edge {
+                0.5 * (1.0 - (std::f64::consts::PI * (on_time - cycle_pos) / half_edge).cos())
+            } else {
+                1.0
+            };
+
+            let carrier = crate::fast_sin(omega * t);
+            *sample += (amp * envelope * carrier as f64) as f32;
         }
     }
 
@@ -204,6 +233,27 @@ mod tests {
         assert!(
             rms > 0.5,
             "rms={rms:.3}, expected >0.5 for continuous carrier"
+        );
+    }
+
+    #[test]
+    fn generate_into_matches_generate() {
+        let ig = IsochronicGenerator::default();
+        let buf1 = ig.generate(340.0, 40.0, 0.6, 0.5, 220, 4410);
+        let mut buf2 = vec![0.0f32; 4410];
+        ig.generate_into(340.0, 40.0, 0.6, 0.5, 220, &mut buf2);
+        assert_eq!(buf1, buf2);
+    }
+
+    #[test]
+    fn generate_add_into_accumulates() {
+        let ig = IsochronicGenerator::default();
+        let mut buf = vec![1.0f32; 4410];
+        ig.generate_add_into(340.0, 40.0, 0.6, 0.5, 220, &mut buf);
+        let changed = buf.iter().filter(|&&s| (s - 1.0).abs() > 1e-6).count();
+        assert!(
+            changed > 0,
+            "generate_add_into should add to existing buffer"
         );
     }
 

@@ -136,6 +136,13 @@ impl EEGProcessor {
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
     }
+    pub fn fft(&self) -> &FFTProcessor {
+        &self.fft
+    }
+
+    pub fn power_spectrum(&self, signal: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        self.fft.power_spectrum(signal)
+    }
 
     /// Check for artifact contamination.
     pub fn has_artifact(&self, signal: &[f64]) -> bool {
@@ -234,35 +241,64 @@ impl EEGProcessor {
 /// `order`: embedding dimension (typically 3–5). `delay`: time lag.
 /// Returns normalised entropy in [0, 1].
 pub fn permutation_entropy(signal: &[f64], order: usize, delay: usize) -> f64 {
-    // Cap order at 10 to avoid factorial overflow in normalisation (10! = 3.6M, fits f64)
-    let order = order.min(10);
-    if signal.len() < (order - 1) * delay + 1 || order < 2 {
+    let order = order.clamp(2, 8); // typical range
+    if signal.len() < (order - 1) * delay + 1 {
         return 0.0;
     }
+
     let n_patterns = signal.len() - (order - 1) * delay;
-    let mut counts = std::collections::HashMap::new();
+    // For order <= 8, max permutations = 8! = 40320.
+    // Use factorial array for Lehmer code mapping.
+    let mut fact = [1usize; 9];
+    for i in 2..=8 {
+        fact[i] = fact[i - 1] * i;
+    }
+
+    let mut counts = vec![0u64; fact[order]];
+
+    let mut values = [0.0f64; 8];
+    let mut items = [0usize; 8];
 
     for i in 0..n_patterns {
-        let mut indices: Vec<usize> = (0..order).collect();
-        indices.sort_by(|&a, &b| {
-            let va = signal[i + a * delay];
-            let vb = signal[i + b * delay];
-            va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        *counts.entry(indices).or_insert(0u64) += 1;
+        for k in 0..order {
+            values[k] = signal[i + k * delay];
+            items[k] = k;
+        }
+
+        // Sort items by values
+        for a in 0..order {
+            for b in (a + 1)..order {
+                if values[items[a]] > values[items[b]] {
+                    items.swap(a, b);
+                }
+            }
+        }
+
+        // Compute Lehmer-like rank for the permutation
+        let mut rank = 0;
+        let temp_items = items;
+        for a in 0..order {
+            let mut count = 0;
+            for b in (a + 1)..order {
+                if temp_items[b] < temp_items[a] {
+                    count += 1;
+                }
+            }
+            rank += count * fact[order - 1 - a];
+        }
+        counts[rank] += 1;
     }
 
     let n = n_patterns as f64;
     let mut entropy = 0.0;
-    for &count in counts.values() {
-        let p = count as f64 / n;
-        if p > 0.0 {
+    for &count in &counts {
+        if count > 0 {
+            let p = count as f64 / n;
             entropy -= p * p.ln();
         }
     }
 
-    // Normalise by max possible entropy: log(order!)
-    let max_entropy = (1..=order).map(|i| i as f64).product::<f64>().ln();
+    let max_entropy = (fact[order] as f64).ln();
     if max_entropy > 0.0 {
         entropy / max_entropy
     } else {

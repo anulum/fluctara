@@ -8,6 +8,7 @@
 
 //! Cymatics pattern generation: Chladni plates and Faraday waves at high resolution.
 
+use rayon::prelude::*;
 use std::f64::consts::PI;
 
 /// Generate a Chladni plate pattern at given resolution.
@@ -18,16 +19,23 @@ pub fn chladni_pattern(resolution: usize, n: u32, m: u32, frequency: f64) -> Vec
     let mut pattern = vec![0.0; size];
     let res_f = resolution as f64;
     let freq_scale = frequency / 100.0;
+    let n_f = n as f64;
+    let m_f = m as f64;
 
-    for y in 0..resolution {
-        for x in 0..resolution {
-            let xn = (x as f64 / res_f - 0.5) * 2.0 * PI;
+    pattern
+        .par_chunks_mut(resolution)
+        .enumerate()
+        .for_each(|(y, row)| {
             let yn = (y as f64 / res_f - 0.5) * 2.0 * PI;
-            let val = (n as f64 * xn * freq_scale).cos() * (m as f64 * yn * freq_scale).sin()
-                + (m as f64 * xn * freq_scale).cos() * (n as f64 * yn * freq_scale).sin();
-            pattern[y * resolution + x] = val.abs().min(1.0);
-        }
-    }
+            let sin_myn = (m_f * yn * freq_scale).sin();
+            let sin_nyn = (n_f * yn * freq_scale).sin();
+            for (x, val_out) in row.iter_mut().enumerate() {
+                let xn = (x as f64 / res_f - 0.5) * 2.0 * PI;
+                let val = (n_f * xn * freq_scale).cos() * sin_myn
+                    + (m_f * xn * freq_scale).cos() * sin_nyn;
+                *val_out = val.abs().min(1.0);
+            }
+        });
     pattern
 }
 
@@ -36,17 +44,22 @@ pub fn faraday_pattern(resolution: usize, frequency: f64, damping: f64) -> Vec<f
     let size = resolution * resolution;
     let mut pattern = vec![0.0; size];
     let center = resolution as f64 / 2.0;
+    let res_f = resolution as f64;
 
-    for y in 0..resolution {
-        for x in 0..resolution {
-            let dx = x as f64 - center;
+    pattern
+        .par_chunks_mut(resolution)
+        .enumerate()
+        .for_each(|(y, row)| {
             let dy = y as f64 - center;
-            let r = (dx * dx + dy * dy).sqrt();
-            let wave = (2.0 * PI * frequency * r / (resolution as f64)).cos();
-            let envelope = (-damping * r / (resolution as f64)).exp();
-            pattern[y * resolution + x] = ((wave * envelope + 1.0) / 2.0).clamp(0.0, 1.0);
-        }
-    }
+            let dy2 = dy * dy;
+            for (x, val_out) in row.iter_mut().enumerate() {
+                let dx = x as f64 - center;
+                let r = (dx * dx + dy2).sqrt();
+                let wave = (2.0 * PI * frequency * r / res_f).cos();
+                let envelope = (-damping * r / res_f).exp();
+                *val_out = ((wave * envelope + 1.0) / 2.0).clamp(0.0, 1.0);
+            }
+        });
     pattern
 }
 

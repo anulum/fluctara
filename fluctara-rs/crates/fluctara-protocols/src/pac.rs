@@ -12,8 +12,8 @@
 //! temporal windows; gamma (30–100 Hz) carries local computation.
 //! Modulation index = |mean(gamma_amp * exp(i*theta_phase))|.
 
+use fluctara_signal::fft::FFTProcessor;
 use num_complex::Complex64;
-use std::f64::consts::PI;
 
 /// PAC measurement result.
 #[derive(Debug, Clone)]
@@ -25,30 +25,6 @@ pub struct PACResult {
     pub gamma_power: f64,
 }
 
-/// Measure phase-amplitude coupling between theta and gamma bands.
-///
-/// Uses the Canolty mean vector length method:
-/// 1. FFT the signal
-/// 2. Band-filter theta and gamma via frequency-domain masking
-/// 3. Construct analytic signals (zero negative frequencies)
-/// 4. Extract theta phase and gamma amplitude
-/// 5. Compute MVL = |mean(gamma_amp * exp(i*theta_phase))|
-///
-/// ```
-/// use fluctara_protocols::pac::measure_pac;
-///
-/// let n = 512;
-/// let sr = 256.0;
-/// let signal: Vec<f64> = (0..n)
-///     .map(|i| {
-///         let t = i as f64 / sr;
-///         (2.0 * std::f64::consts::PI * 6.0 * t).sin()
-///             + 0.5 * (2.0 * std::f64::consts::PI * 40.0 * t).sin()
-///     })
-///     .collect();
-/// let result = measure_pac(&signal, sr, (4.0, 8.0), (30.0, 100.0));
-/// assert!(result.modulation_index >= 0.0);
-/// ```
 pub fn measure_pac(
     eeg_data: &[f64],
     sample_rate: f64,
@@ -66,32 +42,39 @@ pub fn measure_pac(
         };
     }
 
-    // Pad to power of 2
     let fft_size = n.next_power_of_two();
+    let proc = FFTProcessor::new(sample_rate, fft_size);
+
     let mut spectrum = vec![Complex64::new(0.0, 0.0); fft_size];
     for (i, &val) in eeg_data.iter().enumerate() {
         spectrum[i] = Complex64::new(val, 0.0);
     }
-    fft_in_place(&mut spectrum);
+    proc.fft_in_place(&mut spectrum);
 
-    let freq_res = sample_rate / fft_size as f64;
+    // let _freq_res = sample_rate / fft_size as f64;
 
-    let theta_analytic =
-        extract_analytic(&spectrum, fft_size, freq_res, theta_band.0, theta_band.1);
-    let gamma_analytic =
-        extract_analytic(&spectrum, fft_size, freq_res, gamma_band.0, gamma_band.1);
+    let theta_analytic = extract_analytic(&proc, &spectrum, theta_band.0, theta_band.1);
+    let gamma_analytic = extract_analytic(&proc, &spectrum, gamma_band.0, gamma_band.1);
 
-    // Theta phase, gamma amplitude
     let mut z_sum = Complex64::new(0.0, 0.0);
     let mut theta_power_sum = 0.0;
     let mut gamma_power_sum = 0.0;
 
     for i in 0..n {
-        let theta_phase = theta_analytic[i].arg();
-        let gamma_amp = gamma_analytic[i].norm();
-        z_sum += gamma_amp * Complex64::new(theta_phase.cos(), theta_phase.sin());
-        theta_power_sum += theta_analytic[i].norm_sqr();
-        gamma_power_sum += gamma_analytic[i].norm_sqr();
+        let t_z = theta_analytic[i];
+        let g_z = gamma_analytic[i];
+
+        let t_norm = t_z.norm();
+        let g_norm = g_z.norm();
+
+        // modulation = mean( g_amp * exp(i * t_phase) )
+        // exp(i * arg(t_z)) = t_z / t_norm
+        if t_norm > 1e-12 {
+            z_sum += t_z * (g_norm / t_norm);
+        }
+
+        theta_power_sum += t_z.norm_sqr();
+        gamma_power_sum += g_z.norm_sqr();
     }
 
     let mi = (z_sum / n as f64).norm();
@@ -108,91 +91,34 @@ pub fn measure_pac(
     }
 }
 
-/// Extract analytic signal for a frequency band via FFT masking.
 fn extract_analytic(
+    proc: &FFTProcessor,
     spectrum: &[Complex64],
-    fft_size: usize,
-    freq_res: f64,
     lo: f64,
     hi: f64,
 ) -> Vec<Complex64> {
+    let fft_size = proc.window_size();
     let mut filtered = vec![Complex64::new(0.0, 0.0); fft_size];
+    let freq_res = proc.sample_rate() / fft_size as f64;
 
-    // Keep only positive frequencies in band, doubled (analytic signal)
     for i in 1..fft_size / 2 {
         let freq = i as f64 * freq_res;
         if freq >= lo && freq <= hi {
             filtered[i] = spectrum[i] * 2.0;
         }
     }
-    // DC component (if in band, unlikely for theta/gamma)
-    let dc_freq = 0.0;
-    if dc_freq >= lo && dc_freq <= hi {
+    if 0.0 >= lo && 0.0 <= hi {
         filtered[0] = spectrum[0];
     }
 
-    // IFFT
-    ifft_in_place(&mut filtered);
+    proc.ifft_in_place(&mut filtered);
     filtered
-}
-
-/// Radix-2 Cooley-Tukey FFT (in-place).
-fn fft_in_place(data: &mut [Complex64]) {
-    let n = data.len();
-    assert!(n.is_power_of_two());
-
-    // Bit-reversal
-    let mut j = 0usize;
-    for i in 0..n {
-        if i < j {
-            data.swap(i, j);
-        }
-        let mut m = n >> 1;
-        while m >= 1 && j >= m {
-            j -= m;
-            m >>= 1;
-        }
-        j += m;
-    }
-
-    // Butterfly
-    let mut len = 2;
-    while len <= n {
-        let half = len / 2;
-        let angle = -2.0 * PI / len as f64;
-        let wn = Complex64::new(angle.cos(), angle.sin());
-        for start in (0..n).step_by(len) {
-            let mut w = Complex64::new(1.0, 0.0);
-            for k in 0..half {
-                let t = w * data[start + k + half];
-                let u = data[start + k];
-                data[start + k] = u + t;
-                data[start + k + half] = u - t;
-                w *= wn;
-            }
-        }
-        len <<= 1;
-    }
-}
-
-/// Inverse FFT via conjugate trick.
-fn ifft_in_place(data: &mut [Complex64]) {
-    let n = data.len();
-    // Conjugate
-    for d in data.iter_mut() {
-        *d = d.conj();
-    }
-    fft_in_place(data);
-    // Conjugate and scale
-    let scale = 1.0 / n as f64;
-    for d in data.iter_mut() {
-        *d = d.conj() * scale;
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f64::consts::PI;
 
     fn coupled_signal(n: usize, sr: f64, theta_hz: f64, gamma_hz: f64) -> Vec<f64> {
         (0..n)
@@ -220,7 +146,6 @@ mod tests {
             .map(|i| (2.0 * PI * 6.0 * i as f64 / 256.0).sin())
             .collect();
         let result = measure_pac(&signal, 256.0, (4.0, 8.0), (30.0, 100.0));
-        // No gamma → low MI
         assert!(result.gamma_power < 0.01);
     }
 
@@ -253,6 +178,7 @@ mod tests {
 
     #[test]
     fn ifft_roundtrip() {
+        let proc = FFTProcessor::new(256.0, 4);
         let mut data = vec![
             Complex64::new(1.0, 0.0),
             Complex64::new(2.0, 0.0),
@@ -260,8 +186,8 @@ mod tests {
             Complex64::new(4.0, 0.0),
         ];
         let original: Vec<Complex64> = data.clone();
-        fft_in_place(&mut data);
-        ifft_in_place(&mut data);
+        proc.fft_in_place(&mut data);
+        proc.ifft_in_place(&mut data);
         for (a, b) in data.iter().zip(original.iter()) {
             assert!((a - b).norm() < 1e-10);
         }

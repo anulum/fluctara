@@ -28,30 +28,30 @@ pub fn pearson_r(x: &[f64], y: &[f64]) -> f64 {
     if n < 3 {
         return 0.0;
     }
+    let nf = n as f64;
 
-    let mx: f64 = x[..n].iter().sum::<f64>() / n as f64;
-    let my: f64 = y[..n].iter().sum::<f64>() / n as f64;
-
-    let mut num = 0.0;
-    let mut dx2 = 0.0;
-    let mut dy2 = 0.0;
+    let mut sum_x = 0.0;
+    let mut sum_y = 0.0;
+    let mut sum_xy = 0.0;
+    let mut sum_x2 = 0.0;
+    let mut sum_y2 = 0.0;
 
     for i in 0..n {
-        let dxi = x[i] - mx;
-        let dyi = y[i] - my;
-        num += dxi * dyi;
-        dx2 += dxi * dxi;
-        dy2 += dyi * dyi;
+        let xi = x[i];
+        let yi = y[i];
+        sum_x += xi;
+        sum_y += yi;
+        sum_xy += xi * yi;
+        sum_x2 += xi * xi;
+        sum_y2 += yi * yi;
     }
 
-    let dx = dx2.sqrt();
-    let dy = dy2.sqrt();
+    let num = sum_xy - (sum_x * sum_y) / nf;
+    let den_x = (sum_x2 - (sum_x * sum_x) / nf).max(0.0);
+    let den_y = (sum_y2 - (sum_y * sum_y) / nf).max(0.0);
+    let den = (den_x * den_y).sqrt();
 
-    if dx == 0.0 || dy == 0.0 {
-        return 0.0;
-    }
-
-    num / (dx * dy)
+    if den < 1e-15 { 0.0 } else { num / den }
 }
 
 /// Compute lagged cross-correlation between two series.

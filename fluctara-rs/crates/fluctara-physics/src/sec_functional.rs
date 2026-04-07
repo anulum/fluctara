@@ -38,6 +38,7 @@ pub struct SECFunctional {
     lambda_omega: f64,
     lambda_entropy: f64,
     v_max: f64,
+    knm_total: f64,
     prev_v: Option<f64>,
 }
 
@@ -61,6 +62,7 @@ impl SECFunctional {
             lambda_omega,
             lambda_entropy,
             v_max,
+            knm_total: knm_sum,
             prev_v: None,
         }
     }
@@ -73,13 +75,28 @@ impl SECFunctional {
     /// V_coupling = Σ_{n,m} K_nm [1 - cos(θ_n - θ_m)].
     pub fn coupling_potential(&self, theta: &[f64]) -> f64 {
         let n = theta.len().min(N_LAYERS);
-        let mut v = 0.0;
+        let mut s_i = [0.0; N_LAYERS];
+        let mut c_i = [0.0; N_LAYERS];
         for i in 0..n {
-            for j in 0..n {
-                v += self.knm[i][j] * (1.0 - (theta[i] - theta[j]).cos());
-            }
+            s_i[i] = theta[i].sin();
+            c_i[i] = theta[i].cos();
         }
-        v
+
+        let mut sum_cos_cos = 0.0;
+        let mut sum_sin_sin = 0.0;
+        for i in 0..n {
+            let mut row_cos = 0.0;
+            let mut row_sin = 0.0;
+            for j in 0..n {
+                let k = self.knm[i][j];
+                row_cos += k * c_i[j];
+                row_sin += k * s_i[j];
+            }
+            sum_cos_cos += c_i[i] * row_cos;
+            sum_sin_sin += s_i[i] * row_sin;
+        }
+
+        (self.knm_total - (sum_cos_cos + sum_sin_sin)).max(0.0)
     }
 
     /// V_frequency = λ_ω Σ_n (dθ_n/dt - ω_n)².

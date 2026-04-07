@@ -61,30 +61,59 @@ impl MicroCycleEngine {
         let sqrt_dt = self.dt_micro.sqrt();
         let tau = std::f64::consts::TAU;
 
+        let mut s_j = [0.0; 16];
+        let mut c_j = [0.0; 16];
+        for j in 0..n {
+            s_j[j] = theta[j].sin();
+            c_j[j] = theta[j].cos();
+        }
+
         for i in 0..n {
-            // Baseline Kuramoto coupling
-            let mut coupling_k = 0.0;
-            let mut coupling_w = 0.0;
-            let mut coupling_h = 0.0;
+            let si = s_j[i];
+            let ci = c_j[i];
+
+            let mut sum_sk = 0.0;
+            let mut sum_ck = 0.0;
+            let mut sum_sw = 0.0;
+            let mut sum_cw = 0.0;
+            let mut sum_sh = 0.0;
+            let mut sum_ch = 0.0;
 
             for j in 0..n {
-                let sin_diff = (theta[j] - theta[i]).sin();
-                coupling_k += self.k[i * n + j] * sin_diff;
-                coupling_w += w[i * n + j] * sin_diff;
+                let sj = s_j[j];
+                let cj = c_j[j];
+
+                let kj = self.k[i * n + j];
+                sum_sk += kj * sj;
+                sum_ck += kj * cj;
+
+                let wj = w[i * n + j];
+                sum_sw += wj * sj;
+                sum_cw += wj * cj;
+
                 if let Some(h) = h_munu {
-                    coupling_h += h[i * n + j] * sin_diff;
+                    let hj = h[i * n + j];
+                    sum_sh += hj * sj;
+                    sum_ch += hj * cj;
                 }
             }
+
+            let coupling_k = ci * sum_sk - si * sum_ck;
+            let coupling_w = ci * sum_sw - si * sum_cw;
+            let coupling_h = if h_munu.is_some() {
+                ci * sum_sh - si * sum_ch
+            } else {
+                0.0
+            };
 
             self.dtheta[i] = self.omega[i]
                 + coupling_k
                 + self.sigma_g * coupling_w
                 + self.pgbo_weight * coupling_h
-                + self.field_pressure * theta[i].cos()
+                + self.field_pressure * ci
                 + self.noise_amp * sqrt_dt * self.rng.next_normal();
         }
 
-        // Apply Euler update with modular reduction
         for i in 0..n {
             theta[i] += self.dtheta[i] * self.dt_micro;
             theta[i] = theta[i].rem_euclid(tau);

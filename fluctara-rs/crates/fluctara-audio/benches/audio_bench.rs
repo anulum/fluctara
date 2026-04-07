@@ -9,6 +9,8 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 
 use fluctara_audio::binaural::BinauralGenerator;
+use fluctara_audio::chaos::{AttractorType, ChaosEngine};
+use fluctara_audio::cymatics::chladni_pattern;
 use fluctara_audio::generative::{GenerativeConfig, GenerativeEngine};
 use fluctara_audio::isochronic::IsochronicGenerator;
 use fluctara_audio::mixer::{CarrierConfig, MixerConfig, MultiCarrierMixer};
@@ -89,6 +91,20 @@ fn bench_binaural_30min(c: &mut Criterion) {
     });
 }
 
+fn bench_chaos_modulated_1s(c: &mut Criterion) {
+    let bg = BinauralGenerator::default();
+    let mut ce = ChaosEngine::new(AttractorType::Lorenz, 0.01);
+    c.bench_function("chaos_modulated_1s", |b| {
+        b.iter(|| bg.generate_chaos_modulated(400.0, 10.0, 0.8, 0.0, &mut ce, 0.5, 44100))
+    });
+}
+
+fn bench_cymatics_chladni_256(c: &mut Criterion) {
+    c.bench_function("cymatics_chladni_256", |b| {
+        b.iter(|| chladni_pattern(256, 3, 5, 440.0))
+    });
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -98,5 +114,7 @@ criterion_group!(
     bench_mixer_3_carriers_1s,
     bench_generative_inference,
     bench_binaural_30min,
+    bench_chaos_modulated_1s,
+    bench_cymatics_chladni_256,
 );
 criterion_main!(benches);

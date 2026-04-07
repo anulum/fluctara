@@ -43,40 +43,23 @@ pub fn softplus_deriv(x: f64) -> f64 {
     }
 }
 
-/// Fill a symmetric n×n matrix `a_out` from upper-triangle vector z.
-///
-/// z must have length n*(n-1)/2.
-/// a_out must have length n*n (row-major).
-fn z_to_symmetric(z: &[f64], n: usize, a_out: &mut [f64]) {
-    debug_assert_eq!(z.len(), n * (n - 1) / 2);
-    debug_assert_eq!(a_out.len(), n * n);
-
-    // Zero everything first
-    for v in a_out.iter_mut() {
-        *v = 0.0;
-    }
-
-    let mut idx = 0;
-    for i in 0..n {
-        for j in (i + 1)..n {
-            a_out[i * n + j] = z[idx];
-            a_out[j * n + i] = z[idx];
-            idx += 1;
-        }
-    }
-}
-
 /// Decode z → W via Gram-softplus.
 ///
 /// W = softplus(A) where A is symmetric from z, then diag(W) = 0.
 /// `w_out` must have length n*n.
 pub fn decode_gram_softplus(z: &[f64], n: usize, w_out: &mut [f64]) {
-    z_to_symmetric(z, n, w_out);
+    debug_assert_eq!(z.len(), n * (n - 1) / 2);
+    debug_assert_eq!(w_out.len(), n * n);
+
+    let mut idx = 0;
     for i in 0..n {
-        for j in 0..n {
-            w_out[i * n + j] = softplus(w_out[i * n + j]);
-        }
         w_out[i * n + i] = 0.0;
+        for j in (i + 1)..n {
+            let val = softplus(z[idx]);
+            w_out[i * n + j] = val;
+            w_out[j * n + i] = val;
+            idx += 1;
+        }
     }
 }
 
@@ -190,20 +173,13 @@ fn compute_du_dw(
     if !protected_mask.is_empty() {
         let prot_count: usize = protected_mask.iter().filter(|&&v| v).count();
         if prot_count > 0 && prot_count < n {
-            let mut cross_count = 0usize;
+            let cross_count = 2 * prot_count * (n - prot_count);
+            let factor = weights.c10 * 2.0 / cross_count as f64;
             for i in 0..n {
+                let mi = protected_mask[i];
                 for j in 0..n {
-                    if protected_mask[i] != protected_mask[j] {
-                        cross_count += 1;
-                    }
-                }
-            }
-            let denom = cross_count.max(1) as f64;
-            let w_c10 = weights.c10;
-            for i in 0..n {
-                for j in 0..n {
-                    if protected_mask[i] != protected_mask[j] {
-                        du_dw[i * n + j] += w_c10 * 2.0 * w[i * n + j] / denom;
+                    if mi != protected_mask[j] {
+                        du_dw[i * n + j] += factor * w[i * n + j];
                     }
                 }
             }
@@ -281,24 +257,23 @@ pub fn gradient_analytic_rbf(
     let d = dim_z / n;
     debug_assert_eq!(du_dw.len(), n * n);
 
-    // Step 1: Compute ∂U/∂W
     compute_du_dw(w, n, protected_mask, weights, du_dw);
 
-    // Step 2: Chain rule through z coords → RBF → W
-    let sigma2 = sigma * sigma;
+    let inv_sigma2 = 1.0 / (sigma * sigma).max(1e-12);
     let mut grad = vec![0.0; dim_z];
+    let z_chunks: Vec<&[f64]> = z.chunks_exact(d).collect();
 
     for i in 0..n {
+        let zi = z_chunks[i];
         for j in (i + 1)..n {
+            let zj = z_chunks[j];
             let du_ij = du_dw[i * n + j] + du_dw[j * n + i];
-            let w_ij = w[i * n + j];
+            let factor = du_ij * w[i * n + j] * inv_sigma2;
+
             for dd in 0..d {
-                let diff = z[j * d + dd] - z[i * d + dd];
-                let dw_dz_id = w_ij * diff / sigma2;
-                // ∂W[i,j]/∂z[i·D+d] = W[i,j] · (z[j·D+d] - z[i·D+d]) / σ²
-                grad[i * d + dd] += du_ij * dw_dz_id;
-                // ∂W[i,j]/∂z[j·D+d] = W[i,j] · (z[i·D+d] - z[j·D+d]) / σ²  = -dw_dz_id
-                grad[j * d + dd] -= du_ij * dw_dz_id;
+                let diff = zj[dd] - zi[dd];
+                grad[i * d + dd] += factor * diff;
+                grad[j * d + dd] -= factor * diff;
             }
         }
     }

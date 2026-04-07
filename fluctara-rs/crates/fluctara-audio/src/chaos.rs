@@ -57,6 +57,7 @@ impl ChaosEngine {
     }
 
     /// Compute the derivative at the current state.
+    #[inline(always)]
     fn derivatives(&self, p: ChaosPoint) -> ChaosPoint {
         match self.attractor_type {
             AttractorType::Lorenz => {
@@ -136,6 +137,7 @@ impl ChaosEngine {
     }
 
     /// Step the simulation using Runge-Kutta 4th order.
+    #[inline(always)]
     pub fn step(&mut self) -> ChaosPoint {
         let h = self.dt;
         let p = self.state;

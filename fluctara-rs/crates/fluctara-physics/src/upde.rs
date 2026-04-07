@@ -167,13 +167,28 @@ impl UPDEStepper {
         Self::new(0.01, 0.1, 0.05)
     }
 
-    /// Compute deterministic drift for oscillator `n` given phases `theta`.
-    fn drift_n(&self, theta: &[f64], n: usize) -> f64 {
-        let mut coupling = 0.0;
-        for m in 0..self.n {
-            coupling += self.knm[n][m] * (theta[m] - theta[n]).sin();
+    /// Compute all deterministic drifts for all oscillators.
+    /// Optimised Kuramoto: sin(a-b) = sin(a)cos(b) - cos(a)sin(b)
+    /// Reduces O(N^2) sin() calls to O(N).
+    fn drift_all(&self, theta: &[f64], drifts: &mut [f64]) {
+        let mut s_m = [0.0; N_LAYERS];
+        let mut c_m = [0.0; N_LAYERS];
+        for i in 0..self.n {
+            s_m[i] = theta[i].sin();
+            c_m[i] = theta[i].cos();
         }
-        self.omega[n] + coupling + self.field_pressure * theta[n].cos()
+
+        for n in 0..self.n {
+            let mut sum_s = 0.0;
+            let mut sum_c = 0.0;
+            for m in 0..self.n {
+                let k = self.knm[n][m];
+                sum_s += k * s_m[m];
+                sum_c += k * c_m[m];
+            }
+            let coupling = c_m[n] * sum_s - s_m[n] * sum_c;
+            drifts[n] = self.omega[n] + coupling + self.field_pressure * c_m[n];
+        }
     }
 
     /// Advance the state by one timestep.
@@ -197,22 +212,20 @@ impl UPDEStepper {
         let mut theta_new = vec![0.0f64; self.n];
 
         if self.use_heun {
-            // --- Heun's stochastic trapezoidal method ---
-            // 1. Euler predictor: θ̃ = θ + a(θ)dt + σΔW
             let mut theta_tilde = vec![0.0f64; self.n];
             let mut noise_vec = [0.0f64; N_LAYERS];
+            let mut a0 = [0.0f64; N_LAYERS];
+            let mut a1 = [0.0f64; N_LAYERS];
 
+            self.drift_all(theta, &mut a0);
             for n in 0..self.n {
-                let a0 = self.drift_n(theta, n);
                 noise_vec[n] = self.noise_amplitude * sqrt_dt * self.rng.next_normal();
-                theta_tilde[n] = theta[n] + a0 * self.dt + noise_vec[n];
-                self.dtheta[n] = a0;
+                theta_tilde[n] = theta[n] + a0[n] * self.dt + noise_vec[n];
             }
 
-            // 2. Corrector: θ_new = θ + 0.5[a(θ) + a(θ̃)]dt + σΔW
+            self.drift_all(&theta_tilde, &mut a1);
             for n in 0..self.n {
-                let a1 = self.drift_n(&theta_tilde, n);
-                theta_new[n] = theta[n] + 0.5 * (self.dtheta[n] + a1) * self.dt + noise_vec[n];
+                theta_new[n] = theta[n] + 0.5 * (a0[n] + a1[n]) * self.dt + noise_vec[n];
                 theta_new[n] = theta_new[n].rem_euclid(std::f64::consts::TAU);
             }
         } else {

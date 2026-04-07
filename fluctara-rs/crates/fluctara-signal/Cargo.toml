@@ -7,3 +7,10 @@ description = "Signal processing — HRV analysis, EEG FFT, coherence, filters"
 
 [dependencies]
 num-complex = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "signal_bench"
+harness = false

@@ -8,3 +8,10 @@ description = "Stochastic Computing engine for ultra-dense SCPN simulations"
 rand = "0.9"
 serde = { version = "1.0", features = ["derive"] }
 fluctara-types = { path = "../fluctara-types" }
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "sc_bench"
+harness = false

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Wellness Analytics
 
 //! Trend analysis, moving averages, risk scoring, wellness prediction.
@@ -132,8 +135,14 @@ pub fn std_dev(data: &[f64]) -> f64 {
     if n < 2 {
         return 0.0;
     }
-    let mean = data.iter().sum::<f64>() / n as f64;
-    (data.iter().map(|&v| (v - mean).powi(2)).sum::<f64>() / n as f64).sqrt()
+    let nf = n as f64;
+    let mut sum = 0.0;
+    let mut sum_sq = 0.0;
+    for &v in data {
+        sum += v;
+        sum_sq += v * v;
+    }
+    ((sum_sq - (sum * sum) / nf) / nf).max(0.0).sqrt()
 }
 
 #[cfg(test)]

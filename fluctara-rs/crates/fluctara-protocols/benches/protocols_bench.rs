@@ -8,6 +8,7 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_protocols::pll::{FrequencyTracker, PhaseLockLoop};
+use std::hint::black_box;
 
 fn bench_pll_update(c: &mut Criterion) {
     let mut pll = PhaseLockLoop::new(0.3, 0.05, 1.0);
@@ -24,5 +25,27 @@ fn bench_frequency_tracker(c: &mut Criterion) {
     c.bench_function("freq_tracker_estimate", |b| b.iter(|| ft.estimate()));
 }
 
-criterion_group!(benches, bench_pll_update, bench_frequency_tracker);
+fn bench_measure_pac_1024(c: &mut Criterion) {
+    let n = 1024;
+    let sr = 256.0;
+    let signal: Vec<f64> = (0..n)
+        .map(|i| {
+            let t = i as f64 / sr;
+            (2.0 * std::f64::consts::PI * 6.0 * t).sin()
+                + 0.5 * (2.0 * std::f64::consts::PI * 40.0 * t).sin()
+        })
+        .collect();
+    c.bench_function("measure_pac_1024", |b| {
+        b.iter(|| {
+            fluctara_protocols::pac::measure_pac(black_box(&signal), sr, (4.0, 8.0), (30.0, 100.0))
+        })
+    });
+}
+
+criterion_group!(
+    benches,
+    bench_pll_update,
+    bench_frequency_tracker,
+    bench_measure_pac_1024
+);
 criterion_main!(benches);
