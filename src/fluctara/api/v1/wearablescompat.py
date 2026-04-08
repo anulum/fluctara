@@ -1,0 +1,413 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Wearables Compatibility
+"""Standalone-compatible wearable bridge routes."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from fluctara.devices.wearables_compat import get_wearables_compat_service
+
+router = APIRouter()
+apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
+huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
+emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
+dexcom_router = APIRouter(prefix="/api/v2/dexcom", tags=["Dexcom Share CGM"])
+
+
+class DeviceRegistrationRequest(BaseModel):
+    user_id: str
+    device_id: str | None = None
+    name: str = "Apple Watch"
+    model: str = "Unknown"
+    os_version: str = "Unknown"
+
+
+class WatchSessionRequest(BaseModel):
+    user_id: str
+    device_id: str
+    workout_type: str = "meditation"
+
+
+class HealthKitSyncRequest(BaseModel):
+    user_id: str
+    days_back: int = Field(7, ge=1, le=90)
+
+
+class PushDataRequest(BaseModel):
+    user_id: str
+    data_type: str
+    samples: list[dict[str, Any]]
+
+
+class HuaweiConnectRequest(BaseModel):
+    user_id: str
+    device_type: str = "watch_gt4"
+
+
+class HuaweiOAuthCallbackRequest(BaseModel):
+    user_id: str
+    code: str
+    redirect_uri: str
+    state: str
+
+
+class DexcomConnectRequest(BaseModel):
+    username: str
+    password: str
+    region: str = "us"
+
+
+@apple_watch_router.get("/status")
+def get_apple_watch_status() -> dict[str, Any]:
+    return get_wearables_compat_service().apple_status()
+
+
+@apple_watch_router.post("/register")
+def register_device(request: DeviceRegistrationRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().apple_register_device(
+        request.user_id,
+        {
+            "device_id": request.device_id,
+            "name": request.name,
+            "model": request.model,
+            "os_version": request.os_version,
+        },
+    )
+
+
+@apple_watch_router.post("/connect-simulated")
+def connect_simulated_watch(user_id: str = Query(...)) -> dict[str, Any]:
+    return get_wearables_compat_service().apple_connect_simulated(user_id)
+
+
+@apple_watch_router.get("/devices")
+def get_devices(user_id: str = Query(...)) -> list[dict[str, Any]]:
+    return get_wearables_compat_service().apple_get_devices(user_id)
+
+
+@apple_watch_router.post("/session/start")
+def start_watch_session(request: WatchSessionRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().apple_start_session(
+            request.user_id,
+            request.device_id,
+            request.workout_type,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+@apple_watch_router.post("/session/{session_id}/stop")
+def stop_watch_session(session_id: str) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().apple_stop_session(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+@apple_watch_router.get("/session/{session_id}/state")
+def get_watch_session_state(session_id: str) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().apple_get_session_state(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+@apple_watch_router.post("/healthkit/sync")
+def sync_healthkit(request: HealthKitSyncRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().apple_sync_healthkit(request.user_id, request.days_back)
+
+
+@apple_watch_router.post("/healthkit/push")
+def push_healthkit_data(request: PushDataRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().apple_push_data(
+        request.user_id,
+        request.data_type,
+        request.samples,
+    )
+
+
+@apple_watch_router.get("/daily-summary")
+def get_daily_summary(
+    user_id: str = Query(...),
+    query_date: str | None = Query(None, alias="date"),
+) -> dict[str, Any]:
+    parsed = date.fromisoformat(query_date) if query_date else date.today()
+    return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
+
+
+@huawei_router.get("/status")
+def get_huawei_status() -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_status()
+
+
+@huawei_router.post("/connect-simulated")
+def connect_simulated_huawei(request: HuaweiConnectRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_connect_simulated(
+        request.user_id,
+        request.device_type,
+    )
+
+
+@huawei_router.get("/connection-status")
+def get_huawei_connection_status(user_id: str = Query(...)) -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_connection_status(user_id)
+
+
+@huawei_router.post("/disconnect")
+def disconnect_huawei(user_id: str = Query(...)) -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_disconnect(user_id)
+
+
+@huawei_router.get("/auth-url")
+def get_huawei_auth_url(
+    user_id: str = Query(...),
+    redirect_uri: str = Query(...),
+) -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_auth_url(user_id, redirect_uri)
+
+
+@huawei_router.post("/auth/callback")
+def huawei_oauth_callback(request: HuaweiOAuthCallbackRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().huawei_complete_auth(
+        request.user_id,
+        request.code,
+        request.redirect_uri,
+        request.state,
+    )
+
+
+@huawei_router.get("/heart-rate")
+def get_huawei_heart_rate(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_heart_rate(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/hrv")
+def get_huawei_hrv(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_hrv(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/stress")
+def get_huawei_stress(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_stress(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/spo2")
+def get_huawei_spo2(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_spo2(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/sleep")
+def get_huawei_sleep(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_sleep(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/activity")
+def get_huawei_activity(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_activity(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/workouts")
+def get_huawei_workouts(
+    user_id: str = Query(...),
+    days_back: int = Query(30, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_workouts(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@huawei_router.get("/daily-summary")
+def get_huawei_daily_summary(user_id: str = Query(...)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().huawei_daily_summary(user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/status")
+def get_emotibit_status() -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_status()
+
+
+@emotibit_router.post("/connect/simulated")
+def connect_emotibit_simulated() -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_connect_simulated()
+
+
+@emotibit_router.get("/discover")
+async def discover_emotibit_devices() -> dict[str, Any]:
+    return await get_wearables_compat_service().emotibit_discover()
+
+
+@emotibit_router.post("/disconnect")
+def disconnect_emotibit() -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_disconnect()
+
+
+@emotibit_router.post("/stream/start")
+def start_emotibit_streaming() -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_start_streaming()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.post("/stream/stop")
+def stop_emotibit_streaming() -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_stop_streaming()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/snapshot")
+def get_emotibit_snapshot() -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_snapshot()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/snapshots")
+def get_emotibit_snapshots(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_snapshots(minutes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/ppg")
+def get_emotibit_ppg(seconds: int = Query(60, ge=1, le=300)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_ppg(seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/eda")
+def get_emotibit_eda(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_eda(minutes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/heart-rate")
+def get_emotibit_heart_rate(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_heart_rate(minutes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@emotibit_router.get("/stress")
+def get_emotibit_stress(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().emotibit_stress(minutes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@dexcom_router.get("/status")
+def get_dexcom_status() -> dict[str, Any]:
+    return get_wearables_compat_service().dexcom_status()
+
+
+@dexcom_router.post("/connect")
+def connect_dexcom(request: DexcomConnectRequest) -> dict[str, Any]:
+    return get_wearables_compat_service().dexcom_connect(
+        request.username,
+        request.password,
+        request.region,
+    )
+
+
+@dexcom_router.post("/disconnect")
+def disconnect_dexcom() -> dict[str, Any]:
+    return get_wearables_compat_service().dexcom_disconnect()
+
+
+@dexcom_router.get("/current")
+def get_dexcom_current() -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().dexcom_current()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@dexcom_router.get("/readings")
+def get_dexcom_readings(hours: int = Query(24, ge=1, le=24)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().dexcom_readings(hours)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@dexcom_router.post("/polling/start")
+def start_dexcom_polling(interval: int = Query(300, ge=60, le=900)) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().dexcom_start_polling(interval)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@dexcom_router.post("/polling/stop")
+def stop_dexcom_polling() -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().dexcom_stop_polling()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+router.include_router(apple_watch_router)
+router.include_router(huawei_router)
+router.include_router(emotibit_router)
+router.include_router(dexcom_router)
