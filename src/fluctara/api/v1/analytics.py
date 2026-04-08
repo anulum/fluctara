@@ -31,7 +31,9 @@ def _engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
 class RecordSessionRequest(BaseModel):
     user_id: str = "default"
     protocol_type: str = "instant_calm"
+    protocol_id: str | None = None
     duration_seconds: int = Field(300, gt=0)
+    duration_s: int | None = Field(None, gt=0)
     completed: bool = True
     pre_rating: int | None = None
     post_rating: int | None = None
@@ -47,18 +49,27 @@ class CreateGoalRequest(BaseModel):
     target_days: int = 30
 
 
+def _effective_user_id(request_user_id: str | None, current_user_id: str) -> str:
+    if request_user_id and request_user_id != "default":
+        return request_user_id
+    return current_user_id
+
+
 @router.post("/sessions/record")
 def record_session(
     req: RecordSessionRequest,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    resolved_user_id = _effective_user_id(req.user_id, user_id)
+    protocol_type = req.protocol_id or req.protocol_type
+    duration_seconds = req.duration_s or req.duration_seconds
     rec = SessionRecord(
         session_id=uuid.uuid4().hex[:16],
-        user_id=user_id,
-        protocol_type=req.protocol_type,
+        user_id=resolved_user_id,
+        protocol_type=protocol_type,
         started_at=datetime.now(UTC).isoformat(),
-        duration_seconds=req.duration_seconds,
+        duration_seconds=duration_seconds,
         completed=req.completed,
         pre_rating=req.pre_rating,
         post_rating=req.post_rating,
@@ -72,6 +83,15 @@ def record_session(
 def get_metrics(
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    return eng.get_metrics(user_id, time_range)
+
+
+@router.get("/metrics/{user_id}")
+def get_metrics_for_user(
+    user_id: str,
+    time_range: str = "month",
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     return eng.get_metrics(user_id, time_range)
@@ -95,6 +115,15 @@ def get_trends(
     return eng.get_trends(user_id, metric)
 
 
+@router.get("/trends/{user_id}")
+def get_trends_for_user(
+    user_id: str,
+    metric: str = "duration",
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    return eng.get_trends(user_id, metric)
+
+
 @router.post("/goals")
 def create_goal(req: CreateGoalRequest, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
     return eng.create_goal(req.user_id, req.goal_type, req.target_value, req.unit)
@@ -105,6 +134,11 @@ def get_goals(
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    return {"goals": eng.get_goals(user_id)}
+
+
+@router.get("/goals/{user_id}")
+def get_goals_for_user(user_id: str, eng: ORMAnalyticsEngine = Depends(_engine)) -> Any:
     return {"goals": eng.get_goals(user_id)}
 
 
@@ -125,6 +159,15 @@ def update_goal(
 def get_insights(
     limit: int = 10,
     user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    return {"insights": eng.get_insights(user_id, limit)}
+
+
+@router.get("/insights/{user_id}")
+def get_insights_for_user(
+    user_id: str,
+    limit: int = 10,
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
     return {"insights": eng.get_insights(user_id, limit)}

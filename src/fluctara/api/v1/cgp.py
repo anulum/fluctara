@@ -192,9 +192,13 @@ async def get_lesson(lesson_id: str) -> Any:
 
 @edu_router.post("/lessons/{lesson_id}/complete")
 async def complete_lesson(
-    lesson_id: str, user_id: str = Depends(get_current_user_id), quiz_score: float | None = None
+    lesson_id: str,
+    user_id: str | None = None,
+    current_user_id: str = Depends(get_current_user_id),
+    quiz_score: float | None = None,
 ) -> Any:
-    progress = _get_edu().complete_lesson(user_id, lesson_id, quiz_score)
+    resolved_user_id = user_id or current_user_id
+    progress = _get_edu().complete_lesson(resolved_user_id, lesson_id, quiz_score)
     return asdict(progress)
 
 
@@ -207,8 +211,23 @@ async def get_progress(user_id: str = Depends(get_current_user_id)) -> Any:
     }
 
 
+@edu_router.get("/progress/{user_id}")
+async def get_progress_for_user(user_id: str) -> Any:
+    edu = _get_edu()
+    return {
+        "progress": [asdict(p) for p in edu.get_progress(user_id)],
+        "completion_pct": edu.completion_pct(user_id),
+    }
+
+
 @edu_router.get("/next")
 async def next_lesson(user_id: str = Depends(get_current_user_id)) -> Any:
+    ls = _get_edu().next_lesson(user_id)
+    return asdict(ls) if ls else {"message": "All lessons completed"}
+
+
+@edu_router.get("/next/{user_id}")
+async def next_lesson_for_user(user_id: str) -> Any:
     ls = _get_edu().next_lesson(user_id)
     return asdict(ls) if ls else {"message": "All lessons completed"}
 

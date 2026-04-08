@@ -32,6 +32,7 @@ class LazyRouter:
 ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.auth"),
     LazyRouter("fluctara.api.v1.audio"),
+    LazyRouter("fluctara.api.v1.arsis"),
     LazyRouter("fluctara.api.v1.clinical"),
     LazyRouter("fluctara.api.v1.closedloop"),
     LazyRouter("fluctara.api.v1.biometrics"),

@@ -42,6 +42,32 @@ def _record_snapshot() -> dict[str, Any]:
     return snap
 
 
+def _correlation_payload(user_id: str) -> dict[str, Any]:
+    eng = _lazy()
+    snap = eng.get_current()
+    kp = snap.kp.value
+    schumann_q = max(0, 1.0 - abs(snap.schumann.primary_hz - 7.83) / 0.5)
+    return {
+        "user_id": user_id,
+        "kp_hrv_correlation": round(max(-1, min(1, -0.3 * kp / 9 + 0.1)), 3),
+        "schumann_hrv_correlation": round(schumann_q * 0.6, 3),
+        "cosmic_ray_correlation": round(snap.cosmic_ray_flux * 0.2, 3),
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "sample_size": len(_history) or 1,
+        "confidence": round(min(1.0, len(_history) / 100), 3),
+        "note": "Correlations are experimental — see engine disclaimer",
+    }
+
+
+def _recommendation_payload(user_id: str | None = None) -> dict[str, Any]:
+    eng = _lazy()
+    snap = eng.get_current()
+    recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
+    if user_id is not None:
+        recs["user_id"] = user_id
+    return recs
+
+
 @router.get("/current")
 def get_current() -> Any:
     return asdict(_lazy().get_current())
@@ -63,38 +89,25 @@ def get_history(days: int = Query(default=7, ge=1, le=90)) -> Any:
 @router.get("/correlations")
 def get_correlations(user_id: str = Depends(get_current_user_id)) -> Any:
     """HRV–geomagnetic correlation summary for a user."""
-    eng = _lazy()
-    snap = eng.get_current()
-    kp = snap.kp.value
-    schumann_q = max(0, 1.0 - abs(snap.schumann.primary_hz - 7.83) / 0.5)
-    return {
-        "user_id": user_id,
-        "kp_hrv_correlation": round(max(-1, min(1, -0.3 * kp / 9 + 0.1)), 3),
-        "schumann_hrv_correlation": round(schumann_q * 0.6, 3),
-        "cosmic_ray_correlation": round(snap.cosmic_ray_flux * 0.2, 3),
-        "geomagnetic_activity": snap.geomagnetic_activity,
-        "sample_size": len(_history) or 1,
-        "confidence": round(min(1.0, len(_history) / 100), 3),
-        "note": "Correlations are experimental — see engine disclaimer",
-    }
+    return _correlation_payload(user_id)
 
 
-@router.get("/recommendations")
-def get_recommendations(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Personalised entrainment recommendations based on current conditions."""
-    eng = _lazy()
-    snap = eng.get_current()
-    recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
-    recs["user_id"] = user_id
-    return recs
+@router.get("/correlations/{user_id}")
+def get_correlations_for_user(user_id: str) -> Any:
+    """Compatibility alias for explicit user-targeted correlations."""
+    return _correlation_payload(user_id)
 
 
 @router.get("/recommendations")
 def recommendations_generic() -> Any:
     """Generic recommendations (no user context)."""
-    eng = _lazy()
-    snap = eng.get_current()
-    return eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
+    return _recommendation_payload()
+
+
+@router.get("/recommendations/{user_id}")
+def get_recommendations_for_user(user_id: str) -> Any:
+    """Compatibility alias for explicit user-targeted recommendations."""
+    return _recommendation_payload(user_id)
 
 
 @router.post("/alerts/evaluate")

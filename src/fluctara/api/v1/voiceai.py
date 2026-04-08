@@ -94,17 +94,35 @@ def soundscape_types() -> Any:
     return {"types": _get_inmem().get_soundscape_types()}
 
 
-@router.post("/twin")
-def update_twin(req: TwinUpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+def _update_twin_state(user_id: str, req: TwinUpdateRequest) -> dict[str, Any]:
     twin = _get_inmem().update_twin(
         user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence
     )
     return asdict(twin)
 
 
-@router.get("/twin")
-def get_twin(user_id: str = Depends(get_current_user_id)) -> Any:
+def _get_twin_state(user_id: str) -> dict[str, Any]:
     twin = _get_inmem().get_twin(user_id)
     if not twin:
         raise HTTPException(404, "No digital twin found")
     return twin
+
+
+@router.post("/twin")
+def update_twin(req: TwinUpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    return _update_twin_state(user_id, req)
+
+
+@router.post("/twin/{user_id}")
+def update_twin_for_user(user_id: str, req: TwinUpdateRequest) -> Any:
+    return _update_twin_state(user_id, req)
+
+
+@router.get("/twin")
+def get_twin(user_id: str = Depends(get_current_user_id)) -> Any:
+    return _get_twin_state(user_id)
+
+
+@router.get("/twin/{user_id}")
+def get_twin_for_user(user_id: str) -> Any:
+    return _get_twin_state(user_id)

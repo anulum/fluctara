@@ -222,6 +222,11 @@ def get_dashboard(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_dashboard(user_id)
 
 
+@router.get("/dashboard/{user_id}")
+def get_dashboard_for_user(user_id: str) -> Any:
+    return _get_inmem().get_dashboard(user_id)
+
+
 @router.get("/model/info")
 def model_info() -> Any:
     from fluctara.wellnessai.engine import _FEATURE_WEIGHTS
