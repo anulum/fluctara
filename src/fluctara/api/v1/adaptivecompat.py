@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Adaptive Compatibility
+"""Standalone-compatible adaptive entrainment routes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.intelligence.adaptive_session_compat import (
+    AdaptationMode,
+    get_adaptive_session_service,
+)
+
+router = APIRouter(prefix="/api/v2/adaptive", tags=["adaptive"])
+
+
+class CreateSessionRequest(BaseModel):
+    session_id: str
+    target_frequency: float = Field(gt=0)
+    target_band: str
+    adaptation_mode: AdaptationMode = AdaptationMode.MODERATE
+    initial_intensity: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class BaselineRequest(BaseModel):
+    session_id: str | None = None
+    duration_seconds: int = Field(default=30, gt=0, le=300)
+    eeg_samples: list[dict[str, Any]] | None = None
+
+
+class SampleRequest(BaseModel):
+    session_id: str | None = None
+    eeg_data: dict[str, Any] | None = None
+
+
+class ResponsivenessRequest(BaseModel):
+    session_id: str | None = None
+    level: float = Field(ge=0.0, le=1.0)
+
+
+def _service():
+    return get_adaptive_session_service()
+
+
+def _as_http_error(exc: Exception) -> HTTPException:
+    message = str(exc)
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail=message)
+    return HTTPException(status_code=400, detail=message)
+
+
+@router.get("/status")
+def get_status() -> dict[str, Any]:
+    return _service().status_payload()
+
+
+@router.post("/session/create")
+def create_session(request: CreateSessionRequest) -> dict[str, Any]:
+    try:
+        session = _service().create_session(**request.model_dump())
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+    return session.to_dict()
+
+
+@router.post("/session/{session_id}/start")
+def start_session(session_id: str) -> dict[str, Any]:
+    try:
+        return _service().start_session(session_id)
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.post("/session/{session_id}/baseline")
+def collect_baseline(session_id: str, request: BaselineRequest) -> dict[str, Any]:
+    try:
+        return _service().collect_baseline(
+            session_id=session_id,
+            duration_seconds=request.duration_seconds,
+            eeg_samples=request.eeg_samples,
+        )
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.post("/session/{session_id}/sample")
+def process_sample(session_id: str, request: SampleRequest) -> dict[str, Any]:
+    try:
+        return _service().process_eeg_sample(
+            session_id=session_id,
+            eeg_data=request.eeg_data,
+        )
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.get("/session/{session_id}/state")
+def get_session_state(session_id: str) -> dict[str, Any]:
+    try:
+        return _service().get_session_state(session_id)
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.put("/session/{session_id}/responsiveness")
+def set_responsiveness(session_id: str, request: ResponsivenessRequest) -> dict[str, Any]:
+    try:
+        return _service().set_responsiveness(session_id, request.level)
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.post("/session/{session_id}/stop")
+def stop_session(session_id: str) -> dict[str, Any]:
+    try:
+        return _service().stop_session(session_id)
+    except (KeyError, ValueError) as exc:
+        raise _as_http_error(exc) from exc
+
+
+@router.get("/frequency-bands")
+def get_frequency_bands() -> dict[str, Any]:
+    return _service().frequency_bands_payload()
