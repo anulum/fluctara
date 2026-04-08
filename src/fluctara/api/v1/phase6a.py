@@ -17,6 +17,13 @@ from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
+
+try:
+    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.genus import GENUS_PROTOCOL
@@ -311,6 +318,8 @@ class EEGCompatibilityService:
     def _synthetic_signal(
         target_frequency: float, sample_rate: int = 256, n: int = 256
     ) -> list[float]:
+        if _HAS_RUST:
+            return list(_rust_synth_eeg(target_frequency, sample_rate, n))
         signal: list[float] = []
         for i in range(n):
             t = i / sample_rate

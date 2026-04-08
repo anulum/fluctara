@@ -17,6 +17,13 @@ from typing import Any
 
 from fluctara.protocols.breath_pacer import RESONANCE_TEST_FREQS, _compute_coherence
 
+try:
+    from fluctara_engine import py_breath_cycle_phase as _rust_cycle_phase
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 RESONANCE_FREQ_MIN = 0.04
 RESONANCE_FREQ_MAX = 0.15
 RESONANCE_FREQ_DEFAULT = 0.1
@@ -525,7 +532,29 @@ class BreathPacerCompatibilityService:
         assert current is not None
         return current - session.start_monotonic - session.paused_total_seconds
 
+    _PHASE_NAMES = [
+        BreathPhase.INHALE.value,
+        BreathPhase.HOLD_IN.value,
+        BreathPhase.EXHALE.value,
+        BreathPhase.HOLD_OUT.value,
+    ]
+
     def _calculate_phase(self, pattern: dict[str, Any], elapsed: float) -> dict[str, Any]:
+        if _HAS_RUST and not pattern.get("has_double_inhale"):
+            durations = [
+                float(pattern.get("inhale", 0.0)),
+                float(pattern.get("hold_in", 0.0)),
+                float(pattern.get("exhale", 0.0)),
+                float(pattern.get("hold_out", 0.0)),
+            ]
+            idx, progress, cycles = _rust_cycle_phase(durations, elapsed)
+            dur = durations[idx] if idx < len(durations) else 0.0
+            return {
+                "phase": self._PHASE_NAMES[idx] if idx < 4 else "exhale",
+                "progress": round(progress, 3),
+                "duration": round(dur, 3),
+                "cycle_count": int(cycles),
+            }
         phases: list[tuple[str, float]] = [(BreathPhase.INHALE.value, float(pattern["inhale"]))]
         if pattern.get("has_double_inhale"):
             phases.append(

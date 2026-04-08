@@ -18,6 +18,13 @@ from typing import Any
 
 from fluctara.intelligence.adaptive import BayesianOptimizer, OptimizationGoal
 
+try:
+    from fluctara_engine import py_score_session_record as _rust_score_record
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class ResponsePattern(StrEnum):
     AUDIO_DOMINANT = "audio_dominant"
@@ -554,12 +561,26 @@ class AdaptiveCompatibilityService:
             ),
         }
 
+    _GOAL_TO_U8: dict[OptimizationGoal, int] = {
+        OptimizationGoal.MAXIMIZE_ENTRAINMENT: 0,
+        OptimizationGoal.MAXIMIZE_COHERENCE: 1,
+        OptimizationGoal.BALANCE_COMFORT: 2,
+        OptimizationGoal.MINIMIZE_TIME: 3,
+        OptimizationGoal.DEEP_STATE: 4,
+    }
+
     def _score_record(self, record: AdaptiveSessionRecord, goal: OptimizationGoal) -> float:
         peak_entrainment = _score_percent(record.peak_entrainment)
         avg_entrainment = _score_percent(record.average_entrainment)
         final_entrainment = _score_percent(record.final_entrainment)
         peak_coherence = _score_percent(record.peak_coherence)
         comfort = _score_percent(record.user_comfort)
+        if _HAS_RUST:
+            metrics = [
+                peak_entrainment, avg_entrainment, final_entrainment,
+                peak_coherence, comfort, record.duration_seconds,
+            ]
+            return float(_rust_score_record(self._GOAL_TO_U8.get(goal, 255), metrics))
         duration_min = max(record.duration_seconds / 60.0, 1.0)
         if goal is OptimizationGoal.MAXIMIZE_ENTRAINMENT:
             return peak_entrainment * 0.6 + avg_entrainment * 0.4

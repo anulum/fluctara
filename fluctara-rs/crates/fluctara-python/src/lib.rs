@@ -2821,7 +2821,39 @@ fn py_std_dev(data: Vec<f64>) -> f64 {
     fluctara_analytics::wellness::std_dev(&data)
 }
 
+// ─── Session Scoring & Biometric Compatibility ──────────────────
+
+#[pyfunction]
+#[pyo3(signature = (goal, metrics))]
+fn py_score_session_record(goal: u8, metrics: [f64; 6]) -> f64 {
+    fluctara_analytics::wellness::score_session_record(goal, &metrics)
+}
+
+#[pyfunction]
+#[pyo3(signature = (stress, recovery, hrv, heart_rate, goal))]
+fn py_biometric_goal_bonus(stress: f64, recovery: f64, hrv: f64, heart_rate: f64, goal: u8) -> f64 {
+    fluctara_analytics::wellness::biometric_goal_bonus(stress, recovery, hrv, heart_rate, goal)
+}
+
+#[pyfunction]
+#[pyo3(signature = (scores, weights))]
+fn py_weighted_effectiveness_mean(scores: Vec<f64>, weights: Vec<f64>) -> f64 {
+    fluctara_analytics::wellness::weighted_effectiveness_mean(&scores, &weights)
+}
+
 // ─── Analytics: Federated Aggregator ──────────────────────────────
+
+#[pyfunction]
+#[pyo3(signature = (target_hz, sample_rate = 256, n = 256))]
+fn py_synthetic_eeg_signal(target_hz: f64, sample_rate: u32, n: usize) -> Vec<f64> {
+    fluctara_analytics::wellness::synthetic_eeg_signal(target_hz, sample_rate, n)
+}
+
+#[pyfunction]
+#[pyo3(signature = (durations, elapsed))]
+fn py_breath_cycle_phase(durations: Vec<f64>, elapsed: f64) -> (usize, f64, u64) {
+    fluctara_analytics::wellness::breath_cycle_phase(&durations, elapsed)
+}
 
 #[pyclass(name = "RustProtocolWeights", from_py_object)]
 #[derive(Clone)]
@@ -3056,6 +3088,10 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_planetary_frequency_hz, m)?)?;
     // Washout decay
     m.add_function(wrap_pyfunction!(py_estimate_half_life, m)?)?;
+    // Session scoring & biometric compatibility
+    m.add_function(wrap_pyfunction!(py_score_session_record, m)?)?;
+    m.add_function(wrap_pyfunction!(py_biometric_goal_bonus, m)?)?;
+    m.add_function(wrap_pyfunction!(py_weighted_effectiveness_mean, m)?)?;
     // Wellness analytics
     m.add_function(wrap_pyfunction!(py_ewma, m)?)?;
     m.add_function(wrap_pyfunction!(py_sma, m)?)?;
@@ -3063,5 +3099,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_risk_level, m)?)?;
     m.add_function(wrap_pyfunction!(py_linear_predict, m)?)?;
     m.add_function(wrap_pyfunction!(py_std_dev, m)?)?;
+    // Compat module helpers
+    m.add_function(wrap_pyfunction!(py_synthetic_eeg_signal, m)?)?;
+    m.add_function(wrap_pyfunction!(py_breath_cycle_phase, m)?)?;
     Ok(())
 }

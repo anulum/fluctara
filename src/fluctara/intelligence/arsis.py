@@ -15,6 +15,13 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
+try:
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_weighted_mean
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 from fluctara.clinical.outcomes import OutcomeTracker, SessionOutcome
 from fluctara.intelligence.recommender import ProtocolRecommender
 from fluctara.intelligence.session_context import (
@@ -590,13 +597,16 @@ class ARSISService:
         profile: ARSISUserProfile,
         spec: ARSISProtocolSpec,
     ) -> float | None:
-        values = []
+        values: list[float] = []
         for key in (spec.protocol_name, spec.goal, spec.internal_protocol_id):
             scores = profile.effectiveness_scores.get(key)
             if scores:
                 values.extend(scores[-5:])
         if not values:
             return None
+        if _HAS_RUST:
+            weights = [1.0] * len(values)
+            return float(_rust_weighted_mean(values, weights))
         return sum(values) / len(values)
 
     @staticmethod

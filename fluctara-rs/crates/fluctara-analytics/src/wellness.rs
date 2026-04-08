@@ -145,9 +145,272 @@ pub fn std_dev(data: &[f64]) -> f64 {
     ((sum_sq - (sum * sum) / nf) / nf).max(0.0).sqrt()
 }
 
+/// Score a session record against an optimisation goal.
+///
+/// `goal`: 0=maximise_entrainment, 1=maximise_coherence, 2=balance_comfort,
+///         3=minimise_time, 4=deep_state, _=balanced.
+/// `metrics`: [peak_entrainment, avg_entrainment, final_entrainment,
+///             peak_coherence, comfort, duration_seconds]
+pub fn score_session_record(goal: u8, metrics: &[f64; 6]) -> f64 {
+    let peak_e = metrics[0].clamp(0.0, 100.0);
+    let avg_e = metrics[1].clamp(0.0, 100.0);
+    let final_e = metrics[2].clamp(0.0, 100.0);
+    let peak_c = metrics[3].clamp(0.0, 100.0);
+    let comfort = metrics[4].clamp(0.0, 100.0);
+    let dur_min = (metrics[5] / 60.0).max(1.0);
+
+    match goal {
+        0 => peak_e * 0.6 + avg_e * 0.4,
+        1 => peak_c,
+        2 => avg_e * 0.5 + comfort * 0.5,
+        3 => (avg_e / dur_min) * 100.0,
+        4 => peak_e * 0.8 + peak_c * 0.2,
+        _ => avg_e * 0.5 + final_e * 0.5,
+    }
+}
+
+/// Biometric-goal bonus: maps biometric state to a goal affinity score.
+///
+/// `stress`, `recovery`, `hrv`, `heart_rate`: biometric values.
+/// `goal`: 0=relaxation, 1=focus, 2=sleep, 3=energy, 4=stress_relief,
+///         5=meditation, 6=creativity, _=0.
+pub fn biometric_goal_bonus(
+    stress: f64,
+    recovery: f64,
+    hrv: f64,
+    heart_rate: f64,
+    goal: u8,
+) -> f64 {
+    match goal {
+        0 => stress * 0.01,
+        1 => {
+            if heart_rate > 70.0 {
+                0.1
+            } else {
+                0.0
+            }
+        }
+        2 => {
+            if recovery < 50.0 {
+                0.15
+            } else {
+                0.0
+            }
+        }
+        3 => {
+            if recovery > 60.0 {
+                0.1
+            } else {
+                0.0
+            }
+        }
+        4 => stress * 0.015,
+        5 => {
+            if hrv > 40.0 {
+                0.1
+            } else {
+                0.0
+            }
+        }
+        6 => {
+            if stress < 40.0 && recovery > 50.0 {
+                0.1
+            } else {
+                0.0
+            }
+        }
+        _ => 0.0,
+    }
+}
+
+/// Mean of effectiveness scores from a list of (score, weight) pairs.
+/// Returns weighted mean if weights are provided, else simple mean.
+pub fn weighted_effectiveness_mean(scores: &[f64], weights: &[f64]) -> f64 {
+    if scores.is_empty() {
+        return 0.0;
+    }
+    if weights.len() != scores.len() {
+        return scores.iter().sum::<f64>() / scores.len() as f64;
+    }
+    let w_sum: f64 = weights.iter().sum();
+    if w_sum < 1e-12 {
+        return 0.0;
+    }
+    scores
+        .iter()
+        .zip(weights.iter())
+        .map(|(s, w)| s * w)
+        .sum::<f64>()
+        / w_sum
+}
+
+/// Synthetic EEG-like signal: target + alpha + first harmonic.
+///
+/// Returns `n` samples at `sample_rate` Hz.
+pub fn synthetic_eeg_signal(target_hz: f64, sample_rate: u32, n: usize) -> Vec<f64> {
+    let sr = sample_rate as f64;
+    let tau = std::f64::consts::TAU;
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / sr;
+            (tau * target_hz * t).sin()
+                + 0.35 * (tau * 10.0 * t).sin()
+                + 0.15 * (tau * 2.0 * target_hz * t).sin()
+        })
+        .collect()
+}
+
+/// Calculate breath cycle phase from elapsed time and phase durations.
+///
+/// `durations`: [inhale, hold_in, exhale, hold_out] (seconds, 0 to skip).
+/// Returns (phase_index, progress_0_to_1, cycle_count).
+pub fn breath_cycle_phase(durations: &[f64], elapsed: f64) -> (usize, f64, u64) {
+    let active: Vec<(usize, f64)> = durations
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| **d > 0.0)
+        .map(|(i, d)| (i, *d))
+        .collect();
+    if active.is_empty() {
+        return (0, 0.0, 0);
+    }
+    let cycle_duration: f64 = active.iter().map(|(_, d)| d).sum();
+    if cycle_duration < 1e-12 {
+        return (0, 0.0, 0);
+    }
+    let cycle_count = (elapsed / cycle_duration) as u64;
+    let cycle_pos = elapsed % cycle_duration;
+
+    let mut accumulated = 0.0;
+    for &(idx, dur) in &active {
+        if cycle_pos < accumulated + dur {
+            let progress = (cycle_pos - accumulated) / dur;
+            return (idx, progress, cycle_count);
+        }
+        accumulated += dur;
+    }
+    let (last_idx, _) = *active.last().unwrap();
+    (last_idx, 1.0, cycle_count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_score_session_maximize_entrainment() {
+        let m = [80.0, 60.0, 50.0, 70.0, 90.0, 1200.0];
+        let s = score_session_record(0, &m);
+        assert!((s - (80.0 * 0.6 + 60.0 * 0.4)).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_score_session_maximize_coherence() {
+        let m = [80.0, 60.0, 50.0, 70.0, 90.0, 1200.0];
+        assert!((score_session_record(1, &m) - 70.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_score_session_balance_comfort() {
+        let m = [80.0, 60.0, 50.0, 70.0, 90.0, 1200.0];
+        assert!((score_session_record(2, &m) - 75.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_score_session_minimize_time() {
+        let m = [80.0, 60.0, 50.0, 70.0, 90.0, 1200.0];
+        let expected = (60.0 / 20.0) * 100.0;
+        assert!((score_session_record(3, &m) - expected).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_score_session_deep_state() {
+        let m = [80.0, 60.0, 50.0, 70.0, 90.0, 1200.0];
+        assert!((score_session_record(4, &m) - (80.0 * 0.8 + 70.0 * 0.2)).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_biometric_goal_bonus_stress_relief() {
+        let b = biometric_goal_bonus(80.0, 50.0, 40.0, 70.0, 4);
+        assert!((b - 80.0 * 0.015).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_biometric_goal_bonus_unknown() {
+        assert_eq!(biometric_goal_bonus(50.0, 50.0, 50.0, 70.0, 255), 0.0);
+    }
+
+    #[test]
+    fn test_weighted_effectiveness_mean_simple() {
+        let s = [80.0, 60.0, 70.0];
+        let w = [1.0, 1.0, 1.0];
+        assert!((weighted_effectiveness_mean(&s, &w) - 70.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_weighted_effectiveness_mean_weighted() {
+        let s = [100.0, 0.0];
+        let w = [3.0, 1.0];
+        assert!((weighted_effectiveness_mean(&s, &w) - 75.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_weighted_effectiveness_mean_empty() {
+        assert_eq!(weighted_effectiveness_mean(&[], &[]), 0.0);
+    }
+
+    #[test]
+    fn test_synthetic_eeg_length() {
+        let sig = synthetic_eeg_signal(10.0, 256, 256);
+        assert_eq!(sig.len(), 256);
+    }
+
+    #[test]
+    fn test_synthetic_eeg_bounded() {
+        let sig = synthetic_eeg_signal(10.0, 256, 256);
+        assert!(sig.iter().all(|&v| v.abs() < 1.6));
+    }
+
+    #[test]
+    fn test_synthetic_eeg_zero_at_origin() {
+        let sig = synthetic_eeg_signal(10.0, 256, 1);
+        assert!(sig[0].abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_breath_cycle_phase_basic() {
+        // 4s inhale, 0 hold, 6s exhale, 0 hold → 10s cycle
+        let dur = [4.0, 0.0, 6.0, 0.0];
+        let (idx, progress, cycles) = breath_cycle_phase(&dur, 2.0);
+        assert_eq!(idx, 0); // inhale
+        assert!((progress - 0.5).abs() < 1e-10);
+        assert_eq!(cycles, 0);
+    }
+
+    #[test]
+    fn test_breath_cycle_phase_exhale() {
+        let dur = [4.0, 0.0, 6.0, 0.0];
+        let (idx, progress, cycles) = breath_cycle_phase(&dur, 7.0);
+        assert_eq!(idx, 2); // exhale (index 2)
+        assert!((progress - 0.5).abs() < 1e-10);
+        assert_eq!(cycles, 0);
+    }
+
+    #[test]
+    fn test_breath_cycle_phase_second_cycle() {
+        let dur = [4.0, 0.0, 6.0, 0.0];
+        let (idx, _, cycles) = breath_cycle_phase(&dur, 12.0);
+        assert_eq!(idx, 0); // inhale again
+        assert_eq!(cycles, 1);
+    }
+
+    #[test]
+    fn test_breath_cycle_phase_empty() {
+        let (idx, progress, cycles) = breath_cycle_phase(&[], 5.0);
+        assert_eq!(idx, 0);
+        assert_eq!(progress, 0.0);
+        assert_eq!(cycles, 0);
+    }
 
     #[test]
     fn test_ewma_first() {
