@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -19,6 +20,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.spaceweather.engine import SpaceWeatherEngine
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
+compat_router = APIRouter(prefix="/api/v2/space-weather", tags=["space-weather"])
 
 _engine: SpaceWeatherEngine | None = None
 _history: list[dict[str, Any]] = []
@@ -66,6 +68,43 @@ def _recommendation_payload(user_id: str | None = None) -> dict[str, Any]:
     if user_id is not None:
         recs["user_id"] = user_id
     return recs
+
+
+def _compat_timestamp(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=UTC).isoformat()
+
+
+def _compat_current_payload() -> dict[str, Any]:
+    snap = _lazy().get_current()
+    return {
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "source": "simulated",
+        "kp_index": {
+            "value": snap.kp.value,
+            "string": f"Kp {snap.kp.value:.1f}",
+            "storm_level": snap.kp.storm_level,
+            "timestamp": _compat_timestamp(snap.kp.timestamp),
+        },
+        "solar_wind": {
+            "speed_km_s": snap.solar_wind.speed_km_s,
+            "density_cm3": snap.solar_wind.density_cm3,
+            "activity_level": snap.geomagnetic_activity,
+        },
+        "schumann_resonance": {
+            "frequency_hz": snap.schumann.primary_hz,
+            "amplitude": snap.schumann.amplitude,
+            "deviation_percent": round(((snap.schumann.primary_hz - 7.83) / 7.83) * 100.0, 3),
+        },
+        "cosmic_ray_flux": snap.cosmic_ray_flux,
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "recent_flares": [],
+        "consciousness_correlation": {
+            "optimal_score": snap.recommendations["optimal_score"],
+            "recommended_frequencies": snap.recommendations["recommended_frequencies"],
+            "recommendations": snap.recommendations["notes"] or ["Normal space weather conditions"],
+            "confidence": snap.recommendations["confidence"],
+        },
+    }
 
 
 @router.get("/current")
@@ -176,4 +215,50 @@ def hrv_correlation() -> Any:
         ),
         "confidence": round(snap.schumann.quality * 0.7, 3),
         "note": "Experimental — based on Sátori et al. 2005 Schumann–Kp coupling model",
+    }
+
+
+@compat_router.get("/current")
+def compat_get_current() -> Any:
+    return _compat_current_payload()
+
+
+@compat_router.get("/kp")
+def compat_get_kp_index() -> Any:
+    snap = _lazy().get_current()
+    return {
+        "kp_value": snap.kp.value,
+        "kp_string": f"Kp {snap.kp.value:.1f}",
+        "storm_level": snap.kp.storm_level,
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "source": "simulated",
+    }
+
+
+@compat_router.get("/schumann")
+def compat_get_schumann_resonance() -> Any:
+    snap = _lazy().get_current()
+    return {
+        "frequency_hz": snap.schumann.primary_hz,
+        "amplitude": snap.schumann.amplitude,
+        "quality": snap.schumann.quality,
+        "deviation_percent": round(((snap.schumann.primary_hz - 7.83) / 7.83) * 100.0, 3),
+        "timestamp": _compat_timestamp(snap.schumann.timestamp),
+        "note": "Estimated from geomagnetic data",
+    }
+
+
+@compat_router.get("/recommendations")
+def compat_get_recommendations() -> Any:
+    snap = _lazy().get_current()
+    recommendations = snap.recommendations["notes"] or ["Normal space weather conditions"]
+    return {
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "schumann_hz": snap.schumann.primary_hz,
+        "optimal_score": snap.recommendations["optimal_score"],
+        "recommended_frequencies": snap.recommendations["recommended_frequencies"],
+        "recommendations": recommendations,
+        "notes": recommendations,
+        "confidence": snap.recommendations["confidence"],
     }
