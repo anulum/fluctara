@@ -1148,7 +1148,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 84, f"Expected 84 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 85, f"Expected 85 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
