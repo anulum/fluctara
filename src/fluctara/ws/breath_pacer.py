@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.protocols.breath_pacer import BreathPacerEngine
+from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -102,5 +105,46 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
+    except WebSocketDisconnect:
+        pass
+
+
+@router.websocket("/api/v2/breath-pacer/ws/{session_id}")
+async def breath_pacer_compat_stream(ws: WebSocket, session_id: str) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+
+    service = get_breath_pacer_compat_service()
+
+    try:
+        while True:
+            state = service.get_session_state(session_id)
+            if state is None:
+                await ws.send_json({"error": "Session not found"})
+                break
+
+            if not state.get("is_active", False):
+                await ws.send_json(
+                    {
+                        "type": "session_complete",
+                        "summary": state.get("summary", {}),
+                    }
+                )
+                break
+
+            await ws.send_json(
+                {
+                    "type": "phase_update",
+                    "phase": state["current_phase"],
+                    "progress": state["phase_progress"],
+                    "coherence": state["coherence"],
+                    "cycle_count": state["cycle_count"],
+                    "elapsed_seconds": state["elapsed_seconds"],
+                    "remaining_seconds": state["remaining_seconds"],
+                    "user_id": user_id,
+                }
+            )
+            await asyncio.sleep(0.05)
     except WebSocketDisconnect:
         pass

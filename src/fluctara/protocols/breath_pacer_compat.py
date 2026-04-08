@@ -1,0 +1,628 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Breath Pacer Compatibility
+"""Standalone-compatible breath pacer service backed by FLUCTARA timing and coherence logic."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+from fluctara.protocols.breath_pacer import RESONANCE_TEST_FREQS, _compute_coherence
+
+RESONANCE_FREQ_MIN = 0.04
+RESONANCE_FREQ_MAX = 0.15
+RESONANCE_FREQ_DEFAULT = 0.1
+
+COHERENCE_LOW = 0.3
+COHERENCE_MEDIUM = 0.5
+COHERENCE_HIGH = 0.7
+COHERENCE_EXCELLENT = 0.85
+
+
+class BreathPhase(StrEnum):
+    IDLE = "idle"
+    INHALE = "inhale"
+    HOLD_IN = "hold_in"
+    INHALE2 = "inhale2"
+    EXHALE = "exhale"
+    HOLD_OUT = "hold_out"
+
+
+class ResonanceTestPhase(StrEnum):
+    NOT_STARTED = "not_started"
+    BASELINE = "baseline"
+    TESTING = "testing"
+    ANALYSIS = "analysis"
+    COMPLETE = "complete"
+
+
+BREATH_PATTERNS: dict[str, dict[str, Any]] = {
+    "coherence": {
+        "id": "coherence",
+        "name": "Heart Coherence",
+        "description": "Optimal 0.1 Hz resonance for HRV synchronisation",
+        "inhale": 5.0,
+        "hold_in": 0.0,
+        "exhale": 5.0,
+        "hold_out": 0.0,
+        "frequency_hz": 0.1,
+        "breaths_per_min": 6.0,
+        "benefits": ["Heart-brain sync", "Stress reduction", "Emotional balance"],
+        "recommended_for": ["daily_practice", "stress_relief", "meditation"],
+    },
+    "box": {
+        "id": "box",
+        "name": "Box Breathing",
+        "description": "Equal phases for calm focus",
+        "inhale": 4.0,
+        "hold_in": 4.0,
+        "exhale": 4.0,
+        "hold_out": 4.0,
+        "frequency_hz": 0.0625,
+        "breaths_per_min": 3.75,
+        "benefits": ["Acute stress relief", "Mental clarity", "Parasympathetic activation"],
+        "recommended_for": ["anxiety", "focus", "performance"],
+    },
+    "relaxation": {
+        "id": "relaxation",
+        "name": "4-7-8 Relaxation",
+        "description": "Extended exhale for deep relaxation and sleep",
+        "inhale": 4.0,
+        "hold_in": 7.0,
+        "exhale": 8.0,
+        "hold_out": 0.0,
+        "frequency_hz": 0.053,
+        "breaths_per_min": 3.16,
+        "benefits": ["Sleep preparation", "Anxiety relief", "Vagal tone"],
+        "recommended_for": ["sleep", "anxiety", "evening"],
+    },
+    "energizing": {
+        "id": "energizing",
+        "name": "Energizing Breath",
+        "description": "Quick inhale, slow exhale for alertness",
+        "inhale": 2.0,
+        "hold_in": 0.0,
+        "exhale": 4.0,
+        "hold_out": 0.0,
+        "frequency_hz": 0.167,
+        "breaths_per_min": 10.0,
+        "benefits": ["Energy boost", "Mental alertness", "Morning activation"],
+        "recommended_for": ["morning", "energy", "focus"],
+    },
+    "physiological_sigh": {
+        "id": "physiological_sigh",
+        "name": "Physiological Sigh",
+        "description": "Double inhale plus long exhale for rapid calm",
+        "inhale": 1.5,
+        "hold_in": 0.0,
+        "inhale2": 1.5,
+        "exhale": 6.0,
+        "hold_out": 0.0,
+        "frequency_hz": 0.111,
+        "breaths_per_min": 6.67,
+        "benefits": ["Rapid stress relief", "CO2 offload", "Immediate calm"],
+        "recommended_for": ["acute_stress", "panic", "quick_relief"],
+        "has_double_inhale": True,
+    },
+    "vagal_toning": {
+        "id": "vagal_toning",
+        "name": "Vagal Toning",
+        "description": "Extended exhale with holds for vagal stimulation",
+        "inhale": 4.0,
+        "hold_in": 2.0,
+        "exhale": 6.0,
+        "hold_out": 2.0,
+        "frequency_hz": 0.071,
+        "breaths_per_min": 4.3,
+        "benefits": ["Vagal tone", "Parasympathetic dominance", "Stress resilience"],
+        "recommended_for": ["recovery", "parasympathetic", "long_term"],
+    },
+    "resonance_test": {
+        "id": "resonance_test",
+        "name": "Find Your Resonance",
+        "description": "Discover your personal resonance frequency",
+        "inhale": 5.0,
+        "hold_in": 0.0,
+        "exhale": 5.0,
+        "hold_out": 0.0,
+        "frequency_hz": 0.1,
+        "breaths_per_min": 6.0,
+        "benefits": ["Personalised optimisation", "HRV analysis", "Peak coherence"],
+        "recommended_for": ["initial_assessment", "optimisation"],
+        "is_adaptive": True,
+    },
+}
+
+
+@dataclass
+class BreathSession:
+    session_id: str
+    pattern: dict[str, Any]
+    start_monotonic: float
+    started_at_epoch: float
+    duration_seconds: float
+    cycle_count: int = 0
+    hrv_samples: list[list[float]] = field(default_factory=list)
+    coherence_scores: list[float] = field(default_factory=list)
+    is_active: bool = True
+    is_paused: bool = False
+    paused_at_monotonic: float | None = None
+    paused_total_seconds: float = 0.0
+    summary: dict[str, Any] | None = None
+
+
+@dataclass
+class ResonanceTest:
+    test_id: str
+    phase: ResonanceTestPhase = ResonanceTestPhase.NOT_STARTED
+    current_frequency_idx: int = 0
+    test_frequencies: list[float] = field(default_factory=lambda: list(RESONANCE_TEST_FREQS))
+    coherence_by_frequency: dict[float, list[float]] = field(default_factory=dict)
+    optimal_frequency: float | None = None
+    start_monotonic: float | None = None
+    started_at_epoch: float | None = None
+    frequency_start_monotonic: float | None = None
+    duration_per_freq_seconds: float = 120.0
+    baseline_duration_seconds: float = 60.0
+    user_id: str | None = None
+
+
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values) if values else 0.0
+
+
+def _coherence(rr_intervals: list[float]) -> float:
+    if len(rr_intervals) < 10:
+        return 0.0
+    return round(float(_compute_coherence(rr_intervals)), 3)
+
+
+class BreathPacerCompatibilityService:
+    def __init__(self) -> None:
+        self._sessions: dict[str, BreathSession] = {}
+        self._resonance_tests: dict[str, ResonanceTest] = {}
+        self._user_resonance_frequencies: dict[str, float] = {}
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "service": "breath_pacer",
+            "status": "operational",
+            "version": "1.0.0",
+            "features": [
+                "hrv_resonance_targeting",
+                "multiple_breath_patterns",
+                "resonance_frequency_detection",
+                "real_time_coherence",
+            ],
+            "available_patterns": list(BREATH_PATTERNS.keys()),
+            "resonance_frequency_range_hz": [RESONANCE_FREQ_MIN, RESONANCE_FREQ_MAX],
+            "default_resonance_hz": RESONANCE_FREQ_DEFAULT,
+        }
+
+    def get_pattern(self, pattern_id: str) -> dict[str, Any] | None:
+        pattern = BREATH_PATTERNS.get(pattern_id)
+        return dict(pattern) if pattern else None
+
+    def get_all_patterns(self) -> dict[str, Any]:
+        return {"patterns": BREATH_PATTERNS, "count": len(BREATH_PATTERNS)}
+
+    def create_session(
+        self,
+        *,
+        pattern_id: str,
+        duration_minutes: float,
+        custom_inhale: float | None,
+        custom_hold_in: float | None,
+        custom_exhale: float | None,
+        custom_hold_out: float | None,
+        user_id: str | None,
+    ) -> dict[str, Any]:
+        if custom_inhale is not None:
+            pattern = self._create_custom_pattern(
+                custom_inhale,
+                custom_hold_in or 0.0,
+                custom_exhale or custom_inhale,
+                custom_hold_out or 0.0,
+            )
+        else:
+            pattern = dict(BREATH_PATTERNS.get(pattern_id, BREATH_PATTERNS["coherence"]))
+
+        if user_id and user_id in self._user_resonance_frequencies:
+            pattern = self._adjust_pattern_to_frequency(
+                pattern, self._user_resonance_frequencies[user_id]
+            )
+
+        session = BreathSession(
+            session_id=uuid.uuid4().hex[:8],
+            pattern=pattern,
+            start_monotonic=time.monotonic(),
+            started_at_epoch=time.time(),
+            duration_seconds=duration_minutes * 60.0,
+        )
+        self._sessions[session.session_id] = session
+        return {
+            "session_id": session.session_id,
+            "pattern": session.pattern,
+            "duration_seconds": session.duration_seconds,
+            "started_at": self._iso(session.started_at_epoch),
+        }
+
+    def get_session_state(self, session_id: str) -> dict[str, Any] | None:
+        session = self._sessions.get(session_id)
+        if session is None:
+            return None
+        if not session.is_active:
+            return {
+                "session_id": session_id,
+                "is_active": False,
+                "is_complete": True,
+                "summary": session.summary or self._generate_session_summary(session),
+            }
+
+        elapsed = self._active_elapsed(session)
+        if elapsed >= session.duration_seconds:
+            session.is_active = False
+            session.summary = self._generate_session_summary(session)
+            return {
+                "session_id": session_id,
+                "is_active": False,
+                "is_complete": True,
+                "summary": session.summary,
+            }
+
+        phase_info = self._calculate_phase(session.pattern, elapsed)
+        recent = session.coherence_scores[-10:]
+        coherence = round(_mean(recent), 3)
+        return {
+            "session_id": session_id,
+            "is_active": True,
+            "is_paused": session.is_paused,
+            "pattern_id": session.pattern["id"],
+            "pattern_name": session.pattern["name"],
+            "current_phase": phase_info["phase"],
+            "phase_progress": phase_info["progress"],
+            "phase_duration": phase_info["duration"],
+            "cycle_count": session.cycle_count,
+            "elapsed_seconds": round(elapsed, 3),
+            "remaining_seconds": round(max(0.0, session.duration_seconds - elapsed), 3),
+            "coherence": coherence,
+            "coherence_level": self._get_coherence_level(coherence),
+            "target_frequency_hz": session.pattern["frequency_hz"],
+            "breaths_per_min": session.pattern["breaths_per_min"],
+        }
+
+    def update_hrv(self, session_id: str, rr_intervals: list[float]) -> dict[str, Any]:
+        session = self._sessions.get(session_id)
+        if session is None or not session.is_active:
+            return {"error": "Session not found or inactive"}
+        session.hrv_samples.append(rr_intervals)
+        coherence = _coherence(rr_intervals)
+        session.coherence_scores.append(coherence)
+        avg = round(_mean(session.coherence_scores[-10:]), 3)
+        return {
+            "coherence": coherence,
+            "coherence_avg": avg,
+            "coherence_level": self._get_coherence_level(coherence),
+            "sample_count": len(session.hrv_samples),
+        }
+
+    def pause_session(self, session_id: str) -> bool:
+        session = self._sessions.get(session_id)
+        if session is None or not session.is_active or session.is_paused:
+            return False
+        session.is_paused = True
+        session.paused_at_monotonic = time.monotonic()
+        return True
+
+    def resume_session(self, session_id: str) -> bool:
+        session = self._sessions.get(session_id)
+        if session is None or not session.is_active or not session.is_paused:
+            return False
+        assert session.paused_at_monotonic is not None
+        session.paused_total_seconds += time.monotonic() - session.paused_at_monotonic
+        session.paused_at_monotonic = None
+        session.is_paused = False
+        return True
+
+    def stop_session(self, session_id: str) -> dict[str, Any] | None:
+        session = self._sessions.get(session_id)
+        if session is None:
+            return None
+        session.is_active = False
+        session.is_paused = False
+        session.paused_at_monotonic = None
+        session.summary = self._generate_session_summary(session)
+        return session.summary
+
+    def start_resonance_test(
+        self,
+        *,
+        duration_per_freq_seconds: float,
+        frequencies_to_test: list[float] | None,
+        baseline_duration_seconds: float,
+        user_id: str | None,
+    ) -> dict[str, Any]:
+        now_mono = time.monotonic()
+        now_epoch = time.time()
+        frequencies = list(frequencies_to_test or RESONANCE_TEST_FREQS)
+        test = ResonanceTest(
+            test_id=uuid.uuid4().hex[:8],
+            phase=ResonanceTestPhase.BASELINE,
+            test_frequencies=frequencies,
+            coherence_by_frequency={freq: [] for freq in frequencies},
+            start_monotonic=now_mono,
+            started_at_epoch=now_epoch,
+            frequency_start_monotonic=now_mono,
+            duration_per_freq_seconds=duration_per_freq_seconds,
+            baseline_duration_seconds=baseline_duration_seconds,
+            user_id=user_id,
+        )
+        self._resonance_tests[test.test_id] = test
+        return {
+            "test_id": test.test_id,
+            "phase": test.phase.value,
+            "frequencies_to_test": test.test_frequencies,
+            "duration_per_frequency_seconds": test.duration_per_freq_seconds,
+            "baseline_duration_seconds": test.baseline_duration_seconds,
+            "estimated_total_minutes": round(
+                (
+                    test.baseline_duration_seconds
+                    + len(test.test_frequencies) * test.duration_per_freq_seconds
+                )
+                / 60.0,
+                1,
+            ),
+        }
+
+    def get_resonance_test_state(self, test_id: str) -> dict[str, Any] | None:
+        test = self._resonance_tests.get(test_id)
+        if test is None:
+            return None
+        assert test.start_monotonic is not None
+        elapsed = time.monotonic() - test.start_monotonic
+        if test.phase is ResonanceTestPhase.BASELINE:
+            pattern = self._frequency_to_pattern(RESONANCE_FREQ_DEFAULT)
+        elif (
+            test.phase is ResonanceTestPhase.TESTING
+            and test.current_frequency_idx < len(test.test_frequencies)
+        ):
+            pattern = self._frequency_to_pattern(test.test_frequencies[test.current_frequency_idx])
+        else:
+            pattern = None
+        current_frequency_hz = (
+            test.test_frequencies[test.current_frequency_idx]
+            if test.current_frequency_idx < len(test.test_frequencies)
+            else None
+        )
+        return {
+            "test_id": test_id,
+            "phase": test.phase.value,
+            "current_frequency_idx": test.current_frequency_idx,
+            "current_frequency_hz": current_frequency_hz,
+            "total_frequencies": len(test.test_frequencies),
+            "elapsed_seconds": round(elapsed, 3),
+            "current_pattern": pattern,
+            "results_so_far": {
+                str(freq): round(_mean(scores), 3) if scores else 0.0
+                for freq, scores in test.coherence_by_frequency.items()
+            },
+            "optimal_frequency": test.optimal_frequency,
+        }
+
+    def update_resonance_test_hrv(self, test_id: str, rr_intervals: list[float]) -> dict[str, Any]:
+        test = self._resonance_tests.get(test_id)
+        if test is None or test.phase is ResonanceTestPhase.COMPLETE:
+            return {"error": "Test not found or complete"}
+
+        coherence = _coherence(rr_intervals)
+        now = time.monotonic()
+        assert test.frequency_start_monotonic is not None
+
+        if test.phase is ResonanceTestPhase.BASELINE:
+            if now - test.frequency_start_monotonic >= test.baseline_duration_seconds:
+                test.phase = ResonanceTestPhase.TESTING
+                test.frequency_start_monotonic = now
+                test.current_frequency_idx = 0
+        elif test.phase is ResonanceTestPhase.TESTING:
+            current_freq = test.test_frequencies[test.current_frequency_idx]
+            test.coherence_by_frequency[current_freq].append(coherence)
+            if now - test.frequency_start_monotonic >= test.duration_per_freq_seconds:
+                test.current_frequency_idx += 1
+                test.frequency_start_monotonic = now
+                if test.current_frequency_idx >= len(test.test_frequencies):
+                    test.phase = ResonanceTestPhase.ANALYSIS
+                    test.optimal_frequency = self._analyse_resonance_results(test)
+                    if test.user_id:
+                        self.set_user_resonance_frequency(test.user_id, test.optimal_frequency)
+                    test.phase = ResonanceTestPhase.COMPLETE
+
+        return {
+            "phase": test.phase.value,
+            "current_coherence": coherence,
+            "current_frequency_idx": test.current_frequency_idx,
+            "optimal_frequency": test.optimal_frequency,
+        }
+
+    def get_user_resonance_frequency(self, user_id: str) -> float:
+        return self._user_resonance_frequencies.get(user_id, RESONANCE_FREQ_DEFAULT)
+
+    def set_user_resonance_frequency(self, user_id: str, frequency: float) -> None:
+        self._user_resonance_frequencies[user_id] = max(
+            RESONANCE_FREQ_MIN, min(RESONANCE_FREQ_MAX, frequency)
+        )
+
+    def recommend_pattern(self, goal: str, user_id: str | None = None) -> dict[str, Any]:
+        goal_lower = goal.lower()
+        if any(word in goal_lower for word in ("sleep", "night", "rest")):
+            pattern_id = "relaxation"
+        elif any(word in goal_lower for word in ("stress", "anxiety", "calm", "panic")):
+            pattern_id = "physiological_sigh"
+        elif any(word in goal_lower for word in ("energy", "wake", "morning", "alert")):
+            pattern_id = "energizing"
+        elif any(word in goal_lower for word in ("focus", "concentrate", "work")):
+            pattern_id = "box"
+        elif any(word in goal_lower for word in ("vagal", "parasympathetic", "recovery")):
+            pattern_id = "vagal_toning"
+        else:
+            pattern_id = "coherence"
+        pattern = dict(BREATH_PATTERNS[pattern_id])
+        if user_id and user_id in self._user_resonance_frequencies:
+            pattern = self._adjust_pattern_to_frequency(
+                pattern,
+                self._user_resonance_frequencies[user_id],
+            )
+        return {
+            "recommended_pattern": pattern,
+            "reason": f"Recommended '{pattern['name']}' for goal: {goal}",
+            "user_resonance_applied": bool(user_id and user_id in self._user_resonance_frequencies),
+        }
+
+    def _create_custom_pattern(
+        self, inhale: float, hold_in: float, exhale: float, hold_out: float
+    ) -> dict[str, Any]:
+        cycle_duration = inhale + hold_in + exhale + hold_out
+        frequency_hz = 1.0 / cycle_duration if cycle_duration else RESONANCE_FREQ_DEFAULT
+        breaths_per_min = 60.0 / cycle_duration if cycle_duration else 6.0
+        return {
+            "id": "custom",
+            "name": "Custom Pattern",
+            "description": f"{inhale:.1f}-{hold_in:.1f}-{exhale:.1f}-{hold_out:.1f} breathing",
+            "inhale": inhale,
+            "hold_in": hold_in,
+            "exhale": exhale,
+            "hold_out": hold_out,
+            "frequency_hz": round(frequency_hz, 3),
+            "breaths_per_min": round(breaths_per_min, 3),
+            "benefits": ["Personalised rhythm"],
+            "recommended_for": ["custom"],
+        }
+
+    def _adjust_pattern_to_frequency(
+        self, pattern: dict[str, Any], target_frequency: float
+    ) -> dict[str, Any]:
+        current_freq = float(pattern.get("frequency_hz", RESONANCE_FREQ_DEFAULT))
+        if current_freq <= 0:
+            return pattern
+        ratio = current_freq / target_frequency
+        adjusted = dict(pattern)
+        for key in ("inhale", "hold_in", "inhale2", "exhale", "hold_out"):
+            if key in adjusted:
+                adjusted[key] = round(float(adjusted[key]) * ratio, 3)
+        adjusted["frequency_hz"] = round(target_frequency, 3)
+        adjusted["breaths_per_min"] = round(target_frequency * 60.0, 3)
+        return adjusted
+
+    def _active_elapsed(self, session: BreathSession) -> float:
+        current = session.paused_at_monotonic if session.is_paused else time.monotonic()
+        assert current is not None
+        return current - session.start_monotonic - session.paused_total_seconds
+
+    def _calculate_phase(self, pattern: dict[str, Any], elapsed: float) -> dict[str, Any]:
+        phases: list[tuple[str, float]] = [(BreathPhase.INHALE.value, float(pattern["inhale"]))]
+        if pattern.get("has_double_inhale"):
+            phases.append(
+                (
+                    BreathPhase.INHALE2.value,
+                    float(pattern.get("inhale2", pattern["inhale"])),
+                )
+            )
+        elif float(pattern.get("hold_in", 0.0)) > 0:
+            phases.append((BreathPhase.HOLD_IN.value, float(pattern["hold_in"])))
+        phases.append((BreathPhase.EXHALE.value, float(pattern["exhale"])))
+        if float(pattern.get("hold_out", 0.0)) > 0:
+            phases.append((BreathPhase.HOLD_OUT.value, float(pattern["hold_out"])))
+
+        cycle_duration = sum(duration for _, duration in phases)
+        cycle_position = elapsed % cycle_duration if cycle_duration else 0.0
+        session_cycles = int(elapsed / cycle_duration) if cycle_duration else 0
+
+        accumulated = 0.0
+        for phase, duration in phases:
+            if cycle_position < accumulated + duration:
+                progress = 0.0 if duration == 0 else (cycle_position - accumulated) / duration
+                return {
+                    "phase": phase,
+                    "progress": round(progress, 3),
+                    "duration": round(duration, 3),
+                    "cycle_count": session_cycles,
+                }
+            accumulated += duration
+        final_phase, final_duration = phases[-1]
+        return {
+            "phase": final_phase,
+            "progress": 1.0,
+            "duration": round(final_duration, 3),
+            "cycle_count": session_cycles,
+        }
+
+    def _get_coherence_level(self, coherence: float) -> str:
+        if coherence >= COHERENCE_EXCELLENT:
+            return "excellent"
+        if coherence >= COHERENCE_HIGH:
+            return "high"
+        if coherence >= COHERENCE_MEDIUM:
+            return "medium"
+        if coherence >= COHERENCE_LOW:
+            return "low"
+        return "minimal"
+
+    def _generate_session_summary(self, session: BreathSession) -> dict[str, Any]:
+        elapsed = self._active_elapsed(session)
+        phase_info = self._calculate_phase(session.pattern, elapsed)
+        session.cycle_count = phase_info["cycle_count"]
+        avg_coherence = round(_mean(session.coherence_scores), 3)
+        max_coherence = round(max(session.coherence_scores), 3) if session.coherence_scores else 0.0
+        return {
+            "session_id": session.session_id,
+            "pattern": session.pattern["name"],
+            "duration_seconds": round(elapsed, 3),
+            "cycle_count": session.cycle_count,
+            "coherence_average": avg_coherence,
+            "coherence_max": max_coherence,
+            "coherence_level": self._get_coherence_level(avg_coherence),
+            "hrv_samples_collected": len(session.hrv_samples),
+            "breaths_per_min_target": session.pattern["breaths_per_min"],
+        }
+
+    def _frequency_to_pattern(self, frequency_hz: float) -> dict[str, Any]:
+        cycle_duration = 1.0 / frequency_hz if frequency_hz > 0 else 10.0
+        half_cycle = cycle_duration / 2.0
+        return {
+            "frequency_hz": round(frequency_hz, 3),
+            "breaths_per_min": round(frequency_hz * 60.0, 3),
+            "inhale": round(half_cycle, 3),
+            "exhale": round(half_cycle, 3),
+            "hold_in": 0.0,
+            "hold_out": 0.0,
+        }
+
+    def _analyse_resonance_results(self, test: ResonanceTest) -> float:
+        averages = {
+            frequency: _mean(scores)
+            for frequency, scores in test.coherence_by_frequency.items()
+            if scores
+        }
+        if not averages:
+            return RESONANCE_FREQ_DEFAULT
+        return float(max(averages, key=averages.get))
+
+    def _iso(self, epoch_seconds: float) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch_seconds))
+
+
+_service: BreathPacerCompatibilityService | None = None
+
+
+def get_breath_pacer_compat_service() -> BreathPacerCompatibilityService:
+    global _service
+    if _service is None:
+        _service = BreathPacerCompatibilityService()
+    return _service

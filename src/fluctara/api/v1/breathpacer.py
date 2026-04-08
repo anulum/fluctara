@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Breath Pacer Compatibility
+"""CCW Standalone breath-pacer compatibility routes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from fluctara.protocols.breath_pacer_compat import (
+    RESONANCE_FREQ_DEFAULT,
+    RESONANCE_FREQ_MAX,
+    RESONANCE_FREQ_MIN,
+    get_breath_pacer_compat_service,
+)
+
+router = APIRouter(prefix="/api/v2/breath-pacer", tags=["breath-pacer"])
+
+
+class HRVUpdate(BaseModel):
+    rr_intervals: list[float] = Field(..., min_length=2)
+    heart_rate: float | None = None
+    timestamp: float | None = None
+
+
+class BreathSessionConfig(BaseModel):
+    pattern_id: str = "coherence"
+    duration_minutes: float = Field(5.0, gt=0.0, le=60.0)
+    custom_inhale: float | None = Field(None, gt=0.0, le=30.0)
+    custom_hold_in: float | None = Field(None, ge=0.0, le=30.0)
+    custom_exhale: float | None = Field(None, gt=0.0, le=30.0)
+    custom_hold_out: float | None = Field(None, ge=0.0, le=30.0)
+    enable_audio_cues: bool = True
+    enable_haptic_cues: bool = False
+    target_coherence: float = Field(0.7, ge=0.0, le=1.0)
+
+
+class ResonanceTestConfig(BaseModel):
+    test_duration_per_frequency_seconds: float = Field(120.0, gt=0.0)
+    frequencies_to_test: list[float] | None = None
+    baseline_duration_seconds: float = Field(60.0, gt=0.0)
+
+
+@router.get("/status")
+def get_breath_pacer_status() -> dict[str, Any]:
+    return get_breath_pacer_compat_service().status()
+
+
+@router.get("/patterns")
+def get_breath_patterns() -> dict[str, Any]:
+    return get_breath_pacer_compat_service().get_all_patterns()
+
+
+@router.get("/patterns/{pattern_id}")
+def get_breath_pattern(pattern_id: str) -> dict[str, Any]:
+    pattern = get_breath_pacer_compat_service().get_pattern(pattern_id)
+    if pattern is None:
+        raise HTTPException(status_code=404, detail=f"Pattern '{pattern_id}' not found")
+    return pattern
+
+
+@router.post("/session/start")
+def start_breath_session(
+    config: BreathSessionConfig,
+    user_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    return get_breath_pacer_compat_service().create_session(
+        pattern_id=config.pattern_id,
+        duration_minutes=config.duration_minutes,
+        custom_inhale=config.custom_inhale,
+        custom_hold_in=config.custom_hold_in,
+        custom_exhale=config.custom_exhale,
+        custom_hold_out=config.custom_hold_out,
+        user_id=user_id,
+    )
+
+
+@router.get("/session/{session_id}")
+def get_session_state(session_id: str) -> dict[str, Any]:
+    state = get_breath_pacer_compat_service().get_session_state(session_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+    return state
+
+
+@router.post("/session/{session_id}/hrv")
+def update_session_hrv(session_id: str, hrv_data: HRVUpdate) -> dict[str, Any]:
+    result = get_breath_pacer_compat_service().update_hrv(session_id, hrv_data.rr_intervals)
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@router.post("/session/{session_id}/pause")
+def pause_session(session_id: str) -> dict[str, str]:
+    if not get_breath_pacer_compat_service().pause_session(session_id):
+        raise HTTPException(status_code=400, detail="Cannot pause session")
+    return {"status": "paused", "session_id": session_id}
+
+
+@router.post("/session/{session_id}/resume")
+def resume_session(session_id: str) -> dict[str, str]:
+    if not get_breath_pacer_compat_service().resume_session(session_id):
+        raise HTTPException(status_code=400, detail="Cannot resume session")
+    return {"status": "resumed", "session_id": session_id}
+
+
+@router.post("/session/{session_id}/stop")
+def stop_session(session_id: str) -> dict[str, Any]:
+    summary = get_breath_pacer_compat_service().stop_session(session_id)
+    if summary is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+    return summary
+
+
+@router.post("/resonance/test/start")
+def start_resonance_test(
+    config: ResonanceTestConfig,
+    user_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    return get_breath_pacer_compat_service().start_resonance_test(
+        duration_per_freq_seconds=config.test_duration_per_frequency_seconds,
+        frequencies_to_test=config.frequencies_to_test,
+        baseline_duration_seconds=config.baseline_duration_seconds,
+        user_id=user_id,
+    )
+
+
+@router.get("/resonance/test/{test_id}")
+def get_resonance_test_state(test_id: str) -> dict[str, Any]:
+    state = get_breath_pacer_compat_service().get_resonance_test_state(test_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail=f"Test '{test_id}' not found")
+    return state
+
+
+@router.post("/resonance/test/{test_id}/hrv")
+def update_resonance_test_hrv(test_id: str, hrv_data: HRVUpdate) -> dict[str, Any]:
+    result = get_breath_pacer_compat_service().update_resonance_test_hrv(
+        test_id, hrv_data.rr_intervals
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@router.get("/resonance/user/{user_id}")
+def get_user_resonance(user_id: str) -> dict[str, Any]:
+    frequency = get_breath_pacer_compat_service().get_user_resonance_frequency(user_id)
+    breaths_per_minute = frequency * 60.0
+    inhale_seconds = round(30.0 / breaths_per_minute, 1)
+    return {
+        "user_id": user_id,
+        "resonance_frequency_hz": frequency,
+        "breaths_per_minute": round(breaths_per_minute, 1),
+        "inhale_seconds": inhale_seconds,
+        "exhale_seconds": inhale_seconds,
+        "is_default": frequency == RESONANCE_FREQ_DEFAULT,
+    }
+
+
+@router.post("/resonance/user/{user_id}")
+def set_user_resonance(
+    user_id: str,
+    frequency_hz: float = Query(..., ge=RESONANCE_FREQ_MIN, le=RESONANCE_FREQ_MAX),
+) -> dict[str, Any]:
+    get_breath_pacer_compat_service().set_user_resonance_frequency(user_id, frequency_hz)
+    return {
+        "user_id": user_id,
+        "resonance_frequency_hz": frequency_hz,
+        "breaths_per_minute": round(frequency_hz * 60.0, 1),
+        "status": "saved",
+    }
+
+
+@router.get("/recommend")
+def get_pattern_recommendation(
+    goal: str = Query(...),
+    user_id: str | None = Query(default=None),
+) -> dict[str, Any]:
+    return get_breath_pacer_compat_service().recommend_pattern(goal, user_id)
