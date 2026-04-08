@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from fluctara.devices.wearables_compat import get_wearables_compat_service
 
 router = APIRouter()
+wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
 huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
 emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
@@ -47,6 +48,19 @@ class PushDataRequest(BaseModel):
     user_id: str
     data_type: str
     samples: list[dict[str, Any]]
+
+
+class WearableConnectRequest(BaseModel):
+    user_id: str
+    provider: str
+
+
+class OAuthCallbackRequest(BaseModel):
+    user_id: str
+    provider: str
+    code: str
+    redirect_uri: str
+    state: str
 
 
 class HuaweiConnectRequest(BaseModel):
@@ -144,6 +158,104 @@ def get_daily_summary(
 ) -> dict[str, Any]:
     parsed = date.fromisoformat(query_date) if query_date else date.today()
     return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
+
+
+@wearable_router.get("/status")
+def get_wearable_status() -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_status()
+
+
+@wearable_router.post("/connect-simulated")
+def connect_simulated_wearable(request: WearableConnectRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().wearable_connect_simulated(
+            request.user_id,
+            request.provider,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@wearable_router.get("/auth-url")
+def get_auth_url(
+    user_id: str = Query(...),
+    provider: str = Query(...),
+    redirect_uri: str = Query(...),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().wearable_auth_url(user_id, provider, redirect_uri)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@wearable_router.post("/auth/callback")
+def oauth_callback(request: OAuthCallbackRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().wearable_complete_auth(
+            request.user_id,
+            request.provider,
+            request.code,
+            request.redirect_uri,
+            request.state,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@wearable_router.get("/connection-status")
+def get_connection_status(user_id: str = Query(...)) -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_connection_status(user_id)
+
+
+@wearable_router.get("/stress")
+def get_stress_data(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().wearable_stress(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@wearable_router.get("/recovery")
+def get_recovery_data(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_recovery(user_id, days_back)
+
+
+@wearable_router.get("/sleep")
+def get_sleep_data(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_sleep(user_id, days_back)
+
+
+@wearable_router.get("/activity")
+def get_activity_data(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_activity(user_id, days_back)
+
+
+@wearable_router.get("/strain")
+def get_strain_data(
+    user_id: str = Query(...),
+    days_back: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().wearable_strain(user_id, days_back)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@wearable_router.get("/readiness")
+def get_readiness_score(user_id: str = Query(...)) -> dict[str, Any]:
+    return get_wearables_compat_service().wearable_readiness(user_id)
 
 
 @huawei_router.get("/status")
@@ -407,6 +519,7 @@ def stop_dexcom_polling() -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
+router.include_router(wearable_router)
 router.include_router(apple_watch_router)
 router.include_router(huawei_router)
 router.include_router(emotibit_router)

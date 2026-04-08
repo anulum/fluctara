@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlparse
+
 
 def test_apple_watch_routes_support_registration_sessions_and_healthkit(client):
     status = client.get("/api/v2/apple-watch/status")
@@ -85,6 +87,95 @@ def test_apple_watch_routes_support_registration_sessions_and_healthkit(client):
     stopped = client.post(f"/api/v2/apple-watch/session/{session_id}/stop")
     assert stopped.status_code == 200
     assert stopped.json()["state"] == "stopped"
+
+
+def test_generic_wearable_routes_support_auth_metrics_and_readiness(client):
+    status = client.get("/api/v2/wearables/status")
+    assert status.status_code == 200
+    assert status.json()["service"] == "garmin_whoop"
+
+    auth_url = client.get(
+        "/api/v2/wearables/auth-url",
+        params={
+            "user_id": "wearable_user",
+            "provider": "garmin",
+            "redirect_uri": "https://example.com/callback",
+        },
+    )
+    assert auth_url.status_code == 200
+    state = parse_qs(urlparse(auth_url.json()["auth_url"]).query)["state"][0]
+
+    authenticated = client.post(
+        "/api/v2/wearables/auth/callback",
+        json={
+            "user_id": "wearable_user",
+            "provider": "garmin",
+            "code": "abc12345",
+            "redirect_uri": "https://example.com/callback",
+            "state": state,
+        },
+    )
+    assert authenticated.status_code == 200
+    assert authenticated.json()["status"] == "authenticated"
+
+    whoop_connected = client.post(
+        "/api/v2/wearables/connect-simulated",
+        json={"user_id": "wearable_user", "provider": "whoop"},
+    )
+    assert whoop_connected.status_code == 200
+    assert whoop_connected.json()["provider"] == "whoop"
+
+    connection = client.get(
+        "/api/v2/wearables/connection-status",
+        params={"user_id": "wearable_user"},
+    )
+    assert connection.status_code == 200
+    assert connection.json()["garmin"]["connected"] is True
+    assert connection.json()["whoop"]["connected"] is True
+
+    stress = client.get(
+        "/api/v2/wearables/stress",
+        params={"user_id": "wearable_user", "days_back": 2},
+    )
+    assert stress.status_code == 200
+    assert stress.json()["count"] > 0
+
+    recovery = client.get(
+        "/api/v2/wearables/recovery",
+        params={"user_id": "wearable_user", "days_back": 2},
+    )
+    assert recovery.status_code == 200
+    assert recovery.json()["count"] > 0
+
+    sleep = client.get(
+        "/api/v2/wearables/sleep",
+        params={"user_id": "wearable_user", "days_back": 2},
+    )
+    assert sleep.status_code == 200
+    assert sleep.json()["count"] > 0
+
+    activity = client.get(
+        "/api/v2/wearables/activity",
+        params={"user_id": "wearable_user", "days_back": 2},
+    )
+    assert activity.status_code == 200
+    assert activity.json()["count"] > 0
+
+    strain = client.get(
+        "/api/v2/wearables/strain",
+        params={"user_id": "wearable_user", "days_back": 2},
+    )
+    assert strain.status_code == 200
+    assert strain.json()["count"] > 0
+
+    readiness = client.get(
+        "/api/v2/wearables/readiness",
+        params={"user_id": "wearable_user"},
+    )
+    assert readiness.status_code == 200
+    assert readiness.json()["valid"] is True
+    assert "body_battery" in readiness.json()["components"]
+    assert "whoop_recovery" in readiness.json()["components"]
 
 
 def test_huawei_routes_support_simulated_connection_and_data_queries(client):

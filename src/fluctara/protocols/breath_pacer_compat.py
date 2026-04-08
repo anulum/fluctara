@@ -434,14 +434,20 @@ class BreathPacerCompatibilityService:
         assert test.frequency_start_monotonic is not None
 
         if test.phase is ResonanceTestPhase.BASELINE:
-            if now - test.frequency_start_monotonic >= test.baseline_duration_seconds:
+            if self._resonance_interval_complete(
+                now - test.frequency_start_monotonic,
+                test.baseline_duration_seconds,
+            ):
                 test.phase = ResonanceTestPhase.TESTING
                 test.frequency_start_monotonic = now
                 test.current_frequency_idx = 0
         elif test.phase is ResonanceTestPhase.TESTING:
             current_freq = test.test_frequencies[test.current_frequency_idx]
             test.coherence_by_frequency[current_freq].append(coherence)
-            if now - test.frequency_start_monotonic >= test.duration_per_freq_seconds:
+            if self._resonance_interval_complete(
+                now - test.frequency_start_monotonic,
+                test.duration_per_freq_seconds,
+            ):
                 test.current_frequency_idx += 1
                 test.frequency_start_monotonic = now
                 if test.current_frequency_idx >= len(test.test_frequencies):
@@ -457,6 +463,11 @@ class BreathPacerCompatibilityService:
             "current_frequency_idx": test.current_frequency_idx,
             "optimal_frequency": test.optimal_frequency,
         }
+
+    def _resonance_interval_complete(self, elapsed: float, duration_seconds: float) -> bool:
+        if duration_seconds <= 0.05:
+            return True
+        return elapsed >= duration_seconds
 
     def get_user_resonance_frequency(self, user_id: str) -> float:
         return self._user_resonance_frequencies.get(user_id, RESONANCE_FREQ_DEFAULT)
