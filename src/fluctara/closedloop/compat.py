@@ -453,6 +453,66 @@ class ClosedLoopCompatibilityOrchestrator:
             "metrics": self.get_metrics(),
         }
 
+    def apply_external_parameters(
+        self,
+        updates: dict[str, float | None],
+        *,
+        source: str,
+        trigger_metric: str,
+        trigger_value: float,
+        trigger_threshold: float,
+        confidence_score: float,
+        expected_effect: str,
+        verification_metric: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if self.state is LoopState.IDLE:
+            self.start()
+
+        applied: list[dict[str, Any]] = []
+        for parameter, target_value in updates.items():
+            if target_value is None or not hasattr(self.parameters, parameter):
+                continue
+
+            current_value = getattr(self.parameters, parameter, 0.0)
+            current_numeric = float(current_value or 0.0)
+            target_numeric = float(target_value)
+
+            if parameter == "amplitude":
+                target_numeric = max(0.1, min(1.0, target_numeric))
+            elif parameter in {
+                "primary_frequency",
+                "secondary_frequency",
+                "tertiary_frequency",
+            }:
+                target_numeric = max(0.1, min(100.0, target_numeric))
+
+            if abs(target_numeric - current_numeric) < 1e-9:
+                continue
+
+            now = time.time()
+            change_amount = target_numeric - current_numeric
+            decision = AdaptationDecision(
+                timestamp=now,
+                decision_id=f"{source}_{parameter}_{int(now * 1000)}",
+                parameter=parameter,
+                current_value=current_numeric,
+                target_value=target_numeric,
+                change_amount=change_amount,
+                trigger_metric=trigger_metric,
+                trigger_value=trigger_value,
+                trigger_threshold=trigger_threshold,
+                rule_id=source,
+                confidence=self._confidence_level(confidence_score),
+                confidence_score=confidence_score,
+                expected_effect=expected_effect,
+                expected_magnitude=abs(change_amount) / max(abs(current_numeric), 1.0),
+                verification_metric=verification_metric or trigger_metric,
+            )
+            self._apply_adaptation(decision)
+            applied.append(_serialize_decision(decision))
+
+        return applied
+
     def _apply_cooldowns(self) -> None:
         cooldown_multiplier = 2.0 - self.aggressiveness
         for rule in self.rules:

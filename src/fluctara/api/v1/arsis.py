@@ -19,17 +19,10 @@ if TYPE_CHECKING:
 
 router = APIRouter(tags=["arsis"])
 
-_service: ARSISService | None = None
-
-
 def _lazy_service() -> ARSISService:
-    global _service
-    if _service is None:
-        from fluctara.intelligence.arsis import ARSISService
+    from fluctara.intelligence.arsis import get_arsis_service
 
-        _service = ARSISService()
-        _service.initialize()
-    return _service
+    return get_arsis_service()
 
 
 class BiometricContext(BaseModel):

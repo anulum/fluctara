@@ -694,3 +694,14 @@ class ARSISService:
         if score >= 0.40:
             return "D"
         return "F"
+
+
+_service: ARSISService | None = None
+
+
+def get_arsis_service() -> ARSISService:
+    global _service
+    if _service is None:
+        _service = ARSISService()
+        _service.initialize()
+    return _service
