@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Closed-Loop Compatibility
+"""Standalone-compatible closed-loop routes."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from fluctara.closedloop.compat import (
+    BiometricSample,
+    EntrainmentParameters,
+    create_closedloop_compat_orchestrator,
+    get_closedloop_compat_orchestrator,
+)
+
+router = APIRouter(prefix="/api/v2/closedloop", tags=["Closed Loop"])
+
+
+class StartLoopRequest(BaseModel):
+    aggressiveness: float = 0.5
+    initial_frequency: float = 10.0
+    initial_amplitude: float = 0.7
+    verification_enabled: bool = True
+
+
+class BiometricInput(BaseModel):
+    heart_rate: float | None = None
+    hrv_rmssd: float | None = None
+    hrv_sdnn: float | None = None
+    coherence: float | None = None
+    respiratory_rate: float | None = None
+    eeg_alpha: float | None = None
+    eeg_theta: float | None = None
+    eeg_gamma: float | None = None
+    eeg_beta: float | None = None
+    eda: float | None = None
+    temperature: float | None = None
+    blood_glucose: float | None = None
+    source_device: str = "api"
+    quality_score: float = 1.0
+
+
+@router.post("/start")
+def start_loop(request: StartLoopRequest) -> dict[str, Any]:
+    orchestrator = create_closedloop_compat_orchestrator(
+        aggressiveness=request.aggressiveness,
+        verification_enabled=request.verification_enabled,
+    )
+    parameters = EntrainmentParameters(
+        primary_frequency=request.initial_frequency,
+        amplitude=request.initial_amplitude,
+    )
+    success = orchestrator.start(parameters)
+    return {
+        "success": success,
+        "state": orchestrator.state.value,
+        "message": (
+            "Calibration phase started. Send 30 biometric samples to establish baseline."
+        ),
+    }
+
+
+@router.post("/stop")
+def stop_loop() -> dict[str, Any]:
+    orchestrator = get_closedloop_compat_orchestrator()
+    orchestrator.stop()
+    return {"success": True, "metrics": orchestrator.get_metrics()}
+
+
+@router.post("/ingest")
+def ingest_biometric(data: BiometricInput) -> dict[str, Any]:
+    orchestrator = get_closedloop_compat_orchestrator()
+    sample = BiometricSample(
+        timestamp=time.time(),
+        heart_rate=data.heart_rate,
+        hrv_rmssd=data.hrv_rmssd,
+        hrv_sdnn=data.hrv_sdnn,
+        coherence=data.coherence,
+        respiratory_rate=data.respiratory_rate,
+        eeg_alpha=data.eeg_alpha,
+        eeg_theta=data.eeg_theta,
+        eeg_gamma=data.eeg_gamma,
+        eeg_beta=data.eeg_beta,
+        eda=data.eda,
+        temperature=data.temperature,
+        blood_glucose=data.blood_glucose,
+        source_device=data.source_device,
+        quality_score=data.quality_score,
+    )
+    orchestrator.ingest_biometric(sample)
+    return orchestrator.status_payload()
+
+
+@router.get("/status")
+def get_status() -> dict[str, Any]:
+    return get_closedloop_compat_orchestrator().status_payload()
+
+
+@router.get("/parameters")
+def get_parameters() -> dict[str, Any]:
+    return get_closedloop_compat_orchestrator().get_current_parameters()
+
+
+@router.post("/aggressiveness/{value}")
+def set_aggressiveness(value: float) -> dict[str, Any]:
+    if value < 0.1 or value > 1.0:
+        raise HTTPException(status_code=400, detail="Value must be between 0.1 and 1.0")
+    orchestrator = get_closedloop_compat_orchestrator()
+    orchestrator.set_aggressiveness(value)
+    return {"aggressiveness": orchestrator.aggressiveness}
+
+
+@router.get("/history/adaptations")
+def get_adaptation_history(limit: int = 20) -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator().get_adaptation_history(limit)
+
+
+@router.get("/history/signatures")
+def get_signature_history(limit: int = 60) -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator().get_signature_history(limit)
+
+
+@router.get("/rules")
+def get_rules() -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator().get_rules()
