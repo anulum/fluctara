@@ -64,13 +64,28 @@ def _iso(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
 
+try:
+    from fluctara_engine import py_std_dev as _rust_std_dev
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
+
 def _mean(values: list[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
+    if not values:
+        return 0.0
+    if _HAS_RUST:
+        return float(_rust_mean(values, [1.0] * len(values)))
+    return sum(values) / len(values)
 
 
 def _std(values: list[float]) -> float:
     if len(values) < 2:
         return 0.0
+    if _HAS_RUST:
+        return float(_rust_std_dev(values))
     mean_value = _mean(values)
     variance = sum((item - mean_value) ** 2 for item in values) / len(values)
     return math.sqrt(variance)

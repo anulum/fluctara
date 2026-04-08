@@ -42,8 +42,20 @@ def _seed(*parts: str) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
+try:
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
+
 def _mean(values: list[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
+    if not values:
+        return 0.0
+    if _HAS_RUST:
+        return float(_rust_mean(values, [1.0] * len(values)))
+    return sum(values) / len(values)
 
 
 def _masked_username(username: str) -> str:
