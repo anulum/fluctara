@@ -9,11 +9,20 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SRC_PATH = PROJECT_ROOT / "src"
+if str(SRC_PATH) not in sys.path:
+    # Keep tests importable even if the repo was moved after the venv was created.
+    sys.path.insert(0, str(SRC_PATH))
+
+from fluctara.platform.auth import create_token  # noqa: E402
+from fluctara.server import _AUTH_SECRET, create_app  # noqa: E402
 
 _TEST_TOKEN = create_token("test_user", _AUTH_SECRET)
 
