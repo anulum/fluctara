@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import hmac
+import json
 import math
+import os
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -17,6 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from hashlib import sha256
 from typing import Any
+from urllib.parse import urlencode
 
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -64,6 +68,65 @@ def _masked_username(username: str) -> str:
     local, domain = username.split("@", 1)
     prefix = local[:2] if len(local) >= 2 else local[:1]
     return f"{prefix}***@{domain}"
+
+
+TERRA_SUPPORTED_PROVIDERS = (
+    "GARMIN",
+    "FITBIT",
+    "OURA",
+    "WHOOP",
+    "POLAR",
+    "WITHINGS",
+    "APPLE",
+    "GOOGLE",
+    "SAMSUNG",
+    "DEXCOM",
+    "EIGHT_SLEEP",
+    "PELOTON",
+    "SUUNTO",
+    "COROS",
+    "WAHOO",
+    "HUAWEI",
+    "XIAOMI",
+    "AMAZFIT",
+    "FREESTYLELIBRE",
+    "CRONOMETER",
+    "NUTRACHECK",
+    "IFIT",
+    "LEZYNE",
+    "HAMMERHEAD",
+    "ZWIFT",
+    "TRAININGPEAKS",
+    "TEMPO",
+    "TONAL",
+    "RENPHO",
+    "OMRON",
+    "DEXCOMV3",
+    "CLUE",
+    "HEALTH_MATE",
+)
+
+TERRA_PROVIDER_CATEGORIES = {
+    "smartwatches": [
+        "GARMIN",
+        "FITBIT",
+        "POLAR",
+        "SUUNTO",
+        "COROS",
+        "SAMSUNG",
+        "HUAWEI",
+        "XIAOMI",
+        "AMAZFIT",
+    ],
+    "recovery": ["OURA", "WHOOP", "EIGHT_SLEEP"],
+    "cgm": ["DEXCOM", "DEXCOMV3", "FREESTYLELIBRE"],
+    "fitness_apps": ["APPLE", "GOOGLE", "PELOTON", "ZWIFT", "TRAININGPEAKS", "WAHOO"],
+    "nutrition": ["CRONOMETER", "NUTRACHECK"],
+    "scales": ["WITHINGS", "RENPHO", "OMRON"],
+}
+
+TERRA_DATA_TYPES = ("activity", "sleep", "body", "daily", "nutrition", "menstruation", "athlete")
+TERRA_WIDGET_URL = "https://widget.tryterra.co/connect"
 
 
 @dataclass
@@ -163,7 +226,7 @@ class EmotiBitRecord:
             "temperature": None,
             "spo2": None,
         }
-        )
+    )
 
 
 @dataclass
@@ -191,6 +254,28 @@ class DexcomConnectionRecord:
     readings: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass
+class TerraUserRecord:
+    user_id: str
+    provider: str
+    reference_id: str | None = None
+    scopes: list[str] = field(default_factory=list)
+    created_at: datetime = field(default_factory=_now)
+    last_webhook_update: datetime | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "user_id": self.user_id,
+            "provider": self.provider,
+            "reference_id": self.reference_id,
+            "last_webhook_update": _iso(self.last_webhook_update)
+            if self.last_webhook_update
+            else None,
+            "scopes": list(self.scopes),
+            "created_at": _iso(self.created_at),
+        }
+
+
 class WearablesCompatibilityService:
     def __init__(self) -> None:
         self._apple_adapters: dict[str, AppleWatchAdapter] = {}
@@ -201,6 +286,9 @@ class WearablesCompatibilityService:
         self._huawei: dict[str, HuaweiConnectionRecord] = {}
         self._emotibit: EmotiBitRecord | None = None
         self._dexcom: DexcomConnectionRecord | None = None
+        self._terra_users: dict[str, TerraUserRecord] = {}
+        self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
+        self._terra_widget_sessions: dict[str, dict[str, Any]] = {}
         self._cgm_reports = CGMReportEngine()
 
     def apple_status(self) -> dict[str, Any]:
@@ -876,9 +964,7 @@ class WearablesCompatibilityService:
         record = self._require_emotibit()
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [
-            item
-            for item in record.snapshots
-            if self._parse_ts(item["timestamp"]) >= cutoff
+            item for item in record.snapshots if self._parse_ts(item["timestamp"]) >= cutoff
         ]
         return {"snapshots": readings, "count": len(readings), "minutes": minutes}
 
@@ -898,9 +984,7 @@ class WearablesCompatibilityService:
         record = self._require_emotibit()
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [
-            item
-            for item in record.heart_rate
-            if self._parse_ts(item["timestamp"]) >= cutoff
+            item for item in record.heart_rate if self._parse_ts(item["timestamp"]) >= cutoff
         ]
         return {"heart_rate_data": readings, "count": len(readings), "minutes": minutes}
 
@@ -976,6 +1060,211 @@ class WearablesCompatibilityService:
         record.polling = False
         return {"status": "stopped"}
 
+    def terra_status(self) -> dict[str, Any]:
+        return {
+            "service": "TerraUnifiedAPI",
+            "version": "1.0.0",
+            "status": "operational",
+            "simulated_mode": True,
+            "connected_users": len(self._terra_users),
+            "supported_providers": list(TERRA_SUPPORTED_PROVIDERS),
+            "data_types": list(TERRA_DATA_TYPES),
+            "api_configured": bool(
+                os.getenv("FLUCTARA_TERRA_DEV_ID") and os.getenv("FLUCTARA_TERRA_API_KEY")
+            ),
+        }
+
+    def terra_providers(self) -> dict[str, Any]:
+        return {
+            "providers": list(TERRA_SUPPORTED_PROVIDERS),
+            "count": len(TERRA_SUPPORTED_PROVIDERS),
+            "categories": TERRA_PROVIDER_CATEGORIES,
+        }
+
+    def terra_generate_widget(
+        self,
+        user_id: str,
+        providers: list[str] | None,
+        success_url: str | None,
+        failure_url: str | None,
+    ) -> dict[str, Any]:
+        selected = [
+            self._terra_validate_provider(provider)
+            for provider in (providers or list(TERRA_SUPPORTED_PROVIDERS))
+        ]
+        session_id = f"terra_widget_{uuid.uuid4().hex[:10]}"
+        expires_at = _now() + timedelta(hours=1)
+        self._terra_widget_sessions[session_id] = {
+            "reference_id": user_id,
+            "providers": selected,
+            "success_url": success_url,
+            "failure_url": failure_url,
+            "expires_at": expires_at,
+        }
+        query = {
+            "reference_id": user_id,
+            "session_id": session_id,
+            "providers": ",".join(selected),
+        }
+        if success_url:
+            query["success_url"] = success_url
+        if failure_url:
+            query["failure_url"] = failure_url
+        return {
+            "widget_url": f"{TERRA_WIDGET_URL}?{urlencode(query)}",
+            "session_id": session_id,
+            "expires_at": _iso(expires_at),
+        }
+
+    def terra_connect_simulated(self, user_id: str, provider: str) -> dict[str, Any]:
+        normalized_provider = self._terra_validate_provider(provider)
+        terra_user = TerraUserRecord(
+            user_id=f"sim_{uuid.uuid4().hex[:12]}",
+            provider=normalized_provider,
+            reference_id=user_id,
+            scopes=["activity", "sleep", "daily", "body", "nutrition"],
+        )
+        self._terra_users[terra_user.user_id] = terra_user
+        return {
+            "status": "connected",
+            "message": f"Simulated {normalized_provider} user connected",
+            "user": terra_user.to_dict(),
+        }
+
+    def terra_users(self) -> dict[str, Any]:
+        users = sorted(self._terra_users.values(), key=lambda item: item.created_at)
+        return {"count": len(users), "users": [user.to_dict() for user in users]}
+
+    def terra_disconnect_user(self, user_id: str) -> dict[str, Any]:
+        self._terra_users.pop(user_id, None)
+        self._terra_webhooks.pop(user_id, None)
+        return {"status": "disconnected", "user_id": user_id}
+
+    def terra_sleep(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        terra_user = self._require_terra_user(user_id)
+        data = [
+            self._terra_sleep_entry(terra_user, current_day)
+            for current_day in self._terra_dates(start_date, end_date)
+        ]
+        return {"user_id": user_id, "data_type": "sleep", "count": len(data), "data": data}
+
+    def terra_daily(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        terra_user = self._require_terra_user(user_id)
+        data = [
+            self._terra_daily_entry(terra_user, current_day)
+            for current_day in self._terra_dates(start_date, end_date)
+        ]
+        return {"user_id": user_id, "data_type": "daily", "count": len(data), "data": data}
+
+    def terra_activity(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        terra_user = self._require_terra_user(user_id)
+        data = [
+            self._terra_activity_entry(terra_user, current_day)
+            for current_day in self._terra_dates(start_date, end_date)
+        ]
+        return {"user_id": user_id, "data_type": "activity", "count": len(data), "data": data}
+
+    def terra_body(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        terra_user = self._require_terra_user(user_id)
+        data = [
+            self._terra_body_entry(terra_user, current_day)
+            for current_day in self._terra_dates(start_date, end_date)
+        ]
+        return {"user_id": user_id, "data_type": "body", "count": len(data), "data": data}
+
+    def terra_nutrition(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        terra_user = self._require_terra_user(user_id)
+        data = [
+            self._terra_nutrition_entry(terra_user, current_day)
+            for current_day in self._terra_dates(start_date, end_date)
+        ]
+        return {"user_id": user_id, "data_type": "nutrition", "count": len(data), "data": data}
+
+    def terra_comprehensive(
+        self, user_id: str, start_date: date, end_date: date | None = None
+    ) -> dict[str, Any]:
+        end = end_date or start_date
+        sleep = self.terra_sleep(user_id, start_date, end)
+        daily = self.terra_daily(user_id, start_date, end)
+        activity = self.terra_activity(user_id, start_date, end)
+        body = self.terra_body(user_id, start_date, end)
+        return {
+            "user_id": user_id,
+            "date_range": {"start": start_date.isoformat(), "end": end.isoformat()},
+            "sleep": {"count": sleep["count"], "data": sleep["data"]},
+            "daily": {"count": daily["count"], "data": daily["data"]},
+            "activity": {"count": activity["count"], "data": activity["data"]},
+            "body": {"count": body["count"], "data": body["data"]},
+        }
+
+    def terra_process_webhook(self, payload: str, signature: str) -> dict[str, Any]:
+        if not payload.strip():
+            raise ValueError("Invalid Terra webhook payload")
+        signing_secret = os.getenv("FLUCTARA_TERRA_SIGNING_SECRET")
+        signature_verified = not signing_secret or self._terra_verify_signature(
+            payload,
+            signature,
+            signing_secret,
+        )
+        if not signature_verified:
+            raise ValueError("Invalid webhook signature")
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Invalid Terra webhook payload") from exc
+
+        event_type = str(data.get("type") or "unknown")
+        user = data.get("user") or {}
+        user_id = str(user.get("user_id") or "")
+        provider = str(user.get("provider") or "UNKNOWN").upper()
+        timestamp = _now()
+
+        if user_id:
+            self._terra_webhooks.setdefault(user_id, []).append(
+                {
+                    "event_type": event_type,
+                    "timestamp": _iso(timestamp),
+                    "data": data,
+                }
+            )
+
+        if event_type == "auth" and user_id:
+            normalized_provider = provider if provider in TERRA_SUPPORTED_PROVIDERS else "GARMIN"
+            existing = self._terra_users.get(user_id)
+            self._terra_users[user_id] = TerraUserRecord(
+                user_id=user_id,
+                provider=normalized_provider,
+                reference_id=user.get("reference_id"),
+                scopes=list(
+                    user.get("scopes") or ["activity", "sleep", "daily", "body", "nutrition"]
+                ),
+                created_at=existing.created_at if existing else timestamp,
+                last_webhook_update=timestamp,
+            )
+        elif event_type in {"deauth", "access_revoked"} and user_id:
+            self._terra_users.pop(user_id, None)
+        elif user_id and user_id in self._terra_users:
+            self._terra_users[user_id].last_webhook_update = timestamp
+
+        return {
+            "event_type": event_type,
+            "user_id": user_id,
+            "provider": provider if provider != "UNKNOWN" else user.get("provider"),
+            "data_type": data.get("type"),
+            "processed_at": _iso(timestamp),
+            "signature_verified": signature_verified,
+        }
+
     def _ensure_apple_adapter(self, user_id: str) -> AppleWatchAdapter:
         if user_id not in self._apple_adapters:
             adapter = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
@@ -992,9 +1281,7 @@ class WearablesCompatibilityService:
             return "hrv"
         return data_type
 
-    def _ensure_wearable_record(
-        self, user_id: str, provider: str
-    ) -> WearableConnectionRecord:
+    def _ensure_wearable_record(self, user_id: str, provider: str) -> WearableConnectionRecord:
         if provider not in {"garmin", "whoop"}:
             raise ValueError(f"Unsupported wearable provider: {provider}")
         user_records = self._wearables.setdefault(user_id, {})
@@ -1018,9 +1305,7 @@ class WearablesCompatibilityService:
             "authenticated": bool(record and record.client.is_authenticated),
         }
 
-    def _require_wearable_connection(
-        self, user_id: str, provider: str
-    ) -> WearableConnectionRecord:
+    def _require_wearable_connection(self, user_id: str, provider: str) -> WearableConnectionRecord:
         record = self._wearables.get(user_id, {}).get(provider)
         if record is None or not record.connected:
             raise ValueError(f"{provider.capitalize()} not connected for user")
@@ -1125,9 +1410,9 @@ class WearablesCompatibilityService:
     def _whoop_recovery_entries(self, user_id: str, days_back: int) -> list[dict[str, Any]]:
         entries: list[dict[str, Any]] = []
         for current_day in self._date_range(days_back):
-            raw_score = 33.0 + (
-                _seed(user_id, "whoop", "recovery", current_day.isoformat()) % 671
-            ) / 10.0
+            raw_score = (
+                33.0 + (_seed(user_id, "whoop", "recovery", current_day.isoformat()) % 671) / 10.0
+            )
             score = round(min(raw_score, 100.0), 1)
             entries.append(
                 {
@@ -1136,31 +1421,23 @@ class WearablesCompatibilityService:
                     "status": self._recovery_status(score),
                     "hrv_rmssd": round(
                         30.0
-                        + (_seed(user_id, "whoop", "hrv", current_day.isoformat()) % 701)
-                        / 10.0,
+                        + (_seed(user_id, "whoop", "hrv", current_day.isoformat()) % 701) / 10.0,
                         1,
                     ),
                     "resting_hr": round(
                         48.0
-                        + (
-                            _seed(user_id, "whoop", "resting_hr", current_day.isoformat()) % 171
-                        )
+                        + (_seed(user_id, "whoop", "resting_hr", current_day.isoformat()) % 171)
                         / 10.0,
                         1,
                     ),
                     "respiratory_rate": round(
                         12.0
-                        + (
-                            _seed(user_id, "whoop", "respiratory", current_day.isoformat()) % 41
-                        )
+                        + (_seed(user_id, "whoop", "respiratory", current_day.isoformat()) % 41)
                         / 10.0,
                         1,
                     ),
                     "skin_temp_deviation": round(
-                        (
-                            _seed(user_id, "whoop", "skin_temp", current_day.isoformat()) % 11
-                        )
-                        / 10.0
+                        (_seed(user_id, "whoop", "skin_temp", current_day.isoformat()) % 11) / 10.0
                         - 0.5,
                         2,
                     ),
@@ -1173,15 +1450,15 @@ class WearablesCompatibilityService:
         total_sleep_seconds = 21600 + (
             _seed(user_id, provider, "sleep_total", current_day.isoformat()) % 10801
         )
-        deep_pct = 0.15 + (
-            _seed(user_id, provider, "sleep_deep", current_day.isoformat()) % 101
-        ) / 1000.0
-        rem_pct = 0.20 + (
-            _seed(user_id, provider, "sleep_rem", current_day.isoformat()) % 61
-        ) / 1000.0
-        awake_pct = 0.02 + (
-            _seed(user_id, provider, "sleep_awake", current_day.isoformat()) % 61
-        ) / 1000.0
+        deep_pct = (
+            0.15 + (_seed(user_id, provider, "sleep_deep", current_day.isoformat()) % 101) / 1000.0
+        )
+        rem_pct = (
+            0.20 + (_seed(user_id, provider, "sleep_rem", current_day.isoformat()) % 61) / 1000.0
+        )
+        awake_pct = (
+            0.02 + (_seed(user_id, provider, "sleep_awake", current_day.isoformat()) % 61) / 1000.0
+        )
         deep_sleep_seconds = int(total_sleep_seconds * deep_pct)
         rem_sleep_seconds = int(total_sleep_seconds * rem_pct)
         awake_seconds = int(total_sleep_seconds * awake_pct)
@@ -1201,9 +1478,7 @@ class WearablesCompatibilityService:
             + (_seed(user_id, provider, "sleep_score", current_day.isoformat()) % 36),
             "sleep_efficiency": round(
                 0.85
-                + (
-                    _seed(user_id, provider, "sleep_efficiency", current_day.isoformat()) % 131
-                )
+                + (_seed(user_id, provider, "sleep_efficiency", current_day.isoformat()) % 131)
                 / 1000.0,
                 3,
             ),
@@ -1213,8 +1488,7 @@ class WearablesCompatibilityService:
                 1,
             ),
             "avg_hr": round(
-                48.0
-                + (_seed(user_id, provider, "sleep_hr", current_day.isoformat()) % 171) / 10.0,
+                48.0 + (_seed(user_id, provider, "sleep_hr", current_day.isoformat()) % 171) / 10.0,
                 1,
             ),
             "source": provider,
@@ -1223,9 +1497,11 @@ class WearablesCompatibilityService:
     def _activity_entry(self, user_id: str, current_day: date) -> dict[str, Any]:
         is_weekend = current_day.weekday() >= 5
         base_steps = 8000 if is_weekend else 6000
-        steps = base_steps + (
-            _seed(user_id, "garmin", "activity_steps", current_day.isoformat()) % 6001
-        ) - 2000
+        steps = (
+            base_steps
+            + (_seed(user_id, "garmin", "activity_steps", current_day.isoformat()) % 6001)
+            - 2000
+        )
         steps = max(2500, steps)
         return {
             "date": current_day.isoformat(),
@@ -1234,16 +1510,12 @@ class WearablesCompatibilityService:
             "total_calories": 1800 + int(steps * 0.05),
             "active_minutes": max(20, int(steps / 110)),
             "sedentary_minutes": 600
-            + (
-                _seed(user_id, "garmin", "activity_sedentary", current_day.isoformat()) % 301
-            )
+            + (_seed(user_id, "garmin", "activity_sedentary", current_day.isoformat()) % 301)
             - 100,
             "distance_meters": round(steps * 0.75, 1),
             "distance_km": round(steps * 0.00075, 2),
             "floors_climbed": 5
-            + (
-                _seed(user_id, "garmin", "activity_floors", current_day.isoformat()) % 21
-            ),
+            + (_seed(user_id, "garmin", "activity_floors", current_day.isoformat()) % 21),
             "source": "garmin",
         }
 
@@ -1255,28 +1527,22 @@ class WearablesCompatibilityService:
                     "date": current_day.isoformat(),
                     "strain_score": round(
                         4.0
-                        + (_seed(user_id, "whoop", "strain", current_day.isoformat()) % 141)
-                        / 10.0,
+                        + (_seed(user_id, "whoop", "strain", current_day.isoformat()) % 141) / 10.0,
                         1,
                     ),
                     "average_hr": round(
                         60.0
-                        + (_seed(user_id, "whoop", "avg_hr", current_day.isoformat()) % 251)
-                        / 10.0,
+                        + (_seed(user_id, "whoop", "avg_hr", current_day.isoformat()) % 251) / 10.0,
                         1,
                     ),
                     "max_hr": round(
                         120.0
-                        + (_seed(user_id, "whoop", "max_hr", current_day.isoformat()) % 651)
-                        / 10.0,
+                        + (_seed(user_id, "whoop", "max_hr", current_day.isoformat()) % 651) / 10.0,
                         1,
                     ),
                     "kilojoules": round(
                         5000.0
-                        + (
-                            _seed(user_id, "whoop", "kilojoules", current_day.isoformat())
-                            % 100001
-                        )
+                        + (_seed(user_id, "whoop", "kilojoules", current_day.isoformat()) % 100001)
                         / 10.0,
                         1,
                     ),
@@ -1376,6 +1642,330 @@ class WearablesCompatibilityService:
         if self._dexcom is None:
             raise ValueError("Dexcom not connected")
         return self._dexcom
+
+    def _terra_validate_provider(self, provider: str) -> str:
+        normalized = provider.strip().replace(" ", "_").upper()
+        normalized = normalized.replace("FREESTYLE_LIBRE", "FREESTYLELIBRE")
+        normalized = normalized.replace("DEXCOM_V3", "DEXCOMV3")
+        if normalized not in TERRA_SUPPORTED_PROVIDERS:
+            raise ValueError(f"Unsupported Terra provider: {provider}")
+        return normalized
+
+    def _require_terra_user(self, user_id: str) -> TerraUserRecord:
+        user = self._terra_users.get(user_id)
+        if user is None:
+            raise ValueError(f"Unknown Terra user: {user_id}")
+        return user
+
+    def _terra_dates(self, start_date: date, end_date: date | None) -> list[date]:
+        end = end_date or start_date
+        if end < start_date:
+            raise ValueError("end_date must be on or after start_date")
+        return [
+            start_date + timedelta(days=offset) for offset in range((end - start_date).days + 1)
+        ]
+
+    def _terra_identity(self, terra_user: TerraUserRecord) -> str:
+        return terra_user.reference_id or terra_user.user_id
+
+    def _terra_float(
+        self,
+        terra_user: TerraUserRecord,
+        current_day: date,
+        metric: str,
+        low: float,
+        high: float,
+    ) -> float:
+        identity = self._terra_identity(terra_user)
+        fraction = (
+            _seed(identity, "terra", terra_user.provider, current_day.isoformat(), metric) % 10_000
+        ) / 10_000.0
+        return low + (high - low) * fraction
+
+    def _terra_sleep_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        start_hour = 22 + int(
+            self._terra_float(terra_user, current_day, "sleep_start_hour", 0, 1.99)
+        )
+        start_minute = int(
+            self._terra_float(terra_user, current_day, "sleep_start_minute", 0, 59.99)
+        )
+        duration_hours = self._terra_float(terra_user, current_day, "sleep_duration", 6.4, 8.7)
+        start_time = datetime.combine(
+            current_day - timedelta(days=1),
+            dt_time(hour=start_hour, minute=start_minute),
+            tzinfo=UTC,
+        )
+        duration_seconds = int(duration_hours * 3600)
+        end_time = start_time + timedelta(seconds=duration_seconds)
+        deep_pct = self._terra_float(terra_user, current_day, "sleep_deep", 0.15, 0.24)
+        rem_pct = self._terra_float(terra_user, current_day, "sleep_rem", 0.18, 0.26)
+        awake_pct = self._terra_float(terra_user, current_day, "sleep_awake", 0.04, 0.1)
+        deep_seconds = int(duration_seconds * deep_pct)
+        rem_seconds = int(duration_seconds * rem_pct)
+        awake_seconds = int(duration_seconds * awake_pct)
+        light_seconds = max(0, duration_seconds - deep_seconds - rem_seconds - awake_seconds)
+        avg_hr = round(self._terra_float(terra_user, current_day, "sleep_avg_hr", 50, 64), 1)
+        min_hr = max(
+            36, int(avg_hr - self._terra_float(terra_user, current_day, "sleep_min_hr", 4, 11))
+        )
+        max_hr = int(avg_hr + self._terra_float(terra_user, current_day, "sleep_max_hr", 9, 19))
+        return {
+            "start_time": _iso(start_time),
+            "end_time": _iso(end_time),
+            "duration_seconds": duration_seconds,
+            "duration_hours": round(duration_seconds / 3600, 2),
+            "sleep_efficiency": round(
+                self._terra_float(terra_user, current_day, "sleep_efficiency", 85, 96), 1
+            ),
+            "stages": {
+                "awake_seconds": awake_seconds,
+                "light_seconds": light_seconds,
+                "deep_seconds": deep_seconds,
+                "rem_seconds": rem_seconds,
+            },
+            "respiratory_rate": round(
+                self._terra_float(terra_user, current_day, "sleep_resp", 12, 17), 1
+            ),
+            "heart_rate": {"avg": avg_hr, "min": min_hr, "max": max_hr},
+            "avg_hrv_rmssd": round(
+                self._terra_float(terra_user, current_day, "sleep_hrv", 28, 78), 1
+            ),
+            "temperature_delta": round(
+                self._terra_float(terra_user, current_day, "sleep_temp_delta", -0.5, 0.6),
+                2,
+            ),
+            "spo2_avg": round(self._terra_float(terra_user, current_day, "sleep_spo2", 95, 99), 1),
+            "sleep_score": int(self._terra_float(terra_user, current_day, "sleep_score", 70, 95)),
+            "provider": terra_user.provider,
+        }
+
+    def _terra_daily_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        steps = int(self._terra_float(terra_user, current_day, "daily_steps", 4500, 16500))
+        distance_meters = round(
+            steps * self._terra_float(terra_user, current_day, "daily_stride", 0.68, 0.82), 1
+        )
+        calories_total = round(
+            self._terra_float(terra_user, current_day, "daily_cal_total", 1800, 3000), 1
+        )
+        calories_active = round(
+            self._terra_float(terra_user, current_day, "daily_cal_active", 250, 900), 1
+        )
+        calories_bmr = round(max(1200.0, calories_total - calories_active), 1)
+        active_duration_seconds = int(
+            self._terra_float(terra_user, current_day, "daily_active_sec", 1800, 7800)
+        )
+        low_intensity = int(
+            active_duration_seconds
+            * self._terra_float(terra_user, current_day, "daily_low_pct", 0.35, 0.55)
+        )
+        medium_intensity = int(
+            active_duration_seconds
+            * self._terra_float(terra_user, current_day, "daily_medium_pct", 0.2, 0.35)
+        )
+        high_intensity = max(0, active_duration_seconds - low_intensity - medium_intensity)
+        avg_hr = round(self._terra_float(terra_user, current_day, "daily_avg_hr", 62, 88), 1)
+        return {
+            "date": current_day.isoformat(),
+            "steps": steps,
+            "distance_meters": distance_meters,
+            "distance_km": round(distance_meters / 1000, 2),
+            "calories": {
+                "total": calories_total,
+                "active": calories_active,
+                "bmr": calories_bmr,
+            },
+            "activity_duration": {
+                "total_seconds": active_duration_seconds,
+                "low_intensity_seconds": low_intensity,
+                "medium_intensity_seconds": medium_intensity,
+                "high_intensity_seconds": high_intensity,
+            },
+            "heart_rate": {
+                "resting": int(self._terra_float(terra_user, current_day, "daily_rest_hr", 48, 70)),
+                "avg": avg_hr,
+                "max": int(self._terra_float(terra_user, current_day, "daily_max_hr", 118, 182)),
+                "min": int(self._terra_float(terra_user, current_day, "daily_min_hr", 42, 58)),
+            },
+            "hrv": {
+                "avg_rmssd": round(
+                    self._terra_float(terra_user, current_day, "daily_hrv_rmssd", 28, 78), 1
+                ),
+                "avg_sdnn": round(
+                    self._terra_float(terra_user, current_day, "daily_hrv_sdnn", 38, 98), 1
+                ),
+            },
+            "stress": {
+                "avg": int(self._terra_float(terra_user, current_day, "daily_stress_avg", 18, 58)),
+                "max": int(self._terra_float(terra_user, current_day, "daily_stress_max", 52, 90)),
+            },
+            "scores": {
+                "recovery": int(
+                    self._terra_float(terra_user, current_day, "daily_recovery", 58, 96)
+                ),
+                "readiness": int(
+                    self._terra_float(terra_user, current_day, "daily_readiness", 60, 94)
+                ),
+                "body_battery": int(
+                    self._terra_float(terra_user, current_day, "daily_body_battery", 35, 100)
+                ),
+            },
+            "spo2_avg": round(self._terra_float(terra_user, current_day, "daily_spo2", 95, 99), 1),
+            "respiratory_rate_avg": round(
+                self._terra_float(terra_user, current_day, "daily_resp", 13, 19), 1
+            ),
+            "floors_climbed": int(
+                self._terra_float(terra_user, current_day, "daily_floors", 2, 28)
+            ),
+            "provider": terra_user.provider,
+        }
+
+    def _terra_activity_entry(
+        self, terra_user: TerraUserRecord, current_day: date
+    ) -> dict[str, Any]:
+        activity_types = (
+            ("running", "Run"),
+            ("walking", "Walk"),
+            ("cycling", "Ride"),
+            ("strength_training", "Strength"),
+            ("yoga", "Yoga"),
+        )
+        index = _seed(
+            self._terra_identity(terra_user),
+            "terra",
+            terra_user.provider,
+            current_day.isoformat(),
+            "activity_type",
+        ) % len(activity_types)
+        activity_type, activity_name = activity_types[index]
+        duration_seconds = int(
+            self._terra_float(terra_user, current_day, "activity_duration", 1800, 5400)
+        )
+        distance_meters = round(
+            self._terra_float(terra_user, current_day, "activity_distance", 0, 22000)
+            if activity_type not in {"strength_training", "yoga"}
+            else 0.0,
+            1,
+        )
+        start_time = datetime.combine(
+            current_day,
+            dt_time(
+                hour=int(self._terra_float(terra_user, current_day, "activity_hour", 6, 19.99)),
+                minute=int(self._terra_float(terra_user, current_day, "activity_minute", 0, 59.99)),
+            ),
+            tzinfo=UTC,
+        )
+        avg_speed_kmh = (
+            round(
+                distance_meters / 1000 / max(duration_seconds / 3600, 1 / 3600),
+                2,
+            )
+            if distance_meters
+            else None
+        )
+        avg_pace = round(60 / avg_speed_kmh, 2) if avg_speed_kmh else None
+        return {
+            "start_time": _iso(start_time),
+            "end_time": _iso(start_time + timedelta(seconds=duration_seconds)),
+            "activity_type": activity_type,
+            "activity_name": activity_name,
+            "duration_seconds": duration_seconds,
+            "distance_meters": distance_meters,
+            "distance_km": round(distance_meters / 1000, 2) if distance_meters else None,
+            "calories_burned": round(
+                self._terra_float(terra_user, current_day, "activity_calories", 180, 780), 1
+            ),
+            "heart_rate": {
+                "avg": int(self._terra_float(terra_user, current_day, "activity_avg_hr", 96, 162)),
+                "max": int(self._terra_float(terra_user, current_day, "activity_max_hr", 132, 192)),
+            },
+            "pace": {"avg_min_per_km": avg_pace, "avg_speed_kmh": avg_speed_kmh},
+            "elevation_gain_meters": round(
+                self._terra_float(terra_user, current_day, "activity_elevation", 0, 450), 1
+            ),
+            "steps": int(self._terra_float(terra_user, current_day, "activity_steps", 2500, 12000))
+            if activity_type in {"running", "walking"}
+            else None,
+            "avg_power_watts": round(
+                self._terra_float(terra_user, current_day, "activity_power", 95, 320), 1
+            )
+            if activity_type in {"running", "cycling"}
+            else None,
+            "training_load": round(
+                self._terra_float(terra_user, current_day, "activity_load", 35, 180), 1
+            ),
+            "provider": terra_user.provider,
+        }
+
+    def _terra_body_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        timestamp = datetime.combine(current_day, dt_time(hour=7, minute=0), tzinfo=UTC)
+        weight_kg = round(self._terra_float(terra_user, current_day, "body_weight", 62, 92), 1)
+        height_cm = round(self._terra_float(terra_user, current_day, "body_height", 160, 192), 1)
+        bmi = round(weight_kg / ((height_cm / 100) ** 2), 1)
+        return {
+            "timestamp": _iso(timestamp),
+            "weight_kg": weight_kg,
+            "height_cm": height_cm,
+            "bmi": bmi,
+            "body_composition": {
+                "body_fat_percent": round(
+                    self._terra_float(terra_user, current_day, "body_fat", 10, 28), 1
+                ),
+                "muscle_mass_kg": round(
+                    self._terra_float(terra_user, current_day, "body_muscle", 25, 42), 1
+                ),
+                "bone_mass_kg": round(
+                    self._terra_float(terra_user, current_day, "body_bone", 2.2, 4.2), 1
+                ),
+                "water_percent": round(
+                    self._terra_float(terra_user, current_day, "body_water", 49, 66), 1
+                ),
+                "visceral_fat_level": int(
+                    self._terra_float(terra_user, current_day, "body_visceral", 3, 15)
+                ),
+            },
+            "metabolic": {
+                "metabolic_age": int(
+                    self._terra_float(terra_user, current_day, "body_met_age", 22, 54)
+                ),
+                "basal_metabolic_rate": int(
+                    self._terra_float(terra_user, current_day, "body_bmr", 1350, 2050)
+                ),
+            },
+            "provider": terra_user.provider,
+        }
+
+    def _terra_nutrition_entry(
+        self, terra_user: TerraUserRecord, current_day: date
+    ) -> dict[str, Any]:
+        timestamp = datetime.combine(current_day, dt_time(hour=12, minute=0), tzinfo=UTC)
+        return {
+            "timestamp": _iso(timestamp),
+            "macros": {
+                "calories": int(
+                    self._terra_float(terra_user, current_day, "nutrition_cal", 1800, 2800)
+                ),
+                "protein_g": int(
+                    self._terra_float(terra_user, current_day, "nutrition_protein", 70, 180)
+                ),
+                "carbs_g": int(
+                    self._terra_float(terra_user, current_day, "nutrition_carbs", 120, 360)
+                ),
+                "fat_g": int(self._terra_float(terra_user, current_day, "nutrition_fat", 45, 120)),
+            },
+            "water_ml": int(
+                self._terra_float(terra_user, current_day, "nutrition_water", 1500, 3800)
+            ),
+            "provider": "CRONOMETER"
+            if terra_user.provider not in {"CRONOMETER", "NUTRACHECK"}
+            else terra_user.provider,
+        }
+
+    def _terra_verify_signature(self, payload: str, signature: str, secret: str) -> bool:
+        if not signature:
+            return False
+        digest = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), "sha256").hexdigest()
+        normalized = signature.strip()
+        return normalized in {digest, f"sha256={digest}"}
 
     def _generate_dexcom_readings(self, hours: int) -> list[dict[str, Any]]:
         now = _now()

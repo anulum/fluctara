@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from urllib.parse import parse_qs, urlparse
 
 
@@ -176,6 +177,117 @@ def test_generic_wearable_routes_support_auth_metrics_and_readiness(client):
     assert readiness.json()["valid"] is True
     assert "body_battery" in readiness.json()["components"]
     assert "whoop_recovery" in readiness.json()["components"]
+
+
+def test_terra_routes_support_widget_connections_data_and_webhooks(client):
+    status = client.get("/api/v2/terra/status")
+    assert status.status_code == 200
+    assert status.json()["service"] == "TerraUnifiedAPI"
+
+    providers = client.get("/api/v2/terra/providers")
+    assert providers.status_code == 200
+    assert "GARMIN" in providers.json()["providers"]
+    assert "OURA" in providers.json()["providers"]
+
+    widget = client.post(
+        "/api/v2/terra/connect/widget",
+        json={
+            "user_id": "terra_ref_user",
+            "providers": ["GARMIN", "OURA"],
+            "success_url": "https://example.com/success",
+            "failure_url": "https://example.com/failure",
+        },
+    )
+    assert widget.status_code == 200
+    assert widget.json()["widget_url"].startswith("https://widget.tryterra.co/connect?")
+
+    connected = client.post(
+        "/api/v2/terra/connect/simulated",
+        json={"user_id": "terra_ref_user", "provider": "OURA"},
+    )
+    assert connected.status_code == 200
+    assert connected.json()["status"] == "connected"
+    assert "OURA" in connected.json()["message"]
+    assert connected.json()["user"]["reference_id"] == "terra_ref_user"
+    terra_user_id = connected.json()["user"]["user_id"]
+
+    users = client.get("/api/v2/terra/users")
+    assert users.status_code == 200
+    assert users.json()["count"] >= 1
+    assert any(item["user_id"] == terra_user_id for item in users.json()["users"])
+
+    sleep = client.get(
+        "/api/v2/terra/data/sleep",
+        params={"user_id": terra_user_id, "start_date": "2026-04-09"},
+    )
+    assert sleep.status_code == 200
+    assert sleep.json()["data_type"] == "sleep"
+    assert sleep.json()["count"] >= 1
+
+    daily = client.get(
+        "/api/v2/terra/data/daily",
+        params={"user_id": terra_user_id, "start_date": "2026-04-09"},
+    )
+    assert daily.status_code == 200
+    assert daily.json()["data_type"] == "daily"
+    assert daily.json()["count"] >= 1
+
+    activity = client.get(
+        "/api/v2/terra/data/activity",
+        params={"user_id": terra_user_id, "start_date": "2026-04-09"},
+    )
+    assert activity.status_code == 200
+    assert activity.json()["data_type"] == "activity"
+    assert activity.json()["count"] >= 1
+
+    nutrition = client.get(
+        "/api/v2/terra/data/nutrition",
+        params={"user_id": terra_user_id, "start_date": "2026-04-09"},
+    )
+    assert nutrition.status_code == 200
+    assert nutrition.json()["data_type"] == "nutrition"
+    assert nutrition.json()["count"] >= 1
+
+    comprehensive = client.get(
+        "/api/v2/terra/data/comprehensive",
+        params={
+            "user_id": terra_user_id,
+            "start_date": "2026-04-09",
+            "end_date": "2026-04-10",
+        },
+    )
+    assert comprehensive.status_code == 200
+    assert comprehensive.json()["date_range"]["start"] == "2026-04-09"
+    assert comprehensive.json()["date_range"]["end"] == "2026-04-10"
+    assert comprehensive.json()["sleep"]["count"] >= 1
+    assert comprehensive.json()["daily"]["count"] >= 1
+    assert comprehensive.json()["activity"]["count"] >= 1
+    assert comprehensive.json()["body"]["count"] >= 1
+
+    webhook = client.post(
+        "/api/v2/terra/webhook",
+        json={
+            "payload": json.dumps(
+                {
+                    "type": "auth",
+                    "user": {
+                        "user_id": "terra_webhook_user",
+                        "provider": "GARMIN",
+                        "reference_id": "terra_hook_ref",
+                        "scopes": ["daily", "sleep"],
+                    },
+                }
+            ),
+            "signature": "simulated",
+        },
+    )
+    assert webhook.status_code == 200
+    assert webhook.json()["event_type"] == "auth"
+    assert webhook.json()["user_id"] == "terra_webhook_user"
+
+    disconnected = client.delete("/api/v2/terra/users/terra_webhook_user")
+    assert disconnected.status_code == 200
+    assert disconnected.json()["status"] == "disconnected"
 
 
 def test_huawei_routes_support_simulated_connection_and_data_queries(client):

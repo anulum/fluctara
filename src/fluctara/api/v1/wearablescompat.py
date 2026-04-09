@@ -19,6 +19,7 @@ from fluctara.devices.wearables_compat import get_wearables_compat_service
 
 router = APIRouter()
 wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
+terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
 huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
 emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
@@ -79,6 +80,23 @@ class DexcomConnectRequest(BaseModel):
     username: str
     password: str
     region: str = "us"
+
+
+class TerraConnectRequest(BaseModel):
+    user_id: str
+    providers: list[str] | None = None
+    success_url: str | None = None
+    failure_url: str | None = None
+
+
+class TerraSimulatedConnectRequest(BaseModel):
+    user_id: str
+    provider: str = "GARMIN"
+
+
+class TerraWebhookRequest(BaseModel):
+    payload: str
+    signature: str
 
 
 @apple_watch_router.get("/status")
@@ -256,6 +274,157 @@ def get_strain_data(
 @wearable_router.get("/readiness")
 def get_readiness_score(user_id: str = Query(...)) -> dict[str, Any]:
     return get_wearables_compat_service().wearable_readiness(user_id)
+
+
+@terra_router.get("/status")
+def get_terra_status() -> dict[str, Any]:
+    return get_wearables_compat_service().terra_status()
+
+
+@terra_router.get("/providers")
+def get_terra_providers() -> dict[str, Any]:
+    return get_wearables_compat_service().terra_providers()
+
+
+@terra_router.post("/connect/widget")
+def generate_terra_widget(request: TerraConnectRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_generate_widget(
+            request.user_id,
+            request.providers,
+            request.success_url,
+            request.failure_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.post("/connect/simulated")
+def connect_terra_simulated(request: TerraSimulatedConnectRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_connect_simulated(
+            request.user_id,
+            request.provider,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/users")
+def get_terra_connected_users() -> dict[str, Any]:
+    return get_wearables_compat_service().terra_users()
+
+
+@terra_router.delete("/users/{user_id}")
+def disconnect_terra_user(user_id: str) -> dict[str, Any]:
+    return get_wearables_compat_service().terra_disconnect_user(user_id)
+
+
+@terra_router.get("/data/sleep")
+def get_terra_sleep_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_sleep(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/data/daily")
+def get_terra_daily_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_daily(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/data/activity")
+def get_terra_activity_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_activity(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/data/body")
+def get_terra_body_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_body(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/data/nutrition")
+def get_terra_nutrition_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_nutrition(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.get("/data/comprehensive")
+def get_terra_comprehensive_data(
+    user_id: str = Query(..., description="Terra user ID"),
+    start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
+    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_comprehensive(
+            user_id,
+            date.fromisoformat(start_date),
+            date.fromisoformat(end_date) if end_date else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@terra_router.post("/webhook")
+def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_process_webhook(
+            request.payload,
+            request.signature,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @huawei_router.get("/status")
@@ -520,6 +689,7 @@ def stop_dexcom_polling() -> dict[str, Any]:
 
 
 router.include_router(wearable_router)
+router.include_router(terra_router)
 router.include_router(apple_watch_router)
 router.include_router(huawei_router)
 router.include_router(emotibit_router)
