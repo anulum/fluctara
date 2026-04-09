@@ -34,6 +34,8 @@ def test_feature_gate_pro():
 def test_api_path_gate():
     assert check_api_path(Tier.ENTERPRISE, "/api/v1/sessions")
     assert check_api_path(Tier.FREE, "/api/v1/audio")
+    assert not check_api_path(Tier.PREMIUM, "/api/v3/ai-voice/status")
+    assert check_api_path(Tier.PRO, "/api/v3/ai-voice/status")
 
 
 # --- Cloud Sync ---
