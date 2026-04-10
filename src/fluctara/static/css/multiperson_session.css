@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Multi-person Session Styles */
+
+@import url('onboarding.css');
+
+.multiperson-controls { display: flex; gap: 1rem; margin: 1.5rem 0; }
+.participants-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1rem; }
+.participant-card { background: rgba(124,92,255,0.1); border: 1px solid rgba(124,92,255,0.3); padding: 1rem; border-radius: 6px; text-align: center; }

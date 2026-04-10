@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Multi-person Session</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/multiperson_session.css">
+</head>
+<body class="page-multiperson">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Multi-person Session</span>
+</header>
+<main class="page-main">
+    <section id="multiperson-root">
+        <h1>Synchronised Group Session</h1>
+        <div class="multiperson-controls">
+            <button id="multiperson-create" class="btn-primary">Create room</button>
+            <input type="text" id="multiperson-join" placeholder="Room code">
+            <button id="multiperson-join-btn" class="btn-secondary">Join</button>
+        </div>
+        <div id="multiperson-participants" class="participants-grid"></div>
+        <div id="multiperson-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/ws.js"></script>
+<script src="js/multiperson_session.js"></script>
+</body>
+</html>

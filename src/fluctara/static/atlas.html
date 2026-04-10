@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Atlas</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/atlas.css">
+</head>
+<body class="page-atlas">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Knowledge Atlas</span>
+</header>
+<main class="page-main">
+    <section id="atlas-root">
+        <h1>Knowledge Atlas</h1>
+        <div class="atlas-search">
+            <input type="text" id="atlas-search" placeholder="Search protocols, frequencies, papers...">
+        </div>
+        <div id="atlas-graph" class="atlas-graph"></div>
+        <aside id="atlas-detail" class="atlas-detail"></aside>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/atlas.js"></script>
+</body>
+</html>

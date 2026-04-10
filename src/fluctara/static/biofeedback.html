@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Biofeedback</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/gauges.css">
+    <link rel="stylesheet" href="css/biofeedback.css">
+</head>
+<body class="page-biofeedback">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Biofeedback</span>
+</header>
+<main class="page-main">
+    <section id="biofeedback-root">
+        <h1>Live Biofeedback</h1>
+        <div class="biofeedback-grid">
+            <div id="bf-hrv" class="bf-card">
+                <h2>HRV (RMSSD)</h2>
+                <div class="bf-value" data-metric="hrv_rmssd">--</div>
+            </div>
+            <div id="bf-coherence" class="bf-card">
+                <h2>Coherence</h2>
+                <div class="bf-value" data-metric="coherence">--</div>
+            </div>
+            <div id="bf-stress" class="bf-card">
+                <h2>Stress</h2>
+                <div class="bf-value" data-metric="stress_level">--</div>
+            </div>
+            <div id="bf-eeg" class="bf-card">
+                <h2>EEG dominant band</h2>
+                <div class="bf-value" data-metric="dominant_band">--</div>
+            </div>
+        </div>
+        <div id="biofeedback-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/ws.js"></script>
+<script src="js/biofeedback.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Biometric Dashboard Styles */
+
+@import url('onboarding.css');
+
+.biometric-tabs { display: flex; gap: 0.5rem; margin: 1.5rem 0; }
+.bt-tab { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: inherit; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; }
+.bt-tab.active { background: rgba(124,92,255,0.2); border-color: #7c5cff; }
+.biometric-trends { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
+.trend-card { padding: 1.2rem; background: rgba(255,255,255,0.03); border-radius: 6px; }
+.trend-value { font-size: 1.8rem; font-weight: 700; }
+.trend-direction { font-size: 0.85rem; margin-top: 0.4rem; }
+.trend-improving { color: #4ade80; }
+.trend-declining { color: #f87171; }
+.trend-stable { color: rgba(255,255,255,0.5); }
+.alert-item { padding: 0.8rem 1rem; margin: 0.5rem 0; border-radius: 4px; }
+.alert-warning { background: rgba(245,158,11,0.15); border-left: 3px solid #f59e0b; }
+.alert-critical { background: rgba(239,68,68,0.15); border-left: 3px solid #ef4444; }
+.alert-info { background: rgba(124,92,255,0.1); border-left: 3px solid #7c5cff; }

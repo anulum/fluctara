@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Sign In</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="page-auth">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Sign in</span>
+</header>
+<main class="page-main">
+    <section id="auth-root">
+        <h1>Sign in</h1>
+        <form id="auth-form" class="form-stack" autocomplete="on">
+            <label>Email <input type="email" name="email" required></label>
+            <label>Password <input type="password" name="password" required></label>
+            <button type="submit" class="btn-primary">Sign in</button>
+            <a href="/static/onboarding.html" class="link-muted">New here? Create an account</a>
+        </form>
+        <div id="auth-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/auth_portal.js"></script>
+</body>
+</html>
