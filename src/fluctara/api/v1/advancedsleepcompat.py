@@ -16,7 +16,10 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from fluctara.sleep.advanced_sleep_compat import get_advanced_sleep_compat_service
+from fluctara.sleep.advanced_sleep_compat import (
+    AdvancedSleepCompatService,
+    get_advanced_sleep_compat_service,
+)
 
 router = APIRouter(prefix="/api/v3/advanced-sleep", tags=["advanced-sleep"])
 
@@ -42,7 +45,7 @@ class SleepSessionRequest(BaseModel):
     additional_params: dict[str, Any] = Field(default_factory=dict)
 
 
-def _service():
+def _service() -> AdvancedSleepCompatService:
     return get_advanced_sleep_compat_service()
 
 

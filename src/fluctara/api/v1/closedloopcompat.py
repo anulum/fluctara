@@ -63,9 +63,7 @@ def start_loop(request: StartLoopRequest) -> dict[str, Any]:
     return {
         "success": success,
         "state": orchestrator.state.value,
-        "message": (
-            "Calibration phase started. Send 30 biometric samples to establish baseline."
-        ),
+        "message": ("Calibration phase started. Send 30 biometric samples to establish baseline."),
     }
 
 

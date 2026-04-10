@@ -466,8 +466,7 @@ class ResearchExportCompatibilityService:
 
     def get_data_types(self) -> list[dict[str, str]]:
         return [
-            {"id": item.value, "name": item.value.replace("_", " ").title()}
-            for item in DataType
+            {"id": item.value, "name": item.value.replace("_", " ").title()} for item in DataType
         ]
 
     def get_deidentification_levels(self) -> list[dict[str, str]]:
@@ -502,8 +501,7 @@ class ResearchExportCompatibilityService:
         deidentified = self._deidentify_data(filtered, config.deidentification_level)
 
         export_name = (
-            "fluctara_research_export_"
-            f"{_now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+            f"fluctara_research_export_{_now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         )
         export_path = self.export_dir / export_name
         export_path.mkdir(parents=True, exist_ok=True)
@@ -520,9 +518,7 @@ class ResearchExportCompatibilityService:
 
         if config.include_data_dictionary:
             dictionary_paths = self._write_data_dictionary(export_path, config.data_types)
-            result["files"].extend(
-                [str(dictionary_paths["json"]), str(dictionary_paths["csv"])]
-            )
+            result["files"].extend([str(dictionary_paths["json"]), str(dictionary_paths["csv"])])
             result["data_dictionary"] = str(dictionary_paths["json"])
             result["data_dictionary_csv"] = str(dictionary_paths["csv"])
 
@@ -664,9 +660,7 @@ class ResearchExportCompatibilityService:
         if level is DeidentificationLevel.NONE:
             return data
         return {
-            data_type: [
-                self.deidentifier.deidentify_record(record, level) for record in records
-            ]
+            data_type: [self.deidentifier.deidentify_record(record, level) for record in records]
             for data_type, records in data.items()
         }
 
@@ -686,9 +680,7 @@ class ResearchExportCompatibilityService:
                 writer = csv.DictWriter(handle, fieldnames=field_names, extrasaction="ignore")
                 writer.writeheader()
                 for record in records:
-                    writer.writerow(
-                        {key: _stringify_cell(record.get(key)) for key in field_names}
-                    )
+                    writer.writerow({key: _stringify_cell(record.get(key)) for key in field_names})
             files.append(str(file_path))
 
         if config.include_metadata:
@@ -756,9 +748,7 @@ class ResearchExportCompatibilityService:
                     "BIDSVersion": "1.9.0",
                     "DatasetType": "raw",
                     "License": "AGPL-3.0-or-later",
-                    "GeneratedBy": [
-                        {"Name": "Fluctara", "Version": "compat-research-export"}
-                    ],
+                    "GeneratedBy": [{"Name": "Fluctara", "Version": "compat-research-export"}],
                     "StudyID": config.study_id or "",
                 },
                 indent=2,

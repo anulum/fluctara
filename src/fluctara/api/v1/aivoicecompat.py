@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from fluctara.voiceai.compat import get_ai_voice_compat_service
+from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
 
 router = APIRouter(prefix="/api/v3/ai-voice", tags=["ai-voice"])
 
@@ -31,7 +31,7 @@ class GenerativeSoundscapeRequest(BaseModel):
     evolution_rate: float = Field(0.5, ge=0.1, le=1.0)
 
 
-def _service():
+def _service() -> AIVoiceCompatService:
     return get_ai_voice_compat_service()
 
 

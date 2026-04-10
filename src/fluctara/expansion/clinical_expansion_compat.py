@@ -511,10 +511,10 @@ class ClinicalExpansionCompatService:
                 modulation[first:second] = secondary
         elif protocol["modulation"] == "pulsed":
             pulse = (np.sin(2 * np.pi * 0.5 * t) + 1.0) / 2.0
-            modulation = primary * pulse + secondary * (1.0 - pulse)
+            modulation = (primary * pulse + secondary * (1.0 - pulse)).astype(np.float32)
         elif protocol["modulation"] == "wave":
             wave = (np.sin(2 * np.pi * t / 60.0) + 1.0) / 2.0
-            modulation = primary * wave + secondary * (1.0 - wave)
+            modulation = (primary * wave + secondary * (1.0 - wave)).astype(np.float32)
         elif protocol["modulation"] == "gentle":
             modulation = np.full(n_samples, primary, dtype=np.float32)
         elif protocol["modulation"] == "bilateral":
@@ -600,46 +600,52 @@ class ClinicalExpansionCompatService:
     ) -> tuple[np.ndarray, np.ndarray]:
         n = len(t)
         profile = _PSYCHEDELIC_PROFILES[substance]
+        base: np.ndarray
+        left: np.ndarray
+        right: np.ndarray
 
         if phase == "onset":
             volume = np.linspace(0.0, 0.2, n, dtype=np.float32)
-            base = np.sin(2 * np.pi * 200.0 * t) * volume
-            heartbeat = (np.sin(2 * np.pi * 1.0 * t) ** 2) * 0.1
-            left = base + heartbeat
-            right = base + heartbeat
+            base = (np.sin(2 * np.pi * 200.0 * t) * volume).astype(np.float32)
+            heartbeat = ((np.sin(2 * np.pi * 1.0 * t) ** 2) * 0.1).astype(np.float32)
+            left = (base + heartbeat).astype(np.float32)
+            right = (base + heartbeat).astype(np.float32)
         elif phase == "ascent":
             freq = np.linspace(200.0, 300.0, n, dtype=np.float32)
             phase_acc = 2 * np.pi * np.cumsum(freq, dtype=np.float64) / self._sample_rate
             volume = np.linspace(0.2, 0.35, n, dtype=np.float32)
-            base = np.sin(phase_acc).astype(np.float32) * volume
-            shimmer = np.sin(2 * np.pi * 0.5 * t) * np.sin(2 * np.pi * 180.0 * t) * 0.05
-            left = base + shimmer
-            right = base - shimmer
+            base = (np.sin(phase_acc).astype(np.float32) * volume).astype(np.float32)
+            shimmer = (np.sin(2 * np.pi * 0.5 * t) * np.sin(2 * np.pi * 180.0 * t) * 0.05).astype(
+                np.float32
+            )
+            left = (base + shimmer).astype(np.float32)
+            right = (base - shimmer).astype(np.float32)
         elif phase == "peak":
-            base = np.sin(2 * np.pi * 300.0 * t) * 0.4
+            base = (np.sin(2 * np.pi * 300.0 * t) * 0.4).astype(np.float32)
             harmonics = np.zeros(n, dtype=np.float32)
             for idx, multiple in enumerate((1.5, 2.0, 2.5, 3.0), start=1):
-                harmonics += np.sin(2 * np.pi * 300.0 * multiple * t) * (0.1 / idx)
+                hcontrib = np.sin(2 * np.pi * 300.0 * multiple * t) * (0.1 / idx)
+                harmonics += hcontrib.astype(np.float32)
             pan = np.sin(2 * np.pi * 0.05 * t)
-            left = (base + harmonics) * (0.5 + 0.3 * pan)
-            right = (base + harmonics) * (0.5 - 0.3 * pan)
+            left = ((base + harmonics) * (0.5 + 0.3 * pan)).astype(np.float32)
+            right = ((base + harmonics) * (0.5 - 0.3 * pan)).astype(np.float32)
         elif phase == "plateau":
-            base = np.sin(2 * np.pi * 280.0 * t)
+            base = np.sin(2 * np.pi * 280.0 * t).astype(np.float32)
             volume = np.linspace(0.4, 0.35, n, dtype=np.float32)
-            undulation = np.sin(2 * np.pi * 0.1 * t) * 0.1
-            left = base * volume * (1.0 + undulation)
-            right = base * volume * (1.0 - undulation)
+            undulation = (np.sin(2 * np.pi * 0.1 * t) * 0.1).astype(np.float32)
+            left = (base * volume * (1.0 + undulation)).astype(np.float32)
+            right = (base * volume * (1.0 - undulation)).astype(np.float32)
         elif phase == "descent":
             freq = np.linspace(280.0, 200.0, n, dtype=np.float32)
             phase_acc = 2 * np.pi * np.cumsum(freq, dtype=np.float64) / self._sample_rate
             volume = np.linspace(0.35, 0.2, n, dtype=np.float32)
-            left = np.sin(phase_acc).astype(np.float32) * volume
+            left = (np.sin(phase_acc).astype(np.float32) * volume).astype(np.float32)
             right = left.copy()
         else:
-            base = np.sin(2 * np.pi * 136.1 * t)
-            schumann = np.sin(2 * np.pi * 7.83 * t) * 0.05
+            base = np.sin(2 * np.pi * 136.1 * t).astype(np.float32)
+            schumann = (np.sin(2 * np.pi * 7.83 * t) * 0.05).astype(np.float32)
             volume = np.linspace(0.2, 0.1, n, dtype=np.float32)
-            left = (base + schumann) * volume
+            left = ((base + schumann) * volume).astype(np.float32)
             right = left.copy()
 
         if profile["music_style"] == "warm_electronic":
@@ -652,7 +658,7 @@ class ClinicalExpansionCompatService:
             right += drone
         elif profile["music_style"] == "hyper_ambient":
             phase_shift = sample_offset / max(self._sample_rate, 1)
-            shimmer = np.sin(2 * np.pi * 220.0 * t + phase_shift) * 0.02
+            shimmer = (np.sin(2 * np.pi * 220.0 * t + phase_shift) * 0.02).astype(np.float32)
             left += shimmer
             right -= shimmer
 
@@ -762,15 +768,16 @@ class ClinicalExpansionCompatService:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
+        audio: np.ndarray
         if state == "overstimulated":
-            audio = np.sin(2 * np.pi * 150.0 * t) * 0.15
-            envelope = (np.sin(2 * np.pi * 0.05 * t) + 1.0) / 2.0 * 0.5 + 0.5
-            audio *= envelope
+            audio = (np.sin(2 * np.pi * 150.0 * t) * 0.15).astype(np.float32)
+            envelope = ((np.sin(2 * np.pi * 0.05 * t) + 1.0) / 2.0 * 0.5 + 0.5).astype(np.float32)
+            audio = (audio * envelope).astype(np.float32)
         elif state == "understimulated":
             rhythm = (np.sin(2 * np.pi * 2.0 * t) > 0).astype(np.float32)
-            audio = np.sin(2 * np.pi * 250.0 * t) * rhythm * 0.25
+            audio = (np.sin(2 * np.pi * 250.0 * t) * rhythm * 0.25).astype(np.float32)
         else:
-            audio = np.sin(2 * np.pi * 200.0 * t) * 0.2
+            audio = (np.sin(2 * np.pi * 200.0 * t) * 0.2).astype(np.float32)
         fade = _fade(n_samples, self._sample_rate, min(2.0, duration_seconds / 10.0))
         left, right = _normalise_stereo(audio * fade, audio * fade, peak=0.25)
         return left, right
@@ -805,8 +812,7 @@ class ClinicalExpansionCompatService:
             cue = np.sin(2 * np.pi * 600.0 * cue_t) * np.exp(-np.linspace(0.0, 5.0, cue_n))
         elif cue_type == "drum":
             cue = (
-                np.sin(2 * np.pi * 90.0 * cue_t)
-                + np.sin(2 * np.pi * 180.0 * cue_t) * 0.5
+                np.sin(2 * np.pi * 90.0 * cue_t) + np.sin(2 * np.pi * 180.0 * cue_t) * 0.5
             ) * np.exp(-np.linspace(0.0, 3.0, cue_n))
         else:
             cue = np.sin(2 * np.pi * 440.0 * cue_t) * np.linspace(1.0, 0.0, cue_n)

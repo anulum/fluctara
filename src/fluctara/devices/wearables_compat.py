@@ -1268,9 +1268,12 @@ class WearablesCompatibilityService:
     def _ensure_apple_adapter(self, user_id: str) -> AppleWatchAdapter:
         if user_id not in self._apple_adapters:
             adapter = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
-            adapter.start_stream(
-                lambda payload, uid=user_id: self._apply_apple_payload(uid, payload)
-            )
+            uid = user_id
+
+            def _on_payload(payload: dict[str, Any], uid: str = uid) -> None:
+                self._apply_apple_payload(uid, payload)
+
+            adapter.start_stream(_on_payload)
             self._apple_adapters[user_id] = adapter
         return self._apple_adapters[user_id]
 
@@ -1608,7 +1611,7 @@ class WearablesCompatibilityService:
             }
         )
 
-        snapshot = {
+        snapshot: dict[str, Any] = {
             "timestamp": _iso(timestamp),
             "heart_rate": round(hr, 3),
             "hrv_sdnn": round(hrv, 3),
@@ -1618,11 +1621,11 @@ class WearablesCompatibilityService:
             "stress_score": round(stress, 3),
         }
         record.current_values = {
-            "heart_rate": snapshot["heart_rate"],
-            "hrv_sdnn": snapshot["hrv_sdnn"],
-            "eda": snapshot["eda_level"],
-            "temperature": snapshot["temperature"],
-            "spo2": snapshot["spo2"],
+            "heart_rate": float(snapshot["heart_rate"]),
+            "hrv_sdnn": float(snapshot["hrv_sdnn"]),
+            "eda": float(snapshot["eda_level"]),
+            "temperature": float(snapshot["temperature"]),
+            "spo2": float(snapshot["spo2"]),
         }
         record.snapshots.append(snapshot)
         record.ppg.append({"timestamp": snapshot["timestamp"], "ppg_ir": 1200 + 25 * phase})
@@ -1970,12 +1973,12 @@ class WearablesCompatibilityService:
     def _generate_dexcom_readings(self, hours: int) -> list[dict[str, Any]]:
         now = _now()
         points = max(1, hours * 4)
-        readings = []
+        readings: list[dict[str, Any]] = []
         for index in range(points):
             timestamp = now - timedelta(minutes=15 * (points - index - 1))
             value = 112 + 24 * math.sin(index / 5.0) + 8 * math.cos(index / 3.0)
             rounded = round(value, 1)
-            delta = 0.0 if index == 0 else rounded - readings[-1]["value_mg_dl"]
+            delta = 0.0 if index == 0 else rounded - float(readings[-1]["value_mg_dl"])
             readings.append(
                 {
                     "timestamp": _iso(timestamp),

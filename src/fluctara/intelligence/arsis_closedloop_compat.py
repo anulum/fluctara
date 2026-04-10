@@ -383,9 +383,7 @@ class ARSISClosedLoopBridge:
 
             return result
 
-    def _trigger_context(
-        self, biometrics: dict[str, Any]
-    ) -> tuple[str, float, float, str]:
+    def _trigger_context(self, biometrics: dict[str, Any]) -> tuple[str, float, float, str]:
         stress = float(biometrics.get("stress_level", 0.0))
         coherence = float(biometrics.get("coherence", 1.0))
         hrv = float(biometrics.get("hrv_rmssd", 100.0))
@@ -416,7 +414,7 @@ class ARSISClosedLoopBridge:
         self,
         recommendation: dict[str, Any],
         parameters_before: dict[str, Any],
-    ) -> dict[str, float]:
+    ) -> dict[str, float | None]:
         current_frequency = float(parameters_before.get("primary_frequency", 10.0))
         recommended_frequency = float(recommendation.get("frequency_hz", current_frequency))
         delta = recommended_frequency - current_frequency
@@ -437,7 +435,7 @@ class ARSISClosedLoopBridge:
         elif goal in {"focus", "cognitive_enhancement", "energy", "gamma_stimulation"}:
             amplitude = min(0.9, 0.62 + confidence * 0.2)
 
-        updates: dict[str, float] = {
+        updates: dict[str, float | None] = {
             "primary_frequency": round(recommended_frequency, 3),
             "amplitude": round(amplitude, 3),
         }

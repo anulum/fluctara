@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationMode,
+    AdaptiveSessionCompatibilityService,
     get_adaptive_session_service,
 )
 
@@ -46,7 +47,7 @@ class ResponsivenessRequest(BaseModel):
     level: float = Field(ge=0.0, le=1.0)
 
 
-def _service():
+def _service() -> AdaptiveSessionCompatibilityService:
     return get_adaptive_session_service()
 
 

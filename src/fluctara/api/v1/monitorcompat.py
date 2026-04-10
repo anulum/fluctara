@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NoReturn
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -53,7 +53,7 @@ class CalculateBaselineRequest(BaseModel):
     samples: list[dict[str, Any]] = Field(default_factory=list)
 
 
-def _raise_monitor_error(exc: ValueError) -> None:
+def _raise_monitor_error(exc: ValueError) -> NoReturn:
     message = str(exc)
     if message.startswith("Session not found"):
         raise HTTPException(status_code=404, detail=message) from None

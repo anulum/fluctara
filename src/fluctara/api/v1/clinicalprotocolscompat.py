@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from fluctara.protocols.clinical_protocols_compat import (
+    ClinicalProtocolsCompatService,
     get_clinical_protocols_compat_service,
 )
 
@@ -67,7 +68,7 @@ class GENUSSessionRecordRequest(BaseModel):
     date: str | None = None
 
 
-def _service():
+def _service() -> ClinicalProtocolsCompatService:
     return get_clinical_protocols_compat_service()
 
 

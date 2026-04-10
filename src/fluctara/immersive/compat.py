@@ -143,8 +143,14 @@ class ImmersiveCompatService:
             ambient = ambient * (intensity * 0.6 / peak)
         # add a slow LFO carrier per theme
         t = np.arange(n_samples, dtype=np.float64) / self._sample_rate
-        theme_freq = {"forest": 110.0, "ocean": 60.0, "space": 220.0,
-                      "temple": 174.0, "cave": 80.0, "mountain": 140.0}[theme]
+        theme_freq = {
+            "forest": 110.0,
+            "ocean": 60.0,
+            "space": 220.0,
+            "temple": 174.0,
+            "cave": 80.0,
+            "mountain": 140.0,
+        }[theme]
         carrier = (intensity * 0.4 * np.sin(2.0 * math.pi * theme_freq * t)).astype(np.float32)
         mix = (ambient + carrier).astype(np.float32)
         return stereo_to_wav_bytes(mix, mix, self._sample_rate)

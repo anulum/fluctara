@@ -70,7 +70,7 @@ _RELATIVE_CONTRAINDICATIONS = (
         "description": "Currently pregnant (precautionary)",
     },
 )
-_GENUS_PREVENTION_CONFIG = {
+_GENUS_PREVENTION_CONFIG: dict[str, Any] = {
     "frequency_hz": 40.0,
     "modality": "audiovisual",
     "audio_method": "binaural_beat",
@@ -124,11 +124,11 @@ def _today_str() -> str:
 
 def _prevention_duration_minutes() -> float:
     return (
-        _GENUS_PREVENTION_CONFIG["preparation_duration"]
-        + _GENUS_PREVENTION_CONFIG["ramp_up_duration"]
-        + _GENUS_PREVENTION_CONFIG["main_duration"]
-        + _GENUS_PREVENTION_CONFIG["ramp_down_duration"]
-        + _GENUS_PREVENTION_CONFIG["recovery_duration"]
+        float(_GENUS_PREVENTION_CONFIG["preparation_duration"])
+        + float(_GENUS_PREVENTION_CONFIG["ramp_up_duration"])
+        + float(_GENUS_PREVENTION_CONFIG["main_duration"])
+        + float(_GENUS_PREVENTION_CONFIG["ramp_down_duration"])
+        + float(_GENUS_PREVENTION_CONFIG["recovery_duration"])
     ) / 60.0
 
 
@@ -360,19 +360,24 @@ class ClinicalProtocolsCompatService:
         beat = np.sin(2 * np.pi * (carrier_hz + frequency) * t)
         gamma = np.sin(2 * np.pi * frequency * t)
 
+        envelope: np.ndarray
+        left: np.ndarray
+        right: np.ndarray
         if modulation_type == "continuous":
-            envelope = 0.5 * (1.0 + 0.8 * gamma)
-            left = 0.55 * carrier * envelope + 0.25 * np.sin(2 * np.pi * carrier_hz * t)
-            right = 0.55 * carrier * envelope + 0.25 * beat
+            envelope = (0.5 * (1.0 + 0.8 * gamma)).astype(np.float32)
+            left = (0.55 * carrier * envelope + 0.25 * np.sin(2 * np.pi * carrier_hz * t)).astype(
+                np.float32
+            )
+            right = (0.55 * carrier * envelope + 0.25 * beat).astype(np.float32)
         elif modulation_type == "pulsed":
             gate = (gamma >= 0).astype(np.float32)
-            envelope = 0.15 + 0.85 * gate
-            left = envelope * carrier
-            right = envelope * beat
+            envelope = (0.15 + 0.85 * gate).astype(np.float32)
+            left = (envelope * carrier).astype(np.float32)
+            right = (envelope * beat).astype(np.float32)
         else:
             half_cycles = (np.floor(t * frequency) % 2).astype(np.float32)
-            left = (0.2 + 0.8 * (1.0 - half_cycles)) * carrier
-            right = (0.2 + 0.8 * half_cycles) * beat
+            left = ((0.2 + 0.8 * (1.0 - half_cycles)) * carrier).astype(np.float32)
+            right = ((0.2 + 0.8 * half_cycles) * beat).astype(np.float32)
 
         fade = _fade(n_samples, self._sample_rate)
         left = _normalise(left * fade)
@@ -447,16 +452,16 @@ class ClinicalProtocolsCompatService:
             signal = np.zeros(n_samples, dtype=np.float32)
             burst_len = int(10 * self._sample_rate)
             cycle_len = int(30 * self._sample_rate)
-            mask = rng.normal(0.0, 1.0, burst_len).astype(np.float32)
+            mask_signal = rng.normal(0.0, 1.0, burst_len).astype(np.float32)
             for start in range(0, n_samples, cycle_len):
                 stop = min(start + burst_len, n_samples)
-                signal[start:stop] = mask[: stop - start]
+                signal[start:stop] = mask_signal[: stop - start]
         elif protocol_type == "neuromodulation":
             signal = (
                 0.45 * np.sin(2 * np.pi * tinnitus_frequency * t)
                 + 0.2 * np.sin(2 * np.pi * (tinnitus_frequency / 2.0) * t)
-            )
-            signal *= 0.5 + 0.5 * np.sin(2 * np.pi * 8.0 * t)
+            ).astype(np.float32)
+            signal = (signal * (0.5 + 0.5 * np.sin(2 * np.pi * 8.0 * t))).astype(np.float32)
         else:
             noise = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
             spectrum = np.fft.rfft(noise)
@@ -604,8 +609,7 @@ class ClinicalProtocolsCompatService:
                     "type": "start_streak",
                     "priority": "high",
                     "message": (
-                        "Start your daily GENUS practice today! "
-                        "Consistency is key for benefits."
+                        "Start your daily GENUS practice today! Consistency is key for benefits."
                     ),
                     "action": "Start a 60-minute session",
                 }
@@ -667,8 +671,7 @@ class ClinicalProtocolsCompatService:
                     "type": "try_audiovisual",
                     "priority": "low",
                     "message": (
-                        "Combined audiovisual stimulation shows the strongest effects "
-                        "in research."
+                        "Combined audiovisual stimulation shows the strongest effects in research."
                     ),
                     "action": "Try an audiovisual session",
                 }
@@ -695,8 +698,7 @@ class ClinicalProtocolsCompatService:
                 "type": "absolute_contraindication",
                 "condition": item["id"],
                 "message": (
-                    "Visual entrainment is contraindicated due to: "
-                    f"{item['name'].lower()}"
+                    f"Visual entrainment is contraindicated due to: {item['name'].lower()}"
                 ),
             }
             for item in _ABSOLUTE_CONTRAINDICATIONS
@@ -707,8 +709,7 @@ class ClinicalProtocolsCompatService:
                 "type": "relative_contraindication",
                 "condition": item["id"],
                 "message": (
-                    f"Use caution due to: {item['name'].lower()}. "
-                    "Consult healthcare provider."
+                    f"Use caution due to: {item['name'].lower()}. Consult healthcare provider."
                 ),
             }
             for item in _RELATIVE_CONTRAINDICATIONS

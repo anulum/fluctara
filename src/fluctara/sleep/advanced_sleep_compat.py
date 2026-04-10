@@ -388,9 +388,7 @@ class AdvancedSleepCompatService:
         )
 
         left_phase = 2 * np.pi * np.cumsum(base_freq, dtype=np.float64) / self._sample_rate
-        right_phase = (
-            2 * np.pi * np.cumsum(base_freq + beat, dtype=np.float64) / self._sample_rate
-        )
+        right_phase = 2 * np.pi * np.cumsum(base_freq + beat, dtype=np.float64) / self._sample_rate
         left = np.sin(left_phase).astype(np.float32) * volume
         right = np.sin(right_phase).astype(np.float32) * volume
 

@@ -530,9 +530,7 @@ class ClosedLoopCompatibilityOrchestrator:
     def _compute_signature(self) -> ConsciousnessSignature:
         current_time = time.time()
         recent_samples = [
-            sample
-            for sample in self.biometric_buffer
-            if current_time - sample.timestamp < 10.0
+            sample for sample in self.biometric_buffer if current_time - sample.timestamp < 10.0
         ]
         if not recent_samples:
             return ConsciousnessSignature(timestamp=current_time)
@@ -542,9 +540,7 @@ class ClosedLoopCompatibilityOrchestrator:
             source_count=len({sample.source_device for sample in recent_samples}),
         )
         hr_values = [
-            sample.heart_rate
-            for sample in recent_samples
-            if sample.heart_rate is not None
+            sample.heart_rate for sample in recent_samples if sample.heart_rate is not None
         ]
         if hr_values:
             average_hr = sum(hr_values) / len(hr_values)
@@ -573,20 +569,14 @@ class ClosedLoopCompatibilityOrchestrator:
             signature.components["coherence"] = signature.coherence_index
 
         alpha_values = [
-            sample.eeg_alpha
-            for sample in recent_samples
-            if sample.eeg_alpha is not None
+            sample.eeg_alpha for sample in recent_samples if sample.eeg_alpha is not None
         ]
         theta_values = [
-            sample.eeg_theta
-            for sample in recent_samples
-            if sample.eeg_theta is not None
+            sample.eeg_theta for sample in recent_samples if sample.eeg_theta is not None
         ]
         beta_values = [sample.eeg_beta for sample in recent_samples if sample.eeg_beta is not None]
         gamma_values = [
-            sample.eeg_gamma
-            for sample in recent_samples
-            if sample.eeg_gamma is not None
+            sample.eeg_gamma for sample in recent_samples if sample.eeg_gamma is not None
         ]
         if alpha_values:
             signature.components["eeg_alpha"] = sum(alpha_values) / len(alpha_values)
@@ -600,10 +590,7 @@ class ClosedLoopCompatibilityOrchestrator:
             alpha = signature.components["eeg_alpha"]
             theta = signature.components["eeg_theta"]
             signature.focus_index = min(1.0, alpha / (theta + 0.1))
-        if (
-            signature.focus_index > 0.6
-            and 0.4 < signature.arousal_level < 0.7
-        ):
+        if signature.focus_index > 0.6 and 0.4 < signature.arousal_level < 0.7:
             if gamma_values and signature.components.get("eeg_gamma", 0.0) > 0.3:
                 signature.flow_probability = 0.7 + (signature.focus_index - 0.6) * 0.5
             else:
@@ -629,9 +616,7 @@ class ClosedLoopCompatibilityOrchestrator:
         if len(self.adaptations_this_minute) >= self.max_adaptations_per_minute:
             return
 
-        prev_signature = (
-            self.signature_history[-2] if len(self.signature_history) >= 2 else None
-        )
+        prev_signature = self.signature_history[-2] if len(self.signature_history) >= 2 else None
         triggered_rules: list[tuple[AdaptationRule, float]] = []
         for rule in self.rules:
             triggered, confidence = rule.evaluate(signature, prev_signature)
@@ -725,9 +710,7 @@ class ClosedLoopCompatibilityOrchestrator:
             baseline_value = decision.trigger_value
             expected_direction = 1 if decision.expected_magnitude > 0 else -1
             actual_change = float(metric_value) - baseline_value
-            expected_change = (
-                expected_direction * abs(decision.expected_magnitude) * baseline_value
-            )
+            expected_change = expected_direction * abs(decision.expected_magnitude) * baseline_value
             if abs(expected_change) > 0.01:
                 effectiveness = min(1.0, actual_change / expected_change)
             else:
@@ -744,9 +727,7 @@ class ClosedLoopCompatibilityOrchestrator:
                 decision.verification_result = "ineffective"
                 self.metrics.failed_adaptations += 1
 
-            total_verified = (
-                self.metrics.successful_adaptations + self.metrics.failed_adaptations
-            )
+            total_verified = self.metrics.successful_adaptations + self.metrics.failed_adaptations
             if total_verified > 0:
                 self.metrics.avg_effectiveness = (
                     self.metrics.avg_effectiveness * (total_verified - 1) + effectiveness

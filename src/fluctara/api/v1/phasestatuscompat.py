@@ -43,23 +43,28 @@ def global_status() -> dict[str, Any]:
 def phases_36_40_status() -> dict[str, Any]:
     return {
         "phase_36_clinical_protocols": _phase_payload(
-            36, "Clinical Protocols",
+            36,
+            "Clinical Protocols",
             ["40Hz Gamma", "Vagus Nerve", "HRV Coherence", "Tinnitus"],
         ),
         "phase_37_ai_voice": _phase_payload(
-            37, "AI & Voice",
+            37,
+            "AI & Voice",
             ["Voice Biomarkers", "Generative Soundscapes", "Digital Twin"],
         ),
         "phase_38_immersive": _phase_payload(
-            38, "Immersive Experience",
+            38,
+            "Immersive Experience",
             ["Spatial Audio", "Coloured Noise", "ASMR", "Journeys"],
         ),
         "phase_39_advanced_sleep": _phase_payload(
-            39, "Advanced Sleep",
+            39,
+            "Advanced Sleep",
             ["Sleep Debt", "Lucid Dream", "Circadian", "Dream Recall"],
         ),
         "phase_40_clinical_expansion": _phase_payload(
-            40, "Clinical Expansion",
+            40,
+            "Clinical Expansion",
             ["Pain Management", "Migraine", "Stroke Recovery"],
         ),
     }
@@ -68,7 +73,8 @@ def phases_36_40_status() -> dict[str, Any]:
 @router.get("/api/v3/phase6a/status")
 def phase6a_status() -> dict[str, Any]:
     return _phase_payload(
-        6, "EEG Integration",
+        6,
+        "EEG Integration",
         ["EEG Capture", "Band Power", "Peak Frequency", "Effectiveness"],
     )
 
@@ -76,7 +82,8 @@ def phase6a_status() -> dict[str, Any]:
 @router.get("/api/v3/phase6b/status")
 def phase6b_status() -> dict[str, Any]:
     return _phase_payload(
-        6, "CGM Integration",
+        6,
+        "CGM Integration",
         ["Glucose Streaming", "Trend Detection", "Adaptive Protocols"],
     )
 
@@ -84,7 +91,8 @@ def phase6b_status() -> dict[str, Any]:
 @router.get("/api/v3/phase6c/status")
 def phase6c_status() -> dict[str, Any]:
     return _phase_payload(
-        6, "Spatial Audio",
+        6,
+        "Spatial Audio",
         ["HRTF Positioning", "Room Acoustics", "Bone Conduction"],
     )
 
@@ -92,7 +100,8 @@ def phase6c_status() -> dict[str, Any]:
 @router.get("/api/v3/phase6d/status")
 def phase6d_status() -> dict[str, Any]:
     return _phase_payload(
-        6, "Natural Language",
+        6,
+        "Natural Language",
         ["Intent Parser", "Context-Aware Commands", "Voice Control"],
     )
 
@@ -100,6 +109,7 @@ def phase6d_status() -> dict[str, Any]:
 @router.get("/api/v3/phase13/status")
 def phase13_status() -> dict[str, Any]:
     return _phase_payload(
-        13, "Wearable Integration",
+        13,
+        "Wearable Integration",
         ["Garmin", "Whoop", "Apple Watch", "FocusCalm", "Apollo Neuro"],
     )

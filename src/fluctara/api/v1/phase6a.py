@@ -172,7 +172,7 @@ def _target_band_for_frequency(frequency_hz: float | None) -> str:
 def _dominant_band(powers: dict[str, float]) -> str:
     if not powers:
         return "alpha"
-    return max(powers, key=powers.get)
+    return max(powers, key=lambda band: powers[band])
 
 
 @dataclass
@@ -428,7 +428,10 @@ class GammaCompatibilityService:
 
     @staticmethod
     def get_contraindication_list() -> list[str]:
-        return list(GENUS_PROTOCOL["contraindications"])
+        contras = GENUS_PROTOCOL.get("contraindications", [])
+        if isinstance(contras, list):
+            return [str(item) for item in contras]
+        return []
 
     def check_safety(
         self,
@@ -768,7 +771,7 @@ class EffectivenessCompatibilityService:
                 level=score.level,
                 confidence=confidence,
                 metrics=self._build_metric_scores(score, baseline, aggregated, len(measurements)),
-                weights_used=dict(GOAL_WEIGHTS.get(goal_key, DEFAULT_WEIGHTS)),
+                weights_used=dict(GOAL_WEIGHTS.get(goal_key or "", DEFAULT_WEIGHTS)),
                 calculation_time=_now(),
                 data_quality=data_quality,
                 recommendations=list(score.recommendations),
@@ -984,7 +987,7 @@ class EffectivenessCompatibilityService:
                 (None, None, "Objective session metric."),
             )
             change_percent = None
-            if baseline_value not in (None, 0) and current_value is not None:
+            if baseline_value is not None and baseline_value != 0 and current_value is not None:
                 change_percent = ((current_value - baseline_value) / baseline_value) * 100.0
             built[metric_name] = StoredMetricScore(
                 metric_type=metric_name,

@@ -88,9 +88,7 @@ def export_data(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         config = ExportConfig(
             format=ExportFormat(request.format),
             data_types=[DataType(item) for item in request.data_types],
-            deidentification_level=DeidentificationLevel(
-                request.deidentification_level
-            ),
+            deidentification_level=DeidentificationLevel(request.deidentification_level),
             include_metadata=request.include_metadata,
             include_timestamps=request.include_timestamps,
             date_range_start=request.date_range_start,

@@ -142,9 +142,12 @@ def test_breath_pacer_custom_pattern_resonance_test_and_ws(app, client):
     assert resonance_state.json()["phase"] in {"testing", "complete"}
 
     token = create_token("ws_user", _AUTH_SECRET)
-    with TestClient(app) as test_client, test_client.websocket_connect(
-        f"/api/v2/breath-pacer/ws/{custom_data['session_id']}?token={token}"
-    ) as ws:
+    with (
+        TestClient(app) as test_client,
+        test_client.websocket_connect(
+            f"/api/v2/breath-pacer/ws/{custom_data['session_id']}?token={token}"
+        ) as ws,
+    ):
         message = ws.receive_json()
         assert message["type"] in {"phase_update", "session_complete"}
         if message["type"] == "phase_update":

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 router = APIRouter(tags=["arsis"])
 
+
 def _lazy_service() -> ARSISService:
     from fluctara.intelligence.arsis import get_arsis_service
 
@@ -30,9 +31,7 @@ class BiometricContext(BaseModel):
     hrv_sdnn: float | None = Field(None, description="HRV SDNN in ms")
     heart_rate: float | None = Field(None, description="Heart rate in BPM")
     stress_level: float | None = Field(None, ge=0, le=100, description="Stress level 0-100")
-    recovery_score: float | None = Field(
-        None, ge=0, le=100, description="Recovery score 0-100"
-    )
+    recovery_score: float | None = Field(None, ge=0, le=100, description="Recovery score 0-100")
     sleep_quality: float | None = Field(None, ge=0, le=100, description="Sleep quality 0-100")
     body_battery: float | None = Field(None, ge=0, le=100, description="Body battery 0-100")
 
@@ -62,12 +61,8 @@ class EffectivenessRequest(BaseModel):
 class PreferencesRequest(BaseModel):
     user_id: str = Field(default="default_user", description="User ID")
     preferred_goals: list[str] | None = Field(None, description="Preferred goals")
-    circadian_preferences: dict[str, Any] | None = Field(
-        None, description="Circadian preferences"
-    )
-    sensitivity_profile: dict[str, float] | None = Field(
-        None, description="Sensitivity profile"
-    )
+    circadian_preferences: dict[str, Any] | None = Field(None, description="Circadian preferences")
+    sensitivity_profile: dict[str, float] | None = Field(None, description="Sensitivity profile")
 
 
 @router.get("/api/v1/arsis/status")

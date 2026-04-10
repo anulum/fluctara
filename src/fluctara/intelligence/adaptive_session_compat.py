@@ -286,7 +286,7 @@ class SimulatedEEGSource:
                 if band != target_band:
                     band_powers[band] *= 1.0 - 0.08 * effect_strength
 
-        dominant_band = max(band_powers, key=band_powers.get)
+        dominant_band = max(band_powers, key=lambda b: band_powers[b])
         dominant_frequency = _band_center(dominant_band)
         if self._entrainment_frequency is not None:
             dominant_frequency = dominant_frequency * 0.7 + self._entrainment_frequency * 0.3
@@ -392,9 +392,7 @@ class AdaptiveSessionCompatibilityService:
             band: _mean([snapshot.band_powers.get(band, 0.0) for snapshot in baseline_samples])
             for band in FREQUENCY_BANDS
         }
-        average_powers = {
-            band: round(power, 2) for band, power in session.baseline_powers.items()
-        }
+        average_powers = {band: round(power, 2) for band, power in session.baseline_powers.items()}
         return {
             "session_id": session_id,
             "baseline_samples": session.baseline_samples,
@@ -524,7 +522,7 @@ class AdaptiveSessionCompatibilityService:
         dominant_frequency = float(
             data.get(
                 "dominant_frequency",
-                _band_center(max(band_powers, key=band_powers.get)),
+                _band_center(max(band_powers, key=lambda b: band_powers[b])),
             )
         )
         signal_quality = _clamp(float(data.get("signal_quality", 0.95)), 0.0, 1.0)
@@ -681,8 +679,7 @@ class AdaptiveSessionCompatibilityService:
                     parameters={"new_frequency": round(new_frequency, 3)},
                     confidence=0.76,
                     reasoning=(
-                        "Response trend declined, adjusting carrier frequency "
-                        "within target band"
+                        "Response trend declined, adjusting carrier frequency within target band"
                     ),
                 )
         return None

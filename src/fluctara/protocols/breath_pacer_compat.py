@@ -397,9 +397,8 @@ class BreathPacerCompatibilityService:
         elapsed = time.monotonic() - test.start_monotonic
         if test.phase is ResonanceTestPhase.BASELINE:
             pattern = self._frequency_to_pattern(RESONANCE_FREQ_DEFAULT)
-        elif (
-            test.phase is ResonanceTestPhase.TESTING
-            and test.current_frequency_idx < len(test.test_frequencies)
+        elif test.phase is ResonanceTestPhase.TESTING and test.current_frequency_idx < len(
+            test.test_frequencies
         ):
             pattern = self._frequency_to_pattern(test.test_frequencies[test.current_frequency_idx])
         else:
@@ -652,7 +651,7 @@ class BreathPacerCompatibilityService:
         }
         if not averages:
             return RESONANCE_FREQ_DEFAULT
-        return float(max(averages, key=averages.get))
+        return float(max(averages, key=lambda freq: averages[freq]))
 
     def _iso(self, epoch_seconds: float) -> str:
         return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch_seconds))

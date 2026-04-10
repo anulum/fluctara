@@ -269,7 +269,7 @@ class AdaptiveCompatibilityService:
                 synergy += self.MODALITY_SYNERGIES.get((modality, selected), 0.0)
             scores[modality] = base + bonus + synergy
 
-        ranked = sorted(scores.items(), key=lambda item: -item[1])[:max(1, max_modalities)]
+        ranked = sorted(scores.items(), key=lambda item: -item[1])[: max(1, max_modalities)]
         return [
             {
                 "modality": modality,
@@ -365,9 +365,7 @@ class AdaptiveCompatibilityService:
 
         avg_entrainment = round(_mean([item.average_entrainment for item in history]), 3)
         best_session = max(history, key=lambda item: item.average_entrainment)
-        best_modality = max(
-            profile.modality_effectiveness.items(), key=lambda item: item[1]
-        )[0]
+        best_modality = max(profile.modality_effectiveness.items(), key=lambda item: item[1])[0]
         time_buckets: dict[str, list[float]] = {"morning": [], "afternoon": [], "evening": []}
         for session in history:
             hour = session.timestamp.hour
@@ -577,8 +575,12 @@ class AdaptiveCompatibilityService:
         comfort = _score_percent(record.user_comfort)
         if _HAS_RUST:
             metrics = [
-                peak_entrainment, avg_entrainment, final_entrainment,
-                peak_coherence, comfort, record.duration_seconds,
+                peak_entrainment,
+                avg_entrainment,
+                final_entrainment,
+                peak_coherence,
+                comfort,
+                record.duration_seconds,
             ]
             return float(_rust_score_record(self._GOAL_TO_U8.get(goal, 255), metrics))
         duration_min = max(record.duration_seconds / 60.0, 1.0)

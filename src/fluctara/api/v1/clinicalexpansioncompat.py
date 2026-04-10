@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from fluctara.expansion.clinical_expansion_compat import (
+    ClinicalExpansionCompatService,
     get_clinical_expansion_compat_service,
 )
 
@@ -71,7 +72,7 @@ class ClinicalSessionRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
-def _service():
+def _service() -> ClinicalExpansionCompatService:
     return get_clinical_expansion_compat_service()
 
 

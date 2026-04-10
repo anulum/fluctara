@@ -207,9 +207,13 @@ class TestPhaseStatusAliases:
         r = client.get("/api/v3/phases-36-40/status")
         assert r.status_code == 200
         body = r.json()
-        for phase in ("phase_36_clinical_protocols", "phase_37_ai_voice",
-                      "phase_38_immersive", "phase_39_advanced_sleep",
-                      "phase_40_clinical_expansion"):
+        for phase in (
+            "phase_36_clinical_protocols",
+            "phase_37_ai_voice",
+            "phase_38_immersive",
+            "phase_39_advanced_sleep",
+            "phase_40_clinical_expansion",
+        ):
             assert phase in body
             assert body[phase]["available"] is True
 

@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -34,22 +36,22 @@ class EffectivenessRequest(BaseModel):
 
 
 @router.get("/status")
-def get_status() -> dict:
+def get_status() -> dict[str, Any]:
     return get_arsis_closedloop_bridge().get_status()
 
 
 @router.post("/start")
-def start_bridge(session_id: str | None = None) -> dict:
+def start_bridge(session_id: str | None = None) -> dict[str, Any]:
     return get_arsis_closedloop_bridge().start(session_id=session_id)
 
 
 @router.post("/stop")
-def stop_bridge() -> dict:
+def stop_bridge() -> dict[str, Any]:
     return get_arsis_closedloop_bridge().stop()
 
 
 @router.post("/mode")
-def set_mode(request: SetModeRequest) -> dict:
+def set_mode(request: SetModeRequest) -> dict[str, Any]:
     bridge = get_arsis_closedloop_bridge()
     try:
         mode = bridge.set_mode(request.mode)
@@ -59,7 +61,7 @@ def set_mode(request: SetModeRequest) -> dict:
 
 
 @router.post("/apply")
-def manual_apply(request: ManualApplyRequest) -> dict:
+def manual_apply(request: ManualApplyRequest) -> dict[str, Any]:
     result = get_arsis_closedloop_bridge().manual_apply(request.model_dump())
     return {
         "success": result.success,
@@ -71,5 +73,5 @@ def manual_apply(request: ManualApplyRequest) -> dict:
 
 
 @router.post("/effectiveness")
-def record_effectiveness(request: EffectivenessRequest) -> dict:
+def record_effectiveness(request: EffectivenessRequest) -> dict[str, Any]:
     return get_arsis_closedloop_bridge().record_effectiveness(request.score)

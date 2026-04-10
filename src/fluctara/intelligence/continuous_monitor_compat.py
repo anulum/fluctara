@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -264,7 +265,7 @@ class TrendAnalyzer:
     def _analyze(
         self,
         metric: str,
-        values: list[float | None],
+        values: Sequence[float | None],
         improving_threshold: float,
         declining_threshold: float,
         moderate_threshold: float,
@@ -289,9 +290,7 @@ class TrendAnalyzer:
         start_value = _mean(start_window)
         current_value = _mean(end_window)
         change_percent = (
-            ((current_value - start_value) / start_value * 100.0)
-            if start_value > 0
-            else 0.0
+            ((current_value - start_value) / start_value * 100.0) if start_value > 0 else 0.0
         )
 
         if lower_is_better:
@@ -500,7 +499,7 @@ class DataAggregator:
         for sample in recent:
             source_counts[sample.source] = source_counts.get(sample.source, 0) + 1
         primary_source = (
-            max(source_counts, key=source_counts.get)
+            max(source_counts, key=lambda src: source_counts[src])
             if source_counts
             else DataSource.MANUAL
         )
@@ -541,16 +540,12 @@ class SessionSummaryGenerator:
             return {"valid": False, "message": "No data collected"}
 
         duration_seconds = ((session.end_time or _now()) - session.start_time).total_seconds()
-        hrv_values = [
-            sample.hrv_sdnn for sample in session.samples if sample.hrv_sdnn is not None
-        ]
+        hrv_values = [sample.hrv_sdnn for sample in session.samples if sample.hrv_sdnn is not None]
         hr_values = [
             sample.heart_rate for sample in session.samples if sample.heart_rate is not None
         ]
         stress_values = [
-            sample.stress_level
-            for sample in session.samples
-            if sample.stress_level is not None
+            sample.stress_level for sample in session.samples if sample.stress_level is not None
         ]
 
         hrv_trend = trend_analyzer.analyze_hrv_trend(session.samples, session.baseline)
