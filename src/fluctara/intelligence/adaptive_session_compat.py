@@ -16,6 +16,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean
+
+try:
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
 from typing import Any
 
 
@@ -105,7 +112,11 @@ _MODE_SETTINGS: dict[AdaptationMode, dict[str, float]] = {
 
 
 def _mean(values: list[float]) -> float:
-    return fmean(values) if values else 0.0
+    if not values:
+        return 0.0
+    if _HAS_RUST:
+        return float(_rust_mean(values, [1.0] * len(values)))
+    return fmean(values)
 
 
 def _clamp(value: float, low: float, high: float) -> float:

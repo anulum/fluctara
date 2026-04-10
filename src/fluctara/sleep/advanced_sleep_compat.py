@@ -19,6 +19,13 @@ import numpy as np
 
 from fluctara.audio.engine import stereo_to_wav_bytes
 
+try:
+    from fluctara_engine import RustNoiseGenerator
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class SleepStage(StrEnum):
     WAKE = "wake"
@@ -126,6 +133,9 @@ def _mono_to_stereo(signal: np.ndarray, delay_samples: int = 0) -> tuple[np.ndar
 
 
 def _noise(colour: str, n_samples: int, seed: int) -> np.ndarray:
+    if _HAS_RUST and colour in ("white", "pink", "brown", "blue", "violet"):
+        ng = RustNoiseGenerator(seed=seed)
+        return np.asarray(ng.generate(colour, 1.0, n_samples), dtype=np.float32)
     rng = np.random.default_rng(seed)
     white = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
     if colour == "brown":

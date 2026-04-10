@@ -18,6 +18,13 @@ import numpy as np
 
 from fluctara.audio.engine import stereo_to_wav_bytes
 
+try:
+    from fluctara_engine import RustBiquadFilter, RustNoiseGenerator
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 
 class PainType(StrEnum):
     CHRONIC_GENERAL = "chronic_general"
@@ -234,6 +241,9 @@ def _normalise_stereo(
 
 
 def _pink_noise(n_samples: int, seed: int) -> np.ndarray:
+    if _HAS_RUST:
+        ng = RustNoiseGenerator(seed=seed)
+        return np.asarray(ng.generate("pink", 1.0, n_samples), dtype=np.float32)
     rng = np.random.default_rng(seed)
     white = rng.normal(0.0, 1.0, n_samples).astype(np.float32)
     spectrum = np.fft.rfft(white)
@@ -249,6 +259,9 @@ def _lowpass(signal: np.ndarray, cutoff_hz: float, sample_rate: int) -> np.ndarr
     nyquist = sample_rate / 2.0
     if cutoff_hz >= nyquist:
         return signal.astype(np.float32)
+    if _HAS_RUST:
+        biquad = RustBiquadFilter("lowpass", float(sample_rate), float(cutoff_hz), 0.707)
+        return np.asarray(biquad.filter(signal.astype(np.float64).tolist()), dtype=np.float32)
     spectrum = np.fft.rfft(signal)
     freqs = np.fft.rfftfreq(len(signal), d=1.0 / sample_rate)
     spectrum[freqs > cutoff_hz] = 0
