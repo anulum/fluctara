@@ -1,0 +1,650 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Notification & Alerting Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/notifications/* routes (Phase 59).
+
+Mirrors the contract surface of CCW Standalone `add_phase59_endpoints.py`
+— templates, notifications send/list/read/dismiss/digest, alert rules
+with conditions and evaluation, escalation policies, and per-user
+preferences.
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real delivery channel (email,
+  push, SMS, webhook). Notifications are stored in-memory and
+  immediately marked as DELIVERED. The "digest" returns the same
+  stored notifications grouped by user.
+- Alert rules use a simple operator comparison against a flat
+  metric_values dict; there is NO real metric ingestion pipeline,
+  NO time-window aggregation, NO real anomaly detection.
+- Escalation policies are stored but never automatically executed —
+  the standalone runs them via background workers that the compat
+  shim does not implement.
+- Cooldown is applied at evaluation time but uses wall-clock UTC
+  rather than a synchronised scheduler.
+- Tests verify SHAPE only (key set, types, status codes, filter
+  behaviour, 404 paths). They do NOT verify delivery semantics.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/notifications", tags=["notifications"])
+
+
+# -----------------------------------------------------------------------------
+# Enums — match standalone phase59_notification_alerting.py
+# -----------------------------------------------------------------------------
+
+
+class DeliveryChannel(StrEnum):
+    IN_APP = "in_app"
+    EMAIL = "email"
+    PUSH = "push"
+    WEBHOOK = "webhook"
+    SMS = "sms"
+
+
+class NotifPriority(StrEnum):
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+    URGENT = "urgent"
+
+
+class NotifStatus(StrEnum):
+    PENDING = "pending"
+    DELIVERED = "delivered"
+    READ = "read"
+    FAILED = "failed"
+    DISMISSED = "dismissed"
+
+
+class AlertOperator(StrEnum):
+    GT = "gt"
+    GTE = "gte"
+    LT = "lt"
+    LTE = "lte"
+    EQ = "eq"
+    NEQ = "neq"
+
+
+class AlertRuleStatus(StrEnum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    TRIGGERED = "triggered"
+
+
+class DigestFrequency(StrEnum):
+    REALTIME = "realtime"
+    HOURLY = "hourly"
+    DAILY = "daily"
+    WEEKLY = "weekly"
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_templates: dict[str, dict[str, Any]] = {}
+_notifications: dict[str, dict[str, Any]] = {}
+_rules: dict[str, dict[str, Any]] = {}
+_escalations: dict[str, dict[str, Any]] = {}
+_user_prefs: dict[str, dict[str, Any]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
+    try:
+        return enum_cls(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+
+
+def _parse_channels(values: list[str]) -> list[str]:
+    return [_parse_enum(c, DeliveryChannel, "channel").value for c in values]
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class SendNotifRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1, max_length=200)
+    body: str = Field(..., min_length=1)
+    channel: str = "in_app"
+    priority: str = "normal"
+    template_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class SendFromTemplateRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    template_id: str
+    variables: dict[str, str] = Field(default_factory=dict)
+    channel_override: str | None = None
+
+
+class CreateTemplateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    subject: str = Field(..., min_length=1)
+    body: str = Field(..., min_length=1)
+    channels: list[str] = Field(default_factory=lambda: ["in_app"])
+    priority: str = "normal"
+    variables: list[str] = Field(default_factory=list)
+
+
+class AlertCondition(BaseModel):
+    metric: str
+    operator: str
+    threshold: float
+
+
+class CreateAlertRuleRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    owner_id: str = Field(..., min_length=1)
+    conditions: list[dict[str, Any]] = Field(..., min_length=1)
+    template_id: str | None = None
+    channels: list[str] = Field(default_factory=lambda: ["in_app"])
+    priority: str = "high"
+    cooldown_minutes: int = Field(60, ge=0, le=10_000)
+
+
+class EvaluateAlertRequest(BaseModel):
+    metric_values: dict[str, float]
+
+
+class CreateEscalationRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    steps: list[dict[str, Any]] = Field(..., min_length=1)
+
+
+class SetPrefsRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    digest_frequency: str | None = None
+    enabled_channels: list[str] | None = None
+    quiet_hours_start: str | None = None
+    quiet_hours_end: str | None = None
+    muted_categories: list[str] | None = None
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "status": "healthy",
+            "engine": "Notification & Alerting",
+            "version": "1.0.0",
+            "total_templates": len(_templates),
+            "total_notifications": len(_notifications),
+            "total_rules": len(_rules),
+            "total_escalations": len(_escalations),
+            "channels": [c.value for c in DeliveryChannel],
+        }
+
+
+# -----------------------------------------------------------------------------
+# Templates
+# -----------------------------------------------------------------------------
+
+
+@router.post("/templates")
+def create_template(request: CreateTemplateRequest) -> dict[str, Any]:
+    channels = _parse_channels(request.channels)
+    priority = _parse_enum(request.priority, NotifPriority, "priority").value
+    template_id = f"tpl_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": template_id,
+        "name": request.name,
+        "subject": request.subject,
+        "body": request.body,
+        "channels": channels,
+        "priority": priority,
+        "variables": list(request.variables),
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _templates[template_id] = record
+    return dict(record)
+
+
+@router.get("/templates")
+def list_templates() -> dict[str, Any]:
+    with _LOCK:
+        return {"templates": [dict(t) for t in _templates.values()]}
+
+
+@router.get("/templates/{template_id}")
+def get_template(template_id: str) -> dict[str, Any]:
+    with _LOCK:
+        tpl = _templates.get(template_id)
+    if tpl is None:
+        raise HTTPException(404, "Template not found")
+    return dict(tpl)
+
+
+# -----------------------------------------------------------------------------
+# Notifications
+# -----------------------------------------------------------------------------
+
+
+def _store_notification(
+    user_id: str,
+    title: str,
+    body: str,
+    channel: str,
+    priority: str,
+    template_id: str | None,
+    metadata: dict[str, Any],
+) -> dict[str, Any]:
+    notif_id = f"ntf_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": notif_id,
+        "user_id": user_id,
+        "title": title,
+        "body": body,
+        "channel": channel,
+        "priority": priority,
+        "template_id": template_id,
+        "metadata": dict(metadata),
+        "status": NotifStatus.DELIVERED.value,
+        "created_at": _now_iso(),
+        "read_at": None,
+    }
+    with _LOCK:
+        _notifications[notif_id] = record
+    return record
+
+
+@router.post("/send")
+def send_notification(request: SendNotifRequest) -> dict[str, Any]:
+    channel = _parse_enum(request.channel, DeliveryChannel, "channel").value
+    priority = _parse_enum(request.priority, NotifPriority, "priority").value
+    record = _store_notification(
+        request.user_id,
+        request.title,
+        request.body,
+        channel,
+        priority,
+        request.template_id,
+        request.metadata,
+    )
+    return dict(record)
+
+
+def _render_template_body(body: str, variables: dict[str, str]) -> str:
+    rendered = body
+    for k, v in variables.items():
+        rendered = rendered.replace("{{" + k + "}}", v)
+    return rendered
+
+
+@router.post("/send-template")
+def send_from_template(request: SendFromTemplateRequest) -> dict[str, Any]:
+    with _LOCK:
+        tpl = _templates.get(request.template_id)
+    if tpl is None:
+        raise HTTPException(404, "Template not found")
+    override_channel = (
+        _parse_enum(request.channel_override, DeliveryChannel, "channel_override").value
+        if request.channel_override
+        else None
+    )
+    target_channels = [override_channel] if override_channel is not None else tpl["channels"]
+    rendered = _render_template_body(tpl["body"], request.variables)
+    notifs = [
+        _store_notification(
+            request.user_id,
+            tpl["subject"],
+            rendered,
+            ch,
+            tpl["priority"],
+            request.template_id,
+            {"variables": request.variables},
+        )
+        for ch in target_channels
+    ]
+    return {"notifications": notifs}
+
+
+@router.get("/user/{user_id}")
+def get_user_notifications(
+    user_id: str,
+    status: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=500),
+) -> dict[str, Any]:
+    st = _parse_enum(status, NotifStatus, "status").value if status else None
+    with _LOCK:
+        items = [
+            dict(n)
+            for n in _notifications.values()
+            if n["user_id"] == user_id and (st is None or n["status"] == st)
+        ]
+    items.sort(key=lambda n: n["created_at"], reverse=True)
+    return {"notifications": items[:limit]}
+
+
+@router.get("/user/{user_id}/unread-count")
+def unread_count(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        count = sum(
+            1
+            for n in _notifications.values()
+            if n["user_id"] == user_id
+            and n["status"] != NotifStatus.READ.value
+            and n["status"] != NotifStatus.DISMISSED.value
+        )
+    return {"unread": count}
+
+
+@router.post("/{notif_id}/read")
+def mark_read(notif_id: str) -> dict[str, Any]:
+    with _LOCK:
+        notif = _notifications.get(notif_id)
+        if notif is None or notif["status"] == NotifStatus.DISMISSED.value:
+            raise HTTPException(400, "Cannot mark as read")
+        notif["status"] = NotifStatus.READ.value
+        notif["read_at"] = _now_iso()
+    return {"ok": True}
+
+
+@router.post("/user/{user_id}/read-all")
+def mark_all_read(user_id: str) -> dict[str, Any]:
+    marked = 0
+    now = _now_iso()
+    with _LOCK:
+        for n in _notifications.values():
+            if (
+                n["user_id"] == user_id
+                and n["status"] != NotifStatus.READ.value
+                and n["status"] != NotifStatus.DISMISSED.value
+            ):
+                n["status"] = NotifStatus.READ.value
+                n["read_at"] = now
+                marked += 1
+    return {"marked": marked}
+
+
+@router.post("/{notif_id}/dismiss")
+def dismiss(notif_id: str) -> dict[str, Any]:
+    with _LOCK:
+        notif = _notifications.get(notif_id)
+        if notif is None:
+            raise HTTPException(404, "Notification not found")
+        notif["status"] = NotifStatus.DISMISSED.value
+    return {"ok": True}
+
+
+@router.get("/user/{user_id}/stats")
+def user_stats(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        owned = [n for n in _notifications.values() if n["user_id"] == user_id]
+    total = len(owned)
+    by_status: dict[str, int] = {}
+    by_channel: dict[str, int] = {}
+    for n in owned:
+        by_status[n["status"]] = by_status.get(n["status"], 0) + 1
+        by_channel[n["channel"]] = by_channel.get(n["channel"], 0) + 1
+    return {
+        "user_id": user_id,
+        "total": total,
+        "by_status": by_status,
+        "by_channel": by_channel,
+    }
+
+
+@router.get("/user/{user_id}/digest")
+def get_digest(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        items = [
+            dict(n)
+            for n in _notifications.values()
+            if n["user_id"] == user_id and n["status"] != NotifStatus.DISMISSED.value
+        ]
+    items.sort(key=lambda n: n["created_at"], reverse=True)
+    return {"notifications": items}
+
+
+# -----------------------------------------------------------------------------
+# Alert rules
+# -----------------------------------------------------------------------------
+
+
+def _validate_conditions(
+    raw_conditions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    parsed: list[dict[str, Any]] = []
+    for c in raw_conditions:
+        metric = c.get("metric")
+        operator = c.get("operator")
+        threshold = c.get("threshold")
+        if not isinstance(metric, str) or not metric:
+            raise HTTPException(400, "Condition missing metric")
+        if not isinstance(threshold, (int, float)):
+            raise HTTPException(400, "Condition threshold must be numeric")
+        op = _parse_enum(str(operator), AlertOperator, "operator").value
+        parsed.append({"metric": metric, "operator": op, "threshold": float(threshold)})
+    return parsed
+
+
+@router.post("/rules")
+def create_alert_rule(request: CreateAlertRuleRequest) -> dict[str, Any]:
+    conditions = _validate_conditions(request.conditions)
+    channels = _parse_channels(request.channels)
+    priority = _parse_enum(request.priority, NotifPriority, "priority").value
+    rule_id = f"rul_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": rule_id,
+        "name": request.name,
+        "owner_id": request.owner_id,
+        "conditions": conditions,
+        "template_id": request.template_id,
+        "channels": channels,
+        "priority": priority,
+        "cooldown_minutes": request.cooldown_minutes,
+        "status": AlertRuleStatus.ACTIVE.value,
+        "created_at": _now_iso(),
+        "last_triggered_at": None,
+    }
+    with _LOCK:
+        _rules[rule_id] = record
+    return dict(record)
+
+
+@router.get("/rules")
+def list_alert_rules(
+    owner_id: str | None = Query(None),
+    status: str | None = Query(None),
+) -> dict[str, Any]:
+    st = _parse_enum(status, AlertRuleStatus, "status").value if status else None
+    with _LOCK:
+        items = [
+            dict(r)
+            for r in _rules.values()
+            if (owner_id is None or r["owner_id"] == owner_id) and (st is None or r["status"] == st)
+        ]
+    return {"rules": items}
+
+
+@router.get("/rules/{rule_id}")
+def get_alert_rule(rule_id: str) -> dict[str, Any]:
+    with _LOCK:
+        rule = _rules.get(rule_id)
+    if rule is None:
+        raise HTTPException(404, "Rule not found")
+    return dict(rule)
+
+
+@router.post("/rules/{rule_id}/pause")
+def pause_rule(rule_id: str) -> dict[str, Any]:
+    with _LOCK:
+        rule = _rules.get(rule_id)
+        if rule is None or rule["status"] == AlertRuleStatus.PAUSED.value:
+            raise HTTPException(400, "Cannot pause rule")
+        rule["status"] = AlertRuleStatus.PAUSED.value
+    return {"ok": True}
+
+
+@router.post("/rules/{rule_id}/resume")
+def resume_rule(rule_id: str) -> dict[str, Any]:
+    with _LOCK:
+        rule = _rules.get(rule_id)
+        if rule is None or rule["status"] == AlertRuleStatus.ACTIVE.value:
+            raise HTTPException(400, "Cannot resume rule")
+        rule["status"] = AlertRuleStatus.ACTIVE.value
+    return {"ok": True}
+
+
+def _operator_check(value: float, operator: str, threshold: float) -> bool:
+    if operator == AlertOperator.GT.value:
+        return value > threshold
+    if operator == AlertOperator.GTE.value:
+        return value >= threshold
+    if operator == AlertOperator.LT.value:
+        return value < threshold
+    if operator == AlertOperator.LTE.value:
+        return value <= threshold
+    if operator == AlertOperator.EQ.value:
+        return value == threshold
+    return value != threshold
+
+
+def _conditions_met(conditions: list[dict[str, Any]], metric_values: dict[str, float]) -> bool:
+    for c in conditions:
+        if c["metric"] not in metric_values:
+            return False
+        if not _operator_check(metric_values[c["metric"]], c["operator"], c["threshold"]):
+            return False
+    return True
+
+
+@router.post("/rules/{rule_id}/evaluate")
+def evaluate_alert(rule_id: str, request: EvaluateAlertRequest) -> dict[str, Any]:
+    with _LOCK:
+        rule = _rules.get(rule_id)
+        if rule is None:
+            raise HTTPException(404, "Rule not found")
+        if rule["status"] != AlertRuleStatus.ACTIVE.value:
+            return {"triggered": False, "notifications": []}
+        # cooldown check
+        last = rule["last_triggered_at"]
+        if last is not None:
+            elapsed = _now() - datetime.fromisoformat(last)
+            if elapsed < timedelta(minutes=rule["cooldown_minutes"]):
+                return {"triggered": False, "notifications": []}
+        if not _conditions_met(rule["conditions"], request.metric_values):
+            return {"triggered": False, "notifications": []}
+        rule["last_triggered_at"] = _now_iso()
+    notifs = [
+        _store_notification(
+            rule["owner_id"],
+            f"Alert: {rule['name']}",
+            f"Triggered by metrics: {request.metric_values}",
+            ch,
+            rule["priority"],
+            rule["template_id"],
+            {"rule_id": rule_id},
+        )
+        for ch in rule["channels"]
+    ]
+    return {"triggered": True, "notifications": notifs}
+
+
+# -----------------------------------------------------------------------------
+# Escalation policies
+# -----------------------------------------------------------------------------
+
+
+@router.post("/escalation")
+def create_escalation(request: CreateEscalationRequest) -> dict[str, Any]:
+    pol_id = f"esc_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": pol_id,
+        "name": request.name,
+        "steps": list(request.steps),
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _escalations[pol_id] = record
+    return dict(record)
+
+
+@router.get("/escalation")
+def list_escalation() -> dict[str, Any]:
+    with _LOCK:
+        return {"policies": [dict(p) for p in _escalations.values()]}
+
+
+# -----------------------------------------------------------------------------
+# User preferences
+# -----------------------------------------------------------------------------
+
+
+@router.post("/preferences")
+def set_prefs(request: SetPrefsRequest) -> dict[str, Any]:
+    digest = (
+        _parse_enum(request.digest_frequency, DigestFrequency, "digest_frequency").value
+        if request.digest_frequency
+        else "realtime"
+    )
+    enabled = (
+        _parse_channels(request.enabled_channels)
+        if request.enabled_channels is not None
+        else [DeliveryChannel.IN_APP.value]
+    )
+    record = {
+        "user_id": request.user_id,
+        "digest_frequency": digest,
+        "enabled_channels": enabled,
+        "quiet_hours_start": request.quiet_hours_start,
+        "quiet_hours_end": request.quiet_hours_end,
+        "muted_categories": list(request.muted_categories or []),
+        "updated_at": _now_iso(),
+    }
+    with _LOCK:
+        _user_prefs[request.user_id] = record
+    return dict(record)
+
+
+@router.get("/preferences/{user_id}")
+def get_prefs(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        prefs = _user_prefs.get(user_id)
+    if prefs is None:
+        # Default preferences for never-set user
+        return {
+            "user_id": user_id,
+            "digest_frequency": DigestFrequency.REALTIME.value,
+            "enabled_channels": [DeliveryChannel.IN_APP.value],
+            "quiet_hours_start": None,
+            "quiet_hours_end": None,
+            "muted_categories": [],
+            "updated_at": None,
+        }
+    return dict(prefs)
