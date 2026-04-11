@@ -22,6 +22,12 @@ audit log, settings, custom domains, and tenant data export.
 - Audit log is append-only in-memory; entries reset on restart.
 - Tests verify SHAPE only — they do NOT verify isolation,
   authorisation, or branding fidelity.
+
+**Contract-locked American spellings:** the request field
+`organization_name` and the JSON response keys `organizations` /
+`organization_id` use American spelling because they MUST match
+the standalone /api/v3/tenant contract exactly. Internal helpers
+and prose comments use British (`organisation`).
 """
 
 from __future__ import annotations

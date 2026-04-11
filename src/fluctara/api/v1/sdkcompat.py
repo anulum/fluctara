@@ -33,6 +33,14 @@ license tier catalogue.
   `sdkcorecompat.py` per the per-root compat pattern; the three
   modules share conceptual catalogues (LicenseTier, ThemeMode,
   WidgetType) but do NOT share state.
+
+**Contract-locked American spellings:** the URL paths
+`/organizations/...`, the request/response fields
+`organization_id` / `organization_name` / `organizations`, and the
+clinician request field `specializations` all use American
+spelling because they MUST match the standalone /api/v3/sdk
+contract exactly. Internal helpers and prose comments use British
+(`organisation`, `specialisation`).
 """
 
 from __future__ import annotations

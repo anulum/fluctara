@@ -28,6 +28,12 @@ stars, pulsars, alignments, frequency mappings, and zodiac positions.
   correctness.
 - The fluctara `/api/v1/cosmic/*` router uses a real CosmicGeometry
   + AstrologyEngine; this compat shim does NOT call them.
+
+**Contract-locked American spellings:** the URL paths
+`/galactic/center`, `/superclusters/great-attractor`, and
+`/alignments/galactic-center` use American spelling because they
+MUST match the standalone /api/v3/cosmic contract exactly. Internal
+helpers and prose comments use British (`centre`).
 """
 
 from __future__ import annotations

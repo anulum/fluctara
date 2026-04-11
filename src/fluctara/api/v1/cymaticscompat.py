@@ -25,6 +25,13 @@ info, presets catalogue, media types, and colour schemes.
   NOT call it.
 - Tests verify SHAPE only — they do NOT verify physical wave
   behaviour or image fidelity.
+
+**Contract-locked American spellings:** the `/colors` URL path,
+the `color_scheme` request/response field, the `_COLOR_SCHEMES`
+catalogue key, and the `"color"` preset metadata key all use
+American spelling because they MUST match the standalone
+contract exactly. Internal helpers and prose comments use
+British (`colour`).
 """
 
 from __future__ import annotations
