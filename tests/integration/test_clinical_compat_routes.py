@@ -1,0 +1,574 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Clinical Compat Routes Tests
+"""Integration tests for 24 /api/v3/clinical/* compat routes."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.clinicalcompat as cc_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    cc_module._studies.clear()
+    cc_module._participants.clear()
+    cc_module._adverse_events.clear()
+    cc_module._compliance_records.clear()
+    cc_module._audit_trail.clear()
+
+
+class TestStudies:
+    def _create(self, client: TestClient, **overrides: object) -> str:
+        body = {
+            "name": "My Study",
+            "description": "desc",
+            "study_type": "RCT",
+            "primary_outcome": "PHQ9",
+            "target_enrollment": 30,
+        }
+        body.update(overrides)
+        r = client.post("/api/v3/clinical/studies/create", json=body)
+        return str(r.json()["study"]["study_id"])
+
+    def test_create(self, client: TestClient) -> None:
+        sid = self._create(client)
+        assert sid.startswith("cs_")
+
+    def test_create_invalid_blinding(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/studies/create",
+            json={
+                "name": "X",
+                "description": "y",
+                "blinding": "BOGUS",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_create_invalid_randomization(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/studies/create",
+            json={
+                "name": "X",
+                "description": "y",
+                "randomization": "BOGUS",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_create_invalid_instrument(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/studies/create",
+            json={
+                "name": "X",
+                "description": "y",
+                "primary_outcome": "BOGUS",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_list_studies(self, client: TestClient) -> None:
+        self._create(client)
+        r = client.get("/api/v3/clinical/studies")
+        assert r.json()["count"] == 1
+
+    def test_list_with_status_filter(self, client: TestClient) -> None:
+        self._create(client)
+        r = client.get("/api/v3/clinical/studies?status=active")
+        assert r.json()["count"] == 1
+        r2 = client.get("/api/v3/clinical/studies?status=nonexistent")
+        assert r2.json()["count"] == 0
+
+    def test_get_study(self, client: TestClient) -> None:
+        sid = self._create(client)
+        r = client.get(f"/api/v3/clinical/studies/{sid}")
+        assert r.json()["study_id"] == sid
+
+    def test_get_study_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/studies/nonexistent")
+        assert r.status_code == 404
+
+    def test_analyze_study(self, client: TestClient) -> None:
+        sid = self._create(client)
+        r = client.get(f"/api/v3/clinical/studies/{sid}/analysis")
+        assert r.json()["study_id"] == sid
+
+    def test_analyze_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/studies/nonexistent/analysis")
+        assert r.status_code == 404
+
+    def test_analyze_zero_target(self, client: TestClient) -> None:
+        """Zero target enrollment → rate 0.0."""
+        cc_module._studies["forced"] = {
+            "study_id": "forced",
+            "name": "F",
+            "target_enrollment": 0,
+            "current_enrollment": 0,
+            "status": "active",
+            "phase": "enrolling",
+            "arms": [],
+            "primary_outcome": "PHQ9",
+            "secondary_outcomes": [],
+            "created_at": "2026-04-01T00:00:00+00:00",
+            "description": "",
+            "study_type": "RCT",
+            "study_duration_weeks": 12,
+            "blinding": "single_blind",
+            "randomization": "block",
+        }
+        r = client.get("/api/v3/clinical/studies/forced/analysis")
+        assert r.json()["enrollment_rate_percent"] == 0.0
+
+
+class TestParticipants:
+    def _create_study(
+        self, client: TestClient, arms: list[dict[str, str]] | None = None
+    ) -> str:
+        body: dict[str, object] = {
+            "name": "X",
+            "description": "y",
+            "target_enrollment": 5,
+        }
+        if arms is not None:
+            body["arms"] = arms
+        r = client.post("/api/v3/clinical/studies/create", json=body)
+        return str(r.json()["study"]["study_id"])
+
+    def test_enroll(self, client: TestClient) -> None:
+        sid = self._create_study(client, arms=[{"name": "treatment"}, {"name": "control"}])
+        r = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={
+                "study_id": sid,
+                "demographics": {"age": 30},
+                "baseline_assessments": {"PHQ9": 10.0},
+            },
+        )
+        assert r.json()["success"] is True
+
+    def test_enroll_unknown_study(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={
+                "study_id": "nonexistent",
+                "demographics": {},
+                "baseline_assessments": {},
+            },
+        )
+        assert r.status_code == 400
+
+    def test_enroll_full_study(self, client: TestClient) -> None:
+        sid = self._create_study(client)
+        for _ in range(5):
+            client.post(
+                "/api/v3/clinical/participants/enroll",
+                json={
+                    "study_id": sid,
+                    "demographics": {},
+                    "baseline_assessments": {},
+                },
+            )
+        r = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={"study_id": sid, "demographics": {}, "baseline_assessments": {}},
+        )
+        assert r.status_code == 400
+
+    def test_get_participant(self, client: TestClient) -> None:
+        sid = self._create_study(client)
+        enroll = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={"study_id": sid, "demographics": {}, "baseline_assessments": {}},
+        )
+        pid = enroll.json()["enrollment"]["participant_id"]
+        r = client.get(f"/api/v3/clinical/participants/{pid}")
+        assert r.json()["participant_id"] == pid
+
+    def test_get_participant_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/participants/nonexistent")
+        assert r.status_code == 404
+
+    def test_list_study_participants(self, client: TestClient) -> None:
+        sid = self._create_study(client)
+        for _ in range(2):
+            client.post(
+                "/api/v3/clinical/participants/enroll",
+                json={"study_id": sid, "demographics": {}, "baseline_assessments": {}},
+            )
+        r = client.get(f"/api/v3/clinical/studies/{sid}/participants")
+        assert r.json()["participant_count"] == 2
+
+
+class TestInstruments:
+    def test_list(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/instruments")
+        ids = {i["instrument_id"] for i in r.json()["instruments"]}
+        assert {"PHQ9", "GAD7", "PSQI"} == ids
+
+    def test_list_filter_domain(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/instruments?domain=depression")
+        assert r.json()["count"] == 1
+
+    def test_get(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/instruments/PHQ9")
+        assert r.json()["abbreviation"] == "PHQ-9"
+
+    def test_get_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/instruments/NONEXISTENT")
+        assert r.status_code == 404
+
+    def test_score(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/instruments/PHQ9/score",
+            json=[1, 2, 1, 2, 1, 2, 1, 2, 2],  # total 14
+        )
+        assert r.json()["total_score"] == 14
+        assert r.json()["category"] in ("moderate", "moderately_severe", "severe")
+
+    def test_score_minimal(self, client: TestClient) -> None:
+        r = client.post("/api/v3/clinical/instruments/PHQ9/score", json=[0] * 9)
+        assert r.json()["category"] == "none"
+
+    def test_score_unknown_instrument(self, client: TestClient) -> None:
+        r = client.post("/api/v3/clinical/instruments/NONEXISTENT/score", json=[1, 2])
+        assert r.status_code == 400
+
+    def test_score_exceeds_max_threshold(self, client: TestClient) -> None:
+        """Score > all thresholds → category 'unknown' (loop exits without break)."""
+        r = client.post(
+            "/api/v3/clinical/instruments/PHQ9/score",
+            json=[10, 10, 10],  # sum=30, exceeds PHQ9 max of 27
+        )
+        assert r.json()["category"] == "unknown"
+
+
+class TestAssessmentsAndAdverseEvents:
+    def _create_participant(self, client: TestClient) -> str:
+        sc = client.post(
+            "/api/v3/clinical/studies/create",
+            json={"name": "X", "description": "y", "target_enrollment": 10},
+        )
+        sid = sc.json()["study"]["study_id"]
+        enroll = client.post(
+            "/api/v3/clinical/participants/enroll",
+            json={"study_id": sid, "demographics": {}, "baseline_assessments": {}},
+        )
+        return str(enroll.json()["enrollment"]["participant_id"])
+
+    def test_record_assessment(self, client: TestClient) -> None:
+        pid = self._create_participant(client)
+        r = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={
+                "participant_id": pid,
+                "instrument_id": "PHQ9",
+                "responses": [1, 2, 1, 2, 1, 2, 1, 2, 1],
+                "visit": "week_4",
+            },
+        )
+        assert r.json()["success"] is True
+
+    def test_record_unknown_participant(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={
+                "participant_id": "nonexistent",
+                "instrument_id": "PHQ9",
+                "responses": [1],
+            },
+        )
+        assert r.status_code == 400
+
+    def test_record_unknown_instrument(self, client: TestClient) -> None:
+        pid = self._create_participant(client)
+        r = client.post(
+            "/api/v3/clinical/assessments/record",
+            json={
+                "participant_id": pid,
+                "instrument_id": "BOGUS",
+                "responses": [1],
+            },
+        )
+        assert r.status_code == 400
+
+    def test_report_adverse_event(self, client: TestClient) -> None:
+        pid = self._create_participant(client)
+        r = client.post(
+            "/api/v3/clinical/adverse-events/report",
+            json={
+                "participant_id": pid,
+                "description": "headache",
+                "severity": "mild",
+                "seriousness": "non-serious",
+                "relatedness": "possible",
+                "reporter": "Dr Smith",
+            },
+        )
+        assert r.json()["success"] is True
+
+    def test_report_ae_unknown_participant(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/adverse-events/report",
+            json={
+                "participant_id": "nonexistent",
+                "description": "x",
+                "severity": "mild",
+                "seriousness": "non-serious",
+                "relatedness": "possible",
+                "reporter": "X",
+            },
+        )
+        assert r.status_code == 400
+
+    def test_get_study_adverse_events(self, client: TestClient) -> None:
+        pid = self._create_participant(client)
+        client.post(
+            "/api/v3/clinical/adverse-events/report",
+            json={
+                "participant_id": pid,
+                "description": "x",
+                "severity": "mild",
+                "seriousness": "non-serious",
+                "relatedness": "possible",
+                "reporter": "A",
+            },
+        )
+        # Get study_id from participant
+        participant_data = cc_module._participants[pid]
+        sid = participant_data["study_id"]
+        r = client.get(f"/api/v3/clinical/studies/{sid}/adverse-events")
+        assert r.json()["total_count"] == 1
+
+
+class TestCompliance:
+    def test_register(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "S1", "jurisdiction": "EU"},
+        )
+        assert r.json()["success"] is True
+
+    def test_update(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "S1"},
+        )
+        r = client.post(
+            "/api/v3/clinical/compliance/update",
+            json={
+                "study_id": "S1",
+                "requirement": "irb_approval",
+                "status": "approved",
+                "notes": "Done",
+            },
+        )
+        assert r.json()["success"] is True
+
+    def test_update_unknown_study(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/compliance/update",
+            json={"study_id": "nonexistent", "requirement": "x", "status": "y"},
+        )
+        assert r.status_code == 400
+
+    def test_report(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "S1"},
+        )
+        r = client.get("/api/v3/clinical/compliance/S1/report")
+        assert r.status_code == 200
+
+    def test_report_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/compliance/nonexistent/report")
+        assert r.status_code == 404
+
+    def test_audit_trail(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "S1"},
+        )
+        client.post(
+            "/api/v3/clinical/compliance/update",
+            json={"study_id": "S1", "requirement": "x", "status": "y"},
+        )
+        r = client.get("/api/v3/clinical/compliance/S1/audit-trail")
+        assert r.json()["entries_count"] >= 2
+
+
+class TestStatistics:
+    def test_effect_size(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/effect-size",
+            json={
+                "treatment_scores": [8.0, 9.0, 10.0, 11.0, 12.0],
+                "control_scores": [4.0, 5.0, 6.0, 7.0, 8.0],
+            },
+        )
+        body = r.json()
+        assert body["cohens_d"] > 0
+        assert body["interpretation"] in ("large", "medium", "small")
+
+    def test_effect_size_zero_pooled_sd(self, client: TestClient) -> None:
+        """Zero pooled SD → d=0."""
+        r = client.post(
+            "/api/v3/clinical/statistics/effect-size",
+            json={
+                "treatment_scores": [5.0, 5.0],
+                "control_scores": [5.0, 5.0],
+            },
+        )
+        assert r.json()["cohens_d"] == 0.0
+        assert r.json()["interpretation"] == "negligible"
+
+    def test_effect_size_medium(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/effect-size",
+            json={
+                "treatment_scores": [10.0, 11.0, 12.0, 13.0],
+                "control_scores": [8.0, 9.0, 10.0, 11.0],
+            },
+        )
+        assert r.json()["interpretation"] in ("medium", "small", "large")
+
+    def test_effect_size_small(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/effect-size",
+            json={
+                "treatment_scores": [10.0, 11.0, 10.5, 11.5],
+                "control_scores": [9.5, 10.5, 10.0, 11.0],
+            },
+        )
+        body = r.json()
+        assert body["interpretation"] in ("small", "medium", "negligible")
+
+    def test_ttest_independent(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [10.0, 11.0, 12.0, 13.0, 14.0],
+                "group2": [5.0, 6.0, 7.0, 8.0, 9.0],
+                "paired": False,
+            },
+        )
+        body = r.json()
+        assert body["significant"] is True
+
+    def test_ttest_paired(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [10.0, 11.0, 12.0, 13.0],
+                "group2": [8.0, 9.0, 10.0, 11.0],
+                "paired": True,
+            },
+        )
+        assert r.json()["mean_difference"] > 0
+
+    def test_ttest_paired_unequal(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [10.0, 11.0],
+                "group2": [8.0, 9.0, 10.0],
+                "paired": True,
+            },
+        )
+        assert r.status_code == 400
+
+    def test_ttest_zero_se(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [5.0, 5.0],
+                "group2": [5.0, 5.0],
+                "paired": False,
+            },
+        )
+        assert r.json()["t_statistic"] == 0.0
+
+    def test_ttest_paired_zero_var(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [5.0, 5.0],
+                "group2": [6.0, 6.0],
+                "paired": True,
+            },
+        )
+        assert r.json()["t_statistic"] == 0.0
+
+    def test_responder_rate(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/responder-rate",
+            json={
+                "baseline_scores": [15.0, 14.0, 13.0, 12.0],
+                "endpoint_scores": [5.0, 6.0, 7.0, 12.0],
+                "mcid": 5.0,
+            },
+        )
+        body = r.json()
+        assert body["total"] == 4
+        assert body["responders"] >= 1
+
+    def test_responder_rate_unequal(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/responder-rate",
+            json={
+                "baseline_scores": [1.0, 2.0],
+                "endpoint_scores": [1.0],
+                "mcid": 1.0,
+            },
+        )
+        assert r.status_code == 400
+
+    def test_sample_size(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/clinical/statistics/sample-size",
+            json={"effect_size": 0.5},
+        )
+        body = r.json()
+        assert body["n_per_group"] > 0
+        assert body["total_n"] >= body["n_per_group"]
+
+
+class TestRandomizationAndDashboard:
+    def test_randomization_methods(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/randomization/methods")
+        ids = {m["id"] for m in r.json()["methods"]}
+        assert {"simple", "block", "stratified", "minimization"} == ids
+
+    def test_dashboard_overview_empty(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/dashboard/overview")
+        body = r.json()
+        assert body["summary"]["total_studies"] == 0
+
+    def test_dashboard_overview_with_data(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/clinical/studies/create",
+            json={"name": "X", "description": "y"},
+        )
+        r = client.get("/api/v3/clinical/dashboard/overview")
+        assert r.json()["summary"]["total_studies"] == 1
+
+    def test_evidence_summary(self, client: TestClient) -> None:
+        r = client.get("/api/v3/clinical/dashboard/evidence-summary")
+        body = r.json()
+        assert "PHQ9" in body["instruments_used"]
+        assert "depression" in body["domains_studied"]
