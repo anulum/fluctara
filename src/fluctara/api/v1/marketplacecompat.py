@@ -1,0 +1,586 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Plugin Marketplace Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/marketplace/* routes (Phase 60).
+
+Mirrors the contract surface of CCW Standalone `add_phase60_endpoints.py`
+— developers, plugins (publish/search/featured/trending/get/update/
+versions/suspend), installs (install/uninstall/list per user), reviews
+(add/list/mark-helpful), and curated collections.
+
+**Caveats (lead first):**
+- Closed-form stubs only — there is NO real plugin runtime, NO real
+  package signing, NO real billing for paid plugins, NO real install
+  process. State lives in module-level dicts guarded by
+  `threading.RLock` and resets on restart.
+- Reviews use a one-per-user-per-plugin guard but otherwise have NO
+  moderation, NO abuse detection, NO sentiment scoring.
+- Plugin versions are stored as a list with a current_version
+  pointer; there is NO real semver enforcement, NO upgrade migration,
+  NO downgrade safety check.
+- The "trending" sort is a simple recency-weighted install count, NOT
+  a real velocity model.
+- Tests verify SHAPE only (key set, types, status codes, search
+  filters, 404/400 paths). They do NOT verify marketplace business
+  logic correctness.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
+
+
+# -----------------------------------------------------------------------------
+# Enums — match standalone phase60_plugin_marketplace.py exactly
+# -----------------------------------------------------------------------------
+
+
+class PluginCategory(StrEnum):
+    AUDIO = "audio"
+    BIOFEEDBACK = "biofeedback"
+    CLINICAL = "clinical"
+    # Contract-locked: standalone uses American spelling for the enum
+    # value `visualization` in JSON responses.
+    VISUALIZATION = "visualization"
+    ANALYTICS = "analytics"
+    INTEGRATION = "integration"
+    THEME = "theme"
+    OTHER = "other"
+
+
+class PricingModel(StrEnum):
+    FREE = "free"
+    ONE_TIME = "one_time"
+    SUBSCRIPTION = "subscription"
+    FREEMIUM = "freemium"
+
+
+class DeveloperTier(StrEnum):
+    FREE = "free"
+    VERIFIED = "verified"
+    PREMIUM = "premium"
+
+
+class PluginStatus(StrEnum):
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    PUBLISHED = "published"
+    SUSPENDED = "suspended"
+    DEPRECATED = "deprecated"
+
+
+class InstallStatus(StrEnum):
+    INSTALLED = "installed"
+    DISABLED = "disabled"
+    UNINSTALLED = "uninstalled"
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_developers: dict[str, dict[str, Any]] = {}
+_plugins: dict[str, dict[str, Any]] = {}
+_slug_index: dict[str, str] = {}
+_installs: dict[str, dict[str, Any]] = {}
+_reviews: dict[str, dict[str, Any]] = {}
+_collections: dict[str, dict[str, Any]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
+    try:
+        return enum_cls(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+
+
+def _require_plugin(plugin_id: str) -> dict[str, Any]:
+    plugin = _plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(404, "Plugin not found")
+    return plugin
+
+
+def _require_developer(dev_id: str) -> dict[str, Any]:
+    dev = _developers.get(dev_id)
+    if dev is None:
+        raise HTTPException(404, "Developer not found")
+    return dev
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class RegisterDevRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    display_name: str = Field(..., min_length=1, max_length=200)
+    tier: str = "free"
+
+
+class PublishPluginRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    slug: str = Field(..., min_length=1, max_length=120)
+    developer_id: str
+    category: str
+    description: str = ""
+    short_description: str = ""
+    pricing: str = "free"
+    price: float = Field(0.0, ge=0.0)
+    version: str = "1.0.0"
+    tags: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+
+
+class PublishVersionRequest(BaseModel):
+    version: str = Field(..., min_length=1)
+    changelog: str = ""
+
+
+class UpdatePluginRequest(BaseModel):
+    description: str | None = None
+    short_description: str | None = None
+    featured: bool | None = None
+    tags: list[str] | None = None
+
+
+class InstallRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+
+
+class AddReviewRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    rating: int = Field(..., ge=1, le=5)
+    title: str = ""
+    body: str = ""
+
+
+class CreateCollectionRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    description: str = ""
+    plugin_ids: list[str] = Field(default_factory=list)
+    curated_by: str = ""
+
+
+class AddToCollectionRequest(BaseModel):
+    plugin_id: str = Field(..., min_length=1)
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "status": "healthy",
+            "engine": "Plugin Marketplace",
+            "version": "1.0.0",
+            "total_developers": len(_developers),
+            "total_plugins": len(_plugins),
+            "total_installs": sum(p["install_count"] for p in _plugins.values()),
+            "total_reviews": len(_reviews),
+            "total_collections": len(_collections),
+        }
+
+
+# -----------------------------------------------------------------------------
+# Developers
+# -----------------------------------------------------------------------------
+
+
+@router.post("/developers")
+def register_developer(request: RegisterDevRequest) -> dict[str, Any]:
+    tier = _parse_enum(request.tier, DeveloperTier, "tier")
+    dev_id = f"dev_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": dev_id,
+        "user_id": request.user_id,
+        "display_name": request.display_name,
+        "tier": tier.value,
+        "plugins_published": 0,
+        "total_installs": 0,
+        "revenue_share_pct": 70.0,
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _developers[dev_id] = record
+    return dict(record)
+
+
+@router.get("/developers")
+def list_developers() -> dict[str, Any]:
+    with _LOCK:
+        return {"developers": [dict(d) for d in _developers.values()]}
+
+
+@router.get("/developers/{dev_id}")
+def get_developer(dev_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return dict(_require_developer(dev_id))
+
+
+@router.get("/developers/{dev_id}/stats")
+def developer_stats(dev_id: str) -> dict[str, Any]:
+    with _LOCK:
+        dev = _require_developer(dev_id)
+        owned = [p for p in _plugins.values() if p["developer_id"] == dev_id]
+        total_installs = sum(p["install_count"] for p in owned)
+        avg_rating = round(sum(p["avg_rating"] for p in owned) / len(owned), 2) if owned else 0.0
+    return {
+        "developer_id": dev_id,
+        "display_name": dev["display_name"],
+        "tier": dev["tier"],
+        "plugins_published": len(owned),
+        "total_installs": total_installs,
+        "average_plugin_rating": avg_rating,
+        "revenue_share_pct": dev["revenue_share_pct"],
+    }
+
+
+# -----------------------------------------------------------------------------
+# Plugins
+# -----------------------------------------------------------------------------
+
+
+def _build_plugin_record(
+    request: PublishPluginRequest,
+    developer_id: str,
+    category: PluginCategory,
+    pricing: PricingModel,
+) -> dict[str, Any]:
+    plugin_id = f"plg_{uuid.uuid4().hex[:12]}"
+    now = _now_iso()
+    return {
+        "id": plugin_id,
+        "name": request.name,
+        "slug": request.slug,
+        "developer_id": developer_id,
+        "category": category.value,
+        "description": request.description,
+        "short_description": request.short_description,
+        "icon_url": "",
+        "status": PluginStatus.PUBLISHED.value,
+        "pricing": pricing.value,
+        "price": request.price,
+        "versions": [
+            {
+                "version": request.version,
+                "changelog": "Initial release",
+                "min_app_version": "",
+                "published_at": now,
+            }
+        ],
+        "current_version": request.version,
+        "dependencies": list(request.dependencies),
+        "tags": list(request.tags),
+        "install_count": 0,
+        "avg_rating": 0.0,
+        "rating_count": 0,
+        "featured": False,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+@router.post("/plugins")
+def publish_plugin(request: PublishPluginRequest) -> dict[str, Any]:
+    category = _parse_enum(request.category, PluginCategory, "category")
+    pricing = _parse_enum(request.pricing, PricingModel, "pricing")
+    with _LOCK:
+        if request.developer_id not in _developers:
+            raise HTTPException(400, "Slug taken or developer not found")
+        if request.slug in _slug_index:
+            raise HTTPException(400, "Slug taken or developer not found")
+        plugin = _build_plugin_record(request, request.developer_id, category, pricing)
+        _plugins[plugin["id"]] = plugin
+        _slug_index[request.slug] = plugin["id"]
+        _developers[request.developer_id]["plugins_published"] += 1
+    return dict(plugin)
+
+
+def _matches_search_filters(
+    plugin: dict[str, Any],
+    query: str | None,
+    category: PluginCategory | None,
+    pricing: PricingModel | None,
+) -> bool:
+    if category is not None and plugin["category"] != category.value:
+        return False
+    if pricing is not None and plugin["pricing"] != pricing.value:
+        return False
+    if query is not None:
+        haystack = (plugin["name"] + " " + plugin["description"] + " " + plugin["slug"]).lower()
+        if query.lower() not in haystack:
+            return False
+    return True
+
+
+@router.get("/plugins")
+def search_plugins(
+    query: str | None = Query(None),
+    category: str | None = Query(None),
+    pricing: str | None = Query(None),
+    sort_by: str = Query("installs"),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    cat = _parse_enum(category, PluginCategory, "category") if category else None
+    pm = _parse_enum(pricing, PricingModel, "pricing") if pricing else None
+    if sort_by not in {"installs", "rating", "newest"}:
+        raise HTTPException(400, f"Invalid sort_by: {sort_by}")
+    with _LOCK:
+        candidates = [
+            dict(p) for p in _plugins.values() if _matches_search_filters(p, query, cat, pm)
+        ]
+    if sort_by == "installs":
+        candidates.sort(key=lambda p: p["install_count"], reverse=True)
+    elif sort_by == "rating":
+        candidates.sort(key=lambda p: p["avg_rating"], reverse=True)
+    else:
+        candidates.sort(key=lambda p: p["created_at"], reverse=True)
+    return {"plugins": candidates[:limit]}
+
+
+@router.get("/plugins/featured")
+def featured_plugins() -> dict[str, Any]:
+    with _LOCK:
+        return {"plugins": [dict(p) for p in _plugins.values() if p["featured"]]}
+
+
+@router.get("/plugins/trending")
+def trending_plugins(limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+    with _LOCK:
+        items = sorted(
+            (dict(p) for p in _plugins.values()),
+            key=lambda p: (p["install_count"], p["created_at"]),
+            reverse=True,
+        )
+    return {"plugins": items[:limit]}
+
+
+@router.get("/plugins/slug/{slug}")
+def get_plugin_by_slug(slug: str) -> dict[str, Any]:
+    with _LOCK:
+        plugin_id = _slug_index.get(slug)
+        if plugin_id is None:
+            raise HTTPException(404, "Plugin not found")
+        return dict(_plugins[plugin_id])
+
+
+@router.get("/plugins/{plugin_id}")
+def get_plugin(plugin_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return dict(_require_plugin(plugin_id))
+
+
+@router.put("/plugins/{plugin_id}")
+def update_plugin(plugin_id: str, request: UpdatePluginRequest) -> dict[str, Any]:
+    with _LOCK:
+        plugin = _require_plugin(plugin_id)
+        updates = request.model_dump(exclude_none=True)
+        plugin.update(updates)
+        plugin["updated_at"] = _now_iso()
+        return dict(plugin)
+
+
+@router.post("/plugins/{plugin_id}/versions")
+def publish_version(plugin_id: str, request: PublishVersionRequest) -> dict[str, Any]:
+    with _LOCK:
+        plugin = _require_plugin(plugin_id)
+        plugin["versions"].append(
+            {
+                "version": request.version,
+                "changelog": request.changelog,
+                "min_app_version": "",
+                "published_at": _now_iso(),
+            }
+        )
+        plugin["current_version"] = request.version
+        plugin["updated_at"] = _now_iso()
+    return {"ok": True, "version": request.version}
+
+
+@router.post("/plugins/{plugin_id}/suspend")
+def suspend_plugin(plugin_id: str) -> dict[str, Any]:
+    with _LOCK:
+        plugin = _plugins.get(plugin_id)
+        if plugin is None or plugin["status"] == PluginStatus.SUSPENDED.value:
+            raise HTTPException(400, "Cannot suspend")
+        plugin["status"] = PluginStatus.SUSPENDED.value
+        plugin["updated_at"] = _now_iso()
+    return {"ok": True}
+
+
+# -----------------------------------------------------------------------------
+# Installs
+# -----------------------------------------------------------------------------
+
+
+@router.post("/plugins/{plugin_id}/install")
+def install_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
+    with _LOCK:
+        plugin = _plugins.get(plugin_id)
+        if plugin is None or plugin["status"] != PluginStatus.PUBLISHED.value:
+            raise HTTPException(400, "Cannot install")
+        install_id = f"ins_{uuid.uuid4().hex[:12]}"
+        record = {
+            "id": install_id,
+            "plugin_id": plugin_id,
+            "user_id": request.user_id,
+            "version": plugin["current_version"],
+            "status": InstallStatus.INSTALLED.value,
+            "installed_at": _now_iso(),
+        }
+        _installs[install_id] = record
+        plugin["install_count"] += 1
+        _developers[plugin["developer_id"]]["total_installs"] += 1
+    return dict(record)
+
+
+@router.post("/plugins/{plugin_id}/uninstall")
+def uninstall_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
+    with _LOCK:
+        for inst in _installs.values():
+            if (
+                inst["plugin_id"] == plugin_id
+                and inst["user_id"] == request.user_id
+                and inst["status"] == InstallStatus.INSTALLED.value
+            ):
+                inst["status"] = InstallStatus.UNINSTALLED.value
+                return {"ok": True}
+    raise HTTPException(400, "Not installed")
+
+
+@router.get("/users/{user_id}/installs")
+def user_installs(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        owned = [
+            dict(i)
+            for i in _installs.values()
+            if i["user_id"] == user_id and i["status"] == InstallStatus.INSTALLED.value
+        ]
+    return {"installs": owned}
+
+
+# -----------------------------------------------------------------------------
+# Reviews
+# -----------------------------------------------------------------------------
+
+
+@router.post("/plugins/{plugin_id}/reviews")
+def add_review(plugin_id: str, request: AddReviewRequest) -> dict[str, Any]:
+    with _LOCK:
+        plugin = _plugins.get(plugin_id)
+        if plugin is None:
+            raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
+        # one-per-user-per-plugin guard
+        for r in _reviews.values():
+            if r["plugin_id"] == plugin_id and r["user_id"] == request.user_id:
+                raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
+        review_id = f"rev_{uuid.uuid4().hex[:12]}"
+        record = {
+            "id": review_id,
+            "plugin_id": plugin_id,
+            "user_id": request.user_id,
+            "rating": request.rating,
+            "title": request.title,
+            "body": request.body,
+            "status": "visible",
+            "helpful_count": 0,
+            "created_at": _now_iso(),
+        }
+        _reviews[review_id] = record
+        # Update plugin avg rating
+        plugin_reviews = [r for r in _reviews.values() if r["plugin_id"] == plugin_id]
+        plugin["rating_count"] = len(plugin_reviews)
+        plugin["avg_rating"] = round(
+            sum(r["rating"] for r in plugin_reviews) / len(plugin_reviews), 2
+        )
+    return dict(record)
+
+
+@router.get("/plugins/{plugin_id}/reviews")
+def get_reviews(plugin_id: str, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    with _LOCK:
+        items = [dict(r) for r in _reviews.values() if r["plugin_id"] == plugin_id]
+    return {"reviews": items[:limit]}
+
+
+@router.post("/reviews/{review_id}/helpful")
+def mark_helpful(review_id: str) -> dict[str, Any]:
+    with _LOCK:
+        review = _reviews.get(review_id)
+        if review is None:
+            raise HTTPException(404, "Review not found")
+        review["helpful_count"] += 1
+    return {"ok": True}
+
+
+# -----------------------------------------------------------------------------
+# Collections
+# -----------------------------------------------------------------------------
+
+
+@router.post("/collections")
+def create_collection(
+    request: CreateCollectionRequest,
+) -> dict[str, Any]:
+    col_id = f"col_{uuid.uuid4().hex[:12]}"
+    record = {
+        "id": col_id,
+        "name": request.name,
+        "description": request.description,
+        "plugin_ids": list(request.plugin_ids),
+        "curated_by": request.curated_by,
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _collections[col_id] = record
+    return dict(record)
+
+
+@router.get("/collections")
+def list_collections() -> dict[str, Any]:
+    with _LOCK:
+        return {"collections": [dict(c) for c in _collections.values()]}
+
+
+@router.get("/collections/{col_id}")
+def get_collection(col_id: str) -> dict[str, Any]:
+    with _LOCK:
+        col = _collections.get(col_id)
+        if col is None:
+            raise HTTPException(404, "Collection not found")
+        return dict(col)
+
+
+@router.post("/collections/{col_id}/plugins")
+def add_to_collection(col_id: str, request: AddToCollectionRequest) -> dict[str, Any]:
+    with _LOCK:
+        col = _collections.get(col_id)
+        if col is None or request.plugin_id not in _plugins:
+            raise HTTPException(400, "Collection or plugin not found")
+        if request.plugin_id not in col["plugin_ids"]:
+            col["plugin_ids"].append(request.plugin_id)
+    return {"ok": True}

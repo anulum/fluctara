@@ -93,6 +93,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.developercompat"),
     LazyRouter("fluctara.api.v1.partnerscompat"),
     LazyRouter("fluctara.api.v1.authv3compat"),
+    LazyRouter("fluctara.api.v1.marketplacecompat"),
     LazyRouter("fluctara.api.v1.clinical"),
     LazyRouter("fluctara.api.v1.closedloop"),
     LazyRouter("fluctara.api.v1.biometrics"),
