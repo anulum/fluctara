@@ -379,54 +379,72 @@ def generate_protocol(request: ProtocolGenerationRequest) -> dict[str, Any]:
     }
 
 
+def _apply_stress_adjustments(
+    protocol: dict[str, Any], bio: BiometricContext
+) -> list[dict[str, Any]]:
+    if not (bio.stress_index and bio.stress_index > 70):
+        return []
+    adjustments: list[dict[str, Any]] = []
+    if protocol.get("beat_frequency", 10) > 8:
+        protocol["beat_frequency"] = max(6.0, protocol["beat_frequency"] - 2.0)
+        adjustments.append(
+            {
+                "parameter": "beat_frequency",
+                "change": "decreased",
+                "reason": "high stress detected",
+            }
+        )
+    if protocol.get("visual_intensity", 0.5) > 0.3:
+        protocol["visual_intensity"] = max(0.2, protocol["visual_intensity"] - 0.1)
+        adjustments.append(
+            {
+                "parameter": "visual_intensity",
+                "change": "decreased",
+                "reason": "reducing stimulation for stress",
+            }
+        )
+    return adjustments
+
+
+def _apply_hrv_adjustments(protocol: dict[str, Any], bio: BiometricContext) -> list[dict[str, Any]]:
+    if not (bio.hrv_rmssd and bio.hrv_rmssd < 25):
+        return []
+    protocol["modulation_depth"] = min(protocol.get("modulation_depth", 0.4) * 0.9, 0.6)
+    return [
+        {
+            "parameter": "modulation_depth",
+            "change": "decreased",
+            "reason": "low HRV indicates need for gentler approach",
+        }
+    ]
+
+
+def _apply_rampdown(protocol: dict[str, Any], progress: float) -> list[dict[str, Any]]:
+    if progress <= 0.8:
+        return []
+    protocol["beat_frequency"] = max(2.0, protocol.get("beat_frequency", 10) * 0.85)
+    protocol["visual_intensity"] = max(0.1, protocol.get("visual_intensity", 0.3) * 0.7)
+    return [
+        {
+            "parameter": "multiple",
+            "change": "ramping down",
+            "reason": "session ending phase",
+        }
+    ]
+
+
 @router.post("/protocol/real-time-adjust")
 def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
-    adjustments: list[dict[str, Any]] = []
     new_protocol = dict(request.current_protocol)
     bio = request.current_biometrics
-
-    if bio.stress_index and bio.stress_index > 70:
-        if new_protocol.get("beat_frequency", 10) > 8:
-            new_protocol["beat_frequency"] = max(6.0, new_protocol["beat_frequency"] - 2.0)
-            adjustments.append(
-                {
-                    "parameter": "beat_frequency",
-                    "change": "decreased",
-                    "reason": "high stress detected",
-                }
-            )
-        if new_protocol.get("visual_intensity", 0.5) > 0.3:
-            new_protocol["visual_intensity"] = max(0.2, new_protocol["visual_intensity"] - 0.1)
-            adjustments.append(
-                {
-                    "parameter": "visual_intensity",
-                    "change": "decreased",
-                    "reason": "reducing stimulation for stress",
-                }
-            )
-
-    if bio.hrv_rmssd and bio.hrv_rmssd < 25:
-        new_protocol["modulation_depth"] = min(new_protocol.get("modulation_depth", 0.4) * 0.9, 0.6)
-        adjustments.append(
-            {
-                "parameter": "modulation_depth",
-                "change": "decreased",
-                "reason": "low HRV indicates need for gentler approach",
-            }
-        )
-
     total_duration = request.current_protocol.get("session_duration", 900)
     progress = request.elapsed_seconds / total_duration if total_duration > 0 else 0.0
-    if progress > 0.8:
-        new_protocol["beat_frequency"] = max(2.0, new_protocol.get("beat_frequency", 10) * 0.85)
-        new_protocol["visual_intensity"] = max(0.1, new_protocol.get("visual_intensity", 0.3) * 0.7)
-        adjustments.append(
-            {
-                "parameter": "multiple",
-                "change": "ramping down",
-                "reason": "session ending phase",
-            }
-        )
+
+    adjustments: list[dict[str, Any]] = []
+    adjustments.extend(_apply_stress_adjustments(new_protocol, bio))
+    adjustments.extend(_apply_hrv_adjustments(new_protocol, bio))
+    adjustments.extend(_apply_rampdown(new_protocol, progress))
+
     return {
         "session_id": request.session_id,
         "elapsed_seconds": request.elapsed_seconds,

@@ -9,7 +9,7 @@
 
 Ports the 13 routes exposed by `add_phase17_endpoints.py` in the CCW
 standalone application. The compat layer keeps deterministic in-memory
-state for optimization sessions, user profiles, and simulated Q-learning
+state for optimisation sessions, user profiles, and simulated Q-learning
 statistics. All scoring is closed-form — no sklearn or reinforcement-
 learning dependency at the route layer.
 """
@@ -213,7 +213,7 @@ def _default_protocol(goal: OptimizationGoal) -> dict[str, float]:
     return dict(_DEFAULT_PROTOCOLS[goal])
 
 
-def _optimize_protocol(
+def _optimise_protocol(
     goal: OptimizationGoal, current: dict[str, Any], bio: BiometricInput
 ) -> dict[str, float]:
     """Adjust protocol towards default target, biased by current achievement."""
@@ -221,11 +221,11 @@ def _optimize_protocol(
     achievement = _achievement_score(bio, goal) / 100.0
     # If achievement is already high, stay closer to current; else move towards target.
     alpha = 0.3 + (1.0 - achievement) * 0.5  # 0.3..0.8
-    optimized: dict[str, float] = {}
+    optimised: dict[str, float] = {}
     for key, default_value in target.items():
         current_value = float(current.get(key, default_value))
-        optimized[key] = round(current_value * (1.0 - alpha) + default_value * alpha, 4)
-    return optimized
+        optimised[key] = round(current_value * (1.0 - alpha) + default_value * alpha, 4)
+    return optimised
 
 
 def _describe_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
@@ -292,15 +292,15 @@ def update_session(request: SessionUpdateRequest) -> dict[str, Any]:
             raise HTTPException(404, "Session not found")
         current_protocol = session["protocol_history"][-1]
         goal = OptimizationGoal(session["goal"])
-        optimized = _optimize_protocol(goal, current_protocol, request.current_biometrics)
-        session["protocol_history"].append(optimized)
+        optimised = _optimise_protocol(goal, current_protocol, request.current_biometrics)
+        session["protocol_history"].append(optimised)
         session["last_biometrics"] = request.current_biometrics.model_dump()
         session["adjustments"] += 1
     achievement = _achievement_score(request.current_biometrics, goal)
     return {
         "session_id": request.session_id,
-        "adjusted_protocol": optimized,
-        "changes": _describe_changes(current_protocol, optimized),
+        "adjusted_protocol": optimised,
+        "changes": _describe_changes(current_protocol, optimised),
         "achievement": round(achievement, 2),
         "adjustments": session["adjustments"],
     }
@@ -505,14 +505,16 @@ def get_default_protocol(goal: str) -> dict[str, Any]:
 
 
 @router.post("/protocol/optimize")
-def optimize_protocol_route(request: ProtocolOptimizeRequest) -> dict[str, Any]:
+def optimise_protocol_route(request: ProtocolOptimizeRequest) -> dict[str, Any]:
     parsed = _parse_goal(request.goal)
-    optimized = _optimize_protocol(parsed, request.current_protocol, request.current_biometrics)
+    optimised = _optimise_protocol(parsed, request.current_protocol, request.current_biometrics)
+    # Note: the "optimized_protocol" JSON key is intentionally American —
+    # it mirrors the exact standalone contract at /protocol/optimize.
     return {
         "goal": parsed.value,
         "original_protocol": request.current_protocol,
-        "optimized_protocol": optimized,
-        "changes": _describe_changes(request.current_protocol, optimized),
+        "optimized_protocol": optimised,
+        "changes": _describe_changes(request.current_protocol, optimised),
     }
 
 

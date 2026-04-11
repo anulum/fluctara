@@ -84,7 +84,7 @@ _VISUALIZATION_THEMES: dict[str, list[str]] = {
     "relaxation": ["floating on calm water", "warm sunlight", "peaceful garden", "mountain lake"],
     "focus": ["crystal clarity", "laser beam", "still water", "single candle flame"],
     "sleep": ["soft clouds", "starry night", "gentle waves", "cozy warmth"],
-    "creativity": ["infinite space", "colors dancing", "flowing river", "morphing shapes"],
+    "creativity": ["infinite space", "colours dancing", "flowing river", "morphing shapes"],
     "energy": ["rising sun", "electric current", "wind in sails", "mountain summit"],
 }
 

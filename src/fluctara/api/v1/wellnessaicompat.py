@@ -482,7 +482,7 @@ def get_intervention_library() -> dict[str, Any]:
 
 
 @router.post("/trends")
-def analyze_trends_route(request: TrendAnalysisRequest) -> dict[str, Any]:
+def analyse_trends_route(request: TrendAnalysisRequest) -> dict[str, Any]:
     trends: dict[str, dict[str, Any]] = {}
     with _LOCK:
         user_data = list(_user_data.get(request.user_id, ()))

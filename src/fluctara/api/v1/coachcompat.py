@@ -336,49 +336,55 @@ def _calculate_milestones(total: int) -> list[dict[str, Any]]:
     ]
 
 
+def _goal_distribution(sessions: list[dict[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for s in sessions:
+        counts[s["goal"]] = counts.get(s["goal"], 0) + 1
+    return counts
+
+
+def _avg_effectiveness(ratings: list[dict[str, Any]]) -> dict[str, float]:
+    grouped: dict[str, list[float]] = {}
+    for r in ratings:
+        grouped.setdefault(r["goal_or_protocol"], []).append(r["composite_score"])
+    return {k: sum(v) / len(v) for k, v in grouped.items() if v}
+
+
+def _days_since_last(sessions: list[dict[str, Any]]) -> float | None:
+    if not sessions:
+        return None
+    try:
+        delta = datetime.now(UTC) - datetime.fromisoformat(sessions[-1]["recorded_at"])
+    except (KeyError, ValueError):
+        return None
+    return delta.total_seconds() / 86400.0
+
+
+def _sessions_per_week(sessions: list[dict[str, Any]]) -> float:
+    # Single-session users are still "building" — require ≥2 and age ≥7d.
+    if len(sessions) < 2:
+        return 0.0
+    try:
+        first = datetime.fromisoformat(sessions[0]["recorded_at"])
+        age_days = max((datetime.now(UTC) - first).total_seconds() / 86400.0, 7.0)
+        return len(sessions) / (age_days / 7.0)
+    except (KeyError, ValueError):
+        return 0.0
+
+
 def _compute_stats(user_id: str) -> dict[str, Any]:
     with _LOCK:
         sessions = list(_sessions_by_user.get(user_id, ()))
         ratings = list(_ratings_by_user.get(user_id, ()))
-    total = len(sessions)
-    goal_distribution: dict[str, int] = {}
-    for s in sessions:
-        goal_distribution[s["goal"]] = goal_distribution.get(s["goal"], 0) + 1
-
-    effectiveness: dict[str, list[float]] = {}
-    for r in ratings:
-        effectiveness.setdefault(r["goal_or_protocol"], []).append(r["composite_score"])
-    avg_effectiveness = {k: sum(v) / len(v) for k, v in effectiveness.items() if v}
-
-    days_since_last: float | None = None
-    if sessions:
-        last = sessions[-1]
-        try:
-            delta = datetime.now(UTC) - datetime.fromisoformat(last["recorded_at"])
-            days_since_last = delta.total_seconds() / 86400.0
-        except (KeyError, ValueError):
-            days_since_last = None
-
-    # Sessions-per-week estimate requires at least 2 sessions across a
-    # meaningful interval. Single-session users are still "building".
-    sessions_per_week = 0.0
-    if total >= 2:
-        try:
-            first = datetime.fromisoformat(sessions[0]["recorded_at"])
-            age_days = max((datetime.now(UTC) - first).total_seconds() / 86400.0, 7.0)
-            sessions_per_week = total / (age_days / 7.0)
-        except (KeyError, ValueError):
-            sessions_per_week = 0.0
-
+    avg_effect = _avg_effectiveness(ratings)
+    days_last = _days_since_last(sessions)
     return {
         "user_id": user_id,
-        "total_sessions": total,
-        "goal_distribution": goal_distribution,
-        "avg_effectiveness": {k: round(v, 3) for k, v in avg_effectiveness.items()},
-        "sessions_per_week": round(sessions_per_week, 2),
-        "days_since_last_session": (
-            round(days_since_last, 2) if days_since_last is not None else None
-        ),
+        "total_sessions": len(sessions),
+        "goal_distribution": _goal_distribution(sessions),
+        "avg_effectiveness": {k: round(v, 3) for k, v in avg_effect.items()},
+        "sessions_per_week": round(_sessions_per_week(sessions), 2),
+        "days_since_last_session": (round(days_last, 2) if days_last is not None else None),
     }
 
 

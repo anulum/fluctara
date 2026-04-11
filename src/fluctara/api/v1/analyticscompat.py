@@ -214,54 +214,72 @@ def _calc_streak(sessions: list[dict[str, Any]]) -> tuple[int, int]:
     return current, longest
 
 
-def _calc_metrics(user_id: str, tr: TimeRange) -> dict[str, Any]:
-    sessions = _filter_sessions(user_id, tr)
+def _duration_stats(sessions: list[dict[str, Any]]) -> dict[str, float]:
     total = len(sessions)
     completed = sum(1 for s in sessions if s.get("completed", True))
     total_duration_sec = sum(int(s.get("duration_seconds", 0)) for s in sessions)
     total_minutes = total_duration_sec / 60.0
-    avg_minutes = total_minutes / total if total else 0.0
-    completion_rate = (completed / total * 100.0) if total else 0.0
+    return {
+        "total_sessions": total,
+        "completed_sessions": completed,
+        "total_minutes": total_minutes,
+        "avg_minutes": total_minutes / total if total else 0.0,
+        "completion_rate": (completed / total * 100.0) if total else 0.0,
+    }
 
-    pre_ratings = [s["pre_rating"] for s in sessions if s.get("pre_rating") is not None]
-    post_ratings = [s["post_rating"] for s in sessions if s.get("post_rating") is not None]
-    avg_pre = sum(pre_ratings) / len(pre_ratings) if pre_ratings else 0.0
-    avg_post = sum(post_ratings) / len(post_ratings) if post_ratings else 0.0
-    improvement_rate = ((avg_post - avg_pre) / avg_pre * 100.0) if avg_pre else 0.0
 
-    effectiveness_score = avg_post * 10.0
-    engagement_score = completion_rate
-    current_streak, longest_streak = _calc_streak(sessions)
+def _rating_stats(sessions: list[dict[str, Any]]) -> dict[str, float]:
+    pre = [s["pre_rating"] for s in sessions if s.get("pre_rating") is not None]
+    post = [s["post_rating"] for s in sessions if s.get("post_rating") is not None]
+    avg_pre = sum(pre) / len(pre) if pre else 0.0
+    avg_post = sum(post) / len(post) if post else 0.0
+    return {
+        "avg_pre": avg_pre,
+        "avg_post": avg_post,
+        "improvement_rate": ((avg_post - avg_pre) / avg_pre * 100.0) if avg_pre else 0.0,
+    }
 
-    # Consistency: sessions / days in range, capped at 100
-    range_days = max(_RANGE_DAYS[tr], 1)
-    consistency_score = min(100.0, total / range_days * 100.0 * 2.0)
 
+def _favourites(sessions: list[dict[str, Any]]) -> dict[str, list[Any]]:
     protocol_counts: dict[str, int] = {}
     layer_counts: dict[int, int] = {}
     for s in sessions:
         protocol_counts[s["protocol_type"]] = protocol_counts.get(s["protocol_type"], 0) + 1
         for layer in s.get("scpn_layers", []):
             layer_counts[layer] = layer_counts.get(layer, 0) + 1
-    favorite_protocols = sorted(protocol_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
-    favorite_layers = sorted(layer_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    sorted_protocols = sorted(protocol_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    sorted_layers = sorted(layer_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+    return {
+        "favorite_protocols": [p for p, _ in sorted_protocols],
+        "favorite_layers": [layer for layer, _ in sorted_layers],
+    }
+
+
+def _calc_metrics(user_id: str, tr: TimeRange) -> dict[str, Any]:
+    sessions = _filter_sessions(user_id, tr)
+    duration = _duration_stats(sessions)
+    ratings = _rating_stats(sessions)
+    favourites = _favourites(sessions)
+    current_streak, longest_streak = _calc_streak(sessions)
+    range_days = max(_RANGE_DAYS[tr], 1)
+    consistency_score = min(100.0, duration["total_sessions"] / range_days * 100.0 * 2.0)
 
     return {
-        "total_sessions": total,
-        "completed_sessions": completed,
-        "total_duration_minutes": round(total_minutes, 1),
-        "avg_duration_minutes": round(avg_minutes, 1),
-        "completion_rate": round(completion_rate, 1),
+        "total_sessions": int(duration["total_sessions"]),
+        "completed_sessions": int(duration["completed_sessions"]),
+        "total_duration_minutes": round(duration["total_minutes"], 1),
+        "avg_duration_minutes": round(duration["avg_minutes"], 1),
+        "completion_rate": round(duration["completion_rate"], 1),
         "current_streak": current_streak,
         "longest_streak": longest_streak,
-        "effectiveness_score": round(effectiveness_score, 1),
-        "engagement_score": round(engagement_score, 1),
+        "effectiveness_score": round(ratings["avg_post"] * 10.0, 1),
+        "engagement_score": round(duration["completion_rate"], 1),
         "consistency_score": round(consistency_score, 1),
-        "favorite_protocols": [p for p, _ in favorite_protocols],
-        "favorite_layers": [layer for layer, _ in favorite_layers],
-        "avg_pre_rating": round(avg_pre, 1),
-        "avg_post_rating": round(avg_post, 1),
-        "improvement_rate": round(improvement_rate, 1),
+        "favorite_protocols": favourites["favorite_protocols"],
+        "favorite_layers": favourites["favorite_layers"],
+        "avg_pre_rating": round(ratings["avg_pre"], 1),
+        "avg_post_rating": round(ratings["avg_post"], 1),
+        "improvement_rate": round(ratings["improvement_rate"], 1),
     }
 
 
@@ -369,7 +387,7 @@ def get_metrics_summary(user_id: str) -> dict[str, Any]:
 
 
 @router.get("/trends/{user_id}")
-def analyze_trends(
+def analyse_trends(
     user_id: str,
     metric: str = Query("session_count"),
     time_range: str = Query("month"),
