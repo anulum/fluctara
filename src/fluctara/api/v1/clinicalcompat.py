@@ -46,6 +46,10 @@ class BlindingType(StrEnum):
     TRIPLE_BLIND = "triple_blind"
 
 
+# Contract-locked: enum class name and `MINIMIZATION = "minimization"` value
+# match the standalone /studies/{id}/randomization-strategies JSON contract.
+# Human-readable name/description fields use British spelling — see catalogue
+# below in get_randomization_strategies().
 class RandomizationType(StrEnum):
     SIMPLE = "simple"
     BLOCK = "block"
@@ -300,7 +304,7 @@ def get_study(study_id: str) -> dict[str, Any]:
 
 
 @router.get("/studies/{study_id}/analysis")
-def analyze_study(study_id: str) -> dict[str, Any]:
+def analyse_study(study_id: str) -> dict[str, Any]:
     with _LOCK:
         study = _studies.get(study_id)
         if study is None:

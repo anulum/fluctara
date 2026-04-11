@@ -569,8 +569,10 @@ def get_similar_patients(patient_id: str) -> dict[str, Any]:
     }
 
 
+# Contract-locked URL: /optimize/{patient_id} matches standalone scipcompat
+# routes; the handler function is renamed to British internally.
 @router.post("/optimize/{patient_id}")
-def optimize_protocol(patient_id: str) -> dict[str, Any]:
+def optimise_protocol(patient_id: str) -> dict[str, Any]:
     with _LOCK:
         if patient_id not in _patients:
             raise HTTPException(404, "Patient not found")

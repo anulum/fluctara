@@ -101,6 +101,8 @@ class ShareAccessRequest(BaseModel):
 
 
 class RegisterResearcherRequest(BaseModel):
+    # Contract-locked: `specializations` field name matches standalone JSON
+    # request body for /api/v3/research/researchers/register.
     name: str
     email: str
     institution: str

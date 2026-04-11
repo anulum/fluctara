@@ -111,13 +111,7 @@ def _generate_visual_params() -> dict[str, Any]:
     }
 
 
-# -----------------------------------------------------------------------------
-# Routes
-# -----------------------------------------------------------------------------
-
-
-@router.post("/enroll")
-def enroll_in_genus_protocol(request: GENUSEnrollmentRequest) -> dict[str, Any]:
+def _check_safety_contraindications(request: GENUSEnrollmentRequest) -> None:
     if request.has_epilepsy_history:
         raise HTTPException(
             400,
@@ -130,40 +124,53 @@ def enroll_in_genus_protocol(request: GENUSEnrollmentRequest) -> dict[str, Any]:
             "Visual flicker may interfere with pacemaker function. "
             "Audio-only protocol may be available with medical approval.",
         )
-    protocol = _parse_protocol(request.protocol_type)
-    enrollment_id = str(uuid.uuid4())
-    enrollment_date = _now()
-    with _LOCK:
-        _enrollments[request.user_id] = {
-            "enrollment_id": enrollment_id,
-            "user_id": request.user_id,
-            "protocol_type": protocol.value,
-            "target_duration_months": request.target_duration_months,
-            "enrollment_date": enrollment_date.isoformat(),
-            "phase": ProtocolPhase.SCREENING.value,
-            "cognitive_concerns": list(request.cognitive_concerns),
-            "onset_type": request.onset_type,
-            "age": request.age,
-            "active": True,
-        }
-        _compliance[request.user_id] = {
-            "user_id": request.user_id,
-            "enrollment_date": enrollment_date.isoformat(),
-            "total_sessions": 0,
-            "completed_sessions": 0,
-            "total_minutes": 0.0,
-            "current_streak_days": 0,
-            "longest_streak_days": 0,
-            "avg_session_quality": 0.0,
-            "weekly_adherence_percent": 0.0,
-            "last_session_date": None,
-        }
-        _sessions[request.user_id] = []
+
+
+def _build_enrollment_record(
+    request: GENUSEnrollmentRequest,
+    protocol: GENUSProtocolType,
+    enrollment_id: str,
+    enrollment_date: datetime,
+) -> dict[str, Any]:
+    return {
+        "enrollment_id": enrollment_id,
+        "user_id": request.user_id,
+        "protocol_type": protocol.value,
+        "target_duration_months": request.target_duration_months,
+        "enrollment_date": enrollment_date.isoformat(),
+        "phase": ProtocolPhase.SCREENING.value,
+        "cognitive_concerns": list(request.cognitive_concerns),
+        "onset_type": request.onset_type,
+        "age": request.age,
+        "active": True,
+    }
+
+
+def _build_compliance_record(user_id: str, enrollment_date: datetime) -> dict[str, Any]:
+    return {
+        "user_id": user_id,
+        "enrollment_date": enrollment_date.isoformat(),
+        "total_sessions": 0,
+        "completed_sessions": 0,
+        "total_minutes": 0.0,
+        "current_streak_days": 0,
+        "longest_streak_days": 0,
+        "avg_session_quality": 0.0,
+        "weekly_adherence_percent": 0.0,
+        "last_session_date": None,
+    }
+
+
+def _enrollment_response(
+    enrollment_id: str,
+    protocol: GENUSProtocolType,
+    target_duration_months: int,
+) -> dict[str, Any]:
     return {
         "status": "enrolled",
         "enrollment_id": enrollment_id,
         "protocol_type": protocol.value,
-        "target_duration_months": request.target_duration_months,
+        "target_duration_months": target_duration_months,
         "next_steps": [
             "Complete baseline cognitive assessment",
             "Configure audio/visual equipment",
@@ -180,20 +187,27 @@ def enroll_in_genus_protocol(request: GENUSEnrollmentRequest) -> dict[str, Any]:
     }
 
 
-@router.post("/session/start")
-def start_genus_session(
-    user_id: str = Query(...),
-    protocol_type: str | None = Query(None),
-) -> dict[str, Any]:
+# -----------------------------------------------------------------------------
+# Routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/enroll")
+def enroll_in_genus_protocol(request: GENUSEnrollmentRequest) -> dict[str, Any]:
+    _check_safety_contraindications(request)
+    protocol = _parse_protocol(request.protocol_type)
+    enrollment_id = str(uuid.uuid4())
+    enrollment_date = _now()
     with _LOCK:
-        enrollment = _enrollments.get(user_id)
-    if enrollment is None:
-        raise HTTPException(404, "User not enrolled in GENUS protocol. Please enroll first.")
-    if protocol_type is not None:
-        protocol = _parse_protocol(protocol_type)
-    else:
-        protocol = GENUSProtocolType(enrollment["protocol_type"])
-    session_id = str(uuid.uuid4())
+        _enrollments[request.user_id] = _build_enrollment_record(
+            request, protocol, enrollment_id, enrollment_date
+        )
+        _compliance[request.user_id] = _build_compliance_record(request.user_id, enrollment_date)
+        _sessions[request.user_id] = []
+    return _enrollment_response(enrollment_id, protocol, request.target_duration_months)
+
+
+def _resolve_session_modes(protocol: GENUSProtocolType) -> tuple[bool, bool]:
     visual_enabled = protocol in (
         GENUSProtocolType.VISUAL_ONLY,
         GENUSProtocolType.COMBINED_AV,
@@ -206,7 +220,17 @@ def start_genus_session(
         GENUSProtocolType.ENHANCED,
         GENUSProtocolType.STANDARD,
     )
-    session = {
+    return visual_enabled, audio_enabled
+
+
+def _build_session_record(
+    session_id: str,
+    user_id: str,
+    protocol: GENUSProtocolType,
+    visual_enabled: bool,
+    audio_enabled: bool,
+) -> dict[str, Any]:
+    return {
         "session_id": session_id,
         "user_id": user_id,
         "protocol_type": protocol.value,
@@ -220,8 +244,14 @@ def start_genus_session(
         "visual_enabled": visual_enabled,
         "audio_enabled": audio_enabled,
     }
-    with _LOCK:
-        _sessions[user_id].append(session)
+
+
+def _session_start_response(
+    session_id: str,
+    protocol: GENUSProtocolType,
+    visual_enabled: bool,
+    audio_enabled: bool,
+) -> dict[str, Any]:
     return {
         "session_id": session_id,
         "status": "started",
@@ -243,6 +273,86 @@ def start_genus_session(
     }
 
 
+@router.post("/session/start")
+def start_genus_session(
+    user_id: str = Query(...),
+    protocol_type: str | None = Query(None),
+) -> dict[str, Any]:
+    with _LOCK:
+        enrollment = _enrollments.get(user_id)
+    if enrollment is None:
+        raise HTTPException(404, "User not enrolled in GENUS protocol. Please enroll first.")
+    if protocol_type is not None:
+        protocol = _parse_protocol(protocol_type)
+    else:
+        protocol = GENUSProtocolType(enrollment["protocol_type"])
+    session_id = str(uuid.uuid4())
+    visual_enabled, audio_enabled = _resolve_session_modes(protocol)
+    session = _build_session_record(session_id, user_id, protocol, visual_enabled, audio_enabled)
+    with _LOCK:
+        _sessions[user_id].append(session)
+    return _session_start_response(session_id, protocol, visual_enabled, audio_enabled)
+
+
+def _find_session(session_id: str) -> tuple[dict[str, Any], str]:
+    """Locate session by ID; raises 404 if not found. Caller holds _LOCK."""
+    for uid, sessions in _sessions.items():
+        for s in sessions:
+            if s["session_id"] == session_id:
+                return s, uid
+    raise HTTPException(404, "Session not found")
+
+
+def _apply_completion_data(
+    session: dict[str, Any],
+    duration_minutes: float,
+    frequency_lock_percent: float,
+    entrainment_quality: float | None,
+    interruptions: int,
+    notes: str | None,
+) -> None:
+    session["completed_at"] = _now().isoformat()
+    session["duration_minutes"] = duration_minutes
+    session["frequency_lock_percent"] = frequency_lock_percent
+    session["entrainment_quality"] = (
+        entrainment_quality if entrainment_quality is not None else frequency_lock_percent / 100.0
+    )
+    session["interruptions"] = interruptions
+    session["notes"] = notes
+
+
+def _update_compliance_after_session(
+    owner_id: str,
+    session: dict[str, Any],
+    duration_minutes: float,
+) -> dict[str, Any]:
+    compliance = _compliance[owner_id]
+    compliance["total_sessions"] += 1
+    compliance["total_minutes"] += duration_minutes
+    compliance["last_session_date"] = session["completed_at"]
+    if duration_minutes >= _GENUS_PARAMS["min_session_minutes"]:
+        compliance["completed_sessions"] += 1
+        compliance["current_streak_days"] += 1
+        # current_streak_days was just incremented, so it is always strictly
+        # greater than the previous longest_streak_days value.
+        compliance["longest_streak_days"] = compliance["current_streak_days"]
+    # At least the session we just completed is in the list.
+    completed = [s for s in _sessions[owner_id] if s["completed_at"] is not None]
+    compliance["avg_session_quality"] = sum(
+        float(s["entrainment_quality"]) for s in completed
+    ) / len(completed)
+    enrollment = _enrollments[owner_id]
+    days_enrolled = max(
+        (_now() - datetime.fromisoformat(enrollment["enrollment_date"])).days + 1,
+        1,
+    )
+    expected = days_enrolled * _GENUS_PARAMS["min_days_per_week"] / 7
+    compliance["weekly_adherence_percent"] = min(
+        100.0, (compliance["completed_sessions"] / max(1.0, expected)) * 100.0
+    )
+    return compliance
+
+
 @router.post("/session/{session_id}/complete")
 def complete_genus_session(
     session_id: str,
@@ -253,53 +363,16 @@ def complete_genus_session(
     notes: str | None = Query(None),
 ) -> dict[str, Any]:
     with _LOCK:
-        target_session: dict[str, Any] | None = None
-        owner_id: str | None = None
-        for uid, sessions in _sessions.items():
-            for s in sessions:
-                if s["session_id"] == session_id:
-                    target_session = s
-                    owner_id = uid
-                    break
-            if target_session is not None:
-                break
-        if target_session is None or owner_id is None:
-            raise HTTPException(404, "Session not found")
-        target_session["completed_at"] = _now().isoformat()
-        target_session["duration_minutes"] = duration_minutes
-        target_session["frequency_lock_percent"] = frequency_lock_percent
-        target_session["entrainment_quality"] = (
-            entrainment_quality
-            if entrainment_quality is not None
-            else frequency_lock_percent / 100.0
+        target_session, owner_id = _find_session(session_id)
+        _apply_completion_data(
+            target_session,
+            duration_minutes,
+            frequency_lock_percent,
+            entrainment_quality,
+            interruptions,
+            notes,
         )
-        target_session["interruptions"] = interruptions
-        target_session["notes"] = notes
-
-        compliance = _compliance[owner_id]
-        compliance["total_sessions"] += 1
-        compliance["total_minutes"] += duration_minutes
-        compliance["last_session_date"] = target_session["completed_at"]
-        if duration_minutes >= _GENUS_PARAMS["min_session_minutes"]:
-            compliance["completed_sessions"] += 1
-            compliance["current_streak_days"] += 1
-            # current_streak_days was just incremented, so it is always strictly
-            # greater than the previous longest_streak_days value.
-            compliance["longest_streak_days"] = compliance["current_streak_days"]
-        # At least the session we just completed is in the list.
-        completed = [s for s in _sessions[owner_id] if s["completed_at"] is not None]
-        compliance["avg_session_quality"] = sum(
-            float(s["entrainment_quality"]) for s in completed
-        ) / len(completed)
-        enrollment = _enrollments[owner_id]
-        days_enrolled = max(
-            (_now() - datetime.fromisoformat(enrollment["enrollment_date"])).days + 1,
-            1,
-        )
-        expected = days_enrolled * _GENUS_PARAMS["min_days_per_week"] / 7
-        compliance["weekly_adherence_percent"] = min(
-            100.0, (compliance["completed_sessions"] / max(1.0, expected)) * 100.0
-        )
+        compliance = _update_compliance_after_session(owner_id, target_session, duration_minutes)
     return {
         "status": "completed",
         "session_id": session_id,
