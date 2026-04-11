@@ -1,0 +1,497 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SCIP Compat Routes Tests
+"""Integration tests for 36 /api/v3/scip/* compat routes."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.scipcompat as scip_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    scip_module._patients.clear()
+    scip_module._sessions.clear()
+    scip_module._outcomes.clear()
+    scip_module._adverse_events.clear()
+    scip_module._cohorts.clear()
+    scip_module._jobs.clear()
+    scip_module._audit_log.clear()
+    scip_module._imports.clear()
+
+
+def _create_patient(client: TestClient, **overrides: object) -> str:
+    body: dict[str, object] = {
+        "biological_sex": "female",
+        "baseline_coherence": 0.5,
+    }
+    body.update(overrides)
+    r = client.post("/api/v3/scip/patients", json=body)
+    return str(r.json()["id"])
+
+
+class TestPatients:
+    def test_create(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        assert pid
+
+    def test_create_with_mrn_insurance(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/patients",
+            json={"mrn": "MRN12345", "insurance_id": "INS999"},
+        )
+        assert r.status_code == 200
+
+    def test_create_invalid_sex(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/patients",
+            json={"biological_sex": "BOGUS"},
+        )
+        assert r.status_code == 400
+
+    def test_get_patient(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/patients/{pid}")
+        assert r.json()["id"] == pid
+
+    def test_get_patient_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/patients/nonexistent")
+        assert r.status_code == 404
+
+    def test_get_patient_with_sensitive(self, client: TestClient) -> None:
+        client.post("/api/v3/scip/patients", json={"mrn": "X"})
+        pid = next(iter(scip_module._patients.keys()))
+        r = client.get(f"/api/v3/scip/patients/{pid}?include_sensitive=true")
+        body = r.json()
+        assert "sensitive_fields" in body
+
+    def test_update_patient(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.put(
+            f"/api/v3/scip/patients/{pid}",
+            json={"height_cm": 170.0, "weight_kg": 65.0},
+        )
+        assert r.json()["height_cm"] == 170.0
+
+    def test_update_patient_unknown(self, client: TestClient) -> None:
+        r = client.put(
+            "/api/v3/scip/patients/nonexistent",
+            json={"height_cm": 170.0},
+        )
+        assert r.status_code == 404
+
+    def test_update_patient_invalid_sex(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.put(
+            f"/api/v3/scip/patients/{pid}",
+            json={"biological_sex": "BOGUS"},
+        )
+        assert r.status_code == 400
+
+    def test_timeline(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/patients/{pid}/timeline")
+        assert r.json()["patient_id"] == pid
+
+    def test_timeline_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/patients/nonexistent/timeline")
+        assert r.status_code == 404
+
+
+class TestImports:
+    def test_fhir(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/import/fhir",
+            json={
+                "patient_id": "P1",
+                "base_url": "https://fhir.example.org",
+                "client_id": "app",
+            },
+        )
+        assert r.json()["type"] == "fhir"
+
+    def test_document(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/import/document",
+            json={
+                "patient_id": "P1",
+                "document_type": "discharge_summary",
+                "content": "Content here",
+            },
+        )
+        assert r.json()["content_length"] == 12
+
+    def test_genomic(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/import/genomic",
+            json={
+                "patient_id": "P1",
+                "source": "23andme",
+                "variants": [{"rs": "rs1234", "genotype": "AA"}],
+            },
+        )
+        assert r.json()["variants_imported"] == 1
+
+    def test_wearable(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/import/wearable/sync",
+            json={
+                "patient_id": "P1",
+                "source": "oura",
+                "entries": [
+                    {"measurement_type": "hrv", "value": 55.0},
+                    {"measurement_type": "hrv", "value": 60.0, "quality_flag": True},
+                    {"measurement_type": "hr", "value": 65.0},
+                ],
+            },
+        )
+        body = r.json()
+        assert body["aggregates"]["hrv"]["count"] == 2
+        assert body["aggregates"]["hrv"]["flagged"] == 1
+
+    def test_provenance(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/scip/import/fhir",
+            json={
+                "patient_id": "P1",
+                "base_url": "https://x",
+                "client_id": "a",
+            },
+        )
+        r = client.get("/api/v3/scip/provenance/P1")
+        assert r.json()["import_count"] == 1
+
+
+class TestSessionsOutcomesAEs:
+    def test_record_session(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.post(
+            "/api/v3/scip/sessions/s1/record",
+            json={
+                "patient_id": pid,
+                "protocol_type": "alpha_relax",
+                "duration_minutes": 25.0,
+            },
+        )
+        assert r.json()["session_id"] == "s1"
+
+    def test_record_session_unknown_patient(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/sessions/s1/record",
+            json={
+                "patient_id": "nonexistent",
+                "protocol_type": "alpha_relax",
+                "duration_minutes": 25.0,
+            },
+        )
+        assert r.status_code == 404
+
+    def test_session_history(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/s1/record",
+            json={
+                "patient_id": pid,
+                "protocol_type": "alpha_relax",
+                "duration_minutes": 20.0,
+            },
+        )
+        r = client.get(f"/api/v3/scip/sessions/{pid}/history")
+        assert r.json()["count"] == 1
+
+    def test_record_outcome(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.post(
+            "/api/v3/scip/outcomes/record",
+            json={
+                "patient_id": pid,
+                "instrument": "PHQ9",
+                "total_score": 8.0,
+            },
+        )
+        assert "outcome_id" in r.json()
+
+    def test_record_outcome_unknown_patient(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/outcomes/record",
+            json={"patient_id": "nonexistent", "instrument": "PHQ9", "total_score": 8.0},
+        )
+        assert r.status_code == 404
+
+    def test_record_ae(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.post(
+            "/api/v3/scip/adverse-events/record",
+            json={
+                "patient_id": pid,
+                "event_type": "headache",
+                "description": "mild",
+                "resolved_datetime": "2026-04-10T12:00:00+00:00",
+            },
+        )
+        assert "ae_id" in r.json()
+
+    def test_record_ae_unknown(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/adverse-events/record",
+            json={
+                "patient_id": "nonexistent",
+                "event_type": "x",
+                "description": "y",
+            },
+        )
+        assert r.status_code == 404
+
+
+class TestRecommendPredict:
+    def test_recommend(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/recommend/{pid}")
+        assert len(r.json()["recommendations"]) == 3
+
+    def test_recommend_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/recommend/nonexistent")
+        assert r.status_code == 404
+
+    def test_predict(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/predict/{pid}/alpha_relax")
+        assert r.json()["predicted_response"] == 0.72
+
+    def test_predict_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/predict/nonexistent/x")
+        assert r.status_code == 404
+
+    def test_similar(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        _create_patient(client)
+        r = client.get(f"/api/v3/scip/similar/{pid}")
+        assert len(r.json()["similar_patients"]) >= 1
+
+    def test_similar_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/similar/nonexistent")
+        assert r.status_code == 404
+
+    def test_optimize(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.post(f"/api/v3/scip/optimize/{pid}")
+        assert r.json()["expected_improvement_percent"] > 0
+
+    def test_optimize_unknown(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scip/optimize/nonexistent")
+        assert r.status_code == 404
+
+
+class TestCohorts:
+    def _create_cohort(self, client: TestClient) -> str:
+        r = client.post(
+            "/api/v3/scip/cohorts",
+            json={
+                "name": "My Cohort",
+                "inclusion_criteria": {"age_min": 18},
+            },
+        )
+        return str(r.json()["cohort_id"])
+
+    def test_create(self, client: TestClient) -> None:
+        cid = self._create_cohort(client)
+        assert cid.startswith("coh_")
+
+    def test_demographics(self, client: TestClient) -> None:
+        _create_patient(client, biological_sex="female")
+        _create_patient(client, biological_sex="male")
+        cid = self._create_cohort(client)
+        r = client.get(f"/api/v3/scip/cohorts/{cid}/demographics")
+        body = r.json()
+        assert body["biological_sex_distribution"].get("female") == 1
+
+    def test_demographics_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/cohorts/nonexistent/demographics")
+        assert r.status_code == 404
+
+    def test_outcomes(self, client: TestClient) -> None:
+        cid = self._create_cohort(client)
+        r = client.get(f"/api/v3/scip/cohorts/{cid}/outcomes")
+        assert r.json()["outcome_count"] == 0
+
+    def test_outcomes_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/cohorts/nonexistent/outcomes")
+        assert r.status_code == 404
+
+
+class TestAnalytics:
+    def test_compare(self, client: TestClient) -> None:
+        a = client.post(
+            "/api/v3/scip/cohorts",
+            json={"name": "A", "inclusion_criteria": {}},
+        ).json()["cohort_id"]
+        b = client.post(
+            "/api/v3/scip/cohorts",
+            json={"name": "B", "inclusion_criteria": {}},
+        ).json()["cohort_id"]
+        r = client.post(
+            "/api/v3/scip/analytics/compare",
+            json={"cohort_a": a, "cohort_b": b, "outcome_measure": "PHQ9"},
+        )
+        assert r.json()["significant"] is True
+
+    def test_compare_unknown_cohort(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/analytics/compare",
+            json={"cohort_a": "x", "cohort_b": "y", "outcome_measure": "z"},
+        )
+        assert r.status_code == 404
+
+    def test_causal(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/causal/alpha_relax")
+        assert r.json()["average_treatment_effect"] == 0.55
+
+    def test_effectiveness(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/effectiveness/alpha_relax")
+        assert r.status_code == 200
+
+    def test_rwe_report(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/rwe/report/R1")
+        assert r.json()["report_id"] == "R1"
+
+    def test_rwe_history(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/rwe/history")
+        assert r.json()["total"] == 0
+
+    def test_rwe_protocol(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/rwe/alpha_relax")
+        assert "rwe_score" in r.json()
+
+
+class TestPrivacy:
+    def test_export(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/privacy/export/{pid}")
+        assert r.json()["patient_id"] == pid
+
+    def test_export_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/privacy/export/nonexistent")
+        assert r.status_code == 404
+
+    def test_delete(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/s1/record",
+            json={"patient_id": pid, "protocol_type": "x", "duration_minutes": 10.0},
+        )
+        client.post(
+            "/api/v3/scip/outcomes/record",
+            json={"patient_id": pid, "instrument": "PHQ9", "total_score": 5.0},
+        )
+        r = client.delete(f"/api/v3/scip/privacy/delete/{pid}")
+        body = r.json()
+        assert body["deleted"] is True
+        assert body["sessions_removed"] == 1
+        assert body["outcomes_removed"] == 1
+
+    def test_delete_unknown(self, client: TestClient) -> None:
+        r = client.delete("/api/v3/scip/privacy/delete/nonexistent")
+        assert r.status_code == 404
+
+    def test_audit(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        client.get(f"/api/v3/scip/patients/{pid}")
+        r = client.get(f"/api/v3/scip/privacy/audit/{pid}")
+        assert r.json()["entry_count"] >= 2
+
+    def test_audit_integrity(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        r = client.get(f"/api/v3/scip/privacy/audit/{pid}/integrity")
+        assert r.json()["intact"] is True
+
+
+class TestJobs:
+    def test_submit_cohort_analysis(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "cohort_analysis"},
+        )
+        assert r.json()["status"] == "completed"
+        assert r.json()["result"]["cohort_size"] == 0
+
+    def test_submit_fhir_bulk(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "fhir_bulk_import"},
+        )
+        assert r.json()["result"]["records_imported"] == 0
+
+    def test_submit_generic(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "custom_x"},
+        )
+        assert "note" in r.json()["result"]
+
+    def test_job_status(self, client: TestClient) -> None:
+        submit = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "cohort_analysis"},
+        )
+        jid = submit.json()["job_id"]
+        r = client.get(f"/api/v3/scip/jobs/{jid}/status")
+        assert r.json()["status"] == "completed"
+
+    def test_job_status_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/jobs/nonexistent/status")
+        assert r.status_code == 404
+
+    def test_job_result(self, client: TestClient) -> None:
+        submit = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "cohort_analysis"},
+        )
+        jid = submit.json()["job_id"]
+        r = client.get(f"/api/v3/scip/jobs/{jid}/result")
+        assert "result" in r.json()
+
+    def test_job_result_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/jobs/nonexistent/result")
+        assert r.status_code == 404
+
+    def test_job_result_not_completed(self, client: TestClient) -> None:
+        """Force a job to running state and try to fetch result."""
+        submit = client.post(
+            "/api/v3/scip/jobs/submit",
+            json={"job_type": "cohort_analysis"},
+        )
+        jid = submit.json()["job_id"]
+        scip_module._jobs[jid]["status"] = "running"
+        r = client.get(f"/api/v3/scip/jobs/{jid}/result")
+        assert r.status_code == 400
+
+
+class TestQualityErrors:
+    def test_quality_latest(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/quality/reports/latest")
+        assert "report_id" in r.json()
+
+    def test_quality_by_id(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/quality/reports/R1")
+        assert r.json()["report_id"] == "R1"
+
+    def test_errors_catalog(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/errors/catalog")
+        codes = {e["code"] for e in r.json()["errors"]}
+        assert "SCIP_NOT_FOUND" in codes
