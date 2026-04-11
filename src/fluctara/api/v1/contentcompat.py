@@ -13,6 +13,12 @@ featured, item lookup, recommendations, play tracking, favourites,
 playlists, and category catalogue. Includes the three "library/users"
 client-side aliases the standalone exposes for backwards compatibility.
 
+**Contract-locked American spellings:** the URL paths
+`/favorites/{user_id}/{content_id}` and `/users/{user_id}/favorites`
+plus the JSON response key `"favorites"` use American spelling
+because they MUST match the standalone contract exactly. The internal
+helper variables and prose comments use British (`favourites`).
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real content delivery, NO
   audio streaming, NO real recommendation engine. The catalogue is
@@ -81,89 +87,103 @@ class ContentFormat(StrEnum):
 # -----------------------------------------------------------------------------
 
 
+_DEFAULT_AUDIO_PARAMS: dict[str, int] = {"channels": 2, "sample_rate": 48_000}
+
+
+def _seed_sleep() -> dict[str, Any]:
+    return {
+        "content_id": "sleep_deep_01",
+        "title": "Deep Delta Sleep",
+        "description": "60-minute delta-band sleep induction",
+        "category": ContentCategory.SLEEP.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.BINAURAL_ONLY.value,
+        "duration_minutes": 60,
+        "scpn_layers": [3, 4],
+        "base_frequency": 110.0,
+        "beat_frequency": 2.5,
+        "tags": ["sleep", "delta", "evening"],
+        "author": "Fluctara",
+        "rating": 4.7,
+        "rating_count": 18,
+        "play_count": 0,
+        "featured": True,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_focus() -> dict[str, Any]:
+    return {
+        "content_id": "focus_morning_01",
+        "title": "Morning Beta Boost",
+        "description": "30-minute beta-band morning focus",
+        "category": ContentCategory.FOCUS.value,
+        "difficulty": ContentDifficulty.INTERMEDIATE.value,
+        "format": ContentFormat.PURE_AUDIO.value,
+        "duration_minutes": 30,
+        "scpn_layers": [6, 7],
+        "base_frequency": 220.0,
+        "beat_frequency": 18.0,
+        "tags": ["focus", "morning", "beta"],
+        "author": "Fluctara",
+        "rating": 4.4,
+        "rating_count": 12,
+        "play_count": 0,
+        "featured": True,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_meditation() -> dict[str, Any]:
+    return {
+        "content_id": "med_alpha_01",
+        "title": "Alpha Meditation",
+        "description": "20-minute alpha-band meditation",
+        "category": ContentCategory.MEDITATION.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.GUIDED.value,
+        "duration_minutes": 20,
+        "scpn_layers": [5, 6],
+        "base_frequency": 432.0,
+        "beat_frequency": 10.0,
+        "tags": ["meditation", "alpha", "calm"],
+        "author": "Fluctara",
+        "rating": 4.9,
+        "rating_count": 26,
+        "play_count": 0,
+        "featured": False,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_stress_release() -> dict[str, Any]:
+    return {
+        "content_id": "stress_release_01",
+        "title": "Stress Release",
+        "description": "45-minute stress-relief soundscape",
+        "category": ContentCategory.STRESS_RELIEF.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.AMBIENT.value,
+        "duration_minutes": 45,
+        "scpn_layers": [4, 5],
+        "base_frequency": 174.0,
+        "beat_frequency": 6.0,
+        "tags": ["stress", "relax", "ambient"],
+        "author": "Fluctara",
+        "rating": 4.2,
+        "rating_count": 9,
+        "play_count": 0,
+        "featured": False,
+        "premium": True,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
 def _build_catalogue() -> dict[str, dict[str, Any]]:
-    items: list[dict[str, Any]] = [
-        {
-            "content_id": "sleep_deep_01",
-            "title": "Deep Delta Sleep",
-            "description": "60-minute delta-band sleep induction",
-            "category": ContentCategory.SLEEP.value,
-            "difficulty": ContentDifficulty.BEGINNER.value,
-            "format": ContentFormat.BINAURAL_ONLY.value,
-            "duration_minutes": 60,
-            "scpn_layers": [3, 4],
-            "base_frequency": 110.0,
-            "beat_frequency": 2.5,
-            "tags": ["sleep", "delta", "evening"],
-            "author": "Fluctara",
-            "rating": 4.7,
-            "rating_count": 18,
-            "play_count": 0,
-            "featured": True,
-            "premium": False,
-            "audio_params": {"channels": 2, "sample_rate": 48_000},
-        },
-        {
-            "content_id": "focus_morning_01",
-            "title": "Morning Beta Boost",
-            "description": "30-minute beta-band morning focus",
-            "category": ContentCategory.FOCUS.value,
-            "difficulty": ContentDifficulty.INTERMEDIATE.value,
-            "format": ContentFormat.PURE_AUDIO.value,
-            "duration_minutes": 30,
-            "scpn_layers": [6, 7],
-            "base_frequency": 220.0,
-            "beat_frequency": 18.0,
-            "tags": ["focus", "morning", "beta"],
-            "author": "Fluctara",
-            "rating": 4.4,
-            "rating_count": 12,
-            "play_count": 0,
-            "featured": True,
-            "premium": False,
-            "audio_params": {"channels": 2, "sample_rate": 48_000},
-        },
-        {
-            "content_id": "med_alpha_01",
-            "title": "Alpha Meditation",
-            "description": "20-minute alpha-band meditation",
-            "category": ContentCategory.MEDITATION.value,
-            "difficulty": ContentDifficulty.BEGINNER.value,
-            "format": ContentFormat.GUIDED.value,
-            "duration_minutes": 20,
-            "scpn_layers": [5, 6],
-            "base_frequency": 432.0,
-            "beat_frequency": 10.0,
-            "tags": ["meditation", "alpha", "calm"],
-            "author": "Fluctara",
-            "rating": 4.9,
-            "rating_count": 26,
-            "play_count": 0,
-            "featured": False,
-            "premium": False,
-            "audio_params": {"channels": 2, "sample_rate": 48_000},
-        },
-        {
-            "content_id": "stress_release_01",
-            "title": "Stress Release",
-            "description": "45-minute stress-relief soundscape",
-            "category": ContentCategory.STRESS_RELIEF.value,
-            "difficulty": ContentDifficulty.BEGINNER.value,
-            "format": ContentFormat.AMBIENT.value,
-            "duration_minutes": 45,
-            "scpn_layers": [4, 5],
-            "base_frequency": 174.0,
-            "beat_frequency": 6.0,
-            "tags": ["stress", "relax", "ambient"],
-            "author": "Fluctara",
-            "rating": 4.2,
-            "rating_count": 9,
-            "play_count": 0,
-            "featured": False,
-            "premium": True,
-            "audio_params": {"channels": 2, "sample_rate": 48_000},
-        },
-    ]
+    items = [_seed_sleep(), _seed_focus(), _seed_meditation(), _seed_stress_release()]
     return {item["content_id"]: item for item in items}
 
 

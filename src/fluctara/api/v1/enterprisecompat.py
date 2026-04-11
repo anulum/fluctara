@@ -35,6 +35,8 @@ router = APIRouter(prefix="/api/v3/enterprise", tags=["enterprise"])
 
 @router.get("/status")
 def get_phase25_status() -> dict[str, Any]:
+    # Contract-locked: the JSON key `organizations` matches the
+    # standalone /api/v3/enterprise/status response exactly.
     return {
         "phase": 25,
         "name": "Enterprise & Telehealth",
