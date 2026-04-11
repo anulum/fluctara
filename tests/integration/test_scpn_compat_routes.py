@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SCPN Bridge Compat Routes Tests
+"""Integration tests for the 4 /api/v3/scpn/* compat routes."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.scpncompat as scpn_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    scpn_module._state["dt"] = 0.01
+    scpn_module._state["field_pressure"] = 0.1
+    scpn_module._state["noise_amplitude"] = 0.05
+    scpn_module._state["step_count"] = 0
+    scpn_module._state["phases"] = list(scpn_module._DEFAULT_PHASES)
+
+
+def _expected_state_keys() -> set[str]:
+    return {
+        "time",
+        "phases",
+        "R_global",
+        "is_theurgic",
+        "audio_params",
+        "layer_coherences",
+    }
+
+
+class TestInit:
+    def test_init_default_returns_envelope(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/init", json={})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["success"] is True
+        state = body["state"]
+        assert set(state.keys()) == _expected_state_keys()
+        assert state["time"] == 0.0
+        assert len(state["phases"]) == 16
+        assert len(state["layer_coherences"]) == 16
+        assert 0.0 <= state["R_global"] <= 1.0
+
+    def test_init_custom_params(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/scpn/init",
+            json={"dt": 0.02, "field_pressure": 0.5, "noise_amplitude": 0.1},
+        )
+        assert r.status_code == 200
+        assert scpn_module._state["dt"] == 0.02
+        assert scpn_module._state["field_pressure"] == 0.5
+        assert scpn_module._state["noise_amplitude"] == 0.1
+
+    def test_init_with_initial_phases(self, client: TestClient) -> None:
+        phases = [round(i * 0.1, 6) for i in range(16)]
+        r = client.post("/api/v3/scpn/init", json={"initial_phases": phases})
+        assert r.status_code == 200
+        assert r.json()["state"]["phases"] == phases
+
+    def test_init_wrong_phase_count(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/init", json={"initial_phases": [0.1, 0.2]})
+        assert r.status_code == 400
+        assert "16 values" in r.json()["detail"]
+
+    def test_init_invalid_dt(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/init", json={"dt": 0.0})
+        assert r.status_code == 422
+
+    def test_init_dt_too_large(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/init", json={"dt": 1.0})
+        assert r.status_code == 422
+
+
+class TestEvolve:
+    def test_evolve_advances_step_count(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={})
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 50})
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body.keys()) == _expected_state_keys()
+        assert body["time"] > 0.0
+        assert scpn_module._state["step_count"] == 50
+
+    def test_evolve_method_rk4(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 10, "method": "rk4"})
+        assert r.status_code == 200
+
+    def test_evolve_method_euler(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 10, "method": "euler"})
+        assert r.status_code == 200
+
+    def test_evolve_method_invalid(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 10, "method": "midpoint"})
+        assert r.status_code == 422
+
+    def test_evolve_too_many_steps(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 100000})
+        assert r.status_code == 422
+
+    def test_evolve_zero_steps(self, client: TestClient) -> None:
+        r = client.post("/api/v3/scpn/evolve", json={"n_steps": 0})
+        assert r.status_code == 422
+
+    def test_evolve_progresses_phases(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={})
+        before = client.get("/api/v3/scpn/state").json()["phases"]
+        client.post("/api/v3/scpn/evolve", json={"n_steps": 100})
+        after = client.get("/api/v3/scpn/state").json()["phases"]
+        assert before != after
+
+    def test_evolve_audio_params_shape(self, client: TestClient) -> None:
+        body = client.post("/api/v3/scpn/evolve", json={"n_steps": 10}).json()
+        audio = body["audio_params"]
+        assert {
+            "master_intensity",
+            "binaural_beat_hz",
+            "isochronic_pulse_hz",
+            "spatial_angle_deg",
+            "preset",
+            "theurgic_mode",
+        } <= set(audio.keys())
+        assert audio["preset"] in {"deep_focus", "relaxed"}
+
+
+class TestStep:
+    def test_step_alias_for_evolve(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={})
+        r = client.post("/api/v3/scpn/step", json={"n_steps": 25})
+        assert r.status_code == 200
+        assert scpn_module._state["step_count"] == 25
+
+
+class TestState:
+    def test_state_after_init(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={})
+        r = client.get("/api/v3/scpn/state")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["time"] == 0.0
+        assert len(body["phases"]) == 16
+
+    def test_state_idempotent(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={})
+        client.post("/api/v3/scpn/evolve", json={"n_steps": 5})
+        a = client.get("/api/v3/scpn/state").json()
+        b = client.get("/api/v3/scpn/state").json()
+        assert a == b
+
+    def test_state_theurgic_mode_threshold(self, client: TestClient) -> None:
+        # Force phases to perfect alignment → R_global = 1.0
+        client.post(
+            "/api/v3/scpn/init",
+            json={"initial_phases": [0.0] * 16},
+        )
+        body = client.get("/api/v3/scpn/state").json()
+        assert body["R_global"] == 1.0
+        assert body["is_theurgic"] is True
+
+    def test_state_low_coherence(self, client: TestClient) -> None:
+        # Phases evenly spaced around the circle → R_global ≈ 0
+        spaced = [round(2.0 * math.pi * i / 16, 6) for i in range(16)]
+        client.post("/api/v3/scpn/init", json={"initial_phases": spaced})
+        body = client.get("/api/v3/scpn/state").json()
+        assert body["R_global"] < 0.1
+        assert body["is_theurgic"] is False
