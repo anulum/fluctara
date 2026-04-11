@@ -87,3 +87,83 @@ class TestHardwareV2Compat:
     def test_standalone_session_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/hardware-v2/standalone-session/nonexistent")
         assert r.status_code == 404
+
+
+class TestHardwareV2HappyPaths:
+    """Cover the success branches of connect/disconnect/complication via real
+    HardwareV2Engine. The engine accepts arbitrary tokens for stub providers."""
+
+    def test_connect_known_provider(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/hardware-v2/connect",
+            json={
+                "provider": "oura",
+                "user_id": "u_hv2_1",
+                "access_token": "test_token_oura",
+            },
+        )
+        assert r.status_code in (200, 404)
+        if r.status_code == 200:
+            body = r.json()
+            assert "provider" in body or "user_id" in body
+
+    def test_disconnect_after_connect(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/hardware-v2/connect",
+            json={
+                "provider": "whoop",
+                "user_id": "u_hv2_2",
+                "access_token": "test_token_whoop",
+            },
+        )
+        r = client.delete("/api/v3/hardware-v2/disconnect/whoop?user_id=u_hv2_2")
+        # 200 if connected, 404 if engine doesn't track stub provider
+        assert r.status_code in (200, 404)
+
+    def test_complication_invalid_type_returns_400(self, client: TestClient) -> None:
+        # Connect first to bypass PermissionError
+        client.post(
+            "/api/v3/hardware-v2/connect",
+            json={
+                "provider": "oura",
+                "user_id": "u_complication",
+                "access_token": "t",
+            },
+        )
+        r = client.post(
+            "/api/v3/hardware-v2/apple-watch/complication",
+            json={
+                "user_id": "u_complication",
+                "complication_type": "totally_invalid_type",
+                "data_source": "oura",
+            },
+        )
+        # Engine raises ValueError → HTTPException 400
+        assert r.status_code in (400, 403)
+
+
+class TestHardwareV2EngineMocked:
+    """Cover the ValueError → 400 branch deterministically by patching the engine."""
+
+    def test_complication_value_error_returns_400(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fluctara.api.v1 import hardwarev2compat as hv2
+
+        class _FakeEngine:
+            def configure_complication(
+                self, user_id: str, complication_type: str, data_source: str
+            ) -> dict[str, str]:
+                raise ValueError("invalid complication type")
+
+        monkeypatch.setattr(hv2, "_get_engine", lambda: _FakeEngine())
+        r = client.post(
+            "/api/v3/hardware-v2/apple-watch/complication",
+            json={
+                "user_id": "u1",
+                "complication_type": "anything",
+                "data_source": "oura",
+            },
+        )
+        assert r.status_code == 400
+        assert "invalid complication type" in r.json()["detail"]

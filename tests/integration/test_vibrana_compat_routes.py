@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+import fluctara.api.v1.vibrana as vibrana_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -21,6 +22,12 @@ def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
+
+
+@pytest.fixture(autouse=True)
+def reset_engine() -> None:
+    """Reset module-level engine cache so each test starts with a clean state."""
+    vibrana_module._engine = None
 
 
 class TestVibranaCompat:
@@ -89,3 +96,79 @@ class TestVibranaCompat:
     def test_colors_unknown_mode(self, client: TestClient) -> None:
         r = client.get("/api/v1/vibrana/colors/BOGUS")
         assert r.status_code == 400
+
+
+class TestVibranaExisting:
+    """Coverage for the pre-existing /api/v1/vibrana routes."""
+
+    def test_modes(self, client: TestClient) -> None:
+        r = client.get("/api/v1/vibrana/modes")
+        assert r.status_code == 200
+        assert "modes" in r.json()
+        assert len(r.json()["modes"]) >= 5
+
+    def test_patterns(self, client: TestClient) -> None:
+        r = client.get("/api/v1/vibrana/patterns")
+        assert r.status_code == 200
+        assert "patterns" in r.json()
+
+    def test_configure(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v1/vibrana/configure",
+            json={"mode": "healing", "pattern": "thirteen_fold"},
+        )
+        assert r.status_code == 200
+
+    def test_session_start(self, client: TestClient) -> None:
+        r = client.post("/api/v1/vibrana/session/start")
+        assert r.status_code == 200
+
+    def test_session_stop(self, client: TestClient) -> None:
+        client.post("/api/v1/vibrana/session/start")
+        r = client.post("/api/v1/vibrana/session/stop")
+        assert r.status_code == 200
+
+    def test_sync(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v1/vibrana/sync",
+            json={"audio_freq": 10.0, "coherence": 0.5},
+        )
+        assert r.status_code == 200
+
+    def test_geometry_default(self, client: TestClient) -> None:
+        r = client.get("/api/v1/vibrana/geometry")
+        assert r.status_code == 200
+
+    def test_geometry_with_pattern(self, client: TestClient) -> None:
+        r = client.get("/api/v1/vibrana/geometry?pattern=thirteen_fold")
+        assert r.status_code == 200
+
+    def test_state(self, client: TestClient) -> None:
+        r = client.get("/api/v1/vibrana/state")
+        assert r.status_code == 200
+
+    def test_audio_generation(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Audio generation route — Rust audio engine mocked with NumPy stub."""
+        from typing import Any
+
+        import numpy as np
+        from numpy.typing import NDArray
+
+        from fluctara.vibrana.engine import VIBRANAEngine
+
+        def _fake_generate_audio(
+            self: VIBRANAEngine, duration_s: float, sample_rate: int
+        ) -> tuple[NDArray[Any], NDArray[Any]]:
+            n = int(duration_s * sample_rate)
+            t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float32)
+            return np.sin(2 * np.pi * 440 * t), np.sin(2 * np.pi * 442 * t)
+
+        monkeypatch.setattr(VIBRANAEngine, "generate_audio", _fake_generate_audio)
+
+        r = client.post(
+            "/api/v1/vibrana/audio",
+            json={"duration_s": 0.5, "sample_rate": 8000, "bit_depth": 16},
+        )
+        assert r.status_code == 200
+        assert r.headers["content-type"] == "audio/wav"
+        assert r.content[:4] == b"RIFF"

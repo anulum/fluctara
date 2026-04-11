@@ -200,6 +200,21 @@ def start_session(req: StartSessionRequest) -> Any:
     return _get_inmem().start_session(req.user_id, req.device, req.protocol)
 
 
+@router.get("/session/active")
+def list_active_sessions() -> Any:
+    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
+    active = [s for s in sessions if not s.get("ended_at")]
+    return {"sessions": active}
+
+
+@router.get("/sessions/active")
+def list_active_sessions_alias() -> Any:
+    """Standalone-compatible plural alias for /session/active."""
+    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
+    active = [s for s in sessions if not s.get("ended_at")]
+    return {"sessions": active}
+
+
 @router.post("/session/{session_id}/stop")
 def stop_session(session_id: str) -> Any:
     try:
@@ -214,21 +229,6 @@ def get_session(session_id: str) -> Any:
         return _get_inmem().get_session(session_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
-
-
-@router.get("/session/active")
-def list_active_sessions() -> Any:
-    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
-    active = [s for s in sessions if not s.get("ended_at")]
-    return {"sessions": active}
-
-
-@router.get("/sessions/active")
-def list_active_sessions_alias() -> Any:
-    """Standalone-compatible plural alias for /session/active."""
-    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
-    active = [s for s in sessions if not s.get("ended_at")]
-    return {"sessions": active}
 
 
 # --- Analysis ---

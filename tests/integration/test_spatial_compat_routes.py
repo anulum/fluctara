@@ -106,3 +106,23 @@ class TestSpatialCompat:
             },
         )
         assert r.status_code == 400
+
+    def test_scene_create_invalid_palette(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/spatial/scene/create",
+            json={
+                "scene_type": "immersive",
+                "frequency": 10.0,
+                "geometry": "flower_of_life",
+                "color_palette": "BOGUS_PALETTE",
+                "intensity": 0.7,
+            },
+        )
+        assert r.status_code == 400
+
+    def test_animate_unknown_scene(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/spatial/scene/nonexistent/animate",
+            json={"delta_time": 0.05},
+        )
+        assert r.status_code == 404

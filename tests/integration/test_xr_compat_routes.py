@@ -126,3 +126,64 @@ class TestXRCompat:
             json={"user_id": "u1"},
         )
         assert r.status_code == 404
+
+
+class TestXRSessionErrorPaths:
+    def test_spatial_audio_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/nonexistent/spatial-audio",
+            json={"azimuth": 0.0, "elevation": 0.0, "distance": 1.0},
+        )
+        assert r.status_code == 404
+
+    def test_audio_source_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/nonexistent/audio-source",
+            json={"source_type": "ambient", "frequency_hz": 220.0, "amplitude": 0.5},
+        )
+        assert r.status_code == 404
+
+    def test_eye_tracking_record_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/eye-tracking/record",
+            json={"session_id": "nonexistent", "fixations": []},
+        )
+        assert r.status_code == 404
+
+    def test_eye_tracking_analysis_empty(self, client: TestClient) -> None:
+        # Sessions exist via the lifecycle test, but analysis on a fresh
+        # session id returns the empty branch
+        r = client.get("/api/v3/xr/eye-tracking/no_records_session/analysis")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["fixation_count"] == 0
+        assert body["average_duration_ms"] == 0.0
+
+
+class TestXRSocialRoomEdgeCases:
+    def test_room_full(self, client: TestClient) -> None:
+        # Create with max_participants=1, host already counts
+        r = client.post(
+            "/api/v3/xr/social/room/create",
+            json={"user_id": "host", "name": "Tiny", "max_participants": 1},
+        )
+        room_id = r.json()["room_id"]
+        r2 = client.post(
+            f"/api/v3/xr/social/room/{room_id}/join",
+            json={"user_id": "guest"},
+        )
+        assert r2.status_code == 409
+
+    def test_room_join_idempotent(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/social/room/create",
+            json={"user_id": "host", "name": "Idem", "max_participants": 4},
+        )
+        room_id = r.json()["room_id"]
+        # Host already in participants — covers the no-op branch
+        r2 = client.post(
+            f"/api/v3/xr/social/room/{room_id}/join",
+            json={"user_id": "host"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["participants"].count("host") == 1

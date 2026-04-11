@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+import fluctara.api.v1.focuscalmcompat as focuscalm_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -21,6 +22,13 @@ def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    focuscalm_module._devices.clear()
+    focuscalm_module._sessions.clear()
+    focuscalm_module._calibrations.clear()
 
 
 class TestFocusCalmCompat:
@@ -84,4 +92,45 @@ class TestFocusCalmCompat:
 
     def test_disconnect_unknown(self, client: TestClient) -> None:
         r = client.post("/api/v1/focuscalm/disconnect?device_id=nonexistent")
+        assert r.status_code == 404
+
+
+class TestFocusCalmEdgeCases:
+    def test_disconnect_all_no_arg(self, client: TestClient) -> None:
+        # Connect at least one device first
+        client.post("/api/v1/focuscalm/connect", json={"user_id": "u1"})
+        client.post("/api/v1/focuscalm/connect", json={"user_id": "u2"})
+        # Disconnect without device_id parameter — covers the disconnect-all branch
+        r = client.post("/api/v1/focuscalm/disconnect")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["disconnected"] is True
+        assert "removed_count" in body
+
+    def test_calibrate_unknown_device(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v1/focuscalm/calibrate?device_id=nonexistent",
+            json={"user_id": "u1", "duration_seconds": 30},
+        )
+        assert r.status_code == 404
+
+    def test_calibrate_no_device_id(self, client: TestClient) -> None:
+        # Calibrate without device_id — covers the no-device-id branch
+        r = client.post(
+            "/api/v1/focuscalm/calibrate",
+            json={"user_id": "u1", "duration_seconds": 30},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["device_id"] == "fc_default"
+
+    def test_session_stop_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v1/focuscalm/session/stop",
+            json={"session_id": "nonexistent_session"},
+        )
+        assert r.status_code == 404
+
+    def test_get_device_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v1/focuscalm/device/nonexistent_device")
         assert r.status_code == 404
