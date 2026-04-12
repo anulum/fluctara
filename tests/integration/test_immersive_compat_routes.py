@@ -12,12 +12,15 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.immersive.compat import get_immersive_compat_service
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    # Reduce sample rate so audio generation fits within CI's 30s timeout.
+    get_immersive_compat_service()._sample_rate = 500
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
@@ -35,7 +38,7 @@ class TestImmersiveCompat:
     def test_spatial_audio_orbit(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/spatial-audio",
-            json={"duration_minutes": 0.05, "journey_type": "orbit", "base_frequency": 200},
+            json={"duration_minutes": 1, "journey_type": "orbit", "base_frequency": 200},
         )
         assert r.status_code == 200
         assert r.headers["content-type"] == "audio/wav"
@@ -52,7 +55,7 @@ class TestImmersiveCompat:
     def test_colored_noise_pink(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/colored-noise",
-            json={"duration_minutes": 0.05, "noise_color": "pink", "volume": 0.3},
+            json={"duration_minutes": 1, "noise_color": "pink", "volume": 0.3},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -60,7 +63,7 @@ class TestImmersiveCompat:
     def test_colored_noise_brown(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/colored-noise",
-            json={"duration_minutes": 0.05, "noise_color": "brown", "volume": 0.5},
+            json={"duration_minutes": 1, "noise_color": "brown", "volume": 0.5},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -68,7 +71,7 @@ class TestImmersiveCompat:
     def test_asmr(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/asmr",
-            json={"duration_minutes": 0.05, "trigger_type": "rain", "intensity": 0.5},
+            json={"duration_minutes": 5, "trigger_type": "rain", "intensity": 0.5},  # ge=5
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -76,7 +79,7 @@ class TestImmersiveCompat:
     def test_journey(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/journey",
-            json={"duration_minutes": 0.05, "theme": "forest", "intensity": 0.6},
+            json={"duration_minutes": 10, "theme": "forest", "intensity": 0.6},  # ge=10
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
