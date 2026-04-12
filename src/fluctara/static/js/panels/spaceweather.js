@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Space Weather Panel (Phase 6)
 window.spaceweatherPanel = {
     async activate() {
         await Promise.all([this._loadCurrent(), this._loadAlerts(), this._loadRecommendations()]);

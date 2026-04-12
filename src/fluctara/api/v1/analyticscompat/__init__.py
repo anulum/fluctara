@@ -15,7 +15,7 @@ and ``_calc_streak`` for state reset and direct assertions.
 from __future__ import annotations
 
 # Import aliases module so the alias routes register on the shared router.
-from . import aliases as _aliases  # noqa: F401
+from . import aliases as _aliases  # noqa: F401 — side-effect import: registers alias routes on the shared router
 
 # Re-export router (used by LazyRouter in registry.py).
 from .routes import router
