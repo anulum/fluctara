@@ -13,7 +13,7 @@ from fluctara.sleep.advanced_sleep_compat import get_advanced_sleep_compat_servi
 
 
 def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(client, monkeypatch):
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 500)
+    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
 
     status = client.get("/api/v3/advanced-sleep/status")
     assert status.status_code == 200
@@ -40,7 +40,7 @@ def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(client, 
 
 
 def test_advanced_sleep_routes_support_chronotype_and_generic_session(client, monkeypatch):
-    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 500)
+    monkeypatch.setattr(get_advanced_sleep_compat_service(), "_sample_rate", 100)
 
     chronotype = client.post("/api/v3/advanced-sleep/chronotype/assess", json={"meq_score": 50})
     assert chronotype.status_code == 200

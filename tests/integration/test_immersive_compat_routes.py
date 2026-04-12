@@ -20,7 +20,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     # Reduce sample rate so audio generation fits within CI's 30s timeout.
-    get_immersive_compat_service()._sample_rate = 500
+    get_immersive_compat_service()._sample_rate = 100
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c

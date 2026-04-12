@@ -25,14 +25,16 @@ def test_record_session(client):
 
 
 def test_get_metrics(client):
-    client.post(
+    seed = client.post(
         "/api/v1/analytics/sessions/record",
         json={
             "user_id": "u1",
+            "protocol_type": "focus",
             "duration_seconds": 600,
             "completed": True,
         },
     )
+    assert seed.status_code == 200, f"seed failed: {seed.text}"
     r = client.get("/api/v1/analytics/metrics")
     assert r.status_code == 200
     data = r.json()
