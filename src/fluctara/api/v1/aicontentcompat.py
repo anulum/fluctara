@@ -1,0 +1,490 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — AI Content Generation Standalone Compatibility (Batch C)
+"""Standalone-compatible /api/v5/ai-content/* routes.
+
+Ports the 8 routes exposed by `ai_content_generator.py` in the CCW
+standalone application. The compat layer keeps an in-memory content
+store and active session table, and generates meditation-style scripts
+deterministically from a curated template library — no LLM dependency at
+the route layer.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v5/ai-content", tags=["ai-content"])
+
+
+class SessionIntent(StrEnum):
+    RELAXATION = "relaxation"
+    FOCUS = "focus"
+    SLEEP = "sleep"
+    MEDITATION = "meditation"
+    CREATIVITY = "creativity"
+    ENERGY = "energy"
+    STRESS_RELIEF = "stress_relief"
+    DEEP_WORK = "deep_work"
+    RECOVERY = "recovery"
+    EXPLORATION = "exploration"
+
+
+class ContentType(StrEnum):
+    GUIDED_MEDITATION = "guided_meditation"
+    BREATHING_GUIDE = "breathing_guide"
+    VISUALIZATION = "visualization"
+    AFFIRMATION = "affirmation"
+    BODY_SCAN = "body_scan"
+    AMBIENT_NARRATIVE = "ambient_narrative"
+    SOUNDSCAPE_DESCRIPTION = "soundscape_description"
+    PROTOCOL_INSTRUCTIONS = "protocol_instructions"
+
+
+class BiometricState(StrEnum):
+    STRESSED = "stressed"
+    ANXIOUS = "anxious"
+    CALM = "calm"
+    RELAXED = "relaxed"
+    FOCUSED = "focused"
+    DROWSY = "drowsy"
+    ALERT = "alert"
+    FLOW = "flow"
+    UNKNOWN = "unknown"
+
+
+_MEDITATION_OPENINGS: tuple[str, ...] = (
+    "Find a comfortable position and allow your eyes to gently close.",
+    "Take a moment to settle into your space, feeling the support beneath you.",
+    "Begin by noticing the natural rhythm of your breath.",
+    "Let your attention draw inward, leaving the outside world behind.",
+    "As you settle into stillness, notice the sensations in your body.",
+)
+
+_BREATHING_PATTERNS: dict[str, dict[str, int]] = {
+    "relaxation": {"inhale": 4, "hold": 4, "exhale": 6, "pause": 2},
+    "focus": {"inhale": 4, "hold": 7, "exhale": 8, "pause": 0},
+    "energy": {"inhale": 3, "hold": 0, "exhale": 3, "pause": 0},
+    "sleep": {"inhale": 4, "hold": 7, "exhale": 8, "pause": 4},
+    "stress_relief": {"inhale": 4, "hold": 4, "exhale": 8, "pause": 2},
+}
+
+_VISUALIZATION_THEMES: dict[str, list[str]] = {
+    "relaxation": ["floating on calm water", "warm sunlight", "peaceful garden", "mountain lake"],
+    "focus": ["crystal clarity", "laser beam", "still water", "single candle flame"],
+    "sleep": ["soft clouds", "starry night", "gentle waves", "cozy warmth"],
+    "creativity": ["infinite space", "colours dancing", "flowing river", "morphing shapes"],
+    "energy": ["rising sun", "electric current", "wind in sails", "mountain summit"],
+}
+
+_DEFAULT_FREQUENCIES: dict[str, dict[str, float]] = {
+    "relaxation": {"carrier": 136.1, "binaural": 10.0, "isochronic": 8.0},
+    "focus": {"carrier": 256.0, "binaural": 15.0, "isochronic": 14.0},
+    "sleep": {"carrier": 110.0, "binaural": 3.0, "isochronic": 2.5},
+    "meditation": {"carrier": 432.0, "binaural": 6.0, "isochronic": 5.0},
+    "creativity": {"carrier": 285.0, "binaural": 7.5, "isochronic": 7.0},
+    "energy": {"carrier": 396.0, "binaural": 18.0, "isochronic": 16.0},
+    "stress_relief": {"carrier": 174.0, "binaural": 9.0, "isochronic": 8.0},
+    "deep_work": {"carrier": 320.0, "binaural": 16.0, "isochronic": 15.0},
+    "recovery": {"carrier": 144.0, "binaural": 4.0, "isochronic": 3.5},
+    "exploration": {"carrier": 210.0, "binaural": 11.0, "isochronic": 10.0},
+}
+
+_LOCK = RLock()
+_content_store: dict[str, dict[str, Any]] = {}
+_active_sessions: dict[str, dict[str, Any]] = {}
+
+
+class BiometricContext(BaseModel):
+    heart_rate: float | None = Field(None, ge=30.0, le=200.0)
+    hrv: float | None = Field(None, ge=0.0, le=300.0)
+    coherence: float | None = Field(None, ge=0.0, le=1.0)
+    breath_rate: float | None = Field(None, ge=4.0, le=30.0)
+    eeg_alpha_power: float | None = Field(None, ge=0.0, le=100.0)
+    eeg_theta_power: float | None = Field(None, ge=0.0, le=100.0)
+    eeg_gamma_power: float | None = Field(None, ge=0.0, le=100.0)
+    stress_index: float | None = Field(None, ge=0.0, le=100.0)
+    relaxation_index: float | None = Field(None, ge=0.0, le=100.0)
+
+
+class ContentGenerationRequest(BaseModel):
+    user_id: str
+    intent: SessionIntent
+    content_type: ContentType = ContentType.GUIDED_MEDITATION
+    duration_minutes: float = Field(20.0, ge=5.0, le=120.0)
+    biometric_context: BiometricContext | None = None
+    user_preferences: dict[str, Any] | None = None
+    include_breathing: bool = True
+    include_visualization: bool = True
+    voice_style: str = "calm"
+    pacing: str = "moderate"
+
+
+class RealTimeAdaptation(BaseModel):
+    session_id: str
+    biometric_context: BiometricContext
+    current_segment: int = 0
+    time_elapsed_seconds: float = 0.0
+
+
+class DynamicMixRequest(BaseModel):
+    user_id: str
+    intent: SessionIntent
+    biometric_context: BiometricContext
+
+
+class SessionStartQuery(BaseModel):
+    content_id: str
+    user_id: str
+
+
+class SessionCompleteBody(BaseModel):
+    feedback: dict[str, Any] | None = None
+
+
+def _detect_state(bio: BiometricContext | None) -> BiometricState:
+    if bio is None:
+        return BiometricState.UNKNOWN
+    if bio.stress_index is not None and bio.stress_index > 70:
+        return BiometricState.STRESSED
+    if bio.coherence is not None and bio.coherence > 0.8:
+        return BiometricState.FLOW
+    if bio.hrv is not None and bio.hrv < 30:
+        return BiometricState.ANXIOUS
+    if bio.eeg_alpha_power is not None and bio.eeg_alpha_power > 60:
+        return BiometricState.RELAXED
+    if bio.eeg_theta_power is not None and bio.eeg_theta_power > 60:
+        return BiometricState.DROWSY
+    if bio.eeg_gamma_power is not None and bio.eeg_gamma_power > 50:
+        return BiometricState.FOCUSED
+    if bio.relaxation_index is not None and bio.relaxation_index > 60:
+        return BiometricState.CALM
+    return BiometricState.ALERT
+
+
+def _generate_script(
+    intent: SessionIntent,
+    duration_minutes: float,
+    include_breathing: bool,
+    include_visualization: bool,
+    state: BiometricState,
+) -> tuple[str, list[dict[str, Any]]]:
+    opening_index = int(duration_minutes) % len(_MEDITATION_OPENINGS)
+    opening = _MEDITATION_OPENINGS[opening_index]
+    segments: list[dict[str, Any]] = [
+        {
+            "index": 0,
+            "type": "opening",
+            "text": opening,
+            "duration_seconds": 30.0,
+            "adaptation_point": False,
+        }
+    ]
+    if include_breathing and intent.value in _BREATHING_PATTERNS:
+        pattern = _BREATHING_PATTERNS[intent.value]
+        segments.append(
+            {
+                "index": 1,
+                "type": "breathing",
+                "text": (
+                    f"Breathe in for {pattern['inhale']}, hold for {pattern['hold']}, "
+                    f"out for {pattern['exhale']}, pause for {pattern['pause']}."
+                ),
+                "duration_seconds": 60.0,
+                "adaptation_point": True,
+                "pattern": pattern,
+            }
+        )
+    if include_visualization and intent.value in _VISUALIZATION_THEMES:
+        themes = _VISUALIZATION_THEMES[intent.value]
+        theme = themes[int(duration_minutes) % len(themes)]
+        segments.append(
+            {
+                "index": len(segments),
+                "type": "visualization",
+                "text": f"Picture yourself immersed in {theme}. Let it fill your awareness.",
+                "duration_seconds": 90.0,
+                "adaptation_point": True,
+                "theme": theme,
+            }
+        )
+    segments.append(
+        {
+            "index": len(segments),
+            "type": "closing",
+            "text": "When you are ready, gently return your awareness to the room.",
+            "duration_seconds": 30.0,
+            "adaptation_point": False,
+        }
+    )
+    script = f"[{state.value}] " + " ".join(seg["text"] for seg in segments)
+    return script, segments
+
+
+def _audio_parameters(intent: SessionIntent) -> dict[str, Any]:
+    freqs = _DEFAULT_FREQUENCIES.get(intent.value, _DEFAULT_FREQUENCIES["relaxation"])
+    return dict(freqs)
+
+
+def _breathing_guide(intent: SessionIntent, duration_minutes: float) -> dict[str, Any] | None:
+    pattern = _BREATHING_PATTERNS.get(intent.value)
+    if pattern is None:
+        return None
+    cycle_seconds = sum(pattern.values())
+    cycles = int((duration_minutes * 60) / max(cycle_seconds, 1))
+    return {"pattern": pattern, "cycle_seconds": cycle_seconds, "total_cycles": cycles}
+
+
+def _visualization_prompts(intent: SessionIntent) -> list[str] | None:
+    themes = _VISUALIZATION_THEMES.get(intent.value)
+    if themes is None:
+        return None
+    return [f"Imagine {theme}" for theme in themes]
+
+
+# -----------------------------------------------------------------------------
+# Routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/generate")
+def generate_content(request: ContentGenerationRequest) -> dict[str, Any]:
+    content_id = uuid.uuid4().hex[:16]
+    state = _detect_state(request.biometric_context)
+    script, segments = _generate_script(
+        request.intent,
+        request.duration_minutes,
+        request.include_breathing,
+        request.include_visualization,
+        state,
+    )
+    audio_parameters = _audio_parameters(request.intent)
+    audio_parameters["voice_style"] = request.voice_style
+    audio_parameters["pacing"] = request.pacing
+    adaptation_hooks = [
+        {
+            "segment_index": i,
+            "trigger_conditions": {
+                "coherence_below": 0.4,
+                "stress_above": 60.0,
+                "drowsiness_above": 70.0,
+            },
+            "adaptation_type": "content_shift",
+        }
+        for i, seg in enumerate(segments)
+        if seg.get("adaptation_point")
+    ]
+    content = {
+        "content_id": content_id,
+        "user_id": request.user_id,
+        "intent": request.intent.value,
+        "content_type": request.content_type.value,
+        "script": script,
+        "segments": segments,
+        "audio_parameters": audio_parameters,
+        "breathing_guide": (
+            _breathing_guide(request.intent, request.duration_minutes)
+            if request.include_breathing
+            else None
+        ),
+        "visualization_prompts": (
+            _visualization_prompts(request.intent) if request.include_visualization else None
+        ),
+        "adaptation_hooks": adaptation_hooks,
+        "estimated_duration_minutes": request.duration_minutes,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "detected_state": state.value,
+    }
+    with _LOCK:
+        _content_store[content_id] = content
+    return content
+
+
+@router.post("/adapt")
+def adapt_in_realtime(request: RealTimeAdaptation) -> dict[str, Any]:
+    with _LOCK:
+        session = _active_sessions.get(request.session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found")
+    state = _detect_state(request.biometric_context)
+    adapted_parameters: dict[str, Any] = {}
+    recommendation = "Continue with current content"
+    audio_adjustment: dict[str, Any] | None = None
+    bio = request.biometric_context
+    if bio.stress_index is not None and bio.stress_index > 60:
+        audio_adjustment = {
+            "action": "deepen_relaxation",
+            "binaural_target": 6.0,
+            "volume_adjustment": -0.1,
+            "add_nature_sounds": True,
+        }
+        recommendation = "Stress detected - deepening relaxation frequencies"
+    elif bio.coherence is not None and bio.coherence > 0.7:
+        audio_adjustment = {"action": "maintain_flow", "keep_current": True}
+        recommendation = "High coherence - maintaining current state"
+    breathing_adjustment: dict[str, Any] | None = None
+    if bio.breath_rate is not None and bio.breath_rate > 16:
+        breathing_adjustment = {
+            "extend_exhale": True,
+            "new_pattern": {"inhale": 4, "hold": 2, "exhale": 8, "pause": 2},
+            "prompt": "Let's slow down the breath together.",
+        }
+    next_segment_script: str | None = None
+    content = session.get("content")
+    if (
+        content
+        and request.current_segment < len(content["segments"]) - 1
+        and state == BiometricState.STRESSED
+    ):
+        next_segment_script = (
+            "I notice some tension. That is completely okay. Let us take a moment to release "
+            "it together. Breathe deeply and let your shoulders drop."
+        )
+    return {
+        "session_id": request.session_id,
+        "adapted_parameters": adapted_parameters,
+        "next_segment_script": next_segment_script,
+        "breathing_adjustment": breathing_adjustment,
+        "audio_adjustment": audio_adjustment,
+        "recommendation": recommendation,
+        "detected_state": state.value,
+    }
+
+
+@router.post("/dynamic-mix")
+def dynamic_mix(request: DynamicMixRequest) -> dict[str, Any]:
+    frequencies = _audio_parameters(request.intent)
+    state = _detect_state(request.biometric_context)
+    layer_weights = {
+        "carrier": 0.7,
+        "binaural": 0.5,
+        "isochronic": 0.3,
+        "nature": 0.2,
+        "ambient": 0.15,
+    }
+    if state == BiometricState.STRESSED:
+        layer_weights["nature"] = 0.4
+        layer_weights["binaural"] = 0.6
+        layer_weights["isochronic"] = 0.2
+    elif state == BiometricState.FOCUSED:
+        layer_weights["binaural"] = 0.7
+        layer_weights["nature"] = 0.1
+    elif state == BiometricState.DROWSY and request.intent != SessionIntent.SLEEP:
+        layer_weights["isochronic"] = 0.5
+        frequencies["binaural"] = 14.0
+    volume_adjustments = {"master": 1.0, "carrier": 0.8, "binaural": 0.6, "ambient": 0.3}
+    coherence = request.biometric_context.coherence
+    if coherence is not None and coherence > 0.7:
+        volume_adjustments["master"] = 0.9
+    reasoning = (
+        f"State detected: {state.value}. "
+        f"Optimizing for {request.intent.value} with "
+        f"{frequencies['binaural']}Hz binaural and {frequencies['carrier']}Hz carrier."
+    )
+    return {
+        "recommended_carrier": frequencies["carrier"],
+        "recommended_binaural": frequencies["binaural"],
+        "recommended_isochronic": frequencies.get("isochronic"),
+        "volume_adjustments": volume_adjustments,
+        "layer_weights": layer_weights,
+        "reasoning": reasoning,
+        "detected_state": state.value,
+    }
+
+
+@router.get("/content/{content_id}")
+def get_content(content_id: str) -> dict[str, Any]:
+    with _LOCK:
+        content = _content_store.get(content_id)
+    if content is None:
+        raise HTTPException(404, "Content not found")
+    return content
+
+
+@router.post("/session/start")
+def start_session(payload: SessionStartQuery) -> dict[str, Any]:
+    with _LOCK:
+        content = _content_store.get(payload.content_id)
+        if content is None:
+            raise HTTPException(404, "Content not found")
+        session_id = uuid.uuid4().hex[:16]
+        _active_sessions[session_id] = {
+            "content_id": payload.content_id,
+            "content": content,
+            "user_id": payload.user_id,
+            "started_at": datetime.now(UTC).isoformat(),
+            "current_segment": 0,
+            "adaptations_applied": [],
+        }
+    return {
+        "session_id": session_id,
+        "content_id": payload.content_id,
+        "status": "started",
+        "first_segment": content["segments"][0] if content["segments"] else None,
+        "audio_parameters": content["audio_parameters"],
+    }
+
+
+@router.post("/session/{session_id}/complete")
+def complete_session(session_id: str, body: SessionCompleteBody | None = None) -> dict[str, Any]:
+    with _LOCK:
+        session = _active_sessions.pop(session_id, None)
+    if session is None:
+        raise HTTPException(404, "Session not found")
+    try:
+        started = datetime.fromisoformat(session["started_at"])
+        duration_minutes = (datetime.now(UTC) - started).total_seconds() / 60.0
+    except (KeyError, ValueError):
+        duration_minutes = 0.0
+    return {
+        "session_id": session_id,
+        "status": "completed",
+        "duration_minutes": round(duration_minutes, 3),
+        "segments_completed": session.get("current_segment", 0) + 1,
+        "adaptations_applied": len(session.get("adaptations_applied", [])),
+        "feedback_received": bool(body and body.feedback),
+    }
+
+
+@router.get("/templates")
+def get_templates() -> dict[str, Any]:
+    return {
+        "intents": [i.value for i in SessionIntent],
+        "content_types": [c.value for c in ContentType],
+        "voice_styles": ["calm", "warm", "neutral", "energetic"],
+        "pacing_options": ["slow", "moderate", "fast"],
+        "duration_range": {"min": 5, "max": 120},
+        "features": {
+            "breathing_guides": True,
+            "visualizations": True,
+            "real_time_adaptation": True,
+            "dynamic_audio_mixing": True,
+        },
+    }
+
+
+@router.get("/state-mapping")
+def get_state_mapping() -> dict[str, Any]:
+    return {
+        "states": [s.value for s in BiometricState],
+        "detection_criteria": {
+            BiometricState.STRESSED.value: "stress_index > 70",
+            BiometricState.FLOW.value: "coherence > 0.8",
+            BiometricState.ANXIOUS.value: "hrv < 30",
+            BiometricState.RELAXED.value: "eeg_alpha_power > 60",
+            BiometricState.DROWSY.value: "eeg_theta_power > 60",
+            BiometricState.FOCUSED.value: "eeg_gamma_power > 50",
+            BiometricState.CALM.value: "relaxation_index > 60",
+        },
+    }

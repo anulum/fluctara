@@ -1,0 +1,622 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Phase 57 Real-time Collaboration Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/collab-msg/* routes.
+
+Mirrors the contract surface of CCW Standalone Phase 57 real-time
+collaboration & messaging — channel CRUD, direct messages, message
+send/edit/delete, reactions, pins, search, presence, typing
+indicators, and notification preferences.
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real WebSocket fan-out, NO
+  push delivery, NO server-sent events, NO pub/sub. The standalone
+  service exposes WebSockets which are intentionally NOT mirrored
+  here (REST shim only).
+- All state is in-memory and process-local. Restart wipes all
+  channels, messages, presence, typing indicators, and notification
+  preferences.
+- No real authentication, RBAC, or access control beyond the
+  channel-membership check on send. Sender identity is taken on
+  trust from the request body.
+- Search is a naive substring match capped at 50 results — NO
+  full-text indexing, NO ranking, NO fuzzy match.
+- Presence/typing are state-only — there is NO timeout sweep, NO
+  heartbeat, NO automatic offline transition.
+- Tests verify SHAPE only — they do NOT verify delivery semantics,
+  ordering guarantees under concurrency, or push fan-out behaviour.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/collab-msg", tags=["collab-msg"])
+
+
+# -----------------------------------------------------------------------------
+# Enums — match standalone phase57_realtime_collab module
+# -----------------------------------------------------------------------------
+
+
+class ChannelType(StrEnum):
+    PUBLIC = "public"
+    PRIVATE = "private"
+    DIRECT = "direct"
+    ANNOUNCEMENT = "announcement"
+
+
+class MessageType(StrEnum):
+    TEXT = "text"
+    SYSTEM = "system"
+    FILE = "file"
+    LINK = "link"
+
+
+class PresenceStatus(StrEnum):
+    ONLINE = "online"
+    AWAY = "away"
+    BUSY = "busy"
+    OFFLINE = "offline"
+
+
+class NotificationLevel(StrEnum):
+    ALL = "all"
+    MENTIONS = "mentions"
+    NONE = "none"
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_channels: dict[str, dict[str, Any]] = {}
+_messages: dict[str, dict[str, Any]] = {}
+_channel_messages: dict[str, list[str]] = {}
+_presence: dict[str, dict[str, Any]] = {}
+_notification_prefs: dict[str, dict[str, Any]] = {}
+_typing: dict[str, dict[str, dict[str, Any]]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _new_channel_id() -> str:
+    return f"ch_{uuid.uuid4().hex[:12]}"
+
+
+def _new_message_id() -> str:
+    return f"msg_{uuid.uuid4().hex[:12]}"
+
+
+def _parse_channel_type(value: str) -> ChannelType:
+    try:
+        return ChannelType(value)
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid channel_type") from exc
+
+
+def _parse_message_type(value: str) -> MessageType:
+    try:
+        return MessageType(value)
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid message_type") from exc
+
+
+def _parse_presence_status(value: str) -> PresenceStatus:
+    try:
+        return PresenceStatus(value)
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid presence status") from exc
+
+
+def _parse_notification_level(value: str) -> NotificationLevel:
+    try:
+        return NotificationLevel(value)
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid notification level") from exc
+
+
+def _require_channel(channel_id: str) -> dict[str, Any]:
+    ch = _channels.get(channel_id)
+    if ch is None:
+        raise HTTPException(404, "Channel not found")
+    return ch
+
+
+def _require_message(message_id: str) -> dict[str, Any]:
+    msg = _messages.get(message_id)
+    if msg is None:
+        raise HTTPException(404, "Message not found")
+    return msg
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class CreateChannelRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    channel_type: str
+    created_by: str = Field(..., min_length=1)
+    description: str = ""
+    members: list[str] | None = None
+
+
+class SendMessageRequest(BaseModel):
+    sender_id: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1)
+    message_type: str = "text"
+    reply_to: str | None = None
+
+
+class EditMessageRequest(BaseModel):
+    sender_id: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1)
+
+
+class ReactionRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    emoji: str = Field(..., min_length=1)
+
+
+class SetPresenceRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    status: str
+    status_text: str = ""
+
+
+class SetTypingRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+
+
+class DMRequest(BaseModel):
+    user_a: str = Field(..., min_length=1)
+    user_b: str = Field(..., min_length=1)
+
+
+class NotificationPrefRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    channel_id: str = Field(..., min_length=1)
+    level: str = "all"
+    muted_until: str | None = None
+
+
+# -----------------------------------------------------------------------------
+# Helpers — channel/message construction
+# -----------------------------------------------------------------------------
+
+
+def _build_channel(
+    *,
+    name: str,
+    channel_type: ChannelType,
+    created_by: str,
+    description: str,
+    members: list[str] | None,
+) -> dict[str, Any]:
+    seed_members = list(members) if members else [created_by]
+    if created_by not in seed_members:
+        seed_members.append(created_by)
+    return {
+        "id": _new_channel_id(),
+        "name": name,
+        "channel_type": channel_type.value,
+        "description": description,
+        "created_by": created_by,
+        "members": seed_members,
+        "pinned_message_ids": [],
+        "archived": False,
+        "created_at": _now_iso(),
+    }
+
+
+def _build_message(
+    *,
+    channel_id: str,
+    sender_id: str,
+    content: str,
+    message_type: MessageType,
+    reply_to: str | None,
+) -> dict[str, Any]:
+    return {
+        "id": _new_message_id(),
+        "channel_id": channel_id,
+        "sender_id": sender_id,
+        "content": content,
+        "message_type": message_type.value,
+        "reply_to": reply_to,
+        "reactions": {},
+        "edited": False,
+        "deleted": False,
+        "created_at": _now_iso(),
+    }
+
+
+def _build_presence(user_id: str, status: PresenceStatus, status_text: str) -> dict[str, Any]:
+    return {
+        "user_id": user_id,
+        "status": status.value,
+        "status_text": status_text,
+        "last_seen": _now_iso(),
+    }
+
+
+def _build_pref(
+    user_id: str,
+    channel_id: str,
+    level: NotificationLevel,
+    muted_until: str | None,
+) -> dict[str, Any]:
+    return {
+        "user_id": user_id,
+        "channel_id": channel_id,
+        "level": level.value,
+        "muted_until": muted_until,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Routes — status & channels
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def collab_status() -> dict[str, Any]:
+    with _LOCK:
+        active = sum(1 for c in _channels.values() if not c["archived"])
+        online = sum(1 for p in _presence.values() if p["status"] == PresenceStatus.ONLINE.value)
+        return {
+            "status": "operational",
+            "phase": 57,
+            "total_channels": len(_channels),
+            "active_channels": active,
+            "total_messages": len(_messages),
+            "online_users": online,
+        }
+
+
+@router.post("/channels")
+def create_channel(request: CreateChannelRequest) -> dict[str, Any]:
+    ct = _parse_channel_type(request.channel_type)
+    channel = _build_channel(
+        name=request.name,
+        channel_type=ct,
+        created_by=request.created_by,
+        description=request.description,
+        members=request.members,
+    )
+    with _LOCK:
+        _channels[channel["id"]] = channel
+        _channel_messages[channel["id"]] = []
+    return channel
+
+
+@router.get("/channels")
+def list_channels(
+    channel_type: str | None = Query(None),
+    member_id: str | None = Query(None),
+    include_archived: bool = Query(False),
+) -> dict[str, Any]:
+    ct: ChannelType | None = _parse_channel_type(channel_type) if channel_type else None
+    with _LOCK:
+        results = list(_channels.values())
+    if not include_archived:
+        results = [c for c in results if not c["archived"]]
+    if ct is not None:
+        results = [c for c in results if c["channel_type"] == ct.value]
+    if member_id is not None:
+        results = [c for c in results if member_id in c["members"]]
+    return {"channels": results, "count": len(results)}
+
+
+@router.get("/channels/{channel_id}")
+def get_channel(channel_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return _require_channel(channel_id)
+
+
+@router.post("/channels/{channel_id}/join")
+def join_channel(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        if ch["archived"]:
+            raise HTTPException(400, "Cannot join channel")
+        if ch["channel_type"] == ChannelType.DIRECT.value:
+            raise HTTPException(400, "Cannot join channel")
+        if user_id not in ch["members"]:
+            ch["members"].append(user_id)
+    return {"channel_id": channel_id, "user_id": user_id, "joined": True}
+
+
+@router.post("/channels/{channel_id}/leave")
+def leave_channel(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        if user_id not in ch["members"]:
+            raise HTTPException(400, "Cannot leave channel")
+        ch["members"].remove(user_id)
+    return {"channel_id": channel_id, "user_id": user_id, "left": True}
+
+
+@router.post("/channels/{channel_id}/archive")
+def archive_channel(channel_id: str) -> dict[str, Any]:
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        ch["archived"] = True
+    return {"channel_id": channel_id, "archived": True}
+
+
+@router.post("/dm")
+def get_or_create_dm(request: DMRequest) -> dict[str, Any]:
+    with _LOCK:
+        for ch in _channels.values():
+            if ch["channel_type"] == ChannelType.DIRECT.value and set(ch["members"]) == {
+                request.user_a,
+                request.user_b,
+            }:
+                return ch
+        channel = _build_channel(
+            name=f"dm-{request.user_a}-{request.user_b}",
+            channel_type=ChannelType.DIRECT,
+            created_by=request.user_a,
+            description="",
+            members=[request.user_a, request.user_b],
+        )
+        _channels[channel["id"]] = channel
+        _channel_messages[channel["id"]] = []
+    return channel
+
+
+# -----------------------------------------------------------------------------
+# Routes — messages
+# -----------------------------------------------------------------------------
+
+
+@router.post("/channels/{channel_id}/messages")
+def send_message(channel_id: str, request: SendMessageRequest) -> dict[str, Any]:
+    mt = _parse_message_type(request.message_type)
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        if ch["archived"]:
+            raise HTTPException(400, "Cannot send (channel archived or not a member)")
+        if request.sender_id not in ch["members"]:
+            raise HTTPException(400, "Cannot send (channel archived or not a member)")
+        msg = _build_message(
+            channel_id=channel_id,
+            sender_id=request.sender_id,
+            content=request.content,
+            message_type=mt,
+            reply_to=request.reply_to,
+        )
+        _messages[msg["id"]] = msg
+        _channel_messages.setdefault(channel_id, []).append(msg["id"])
+    return msg
+
+
+@router.get("/channels/{channel_id}/messages")
+def get_channel_messages(
+    channel_id: str,
+    limit: int = Query(50, ge=1, le=500),
+    before_id: str | None = Query(None),
+) -> dict[str, Any]:
+    with _LOCK:
+        msg_ids = list(_channel_messages.get(channel_id, []))
+        if before_id and before_id in msg_ids:
+            idx = msg_ids.index(before_id)
+            msg_ids = msg_ids[:idx]
+        msg_ids = msg_ids[-limit:]
+        msgs = [
+            _messages[mid] for mid in msg_ids if mid in _messages and not _messages[mid]["deleted"]
+        ]
+    return {"messages": msgs, "count": len(msgs)}
+
+
+# Static /messages/search registered before dynamic /messages/{message_id}*
+# routes so the search literal is matched first. (FastAPI checks routes in
+# registration order; PUT/DELETE on /messages/{id} would not intercept GET
+# /messages/search anyway, but ordering keeps the contract explicit.)
+@router.get("/messages/search")
+def search_messages(
+    query: str = Query(..., min_length=1),
+    channel_id: str | None = Query(None),
+) -> dict[str, Any]:
+    q = query.lower()
+    with _LOCK:
+        candidates = list(_messages.values())
+    results: list[dict[str, Any]] = []
+    for msg in candidates:
+        if msg["deleted"]:
+            continue
+        if channel_id and msg["channel_id"] != channel_id:
+            continue
+        if q in msg["content"].lower():
+            results.append(msg)
+    capped = results[:50]
+    return {"messages": capped, "count": len(capped)}
+
+
+@router.put("/messages/{message_id}")
+def edit_message(message_id: str, request: EditMessageRequest) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        if msg["sender_id"] != request.sender_id or msg["deleted"]:
+            raise HTTPException(400, "Cannot edit (not found, not sender, or deleted)")
+        msg["content"] = request.content
+        msg["edited"] = True
+    return {"message_id": message_id, "edited": True}
+
+
+@router.delete("/messages/{message_id}")
+def delete_message(message_id: str, sender_id: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        if msg["sender_id"] != sender_id:
+            raise HTTPException(400, "Cannot delete (not found or not sender)")
+        msg["deleted"] = True
+    return {"message_id": message_id, "deleted": True}
+
+
+@router.post("/messages/{message_id}/reactions")
+def add_reaction(message_id: str, request: ReactionRequest) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        if msg["deleted"]:
+            raise HTTPException(404, "Message not found")
+        msg["reactions"].setdefault(request.emoji, [])
+        if request.user_id not in msg["reactions"][request.emoji]:
+            msg["reactions"][request.emoji].append(request.user_id)
+    return {"message_id": message_id, "emoji": request.emoji, "added": True}
+
+
+@router.delete("/messages/{message_id}/reactions")
+def remove_reaction(
+    message_id: str,
+    user_id: str = Query(...),
+    emoji: str = Query(...),
+) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        bucket = msg["reactions"].get(emoji)
+        if not bucket or user_id not in bucket:
+            raise HTTPException(404, "Reaction not found")
+        bucket.remove(user_id)
+        if not bucket:
+            del msg["reactions"][emoji]
+    return {"message_id": message_id, "emoji": emoji, "removed": True}
+
+
+@router.post("/messages/{message_id}/pin")
+def pin_message(message_id: str) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        if msg["deleted"]:
+            raise HTTPException(400, "Cannot pin")
+        ch = _channels.get(msg["channel_id"])
+        if ch is None:
+            raise HTTPException(400, "Cannot pin")
+        if message_id not in ch["pinned_message_ids"]:
+            ch["pinned_message_ids"].append(message_id)
+    return {"message_id": message_id, "pinned": True}
+
+
+@router.post("/messages/{message_id}/unpin")
+def unpin_message(message_id: str) -> dict[str, Any]:
+    with _LOCK:
+        msg = _require_message(message_id)
+        ch = _channels.get(msg["channel_id"])
+        if ch is None or message_id not in ch["pinned_message_ids"]:
+            raise HTTPException(400, "Cannot unpin")
+        ch["pinned_message_ids"].remove(message_id)
+    return {"message_id": message_id, "unpinned": True}
+
+
+@router.get("/channels/{channel_id}/pins")
+def get_pinned_messages(channel_id: str) -> dict[str, Any]:
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        msgs = [_messages[mid] for mid in ch["pinned_message_ids"] if mid in _messages]
+    return {"messages": msgs, "count": len(msgs)}
+
+
+# -----------------------------------------------------------------------------
+# Routes — presence & typing
+# -----------------------------------------------------------------------------
+
+
+@router.post("/presence")
+def set_presence(request: SetPresenceRequest) -> dict[str, Any]:
+    status = _parse_presence_status(request.status)
+    with _LOCK:
+        existing = _presence.get(request.user_id)
+        if existing is not None:
+            existing["status"] = status.value
+            existing["status_text"] = request.status_text
+            existing["last_seen"] = _now_iso()
+            return existing
+        pres = _build_presence(request.user_id, status, request.status_text)
+        _presence[request.user_id] = pres
+    return pres
+
+
+@router.get("/presence/{user_id}")
+def get_presence(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        pres = _presence.get(user_id)
+        if pres is None:
+            raise HTTPException(404, "User presence not found")
+        return pres
+
+
+@router.get("/channels/{channel_id}/presence")
+def get_channel_presence(channel_id: str) -> dict[str, Any]:
+    with _LOCK:
+        ch = _require_channel(channel_id)
+        members = list(ch["members"])
+        preses = [_presence[uid] for uid in members if uid in _presence]
+    return {"presence": preses, "count": len(preses)}
+
+
+@router.post("/channels/{channel_id}/typing")
+def set_typing(channel_id: str, request: SetTypingRequest) -> dict[str, Any]:
+    with _LOCK:
+        _require_channel(channel_id)
+        _typing.setdefault(channel_id, {})[request.user_id] = {
+            "user_id": request.user_id,
+            "channel_id": channel_id,
+            "started_at": _now_iso(),
+        }
+    return {"typing": True}
+
+
+@router.delete("/channels/{channel_id}/typing")
+def clear_typing(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        bucket = _typing.get(channel_id)
+        if bucket is not None and user_id in bucket:
+            del bucket[user_id]
+    return {"typing": False}
+
+
+@router.get("/channels/{channel_id}/typing")
+def get_typing(channel_id: str) -> dict[str, Any]:
+    with _LOCK:
+        bucket = _typing.get(channel_id, {})
+        users = list(bucket.keys())
+    return {"typing_users": users}
+
+
+# -----------------------------------------------------------------------------
+# Routes — notification preferences
+# -----------------------------------------------------------------------------
+
+
+@router.post("/notifications")
+def set_notification_pref(request: NotificationPrefRequest) -> dict[str, Any]:
+    level = _parse_notification_level(request.level)
+    pref = _build_pref(request.user_id, request.channel_id, level, request.muted_until)
+    key = f"{request.user_id}:{request.channel_id}"
+    with _LOCK:
+        _notification_prefs[key] = pref
+    return pref
+
+
+@router.get("/notifications/{user_id}")
+def get_user_prefs(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        prefs = [p for p in _notification_prefs.values() if p["user_id"] == user_id]
+    return {"preferences": prefs, "count": len(prefs)}

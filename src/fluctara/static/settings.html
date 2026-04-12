@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Settings</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/settings.css">
+</head>
+<body class="page-settings">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Settings</span>
+</header>
+<main class="page-main">
+    <section id="settings-root">
+        <h1>Settings</h1>
+        <nav class="settings-nav">
+            <a href="#profile">Profile</a>
+            <a href="#audio">Audio</a>
+            <a href="#privacy">Privacy</a>
+            <a href="#integrations">Integrations</a>
+        </nav>
+        <article id="profile" class="settings-section">
+            <h2>Profile</h2>
+            <form id="settings-profile" class="form-stack">
+                <label>Display name <input type="text" name="display_name"></label>
+                <label>Locale <select name="locale"><option value="en">English</option><option value="de">Deutsch</option><option value="sk">Slovenčina</option></select></label>
+                <button type="submit" class="btn-primary">Save</button>
+            </form>
+        </article>
+        <article id="audio" class="settings-section">
+            <h2>Audio defaults</h2>
+            <form id="settings-audio" class="form-stack">
+                <label>Master volume <input type="range" name="master_volume" min="0" max="100" value="70"></label>
+                <label>Headphone profile <select name="headphone"><option>Generic</option><option>Bone-conduction</option><option>In-ear</option></select></label>
+                <button type="submit" class="btn-primary">Save</button>
+            </form>
+        </article>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/settings.js"></script>
+</body>
+</html>

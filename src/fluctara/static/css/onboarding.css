@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Onboarding Page Styles */
+
+.page-onboarding {
+    background: var(--bg, #0b0d12);
+    color: var(--fg, #e8eaf2);
+    min-height: 100vh;
+}
+
+.page-main {
+    max-width: 600px;
+    margin: 2rem auto;
+    padding: 2rem;
+}
+
+.form-stack label {
+    display: block;
+    margin: 1rem 0;
+}
+
+.form-stack input,
+.form-stack select {
+    display: block;
+    width: 100%;
+    padding: 0.6rem;
+    margin-top: 0.3rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: inherit;
+    border-radius: 6px;
+}
+
+.btn-primary {
+    background: #7c5cff;
+    color: white;
+    padding: 0.8rem 1.4rem;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 1rem;
+}
+
+.link-muted {
+    display: inline-block;
+    margin-left: 1rem;
+    color: rgba(255, 255, 255, 0.5);
+    text-decoration: none;
+}
+
+.status-line {
+    margin-top: 1rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.9rem;
+}
+
+.page-subtitle {
+    margin-left: 1rem;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.9rem;
+}

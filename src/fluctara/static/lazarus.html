@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Lazarus</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/lazarus.css">
+</head>
+<body class="page-lazarus">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Lazarus — Restorative Protocols</span>
+</header>
+<main class="page-main">
+    <section id="lazarus-root">
+        <h1>Lazarus Sleep Recovery</h1>
+        <p class="lead">
+            Multi-modal restorative protocols for sleep debt, jet lag,
+            shift work, and post-stress recovery.
+        </p>
+        <div class="lazarus-tracks">
+            <article class="lz-card">
+                <h2>Sleep Debt Reset</h2>
+                <p>Delta-dominant 90-minute restorative cycle</p>
+                <button class="btn-primary" data-track="sleep_debt">Start</button>
+            </article>
+            <article class="lz-card">
+                <h2>Jet Lag Adjust</h2>
+                <p>Circadian re-entrainment for time-zone shift</p>
+                <button class="btn-primary" data-track="jet_lag">Start</button>
+            </article>
+            <article class="lz-card">
+                <h2>Burnout Recovery</h2>
+                <p>HRV restoration and parasympathetic dominance</p>
+                <button class="btn-primary" data-track="burnout">Start</button>
+            </article>
+        </div>
+        <div id="lazarus-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/lazarus.js"></script>
+</body>
+</html>

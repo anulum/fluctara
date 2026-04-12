@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Biometric Dashboard</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/biometric_dashboard.css">
+</head>
+<body class="page-biometric">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Biometric Dashboard</span>
+</header>
+<main class="page-main">
+    <section id="biometric-root">
+        <h1>Biometric Overview</h1>
+        <div class="biometric-tabs">
+            <button class="bt-tab active" data-window="24h">Last 24h</button>
+            <button class="bt-tab" data-window="7d">7 days</button>
+            <button class="bt-tab" data-window="30d">30 days</button>
+        </div>
+        <div id="biometric-trends" class="biometric-trends"></div>
+        <div id="biometric-alerts" class="biometric-alerts"></div>
+        <div id="biometric-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/biometric_dashboard.js"></script>
+</body>
+</html>

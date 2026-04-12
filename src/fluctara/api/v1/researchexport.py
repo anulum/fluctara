@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Research Export Compatibility
+"""Standalone-compatible research export routes."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Body, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from fluctara.clinicalvalidation.research_export_compat import (
+    DataType,
+    DeidentificationLevel,
+    ExportConfig,
+    ExportFormat,
+    get_research_export_compat_service,
+)
+
+router = APIRouter(prefix="/api/v2/research-export", tags=["Research Export"])
+
+
+class ConsentRequest(BaseModel):
+    participant_id: str
+    study_id: str
+    consent_version: str
+    consent_types: list[str]
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConsentWithdrawRequest(BaseModel):
+    participant_id: str
+    study_id: str
+    reason: str | None = None
+
+
+class ExportPayload(BaseModel):
+    format: str = "csv"
+    data_types: list[str] = Field(default_factory=lambda: ["all"])
+    deidentification_level: str = "pseudonymized"
+    include_metadata: bool = True
+    include_timestamps: bool = True
+    date_range_start: datetime | None = None
+    date_range_end: datetime | None = None
+    participant_ids: list[str] | None = None
+    study_id: str | None = None
+    compress: bool = True
+    include_data_dictionary: bool = True
+    data: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+
+
+def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
+    if "request" in payload:
+        normalized = dict(payload["request"])
+        normalized["data"] = payload.get("data", {})
+    else:
+        normalized = dict(payload)
+    return ExportPayload.model_validate(normalized)
+
+
+@router.get("/formats")
+def list_export_formats() -> dict[str, Any]:
+    return {"formats": get_research_export_compat_service().get_export_formats()}
+
+
+@router.get("/data-types")
+def list_data_types() -> dict[str, Any]:
+    return {"data_types": get_research_export_compat_service().get_data_types()}
+
+
+@router.get("/deidentification-levels")
+def list_deidentification_levels() -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    return {"levels": service.get_deidentification_levels()}
+
+
+@router.post("/export")
+def export_data(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    try:
+        request = _parse_export_payload(payload)
+        config = ExportConfig(
+            format=ExportFormat(request.format),
+            data_types=[DataType(item) for item in request.data_types],
+            deidentification_level=DeidentificationLevel(request.deidentification_level),
+            include_metadata=request.include_metadata,
+            include_timestamps=request.include_timestamps,
+            date_range_start=request.date_range_start,
+            date_range_end=request.date_range_end,
+            participant_ids=request.participant_ids,
+            study_id=request.study_id,
+            compress=request.compress,
+            include_data_dictionary=request.include_data_dictionary,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc}") from exc
+    return service.export_data(config, request.data)
+
+
+@router.get("/audit-log")
+def get_audit_log(limit: int = Query(default=100, ge=1, le=1000)) -> dict[str, Any]:
+    return {"entries": get_research_export_compat_service().get_audit_log(limit)}
+
+
+@router.post("/consent/record")
+def record_consent(request: ConsentRequest) -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    consent = service.record_consent(
+        participant_id=request.participant_id,
+        study_id=request.study_id,
+        consent_version=request.consent_version,
+        consent_types=request.consent_types,
+        metadata=request.metadata,
+    )
+    return {"success": True, "consent": consent.to_dict()}
+
+
+@router.post("/consent/withdraw")
+def withdraw_consent(request: ConsentWithdrawRequest) -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    consent = service.withdraw_consent(
+        participant_id=request.participant_id,
+        study_id=request.study_id,
+        reason=request.reason,
+    )
+    if consent is None:
+        raise HTTPException(status_code=404, detail="Consent record not found")
+    return {"success": True, "consent": consent.to_dict()}
+
+
+@router.get("/consent/check")
+def check_consent(
+    participant_id: str,
+    study_id: str,
+    consent_type: str | None = None,
+) -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    has_valid_consent, consent = service.consent_manager.check_consent(
+        participant_id,
+        study_id,
+        consent_type,
+    )
+    return {
+        "has_valid_consent": has_valid_consent,
+        "consent": consent.to_dict() if consent else None,
+    }
+
+
+@router.get("/consent/participants")
+def get_consented_participants(
+    study_id: str,
+    consent_type: str | None = None,
+) -> dict[str, Any]:
+    service = get_research_export_compat_service()
+    participants = service.consent_manager.get_consented_participants(
+        study_id,
+        consent_type,
+    )
+    return {"study_id": study_id, "participants": participants, "count": len(participants)}

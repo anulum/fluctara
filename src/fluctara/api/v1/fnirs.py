@@ -121,6 +121,15 @@ def disconnect_device(device_id: str) -> Any:
         raise HTTPException(404, "Device not found") from None
 
 
+@router.post("/device/{device_id}/disconnect")
+def disconnect_device_post(device_id: str) -> Any:
+    """Standalone-compatible POST alias for disconnect."""
+    try:
+        return _get_inmem().disconnect_device(device_id)
+    except KeyError:
+        raise HTTPException(404, "Device not found") from None
+
+
 @router.get("/device/{device_id}/status")
 def device_status(device_id: str) -> Any:
     devices = {d["id"]: d for d in _get_inmem().list_devices()}
@@ -134,6 +143,12 @@ def list_connected_devices() -> Any:
     return {"devices": _get_inmem().list_devices()}
 
 
+@router.get("/devices")
+def list_connected_devices_alias() -> Any:
+    """Standalone-compatible plural alias for /device/list."""
+    return {"devices": _get_inmem().list_devices()}
+
+
 @router.get("/device/supported")
 def supported_devices() -> Any:
     return {
@@ -144,12 +159,60 @@ def supported_devices() -> Any:
     }
 
 
+@router.get("/devices/supported")
+def supported_devices_alias() -> Any:
+    """Standalone-compatible plural alias for /device/supported."""
+    return {
+        "devices": [
+            {"id": d.value, "name": d.name, "config": _DEVICE_CONFIGS.get(d.value, {})}
+            for d in FNIRSDevice
+        ]
+    }
+
+
+@router.get("/wavelengths")
+def supported_wavelengths() -> Any:
+    """Wavelengths used by fNIRS devices (760 nm and 850 nm typical)."""
+    return {
+        "wavelengths_nm": [760, 850],
+        "near_infrared_window_nm": [650, 950],
+        "absorption_targets": ["HbO2", "HbR"],
+    }
+
+
+@router.get("/status")
+def fnirs_status() -> Any:
+    """Standalone-compatible service status."""
+    return {
+        "service": "fNIRS Deep Integration",
+        "phase": 32,
+        "available": True,
+        "supported_devices": [d.value for d in FNIRSDevice],
+        "supported_protocols": [p.value for p in NeurofeedbackProtocol],
+    }
+
+
 # --- Session ---
 
 
 @router.post("/session/start")
 def start_session(req: StartSessionRequest) -> Any:
     return _get_inmem().start_session(req.user_id, req.device, req.protocol)
+
+
+@router.get("/session/active")
+def list_active_sessions() -> Any:
+    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
+    active = [s for s in sessions if not s.get("ended_at")]
+    return {"sessions": active}
+
+
+@router.get("/sessions/active")
+def list_active_sessions_alias() -> Any:
+    """Standalone-compatible plural alias for /session/active."""
+    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
+    active = [s for s in sessions if not s.get("ended_at")]
+    return {"sessions": active}
 
 
 @router.post("/session/{session_id}/stop")
@@ -166,13 +229,6 @@ def get_session(session_id: str) -> Any:
         return _get_inmem().get_session(session_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
-
-
-@router.get("/session/active")
-def list_active_sessions() -> Any:
-    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
-    active = [s for s in sessions if not s.get("ended_at")]
-    return {"sessions": active}
 
 
 # --- Analysis ---

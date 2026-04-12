@@ -1,0 +1,1180 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Phase 31 AI Therapeutic Engine Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/therapy/* routes.
+
+Mirrors the contract surface of CCW Standalone Phase 31 AI
+therapeutic engine — therapy session lifecycle, emotional analysis,
+intervention recommendations, content generation (affirmations,
+journaling prompts, meditation scripts, cognitive reframing),
+standardised outcome assessments, user therapy profiles, mood
+tracking, framework catalogue, and crisis resources.
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real LLM, NO clinical NLU,
+  NO emotional sentiment model, NO trained intervention engine,
+  NO validated assessment scoring. Every "AI" response is a static
+  template or deterministic heuristic.
+- THIS COMPAT MODULE IS NOT A THERAPEUTIC TOOL. It must NOT be
+  deployed in any patient-facing or clinical context. The crisis
+  resources endpoint is informational only and is NOT a substitute
+  for emergency services.
+- All state is in-memory and process-local. Restart wipes sessions,
+  profiles, mood entries, and assessment scores.
+- Cognitive reframing returns canned suggestions. Affirmations
+  rotate through a 3-item template list per category.
+- Mood "trends" are a one-bit improving/not-improving comparison
+  between first and last entry, NO time-series analysis.
+- Tests verify SHAPE only — they do NOT verify clinical validity,
+  framework fidelity, or assessment scoring accuracy.
+
+**Contract-locked American spellings (do NOT rename):**
+- `cognitive_behavioral_therapy`, `dialectical_behavior_therapy`,
+  `motivational_interviewing` are wire-level framework IDs.
+- `personalization`, `behavior`, `behaviors`, and `analyzer` appear
+  in standalone descriptions and JSON keys.
+- `favorite_exercises` JSON key is contract-locked.
+- All preserved verbatim per the standalone wire contract.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/therapy", tags=["therapy"])
+
+
+# -----------------------------------------------------------------------------
+# Enums (American spellings preserved per standalone wire contract)
+# -----------------------------------------------------------------------------
+
+
+# Contract-locked: standalone uses American "behavioral", "behavior",
+# "motivational" — these are part of the public framework ID surface.
+class TherapyFrameworkEnum(StrEnum):
+    CBT = "cognitive_behavioral_therapy"  # American — contract-locked
+    ACT = "acceptance_commitment_therapy"
+    DBT = "dialectical_behavior_therapy"  # American — contract-locked
+    MI = "motivational_interviewing"  # American — contract-locked
+    MBCT = "mindfulness_based_cognitive_therapy"
+    SOLUTION_FOCUSED = "solution_focused_brief_therapy"
+
+
+class CrisisLevel(StrEnum):
+    NONE = "none"
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+    SEVERE = "severe"
+
+
+class SessionPhase(StrEnum):
+    INTAKE = "intake"
+    EXPLORATION = "exploration"
+    INTERVENTION = "intervention"
+    CONSOLIDATION = "consolidation"
+    CLOSURE = "closure"
+
+
+# -----------------------------------------------------------------------------
+# Static catalogues — closed-form stand-ins for the standalone engine state
+# -----------------------------------------------------------------------------
+
+
+_FRAMEWORKS_CATALOGUE: list[dict[str, Any]] = [
+    {
+        "id": "cognitive_behavioral_therapy",
+        "name": "Cognitive Behavioral Therapy (CBT)",
+        "description": (
+            "Focuses on identifying and changing negative thought patterns and behaviours"
+        ),
+        "best_for": ["Depression", "Anxiety", "Phobias", "OCD"],
+        "key_techniques": [
+            "Cognitive restructuring",
+            "Behavioral experiments",
+            "Thought records",
+        ],
+    },
+    {
+        "id": "acceptance_commitment_therapy",
+        "name": "Acceptance and Commitment Therapy (ACT)",
+        "description": (
+            "Emphasises acceptance of thoughts and feelings while committing to values-based action"
+        ),
+        "best_for": ["Chronic pain", "Anxiety", "Depression", "Stress"],
+        "key_techniques": ["Cognitive defusion", "Values clarification", "Mindfulness"],
+    },
+    {
+        "id": "dialectical_behavior_therapy",
+        "name": "Dialectical Behavior Therapy (DBT)",
+        "description": "Combines cognitive-behavioural techniques with mindfulness practices",
+        "best_for": [
+            "Borderline personality",
+            "Self-harm",
+            "Emotional dysregulation",
+        ],
+        "key_techniques": [
+            "Distress tolerance",
+            "Emotion regulation",
+            "Interpersonal effectiveness",
+        ],
+    },
+    {
+        "id": "motivational_interviewing",
+        "name": "Motivational Interviewing (MI)",
+        "description": "A collaborative approach to strengthen motivation for change",
+        "best_for": ["Addiction", "Behaviour change", "Ambivalence"],
+        "key_techniques": [
+            "Reflective listening",
+            "Exploring ambivalence",
+            "Supporting self-efficacy",
+        ],
+    },
+    {
+        "id": "mindfulness_based_cognitive_therapy",
+        "name": "Mindfulness-Based Cognitive Therapy (MBCT)",
+        "description": "Combines mindfulness meditation with cognitive therapy",
+        "best_for": ["Recurrent depression", "Anxiety", "Stress"],
+        "key_techniques": [
+            "Mindfulness meditation",
+            "Body awareness",
+            "Thought observation",
+        ],
+    },
+    {
+        "id": "solution_focused_brief_therapy",
+        "name": "Solution-Focused Brief Therapy (SFBT)",
+        "description": "Focuses on solutions rather than problems, emphasising future goals",
+        "best_for": ["Goal-setting", "Brief interventions", "Positive change"],
+        "key_techniques": [
+            "Miracle question",
+            "Scaling questions",
+            "Exception finding",
+        ],
+    },
+]
+
+
+_EXERCISES: list[dict[str, Any]] = [
+    {
+        "id": "ex_thought_record",
+        "name": "Thought Record",
+        "framework": "cognitive_behavioral_therapy",
+        "category": "cognitive",
+        "duration_minutes": 10,
+        "description": "Capture a triggering situation and re-evaluate the automatic thought.",
+    },
+    {
+        "id": "ex_box_breath",
+        "name": "Box Breathing",
+        "framework": "dialectical_behavior_therapy",
+        "category": "somatic",
+        "duration_minutes": 5,
+        "description": "Inhale 4, hold 4, exhale 4, hold 4 — repeat for one cycle.",
+    },
+    {
+        "id": "ex_values_compass",
+        "name": "Values Compass",
+        "framework": "acceptance_commitment_therapy",
+        "category": "cognitive",
+        "duration_minutes": 15,
+        "description": "Identify your top three life values and one committed action.",
+    },
+    {
+        "id": "ex_body_scan",
+        "name": "Body Scan",
+        "framework": "mindfulness_based_cognitive_therapy",
+        "category": "somatic",
+        "duration_minutes": 20,
+        "description": "Slow attention sweep from feet to head, noting sensations.",
+    },
+]
+
+
+_AFFIRMATION_TEMPLATES: dict[str, list[str]] = {
+    "self_worth": [
+        "I am enough exactly as I am.",
+        "My worth is not dependent on my productivity.",
+        "I deserve compassion, especially from myself.",
+    ],
+    "anxiety": [
+        "This feeling will pass.",
+        "I can handle uncertainty one breath at a time.",
+        "I am safe in this present moment.",
+    ],
+    "growth": [
+        "Every small step counts.",
+        "I am learning and that is enough.",
+        "Progress is not linear and that is okay.",
+    ],
+}
+
+
+_JOURNALING_PROMPTS: dict[str, list[str]] = {
+    "gratitude": [
+        "List three small moments from today that you are grateful for.",
+        "Who in your life are you thankful for right now and why?",
+        "What part of your body are you grateful for today?",
+    ],
+    "self_reflection": [
+        "What is one boundary you would like to honour this week?",
+        "What is a recurring thought you have noticed lately?",
+        "How would your most compassionate friend describe you?",
+    ],
+    "release": [
+        "What is one thing you can let go of today?",
+        "Write a letter to your worry — and then close the page.",
+        "Describe a feeling you have been carrying. Where does it live in your body?",
+    ],
+}
+
+
+_MEDITATION_SCRIPTS: dict[str, dict[str, Any]] = {
+    "calm": {
+        "title": "Calm Anchor",
+        "duration_minutes": 10,
+        "script": "Find a comfortable seat. Bring attention to your breath...",
+    },
+    "sleep": {
+        "title": "Drift to Sleep",
+        "duration_minutes": 15,
+        "script": "Settle into bed. Notice the weight of your body...",
+    },
+    "focus": {
+        "title": "Focused Attention",
+        "duration_minutes": 8,
+        "script": "Sit upright. Choose one anchor sensation...",
+    },
+}
+
+
+_COGNITIVE_DISTORTIONS: dict[str, dict[str, Any]] = {
+    "all_or_nothing": {
+        "name": "All-or-Nothing Thinking",
+        "description": "Seeing things in black and white categories.",
+        "keywords": ["always", "never", "everyone", "nothing"],
+    },
+    "catastrophising": {
+        "name": "Catastrophising",
+        "description": "Expecting the worst possible outcome.",
+        "keywords": ["disaster", "ruined", "horrible"],
+    },
+    "mind_reading": {
+        "name": "Mind Reading",
+        "description": "Assuming what others are thinking without evidence.",
+        "keywords": ["they think", "she hates", "he doesn't"],
+    },
+    "personalisation": {
+        "name": "Personalisation",
+        "description": "Taking responsibility for events outside your control.",
+        "keywords": ["my fault", "because of me"],
+    },
+}
+
+
+_ASSESSMENTS: dict[str, dict[str, Any]] = {
+    "phq9": {
+        "id": "phq9",
+        "name": "PHQ-9 (Depression)",
+        "measures": "depression",
+        "questions": [
+            "Little interest or pleasure in doing things",
+            "Feeling down, depressed, or hopeless",
+            "Trouble falling/staying asleep, or sleeping too much",
+            "Feeling tired or having little energy",
+            "Poor appetite or overeating",
+            "Feeling bad about yourself",
+            "Trouble concentrating",
+            "Moving or speaking slowly / restless",
+            "Thoughts of self-harm",
+        ],
+        "max_score": 27,
+        "thresholds": {"minimal": 4, "mild": 9, "moderate": 14, "severe": 19},
+    },
+    "gad7": {
+        "id": "gad7",
+        "name": "GAD-7 (Anxiety)",
+        "measures": "anxiety",
+        "questions": [
+            "Feeling nervous, anxious, or on edge",
+            "Not being able to stop or control worrying",
+            "Worrying too much about different things",
+            "Trouble relaxing",
+            "Being so restless it's hard to sit still",
+            "Becoming easily annoyed",
+            "Feeling afraid as if something awful might happen",
+        ],
+        "max_score": 21,
+        "thresholds": {"minimal": 4, "mild": 9, "moderate": 14},
+    },
+}
+
+
+_CRISIS_RESOURCES: dict[str, Any] = {
+    "resources": [
+        {
+            "name": "National Suicide Prevention Lifeline",
+            "phone": "988",
+            "country": "US",
+            "available": "24/7",
+            "description": "Free, confidential support for people in distress",
+        },
+        {
+            "name": "Crisis Text Line",
+            "phone": "Text HOME to 741741",
+            "country": "US",
+            "available": "24/7",
+            "description": "Text-based crisis support",
+        },
+        {
+            "name": "International Association for Suicide Prevention",
+            "website": "https://www.iasp.info/resources/Crisis_Centres/",
+            "description": "Directory of crisis centres worldwide",
+        },
+    ],
+    "safety_plan_components": [
+        "Warning signs",
+        "Internal coping strategies",
+        "Social contacts for distraction",
+        "People to ask for help",
+        "Professionals to contact",
+        "Making the environment safe",
+    ],
+    "important_note": (
+        "If you or someone you know is in immediate danger, please call emergency services."
+    ),
+}
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_sessions: dict[str, dict[str, Any]] = {}
+_profiles: dict[str, dict[str, Any]] = {}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _now_iso() -> str:
+    return _now().isoformat()
+
+
+def _new_session_id() -> str:
+    return f"sess_{uuid.uuid4().hex[:12]}"
+
+
+def _new_message_id() -> str:
+    return f"msg_{uuid.uuid4().hex[:12]}"
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class StartSessionRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    framework: str | None = "cognitive_behavioral_therapy"
+
+
+class SendMessageRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+
+
+class EndSessionRequest(BaseModel):
+    notes: str | None = ""
+
+
+class EmotionalAnalysisRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    biometrics: dict[str, Any] | None = None
+
+
+class InterventionRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    emotional_state: dict[str, Any]
+    framework: str | None = "cognitive_behavioral_therapy"
+    context: dict[str, Any] | None = None
+
+
+class AffirmationRequest(BaseModel):
+    category: str = Field(..., min_length=1)
+    context: dict[str, Any] | None = None
+
+
+class JournalingPromptRequest(BaseModel):
+    category: str = Field(..., min_length=1)
+    previous_entries: list[str] | None = None
+
+
+class MeditationScriptRequest(BaseModel):
+    theme: str = Field(..., min_length=1)
+    duration_minutes: int = 10
+    user_name: str | None = None
+
+
+class CognitiveReframeRequest(BaseModel):
+    thought: str = Field(..., min_length=1)
+    distortions: list[str] = Field(default_factory=list)
+
+
+class AssessmentResponseRequest(BaseModel):
+    user_id: str | None = None
+    responses: list[int] = Field(..., min_length=1)
+
+
+class MoodEntryRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    mood_rating: int = Field(..., ge=1, le=10)
+    energy_rating: int | None = Field(None, ge=1, le=10)
+    anxiety_rating: int | None = Field(None, ge=1, le=10)
+    notes: str | None = None
+    activities: list[str] | None = None
+    sleep_hours: float | None = None
+
+
+class UserProfileUpdate(BaseModel):
+    preferred_framework: str | None = None
+    presenting_concerns: list[str] | None = None
+    goals: list[str] | None = None
+    strengths: list[str] | None = None
+    coping_strategies: list[str] | None = None
+    triggers: list[str] | None = None
+
+
+# -----------------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------------
+
+
+def _parse_framework(value: str | None) -> TherapyFrameworkEnum:
+    if not value:
+        return TherapyFrameworkEnum.CBT
+    try:
+        return TherapyFrameworkEnum(value)
+    except ValueError:
+        return TherapyFrameworkEnum.CBT
+
+
+def _ensure_profile(user_id: str) -> dict[str, Any]:
+    profile = _profiles.get(user_id)
+    if profile is None:
+        profile = {
+            "user_id": user_id,
+            "created_at": _now_iso(),
+            "preferred_framework": TherapyFrameworkEnum.CBT.value,
+            "presenting_concerns": [],
+            "goals": [],
+            "strengths": [],
+            "coping_strategies": [],
+            "triggers": [],
+            "session_history": [],
+            "favorite_exercises": [],  # contract-locked American
+            "crisis_plan": None,
+            "mood_entries": [],
+        }
+        _profiles[user_id] = profile
+    return profile
+
+
+def _require_profile(user_id: str) -> dict[str, Any]:
+    profile = _profiles.get(user_id)
+    if profile is None:
+        raise HTTPException(404, f"Profile for user {user_id} not found")
+    return profile
+
+
+def _require_session(session_id: str) -> dict[str, Any]:
+    session = _sessions.get(session_id)
+    if session is None:
+        raise HTTPException(404, f"Session {session_id} not found")
+    return session
+
+
+def _new_session(user_id: str, framework: TherapyFrameworkEnum) -> dict[str, Any]:
+    session_id = _new_session_id()
+    initial = {
+        "id": _new_message_id(),
+        "role": "assistant",
+        "content": (
+            f"Welcome. I'll guide you with a {framework.value.replace('_', ' ')} approach. "
+            "What brings you here today?"
+        ),
+        "timestamp": _now_iso(),
+        "emotional_tone": "neutral",
+        "detected_distortions": [],
+        "suggested_interventions": [],
+    }
+    return {
+        "id": session_id,
+        "user_id": user_id,
+        "framework": framework.value,
+        "phase": SessionPhase.INTAKE.value,
+        "started_at": _now_iso(),
+        "ended_at": None,
+        "messages": [initial],
+        "emotional_trajectory": [],
+        "crisis_level": CrisisLevel.NONE.value,
+        "interventions_used": [],
+    }
+
+
+def _heuristic_emotional_tone(text: str) -> str:
+    lowered = text.lower()
+    if any(w in lowered for w in ("happy", "joy", "great", "calm")):
+        return "positive"
+    if any(w in lowered for w in ("sad", "anxious", "afraid", "angry", "tired")):
+        return "negative"
+    return "neutral"
+
+
+def _detect_distortions(text: str) -> list[str]:
+    lowered = text.lower()
+    matched: list[str] = []
+    for dist_id, dist in _COGNITIVE_DISTORTIONS.items():
+        if any(kw in lowered for kw in dist["keywords"]):
+            matched.append(dist_id)
+    return matched
+
+
+def _heuristic_crisis_level(text: str) -> CrisisLevel:
+    lowered = text.lower()
+    if any(p in lowered for p in ("suicide", "kill myself", "end it all")):
+        return CrisisLevel.SEVERE
+    if any(p in lowered for p in ("hopeless", "worthless")):
+        return CrisisLevel.HIGH
+    if any(p in lowered for p in ("overwhelmed", "panicked")):
+        return CrisisLevel.MODERATE
+    return CrisisLevel.NONE
+
+
+def _serialise_message(msg: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": msg["id"],
+        "role": msg["role"],
+        "content": msg["content"],
+        "timestamp": msg["timestamp"],
+        "emotional_tone": msg.get("emotional_tone"),
+        "detected_distortions": msg.get("detected_distortions", []),
+        "suggested_interventions": msg.get("suggested_interventions", []),
+    }
+
+
+def _basic_session_view(session: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "session_id": session["id"],
+        "user_id": session["user_id"],
+        "framework": session["framework"],
+        "phase": session["phase"],
+        "started_at": session["started_at"],
+        "ended_at": session["ended_at"],
+        "message_count": len(session["messages"]),
+        "messages": [_serialise_message(m) for m in session["messages"]],
+        "emotional_trajectory": session["emotional_trajectory"],
+        "crisis_level": session["crisis_level"],
+        "interventions_used": session["interventions_used"],
+    }
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def get_therapy_status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "status": "operational",
+            "phase": 31,
+            "module": "ai_therapeutic_engine",
+            "active_sessions": sum(1 for s in _sessions.values() if s["ended_at"] is None),
+            "total_profiles": len(_profiles),
+            "frameworks": len(_FRAMEWORKS_CATALOGUE),
+        }
+
+
+# -----------------------------------------------------------------------------
+# Conversation lifecycle
+# -----------------------------------------------------------------------------
+
+
+@router.post("/session/start")
+def start_therapy_session(request: StartSessionRequest) -> dict[str, Any]:
+    framework = _parse_framework(request.framework)
+    with _LOCK:
+        _ensure_profile(request.user_id)
+        session = _new_session(request.user_id, framework)
+        _sessions[session["id"]] = session
+        _profiles[request.user_id]["session_history"].append(session["id"])
+    return {
+        "session_id": session["id"],
+        "user_id": session["user_id"],
+        "framework": session["framework"],
+        "started_at": session["started_at"],
+        "initial_message": session["messages"][0]["content"],
+        "phase": session["phase"],
+    }
+
+
+@router.post("/session/{session_id}/message")
+def send_therapy_message(session_id: str, request: SendMessageRequest) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if session["ended_at"] is not None:
+            raise HTTPException(400, "Session has ended")
+        tone = _heuristic_emotional_tone(request.message)
+        distortions = _detect_distortions(request.message)
+        crisis = _heuristic_crisis_level(request.message)
+        user_msg = {
+            "id": _new_message_id(),
+            "role": "user",
+            "content": request.message,
+            "timestamp": _now_iso(),
+            "emotional_tone": tone,
+            "detected_distortions": distortions,
+            "suggested_interventions": [],
+        }
+        assistant_msg = {
+            "id": _new_message_id(),
+            "role": "assistant",
+            "content": "I hear you. Let's explore that feeling together.",
+            "timestamp": _now_iso(),
+            "emotional_tone": "supportive",
+            "detected_distortions": [],
+            "suggested_interventions": ["box_breathing", "thought_record"],
+        }
+        session["messages"].append(user_msg)
+        session["messages"].append(assistant_msg)
+        session["emotional_trajectory"].append({"timestamp": user_msg["timestamp"], "tone": tone})
+        if crisis != CrisisLevel.NONE:
+            session["crisis_level"] = crisis.value
+    return {
+        "session_id": session_id,
+        "user_message": _serialise_message(user_msg),
+        "assistant_message": _serialise_message(assistant_msg),
+        "crisis_level": session["crisis_level"],
+    }
+
+
+@router.post("/session/{session_id}/end")
+def end_therapy_session(session_id: str, request: EndSessionRequest) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if session["ended_at"] is not None:
+            raise HTTPException(400, "Session already ended")
+        session["ended_at"] = _now_iso()
+        session["phase"] = SessionPhase.CLOSURE.value
+        session["notes"] = request.notes or ""
+    return {
+        "session_id": session_id,
+        "ended_at": session["ended_at"],
+        "message_count": len(session["messages"]),
+        "summary": "Session closed. Thank you for showing up for yourself today.",
+        "crisis_level": session["crisis_level"],
+    }
+
+
+@router.get("/session/{session_id}")
+def get_therapy_session(session_id: str) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        return _basic_session_view(session)
+
+
+@router.get("/session/{session_id}/messages")
+def get_session_messages(
+    session_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        slice_msgs = session["messages"][offset : offset + limit]
+        serialised = [_serialise_message(m) for m in slice_msgs]
+    return {
+        "session_id": session_id,
+        "total_messages": len(session["messages"]),
+        "offset": offset,
+        "limit": limit,
+        "messages": serialised,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Emotional analysis
+# -----------------------------------------------------------------------------
+
+
+def _analyse_text_payload(text: str) -> dict[str, Any]:
+    return {
+        "tone": _heuristic_emotional_tone(text),
+        "distortions": _detect_distortions(text),
+        "valence": 0.0 if _heuristic_emotional_tone(text) == "neutral" else 0.5,
+    }
+
+
+@router.post("/analyze/text")
+def analyze_emotional_text(request: EmotionalAnalysisRequest) -> dict[str, Any]:
+    analysis = _analyse_text_payload(request.text)
+    if request.biometrics:
+        analysis["biometrics"] = request.biometrics
+    return {"analysis": analysis, "timestamp": _now_iso()}
+
+
+@router.post("/analyze/biometric-fusion")
+def analyze_with_biometrics(request: EmotionalAnalysisRequest) -> dict[str, Any]:
+    if not request.biometrics:
+        raise HTTPException(400, "Biometric data required for this endpoint")
+    analysis = _analyse_text_payload(request.text)
+    analysis["biometrics"] = request.biometrics
+    return {
+        "analysis": analysis,
+        "biometrics_included": True,
+        "timestamp": _now_iso(),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Interventions / exercises
+# -----------------------------------------------------------------------------
+
+
+@router.post("/interventions/recommend")
+def recommend_interventions(request: InterventionRequest) -> dict[str, Any]:
+    framework = _parse_framework(request.framework)
+    matches = [ex for ex in _EXERCISES if ex["framework"] == framework.value]
+    if not matches:
+        matches = list(_EXERCISES[:2])
+    return {
+        "user_id": request.user_id,
+        "framework": framework.value,
+        "recommendations": matches[:3],
+        "timestamp": _now_iso(),
+    }
+
+
+# Static /exercises/categories registered BEFORE dynamic
+# /exercises/{exercise_id} so the literal matches first. The standalone
+# source declares them in the opposite order which makes
+# /exercises/categories unreachable upstream — we deliberately diverge
+# to honour the contract intent.
+@router.get("/exercises/categories")
+def list_exercise_categories() -> dict[str, Any]:
+    categories = sorted({ex["category"] for ex in _EXERCISES})
+    return {"categories": categories, "total": len(categories)}
+
+
+@router.get("/exercises")
+def list_exercises(
+    framework: str | None = Query(None),
+    category: str | None = Query(None),
+) -> dict[str, Any]:
+    items = list(_EXERCISES)
+    if framework:
+        try:
+            framework_enum = TherapyFrameworkEnum(framework)
+        except ValueError as exc:
+            raise HTTPException(400, "Invalid framework") from exc
+        items = [ex for ex in items if ex["framework"] == framework_enum.value]
+    if category:
+        items = [ex for ex in items if ex["category"] == category]
+    return {
+        "exercises": items,
+        "total": len(items),
+        "filters": {"framework": framework, "category": category},
+    }
+
+
+@router.get("/exercises/{exercise_id}")
+def get_exercise(exercise_id: str) -> dict[str, Any]:
+    for ex in _EXERCISES:
+        if ex["id"] == exercise_id:
+            return ex
+    raise HTTPException(404, f"Exercise {exercise_id} not found")
+
+
+# -----------------------------------------------------------------------------
+# Content generation
+# -----------------------------------------------------------------------------
+
+
+@router.post("/content/affirmation")
+def generate_affirmation(request: AffirmationRequest) -> dict[str, Any]:
+    pool = _AFFIRMATION_TEMPLATES.get(request.category)
+    if not pool:
+        raise HTTPException(404, "Affirmation category not found")
+    pick_index = (sum(ord(c) for c in (request.context or {}).get("seed", "default"))) % len(pool)
+    return {
+        "category": request.category,
+        "affirmation": pool[pick_index],
+        "context": request.context or {},
+    }
+
+
+@router.get("/content/affirmation/categories")
+def list_affirmation_categories() -> dict[str, Any]:
+    categories = list(_AFFIRMATION_TEMPLATES.keys())
+    return {"categories": categories, "total": len(categories)}
+
+
+@router.post("/content/journaling-prompt")
+def generate_journaling_prompt(
+    request: JournalingPromptRequest,
+) -> dict[str, Any]:
+    pool = _JOURNALING_PROMPTS.get(request.category)
+    if not pool:
+        raise HTTPException(404, "Journaling category not found")
+    avoid = set(request.previous_entries or [])
+    candidates = [p for p in pool if p not in avoid] or pool
+    return {"category": request.category, "prompt": candidates[0]}
+
+
+@router.get("/content/journaling-prompt/categories")
+def list_journaling_categories() -> dict[str, Any]:
+    categories = list(_JOURNALING_PROMPTS.keys())
+    return {"categories": categories, "total": len(categories)}
+
+
+@router.post("/content/meditation-script")
+def generate_meditation_script(
+    request: MeditationScriptRequest,
+) -> dict[str, Any]:
+    script = _MEDITATION_SCRIPTS.get(request.theme)
+    if not script:
+        raise HTTPException(404, "Meditation theme not found")
+    body = script["script"]
+    if request.user_name:
+        body = body.replace("Find a comfortable", f"{request.user_name}, find a comfortable")
+    return {
+        "theme": request.theme,
+        "title": script["title"],
+        "duration_minutes": request.duration_minutes,
+        "script": body,
+    }
+
+
+@router.get("/content/meditation-script/themes")
+def list_meditation_themes() -> dict[str, Any]:
+    themes = list(_MEDITATION_SCRIPTS.keys())
+    return {
+        "themes": themes,
+        "total": len(themes),
+        "details": [
+            {
+                "theme": t,
+                "title": s["title"],
+                "duration_minutes": s["duration_minutes"],
+            }
+            for t, s in _MEDITATION_SCRIPTS.items()
+        ],
+    }
+
+
+@router.post("/content/cognitive-reframe")
+def generate_cognitive_reframe(
+    request: CognitiveReframeRequest,
+) -> dict[str, Any]:
+    detected = request.distortions or _detect_distortions(request.thought)
+    return {
+        "original_thought": request.thought,
+        "detected_distortions": detected,
+        "reframes": [
+            "Could there be another way to look at this?",
+            "What evidence do I have that this is true?",
+            "What would I tell a friend who said this?",
+        ],
+    }
+
+
+@router.get("/content/cognitive-distortions")
+def list_cognitive_distortions() -> dict[str, Any]:
+    distortions = [
+        {
+            "id": dist_id,
+            "name": dist["name"],
+            "description": dist["description"],
+            "keywords": dist["keywords"],
+        }
+        for dist_id, dist in _COGNITIVE_DISTORTIONS.items()
+    ]
+    return {"distortions": distortions, "total": len(distortions)}
+
+
+# -----------------------------------------------------------------------------
+# Outcome assessments
+# -----------------------------------------------------------------------------
+
+
+@router.get("/assessments")
+def list_assessments() -> dict[str, Any]:
+    assessments = [
+        {
+            "id": m["id"],
+            "name": m["name"],
+            "measures": m["measures"],
+            "question_count": len(m["questions"]),
+        }
+        for m in _ASSESSMENTS.values()
+    ]
+    return {"assessments": assessments, "total": len(assessments)}
+
+
+@router.get("/assessments/{measure_id}")
+def get_assessment(measure_id: str) -> dict[str, Any]:
+    measure = _ASSESSMENTS.get(measure_id)
+    if measure is None:
+        raise HTTPException(404, f"Assessment {measure_id} not found")
+    return measure
+
+
+def _interpret_score(measure: dict[str, Any], score: int) -> str:
+    thresholds: dict[str, int] = measure["thresholds"]
+    for label, ceiling in thresholds.items():
+        if score <= ceiling:
+            return label
+    return "severe"
+
+
+@router.post("/assessments/{measure_id}/score")
+def score_assessment(measure_id: str, request: AssessmentResponseRequest) -> dict[str, Any]:
+    measure = _ASSESSMENTS.get(measure_id)
+    if measure is None:
+        raise HTTPException(400, f"Assessment {measure_id} not found")
+    if len(request.responses) != len(measure["questions"]):
+        raise HTTPException(400, "Response count does not match assessment")
+    score = sum(request.responses)
+    severity = _interpret_score(measure, score)
+    record = {
+        "measure_id": measure_id,
+        "user_id": request.user_id,
+        "score": score,
+        "severity": severity,
+        "timestamp": _now_iso(),
+    }
+    if request.user_id:
+        with _LOCK:
+            profile = _ensure_profile(request.user_id)
+            profile.setdefault("assessment_history", []).append(record)
+    return record
+
+
+@router.get("/assessments/{measure_id}/progress/{user_id}")
+def get_assessment_progress(measure_id: str, user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        profile = _profiles.get(user_id)
+    if profile is None:
+        return {"user_id": user_id, "measure_id": measure_id, "history": []}
+    history = [h for h in profile.get("assessment_history", []) if h["measure_id"] == measure_id]
+    return {"user_id": user_id, "measure_id": measure_id, "history": history}
+
+
+# -----------------------------------------------------------------------------
+# User profile
+# -----------------------------------------------------------------------------
+
+
+def _serialise_profile_summary(profile: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "user_id": profile["user_id"],
+        "created_at": profile["created_at"],
+        "preferred_framework": profile["preferred_framework"],
+        "presenting_concerns": profile["presenting_concerns"],
+        "goals": profile["goals"],
+        "strengths": profile["strengths"],
+        "coping_strategies": profile["coping_strategies"],
+        "triggers": profile["triggers"],
+        "session_count": len(profile["session_history"]),
+        "favorite_exercises": profile["favorite_exercises"],
+        "has_crisis_plan": bool(profile.get("crisis_plan")),
+    }
+
+
+@router.get("/profile/{user_id}")
+def get_user_therapy_profile(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        profile = _require_profile(user_id)
+        return _serialise_profile_summary(profile)
+
+
+def _apply_profile_update(profile: dict[str, Any], request: UserProfileUpdate) -> None:
+    if request.preferred_framework is not None:
+        profile["preferred_framework"] = _parse_framework(request.preferred_framework).value
+    for field in (
+        "presenting_concerns",
+        "goals",
+        "strengths",
+        "coping_strategies",
+        "triggers",
+    ):
+        value = getattr(request, field)
+        if value is not None:
+            profile[field] = list(value)
+
+
+@router.put("/profile/{user_id}")
+def update_user_therapy_profile(user_id: str, request: UserProfileUpdate) -> dict[str, Any]:
+    with _LOCK:
+        profile = _require_profile(user_id)
+        _apply_profile_update(profile, request)
+    return {"user_id": user_id, "updated": True, "timestamp": _now_iso()}
+
+
+@router.get("/profile/{user_id}/sessions")
+def get_user_session_history(user_id: str, limit: int = Query(10, ge=1, le=100)) -> dict[str, Any]:
+    with _LOCK:
+        profile = _require_profile(user_id)
+        session_ids = profile["session_history"][-limit:]
+        sessions = []
+        for sid in session_ids:
+            session = _sessions.get(sid)
+            if session:
+                sessions.append(
+                    {
+                        "session_id": session["id"],
+                        "framework": session["framework"],
+                        "started_at": session["started_at"],
+                        "ended_at": session["ended_at"],
+                        "message_count": len(session["messages"]),
+                        "crisis_level": session["crisis_level"],
+                    }
+                )
+    return {
+        "user_id": user_id,
+        "total_sessions": len(profile["session_history"]),
+        "sessions": sessions,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Mood tracking
+# -----------------------------------------------------------------------------
+
+
+@router.post("/mood/entry")
+def create_mood_entry(request: MoodEntryRequest) -> dict[str, Any]:
+    with _LOCK:
+        profile = _ensure_profile(request.user_id)
+        entry = {
+            "timestamp": _now_iso(),
+            "mood_rating": request.mood_rating,
+            "energy_rating": request.energy_rating,
+            "anxiety_rating": request.anxiety_rating,
+            "notes": request.notes,
+            "activities": request.activities,
+            "sleep_hours": request.sleep_hours,
+        }
+        profile["mood_entries"].append(entry)
+    return {
+        "user_id": request.user_id,
+        "entry": entry,
+        "total_entries": len(profile["mood_entries"]),
+    }
+
+
+@router.get("/mood/entries/{user_id}")
+def get_mood_entries(
+    user_id: str,
+    limit: int = Query(30, ge=1, le=365),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    with _LOCK:
+        profile = _profiles.get(user_id)
+    if profile is None:
+        return {
+            "user_id": user_id,
+            "total_entries": 0,
+            "entries": [],
+            "limit": limit,
+            "offset": offset,
+        }
+    entries = profile["mood_entries"]
+    window = entries[-(offset + limit) : -offset] if offset else entries[-limit:]
+    return {
+        "user_id": user_id,
+        "total_entries": len(entries),
+        "entries": list(reversed(window)),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def _mood_averages(entries: list[dict[str, Any]]) -> dict[str, float | None]:
+    def avg(field: str) -> float | None:
+        vals = [float(e[field]) for e in entries if e.get(field) is not None]
+        if not vals:
+            return None
+        return round(sum(vals) / len(vals), 2)
+
+    return {
+        "mood": avg("mood_rating"),
+        "energy": avg("energy_rating"),
+        "anxiety": avg("anxiety_rating"),
+        "sleep_hours": avg("sleep_hours"),
+    }
+
+
+@router.get("/mood/summary/{user_id}")
+def get_mood_summary(user_id: str, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    with _LOCK:
+        profile = _profiles.get(user_id)
+    if profile is None or not profile["mood_entries"]:
+        return {
+            "user_id": user_id,
+            "days": days,
+            "entries_count": 0,
+            "message": "No mood entries found",
+        }
+    cutoff = _now() - timedelta(days=days)
+    recent = [e for e in profile["mood_entries"] if datetime.fromisoformat(e["timestamp"]) > cutoff]
+    if not recent:
+        return {
+            "user_id": user_id,
+            "days": days,
+            "entries_count": 0,
+            "message": f"No entries in last {days} days",
+        }
+    averages = _mood_averages(recent)
+    improving = len(recent) > 1 and recent[-1]["mood_rating"] > recent[0]["mood_rating"]
+    return {
+        "user_id": user_id,
+        "days": days,
+        "entries_count": len(recent),
+        "averages": averages,
+        "trends": {"mood_improving": improving},
+        "first_entry": recent[0]["timestamp"],
+        "last_entry": recent[-1]["timestamp"],
+    }
+
+
+# -----------------------------------------------------------------------------
+# Frameworks & crisis resources
+# -----------------------------------------------------------------------------
+
+
+@router.get("/frameworks")
+def list_therapy_frameworks() -> dict[str, Any]:
+    return {
+        "frameworks": _FRAMEWORKS_CATALOGUE,
+        "total": len(_FRAMEWORKS_CATALOGUE),
+    }
+
+
+@router.get("/crisis-resources")
+def get_crisis_resources() -> dict[str, Any]:
+    return _CRISIS_RESOURCES

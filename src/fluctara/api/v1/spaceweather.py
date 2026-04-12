@@ -11,14 +11,16 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.spaceweather.engine import SpaceWeatherEngine
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
+compat_router = APIRouter(prefix="/api/v2/space-weather", tags=["space-weather"])
 
 _engine: SpaceWeatherEngine | None = None
 _history: list[dict[str, Any]] = []
@@ -42,6 +44,69 @@ def _record_snapshot() -> dict[str, Any]:
     return snap
 
 
+def _correlation_payload(user_id: str) -> dict[str, Any]:
+    eng = _lazy()
+    snap = eng.get_current()
+    kp = snap.kp.value
+    schumann_q = max(0, 1.0 - abs(snap.schumann.primary_hz - 7.83) / 0.5)
+    return {
+        "user_id": user_id,
+        "kp_hrv_correlation": round(max(-1, min(1, -0.3 * kp / 9 + 0.1)), 3),
+        "schumann_hrv_correlation": round(schumann_q * 0.6, 3),
+        "cosmic_ray_correlation": round(snap.cosmic_ray_flux * 0.2, 3),
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "sample_size": len(_history) or 1,
+        "confidence": round(min(1.0, len(_history) / 100), 3),
+        "note": "Correlations are experimental — see engine disclaimer",
+    }
+
+
+def _recommendation_payload(user_id: str | None = None) -> dict[str, Any]:
+    eng = _lazy()
+    snap = eng.get_current()
+    recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
+    if user_id is not None:
+        recs["user_id"] = user_id
+    return recs
+
+
+def _compat_timestamp(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=UTC).isoformat()
+
+
+def _compat_current_payload() -> dict[str, Any]:
+    snap = _lazy().get_current()
+    return {
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "source": "simulated",
+        "kp_index": {
+            "value": snap.kp.value,
+            "string": f"Kp {snap.kp.value:.1f}",
+            "storm_level": snap.kp.storm_level,
+            "timestamp": _compat_timestamp(snap.kp.timestamp),
+        },
+        "solar_wind": {
+            "speed_km_s": snap.solar_wind.speed_km_s,
+            "density_cm3": snap.solar_wind.density_cm3,
+            "activity_level": snap.geomagnetic_activity,
+        },
+        "schumann_resonance": {
+            "frequency_hz": snap.schumann.primary_hz,
+            "amplitude": snap.schumann.amplitude,
+            "deviation_percent": round(((snap.schumann.primary_hz - 7.83) / 7.83) * 100.0, 3),
+        },
+        "cosmic_ray_flux": snap.cosmic_ray_flux,
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "recent_flares": [],
+        "consciousness_correlation": {
+            "optimal_score": snap.recommendations["optimal_score"],
+            "recommended_frequencies": snap.recommendations["recommended_frequencies"],
+            "recommendations": snap.recommendations["notes"] or ["Normal space weather conditions"],
+            "confidence": snap.recommendations["confidence"],
+        },
+    }
+
+
 @router.get("/current")
 def get_current() -> Any:
     return asdict(_lazy().get_current())
@@ -63,38 +128,26 @@ def get_history(days: int = Query(default=7, ge=1, le=90)) -> Any:
 @router.get("/correlations")
 def get_correlations(user_id: str = Depends(get_current_user_id)) -> Any:
     """HRV–geomagnetic correlation summary for a user."""
-    eng = _lazy()
-    snap = eng.get_current()
-    kp = snap.kp.value
-    schumann_q = max(0, 1.0 - abs(snap.schumann.primary_hz - 7.83) / 0.5)
-    return {
-        "user_id": user_id,
-        "kp_hrv_correlation": round(max(-1, min(1, -0.3 * kp / 9 + 0.1)), 3),
-        "schumann_hrv_correlation": round(schumann_q * 0.6, 3),
-        "cosmic_ray_correlation": round(snap.cosmic_ray_flux * 0.2, 3),
-        "geomagnetic_activity": snap.geomagnetic_activity,
-        "sample_size": len(_history) or 1,
-        "confidence": round(min(1.0, len(_history) / 100), 3),
-        "note": "Correlations are experimental — see engine disclaimer",
-    }
+    return _correlation_payload(user_id)
+
+
+@router.get("/correlations/{user_id}")
+def get_correlations_for_user(user_id: str) -> Any:
+    """Compatibility alias for explicit user-targeted correlations."""
+    return _correlation_payload(user_id)
 
 
 @router.get("/recommendations")
-def get_recommendations(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Personalised entrainment recommendations based on current conditions."""
-    eng = _lazy()
-    snap = eng.get_current()
-    recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
-    recs["user_id"] = user_id
-    return recs
+def recommendations_generic(request: Request) -> Any:
+    """Recommendations with user context from auth middleware."""
+    user_id: str | None = getattr(request.state, "user_id", None)
+    return _recommendation_payload(user_id)
 
 
-@router.get("/recommendations")
-def recommendations_generic() -> Any:
-    """Generic recommendations (no user context)."""
-    eng = _lazy()
-    snap = eng.get_current()
-    return eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
+@router.get("/recommendations/{user_id}")
+def get_recommendations_for_user(user_id: str) -> Any:
+    """Compatibility alias for explicit user-targeted recommendations."""
+    return _recommendation_payload(user_id)
 
 
 @router.post("/alerts/evaluate")
@@ -163,4 +216,50 @@ def hrv_correlation() -> Any:
         ),
         "confidence": round(snap.schumann.quality * 0.7, 3),
         "note": "Experimental — based on Sátori et al. 2005 Schumann–Kp coupling model",
+    }
+
+
+@compat_router.get("/current")
+def compat_get_current() -> Any:
+    return _compat_current_payload()
+
+
+@compat_router.get("/kp")
+def compat_get_kp_index() -> Any:
+    snap = _lazy().get_current()
+    return {
+        "kp_value": snap.kp.value,
+        "kp_string": f"Kp {snap.kp.value:.1f}",
+        "storm_level": snap.kp.storm_level,
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "source": "simulated",
+    }
+
+
+@compat_router.get("/schumann")
+def compat_get_schumann_resonance() -> Any:
+    snap = _lazy().get_current()
+    return {
+        "frequency_hz": snap.schumann.primary_hz,
+        "amplitude": snap.schumann.amplitude,
+        "quality": snap.schumann.quality,
+        "deviation_percent": round(((snap.schumann.primary_hz - 7.83) / 7.83) * 100.0, 3),
+        "timestamp": _compat_timestamp(snap.schumann.timestamp),
+        "note": "Estimated from geomagnetic data",
+    }
+
+
+@compat_router.get("/recommendations")
+def compat_get_recommendations() -> Any:
+    snap = _lazy().get_current()
+    recommendations = snap.recommendations["notes"] or ["Normal space weather conditions"]
+    return {
+        "timestamp": _compat_timestamp(snap.kp.timestamp),
+        "geomagnetic_activity": snap.geomagnetic_activity,
+        "schumann_hz": snap.schumann.primary_hz,
+        "optimal_score": snap.recommendations["optimal_score"],
+        "recommended_frequencies": snap.recommendations["recommended_frequencies"],
+        "recommendations": recommendations,
+        "notes": recommendations,
+        "confidence": snap.recommendations["confidence"],
     }

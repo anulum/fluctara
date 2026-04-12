@@ -9,13 +9,22 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from fluctara.vibrana.engine import GeometryPattern, VIBRANAEngine, VIBRANAMode
+from fluctara.vibrana.engine import (
+    MODE_COLORS,
+    MODE_FREQUENCIES,
+    PHI,
+    THIRTEEN_FOLD_ANGLE,
+    GeometryPattern,
+    VIBRANAEngine,
+    VIBRANAMode,
+)
 
 router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 
@@ -43,6 +52,17 @@ class VibranaAudioRequest(BaseModel):
 class SyncRequest(BaseModel):
     audio_freq: float = Field(10.0, ge=0.1, le=100.0)
     coherence: float = Field(0.0, ge=0.0, le=1.0)
+
+
+class PetalActivationRequest(BaseModel):
+    petals: list[int] = Field(default_factory=list)
+    intensity: float = Field(1.0, ge=0.0, le=1.0)
+
+
+class GeometryCalculationRequest(BaseModel):
+    pattern: str
+    scale: float = Field(1.0, gt=0.0)
+    time_offset: float = Field(0.0)
 
 
 @router.get("/modes")
@@ -101,3 +121,71 @@ def generate_vibrana_audio(req: VibranaAudioRequest) -> Response:
     left, right = engine.generate_audio(req.duration_s, req.sample_rate)
     wav = stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth)
     return Response(content=wav, media_type="audio/wav")
+
+
+@router.get("/status")
+def vibrana_status() -> dict[str, Any]:
+    """Standalone-compatible status route."""
+    engine = _get_engine()
+    return {
+        "service": "VIBRANA Sacred Geometry Engine",
+        "version": "1.0.0",
+        "is_active": engine.state.is_active,
+        "current_mode": engine.state.mode.value,
+        "available_modes": [m.value for m in VIBRANAMode],
+        "available_patterns": [p.value for p in GeometryPattern],
+    }
+
+
+@router.post("/petals/activate")
+def activate_petals(request: PetalActivationRequest) -> dict[str, Any]:
+    """Activate specific petals in the 13-fold pattern."""
+    engine = _get_engine()
+    activated = engine.activate_petals(request.petals)
+    return {
+        "activated_petals": activated,
+        "intensity": request.intensity,
+        "count": len(activated),
+    }
+
+
+@router.post("/geometry/calculate")
+def calculate_geometry_post(request: GeometryCalculationRequest) -> dict[str, Any]:
+    """Calculate sacred geometry coordinates for a pattern."""
+    try:
+        GeometryPattern(request.pattern)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid pattern: {request.pattern}") from exc
+    engine = _get_engine()
+    result = engine.calculate_geometry(request.pattern)
+    result["scale"] = request.scale
+    result["time_offset"] = request.time_offset
+    return result
+
+
+@router.get("/constants")
+def vibrana_constants() -> dict[str, float]:
+    """Sacred geometry constants used by the VIBRANA engine."""
+    return {
+        "phi": PHI,
+        "phi_inverse": 1.0 / PHI,
+        "thirteen_fold_angle_radians": THIRTEEN_FOLD_ANGLE,
+        "thirteen_fold_angle_degrees": math.degrees(THIRTEEN_FOLD_ANGLE),
+        "schumann_resonance_hz": 7.83,
+        "solfeggio_528_hz": 528.0,
+        "om_frequency_hz": 136.1,
+    }
+
+
+@router.get("/colors/{mode}")
+def vibrana_colors(mode: str) -> dict[str, Any]:
+    """Colour scheme for a specific VIBRANA mode."""
+    try:
+        vibrana_mode = VIBRANAMode(mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid mode: {mode}") from exc
+    return {
+        "mode": mode,
+        "colors": MODE_COLORS[vibrana_mode],
+        "frequency": MODE_FREQUENCIES[vibrana_mode],
+    }

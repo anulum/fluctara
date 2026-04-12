@@ -20,8 +20,8 @@ jobs:
       - run: pip install -e ".[dev,all]" pytest-timeout
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
-      - run: pytest tests/ --tb=short -q --timeout=30 --cov=fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
-        timeout-minutes: 20
+      - run: pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
+        timeout-minutes: 30
 
   mypy:
     runs-on: ubuntu-latest

@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Commercial license available */
+/* © Concepts 1996–2026 Miroslav Šotek. All rights reserved. */
+/* © Code 2020–2026 Miroslav Šotek. All rights reserved. */
+/* ORCID: 0009-0009-3560-0851 */
+/* Contact: www.anulum.li | protoscience@anulum.li */
+/* Fluctara — Atlas Page Styles */
+
+@import url('onboarding.css');
+
+.atlas-search { margin: 1.5rem 0; }
+.atlas-search input { width: 100%; padding: 0.8rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: inherit; border-radius: 6px; }
+.atlas-graph { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.8rem; margin-top: 1rem; }
+.atlas-node { padding: 1rem; background: rgba(124,92,255,0.08); border: 1px solid rgba(124,92,255,0.2); border-radius: 6px; cursor: pointer; }
+.atlas-node:hover { background: rgba(124,92,255,0.15); }
+.atlas-detail { margin-top: 2rem; padding: 1.5rem; background: rgba(255,255,255,0.03); border-radius: 6px; }
+.atlas-detail pre { white-space: pre-wrap; word-break: break-word; }

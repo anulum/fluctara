@@ -1,0 +1,253 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Research Core Compat Routes Tests
+"""Integration tests for 11 /api/v3/research-core/* compat routes."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.researchcorecompat as rc_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    rc_module._studies.clear()
+    rc_module._participants.clear()
+
+
+class TestStatusAndStudies:
+    def test_status(self, client: TestClient) -> None:
+        r = client.get("/api/v3/research-core/status")
+        body = r.json()
+        assert body["service"] == "research-core"
+        assert "rct_parallel" in body["templates"]
+
+    def test_create_study(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/study/create",
+            json={
+                "title": "Alpha Study",
+                "pi_name": "Dr Smith",
+                "institution": "Oxford",
+                "study_type": "rct_parallel",
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "draft"
+
+    def test_create_study_invalid_type(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/study/create",
+            json={"title": "X", "pi_name": "A", "institution": "B", "study_type": "BOGUS"},
+        )
+        assert r.status_code == 400
+
+    def test_get_study(self, client: TestClient) -> None:
+        create = client.post(
+            "/api/v3/research-core/study/create",
+            json={"title": "A", "pi_name": "B", "institution": "C"},
+        )
+        sid = create.json()["study_id"]
+        r = client.get(f"/api/v3/research-core/study/{sid}")
+        assert r.json()["study_id"] == sid
+
+    def test_get_study_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/research-core/study/nonexistent")
+        assert r.status_code == 404
+
+    def test_approve_irb(self, client: TestClient) -> None:
+        create = client.post(
+            "/api/v3/research-core/study/create",
+            json={"title": "A", "pi_name": "B", "institution": "C"},
+        )
+        sid = create.json()["study_id"]
+        r = client.post(
+            f"/api/v3/research-core/study/{sid}/approve-irb",
+            json={"irb_number": "IRB-100"},
+        )
+        assert r.json()["success"] is True
+
+    def test_approve_irb_unknown(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/study/nonexistent/approve-irb",
+            json={"irb_number": "X"},
+        )
+        assert r.status_code == 404
+
+
+class TestParticipants:
+    def _create_study(self, client: TestClient) -> str:
+        r = client.post(
+            "/api/v3/research-core/study/create",
+            json={"title": "A", "pi_name": "B", "institution": "C"},
+        )
+        sid: str = r.json()["study_id"]
+        return sid
+
+    def test_enroll(self, client: TestClient) -> None:
+        sid = self._create_study(client)
+        r = client.post(
+            f"/api/v3/research-core/study/{sid}/participant/enroll",
+            json={"demographics": {"age": 30}, "consent_version": "1.0"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "enrolled"
+
+    def test_enroll_unknown_study(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/study/nonexistent/participant/enroll",
+            json={"demographics": {}},
+        )
+        assert r.status_code == 404
+
+    def test_list_participants(self, client: TestClient) -> None:
+        sid = self._create_study(client)
+        for _ in range(3):
+            client.post(
+                f"/api/v3/research-core/study/{sid}/participant/enroll",
+                json={"demographics": {}},
+            )
+        r = client.get(f"/api/v3/research-core/study/{sid}/participants")
+        assert len(r.json()["participants"]) == 3
+
+    def test_list_participants_empty(self, client: TestClient) -> None:
+        r = client.get("/api/v3/research-core/study/nonexistent/participants")
+        assert r.json()["participants"] == []
+
+
+class TestExportAndTemplates:
+    def test_export(self, client: TestClient) -> None:
+        create = client.post(
+            "/api/v3/research-core/study/create",
+            json={"title": "A", "pi_name": "B", "institution": "C"},
+        )
+        sid = create.json()["study_id"]
+        r = client.post(
+            f"/api/v3/research-core/study/{sid}/export",
+            json={"format": "csv", "include_pii": False},
+        )
+        assert r.status_code == 200
+
+    def test_export_unknown(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/study/nonexistent/export",
+            json={"format": "csv"},
+        )
+        assert r.status_code == 404
+
+    def test_templates(self, client: TestClient) -> None:
+        r = client.get("/api/v3/research-core/templates")
+        assert "rct_parallel" in r.json()["templates"]
+
+
+class TestAnalysis:
+    def test_ttest(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={
+                "pre_data": [4.0, 5.0, 4.5, 5.5, 4.8],
+                "post_data": [6.0, 7.0, 6.5, 7.5, 6.8],
+            },
+        )
+        body = r.json()
+        assert body["mean_difference"] > 0
+        assert body["significant"] is True
+
+    def test_ttest_unequal_lengths(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={"pre_data": [1.0, 2.0], "post_data": [1.0, 2.0, 3.0]},
+        )
+        assert r.status_code == 400
+
+    def test_ttest_zero_variance(self, client: TestClient) -> None:
+        """Identical diffs → variance 0 branch."""
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={"pre_data": [5.0, 5.0, 5.0], "post_data": [6.0, 6.0, 6.0]},
+        )
+        body = r.json()
+        # t_statistic is inf → serialized as None
+        assert body["mean_difference"] == 1.0
+
+    def test_ttest_zero_variance_zero_diff(self, client: TestClient) -> None:
+        """Zero diffs → t=0."""
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={"pre_data": [5.0, 5.0], "post_data": [5.0, 5.0]},
+        )
+        assert r.json()["t_statistic"] == 0.0
+
+    def test_ttest_nonzero_variance(self, client: TestClient) -> None:
+        """Non-zero variance path (standard t-statistic calculation)."""
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={
+                "pre_data": [4.0, 5.0, 4.5, 5.5, 4.8],
+                "post_data": [6.0, 7.0, 5.0, 6.5, 5.5],
+            },
+        )
+        body = r.json()
+        assert body["t_statistic"] is not None
+        assert body["mean_difference"] > 0
+
+    def test_anova(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/analysis/anova",
+            json={
+                "groups": [
+                    [1.0, 2.0, 1.5],
+                    [5.0, 6.0, 5.5],
+                    [10.0, 11.0, 10.5],
+                ]
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["significant"] is True
+
+    def test_anova_small_group(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/analysis/anova",
+            json={"groups": [[1.0], [2.0]]},
+        )
+        assert r.status_code == 400
+
+    def test_anova_identical_groups(self, client: TestClient) -> None:
+        """All within-group variance zero → infinite F path."""
+        r = client.post(
+            "/api/v3/research-core/analysis/anova",
+            json={"groups": [[5.0, 5.0], [5.0, 5.0]]},
+        )
+        body = r.json()
+        assert body["p_value"] == 0.0
+
+
+class TestAbstract:
+    def test_generate_abstract(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/research-core/publication/generate-abstract",
+            json={
+                "title": "A Study of Alpha",
+                "methods": "We enrolled 100 participants.",
+                "results": "Significant effect observed.",
+                "conclusions": "Alpha entrainment is effective.",
+            },
+        )
+        body = r.json()
+        assert "abstract" in body
+        assert body["word_count"] > 0

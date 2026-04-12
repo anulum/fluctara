@@ -1,0 +1,672 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Research Platform Standalone Compatibility (Batch D)
+"""Standalone-compatible /api/v3/research/* routes.
+
+Ports the 25 routes exposed by `add_phase43_endpoints.py` in the CCW
+standalone application — studies, researchers, institutions, IRB,
+participants, data points, export, and publications.
+
+**Caveats (lead first):**
+- Closed-form summary statistics; no real analytical pipeline.
+- In-memory state; resets on restart.
+- No true multi-tenant isolation.
+- Participant and data_point records are simple dicts, not dataclasses.
+- Export returns metadata only; no file generation.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/research", tags=["research-v3"])
+
+
+class ProtocolType(StrEnum):
+    RCT_PARALLEL = "rct_parallel"
+    RCT_CROSSOVER = "rct_crossover"
+    OBSERVATIONAL = "observational"
+    CASE_CONTROL = "case_control"
+    FEASIBILITY = "feasibility"
+
+
+class StudyStatus(StrEnum):
+    PLANNING = "planning"
+    IRB_REVIEW = "irb_review"
+    ENROLLING = "enrolling"
+    ACTIVE = "active"
+    ANALYSIS = "analysis"
+    PUBLISHED = "published"
+    CLOSED = "closed"
+
+
+class DataAccessLevel(StrEnum):
+    PRIVATE = "private"
+    COLLABORATORS = "collaborators"
+    INSTITUTION = "institution"
+    PUBLIC = "public"
+
+
+class IRBStatus(StrEnum):
+    SUBMITTED = "submitted"
+    UNDER_REVIEW = "under_review"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+
+
+class ParticipantStatus(StrEnum):
+    SCREENING = "screening"
+    ENROLLED = "enrolled"
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    WITHDRAWN = "withdrawn"
+
+
+class ExportFormat(StrEnum):
+    JSON = "json"
+    CSV = "csv"
+    TSV = "tsv"
+
+
+class CreateStudyRequest(BaseModel):
+    title: str
+    short_title: str = ""
+    principal_investigator: str
+    lead_institution: str
+    protocol_type: str
+    description: str = ""
+    hypothesis: str = ""
+    target_enrollment: int = Field(100, ge=1, le=100000)
+
+
+class UpdateStudyStatusRequest(BaseModel):
+    status: str
+
+
+class ShareAccessRequest(BaseModel):
+    researcher_id: str
+    access_level: str
+
+
+class RegisterResearcherRequest(BaseModel):
+    # Contract-locked: `specializations` field name matches standalone JSON
+    # request body for /api/v3/research/researchers/register.
+    name: str
+    email: str
+    institution: str
+    orcid: str = ""
+    role: str = "researcher"
+    specializations: list[str] = Field(default_factory=list)
+
+
+class RegisterInstitutionRequest(BaseModel):
+    name: str
+    country: str
+    irb_name: str = ""
+    irb_contact: str = ""
+
+
+class SubmitIRBRequest(BaseModel):
+    institution: str
+    irb_number: str
+
+
+class UpdateIRBRequest(BaseModel):
+    irb_number: str
+    status: str
+    expiration_date: str | None = None
+
+
+class EnrollParticipantRequest(BaseModel):
+    demographics: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateParticipantRequest(BaseModel):
+    status: str
+
+
+class ReportAdverseEventRequest(BaseModel):
+    event_type: str
+    description: str
+    severity: str
+
+
+class RecordDataPointRequest(BaseModel):
+    session_id: str
+    data_type: str
+    values: dict[str, float]
+    quality_score: float = Field(1.0, ge=0.0, le=1.0)
+
+
+class CreatePublicationRequest(BaseModel):
+    title: str
+    authors: list[str]
+    abstract: str = ""
+    keywords: list[str] = Field(default_factory=list)
+
+
+class UpdatePublicationRequest(BaseModel):
+    status: str
+
+
+_LOCK = RLock()
+_studies: dict[str, dict[str, Any]] = {}
+_researchers: dict[str, dict[str, Any]] = {}
+_institutions: dict[str, dict[str, Any]] = {}
+_participants: dict[str, dict[str, Any]] = {}
+_data_points: dict[str, list[dict[str, Any]]] = {}
+_publications: dict[str, dict[str, Any]] = {}
+_irbs: dict[str, dict[str, Any]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _parse_protocol(value: str) -> ProtocolType:
+    try:
+        return ProtocolType(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid protocol type: {value}") from exc
+
+
+def _parse_study_status(value: str) -> StudyStatus:
+    try:
+        return StudyStatus(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid study status: {value}") from exc
+
+
+def _parse_access(value: str) -> DataAccessLevel:
+    try:
+        return DataAccessLevel(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid access level: {value}") from exc
+
+
+def _parse_irb_status(value: str) -> IRBStatus:
+    try:
+        return IRBStatus(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid IRB status: {value}") from exc
+
+
+def _parse_participant_status(value: str) -> ParticipantStatus:
+    try:
+        return ParticipantStatus(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid participant status: {value}") from exc
+
+
+# -----------------------------------------------------------------------------
+# Routes — Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def get_research_platform_status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "service": "research-platform",
+            "phase": 43,
+            "available": True,
+            "total_studies": len(_studies),
+            "total_researchers": len(_researchers),
+            "total_institutions": len(_institutions),
+            "total_participants": len(_participants),
+            "total_publications": len(_publications),
+        }
+
+
+# -----------------------------------------------------------------------------
+# Routes — Studies
+# -----------------------------------------------------------------------------
+
+
+@router.post("/studies")
+def create_study(request: CreateStudyRequest) -> dict[str, Any]:
+    protocol = _parse_protocol(request.protocol_type)
+    study_id = f"std_{uuid.uuid4().hex[:12]}"
+    study: dict[str, Any] = {
+        "id": study_id,
+        "title": request.title,
+        "short_title": request.short_title,
+        "principal_investigator": request.principal_investigator,
+        "lead_institution": request.lead_institution,
+        "protocol_type": protocol.value,
+        "description": request.description,
+        "hypothesis": request.hypothesis,
+        "target_enrollment": request.target_enrollment,
+        "current_enrollment": 0,
+        "status": StudyStatus.PLANNING.value,
+        "data_access_level": DataAccessLevel.PRIVATE.value,
+        "collaborators": [],
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _studies[study_id] = study
+    return {"status": "created", "study_id": study_id, "title": study["title"]}
+
+
+@router.get("/studies")
+def list_studies(
+    status: str | None = Query(None),
+    institution: str | None = Query(None),
+    pi: str | None = Query(None),
+) -> dict[str, Any]:
+    st = _parse_study_status(status) if status else None
+    with _LOCK:
+        studies = list(_studies.values())
+    if st is not None:
+        studies = [s for s in studies if s["status"] == st.value]
+    if institution is not None:
+        studies = [s for s in studies if s["lead_institution"] == institution]
+    if pi is not None:
+        studies = [s for s in studies if s["principal_investigator"] == pi]
+    return {
+        "count": len(studies),
+        "studies": [
+            {
+                "id": s["id"],
+                "title": s["title"],
+                "short_title": s["short_title"],
+                "status": s["status"],
+                "protocol_type": s["protocol_type"],
+                "principal_investigator": s["principal_investigator"],
+                "lead_institution": s["lead_institution"],
+                "current_enrollment": s["current_enrollment"],
+                "target_enrollment": s["target_enrollment"],
+            }
+            for s in studies
+        ],
+    }
+
+
+@router.get("/studies/{study_id}")
+def get_study(study_id: str) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+    if study is None:
+        raise HTTPException(404, "Study not found")
+    return dict(study)
+
+
+@router.patch("/studies/{study_id}/status")
+def update_study_status(study_id: str, request: UpdateStudyStatusRequest) -> dict[str, Any]:
+    new_status = _parse_study_status(request.status)
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        study["status"] = new_status.value
+    return {"status": "updated", "new_status": new_status.value}
+
+
+@router.get("/studies/{study_id}/statistics")
+def get_study_statistics(study_id: str) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        participant_ids = [pid for pid, p in _participants.items() if p["study_id"] == study_id]
+        participant_count = len(participant_ids)
+        total_data_points = sum(len(_data_points.get(pid, [])) for pid in participant_ids)
+    return {
+        "study_id": study_id,
+        "participant_count": participant_count,
+        "enrollment_rate_percent": round(participant_count / study["target_enrollment"] * 100.0, 2)
+        if study["target_enrollment"] > 0
+        else 0.0,
+        "total_data_points": total_data_points,
+    }
+
+
+@router.post("/studies/{study_id}/collaborators")
+def add_collaborator(study_id: str, researcher_id: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        if researcher_id not in study["collaborators"]:
+            study["collaborators"].append(researcher_id)
+    return {"status": "added", "researcher_id": researcher_id}
+
+
+@router.post("/studies/{study_id}/share")
+def share_study_access(study_id: str, request: ShareAccessRequest) -> dict[str, Any]:
+    access = _parse_access(request.access_level)
+    with _LOCK:
+        study = _studies.get(study_id)
+        researcher = _researchers.get(request.researcher_id)
+        if study is None or researcher is None:
+            raise HTTPException(404, "Study or researcher not found")
+        study["data_access_level"] = access.value
+    return {
+        "status": "shared",
+        "study_id": study_id,
+        "researcher_id": request.researcher_id,
+        "access_level": access.value,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Routes — Researchers
+# -----------------------------------------------------------------------------
+
+
+@router.post("/researchers")
+def register_researcher(request: RegisterResearcherRequest) -> dict[str, Any]:
+    researcher_id = f"res_{uuid.uuid4().hex[:12]}"
+    researcher = {
+        "id": researcher_id,
+        "name": request.name,
+        "email": request.email,
+        "institution": request.institution,
+        "orcid": request.orcid,
+        "role": request.role,
+        "specializations": list(request.specializations),
+        "registered_at": _now_iso(),
+    }
+    with _LOCK:
+        _researchers[researcher_id] = researcher
+    return {"status": "registered", "researcher_id": researcher_id, "name": researcher["name"]}
+
+
+@router.get("/researchers/search")
+def search_researchers(specialization: str = Query(...)) -> dict[str, Any]:
+    with _LOCK:
+        matches = [r for r in _researchers.values() if specialization in r["specializations"]]
+    return {"count": len(matches), "researchers": matches}
+
+
+@router.get("/researchers/{researcher_id}")
+def get_researcher(researcher_id: str) -> dict[str, Any]:
+    with _LOCK:
+        researcher = _researchers.get(researcher_id)
+    if researcher is None:
+        raise HTTPException(404, "Researcher not found")
+    return dict(researcher)
+
+
+@router.get("/researchers/{researcher_id}/dashboard")
+def get_researcher_dashboard(researcher_id: str) -> dict[str, Any]:
+    with _LOCK:
+        researcher = _researchers.get(researcher_id)
+        if researcher is None:
+            raise HTTPException(404, "Researcher not found")
+        pi_studies = [
+            s for s in _studies.values() if s["principal_investigator"] == researcher["name"]
+        ]
+        collab_studies = [s for s in _studies.values() if researcher_id in s["collaborators"]]
+    return {
+        "researcher_id": researcher_id,
+        "name": researcher["name"],
+        "pi_study_count": len(pi_studies),
+        "collaboration_count": len(collab_studies),
+        "pi_studies": [s["id"] for s in pi_studies],
+        "collaboration_studies": [s["id"] for s in collab_studies],
+    }
+
+
+# -----------------------------------------------------------------------------
+# Routes — Institutions
+# -----------------------------------------------------------------------------
+
+
+@router.post("/institutions")
+def register_institution(request: RegisterInstitutionRequest) -> dict[str, Any]:
+    institution_id = f"inst_{uuid.uuid4().hex[:12]}"
+    institution = {
+        "id": institution_id,
+        "name": request.name,
+        "country": request.country,
+        "irb_name": request.irb_name,
+        "irb_contact": request.irb_contact,
+        "registered_at": _now_iso(),
+    }
+    with _LOCK:
+        _institutions[institution_id] = institution
+    return {"status": "registered", "institution_id": institution_id, "name": institution["name"]}
+
+
+# -----------------------------------------------------------------------------
+# Routes — IRB
+# -----------------------------------------------------------------------------
+
+
+@router.post("/studies/{study_id}/irb")
+def submit_irb(study_id: str, request: SubmitIRBRequest) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        irb_key = f"{study_id}:{request.irb_number}"
+        _irbs[irb_key] = {
+            "study_id": study_id,
+            "irb_number": request.irb_number,
+            "institution": request.institution,
+            "status": IRBStatus.SUBMITTED.value,
+            "submission_date": _now_iso(),
+            "expiration_date": None,
+        }
+        study["status"] = StudyStatus.IRB_REVIEW.value
+    return {
+        "status": "submitted",
+        "irb_number": request.irb_number,
+        "submission_date": _irbs[irb_key]["submission_date"],
+    }
+
+
+@router.patch("/studies/{study_id}/irb")
+def update_irb(study_id: str, request: UpdateIRBRequest) -> dict[str, Any]:
+    new_status = _parse_irb_status(request.status)
+    with _LOCK:
+        irb_key = f"{study_id}:{request.irb_number}"
+        irb = _irbs.get(irb_key)
+        if irb is None:
+            raise HTTPException(404, "Study or IRB not found")
+        irb["status"] = new_status.value
+        irb["expiration_date"] = request.expiration_date
+    return {"status": "updated", "irb_status": new_status.value}
+
+
+# -----------------------------------------------------------------------------
+# Routes — Participants
+# -----------------------------------------------------------------------------
+
+
+@router.post("/studies/{study_id}/participants")
+def enroll_participant(study_id: str, request: EnrollParticipantRequest) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        participant_id = f"p_{uuid.uuid4().hex[:12]}"
+        _participants[participant_id] = {
+            "id": participant_id,
+            "study_id": study_id,
+            "status": ParticipantStatus.ENROLLED.value,
+            "demographics": dict(request.demographics),
+            "enrollment_date": _now_iso(),
+            "sessions_completed": 0,
+            "sessions_required": 10,
+            "adverse_events": [],
+        }
+        study["current_enrollment"] += 1
+    return {"status": "enrolled", "participant_id": participant_id, "study_id": study_id}
+
+
+@router.get("/studies/{study_id}/participants")
+def get_study_participants(study_id: str, status: str | None = Query(None)) -> dict[str, Any]:
+    st = _parse_participant_status(status) if status else None
+    with _LOCK:
+        participants = [p for p in _participants.values() if p["study_id"] == study_id]
+    if st is not None:
+        participants = [p for p in participants if p["status"] == st.value]
+    return {
+        "count": len(participants),
+        "participants": [
+            {
+                "id": p["id"],
+                "status": p["status"],
+                "enrollment_date": p["enrollment_date"],
+                "sessions_completed": p["sessions_completed"],
+                "sessions_required": p["sessions_required"],
+            }
+            for p in participants
+        ],
+    }
+
+
+@router.patch("/participants/{participant_id}/status")
+def update_participant_status(
+    participant_id: str, request: UpdateParticipantRequest
+) -> dict[str, Any]:
+    new_status = _parse_participant_status(request.status)
+    with _LOCK:
+        participant = _participants.get(participant_id)
+        if participant is None:
+            raise HTTPException(404, "Participant not found")
+        participant["status"] = new_status.value
+    return {"status": "updated", "participant_status": new_status.value}
+
+
+@router.post("/participants/{participant_id}/session")
+def record_participant_session(participant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        participant = _participants.get(participant_id)
+        if participant is None:
+            raise HTTPException(404, "Participant not found")
+        participant["sessions_completed"] += 1
+    return {"status": "recorded", "sessions_completed": participant["sessions_completed"]}
+
+
+@router.post("/participants/{participant_id}/adverse-event")
+def report_participant_adverse_event(
+    participant_id: str, request: ReportAdverseEventRequest
+) -> dict[str, Any]:
+    with _LOCK:
+        participant = _participants.get(participant_id)
+        if participant is None:
+            raise HTTPException(404, "Participant not found")
+        participant["adverse_events"].append(
+            {
+                "event_type": request.event_type,
+                "description": request.description,
+                "severity": request.severity,
+                "reported_at": _now_iso(),
+            }
+        )
+    return {"status": "reported", "severity": request.severity}
+
+
+# -----------------------------------------------------------------------------
+# Routes — Data points
+# -----------------------------------------------------------------------------
+
+
+@router.post("/participants/{participant_id}/data")
+def record_data_point(participant_id: str, request: RecordDataPointRequest) -> dict[str, Any]:
+    with _LOCK:
+        if participant_id not in _participants:
+            raise HTTPException(404, "Participant not found")
+        data_point_id = f"dp_{uuid.uuid4().hex[:12]}"
+        entry = {
+            "id": data_point_id,
+            "participant_id": participant_id,
+            "session_id": request.session_id,
+            "data_type": request.data_type,
+            "values": dict(request.values),
+            "quality_score": request.quality_score,
+            "timestamp": _now_iso(),
+        }
+        _data_points.setdefault(participant_id, []).append(entry)
+    return {
+        "status": "recorded",
+        "data_point_id": data_point_id,
+        "timestamp": entry["timestamp"],
+    }
+
+
+@router.get("/participants/{participant_id}/data")
+def get_participant_data(
+    participant_id: str, data_type: str | None = Query(None)
+) -> dict[str, Any]:
+    with _LOCK:
+        data = list(_data_points.get(participant_id, ()))
+    if data_type is not None:
+        data = [dp for dp in data if dp["data_type"] == data_type]
+    return {"count": len(data), "data_points": data}
+
+
+@router.get("/studies/{study_id}/export")
+def export_study_data(
+    study_id: str,
+    format: str = Query("csv"),
+    include_demographics: bool = Query(False),
+) -> dict[str, Any]:
+    with _LOCK:
+        if study_id not in _studies:
+            raise HTTPException(404, "Study not found")
+    try:
+        fmt = ExportFormat(format.lower())
+    except ValueError:
+        fmt = ExportFormat.CSV
+    with _LOCK:
+        participants = [p for p in _participants.values() if p["study_id"] == study_id]
+        total_data_points = sum(len(_data_points.get(p["id"], [])) for p in participants)
+    return {
+        "study_id": study_id,
+        "format": fmt.value,
+        "include_demographics": include_demographics,
+        "participant_count": len(participants),
+        "data_point_count": total_data_points,
+        "exported_at": _now_iso(),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Routes — Publications
+# -----------------------------------------------------------------------------
+
+
+@router.post("/studies/{study_id}/publications")
+def create_publication(study_id: str, request: CreatePublicationRequest) -> dict[str, Any]:
+    with _LOCK:
+        study = _studies.get(study_id)
+        if study is None:
+            raise HTTPException(404, "Study not found")
+        pub_id = f"pub_{uuid.uuid4().hex[:12]}"
+        _publications[pub_id] = {
+            "id": pub_id,
+            "study_id": study_id,
+            "title": request.title,
+            "authors": list(request.authors),
+            "abstract": request.abstract,
+            "keywords": list(request.keywords),
+            "status": "draft",
+            "created_at": _now_iso(),
+        }
+    return {"status": "created", "publication_id": pub_id, "title": request.title}
+
+
+@router.patch("/publications/{pub_id}")
+def update_publication(pub_id: str, request: UpdatePublicationRequest) -> dict[str, Any]:
+    with _LOCK:
+        publication = _publications.get(pub_id)
+        if publication is None:
+            raise HTTPException(404, "Publication not found")
+        publication["status"] = request.status
+    return {"status": "updated", "publication_id": pub_id, "new_status": request.status}

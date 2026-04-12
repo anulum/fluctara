@@ -1,0 +1,516 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Multi-tenant Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/tenant/* routes (Phase 52).
+
+Mirrors the contract surface of CCW Standalone `add_phase52_endpoints.py`
+— tenant CRUD, branding, members with role management, usage stats,
+audit log, settings, custom domains, and tenant data export.
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real multi-tenant isolation,
+  NO real RBAC enforcement, NO real domain TLS provisioning, NO
+  real white-label theme rendering. State lives in module-level
+  dicts guarded by `threading.RLock` and resets on restart.
+- Tier limits are enforced via simple integer thresholds; the
+  standalone uses a `LicenseTier` system the compat shim does not
+  implement.
+- Audit log is append-only in-memory; entries reset on restart.
+- Tests verify SHAPE only — they do NOT verify isolation,
+  authorisation, or branding fidelity.
+
+**Contract-locked American spellings:** the request field
+`organization_name` and the JSON response keys `organizations` /
+`organization_id` use American spelling because they MUST match
+the standalone /api/v3/tenant contract exactly. Internal helpers
+and prose comments use British (`organisation`).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/tenant", tags=["multi-tenant"])
+
+
+# -----------------------------------------------------------------------------
+# Enums — match standalone phase52_multitenant_engine + phase44_whitelabel_sdk
+# -----------------------------------------------------------------------------
+
+
+class LicenseTier(StrEnum):
+    TRIAL = "trial"
+    BASIC = "basic"
+    PROFESSIONAL = "professional"
+    ENTERPRISE = "enterprise"
+    UNLIMITED = "unlimited"
+
+
+class TenantStatus(StrEnum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    TRIAL = "trial"
+    EXPIRED = "expired"
+
+
+class TenantRole(StrEnum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    CLINICIAN = "clinician"
+    STAFF = "staff"
+
+
+class ThemeMode(StrEnum):
+    LIGHT = "light"
+    DARK = "dark"
+    AUTO = "auto"
+
+
+# -----------------------------------------------------------------------------
+# Tier limits — concise representative thresholds
+# -----------------------------------------------------------------------------
+
+_TIER_LIMITS: dict[str, dict[str, int]] = {
+    "trial": {
+        "sessions": 50,
+        "patients": 10,
+        "api_calls": 1_000,
+        "members": 2,
+    },
+    "basic": {
+        "sessions": 500,
+        "patients": 50,
+        "api_calls": 10_000,
+        "members": 5,
+    },
+    "professional": {
+        "sessions": 5_000,
+        "patients": 500,
+        "api_calls": 100_000,
+        "members": 25,
+    },
+    "enterprise": {
+        "sessions": 50_000,
+        "patients": 5_000,
+        "api_calls": 1_000_000,
+        "members": 250,
+    },
+    "unlimited": {
+        "sessions": 999_999,
+        "patients": 999_999,
+        "api_calls": 999_999,
+        "members": 999_999,
+    },
+}
+
+# Tiers that allow custom branding
+_BRANDING_ALLOWED: set[str] = {"professional", "enterprise", "unlimited"}
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_tenants: dict[str, dict[str, Any]] = {}
+_branding: dict[str, dict[str, Any]] = {}
+_members: dict[str, dict[str, Any]] = {}
+_settings: dict[str, dict[str, Any]] = {}
+_domains: dict[str, set[str]] = {}
+_audit_log: list[dict[str, Any]] = []
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
+    try:
+        return enum_cls(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+
+
+def _require_tenant(tenant_id: str) -> dict[str, Any]:
+    tenant = _tenants.get(tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Tenant not found")
+    return tenant
+
+
+def _audit(tenant_id: str, action: str, details: dict[str, Any]) -> None:
+    _audit_log.append(
+        {
+            "id": f"aud_{uuid.uuid4().hex[:12]}",
+            "tenant_id": tenant_id,
+            "action": action,
+            "details": details,
+            "timestamp": _now_iso(),
+        }
+    )
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class CreateTenantRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=200)
+    contact_email: str = Field(..., min_length=3)
+    tier: str = "professional"
+    org_type: str = "clinic"
+
+
+class UpdateTenantRequest(BaseModel):
+    name: str | None = None
+    slug: str | None = None
+
+
+class SuspendTenantRequest(BaseModel):
+    reason: str = ""
+
+
+class UpdateBrandingRequest(BaseModel):
+    organization_name: str = Field(..., min_length=1)
+    logo_url: str | None = None
+    favicon_url: str | None = None
+    primary_color: str = "#3b82f6"
+    secondary_color: str = "#8b5cf6"
+    accent_color: str = "#22c55e"
+    background_color: str = "#0f172a"
+    text_color: str = "#e2e8f0"
+    font_family: str = "Inter, system-ui, sans-serif"
+    border_radius: str = "8px"
+    custom_css: str | None = None
+    theme_mode: str = "dark"
+
+
+class AddMemberRequest(BaseModel):
+    email: str = Field(..., min_length=3)
+    display_name: str = Field(..., min_length=1)
+    role: str = "staff"
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    role: str
+
+
+class UpdateSettingsRequest(BaseModel):
+    settings: dict[str, Any]
+
+
+class AddDomainRequest(BaseModel):
+    domain: str = Field(..., min_length=3, max_length=253)
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def get_tenant_status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "status": "healthy",
+            "engine": "Multi-tenant Platform",
+            "version": "1.0.0",
+            "total_tenants": len(_tenants),
+            "active_tenants": sum(
+                1 for t in _tenants.values() if t["status"] == TenantStatus.ACTIVE.value
+            ),
+            "total_members": len(_members),
+            "supported_tiers": list(_TIER_LIMITS.keys()),
+        }
+
+
+# -----------------------------------------------------------------------------
+# Tenant CRUD
+# -----------------------------------------------------------------------------
+
+
+def _build_tenant_record(request: CreateTenantRequest, tier: LicenseTier) -> dict[str, Any]:
+    tenant_id = f"tnt_{uuid.uuid4().hex[:12]}"
+    return {
+        "id": tenant_id,
+        "name": request.name,
+        "slug": request.name.lower().replace(" ", "-")[:60],
+        "contact_email": request.contact_email,
+        "tier": tier.value,
+        "org_type": request.org_type,
+        "status": TenantStatus.ACTIVE.value,
+        "license_id": f"lic_{uuid.uuid4().hex[:12]}",
+        "created_at": _now_iso(),
+    }
+
+
+@router.post("/tenants")
+def create_tenant(request: CreateTenantRequest) -> dict[str, Any]:
+    tier = _parse_enum(request.tier, LicenseTier, "tier")
+    record = _build_tenant_record(request, tier)
+    with _LOCK:
+        _tenants[record["id"]] = record
+        _settings[record["id"]] = {}
+        _domains[record["id"]] = set()
+        _audit(record["id"], "tenant.created", {"tier": tier.value})
+    return {"status": "created", "tenant": dict(record)}
+
+
+@router.get("/tenants")
+def list_tenants(
+    status: str | None = Query(None),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    st = _parse_enum(status, TenantStatus, "status").value if status else None
+    with _LOCK:
+        items = [dict(t) for t in _tenants.values() if st is None or t["status"] == st]
+    page = items[offset : offset + limit]
+    return {"count": len(page), "tenants": page}
+
+
+@router.get("/tenants/{tenant_id}")
+def get_tenant(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return dict(_require_tenant(tenant_id))
+
+
+@router.put("/tenants/{tenant_id}")
+def update_tenant(tenant_id: str, request: UpdateTenantRequest) -> dict[str, Any]:
+    updates = request.model_dump(exclude_none=True)
+    with _LOCK:
+        tenant = _require_tenant(tenant_id)
+        tenant.update(updates)
+        _audit(tenant_id, "tenant.updated", updates)
+    return {"status": "updated", "tenant": dict(tenant)}
+
+
+@router.post("/tenants/{tenant_id}/suspend")
+def suspend_tenant(tenant_id: str, request: SuspendTenantRequest) -> dict[str, Any]:
+    with _LOCK:
+        tenant = _tenants.get(tenant_id)
+        if tenant is None or tenant["status"] == TenantStatus.SUSPENDED.value:
+            raise HTTPException(400, "Cannot suspend tenant")
+        tenant["status"] = TenantStatus.SUSPENDED.value
+        _audit(tenant_id, "tenant.suspended", {"reason": request.reason})
+    return {"status": "suspended"}
+
+
+@router.post("/tenants/{tenant_id}/reactivate")
+def reactivate_tenant(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        tenant = _tenants.get(tenant_id)
+        if tenant is None or tenant["status"] == TenantStatus.ACTIVE.value:
+            raise HTTPException(400, "Cannot reactivate tenant")
+        tenant["status"] = TenantStatus.ACTIVE.value
+        _audit(tenant_id, "tenant.reactivated", {})
+    return {"status": "reactivated"}
+
+
+# -----------------------------------------------------------------------------
+# Branding
+# -----------------------------------------------------------------------------
+
+
+@router.put("/tenants/{tenant_id}/branding")
+def update_branding(tenant_id: str, request: UpdateBrandingRequest) -> dict[str, Any]:
+    _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
+    with _LOCK:
+        tenant = _require_tenant(tenant_id)
+        if tenant["tier"] not in _BRANDING_ALLOWED:
+            raise HTTPException(
+                400,
+                "Branding update failed (tier may not allow custom branding)",
+            )
+        _branding[tenant_id] = request.model_dump()
+        _audit(tenant_id, "branding.updated", {})
+    return {"status": "updated"}
+
+
+@router.get("/tenants/{tenant_id}/branding")
+def get_branding(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        branding = _branding.get(tenant_id)
+    return {"branding": dict(branding) if branding is not None else None}
+
+
+# -----------------------------------------------------------------------------
+# Members
+# -----------------------------------------------------------------------------
+
+
+@router.post("/tenants/{tenant_id}/members")
+def add_member(tenant_id: str, request: AddMemberRequest) -> dict[str, Any]:
+    role = _parse_enum(request.role, TenantRole, "role")
+    with _LOCK:
+        tenant = _require_tenant(tenant_id)
+        owned = [m for m in _members.values() if m["tenant_id"] == tenant_id]
+        max_members = _TIER_LIMITS[tenant["tier"]]["members"]
+        if len(owned) >= max_members:
+            raise HTTPException(400, "Cannot add member (limit reached)")
+        member_id = f"mem_{uuid.uuid4().hex[:12]}"
+        record = {
+            "id": member_id,
+            "tenant_id": tenant_id,
+            "email": request.email,
+            "display_name": request.display_name,
+            "role": role.value,
+            "added_at": _now_iso(),
+        }
+        _members[member_id] = record
+        _audit(tenant_id, "member.added", {"member_id": member_id, "role": role.value})
+    return {"status": "added", "member": dict(record)}
+
+
+@router.get("/tenants/{tenant_id}/members")
+def list_members(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        items = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
+    return {"count": len(items), "members": items}
+
+
+@router.put("/tenants/{tenant_id}/members/{member_id}/role")
+def update_member_role(
+    tenant_id: str, member_id: str, request: UpdateMemberRoleRequest
+) -> dict[str, Any]:
+    role = _parse_enum(request.role, TenantRole, "role")
+    with _LOCK:
+        _require_tenant(tenant_id)
+        member = _members.get(member_id)
+        if member is None or member["tenant_id"] != tenant_id:
+            raise HTTPException(404, "Member not found")
+        member["role"] = role.value
+        _audit(tenant_id, "member.role_updated", {"member_id": member_id, "role": role.value})
+    return {"status": "updated"}
+
+
+@router.delete("/tenants/{tenant_id}/members/{member_id}")
+def remove_member(tenant_id: str, member_id: str) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        member = _members.get(member_id)
+        if member is None or member["tenant_id"] != tenant_id:
+            raise HTTPException(404, "Member not found")
+        del _members[member_id]
+        _audit(tenant_id, "member.removed", {"member_id": member_id})
+    return {"status": "removed"}
+
+
+# -----------------------------------------------------------------------------
+# Usage / audit / settings / domains / export
+# -----------------------------------------------------------------------------
+
+
+@router.get("/tenants/{tenant_id}/usage")
+def get_usage(tenant_id: str, period: str | None = Query(None)) -> dict[str, Any]:
+    with _LOCK:
+        tenant = _require_tenant(tenant_id)
+        member_count = sum(1 for m in _members.values() if m["tenant_id"] == tenant_id)
+    limits = dict(_TIER_LIMITS[tenant["tier"]])
+    return {
+        "usage": {
+            "sessions": 0,
+            "patients": 0,
+            "api_calls": 0,
+            "members": member_count,
+            "period": period or "current_month",
+        },
+        "limits": limits,
+    }
+
+
+@router.get("/tenants/{tenant_id}/audit")
+def get_audit_log(
+    tenant_id: str,
+    action: str | None = Query(None),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        entries = [
+            dict(e)
+            for e in _audit_log
+            if e["tenant_id"] == tenant_id and (action is None or e["action"] == action)
+        ]
+    page = entries[offset : offset + limit]
+    return {"count": len(page), "entries": page}
+
+
+@router.get("/tenants/{tenant_id}/settings")
+def get_settings(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        return {"settings": dict(_settings.get(tenant_id, {}))}
+
+
+@router.put("/tenants/{tenant_id}/settings")
+def update_settings(tenant_id: str, request: UpdateSettingsRequest) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        _settings[tenant_id] = dict(request.settings)
+        _audit(tenant_id, "settings.updated", {"keys": list(request.settings.keys())})
+    return {"status": "updated"}
+
+
+@router.post("/tenants/{tenant_id}/domains")
+def add_domain(tenant_id: str, request: AddDomainRequest) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        # Check for duplicate across all tenants
+        for tid, domains in _domains.items():
+            if request.domain in domains and tid != tenant_id:
+                raise HTTPException(
+                    400,
+                    "Domain already registered or tenant not found",
+                )
+        if request.domain in _domains[tenant_id]:
+            raise HTTPException(400, "Domain already registered or tenant not found")
+        _domains[tenant_id].add(request.domain)
+        _audit(tenant_id, "domain.added", {"domain": request.domain})
+    return {"status": "added", "domain": request.domain}
+
+
+@router.delete("/tenants/{tenant_id}/domains/{domain}")
+def remove_domain(tenant_id: str, domain: str) -> dict[str, Any]:
+    with _LOCK:
+        _require_tenant(tenant_id)
+        if domain not in _domains[tenant_id]:
+            raise HTTPException(404, "Domain not found on this tenant")
+        _domains[tenant_id].discard(domain)
+        _audit(tenant_id, "domain.removed", {"domain": domain})
+    return {"status": "removed"}
+
+
+@router.post("/tenants/{tenant_id}/export")
+def export_tenant_data(tenant_id: str) -> dict[str, Any]:
+    with _LOCK:
+        tenant = _require_tenant(tenant_id)
+        members = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
+        settings = dict(_settings.get(tenant_id, {}))
+        domains = list(_domains.get(tenant_id, set()))
+        branding = _branding.get(tenant_id)
+        audit_entries = [dict(e) for e in _audit_log if e["tenant_id"] == tenant_id]
+    return {
+        "tenant": dict(tenant),
+        "branding": dict(branding) if branding is not None else None,
+        "members": members,
+        "settings": settings,
+        "domains": domains,
+        "audit_log": audit_entries,
+        "exported_at": _now_iso(),
+    }

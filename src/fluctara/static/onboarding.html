@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluctara — Onboarding</title>
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/onboarding.css">
+</head>
+<body class="page-onboarding">
+<header class="app-header">
+    <a href="/static/index.html" class="app-logo">Fluctara</a>
+    <span class="page-subtitle">Onboarding</span>
+</header>
+<main class="page-main">
+    <section id="onboarding-root">
+        <h1>Welcome to Fluctara</h1>
+        <p>Let's set up your profile in a few short steps.</p>
+        <form id="onboarding-form" class="form-stack" autocomplete="off">
+            <label>Display name <input type="text" name="display_name" required></label>
+            <label>Primary goal
+                <select name="goal" required>
+                    <option value="">— select —</option>
+                    <option value="focus">Focus</option>
+                    <option value="relaxation">Relaxation</option>
+                    <option value="sleep">Sleep</option>
+                    <option value="meditation">Meditation</option>
+                </select>
+            </label>
+            <label>Experience level
+                <select name="experience" required>
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="advanced">Advanced</option>
+                </select>
+            </label>
+            <button type="submit" class="btn-primary">Continue</button>
+            <a href="/static/index.html" class="link-muted">Skip for now</a>
+        </form>
+        <div id="onboarding-status" class="status-line"></div>
+    </section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/onboarding.js"></script>
+</body>
+</html>

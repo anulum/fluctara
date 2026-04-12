@@ -1,0 +1,973 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Research Export Compatibility
+"""Standalone-compatible research export service."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import uuid
+import zipfile
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from fluctara.clinicalvalidation.export import BIDSMetadata
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.astimezone(UTC).isoformat()
+
+
+def _parse_datetime(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(float(value), UTC)
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    return None
+
+
+def _stringify_cell(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True)
+    return str(value)
+
+
+def _default_hmac_key() -> bytes:
+    key = os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY", "")
+    if key:
+        return key.encode()
+    return b"fluctara-research-export-compat-key"
+
+
+_HIPAA_IDENTIFIERS = (
+    "name",
+    "first_name",
+    "last_name",
+    "email",
+    "email_address",
+    "phone",
+    "phone_number",
+    "telephone",
+    "address",
+    "street",
+    "city",
+    "zip",
+    "postal_code",
+    "ssn",
+    "social_security",
+    "medical_record",
+    "mrn",
+    "health_plan",
+    "insurance",
+    "account_number",
+    "certificate",
+    "license",
+    "vehicle_id",
+    "vin",
+    "device_id",
+    "serial_number",
+    "ip_address",
+    "mac_address",
+    "url",
+    "uri",
+    "biometric_id",
+    "photo",
+    "image",
+    "dob",
+    "date_of_birth",
+    "birth_date",
+)
+
+_DATA_DICTIONARY: dict[str, dict[str, dict[str, str]]] = {
+    "sessions": {
+        "session_id": {"type": "string", "description": "Session identifier"},
+        "participant_id": {
+            "type": "string",
+            "description": "Participant identifier, pseudonymized when requested",
+        },
+        "start_time": {"type": "datetime", "description": "Session start time"},
+        "end_time": {"type": "datetime", "description": "Session end time"},
+        "duration_seconds": {"type": "float", "description": "Session duration"},
+        "protocol_id": {"type": "string", "description": "Protocol identifier"},
+        "beat_frequency": {"type": "float", "description": "Beat frequency in hertz"},
+        "carrier_frequency": {
+            "type": "float",
+            "description": "Carrier frequency in hertz",
+        },
+    },
+    "questionnaires": {
+        "response_id": {"type": "string", "description": "Response identifier"},
+        "participant_id": {"type": "string", "description": "Participant identifier"},
+        "session_id": {"type": "string", "description": "Associated session identifier"},
+        "questionnaire_id": {
+            "type": "string",
+            "description": "Questionnaire template identifier",
+        },
+        "timing": {"type": "string", "description": "Assessment timing"},
+        "timestamp": {"type": "datetime", "description": "Submission timestamp"},
+        "response_value": {"type": "mixed", "description": "Participant response"},
+    },
+    "eeg": {
+        "timestamp": {"type": "float", "description": "Sample timestamp"},
+        "channel": {"type": "string", "description": "EEG channel name"},
+        "voltage": {"type": "float", "description": "Voltage in microvolts"},
+        "quality": {"type": "float", "description": "Signal quality"},
+        "delta_power": {"type": "float", "description": "Delta-band power"},
+        "theta_power": {"type": "float", "description": "Theta-band power"},
+        "alpha_power": {"type": "float", "description": "Alpha-band power"},
+        "beta_power": {"type": "float", "description": "Beta-band power"},
+        "gamma_power": {"type": "float", "description": "Gamma-band power"},
+    },
+    "biometrics": {
+        "timestamp": {"type": "datetime", "description": "Measurement timestamp"},
+        "heart_rate": {"type": "float", "description": "Heart rate in BPM"},
+        "hrv_rmssd": {"type": "float", "description": "RMSSD in milliseconds"},
+        "hrv_sdnn": {"type": "float", "description": "SDNN in milliseconds"},
+        "stress_index": {"type": "float", "description": "Stress score"},
+        "coherence": {"type": "float", "description": "Coherence score"},
+    },
+    "effectiveness": {
+        "session_id": {"type": "string", "description": "Associated session identifier"},
+        "overall_score": {"type": "float", "description": "Composite score"},
+        "biometric_score": {"type": "float", "description": "Biometric contribution"},
+        "subjective_score": {"type": "float", "description": "Self-report contribution"},
+        "entrainment_score": {"type": "float", "description": "Entrainment contribution"},
+        "engagement_score": {"type": "float", "description": "Engagement contribution"},
+    },
+    "audio_params": {
+        "preset_id": {"type": "string", "description": "Preset identifier"},
+        "carrier_frequency": {"type": "float", "description": "Carrier frequency"},
+        "beat_frequency": {"type": "float", "description": "Beat frequency"},
+        "modulation_depth": {"type": "float", "description": "Modulation depth"},
+        "volume": {"type": "float", "description": "Relative output volume"},
+    },
+}
+
+
+class ExportFormat(StrEnum):
+    CSV = "csv"
+    JSON = "json"
+    BIDS = "bids"
+    EXCEL = "excel"
+
+
+class DataType(StrEnum):
+    SESSIONS = "sessions"
+    QUESTIONNAIRES = "questionnaires"
+    EEG = "eeg"
+    BIOMETRICS = "biometrics"
+    EFFECTIVENESS = "effectiveness"
+    AUDIO_PARAMS = "audio_params"
+    ALL = "all"
+
+
+class ConsentStatus(StrEnum):
+    NOT_REQUESTED = "not_requested"
+    GRANTED = "granted"
+    WITHDRAWN = "withdrawn"
+
+
+class DeidentificationLevel(StrEnum):
+    NONE = "none"
+    PSEUDONYMIZED = "pseudonymized"
+    FULL = "full"
+
+
+@dataclass
+class ConsentRecord:
+    participant_id: str
+    study_id: str
+    consent_version: str
+    status: ConsentStatus
+    granted_date: datetime | None = None
+    withdrawn_date: datetime | None = None
+    consent_types: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "participant_id": self.participant_id,
+            "study_id": self.study_id,
+            "consent_version": self.consent_version,
+            "status": self.status.value,
+            "granted_date": _iso(self.granted_date),
+            "withdrawn_date": _iso(self.withdrawn_date),
+            "consent_types": list(self.consent_types),
+            "metadata": dict(self.metadata),
+        }
+
+
+@dataclass
+class ExportConfig:
+    format: ExportFormat = ExportFormat.CSV
+    data_types: list[DataType] = field(default_factory=lambda: [DataType.ALL])
+    deidentification_level: DeidentificationLevel = DeidentificationLevel.PSEUDONYMIZED
+    include_metadata: bool = True
+    include_timestamps: bool = True
+    date_range_start: datetime | None = None
+    date_range_end: datetime | None = None
+    participant_ids: list[str] | None = None
+    study_id: str | None = None
+    compress: bool = True
+    include_data_dictionary: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "format": self.format.value,
+            "data_types": [item.value for item in self.data_types],
+            "deidentification_level": self.deidentification_level.value,
+            "include_metadata": self.include_metadata,
+            "include_timestamps": self.include_timestamps,
+            "date_range_start": _iso(self.date_range_start),
+            "date_range_end": _iso(self.date_range_end),
+            "participant_ids": list(self.participant_ids or []),
+            "study_id": self.study_id,
+            "compress": self.compress,
+            "include_data_dictionary": self.include_data_dictionary,
+        }
+
+
+@dataclass
+class AuditLogEntry:
+    timestamp: datetime
+    action: str
+    user_id: str
+    data_types: list[str]
+    participant_ids: list[str]
+    export_format: str | None = None
+    deidentification_level: str | None = None
+    details: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "timestamp": _iso(self.timestamp),
+            "action": self.action,
+            "user_id": self.user_id,
+            "data_types": list(self.data_types),
+            "participant_ids": list(self.participant_ids),
+            "export_format": self.export_format,
+            "deidentification_level": self.deidentification_level,
+            "details": dict(self.details),
+        }
+
+
+class DataDictionary:
+    @classmethod
+    def generate(cls, data_types: list[DataType]) -> dict[str, Any]:
+        variables: dict[str, dict[str, dict[str, str]]] = {}
+        if DataType.ALL in data_types:
+            variables = dict(_DATA_DICTIONARY)
+        else:
+            for data_type in data_types:
+                entry = _DATA_DICTIONARY.get(data_type.value)
+                if entry is not None:
+                    variables[data_type.value] = entry
+        return {
+            "title": "Fluctara Research Data Dictionary",
+            "version": "1.0",
+            "generated": _iso(_now()),
+            "variables": variables,
+        }
+
+    @classmethod
+    def to_csv(cls, data_types: list[DataType]) -> str:
+        dictionary = cls.generate(data_types)
+        output: list[str] = [
+            "Data Type,Variable Name,Type,Description",
+        ]
+        for data_type, variables in dictionary["variables"].items():
+            for variable_name, metadata in variables.items():
+                row = [
+                    data_type,
+                    variable_name,
+                    metadata.get("type", ""),
+                    metadata.get("description", "").replace(",", ";"),
+                ]
+                output.append(",".join(row))
+        return "\n".join(output) + "\n"
+
+
+class Deidentifier:
+    def __init__(self, key: bytes | None = None) -> None:
+        self._key = key or _default_hmac_key()
+        self._id_mapping: dict[str, str] = {}
+
+    def pseudonymize_id(self, original_id: str, prefix: str = "SUB") -> str:
+        cached = self._id_mapping.get(original_id)
+        if cached is not None:
+            return cached
+        digest = hmac.new(self._key, original_id.encode(), hashlib.sha256).hexdigest()
+        pseudonym = f"{prefix}_{digest[:8].upper()}"
+        self._id_mapping[original_id] = pseudonym
+        return pseudonym
+
+    def deidentify_record(
+        self,
+        record: dict[str, Any],
+        level: DeidentificationLevel,
+    ) -> dict[str, Any]:
+        if level is DeidentificationLevel.NONE:
+            return dict(record)
+
+        result: dict[str, Any] = {}
+        for key, value in record.items():
+            normalized_key = key.lower()
+            current = value
+            if normalized_key in {"participant_id", "user_id", "subject_id"} and value:
+                current = self.pseudonymize_id(str(value))
+            if level is DeidentificationLevel.FULL and self._should_remove_field(normalized_key):
+                continue
+            if level is DeidentificationLevel.FULL:
+                current = self._generalize_datetime(current)
+            result[key] = current
+        return result
+
+    def _generalize_datetime(self, value: Any) -> Any:
+        parsed = _parse_datetime(value)
+        if parsed is None:
+            return value
+        return parsed.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+    def _should_remove_field(self, normalized_key: str) -> bool:
+        return any(identifier in normalized_key for identifier in _HIPAA_IDENTIFIERS)
+
+
+class ConsentManager:
+    def __init__(self) -> None:
+        self._records: dict[str, ConsentRecord] = {}
+
+    def record_consent(
+        self,
+        participant_id: str,
+        study_id: str,
+        consent_version: str,
+        consent_types: list[str],
+        metadata: dict[str, Any] | None = None,
+    ) -> ConsentRecord:
+        record = ConsentRecord(
+            participant_id=participant_id,
+            study_id=study_id,
+            consent_version=consent_version,
+            status=ConsentStatus.GRANTED,
+            granted_date=_now(),
+            consent_types=list(consent_types),
+            metadata=dict(metadata or {}),
+        )
+        self._records[self._key(participant_id, study_id)] = record
+        return record
+
+    def withdraw_consent(
+        self,
+        participant_id: str,
+        study_id: str,
+        reason: str | None = None,
+    ) -> ConsentRecord | None:
+        record = self._records.get(self._key(participant_id, study_id))
+        if record is None:
+            return None
+        record.status = ConsentStatus.WITHDRAWN
+        record.withdrawn_date = _now()
+        if reason:
+            record.metadata["withdrawal_reason"] = reason
+        return record
+
+    def check_consent(
+        self,
+        participant_id: str,
+        study_id: str,
+        consent_type: str | None = None,
+    ) -> tuple[bool, ConsentRecord | None]:
+        record = self._records.get(self._key(participant_id, study_id))
+        if record is None:
+            return False, None
+        if record.status is not ConsentStatus.GRANTED:
+            return False, record
+        if consent_type and consent_type not in record.consent_types:
+            return False, record
+        return True, record
+
+    def get_consented_participants(
+        self,
+        study_id: str,
+        consent_type: str | None = None,
+    ) -> list[str]:
+        participants: list[str] = []
+        for record in self._records.values():
+            if record.study_id != study_id or record.status is not ConsentStatus.GRANTED:
+                continue
+            if consent_type is not None and consent_type not in record.consent_types:
+                continue
+            participants.append(record.participant_id)
+        participants.sort()
+        return participants
+
+    @staticmethod
+    def _key(participant_id: str, study_id: str) -> str:
+        return f"{participant_id}:{study_id}"
+
+
+class ResearchExportCompatibilityService:
+    def __init__(self, base_dir: Path | None = None) -> None:
+        root = base_dir or Path(tempfile.gettempdir()) / "fluctara_research_export"
+        self._root = root
+        self._root.mkdir(parents=True, exist_ok=True)
+        self.export_dir = self._root / "exports"
+        self.export_dir.mkdir(parents=True, exist_ok=True)
+        self.consent_manager = ConsentManager()
+        self.deidentifier = Deidentifier()
+        self._audit_log: list[AuditLogEntry] = []
+
+    def get_export_formats(self) -> list[dict[str, str]]:
+        return [
+            {
+                "id": ExportFormat.CSV.value,
+                "name": "CSV",
+                "description": "Comma-separated values",
+            },
+            {
+                "id": ExportFormat.JSON.value,
+                "name": "JSON",
+                "description": "JavaScript Object Notation",
+            },
+            {
+                "id": ExportFormat.BIDS.value,
+                "name": "BIDS",
+                "description": "Brain Imaging Data Structure",
+            },
+        ]
+
+    def get_data_types(self) -> list[dict[str, str]]:
+        return [
+            {"id": item.value, "name": item.value.replace("_", " ").title()} for item in DataType
+        ]
+
+    def get_deidentification_levels(self) -> list[dict[str, str]]:
+        return [
+            {
+                "id": DeidentificationLevel.NONE.value,
+                "name": "None",
+                "description": "Full data with identifiers",
+            },
+            {
+                "id": DeidentificationLevel.PSEUDONYMIZED.value,
+                "name": "Pseudonymized",
+                "description": "Identifiers replaced with stable study IDs",
+            },
+            {
+                "id": DeidentificationLevel.FULL.value,
+                "name": "Full",
+                "description": "Direct identifiers removed and dates generalized",
+            },
+        ]
+
+    def export_data(
+        self,
+        config: ExportConfig,
+        data: dict[str, list[dict[str, Any]]],
+        user_id: str = "system",
+    ) -> dict[str, Any]:
+        selected = self._select_data_types(data, config.data_types)
+        filtered = self._filter_data_by_date(selected, config)
+        if config.participant_ids:
+            filtered = self._filter_data_by_participants(filtered, config.participant_ids)
+        deidentified = self._deidentify_data(filtered, config.deidentification_level)
+
+        export_name = (
+            f"fluctara_research_export_{_now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        )
+        export_path = self.export_dir / export_name
+        export_path.mkdir(parents=True, exist_ok=True)
+
+        if config.format is ExportFormat.JSON:
+            result = self._export_json(deidentified, export_path, config)
+        elif config.format is ExportFormat.BIDS:
+            result = self._export_bids(deidentified, export_path, config)
+        else:
+            result = self._export_csv(deidentified, export_path, config)
+            if config.format is ExportFormat.EXCEL:
+                result["format"] = ExportFormat.EXCEL.value
+                result["excel_backend"] = "csv_fallback"
+
+        if config.include_data_dictionary:
+            dictionary_paths = self._write_data_dictionary(export_path, config.data_types)
+            result["files"].extend([str(dictionary_paths["json"]), str(dictionary_paths["csv"])])
+            result["data_dictionary"] = str(dictionary_paths["json"])
+            result["data_dictionary_csv"] = str(dictionary_paths["csv"])
+
+        if config.compress:
+            zip_path = self._compress_export(export_path, result["files"])
+            result["zip_file"] = str(zip_path)
+            result["compressed"] = True
+        else:
+            result["compressed"] = False
+
+        result["config"] = config.to_dict()
+        self._log_audit(
+            action="export_data",
+            user_id=user_id,
+            data_types=[item.value for item in config.data_types],
+            participant_ids=list(config.participant_ids or []),
+            export_format=config.format.value,
+            deidentification_level=config.deidentification_level.value,
+            details={
+                "record_counts": dict(result["record_counts"]),
+                "study_id": config.study_id,
+            },
+        )
+        return result
+
+    def get_audit_log(self, limit: int = 100) -> list[dict[str, Any]]:
+        return [entry.to_dict() for entry in self._audit_log[-limit:]]
+
+    def record_consent(
+        self,
+        participant_id: str,
+        study_id: str,
+        consent_version: str,
+        consent_types: list[str],
+        metadata: dict[str, Any] | None = None,
+    ) -> ConsentRecord:
+        record = self.consent_manager.record_consent(
+            participant_id=participant_id,
+            study_id=study_id,
+            consent_version=consent_version,
+            consent_types=consent_types,
+            metadata=metadata,
+        )
+        self._log_audit(
+            action="record_consent",
+            user_id=participant_id,
+            data_types=[],
+            participant_ids=[participant_id],
+            details={"study_id": study_id, "consent_types": list(consent_types)},
+        )
+        return record
+
+    def withdraw_consent(
+        self,
+        participant_id: str,
+        study_id: str,
+        reason: str | None = None,
+    ) -> ConsentRecord | None:
+        record = self.consent_manager.withdraw_consent(participant_id, study_id, reason)
+        if record is not None:
+            self._log_audit(
+                action="withdraw_consent",
+                user_id=participant_id,
+                data_types=[],
+                participant_ids=[participant_id],
+                details={"study_id": study_id, "reason": reason},
+            )
+        return record
+
+    def _select_data_types(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        requested_types: list[DataType],
+    ) -> dict[str, list[dict[str, Any]]]:
+        if DataType.ALL in requested_types:
+            return {key: [dict(record) for record in records] for key, records in data.items()}
+        selected: dict[str, list[dict[str, Any]]] = {}
+        for requested in requested_types:
+            selected[requested.value] = [dict(record) for record in data.get(requested.value, [])]
+        return selected
+
+    def _filter_data_by_date(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        config: ExportConfig,
+    ) -> dict[str, list[dict[str, Any]]]:
+        if config.date_range_start is None and config.date_range_end is None:
+            return data
+        filtered: dict[str, list[dict[str, Any]]] = {}
+        for data_type, records in data.items():
+            filtered_records: list[dict[str, Any]] = []
+            for record in records:
+                timestamp = self._extract_timestamp(record)
+                if timestamp is not None:
+                    if config.date_range_start and timestamp < config.date_range_start:
+                        continue
+                    if config.date_range_end and timestamp > config.date_range_end:
+                        continue
+                filtered_records.append(record)
+            filtered[data_type] = filtered_records
+        return filtered
+
+    def _filter_data_by_participants(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        participant_ids: list[str],
+    ) -> dict[str, list[dict[str, Any]]]:
+        filtered: dict[str, list[dict[str, Any]]] = {}
+        allowed = set(participant_ids)
+        for data_type, records in data.items():
+            filtered[data_type] = [
+                record
+                for record in records
+                if record.get("participant_id") in allowed
+                or record.get("user_id") in allowed
+                or record.get("subject_id") in allowed
+            ]
+        return filtered
+
+    def _extract_timestamp(self, record: dict[str, Any]) -> datetime | None:
+        for field_name in (
+            "timestamp",
+            "start_time",
+            "end_time",
+            "created_at",
+            "recorded_at",
+            "date",
+        ):
+            parsed = _parse_datetime(record.get(field_name))
+            if parsed is not None:
+                return parsed
+        return None
+
+    def _deidentify_data(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        level: DeidentificationLevel,
+    ) -> dict[str, list[dict[str, Any]]]:
+        if level is DeidentificationLevel.NONE:
+            return data
+        return {
+            data_type: [self.deidentifier.deidentify_record(record, level) for record in records]
+            for data_type, records in data.items()
+        }
+
+    def _export_csv(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        export_path: Path,
+        config: ExportConfig,
+    ) -> dict[str, Any]:
+        files: list[str] = []
+        for data_type, records in data.items():
+            if not records:
+                continue
+            field_names = sorted({key for record in records for key in record})
+            file_path = export_path / f"{data_type}.csv"
+            with file_path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=field_names, extrasaction="ignore")
+                writer.writeheader()
+                for record in records:
+                    writer.writerow({key: _stringify_cell(record.get(key)) for key in field_names})
+            files.append(str(file_path))
+
+        if config.include_metadata:
+            metadata_path = export_path / "export_metadata.json"
+            metadata_path.write_text(
+                json.dumps(
+                    {
+                        "export_timestamp": _iso(_now()),
+                        "format": ExportFormat.CSV.value,
+                        "config": config.to_dict(),
+                        "record_counts": self._record_counts(data),
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            files.append(str(metadata_path))
+
+        return {
+            "format": ExportFormat.CSV.value,
+            "directory": str(export_path),
+            "files": files,
+            "record_counts": self._record_counts(data),
+        }
+
+    def _export_json(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        export_path: Path,
+        config: ExportConfig,
+    ) -> dict[str, Any]:
+        file_path = export_path / "data.json"
+        file_path.write_text(
+            json.dumps(
+                {
+                    "export_timestamp": _iso(_now()),
+                    "format": ExportFormat.JSON.value,
+                    "config": config.to_dict(),
+                    "data": data,
+                },
+                indent=2,
+                default=str,
+            ),
+            encoding="utf-8",
+        )
+        return {
+            "format": ExportFormat.JSON.value,
+            "directory": str(export_path),
+            "files": [str(file_path)],
+            "record_counts": self._record_counts(data),
+        }
+
+    def _export_bids(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+        export_path: Path,
+        config: ExportConfig,
+    ) -> dict[str, Any]:
+        files: list[str] = []
+        description_path = export_path / "dataset_description.json"
+        description_path.write_text(
+            json.dumps(
+                {
+                    "Name": f"Fluctara Research Export {_now().strftime('%Y-%m-%d')}",
+                    "BIDSVersion": "1.9.0",
+                    "DatasetType": "raw",
+                    "License": "AGPL-3.0-or-later",
+                    "GeneratedBy": [{"Name": "Fluctara", "Version": "compat-research-export"}],
+                    "StudyID": config.study_id or "",
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        files.append(str(description_path))
+
+        participants = self._collect_participants(data)
+        eeg_records = data.get("eeg", [])
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for record in eeg_records:
+            session_id = str(record.get("session_id", "session"))
+            grouped.setdefault(session_id, []).append(record)
+
+        for session_id, records in grouped.items():
+            participant_id = self._participant_id(records[0], session_id)
+            safe_participant = self._sanitize_for_path(participant_id)
+            eeg_dir = export_path / f"sub-{safe_participant}" / "eeg"
+            eeg_dir.mkdir(parents=True, exist_ok=True)
+            base_name = f"sub-{safe_participant}_task-fluctara"
+
+            eeg_path = eeg_dir / f"{base_name}_eeg.tsv"
+            channels = self._collect_channels(records)
+            with eeg_path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter="\t")
+                writer.writerow(channels)
+                for record in records:
+                    writer.writerow(self._channel_row(record, channels))
+            files.append(str(eeg_path))
+
+            metadata_path = eeg_dir / f"{base_name}_eeg.json"
+            metadata = BIDSMetadata(
+                task_name="ccw",
+                task_description="CCW Standalone compatibility research export",
+                manufacturer=str(records[0].get("device_type", "Fluctara")),
+                sampling_frequency=self._estimate_sampling_frequency(records),
+                protocol_id=session_id,
+                protocol_name=str(records[0].get("protocol_name", "research_export")),
+                session_duration_s=self._estimate_duration(records),
+            )
+            metadata_path.write_text(metadata.to_json(), encoding="utf-8")
+            files.append(str(metadata_path))
+
+            channels_path = eeg_dir / f"{base_name}_channels.tsv"
+            with channels_path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter="\t")
+                writer.writerow(["name", "type", "units", "description"])
+                for channel in channels:
+                    writer.writerow([channel, "EEG", "uV", f"EEG channel {channel}"])
+            files.append(str(channels_path))
+
+            events_path = eeg_dir / f"{base_name}_events.tsv"
+            with events_path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter="\t")
+                writer.writerow(["onset", "duration", "trial_type", "value"])
+                duration = self._estimate_duration(records)
+                writer.writerow([0.0, 0.0, "session_start", session_id])
+                writer.writerow([duration, 0.0, "session_end", ""])
+            files.append(str(events_path))
+
+        if participants:
+            participants_path = export_path / "participants.tsv"
+            with participants_path.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.writer(handle, delimiter="\t")
+                writer.writerow(["participant_id", "age"])
+                for participant_id, age in participants:
+                    writer.writerow(
+                        [
+                            f"sub-{self._sanitize_for_path(participant_id)}",
+                            age or "n/a",
+                        ]
+                    )
+            files.append(str(participants_path))
+
+        return {
+            "format": ExportFormat.BIDS.value,
+            "directory": str(export_path),
+            "files": files,
+            "record_counts": self._record_counts(data),
+        }
+
+    def _write_data_dictionary(
+        self,
+        export_path: Path,
+        data_types: list[DataType],
+    ) -> dict[str, Path]:
+        json_path = export_path / "data_dictionary.json"
+        json_path.write_text(
+            json.dumps(DataDictionary.generate(data_types), indent=2),
+            encoding="utf-8",
+        )
+        csv_path = export_path / "data_dictionary.csv"
+        csv_path.write_text(DataDictionary.to_csv(data_types), encoding="utf-8")
+        return {"json": json_path, "csv": csv_path}
+
+    def _compress_export(self, export_path: Path, files: list[str]) -> Path:
+        zip_path = export_path.with_suffix(".zip")
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for file_path in files:
+                path = Path(file_path)
+                if not path.exists():
+                    continue
+                archive.write(path, path.relative_to(export_path))
+        return zip_path
+
+    def _record_counts(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+    ) -> dict[str, int]:
+        return {data_type: len(records) for data_type, records in data.items()}
+
+    def _collect_participants(
+        self,
+        data: dict[str, list[dict[str, Any]]],
+    ) -> list[tuple[str, Any]]:
+        participants: dict[str, Any] = {}
+        for records in data.values():
+            for record in records:
+                participant_id = record.get("participant_id") or record.get("user_id")
+                if not participant_id:
+                    continue
+                participants.setdefault(str(participant_id), record.get("age"))
+        return sorted(participants.items())
+
+    def _collect_channels(self, records: list[dict[str, Any]]) -> list[str]:
+        channels: set[str] = set()
+        for record in records:
+            nested = record.get("channels")
+            if isinstance(nested, dict):
+                channels.update(str(name) for name in nested)
+                continue
+            channel = record.get("channel")
+            if channel:
+                channels.add(str(channel))
+        if not channels:
+            channels.add("EEG")
+        return sorted(channels)
+
+    def _channel_row(
+        self,
+        record: dict[str, Any],
+        channels: list[str],
+    ) -> list[Any]:
+        nested = record.get("channels")
+        if isinstance(nested, dict):
+            return [nested.get(channel, 0.0) for channel in channels]
+        channel_name = str(record.get("channel", channels[0]))
+        voltage = record.get("voltage", 0.0)
+        return [voltage if channel == channel_name else 0.0 for channel in channels]
+
+    def _estimate_sampling_frequency(self, records: list[dict[str, Any]]) -> float:
+        timestamps = [
+            parsed.timestamp()
+            for record in records
+            if (parsed := _parse_datetime(record.get("timestamp"))) is not None
+        ]
+        if len(timestamps) < 2:
+            return 256.0
+        duration = max(timestamps) - min(timestamps)
+        if duration <= 0:
+            return 256.0
+        return round(len(timestamps) / duration, 3)
+
+    def _estimate_duration(self, records: list[dict[str, Any]]) -> float:
+        timestamps = [
+            parsed.timestamp()
+            for record in records
+            if (parsed := _parse_datetime(record.get("timestamp"))) is not None
+        ]
+        if len(timestamps) >= 2:
+            return round(max(timestamps) - min(timestamps), 3)
+        duration = records[-1].get("duration_seconds") if records else None
+        return float(duration) if duration is not None else 0.0
+
+    def _participant_id(self, record: dict[str, Any], fallback: str) -> str:
+        candidate = (
+            record.get("participant_id")
+            or record.get("user_id")
+            or record.get("subject_id")
+            or fallback[:8]
+        )
+        return str(candidate)
+
+    def _sanitize_for_path(self, value: str) -> str:
+        return "".join(
+            character if character.isalnum() or character in {"_", "-"} else "_"
+            for character in value
+        )
+
+    def _log_audit(
+        self,
+        action: str,
+        user_id: str,
+        data_types: list[str],
+        participant_ids: list[str],
+        export_format: str | None = None,
+        deidentification_level: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self._audit_log.append(
+            AuditLogEntry(
+                timestamp=_now(),
+                action=action,
+                user_id=user_id,
+                data_types=list(data_types),
+                participant_ids=list(participant_ids),
+                export_format=export_format,
+                deidentification_level=deidentification_level,
+                details=dict(details or {}),
+            )
+        )
+
+
+_service: ResearchExportCompatibilityService | None = None
+
+
+def get_research_export_compat_service() -> ResearchExportCompatibilityService:
+    global _service
+    if _service is None:
+        _service = ResearchExportCompatibilityService()
+    return _service

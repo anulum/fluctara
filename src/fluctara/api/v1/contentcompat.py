@@ -1,0 +1,547 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Content Library Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/content/* routes (Phase 47).
+
+Mirrors the contract surface of CCW Standalone
+`add_phase47_50_endpoints.py router_content` — content browse,
+featured, item lookup, recommendations, play tracking, favourites,
+playlists, and category catalogue. Includes the three "library/users"
+client-side aliases the standalone exposes for backwards compatibility.
+
+**Contract-locked American spellings:** the URL paths
+`/favorites/{user_id}/{content_id}` and `/users/{user_id}/favorites`
+plus the JSON response key `"favorites"` use American spelling
+because they MUST match the standalone contract exactly. The internal
+helper variables and prose comments use British (`favourites`).
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real content delivery, NO
+  audio streaming, NO real recommendation engine. The catalogue is
+  a small static seed list of representative items; "recommendations"
+  are simply the highest-rated items the user has not played yet.
+- Play tracking, favourites, and playlists live in module-level dicts
+  guarded by `threading.RLock` and reset on restart.
+- Tests verify SHAPE only (key set, types, status codes, browse
+  filter behaviour, alias parity, 404 paths). They do NOT verify
+  recommendation quality or content fidelity.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/content", tags=["content-library"])
+
+
+# -----------------------------------------------------------------------------
+# Enums — match standalone phase47_content_library.py
+# -----------------------------------------------------------------------------
+
+
+class ContentCategory(StrEnum):
+    SLEEP = "sleep"
+    FOCUS = "focus"
+    RELAXATION = "relaxation"
+    MEDITATION = "meditation"
+    CREATIVITY = "creativity"
+    ENERGY = "energy"
+    HEALING = "healing"
+    STRESS_RELIEF = "stress_relief"
+    PAIN_MANAGEMENT = "pain_management"
+    LUCID_DREAMING = "lucid_dreaming"
+    SPIRITUAL = "spiritual"
+    COGNITIVE = "cognitive"
+    ATHLETIC = "athletic"
+    THERAPY = "therapy"
+
+
+class ContentDifficulty(StrEnum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+    EXPERT = "expert"
+
+
+class ContentFormat(StrEnum):
+    PURE_AUDIO = "pure_audio"
+    GUIDED = "guided"
+    MIXED = "mixed"
+    AMBIENT = "ambient"
+    BINAURAL_ONLY = "binaural_only"
+
+
+# -----------------------------------------------------------------------------
+# Seed catalogue — small representative content set
+# -----------------------------------------------------------------------------
+
+
+_DEFAULT_AUDIO_PARAMS: dict[str, int] = {"channels": 2, "sample_rate": 48_000}
+
+
+def _seed_sleep() -> dict[str, Any]:
+    return {
+        "content_id": "sleep_deep_01",
+        "title": "Deep Delta Sleep",
+        "description": "60-minute delta-band sleep induction",
+        "category": ContentCategory.SLEEP.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.BINAURAL_ONLY.value,
+        "duration_minutes": 60,
+        "scpn_layers": [3, 4],
+        "base_frequency": 110.0,
+        "beat_frequency": 2.5,
+        "tags": ["sleep", "delta", "evening"],
+        "author": "Fluctara",
+        "rating": 4.7,
+        "rating_count": 18,
+        "play_count": 0,
+        "featured": True,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_focus() -> dict[str, Any]:
+    return {
+        "content_id": "focus_morning_01",
+        "title": "Morning Beta Boost",
+        "description": "30-minute beta-band morning focus",
+        "category": ContentCategory.FOCUS.value,
+        "difficulty": ContentDifficulty.INTERMEDIATE.value,
+        "format": ContentFormat.PURE_AUDIO.value,
+        "duration_minutes": 30,
+        "scpn_layers": [6, 7],
+        "base_frequency": 220.0,
+        "beat_frequency": 18.0,
+        "tags": ["focus", "morning", "beta"],
+        "author": "Fluctara",
+        "rating": 4.4,
+        "rating_count": 12,
+        "play_count": 0,
+        "featured": True,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_meditation() -> dict[str, Any]:
+    return {
+        "content_id": "med_alpha_01",
+        "title": "Alpha Meditation",
+        "description": "20-minute alpha-band meditation",
+        "category": ContentCategory.MEDITATION.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.GUIDED.value,
+        "duration_minutes": 20,
+        "scpn_layers": [5, 6],
+        "base_frequency": 432.0,
+        "beat_frequency": 10.0,
+        "tags": ["meditation", "alpha", "calm"],
+        "author": "Fluctara",
+        "rating": 4.9,
+        "rating_count": 26,
+        "play_count": 0,
+        "featured": False,
+        "premium": False,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _seed_stress_release() -> dict[str, Any]:
+    return {
+        "content_id": "stress_release_01",
+        "title": "Stress Release",
+        "description": "45-minute stress-relief soundscape",
+        "category": ContentCategory.STRESS_RELIEF.value,
+        "difficulty": ContentDifficulty.BEGINNER.value,
+        "format": ContentFormat.AMBIENT.value,
+        "duration_minutes": 45,
+        "scpn_layers": [4, 5],
+        "base_frequency": 174.0,
+        "beat_frequency": 6.0,
+        "tags": ["stress", "relax", "ambient"],
+        "author": "Fluctara",
+        "rating": 4.2,
+        "rating_count": 9,
+        "play_count": 0,
+        "featured": False,
+        "premium": True,
+        "audio_params": dict(_DEFAULT_AUDIO_PARAMS),
+    }
+
+
+def _build_catalogue() -> dict[str, dict[str, Any]]:
+    items = [_seed_sleep(), _seed_focus(), _seed_meditation(), _seed_stress_release()]
+    return {item["content_id"]: item for item in items}
+
+
+_LOCK = RLock()
+_CATALOGUE: dict[str, dict[str, Any]] = _build_catalogue()
+_favourites: dict[str, set[str]] = {}
+_playlists: dict[str, list[dict[str, Any]]] = {}
+_play_history: dict[str, list[dict[str, Any]]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
+    try:
+        return enum_cls(value)
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+
+
+def _summarise(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "content_id": item["content_id"],
+        "title": item["title"],
+        "description": item["description"],
+        "category": item["category"],
+        "difficulty": item["difficulty"],
+        "duration_minutes": item["duration_minutes"],
+        "rating": item["rating"],
+        "play_count": item["play_count"],
+        "featured": item["featured"],
+        "premium": item["premium"],
+        "tags": list(item["tags"]),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class PlayRecordRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    content_id: str = Field(..., min_length=1)
+    completed: bool = True
+    duration_listened: int = Field(0, ge=0)
+    rating: int | None = Field(None, ge=1, le=5)
+
+
+class CreatePlaylistRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = ""
+    content_ids: list[str] = Field(default_factory=list)
+    is_public: bool = False
+
+
+# -----------------------------------------------------------------------------
+# Routes — status / browse / featured / item / recommendations
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def content_status() -> dict[str, Any]:
+    with _LOCK:
+        total_plays = sum(item["play_count"] for item in _CATALOGUE.values())
+    return {
+        "status": "healthy",
+        "engine": "Content Library",
+        "version": "1.0.0",
+        "total_items": len(_CATALOGUE),
+        "total_plays": total_plays,
+        "total_playlists": sum(len(p) for p in _playlists.values()),
+    }
+
+
+def _matches_browse_filters(
+    item: dict[str, Any],
+    category: ContentCategory | None,
+    difficulty: ContentDifficulty | None,
+    format_: ContentFormat | None,
+    featured: bool,
+    premium: bool | None,
+    min_rating: float,
+    max_duration: int | None,
+    tag_list: list[str] | None,
+    search: str | None,
+) -> bool:
+    if category is not None and item["category"] != category.value:
+        return False
+    if difficulty is not None and item["difficulty"] != difficulty.value:
+        return False
+    if format_ is not None and item["format"] != format_.value:
+        return False
+    if featured and not item["featured"]:
+        return False
+    if premium is not None and item["premium"] != premium:
+        return False
+    if item["rating"] < min_rating:
+        return False
+    if max_duration is not None and item["duration_minutes"] > max_duration:
+        return False
+    if tag_list is not None and not any(t in item["tags"] for t in tag_list):
+        return False
+    if search is not None:
+        haystack = (item["title"] + " " + item["description"]).lower()
+        if search.lower() not in haystack:
+            return False
+    return True
+
+
+@router.get("/browse")
+def browse_content(
+    category: str | None = Query(None),
+    difficulty: str | None = Query(None),
+    format: str | None = Query(None),
+    featured: bool = Query(False),
+    premium: bool | None = Query(None),
+    min_rating: float = Query(0.0, ge=0.0, le=5.0),
+    max_duration: int | None = Query(None, ge=1),
+    tags: str | None = Query(None),
+    search: str | None = Query(None),
+    sort_by: str = Query("rating"),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    cat = _parse_enum(category, ContentCategory, "category") if category else None
+    diff = _parse_enum(difficulty, ContentDifficulty, "difficulty") if difficulty else None
+    fmt = _parse_enum(format, ContentFormat, "format") if format else None
+    if sort_by not in {"rating", "plays", "duration", "title"}:
+        raise HTTPException(400, f"Invalid sort_by: {sort_by}")
+    tag_list = [t.strip() for t in tags.split(",")] if tags else None
+    with _LOCK:
+        items = [
+            dict(item)
+            for item in _CATALOGUE.values()
+            if _matches_browse_filters(
+                item,
+                cat,
+                diff,
+                fmt,
+                featured,
+                premium,
+                min_rating,
+                max_duration,
+                tag_list,
+                search,
+            )
+        ]
+    sort_key: dict[str, Any] = {
+        "rating": lambda x: x["rating"],
+        "plays": lambda x: x["play_count"],
+        "duration": lambda x: x["duration_minutes"],
+        "title": lambda x: x["title"],
+    }
+    items.sort(key=sort_key[sort_by], reverse=sort_by != "title")
+    page = items[:limit]
+    return {"count": len(page), "content": [_summarise(i) for i in page]}
+
+
+@router.get("/featured")
+def get_featured() -> dict[str, Any]:
+    with _LOCK:
+        items = [
+            {
+                "content_id": i["content_id"],
+                "title": i["title"],
+                "category": i["category"],
+            }
+            for i in _CATALOGUE.values()
+            if i["featured"]
+        ]
+    return {"count": len(items), "featured": items}
+
+
+@router.get("/categories")
+def get_categories() -> dict[str, Any]:
+    return {"categories": [c.value for c in ContentCategory]}
+
+
+@router.get("/recommendations/{user_id}")
+def get_recommendations(user_id: str, limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+    with _LOCK:
+        played = {entry["content_id"] for entry in _play_history.get(user_id, [])}
+        candidates = [item for item in _CATALOGUE.values() if item["content_id"] not in played]
+    candidates.sort(key=lambda i: i["rating"], reverse=True)
+    page = candidates[:limit]
+    return {
+        "count": len(page),
+        "recommendations": [
+            {
+                "content_id": i["content_id"],
+                "title": i["title"],
+                "category": i["category"],
+                "rating": i["rating"],
+            }
+            for i in page
+        ],
+    }
+
+
+@router.get("/item/{content_id}")
+def get_content_item(content_id: str) -> dict[str, Any]:
+    with _LOCK:
+        item = _CATALOGUE.get(content_id)
+    if item is None:
+        raise HTTPException(404, "Content not found")
+    return {
+        "content_id": item["content_id"],
+        "title": item["title"],
+        "description": item["description"],
+        "category": item["category"],
+        "difficulty": item["difficulty"],
+        "format": item["format"],
+        "duration_minutes": item["duration_minutes"],
+        "scpn_layers": list(item["scpn_layers"]),
+        "base_frequency": item["base_frequency"],
+        "beat_frequency": item["beat_frequency"],
+        "tags": list(item["tags"]),
+        "author": item["author"],
+        "rating": item["rating"],
+        "rating_count": item["rating_count"],
+        "play_count": item["play_count"],
+        "premium": item["premium"],
+        "audio_params": dict(item["audio_params"]),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Routes — play / favourites / playlists
+# -----------------------------------------------------------------------------
+
+
+@router.post("/play")
+def record_play(request: PlayRecordRequest) -> dict[str, Any]:
+    with _LOCK:
+        item = _CATALOGUE.get(request.content_id)
+        if item is None:
+            raise HTTPException(404, "Content not found")
+        item["play_count"] += 1
+        history = _play_history.setdefault(request.user_id, [])
+        history.append(
+            {
+                "content_id": request.content_id,
+                "completed": request.completed,
+                "duration_listened": request.duration_listened,
+                "rating": request.rating,
+                "played_at": _now_iso(),
+            }
+        )
+        if request.rating is not None:
+            new_count = item["rating_count"] + 1
+            item["rating"] = round(
+                (item["rating"] * item["rating_count"] + request.rating) / new_count,
+                2,
+            )
+            item["rating_count"] = new_count
+    return {
+        "recorded": True,
+        "content_id": request.content_id,
+        "play_count": item["play_count"],
+    }
+
+
+@router.post("/favorites/{user_id}/{content_id}")
+def add_favorite(user_id: str, content_id: str) -> dict[str, Any]:
+    with _LOCK:
+        if content_id not in _CATALOGUE:
+            raise HTTPException(404, "Content not found")
+        _favourites.setdefault(user_id, set()).add(content_id)
+    return {"added": True, "user_id": user_id, "content_id": content_id}
+
+
+@router.delete("/favorites/{user_id}/{content_id}")
+def remove_favorite(user_id: str, content_id: str) -> dict[str, Any]:
+    with _LOCK:
+        favs = _favourites.get(user_id, set())
+        if content_id not in favs:
+            raise HTTPException(404, "Favourite not found")
+        favs.discard(content_id)
+    return {"removed": True, "user_id": user_id, "content_id": content_id}
+
+
+@router.get("/favorites/{user_id}")
+def get_favorites(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        ids = list(_favourites.get(user_id, set()))
+        items = [
+            {"content_id": cid, "title": _CATALOGUE[cid]["title"]}
+            for cid in ids
+            if cid in _CATALOGUE
+        ]
+    return {"count": len(items), "favorites": items}
+
+
+@router.post("/playlists")
+def create_playlist(request: CreatePlaylistRequest) -> dict[str, Any]:
+    playlist_id = f"pl_{uuid.uuid4().hex[:12]}"
+    record = {
+        "playlist_id": playlist_id,
+        "user_id": request.user_id,
+        "title": request.title,
+        "description": request.description,
+        "content_ids": list(request.content_ids),
+        "is_public": request.is_public,
+        "created_at": _now_iso(),
+    }
+    with _LOCK:
+        _playlists.setdefault(request.user_id, []).append(record)
+    return {"created": True, "playlist_id": playlist_id}
+
+
+@router.get("/playlists/{user_id}")
+def get_user_playlists(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        items = [
+            {
+                "playlist_id": p["playlist_id"],
+                "title": p["title"],
+                "content_count": len(p["content_ids"]),
+            }
+            for p in _playlists.get(user_id, [])
+        ]
+    return {"count": len(items), "playlists": items}
+
+
+# -----------------------------------------------------------------------------
+# Aliases — client-side compatibility paths
+# -----------------------------------------------------------------------------
+
+
+@router.get("/library")
+def content_library_alias(
+    category: str | None = Query(None),
+    search: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+) -> dict[str, Any]:
+    """Alias for /browse — clients call /library."""
+    return browse_content(
+        category=category,
+        difficulty=None,
+        format=None,
+        featured=False,
+        premium=None,
+        min_rating=0.0,
+        max_duration=None,
+        tags=None,
+        search=search,
+        sort_by="rating",
+        limit=limit,
+    )
+
+
+@router.get("/users/{user_id}/favorites")
+def user_favorites_alias(user_id: str) -> dict[str, Any]:
+    return get_favorites(user_id)
+
+
+@router.get("/users/{user_id}/playlists")
+def user_playlists_alias(user_id: str) -> dict[str, Any]:
+    return get_user_playlists(user_id)

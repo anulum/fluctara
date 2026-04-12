@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Breath Pacer Compatibility Tests
+"""Focused coverage for standalone-compatible breath-pacer routes."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET
+
+
+def test_breath_pacer_status_patterns_and_recommendation(client):
+    status = client.get("/api/v2/breath-pacer/status")
+    assert status.status_code == 200
+    status_data = status.json()
+    assert status_data["service"] == "breath_pacer"
+    assert "resonance_frequency_detection" in status_data["features"]
+
+    patterns = client.get("/api/v2/breath-pacer/patterns")
+    assert patterns.status_code == 200
+    patterns_data = patterns.json()
+    assert patterns_data["count"] >= 6
+    assert "coherence" in patterns_data["patterns"]
+
+    recommendation = client.get(
+        "/api/v2/breath-pacer/recommend",
+        params={"goal": "sleep support"},
+    )
+    assert recommendation.status_code == 200
+    recommendation_data = recommendation.json()
+    assert recommendation_data["recommended_pattern"]["id"] == "relaxation"
+    assert recommendation_data["user_resonance_applied"] is False
+
+
+def test_breath_pacer_session_lifecycle_and_personalised_resonance(client):
+    save_resonance = client.post(
+        "/api/v2/breath-pacer/resonance/user/breath_user",
+        params={"frequency_hz": 0.08},
+    )
+    assert save_resonance.status_code == 200
+    assert save_resonance.json()["status"] == "saved"
+
+    start = client.post(
+        "/api/v2/breath-pacer/session/start",
+        params={"user_id": "breath_user"},
+        json={"pattern_id": "coherence", "duration_minutes": 5.0},
+    )
+    assert start.status_code == 200
+    start_data = start.json()
+    session_id = start_data["session_id"]
+    assert start_data["pattern"]["frequency_hz"] == 0.08
+
+    state = client.get(f"/api/v2/breath-pacer/session/{session_id}")
+    assert state.status_code == 200
+    state_data = state.json()
+    assert state_data["is_active"] is True
+    assert state_data["pattern_id"] == "coherence"
+
+    hrv = client.post(
+        f"/api/v2/breath-pacer/session/{session_id}/hrv",
+        json={"rr_intervals": [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]},
+    )
+    assert hrv.status_code == 200
+    assert hrv.json()["sample_count"] == 1
+
+    pause = client.post(f"/api/v2/breath-pacer/session/{session_id}/pause")
+    assert pause.status_code == 200
+    assert pause.json()["status"] == "paused"
+
+    paused_state = client.get(f"/api/v2/breath-pacer/session/{session_id}")
+    assert paused_state.status_code == 200
+    assert paused_state.json()["is_paused"] is True
+
+    resume = client.post(f"/api/v2/breath-pacer/session/{session_id}/resume")
+    assert resume.status_code == 200
+    assert resume.json()["status"] == "resumed"
+
+    stop = client.post(f"/api/v2/breath-pacer/session/{session_id}/stop")
+    assert stop.status_code == 200
+    stop_data = stop.json()
+    assert stop_data["session_id"] == session_id
+    assert "coherence_average" in stop_data
+
+    resonance = client.get("/api/v2/breath-pacer/resonance/user/breath_user")
+    assert resonance.status_code == 200
+    assert resonance.json()["resonance_frequency_hz"] == 0.08
+
+
+def test_breath_pacer_custom_pattern_resonance_test_and_ws(app, client):
+    custom = client.post(
+        "/api/v2/breath-pacer/session/start",
+        json={
+            "duration_minutes": 2.0,
+            "custom_inhale": 3.0,
+            "custom_hold_in": 1.0,
+            "custom_exhale": 4.0,
+            "custom_hold_out": 1.0,
+        },
+    )
+    assert custom.status_code == 200
+    custom_data = custom.json()
+    assert custom_data["pattern"]["id"] == "custom"
+
+    resonance_start = client.post(
+        "/api/v2/breath-pacer/resonance/test/start",
+        params={"user_id": "res_user"},
+        json={
+            "test_duration_per_frequency_seconds": 0.01,
+            "baseline_duration_seconds": 0.01,
+            "frequencies_to_test": [0.07, 0.1],
+        },
+    )
+    assert resonance_start.status_code == 200
+    test_id = resonance_start.json()["test_id"]
+
+    first = client.post(
+        f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv",
+        json={"rr_intervals": [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]},
+    )
+    assert first.status_code == 200
+
+    second = client.post(
+        f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv",
+        json={"rr_intervals": [800, 780, 810, 790, 795, 785, 805, 775, 815, 795]},
+    )
+    assert second.status_code == 200
+
+    third = client.post(
+        f"/api/v2/breath-pacer/resonance/test/{test_id}/hrv",
+        json={"rr_intervals": [805, 785, 815, 795, 800, 790, 810, 780, 820, 800]},
+    )
+    assert third.status_code == 200
+
+    resonance_state = client.get(f"/api/v2/breath-pacer/resonance/test/{test_id}")
+    assert resonance_state.status_code == 200
+    assert resonance_state.json()["phase"] in {"testing", "complete"}
+
+    token = create_token("ws_user", _AUTH_SECRET)
+    with (
+        TestClient(app) as test_client,
+        test_client.websocket_connect(
+            f"/api/v2/breath-pacer/ws/{custom_data['session_id']}?token={token}"
+        ) as ws,
+    ):
+        message = ws.receive_json()
+        assert message["type"] in {"phase_update", "session_complete"}
+        if message["type"] == "phase_update":
+            assert "phase" in message
+            assert "coherence" in message

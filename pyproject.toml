@@ -93,7 +93,7 @@ warn_return_any = true
 warn_unused_configs = true
 
 [tool.coverage.run]
-source = ["fluctara"]
+source = ["src/fluctara"]
 branch = true
 
 [tool.coverage.report]

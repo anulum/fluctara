@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — XR Compat Routes Tests
+"""Integration tests for the 11 xr standalone-compat routes (Batch B)."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+class TestXRCompat:
+    def test_status(self, client: TestClient) -> None:
+        r = client.get("/api/v3/xr/status")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["available"] is True
+        assert body["environment_count"] >= 5
+
+    def test_environments(self, client: TestClient) -> None:
+        r = client.get("/api/v3/xr/environments")
+        assert r.status_code == 200
+        envs = r.json()["environments"]
+        assert any(e["env_id"] == "cosmic_drift" for e in envs)
+
+    def test_environment_lookup(self, client: TestClient) -> None:
+        r = client.get("/api/v3/xr/environments/forest_glade")
+        assert r.status_code == 200
+        assert r.json()["theme"] == "nature"
+
+    def test_environment_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/xr/environments/BOGUS")
+        assert r.status_code == 404
+
+    def test_session_lifecycle(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/start",
+            json={"user_id": "u1", "environment": "ocean_horizon", "duration_minutes": 15},
+        )
+        assert r.status_code == 200
+        sid = r.json()["session_id"]
+
+        # spatial audio
+        r2 = client.post(
+            f"/api/v3/xr/session/{sid}/spatial-audio",
+            json={"azimuth": 45.0, "elevation": 10.0, "distance": 2.0},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["spatial_position"]["azimuth"] == 45.0
+
+        # audio source
+        r3 = client.post(
+            f"/api/v3/xr/session/{sid}/audio-source",
+            json={"source_type": "ambient", "frequency_hz": 220.0, "amplitude": 0.5},
+        )
+        assert r3.status_code == 200
+        assert "source_id" in r3.json()
+
+        # eye tracking
+        r4 = client.post(
+            "/api/v3/xr/eye-tracking/record",
+            json={
+                "session_id": sid,
+                "fixations": [
+                    {"x": 0.5, "y": 0.5, "duration_ms": 250},
+                    {"x": 0.6, "y": 0.4, "duration_ms": 180},
+                ],
+            },
+        )
+        assert r4.status_code == 200
+        assert r4.json()["recorded"] == 2
+
+        r5 = client.get(f"/api/v3/xr/eye-tracking/{sid}/analysis")
+        assert r5.status_code == 200
+        assert r5.json()["fixation_count"] == 2
+
+        # end
+        r6 = client.post(f"/api/v3/xr/session/{sid}/end")
+        assert r6.status_code == 200
+        assert r6.json()["ended_at"] is not None
+
+    def test_session_start_invalid_env(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/start",
+            json={"user_id": "u1", "environment": "BOGUS", "duration_minutes": 10},
+        )
+        assert r.status_code == 400
+
+    def test_session_unknown_end(self, client: TestClient) -> None:
+        r = client.post("/api/v3/xr/session/nonexistent/end")
+        assert r.status_code == 404
+
+    def test_social_room(self, client: TestClient) -> None:
+        # create
+        r = client.post(
+            "/api/v3/xr/social/room/create",
+            json={"user_id": "host", "name": "Test Room", "max_participants": 4},
+        )
+        assert r.status_code == 200
+        room_id = r.json()["room_id"]
+        # join
+        r2 = client.post(
+            f"/api/v3/xr/social/room/{room_id}/join",
+            json={"user_id": "guest1"},
+        )
+        assert r2.status_code == 200
+        assert "guest1" in r2.json()["participants"]
+
+    def test_social_room_join_unknown(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/social/room/nonexistent/join",
+            json={"user_id": "u1"},
+        )
+        assert r.status_code == 404
+
+
+class TestXRSessionErrorPaths:
+    def test_spatial_audio_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/nonexistent/spatial-audio",
+            json={"azimuth": 0.0, "elevation": 0.0, "distance": 1.0},
+        )
+        assert r.status_code == 404
+
+    def test_audio_source_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/session/nonexistent/audio-source",
+            json={"source_type": "ambient", "frequency_hz": 220.0, "amplitude": 0.5},
+        )
+        assert r.status_code == 404
+
+    def test_eye_tracking_record_unknown_session(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/eye-tracking/record",
+            json={"session_id": "nonexistent", "fixations": []},
+        )
+        assert r.status_code == 404
+
+    def test_eye_tracking_analysis_empty(self, client: TestClient) -> None:
+        # Sessions exist via the lifecycle test, but analysis on a fresh
+        # session id returns the empty branch
+        r = client.get("/api/v3/xr/eye-tracking/no_records_session/analysis")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["fixation_count"] == 0
+        assert body["average_duration_ms"] == 0.0
+
+
+class TestXRSocialRoomEdgeCases:
+    def test_room_full(self, client: TestClient) -> None:
+        # Create with max_participants=1, host already counts
+        r = client.post(
+            "/api/v3/xr/social/room/create",
+            json={"user_id": "host", "name": "Tiny", "max_participants": 1},
+        )
+        room_id = r.json()["room_id"]
+        r2 = client.post(
+            f"/api/v3/xr/social/room/{room_id}/join",
+            json={"user_id": "guest"},
+        )
+        assert r2.status_code == 409
+
+    def test_room_join_idempotent(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/xr/social/room/create",
+            json={"user_id": "host", "name": "Idem", "max_participants": 4},
+        )
+        room_id = r.json()["room_id"]
+        # Host already in participants — covers the no-op branch
+        r2 = client.post(
+            f"/api/v3/xr/social/room/{room_id}/join",
+            json={"user_id": "host"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["participants"].count("host") == 1

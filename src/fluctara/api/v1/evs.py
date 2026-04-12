@@ -87,6 +87,18 @@ def finalize_baseline() -> Any:
     return {"baseline": bp}
 
 
+@router.post("/baseline/stop")
+def stop_baseline() -> Any:
+    """Standalone-compatible alias for /baseline/finalize."""
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    bp = eng.finalize_baseline()
+    if bp is None:
+        return {"status": "error", "error": "No baseline samples collected"}
+    return {"status": "ok", "baseline_powers": bp}
+
+
 @router.post("/session/start")
 def start_session(req: TargetRequest) -> Any:
     global _session_start
@@ -110,6 +122,19 @@ def stop_session() -> Any:
     summary = eng.session_summary(duration)
     _session_start = None
     return {"summary": summary}
+
+
+@router.get("/session/summary")
+def get_session_summary() -> Any:
+    """Return current session summary without stopping the session."""
+    eng = _lazy_engine()
+    if eng is None:
+        raise HTTPException(503, "Rust engine not available") from None
+    duration = 0.0
+    if _session_start is not None:
+        duration = time.monotonic() - _session_start
+    summary = eng.session_summary(duration)
+    return summary if isinstance(summary, dict) else {"summary": summary}
 
 
 @router.post("/sample")

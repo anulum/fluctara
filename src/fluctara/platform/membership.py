@@ -99,6 +99,7 @@ API_GATES: dict[str, Tier] = {
     "/api/v3/webxr": Tier.PRO,
     "/api/v3/research": Tier.PRO,
     "/api/v3/voice": Tier.PRO,
+    "/api/v3/ai-voice": Tier.PRO,
     "/api/v3/sdk": Tier.ENTERPRISE,
     "/api/v3/enterprise": Tier.ENTERPRISE,
 }
