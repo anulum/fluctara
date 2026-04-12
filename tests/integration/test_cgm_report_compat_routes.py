@@ -150,9 +150,7 @@ class TestGenerateFromData:
             json=_readings(count=20, start_glucose=260.0),
             params={"format": "json"},
         ).json()
-        assert any(
-            "hyperglycaemia" in r.lower() for r in body["recommendations"]
-        )
+        assert any("hyperglycaemia" in r.lower() for r in body["recommendations"])
 
     def test_generate_from_data_hypoglycaemia(self, client: TestClient) -> None:
         body = client.post(

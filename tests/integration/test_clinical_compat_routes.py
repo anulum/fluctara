@@ -137,9 +137,7 @@ class TestStudies:
 
 
 class TestParticipants:
-    def _create_study(
-        self, client: TestClient, arms: list[dict[str, str]] | None = None
-    ) -> str:
+    def _create_study(self, client: TestClient, arms: list[dict[str, str]] | None = None) -> str:
         body: dict[str, object] = {
             "name": "X",
             "description": "y",

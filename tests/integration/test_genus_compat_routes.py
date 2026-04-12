@@ -87,9 +87,7 @@ class TestSession:
             "/api/v5/genus/enroll",
             json={"user_id": "ao", "protocol_type": "audio_only", "age": 65},
         )
-        r = client.post(
-            "/api/v5/genus/session/start?user_id=ao&protocol_type=audio_only"
-        )
+        r = client.post("/api/v5/genus/session/start?user_id=ao&protocol_type=audio_only")
         body = r.json()
         assert body["audio_parameters"] is not None
         assert body["visual_parameters"] is None
@@ -99,18 +97,14 @@ class TestSession:
             "/api/v5/genus/enroll",
             json={"user_id": "vo", "protocol_type": "visual_only", "age": 65},
         )
-        r = client.post(
-            "/api/v5/genus/session/start?user_id=vo&protocol_type=visual_only"
-        )
+        r = client.post("/api/v5/genus/session/start?user_id=vo&protocol_type=visual_only")
         body = r.json()
         assert body["visual_parameters"] is not None
         assert body["audio_parameters"] is None
 
     def test_start_session_override_invalid(self, client: TestClient) -> None:
         self._enroll(client)
-        r = client.post(
-            "/api/v5/genus/session/start?user_id=alice&protocol_type=BOGUS"
-        )
+        r = client.post("/api/v5/genus/session/start?user_id=alice&protocol_type=BOGUS")
         assert r.status_code == 400
 
     def test_start_session_no_enrollment(self, client: TestClient) -> None:
@@ -122,8 +116,7 @@ class TestSession:
         start = client.post("/api/v5/genus/session/start?user_id=alice")
         sid = start.json()["session_id"]
         r = client.post(
-            f"/api/v5/genus/session/{sid}/complete"
-            f"?duration_minutes=60&frequency_lock_percent=95"
+            f"/api/v5/genus/session/{sid}/complete?duration_minutes=60&frequency_lock_percent=95"
         )
         body = r.json()
         assert body["status"] == "completed"
@@ -142,8 +135,7 @@ class TestSession:
         start = client.post("/api/v5/genus/session/start?user_id=alice")
         sid = start.json()["session_id"]
         r = client.post(
-            f"/api/v5/genus/session/{sid}/complete"
-            f"?duration_minutes=55&entrainment_quality=0.85"
+            f"/api/v5/genus/session/{sid}/complete?duration_minutes=55&entrainment_quality=0.85"
         )
         assert r.json()["session_quality"] == 0.85
 
@@ -159,9 +151,7 @@ class TestSession:
         assert compliance["longest_streak_days"] >= 1
 
     def test_complete_unknown(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v5/genus/session/nonexistent/complete?duration_minutes=60"
-        )
+        r = client.post("/api/v5/genus/session/nonexistent/complete?duration_minutes=60")
         assert r.status_code == 404
 
     def test_complete_session_multi_user_search(self, client: TestClient) -> None:

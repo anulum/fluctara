@@ -164,4 +164,3 @@ _SUGGESTIONS_BY_MOOD: dict[str, list[str]] = {
     "positive": ["focus", "creativity"],
     "neutral": ["meditation", "focus"],
 }
-
