@@ -27,6 +27,11 @@ skill trees, challenges, leaderboards, and partner rewards.
   guarantees, NO ledger.
 - Tests verify SHAPE only — they do NOT verify game-balance,
   long-term progression curves, or anti-cheat properties.
+
+**Contract-locked American spellings (do NOT rename):**
+- The `/achievements/rarities` route returns each rarity with a
+  `"color"` field (American spelling). This is part of the
+  standalone wire contract.
 """
 
 from __future__ import annotations
@@ -112,6 +117,9 @@ _LEVEL_XP_REQUIREMENTS: list[int] = [
 ]
 
 
+# Contract-locked: standalone returns the rarity colour as the "color"
+# JSON key (American spelling). The route surface MUST use "color" — do
+# NOT rename to "colour".
 _RARITY_COLORS: dict[str, str] = {
     "common": "#9CA3AF",
     "uncommon": "#10B981",
