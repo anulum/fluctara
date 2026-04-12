@@ -1,0 +1,812 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Phase 22 Social & Community Standalone Compatibility (Batch E Phase 3)
+"""Standalone-compatible /api/v3/community/* routes.
+
+Mirrors the contract surface of CCW Standalone Phase 22 social &
+community module — user profiles, follow graph, expert directory,
+protocol marketplace (share/browse/download/like/rate), group
+sessions (create/join/leave/start/end + chat), and community
+challenges (CRUD + join + progress).
+
+**Caveats (lead first):**
+- Closed-form stub only — there is NO real social graph backend,
+  NO content moderation, NO marketplace search index, NO expert
+  vetting, NO chat fan-out, NO challenge anti-cheat. All filtering
+  and ranking is in-memory list comprehension.
+- All state is in-memory and process-local. Restart wipes profiles,
+  followers, marketplace protocols, sessions, chat messages,
+  challenges, and challenge progress.
+- "Likes" are recorded as a set per protocol — once a user likes,
+  the second like is a no-op (idempotent).
+- Marketplace ratings are an arithmetic mean over all submissions —
+  NO weighted averaging, NO outlier rejection.
+- Group sessions support synchronous chat history but there is NO
+  real-time delivery, NO presence, NO moderation tools.
+- Challenge "leaderboard" is just the participants dict serialised
+  in insertion order with their current progress value.
+- Tests verify SHAPE only — they do NOT verify privacy, moderation,
+  ranking quality, or anti-abuse properties.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from threading import RLock
+from typing import Any
+
+from fastapi import APIRouter, Body, HTTPException, Query
+from pydantic import BaseModel, Field
+
+router = APIRouter(prefix="/api/v3/community", tags=["community"])
+
+
+# -----------------------------------------------------------------------------
+# Enums
+# -----------------------------------------------------------------------------
+
+
+class ProtocolVisibility(StrEnum):
+    PRIVATE = "private"
+    COMMUNITY = "community"
+    PUBLIC = "public"
+
+
+class SessionMode(StrEnum):
+    SYNCHRONIZED = "synchronized"
+    INDEPENDENT = "independent"
+    GUIDED = "guided"
+
+
+class ChallengeType(StrEnum):
+    INDIVIDUAL = "individual"
+    TEAM = "team"
+    COMMUNITY = "community"
+
+
+class CommunityRole(StrEnum):
+    MEMBER = "member"
+    EXPERT = "expert"
+    MODERATOR = "moderator"
+
+
+# -----------------------------------------------------------------------------
+# In-memory state
+# -----------------------------------------------------------------------------
+
+_LOCK = RLock()
+_profiles: dict[str, dict[str, Any]] = {}
+_protocols: dict[str, dict[str, Any]] = {}
+_protocol_likes: dict[str, set[str]] = {}
+_user_libraries: dict[str, list[str]] = {}
+_sessions: dict[str, dict[str, Any]] = {}
+_session_chat: dict[str, list[dict[str, Any]]] = {}
+_challenges: dict[str, dict[str, Any]] = {}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _now_iso() -> str:
+    return _now().isoformat()
+
+
+# -----------------------------------------------------------------------------
+# Helpers
+# -----------------------------------------------------------------------------
+
+
+def _new_protocol_id() -> str:
+    return f"proto_{uuid.uuid4().hex[:12]}"
+
+
+def _new_session_id() -> str:
+    return f"sess_{uuid.uuid4().hex[:12]}"
+
+
+def _new_challenge_id() -> str:
+    return f"chal_{uuid.uuid4().hex[:12]}"
+
+
+def _new_message_id() -> str:
+    return f"msg_{uuid.uuid4().hex[:12]}"
+
+
+def _profile_view(profile: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "user_id": profile["user_id"],
+        "display_name": profile["display_name"],
+        "role": profile["role"],
+        "joined_date": profile["joined_date"],
+        "bio": profile["bio"],
+        "avatar_url": profile["avatar_url"],
+        "specialties": profile["specialties"],
+        "total_sessions": profile["total_sessions"],
+        "protocols_shared": profile["protocols_shared"],
+        "followers": len(profile["followers"]),
+        "following": len(profile["following"]),
+        "badges": profile["badges"],
+        "verified": profile["verified"],
+    }
+
+
+def _protocol_view(protocol: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "protocol_id": protocol["protocol_id"],
+        "creator_id": protocol["creator_id"],
+        "creator_name": protocol["creator_name"],
+        "name": protocol["name"],
+        "description": protocol["description"],
+        "goal": protocol["goal"],
+        "parameters": protocol["parameters"],
+        "visibility": protocol["visibility"],
+        "created_at": protocol["created_at"],
+        "downloads": protocol["downloads"],
+        "likes": protocol["likes"],
+        "rating": round(float(protocol["rating"]), 2),
+        "rating_count": protocol["rating_count"],
+        "tags": protocol["tags"],
+    }
+
+
+def _session_view(session: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "session_id": session["session_id"],
+        "host_id": session["host_id"],
+        "host_name": session["host_name"],
+        "title": session["title"],
+        "description": session["description"],
+        "mode": session["mode"],
+        "protocol": session["protocol"],
+        "max_participants": session["max_participants"],
+        "participant_count": len(session["participants"]),
+        "status": session["status"],
+        "scheduled_time": session["scheduled_time"],
+        "started_at": session["started_at"],
+        "chat_enabled": session["chat_enabled"],
+        "video_enabled": session["video_enabled"],
+    }
+
+
+def _challenge_view(challenge: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "challenge_id": challenge["challenge_id"],
+        "creator_id": challenge["creator_id"],
+        "title": challenge["title"],
+        "description": challenge["description"],
+        "challenge_type": challenge["challenge_type"],
+        "goal_value": challenge["goal_value"],
+        "start_date": challenge["start_date"],
+        "end_date": challenge["end_date"],
+        "participant_count": len(challenge["participants"]),
+        "rewards": challenge["rewards"],
+        "leaderboard": [
+            {"user_id": uid, "progress": prog} for uid, prog in challenge["participants"].items()
+        ],
+    }
+
+
+def _require_profile(user_id: str) -> dict[str, Any]:
+    profile = _profiles.get(user_id)
+    if profile is None:
+        raise HTTPException(404, "Profile not found")
+    return profile
+
+
+def _require_protocol(protocol_id: str) -> dict[str, Any]:
+    protocol = _protocols.get(protocol_id)
+    if protocol is None:
+        raise HTTPException(404, "Protocol not found")
+    return protocol
+
+
+def _require_session(session_id: str) -> dict[str, Any]:
+    session = _sessions.get(session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
+def _require_challenge(challenge_id: str) -> dict[str, Any]:
+    challenge = _challenges.get(challenge_id)
+    if challenge is None:
+        raise HTTPException(404, "Challenge not found")
+    return challenge
+
+
+def _parse_visibility(value: str) -> ProtocolVisibility:
+    try:
+        return ProtocolVisibility(value)
+    except ValueError:
+        return ProtocolVisibility.COMMUNITY
+
+
+def _parse_session_mode(value: str) -> SessionMode:
+    try:
+        return SessionMode(value)
+    except ValueError:
+        return SessionMode.SYNCHRONIZED
+
+
+# -----------------------------------------------------------------------------
+# Request models
+# -----------------------------------------------------------------------------
+
+
+class ProfileCreateRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    display_name: str = Field(..., min_length=1, max_length=50)
+    bio: str | None = ""
+    specialties: list[str] | None = None
+
+
+class ProfileUpdateRequest(BaseModel):
+    display_name: str | None = None
+    bio: str | None = None
+    avatar_url: str | None = None
+    specialties: list[str] | None = None
+
+
+class ShareProtocolRequest(BaseModel):
+    creator_id: str = Field(..., min_length=1)
+    creator_name: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(..., min_length=10, max_length=500)
+    goal: str
+    parameters: dict[str, Any]
+    visibility: str | None = "community"
+    tags: list[str] | None = None
+
+
+class RateProtocolRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    rating: float = Field(..., ge=1, le=5)
+    review: str | None = None
+
+
+class CreateSessionRequest(BaseModel):
+    host_id: str = Field(..., min_length=1)
+    host_name: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1, max_length=100)
+    description: str = Field("", max_length=500)
+    mode: str = "synchronized"
+    protocol: dict[str, Any]
+    max_participants: int = Field(50, ge=2, le=500)
+    scheduled_time: str | None = None
+    chat_enabled: bool = True
+    video_enabled: bool = False
+
+
+class JoinSessionRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    user_name: str = Field(..., min_length=1)
+
+
+class ChatMessageRequest(BaseModel):
+    user_id: str = Field(..., min_length=1)
+    user_name: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1, max_length=500)
+
+
+class CreateChallengeRequest(BaseModel):
+    creator_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1, max_length=100)
+    description: str = Field("", max_length=500)
+    challenge_type: str
+    goal_value: int = Field(..., gt=0)
+    duration_days: int = Field(..., ge=1, le=90)
+    rewards: list[str] | None = None
+
+
+# -----------------------------------------------------------------------------
+# Profile routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/profile")
+def create_profile(request: ProfileCreateRequest) -> dict[str, Any]:
+    with _LOCK:
+        if request.user_id in _profiles:
+            raise HTTPException(400, "Profile already exists")
+        profile: dict[str, Any] = {
+            "user_id": request.user_id,
+            "display_name": request.display_name,
+            "role": CommunityRole.MEMBER.value,
+            "joined_date": _now_iso(),
+            "bio": request.bio or "",
+            "avatar_url": None,
+            "specialties": list(request.specialties or []),
+            "total_sessions": 0,
+            "protocols_shared": 0,
+            "followers": set(),
+            "following": set(),
+            "badges": [],
+            "verified": False,
+        }
+        _profiles[request.user_id] = profile
+    return {"status": "created", "profile": _profile_view(profile)}
+
+
+@router.get("/profile/{user_id}")
+def get_profile(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        profile = _require_profile(user_id)
+        return _profile_view(profile)
+
+
+@router.put("/profile/{user_id}")
+def update_profile(user_id: str, request: ProfileUpdateRequest) -> dict[str, Any]:
+    with _LOCK:
+        profile = _require_profile(user_id)
+        if request.display_name is not None:
+            profile["display_name"] = request.display_name
+        if request.bio is not None:
+            profile["bio"] = request.bio
+        if request.avatar_url is not None:
+            profile["avatar_url"] = request.avatar_url
+        if request.specialties is not None:
+            profile["specialties"] = list(request.specialties)
+            if profile["specialties"]:
+                profile["role"] = CommunityRole.EXPERT.value
+    return {"status": "updated", "profile": _profile_view(profile)}
+
+
+@router.post("/profile/{user_id}/follow/{target_id}")
+def follow_user(user_id: str, target_id: str) -> dict[str, Any]:
+    with _LOCK:
+        if target_id not in _profiles:
+            raise HTTPException(404, "Target user not found")
+        if user_id == target_id:
+            raise HTTPException(400, "Cannot follow yourself")
+        actor = _profiles.setdefault(
+            user_id,
+            {
+                "user_id": user_id,
+                "display_name": user_id,
+                "role": CommunityRole.MEMBER.value,
+                "joined_date": _now_iso(),
+                "bio": "",
+                "avatar_url": None,
+                "specialties": [],
+                "total_sessions": 0,
+                "protocols_shared": 0,
+                "followers": set(),
+                "following": set(),
+                "badges": [],
+                "verified": False,
+            },
+        )
+        if target_id in actor["following"]:
+            return {"status": "already_following"}
+        actor["following"].add(target_id)
+        _profiles[target_id]["followers"].add(user_id)
+    return {"status": "followed"}
+
+
+@router.delete("/profile/{user_id}/follow/{target_id}")
+def unfollow_user(user_id: str, target_id: str) -> dict[str, Any]:
+    with _LOCK:
+        actor = _profiles.get(user_id)
+        if actor is None or target_id not in actor.get("following", set()):
+            return {"status": "not_following"}
+        actor["following"].discard(target_id)
+        target = _profiles.get(target_id)
+        if target is not None:
+            target["followers"].discard(user_id)
+    return {"status": "unfollowed"}
+
+
+@router.get("/experts")
+def list_experts(specialty: str | None = Query(None)) -> dict[str, Any]:
+    with _LOCK:
+        experts = [p for p in _profiles.values() if p["role"] == CommunityRole.EXPERT.value]
+    if specialty:
+        experts = [p for p in experts if specialty in p["specialties"]]
+    return {
+        "experts": [_profile_view(e) for e in experts],
+        "count": len(experts),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Marketplace routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/marketplace/share")
+def share_protocol(request: ShareProtocolRequest) -> dict[str, Any]:
+    visibility = _parse_visibility(request.visibility or "community")
+    protocol_id = _new_protocol_id()
+    protocol: dict[str, Any] = {
+        "protocol_id": protocol_id,
+        "creator_id": request.creator_id,
+        "creator_name": request.creator_name,
+        "name": request.name,
+        "description": request.description,
+        "goal": request.goal,
+        "parameters": request.parameters,
+        "visibility": visibility.value,
+        "created_at": _now_iso(),
+        "downloads": 0,
+        "likes": 0,
+        "rating": 0.0,
+        "rating_count": 0,
+        "rating_sum": 0.0,
+        "tags": list(request.tags or []),
+    }
+    with _LOCK:
+        _protocols[protocol_id] = protocol
+        _protocol_likes[protocol_id] = set()
+        if request.creator_id in _profiles:
+            _profiles[request.creator_id]["protocols_shared"] += 1
+    return {"status": "shared", "protocol": _protocol_view(protocol)}
+
+
+def _sort_protocols(items: list[dict[str, Any]], sort_by: str) -> list[dict[str, Any]]:
+    if sort_by == "downloads":
+        return sorted(items, key=lambda p: p["downloads"], reverse=True)
+    if sort_by == "likes":
+        return sorted(items, key=lambda p: p["likes"], reverse=True)
+    if sort_by == "rating":
+        return sorted(items, key=lambda p: float(p["rating"]), reverse=True)
+    return sorted(items, key=lambda p: p["created_at"], reverse=True)
+
+
+@router.get("/marketplace/browse")
+def browse_marketplace(
+    goal: str | None = Query(None),
+    tags: str | None = Query(None),
+    sort_by: str = Query("downloads", pattern="^(downloads|rating|recent|likes)$"),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    with _LOCK:
+        items = list(_protocols.values())
+    if goal:
+        items = [p for p in items if p["goal"] == goal]
+    if tags:
+        tag_list = [t.strip() for t in tags.split(",") if t.strip()]
+        items = [p for p in items if any(t in p["tags"] for t in tag_list)]
+    items = _sort_protocols(items, sort_by)
+    page = items[offset : offset + limit]
+    return {
+        "protocols": [_protocol_view(p) for p in page],
+        "count": len(page),
+        "offset": offset,
+    }
+
+
+@router.get("/marketplace/protocol/{protocol_id}")
+def get_protocol(protocol_id: str) -> dict[str, Any]:
+    with _LOCK:
+        protocol = _require_protocol(protocol_id)
+        return _protocol_view(protocol)
+
+
+@router.post("/marketplace/protocol/{protocol_id}/download")
+def download_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+    with _LOCK:
+        protocol = _require_protocol(protocol_id)
+        protocol["downloads"] += 1
+        library = _user_libraries.setdefault(user_id, [])
+        if protocol_id not in library:
+            library.append(protocol_id)
+    return {
+        "status": "downloaded",
+        "protocol_id": protocol_id,
+        "downloads": protocol["downloads"],
+    }
+
+
+@router.post("/marketplace/protocol/{protocol_id}/like")
+def like_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+    with _LOCK:
+        protocol = _require_protocol(protocol_id)
+        likes = _protocol_likes.setdefault(protocol_id, set())
+        if user_id not in likes:
+            likes.add(user_id)
+            protocol["likes"] = len(likes)
+    return {"status": "liked", "protocol_id": protocol_id}
+
+
+@router.post("/marketplace/protocol/{protocol_id}/rate")
+def rate_protocol(protocol_id: str, request: RateProtocolRequest) -> dict[str, Any]:
+    with _LOCK:
+        protocol = _require_protocol(protocol_id)
+        protocol["rating_sum"] += request.rating
+        protocol["rating_count"] += 1
+        protocol["rating"] = protocol["rating_sum"] / protocol["rating_count"]
+    return {
+        "status": "rated",
+        "new_rating": round(protocol["rating"], 2),
+        "rating_count": protocol["rating_count"],
+    }
+
+
+@router.get("/marketplace/library/{user_id}")
+def get_user_library(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        ids = list(_user_libraries.get(user_id, []))
+        items = [_protocols[pid] for pid in ids if pid in _protocols]
+    return {
+        "user_id": user_id,
+        "protocols": [_protocol_view(p) for p in items],
+        "count": len(items),
+    }
+
+
+# -----------------------------------------------------------------------------
+# Group session routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/sessions")
+def create_group_session(request: CreateSessionRequest) -> dict[str, Any]:
+    mode = _parse_session_mode(request.mode)
+    scheduled_iso: str | None = None
+    if request.scheduled_time:
+        try:
+            scheduled = datetime.fromisoformat(request.scheduled_time)
+        except ValueError as exc:
+            raise HTTPException(400, "Invalid scheduled_time format") from exc
+        scheduled_iso = scheduled.isoformat()
+    session_id = _new_session_id()
+    session = {
+        "session_id": session_id,
+        "host_id": request.host_id,
+        "host_name": request.host_name,
+        "title": request.title,
+        "description": request.description,
+        "mode": mode.value,
+        "protocol": request.protocol,
+        "max_participants": request.max_participants,
+        "participants": {request.host_id: request.host_name},
+        "status": "scheduled" if scheduled_iso else "active",
+        "scheduled_time": scheduled_iso,
+        "started_at": None,
+        "chat_enabled": request.chat_enabled,
+        "video_enabled": request.video_enabled,
+    }
+    with _LOCK:
+        _sessions[session_id] = session
+        _session_chat[session_id] = []
+    return {"status": "created", "session": _session_view(session)}
+
+
+# Static /sessions/active and /sessions/scheduled registered BEFORE
+# dynamic /sessions/{session_id} so the literals match first. The
+# standalone declares them in order which is reachable upstream;
+# the compat shim preserves explicit ordering.
+@router.get("/sessions/active")
+def list_active_sessions() -> dict[str, Any]:
+    with _LOCK:
+        items = [s for s in _sessions.values() if s["status"] == "active"]
+    return {"sessions": [_session_view(s) for s in items], "count": len(items)}
+
+
+@router.get("/sessions/scheduled")
+def list_scheduled_sessions() -> dict[str, Any]:
+    with _LOCK:
+        items = [s for s in _sessions.values() if s["status"] == "scheduled"]
+    return {"sessions": [_session_view(s) for s in items], "count": len(items)}
+
+
+@router.get("/sessions/{session_id}")
+def get_session(session_id: str) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        return _session_view(session)
+
+
+@router.post("/sessions/{session_id}/join")
+def join_session(session_id: str, request: JoinSessionRequest) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if session["status"] not in ("active", "scheduled"):
+            raise HTTPException(400, "Cannot join session (full or not available)")
+        if len(session["participants"]) >= session["max_participants"]:
+            raise HTTPException(400, "Cannot join session (full or not available)")
+        session["participants"][request.user_id] = request.user_name
+    return {"status": "joined", "session": _session_view(session)}
+
+
+@router.post("/sessions/{session_id}/leave")
+def leave_session(
+    session_id: str,
+    user_id: str = Body(..., embed=True),
+    user_name: str = Body(..., embed=True),
+) -> dict[str, Any]:
+    del user_name  # accepted for contract parity, not stored
+    with _LOCK:
+        session = _require_session(session_id)
+        if user_id in session["participants"]:
+            del session["participants"][user_id]
+            return {"status": "left"}
+    return {"status": "not_in_session"}
+
+
+@router.post("/sessions/{session_id}/start")
+def start_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if session["host_id"] != user_id or session["status"] == "active":
+            raise HTTPException(403, "Cannot start session (not host or already active)")
+        session["status"] = "active"
+        session["started_at"] = _now_iso()
+    return {"status": "started"}
+
+
+@router.post("/sessions/{session_id}/end")
+def end_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if session["host_id"] != user_id:
+            raise HTTPException(403, "Cannot end session")
+        session["status"] = "ended"
+    return {"status": "ended"}
+
+
+@router.post("/sessions/{session_id}/chat")
+def send_chat_message(session_id: str, request: ChatMessageRequest) -> dict[str, Any]:
+    with _LOCK:
+        session = _require_session(session_id)
+        if not session["chat_enabled"] or session["status"] == "ended":
+            raise HTTPException(400, "Cannot send message")
+        if request.user_id not in session["participants"]:
+            raise HTTPException(400, "Cannot send message")
+        message = {
+            "message_id": _new_message_id(),
+            "user_id": request.user_id,
+            "user_name": request.user_name,
+            "content": request.content,
+            "timestamp": _now_iso(),
+            "message_type": "text",
+        }
+        _session_chat.setdefault(session_id, []).append(message)
+    return {
+        "status": "sent",
+        "message": {
+            "message_id": message["message_id"],
+            "user_name": message["user_name"],
+            "content": message["content"],
+            "timestamp": message["timestamp"],
+        },
+    }
+
+
+@router.get("/sessions/{session_id}/chat")
+def get_chat_messages(session_id: str, limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+    with _LOCK:
+        _require_session(session_id)
+        messages = list(_session_chat.get(session_id, []))[-limit:]
+    return {
+        "session_id": session_id,
+        "messages": [
+            {
+                "message_id": m["message_id"],
+                "user_id": m["user_id"],
+                "user_name": m["user_name"],
+                "content": m["content"],
+                "timestamp": m["timestamp"],
+                "type": m["message_type"],
+            }
+            for m in messages
+        ],
+    }
+
+
+# -----------------------------------------------------------------------------
+# Challenge routes
+# -----------------------------------------------------------------------------
+
+
+@router.post("/challenges")
+def create_challenge(request: CreateChallengeRequest) -> dict[str, Any]:
+    try:
+        challenge_type = ChallengeType(request.challenge_type)
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid challenge type") from exc
+    challenge_id = _new_challenge_id()
+    start = _now()
+    end = start + timedelta(days=request.duration_days)
+    challenge: dict[str, Any] = {
+        "challenge_id": challenge_id,
+        "creator_id": request.creator_id,
+        "title": request.title,
+        "description": request.description,
+        "challenge_type": challenge_type.value,
+        "goal_value": request.goal_value,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "participants": {},
+        "rewards": list(request.rewards or []),
+        "status": "active",
+    }
+    with _LOCK:
+        _challenges[challenge_id] = challenge
+    return {"status": "created", "challenge": _challenge_view(challenge)}
+
+
+# Static /challenges/active and /challenges/user/{user_id} registered
+# BEFORE dynamic /challenges/{challenge_id} so the literals match first.
+@router.get("/challenges/active")
+def list_active_challenges() -> dict[str, Any]:
+    with _LOCK:
+        items = [c for c in _challenges.values() if c["status"] == "active"]
+    return {"challenges": [_challenge_view(c) for c in items], "count": len(items)}
+
+
+@router.get("/challenges/user/{user_id}")
+def get_user_challenges(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        items = [c for c in _challenges.values() if user_id in c["participants"]]
+    return {
+        "user_id": user_id,
+        "challenges": [_challenge_view(c) for c in items],
+        "count": len(items),
+    }
+
+
+@router.get("/challenges/{challenge_id}")
+def get_challenge(challenge_id: str) -> dict[str, Any]:
+    with _LOCK:
+        challenge = _require_challenge(challenge_id)
+        return _challenge_view(challenge)
+
+
+@router.post("/challenges/{challenge_id}/join")
+def join_challenge(challenge_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+    with _LOCK:
+        challenge = _require_challenge(challenge_id)
+        if challenge["status"] != "active":
+            raise HTTPException(400, "Cannot join challenge")
+        if user_id in challenge["participants"]:
+            raise HTTPException(400, "Cannot join challenge")
+        challenge["participants"][user_id] = 0
+    return {"status": "joined"}
+
+
+@router.post("/challenges/{challenge_id}/progress")
+def update_challenge_progress(
+    challenge_id: str,
+    user_id: str = Body(...),
+    progress: int = Body(...),
+) -> dict[str, Any]:
+    if progress < 0:
+        raise HTTPException(400, "Cannot update progress")
+    with _LOCK:
+        challenge = _require_challenge(challenge_id)
+        if user_id not in challenge["participants"]:
+            raise HTTPException(400, "Cannot update progress")
+        challenge["participants"][user_id] = progress
+    return {"status": "updated", "progress": progress}
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+@router.get("/status")
+def get_phase22_status() -> dict[str, Any]:
+    with _LOCK:
+        return {
+            "phase": 22,
+            "name": "Social & Community",
+            "status": "active",
+            "stats": {
+                "profiles": len(_profiles),
+                "shared_protocols": len(_protocols),
+                "active_sessions": sum(1 for s in _sessions.values() if s["status"] == "active"),
+                "active_challenges": sum(
+                    1 for c in _challenges.values() if c["status"] == "active"
+                ),
+            },
+        }
