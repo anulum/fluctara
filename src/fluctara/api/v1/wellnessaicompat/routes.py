@@ -4,244 +4,44 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Predictive Wellness AI Standalone Compatibility (Batch C)
-"""Standalone-compatible /api/v3/wellness-ai/* routes.
-
-Ports the 20 routes exposed by `add_phase35_endpoints.py` in the CCW
-standalone application — data ingestion, predictions with trajectories,
-risk assessment, personalised recommendations, trend and pattern
-analysis, daily insights, dashboard, quick actions, and model info.
-
-All predictions, risk scoring, and recommendations use closed-form
-linear weighting — no ML dependency at the route layer.
-"""
+# Fluctara — Wellness AI Compat: FastAPI Route Handlers
+"""FastAPI route handlers for /api/v3/wellness-ai/* compat endpoints."""
 
 from __future__ import annotations
 
 import math
 import uuid
-from datetime import UTC, datetime
-from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+
+from .catalogues import (
+    _INTERVENTION_LIBRARY,
+    _PREDICTION_WEIGHTS,
+    _RISK_WEIGHTS,
+    _SUPPORTED_METRICS,
+)
+from .models import (
+    BatchDataRequest,
+    DataRecordRequest,
+    InsightRequest,
+    PredictionRequest,
+    RecommendationRequest,
+    RiskAssessmentRequest,
+    RiskMonitorRequest,
+    TrajectoryRequest,
+    TrendAnalysisRequest,
+)
+from .state import (
+    _LOCK,
+    _assess_risk,
+    _collect_recommendations,
+    _now_iso,
+    _predict,
+    _user_data,
+)
 
 router = APIRouter(prefix="/api/v3/wellness-ai", tags=["wellness-ai"])
-
-
-_SUPPORTED_METRICS: set[str] = {
-    "mood",
-    "stress",
-    "energy",
-    "focus",
-    "sleep_quality",
-    "anxiety",
-    "happiness",
-    "productivity",
-}
-
-_PREDICTION_WEIGHTS: dict[str, dict[str, float]] = {
-    "mood": {
-        "sleep_quality": 0.3,
-        "stress_level": -0.4,
-        "exercise": 0.2,
-        "social_interaction": 0.25,
-        "previous_mood": 0.6,
-    },
-    "stress": {
-        "sleep_quality": -0.35,
-        "workload": 0.5,
-        "exercise": -0.3,
-        "meditation_time": -0.4,
-        "previous_stress": 0.7,
-    },
-    "sleep_quality": {
-        "stress_level": -0.4,
-        "caffeine": -0.3,
-        "exercise": 0.35,
-        "screen_time": -0.25,
-        "previous_sleep": 0.6,
-    },
-    "energy": {
-        "sleep_quality": 0.45,
-        "nutrition_quality": 0.3,
-        "exercise": 0.35,
-        "stress_level": -0.3,
-        "previous_energy": 0.5,
-    },
-    "focus": {
-        "sleep_quality": 0.4,
-        "stress_level": -0.35,
-        "meditation_time": 0.3,
-        "breaks_taken": 0.2,
-        "previous_focus": 0.55,
-    },
-}
-
-_RISK_WEIGHTS: dict[str, dict[str, float]] = {
-    "burnout": {
-        "work_hours": 0.4,
-        "stress_level": 0.35,
-        "sleep_deficit": 0.3,
-        "recovery_time": -0.25,
-        "social_isolation": 0.2,
-    },
-    "relapse": {
-        "trigger_exposure": 0.45,
-        "coping_skills_used": -0.4,
-        "support_system": -0.3,
-        "stress_level": 0.35,
-        "mood_stability": -0.4,
-    },
-    "crisis": {
-        "distress_level": 0.5,
-        "hopelessness": 0.45,
-        "social_support": -0.4,
-        "coping_ability": -0.35,
-    },
-}
-
-_INTERVENTION_LIBRARY: dict[str, list[dict[str, Any]]] = {
-    "breathing": [
-        {"name": "Box Breathing", "duration_min": 5, "goals": ["reduce_stress", "reduce_anxiety"]},
-        {
-            "name": "4-7-8 Breathing",
-            "duration_min": 3,
-            "goals": ["reduce_anxiety", "sleep_better"],
-        },
-    ],
-    "movement": [
-        {"name": "Walking Break", "duration_min": 10, "goals": ["boost_energy", "improve_mood"]},
-        {"name": "Stretching", "duration_min": 5, "goals": ["reduce_stress", "boost_energy"]},
-    ],
-    "mindfulness": [
-        {"name": "Body Scan", "duration_min": 10, "goals": ["reduce_stress", "improve_mood"]},
-        {
-            "name": "Guided Meditation",
-            "duration_min": 15,
-            "goals": ["reduce_anxiety", "build_resilience"],
-        },
-    ],
-    "connection": [
-        {
-            "name": "Call a Friend",
-            "duration_min": 15,
-            "goals": ["improve_mood", "improve_relationships"],
-        },
-    ],
-}
-
-
-class DataRecordRequest(BaseModel):
-    user_id: str = Field("default_user")
-    metric: str
-    value: float = Field(..., ge=0.0, le=10.0)
-    source: str = "user_input"
-    metadata: dict[str, Any] | None = None
-
-
-class BatchDataRequest(BaseModel):
-    user_id: str = "default_user"
-    data_points: list[dict[str, Any]]
-
-
-class PredictionRequest(BaseModel):
-    user_id: str = "default_user"
-    prediction_types: list[str]
-    features: dict[str, float]
-
-
-class TrajectoryRequest(BaseModel):
-    user_id: str = "default_user"
-    prediction_type: str
-    features: dict[str, float]
-    days_ahead: int = Field(7, ge=1, le=30)
-
-
-class RiskAssessmentRequest(BaseModel):
-    user_id: str = "default_user"
-    risk_type: str
-    indicators: dict[str, float]
-
-
-class RiskMonitorRequest(BaseModel):
-    user_id: str = "default_user"
-    risk_types: list[str] = Field(default_factory=lambda: ["burnout", "relapse"])
-    indicators: dict[str, float]
-
-
-class RecommendationRequest(BaseModel):
-    user_id: str = "default_user"
-    current_state: dict[str, float]
-    goals: list[str]
-    available_time: int = Field(30, ge=5, le=120)
-    preferences: dict[str, Any] | None = None
-
-
-class TrendAnalysisRequest(BaseModel):
-    user_id: str = "default_user"
-    metrics: list[str]
-    window_days: int = Field(14, ge=7, le=90)
-
-
-class InsightRequest(BaseModel):
-    user_id: str = "default_user"
-    features: dict[str, float]
-
-
-_LOCK = RLock()
-_user_data: dict[str, list[dict[str, Any]]] = {}
-
-
-def _now_iso() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]:
-    weights = _PREDICTION_WEIGHTS.get(prediction_type)
-    if weights is None:
-        return {"prediction_type": prediction_type, "value": 5.0, "confidence": 0.3}
-    score = 5.0  # neutral baseline
-    for feature_name, weight in weights.items():
-        score += weight * features.get(feature_name, 5.0)
-    clamped = max(0.0, min(10.0, score / 2.0))  # normalise
-    return {
-        "prediction_type": prediction_type,
-        "value": round(clamped, 2),
-        "confidence": round(min(1.0, 0.5 + len(features) * 0.05), 3),
-    }
-
-
-def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]:
-    weights = _RISK_WEIGHTS.get(risk_type)
-    if weights is None:
-        raise HTTPException(400, f"Unknown risk type: {risk_type}")
-    score = 0.0
-    for name, weight in weights.items():
-        score += weight * indicators.get(name, 5.0)
-    normalised = max(0.0, min(100.0, score * 10.0))
-    if normalised < 25:
-        level = "low"
-    elif normalised < 50:
-        level = "moderate"
-    elif normalised < 75:
-        level = "high"
-    else:
-        level = "critical"
-    return {
-        "risk_type": risk_type,
-        "score": round(normalised, 1),
-        "risk_level": level,
-        "contributing_factors": [
-            {"indicator": k, "value": v, "weight": weights[k]}
-            for k, v in sorted(
-                ((name, value) for name, value in indicators.items() if name in weights),
-                key=lambda item: -abs(weights[item[0]]),
-            )
-        ][:3],
-        "assessed_at": _now_iso(),
-    }
 
 
 # -----------------------------------------------------------------------------
@@ -412,34 +212,6 @@ def monitor_risk(request: RiskMonitorRequest) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 # Routes — Recommendations
 # -----------------------------------------------------------------------------
-
-
-def _collect_recommendations(
-    current_state: dict[str, float], goals: list[str], available_time: int
-) -> list[dict[str, Any]]:
-    matches: list[dict[str, Any]] = []
-    for category, items in _INTERVENTION_LIBRARY.items():
-        for item in items:
-            if item["duration_min"] > available_time:
-                continue
-            if not set(item["goals"]).intersection(goals):
-                continue
-            score = 0.5
-            if current_state.get("stress", 5.0) > 6 and "reduce_stress" in item["goals"]:
-                score += 0.25
-            if current_state.get("mood", 5.0) < 4 and "improve_mood" in item["goals"]:
-                score += 0.25
-            matches.append(
-                {
-                    "category": category,
-                    "name": item["name"],
-                    "duration_min": item["duration_min"],
-                    "goals": item["goals"],
-                    "score": round(score, 3),
-                }
-            )
-    matches.sort(key=lambda r: -float(r["score"]))
-    return matches
 
 
 @router.post("/recommendations")
