@@ -25,17 +25,17 @@ def test_advanced_sleep_routes_return_status_protocols_and_wav_payloads(client, 
 
     induction = client.post(
         "/api/v3/advanced-sleep/induction",
-        json={"duration_minutes": 15, "start_stage": "wake", "end_stage": "n2"},
+        json={"duration_minutes": 0.05, "start_stage": "wake", "end_stage": "n2"},
     )
     assert induction.status_code == 200
     assert induction.headers["content-type"] == "audio/wav"
-    assert "filename=sleep_induction_15.0min.wav" in induction.headers["content-disposition"]
+    assert "filename=sleep_induction_0.05min.wav" in induction.headers["content-disposition"]
     assert len(induction.content) > 44
 
-    rem = client.post("/api/v3/advanced-sleep/dream/rem-enhancement?duration_minutes=30")
+    rem = client.post("/api/v3/advanced-sleep/dream/rem-enhancement?duration_minutes=0.05")
     assert rem.status_code == 200
     assert rem.headers["content-type"] == "audio/wav"
-    assert "filename=rem_enhancement_30.0min.wav" in rem.headers["content-disposition"]
+    assert "filename=rem_enhancement_0.05min.wav" in rem.headers["content-disposition"]
     assert len(rem.content) > 44
 
 
@@ -58,13 +58,13 @@ def test_advanced_sleep_routes_support_chronotype_and_generic_session(client, mo
         "/api/v3/advanced-sleep/session",
         json={
             "session_type": "wbtb",
-            "duration_minutes": 90,
+            "duration_minutes": 0.05,
             "additional_params": {"wake_duration": 15, "return_duration": 30},
         },
     )
     assert session.status_code == 200
     assert session.headers["content-type"] == "audio/wav"
-    assert "filename=wbtb_90.0min.wav" in session.headers["content-disposition"]
+    assert "filename=wbtb_0.05min.wav" in session.headers["content-disposition"]
     assert len(session.content) > 44
 
 

@@ -14,7 +14,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.spaceweather.engine import SpaceWeatherEngine
@@ -138,9 +138,10 @@ def get_correlations_for_user(user_id: str) -> Any:
 
 
 @router.get("/recommendations")
-def recommendations_generic() -> Any:
-    """Generic recommendations (no user context)."""
-    return _recommendation_payload()
+def recommendations_generic(request: Request) -> Any:
+    """Recommendations with user context from auth middleware."""
+    user_id: str | None = getattr(request.state, "user_id", None)
+    return _recommendation_payload(user_id)
 
 
 @router.get("/recommendations/{user_id}")

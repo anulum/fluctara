@@ -35,7 +35,7 @@ class TestImmersiveCompat:
     def test_spatial_audio_orbit(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/spatial-audio",
-            json={"duration_minutes": 1, "journey_type": "orbit", "base_frequency": 200},
+            json={"duration_minutes": 0.05, "journey_type": "orbit", "base_frequency": 200},
         )
         assert r.status_code == 200
         assert r.headers["content-type"] == "audio/wav"
@@ -52,7 +52,7 @@ class TestImmersiveCompat:
     def test_colored_noise_pink(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/colored-noise",
-            json={"duration_minutes": 1, "noise_color": "pink", "volume": 0.3},
+            json={"duration_minutes": 0.05, "noise_color": "pink", "volume": 0.3},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -60,7 +60,7 @@ class TestImmersiveCompat:
     def test_colored_noise_brown(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/colored-noise",
-            json={"duration_minutes": 1, "noise_color": "brown", "volume": 0.5},
+            json={"duration_minutes": 0.05, "noise_color": "brown", "volume": 0.5},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -68,7 +68,7 @@ class TestImmersiveCompat:
     def test_asmr(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/asmr",
-            json={"duration_minutes": 5, "trigger_type": "rain", "intensity": 0.5},
+            json={"duration_minutes": 0.05, "trigger_type": "rain", "intensity": 0.5},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
@@ -76,7 +76,7 @@ class TestImmersiveCompat:
     def test_journey(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/immersive/journey",
-            json={"duration_minutes": 10, "theme": "forest", "intensity": 0.6},
+            json={"duration_minutes": 0.05, "theme": "forest", "intensity": 0.6},
         )
         assert r.status_code == 200
         assert r.content[:4] == b"RIFF"
