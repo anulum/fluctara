@@ -25,6 +25,13 @@ from .catalogues import (
     _RISK_WEIGHTS,
 )
 
+try:
+    from fluctara_engine import py_predict_linear as _rust_predict_linear
+
+    _HAS_RUST = True
+except ImportError:
+    _HAS_RUST = False
+
 _LOCK = RLock()
 _user_data: dict[str, list[dict[str, Any]]] = {}
 
@@ -34,12 +41,22 @@ def _now_iso() -> str:
 
 
 def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]:
-    weights = _PREDICTION_WEIGHTS.get(prediction_type)
-    if weights is None:
+    """Weighted linear predictor with optional Rust acceleration.
+
+    Uses ``py_predict_linear`` from the Rust engine when available;
+    falls back to pure-Python weighted sum.
+    """
+    weights_map = _PREDICTION_WEIGHTS.get(prediction_type)
+    if weights_map is None:
         return {"prediction_type": prediction_type, "value": 5.0, "confidence": 0.3}
-    score = 5.0  # neutral baseline
-    for feature_name, weight in weights.items():
-        score += weight * features.get(feature_name, 5.0)
+    if _HAS_RUST:
+        w_vec = list(weights_map.values())
+        f_vec = [features.get(k, 5.0) for k in weights_map]
+        score = 5.0 + float(_rust_predict_linear(w_vec, f_vec))
+    else:
+        score = 5.0  # neutral baseline
+        for feature_name, weight in weights_map.items():
+            score += weight * features.get(feature_name, 5.0)
     clamped = max(0.0, min(10.0, score / 2.0))  # normalise
     return {
         "prediction_type": prediction_type,
@@ -49,13 +66,19 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
 
 
 def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]:
-    weights = _RISK_WEIGHTS.get(risk_type)
-    if weights is None:
+    """Weighted risk scorer with optional Rust acceleration."""
+    weights_map = _RISK_WEIGHTS.get(risk_type)
+    if weights_map is None:
         raise HTTPException(400, f"Unknown risk type: {risk_type}")
-    score = 0.0
-    for name, weight in weights.items():
-        score += weight * indicators.get(name, 5.0)
-    normalised = max(0.0, min(100.0, score * 10.0))
+    if _HAS_RUST:
+        w_vec = list(weights_map.values())
+        f_vec = [indicators.get(k, 5.0) for k in weights_map]
+        raw = float(_rust_predict_linear(w_vec, f_vec))
+    else:
+        raw = 0.0
+        for name, weight in weights_map.items():
+            raw += weight * indicators.get(name, 5.0)
+    normalised = max(0.0, min(100.0, raw * 10.0))
     if normalised < 25:
         level = "low"
     elif normalised < 50:
@@ -69,10 +92,10 @@ def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]
         "score": round(normalised, 1),
         "risk_level": level,
         "contributing_factors": [
-            {"indicator": k, "value": v, "weight": weights[k]}
+            {"indicator": k, "value": v, "weight": weights_map[k]}
             for k, v in sorted(
-                ((name, value) for name, value in indicators.items() if name in weights),
-                key=lambda item: -abs(weights[item[0]]),
+                ((name, value) for name, value in indicators.items() if name in weights_map),
+                key=lambda item: -abs(weights_map[item[0]]),
             )
         ][:3],
         "assessed_at": _now_iso(),
