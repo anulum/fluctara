@@ -4,162 +4,47 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Advanced AI Standalone Compatibility (Batch C)
-"""Standalone-compatible /api/v3/advanced-ai/* routes.
-
-Ports the 14 routes exposed by `add_phase21_endpoints.py` in the CCW
-standalone application — biorhythm calculation, predictive
-recommendations, adaptive protocol generation, session outcome learning,
-coaching chat, and configuration.
-
-All biorhythm and recommendation logic is implemented in closed form.
-No external LLM or third-party AI provider is contacted at the route
-layer — API-key configuration is accepted and stored but never used.
-"""
+# Fluctara — Advanced AI Compat: FastAPI Route Handlers
+"""FastAPI route handlers for /api/v3/advanced-ai/* compat endpoints."""
 
 from __future__ import annotations
 
-import math
-from datetime import UTC, date, datetime, timedelta
-from enum import StrEnum
-from threading import RLock
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+
+from .models import (
+    AIModelProvider,
+    APIKeyRequest,
+    BirthDateRequest,
+    ChatRequest,
+    CoachingStyle,
+    ProtocolGenerationRequest,
+    RealTimeAdjustRequest,
+    RecommendationRequest,
+    ScheduleRecommendationRequest,
+    SessionOutcomeRequest,
+)
+from .state import (
+    _LOCK,
+    _STYLE_DESCRIPTIONS,
+    _STYLE_REPLIES,
+    _SUGGESTIONS_BY_MOOD,
+    _apply_hrv_adjustments,
+    _apply_rampdown,
+    _apply_stress_adjustments,
+    _biorhythm_cycles,
+    _birth_dates,
+    _chat_history,
+    _config,
+    _critical_days,
+    _detect_mood,
+    _session_outcomes,
+    _user_patterns,
+)
 
 router = APIRouter(prefix="/api/v3/advanced-ai", tags=["advanced-ai"])
-
-
-class CoachingStyle(StrEnum):
-    ENCOURAGING = "encouraging"
-    ANALYTICAL = "analytical"
-    MEDITATIVE = "meditative"
-    SCIENTIFIC = "scientific"
-    HOLISTIC = "holistic"
-
-
-class AIModelProvider(StrEnum):
-    OPENAI = "openai"
-    ANTHROPIC = "anthropic"
-
-
-_STYLE_DESCRIPTIONS: dict[CoachingStyle, str] = {
-    CoachingStyle.ENCOURAGING: "Motivational and supportive, celebrates progress",
-    CoachingStyle.ANALYTICAL: "Data-driven, explains the science behind recommendations",
-    CoachingStyle.MEDITATIVE: "Calm and mindful, speaks with peaceful wisdom",
-    CoachingStyle.SCIENTIFIC: "Evidence-based, references neuroscience research",
-    CoachingStyle.HOLISTIC: "Considers mind, body, and spirit integration",
-}
-
-
-class BirthDateRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    birth_date: str = Field(..., description="Birth date in ISO format YYYY-MM-DD")
-
-
-class BiometricContext(BaseModel):
-    heart_rate: float | None = 70.0
-    hrv_rmssd: float | None = 40.0
-    stress_index: float | None = 50.0
-    focus_score: float | None = 50.0
-    relaxation_score: float | None = 50.0
-
-
-class RecommendationRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    current_biometrics: BiometricContext | None = None
-    preferred_goals: list[str] | None = None
-
-
-class ProtocolGenerationRequest(BaseModel):
-    goal: str = Field(..., min_length=1)
-    user_id: str | None = None
-    user_profile: dict[str, Any] | None = None
-    current_state: BiometricContext | None = None
-
-
-class SessionOutcomeRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    goal: str
-    protocol: str
-    effectiveness: float = Field(..., ge=0.0, le=100.0)
-    duration: int = Field(..., gt=0)
-    biometrics: dict[str, Any] | None = None
-
-
-class ChatRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-    message: str = Field(..., min_length=1)
-    style: str = "encouraging"
-    context: dict[str, Any] | None = None
-
-
-class APIKeyRequest(BaseModel):
-    provider: str = Field(..., description="openai or anthropic")
-    api_key: str = Field(..., min_length=10)
-
-
-class ScheduleRecommendationRequest(BaseModel):
-    user_id: str
-    days_ahead: int = Field(7, ge=1, le=30)
-    goals: list[str] = Field(default_factory=lambda: ["focus", "relaxation", "meditation"])
-
-
-class RealTimeAdjustRequest(BaseModel):
-    session_id: str
-    current_protocol: dict[str, Any]
-    current_biometrics: BiometricContext
-    elapsed_seconds: int = Field(..., ge=0)
-
-
-_LOCK = RLock()
-_birth_dates: dict[str, date] = {}
-_session_outcomes: dict[str, list[dict[str, Any]]] = {}
-_user_patterns: dict[str, dict[str, Any]] = {}
-_chat_history: dict[str, list[dict[str, Any]]] = {}
-_config: dict[str, Any] = {"provider": AIModelProvider.OPENAI.value, "api_key_set": False}
-
-
-# -----------------------------------------------------------------------------
-# Biorhythm math (closed form)
-# -----------------------------------------------------------------------------
-
-_PHYSICAL_CYCLE = 23.0
-_EMOTIONAL_CYCLE = 28.0
-_INTELLECTUAL_CYCLE = 33.0
-_INTUITIVE_CYCLE = 38.0
-
-
-def _biorhythm_cycles(birth: date, target: date) -> dict[str, float]:
-    days = (target - birth).days
-    return {
-        "physical": math.sin(2.0 * math.pi * days / _PHYSICAL_CYCLE),
-        "emotional": math.sin(2.0 * math.pi * days / _EMOTIONAL_CYCLE),
-        "intellectual": math.sin(2.0 * math.pi * days / _INTELLECTUAL_CYCLE),
-        "intuitive": math.sin(2.0 * math.pi * days / _INTUITIVE_CYCLE),
-    }
-
-
-def _critical_days(cycles: dict[str, float]) -> list[str]:
-    return [name for name, value in cycles.items() if abs(value) < 0.1]
-
-
-def _optimal_activities(cycles: dict[str, float]) -> list[str]:
-    activities: list[str] = []
-    if cycles["physical"] > 0.5:
-        activities.append("exercise")
-    if cycles["intellectual"] > 0.5:
-        activities.append("focus_work")
-        activities.append("learning")
-    if cycles["emotional"] > 0.5:
-        activities.append("calm_activities")
-    if cycles["intuitive"] > 0.5:
-        activities.append("meditation")
-        activities.append("spiritual_practice")
-    if not activities:
-        activities.append("rest")
-    return activities
 
 
 # -----------------------------------------------------------------------------
@@ -182,7 +67,7 @@ def set_birth_date(request: BirthDateRequest) -> dict[str, Any]:
     }
 
 
-def _require_birth(user_id: str) -> date:
+def _require_birth(user_id: str) -> Any:
     with _LOCK:
         birth = _birth_dates.get(user_id)
     if birth is None:
@@ -202,13 +87,18 @@ def get_biorhythm(user_id: str, target_date: str | None = None) -> dict[str, Any
         target = datetime.now(UTC).date()
     cycles = _biorhythm_cycles(birth, target)
     composite = sum(cycles.values()) / len(cycles)
+
+    # Late-bind _optimal_activities and _critical_days via package to allow
+    # monkeypatching in tests (test patches adv_module._optimal_activities).
+    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
+
     return {
         "user_id": user_id,
         "date": target.isoformat(),
         "cycles": {k: round(v, 3) for k, v in cycles.items()},
         "composite": round(composite, 3),
         "critical_days": _critical_days(cycles),
-        "optimal_activities": _optimal_activities(cycles),
+        "optimal_activities": _pkg._optimal_activities(cycles),
     }
 
 
@@ -218,6 +108,8 @@ def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
         raise HTTPException(400, "Days must be between 1 and 30")
     birth = _require_birth(user_id)
     today = datetime.now(UTC).date()
+    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
+
     forecast: list[dict[str, Any]] = []
     for offset in range(days):
         target = today + timedelta(days=offset)
@@ -229,7 +121,7 @@ def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
                 "cycles": {k: round(v, 3) for k, v in cycles.items()},
                 "composite": round(composite, 3),
                 "critical_days": _critical_days(cycles),
-                "optimal_activities": _optimal_activities(cycles),
+                "optimal_activities": _pkg._optimal_activities(cycles),
             }
         )
     return {"user_id": user_id, "forecast_days": days, "forecast": forecast}
@@ -242,7 +134,7 @@ def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
 
 def _recommendation(
     user_id: str,
-    bio: BiometricContext | None,
+    bio: Any | None,
     preferred_goals: list[str] | None,
 ) -> dict[str, Any]:
     goal = "relaxation"
@@ -291,6 +183,9 @@ def get_recommendation(request: RecommendationRequest) -> dict[str, Any]:
 
 @router.post("/recommend/schedule")
 def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
+    # Late-bind _optimal_activities via package to allow monkeypatching in tests.
+    import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
+
     birth = _birth_dates.get(request.user_id)
     today = datetime.now(UTC).date()
     schedule: list[dict[str, Any]] = []
@@ -305,7 +200,7 @@ def get_schedule(request: ScheduleRecommendationRequest) -> dict[str, Any]:
         target = today + timedelta(days=offset)
         if birth is not None:
             cycles = _biorhythm_cycles(birth, target)
-            activities = _optimal_activities(cycles)
+            activities = _pkg._optimal_activities(cycles)
             critical = _critical_days(cycles)
             composite = sum(cycles.values()) / len(cycles)
         else:
@@ -356,81 +251,28 @@ def generate_protocol(request: ProtocolGenerationRequest) -> dict[str, Any]:
     }
     base_freq = base_freq_map.get(goal, 120.0)
     beat_freq = beat_freq_map.get(goal, 10.0)
+    protocol: dict[str, Any] = {
+        "base_frequency": base_freq,
+        "carrier_frequency": base_freq,
+        "beat_frequency": beat_freq,
+        "modulation_depth": 0.7,
+        "visual_intensity": 0.5,
+        "session_duration": 1200,
+        "ramp_duration": 60,
+    }
     adaptations: list[str] = []
     if request.current_state is not None:
         if request.current_state.stress_index and request.current_state.stress_index > 70:
-            beat_freq = max(6.0, beat_freq - 2.0)
+            protocol["beat_frequency"] = max(6.0, protocol["beat_frequency"] - 2.0)
             adaptations.append("Reduced beat frequency for high stress")
         if request.current_state.hrv_rmssd and request.current_state.hrv_rmssd < 25:
             adaptations.append("Low HRV — gentler modulation")
     return {
         "goal": request.goal,
-        "protocol": {
-            "base_frequency": base_freq,
-            "carrier_frequency": base_freq,
-            "beat_frequency": beat_freq,
-            "modulation_depth": 0.7,
-            "visual_intensity": 0.5,
-            "session_duration": 1200,
-            "ramp_duration": 60,
-        },
+        "protocol": protocol,
         "adaptations": adaptations,
         "reasoning": f"Generated for goal '{goal}' using deterministic templates.",
     }
-
-
-def _apply_stress_adjustments(
-    protocol: dict[str, Any], bio: BiometricContext
-) -> list[dict[str, Any]]:
-    if not (bio.stress_index and bio.stress_index > 70):
-        return []
-    adjustments: list[dict[str, Any]] = []
-    if protocol.get("beat_frequency", 10) > 8:
-        protocol["beat_frequency"] = max(6.0, protocol["beat_frequency"] - 2.0)
-        adjustments.append(
-            {
-                "parameter": "beat_frequency",
-                "change": "decreased",
-                "reason": "high stress detected",
-            }
-        )
-    if protocol.get("visual_intensity", 0.5) > 0.3:
-        protocol["visual_intensity"] = max(0.2, protocol["visual_intensity"] - 0.1)
-        adjustments.append(
-            {
-                "parameter": "visual_intensity",
-                "change": "decreased",
-                "reason": "reducing stimulation for stress",
-            }
-        )
-    return adjustments
-
-
-def _apply_hrv_adjustments(protocol: dict[str, Any], bio: BiometricContext) -> list[dict[str, Any]]:
-    if not (bio.hrv_rmssd and bio.hrv_rmssd < 25):
-        return []
-    protocol["modulation_depth"] = min(protocol.get("modulation_depth", 0.4) * 0.9, 0.6)
-    return [
-        {
-            "parameter": "modulation_depth",
-            "change": "decreased",
-            "reason": "low HRV indicates need for gentler approach",
-        }
-    ]
-
-
-def _apply_rampdown(protocol: dict[str, Any], progress: float) -> list[dict[str, Any]]:
-    if progress <= 0.8:
-        return []
-    protocol["beat_frequency"] = max(2.0, protocol.get("beat_frequency", 10) * 0.85)
-    protocol["visual_intensity"] = max(0.1, protocol.get("visual_intensity", 0.3) * 0.7)
-    return [
-        {
-            "parameter": "multiple",
-            "change": "ramping down",
-            "reason": "session ending phase",
-        }
-    ]
 
 
 @router.post("/protocol/real-time-adjust")
@@ -441,8 +283,8 @@ def real_time_adjust(request: RealTimeAdjustRequest) -> dict[str, Any]:
     progress = request.elapsed_seconds / total_duration if total_duration > 0 else 0.0
 
     adjustments: list[dict[str, Any]] = []
-    adjustments.extend(_apply_stress_adjustments(new_protocol, bio))
-    adjustments.extend(_apply_hrv_adjustments(new_protocol, bio))
+    adjustments.extend(_apply_stress_adjustments(new_protocol, bio.stress_index))
+    adjustments.extend(_apply_hrv_adjustments(new_protocol, bio.hrv_rmssd))
     adjustments.extend(_apply_rampdown(new_protocol, progress))
 
     return {
@@ -500,42 +342,6 @@ def get_learned_patterns(user_id: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 
 
-def _detect_mood(message: str) -> str:
-    lower = message.lower()
-    if any(w in lower for w in ("stressed", "anxious", "worried", "overwhelmed")):
-        return "stressed"
-    if any(w in lower for w in ("tired", "exhausted", "sleepy")):
-        return "tired"
-    if any(w in lower for w in ("happy", "great", "excited")):
-        return "positive"
-    if any(w in lower for w in ("sad", "down", "depressed")):
-        return "low"
-    return "neutral"
-
-
-def _style_reply(style: CoachingStyle, mood: str) -> dict[str, Any]:
-    replies = {
-        CoachingStyle.ENCOURAGING: "You are doing great. Let us take the next step together.",
-        CoachingStyle.ANALYTICAL: "Your reported state suggests a specific protocol family.",
-        CoachingStyle.MEDITATIVE: "Take a slow breath. Be present with this moment.",
-        CoachingStyle.SCIENTIFIC: "Neuroscience evidence supports a targeted approach here.",
-        CoachingStyle.HOLISTIC: "Let us consider mind, body, and spirit in balance.",
-    }
-    suggestions_by_mood = {
-        "stressed": ["relaxation", "stress_relief"],
-        "tired": ["sleep", "recovery"],
-        "low": ["meditation", "relaxation"],
-        "positive": ["focus", "creativity"],
-        "neutral": ["meditation", "focus"],
-    }
-    return {
-        "message": replies[style],
-        "suggestions": suggestions_by_mood.get(mood, []),
-        "encouragement": "Every session is progress.",
-        "next_steps": ["Breathe", "Choose a protocol", "Start a session"],
-    }
-
-
 @router.post("/coach/chat")
 def chat_with_coach(request: ChatRequest) -> dict[str, Any]:
     try:
@@ -543,7 +349,12 @@ def chat_with_coach(request: ChatRequest) -> dict[str, Any]:
     except ValueError:
         style = CoachingStyle.ENCOURAGING
     mood = _detect_mood(request.message)
-    reply = _style_reply(style, mood)
+    reply = {
+        "message": _STYLE_REPLIES.get(style.value, _STYLE_REPLIES["encouraging"]),
+        "suggestions": _SUGGESTIONS_BY_MOOD.get(mood, []),
+        "encouragement": "Every session is progress.",
+        "next_steps": ["Breathe", "Choose a protocol", "Start a session"],
+    }
     entry = {
         "role": "user",
         "message": request.message,
@@ -574,7 +385,7 @@ def list_coaching_styles() -> dict[str, Any]:
             {
                 "value": style.value,
                 "name": style.value.title(),
-                "description": _STYLE_DESCRIPTIONS[style],
+                "description": _STYLE_DESCRIPTIONS[style.value],
             }
             for style in CoachingStyle
         ]
