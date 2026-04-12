@@ -1,0 +1,720 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Phase 31 Therapy Compat Routes Tests
+"""Integration tests for the 32 /api/v3/therapy/* compat routes.
+
+These tests verify SHAPE only — they DO NOT validate clinical
+correctness, framework fidelity, or assessment scoring accuracy.
+The compat module is NOT a therapeutic tool.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.therapycompat as th_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    th_module._sessions.clear()
+    th_module._profiles.clear()
+
+
+def _start_session(
+    client: TestClient,
+    *,
+    user_id: str = "alice",
+    framework: str = "cognitive_behavioral_therapy",
+) -> dict[str, Any]:
+    r = client.post(
+        "/api/v3/therapy/session/start",
+        json={"user_id": user_id, "framework": framework},
+    )
+    assert r.status_code == 200, r.text
+    body: dict[str, Any] = r.json()
+    return body
+
+
+# -----------------------------------------------------------------------------
+# Status
+# -----------------------------------------------------------------------------
+
+
+class TestStatus:
+    def test_status(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/status").json()
+        assert body["status"] == "operational"
+        assert body["phase"] == 31
+        assert body["frameworks"] == 6
+
+
+# -----------------------------------------------------------------------------
+# Sessions
+# -----------------------------------------------------------------------------
+
+
+class TestSessions:
+    def test_start_default_framework(self, client: TestClient) -> None:
+        body = _start_session(client)
+        assert body["session_id"].startswith("sess_")
+        assert body["framework"] == "cognitive_behavioral_therapy"
+        assert body["phase"] == "intake"
+        assert body["initial_message"]
+
+    def test_start_invalid_framework_falls_back_to_cbt(self, client: TestClient) -> None:
+        body = _start_session(client, framework="BOGUS")
+        assert body["framework"] == "cognitive_behavioral_therapy"
+
+    def test_start_blank_framework_uses_cbt(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/therapy/session/start",
+            json={"user_id": "alice", "framework": None},
+        )
+        assert r.status_code == 200
+        assert r.json()["framework"] == "cognitive_behavioral_therapy"
+
+    def test_send_message_appends_pair(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I feel happy today"},
+        ).json()
+        assert body["user_message"]["emotional_tone"] == "positive"
+        assert body["assistant_message"]["role"] == "assistant"
+
+    def test_send_message_negative_detection(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I feel sad and tired"},
+        ).json()
+        assert body["user_message"]["emotional_tone"] == "negative"
+
+    def test_send_message_neutral_default(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "Just checking in"},
+        ).json()
+        assert body["user_message"]["emotional_tone"] == "neutral"
+
+    def test_send_message_detects_distortion(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I always fail at everything"},
+        ).json()
+        assert "all_or_nothing" in body["user_message"]["detected_distortions"]
+
+    def test_send_message_severe_crisis_flag(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I want to end it all"},
+        ).json()
+        assert body["crisis_level"] == "severe"
+
+    def test_send_message_high_crisis(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I feel hopeless"},
+        ).json()
+        assert body["crisis_level"] == "high"
+
+    def test_send_message_moderate_crisis(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "I am overwhelmed"},
+        ).json()
+        assert body["crisis_level"] == "moderate"
+
+    def test_send_message_session_404(self, client: TestClient) -> None:
+        r = client.post("/api/v3/therapy/session/missing/message", json={"message": "hi"})
+        assert r.status_code == 404
+
+    def test_end_session(self, client: TestClient) -> None:
+        s = _start_session(client)
+        body = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/end",
+            json={"notes": "Useful chat"},
+        ).json()
+        assert body["session_id"] == s["session_id"]
+        assert body["ended_at"]
+
+    def test_end_session_idempotent_400(self, client: TestClient) -> None:
+        s = _start_session(client)
+        client.post(f"/api/v3/therapy/session/{s['session_id']}/end", json={})
+        r = client.post(f"/api/v3/therapy/session/{s['session_id']}/end", json={})
+        assert r.status_code == 400
+
+    def test_end_session_404(self, client: TestClient) -> None:
+        r = client.post("/api/v3/therapy/session/missing/end", json={})
+        assert r.status_code == 404
+
+    def test_send_after_end_400(self, client: TestClient) -> None:
+        s = _start_session(client)
+        client.post(f"/api/v3/therapy/session/{s['session_id']}/end", json={})
+        r = client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "still here"},
+        )
+        assert r.status_code == 400
+
+    def test_get_session(self, client: TestClient) -> None:
+        s = _start_session(client)
+        client.post(
+            f"/api/v3/therapy/session/{s['session_id']}/message",
+            json={"message": "hello"},
+        )
+        body = client.get(f"/api/v3/therapy/session/{s['session_id']}").json()
+        assert body["message_count"] == 3  # initial + user + assistant
+
+    def test_get_session_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/session/missing")
+        assert r.status_code == 404
+
+    def test_session_messages_paginated(self, client: TestClient) -> None:
+        s = _start_session(client)
+        for i in range(3):
+            client.post(
+                f"/api/v3/therapy/session/{s['session_id']}/message",
+                json={"message": f"m{i}"},
+            )
+        body = client.get(
+            f"/api/v3/therapy/session/{s['session_id']}/messages",
+            params={"limit": 2, "offset": 0},
+        ).json()
+        assert body["limit"] == 2
+        assert len(body["messages"]) == 2
+
+    def test_session_messages_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/session/missing/messages")
+        assert r.status_code == 404
+
+
+# -----------------------------------------------------------------------------
+# Emotional analysis
+# -----------------------------------------------------------------------------
+
+
+class TestEmotionalAnalysis:
+    def test_analyze_text(self, client: TestClient) -> None:
+        body = client.post("/api/v3/therapy/analyze/text", json={"text": "I feel happy"}).json()
+        assert body["analysis"]["tone"] == "positive"
+
+    def test_analyze_text_with_biometrics(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/analyze/text",
+            json={"text": "calm", "biometrics": {"hr": 65}},
+        ).json()
+        assert body["analysis"]["biometrics"] == {"hr": 65}
+
+    def test_biometric_fusion_requires_data(self, client: TestClient) -> None:
+        r = client.post("/api/v3/therapy/analyze/biometric-fusion", json={"text": "hi"})
+        assert r.status_code == 400
+
+    def test_biometric_fusion_success(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/analyze/biometric-fusion",
+            json={"text": "calm", "biometrics": {"hrv": 70}},
+        ).json()
+        assert body["biometrics_included"] is True
+
+
+# -----------------------------------------------------------------------------
+# Interventions / exercises
+# -----------------------------------------------------------------------------
+
+
+class TestInterventions:
+    def test_recommend_for_known_framework(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/interventions/recommend",
+            json={
+                "user_id": "u",
+                "emotional_state": {"tone": "negative"},
+                "framework": "cognitive_behavioral_therapy",
+            },
+        ).json()
+        assert body["framework"] == "cognitive_behavioral_therapy"
+        assert all(
+            r["framework"] == "cognitive_behavioral_therapy" for r in body["recommendations"]
+        )
+
+    def test_recommend_unknown_framework_returns_default_pool(self, client: TestClient) -> None:
+        # Snapshot the catalogue, replace with one that has no matches for CBT,
+        # then exercise the fallback branch.
+        original = list(th_module._EXERCISES)
+        th_module._EXERCISES.clear()
+        th_module._EXERCISES.extend(
+            ex for ex in original if ex["framework"] != "cognitive_behavioral_therapy"
+        )
+        try:
+            body = client.post(
+                "/api/v3/therapy/interventions/recommend",
+                json={
+                    "user_id": "u",
+                    "emotional_state": {},
+                    "framework": "cognitive_behavioral_therapy",
+                },
+            ).json()
+            # No CBT-tagged exercises now → fallback to first 2 of the catalogue
+            assert len(body["recommendations"]) >= 1
+        finally:
+            th_module._EXERCISES.clear()
+            th_module._EXERCISES.extend(original)
+
+    def test_list_exercises_default(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/exercises").json()
+        assert body["total"] == 4
+
+    def test_list_exercises_filtered(self, client: TestClient) -> None:
+        body = client.get(
+            "/api/v3/therapy/exercises",
+            params={
+                "framework": "cognitive_behavioral_therapy",
+                "category": "cognitive",
+            },
+        ).json()
+        assert body["total"] == 1
+
+    def test_list_exercises_invalid_framework_400(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/exercises", params={"framework": "BOGUS"})
+        assert r.status_code == 400
+
+    def test_get_exercise_existing(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/exercises/ex_thought_record").json()
+        assert body["id"] == "ex_thought_record"
+
+    def test_get_exercise_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/exercises/missing")
+        assert r.status_code == 404
+
+    def test_exercise_categories(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/exercises/categories").json()
+        assert "cognitive" in body["categories"]
+        assert "somatic" in body["categories"]
+
+
+# -----------------------------------------------------------------------------
+# Content generation
+# -----------------------------------------------------------------------------
+
+
+class TestContent:
+    def test_affirmation_known_category(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/affirmation",
+            json={"category": "self_worth"},
+        ).json()
+        assert body["category"] == "self_worth"
+        assert body["affirmation"]
+
+    def test_affirmation_with_seed_context(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/affirmation",
+            json={"category": "anxiety", "context": {"seed": "alpha"}},
+        ).json()
+        assert body["context"] == {"seed": "alpha"}
+
+    def test_affirmation_unknown_404(self, client: TestClient) -> None:
+        r = client.post("/api/v3/therapy/content/affirmation", json={"category": "missing"})
+        assert r.status_code == 404
+
+    def test_affirmation_categories(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/content/affirmation/categories").json()
+        assert "self_worth" in body["categories"]
+
+    def test_journaling_known_category(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/journaling-prompt",
+            json={"category": "gratitude"},
+        ).json()
+        assert body["prompt"]
+
+    def test_journaling_avoids_previous(self, client: TestClient) -> None:
+        first = th_module._JOURNALING_PROMPTS["gratitude"][0]
+        body = client.post(
+            "/api/v3/therapy/content/journaling-prompt",
+            json={"category": "gratitude", "previous_entries": [first]},
+        ).json()
+        assert body["prompt"] != first
+
+    def test_journaling_all_seen_falls_back(self, client: TestClient) -> None:
+        # When every prompt has been seen, fall back to the unfiltered pool.
+        seen = list(th_module._JOURNALING_PROMPTS["gratitude"])
+        body = client.post(
+            "/api/v3/therapy/content/journaling-prompt",
+            json={"category": "gratitude", "previous_entries": seen},
+        ).json()
+        assert body["prompt"] in seen
+
+    def test_journaling_unknown_404(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/therapy/content/journaling-prompt",
+            json={"category": "missing"},
+        )
+        assert r.status_code == 404
+
+    def test_journaling_categories(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/content/journaling-prompt/categories").json()
+        assert "gratitude" in body["categories"]
+
+    def test_meditation_known(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/meditation-script",
+            json={"theme": "calm", "duration_minutes": 12, "user_name": "Alice"},
+        ).json()
+        assert "Alice" in body["script"]
+        assert body["duration_minutes"] == 12
+
+    def test_meditation_without_name(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/meditation-script", json={"theme": "calm"}
+        ).json()
+        assert "Alice" not in body["script"]
+
+    def test_meditation_unknown_404(self, client: TestClient) -> None:
+        r = client.post("/api/v3/therapy/content/meditation-script", json={"theme": "missing"})
+        assert r.status_code == 404
+
+    def test_meditation_themes(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/content/meditation-script/themes").json()
+        assert "calm" in body["themes"]
+        assert body["details"]
+
+    def test_cognitive_reframe_with_distortions(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/cognitive-reframe",
+            json={"thought": "I always fail", "distortions": ["all_or_nothing"]},
+        ).json()
+        assert body["detected_distortions"] == ["all_or_nothing"]
+        assert body["reframes"]
+
+    def test_cognitive_reframe_auto_detect(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/content/cognitive-reframe",
+            json={"thought": "everyone hates me"},
+        ).json()
+        assert "all_or_nothing" in body["detected_distortions"]
+
+    def test_list_distortions(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/content/cognitive-distortions").json()
+        ids = {d["id"] for d in body["distortions"]}
+        assert ids == {
+            "all_or_nothing",
+            "catastrophising",
+            "mind_reading",
+            "personalisation",
+        }
+
+
+# -----------------------------------------------------------------------------
+# Assessments
+# -----------------------------------------------------------------------------
+
+
+class TestAssessments:
+    def test_list(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/assessments").json()
+        ids = {a["id"] for a in body["assessments"]}
+        assert ids == {"phq9", "gad7"}
+
+    def test_get_assessment(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/assessments/phq9").json()
+        assert body["id"] == "phq9"
+
+    def test_get_assessment_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/assessments/missing")
+        assert r.status_code == 404
+
+    def test_score_minimal(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"user_id": "alice", "responses": [0, 0, 0, 0, 0, 0, 0, 0, 0]},
+        ).json()
+        assert body["severity"] == "minimal"
+
+    def test_score_severe(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"user_id": "bob", "responses": [3, 3, 3, 3, 3, 3, 3, 3, 3]},
+        ).json()
+        assert body["score"] == 27
+        assert body["severity"] == "severe"
+
+    def test_score_anonymous(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"responses": [1, 1, 1, 1, 1, 1, 1, 1, 1]},
+        ).json()
+        assert body["user_id"] is None
+
+    def test_score_wrong_length_400(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"responses": [1, 2, 3]},
+        )
+        assert r.status_code == 400
+
+    def test_score_unknown_assessment_400(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/therapy/assessments/missing/score",
+            json={"responses": [1]},
+        )
+        assert r.status_code == 400
+
+    def test_progress_with_history(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"user_id": "alice", "responses": [1] * 9},
+        )
+        client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"user_id": "alice", "responses": [2] * 9},
+        )
+        body = client.get("/api/v3/therapy/assessments/phq9/progress/alice").json()
+        assert len(body["history"]) == 2
+
+    def test_progress_no_profile(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/assessments/phq9/progress/ghost").json()
+        assert body["history"] == []
+
+
+# -----------------------------------------------------------------------------
+# Profile
+# -----------------------------------------------------------------------------
+
+
+class TestProfile:
+    def test_get_existing(self, client: TestClient) -> None:
+        _start_session(client, user_id="alice")
+        body = client.get("/api/v3/therapy/profile/alice").json()
+        assert body["user_id"] == "alice"
+        assert body["session_count"] == 1
+
+    def test_get_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/profile/ghost")
+        assert r.status_code == 404
+
+    def test_update_each_field(self, client: TestClient) -> None:
+        _start_session(client, user_id="alice")
+        r = client.put(
+            "/api/v3/therapy/profile/alice",
+            json={
+                "preferred_framework": "dialectical_behavior_therapy",
+                "presenting_concerns": ["sleep"],
+                "goals": ["balance"],
+                "strengths": ["resilience"],
+                "coping_strategies": ["breath"],
+                "triggers": ["deadlines"],
+            },
+        )
+        assert r.status_code == 200
+        body = client.get("/api/v3/therapy/profile/alice").json()
+        assert body["preferred_framework"] == "dialectical_behavior_therapy"
+        assert body["goals"] == ["balance"]
+
+    def test_update_invalid_framework_falls_back(self, client: TestClient) -> None:
+        _start_session(client, user_id="alice")
+        r = client.put(
+            "/api/v3/therapy/profile/alice",
+            json={"preferred_framework": "BOGUS"},
+        )
+        assert r.status_code == 200
+        body = client.get("/api/v3/therapy/profile/alice").json()
+        assert body["preferred_framework"] == "cognitive_behavioral_therapy"
+
+    def test_update_404(self, client: TestClient) -> None:
+        r = client.put("/api/v3/therapy/profile/ghost", json={"goals": ["x"]})
+        assert r.status_code == 404
+
+    def test_update_without_preferred_framework_branch(self, client: TestClient) -> None:
+        # Update only the goals field (no preferred_framework) so the
+        # `if request.preferred_framework is not None` branch is exercised
+        # in its False arm.
+        _start_session(client, user_id="alice")
+        r = client.put(
+            "/api/v3/therapy/profile/alice",
+            json={"goals": ["sleep better"]},
+        )
+        assert r.status_code == 200
+        body = client.get("/api/v3/therapy/profile/alice").json()
+        # Framework unchanged
+        assert body["preferred_framework"] == "cognitive_behavioral_therapy"
+        assert body["goals"] == ["sleep better"]
+
+    def test_session_history(self, client: TestClient) -> None:
+        s1 = _start_session(client, user_id="alice")
+        _start_session(client, user_id="alice")
+        body = client.get("/api/v3/therapy/profile/alice/sessions").json()
+        assert body["total_sessions"] == 2
+        ids = {s["session_id"] for s in body["sessions"]}
+        assert s1["session_id"] in ids
+
+    def test_session_history_skips_missing_session(self, client: TestClient) -> None:
+        # Start a session, then orphan it by removing it from _sessions while
+        # keeping the id in profile.session_history → exercises the
+        # `if session:` filter branch.
+        s = _start_session(client, user_id="alice")
+        del th_module._sessions[s["session_id"]]
+        body = client.get("/api/v3/therapy/profile/alice/sessions").json()
+        assert body["sessions"] == []
+
+    def test_session_history_404(self, client: TestClient) -> None:
+        r = client.get("/api/v3/therapy/profile/ghost/sessions")
+        assert r.status_code == 404
+
+
+# -----------------------------------------------------------------------------
+# Mood
+# -----------------------------------------------------------------------------
+
+
+class TestMood:
+    def test_create_entry_creates_profile(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/mood/entry",
+            json={"user_id": "alice", "mood_rating": 7},
+        ).json()
+        assert body["total_entries"] == 1
+
+    def test_create_entry_full(self, client: TestClient) -> None:
+        body = client.post(
+            "/api/v3/therapy/mood/entry",
+            json={
+                "user_id": "alice",
+                "mood_rating": 6,
+                "energy_rating": 5,
+                "anxiety_rating": 4,
+                "notes": "tired",
+                "activities": ["walk"],
+                "sleep_hours": 7.5,
+            },
+        ).json()
+        assert body["entry"]["sleep_hours"] == 7.5
+
+    def test_get_entries_no_profile(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/mood/entries/ghost").json()
+        assert body["entries"] == []
+        assert body["total_entries"] == 0
+
+    def test_get_entries_default(self, client: TestClient) -> None:
+        for i in range(3):
+            client.post(
+                "/api/v3/therapy/mood/entry",
+                json={"user_id": "alice", "mood_rating": i + 1},
+            )
+        body = client.get("/api/v3/therapy/mood/entries/alice").json()
+        assert body["total_entries"] == 3
+        # Most recent first
+        assert body["entries"][0]["mood_rating"] == 3
+
+    def test_get_entries_with_offset(self, client: TestClient) -> None:
+        for i in range(5):
+            client.post(
+                "/api/v3/therapy/mood/entry",
+                json={"user_id": "alice", "mood_rating": i + 1},
+            )
+        body = client.get(
+            "/api/v3/therapy/mood/entries/alice", params={"limit": 2, "offset": 1}
+        ).json()
+        assert len(body["entries"]) == 2
+
+    def test_summary_no_profile(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/mood/summary/ghost").json()
+        assert body["entries_count"] == 0
+        assert "No mood entries" in body["message"]
+
+    def test_summary_with_entries(self, client: TestClient) -> None:
+        for i in range(3):
+            client.post(
+                "/api/v3/therapy/mood/entry",
+                json={
+                    "user_id": "alice",
+                    "mood_rating": 5 + i,
+                    "energy_rating": 5,
+                    "anxiety_rating": 3,
+                    "sleep_hours": 7.0,
+                },
+            )
+        body = client.get("/api/v3/therapy/mood/summary/alice").json()
+        assert body["entries_count"] == 3
+        assert body["averages"]["mood"] is not None
+        assert body["trends"]["mood_improving"] is True
+
+    def test_summary_no_recent_entries(self, client: TestClient) -> None:
+        # Inject an old entry then query a 1-day window so the recent list is empty.
+        old_ts = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+        th_module._profiles["alice"] = {
+            **th_module._ensure_profile("alice"),
+            "mood_entries": [
+                {
+                    "timestamp": old_ts,
+                    "mood_rating": 5,
+                    "energy_rating": None,
+                    "anxiety_rating": None,
+                    "notes": None,
+                    "activities": None,
+                    "sleep_hours": None,
+                }
+            ],
+        }
+        body = client.get("/api/v3/therapy/mood/summary/alice", params={"days": 1}).json()
+        assert body["entries_count"] == 0
+        assert "No entries in last" in body["message"]
+
+    def test_summary_profile_with_no_entries(self, client: TestClient) -> None:
+        # Profile exists but mood_entries is empty → first early-return branch.
+        _start_session(client, user_id="alice")
+        body = client.get("/api/v3/therapy/mood/summary/alice").json()
+        assert body["entries_count"] == 0
+
+    def test_summary_with_only_mood_no_optional_fields(self, client: TestClient) -> None:
+        # All optional fields (energy/anxiety/sleep) are None → exercises the
+        # `if not vals: return None` branch in the _mood_averages helper.
+        client.post(
+            "/api/v3/therapy/mood/entry",
+            json={"user_id": "alice", "mood_rating": 6},
+        )
+        body = client.get("/api/v3/therapy/mood/summary/alice").json()
+        assert body["averages"]["mood"] == 6.0
+        assert body["averages"]["energy"] is None
+        assert body["averages"]["anxiety"] is None
+        assert body["averages"]["sleep_hours"] is None
+
+
+# -----------------------------------------------------------------------------
+# Frameworks & crisis
+# -----------------------------------------------------------------------------
+
+
+class TestFrameworks:
+    def test_list_frameworks(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/frameworks").json()
+        assert body["total"] == 6
+
+    def test_crisis_resources(self, client: TestClient) -> None:
+        body = client.get("/api/v3/therapy/crisis-resources").json()
+        assert body["resources"]
+        assert body["safety_plan_components"]
