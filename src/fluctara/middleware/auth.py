@@ -27,8 +27,12 @@ EXEMPT_PREFIXES = (
     "/api/v1/onboarding/contraindications",
     "/api/v1/onboarding/experience-levels",
     "/docs",
+    "/redoc",
     "/openapi.json",
+    "/static/",
 )
+# Exact paths that bypass auth (not prefixes).
+EXEMPT_EXACT = ("/", "/favicon.ico")
 # WebSocket auth is handled per-endpoint via ws.auth.authenticate_ws (query param token)
 
 
@@ -39,7 +43,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         path = request.url.path
-        if any(path.startswith(p) for p in EXEMPT_PREFIXES):
+        if any(path.startswith(p) for p in EXEMPT_PREFIXES) or path in EXEMPT_EXACT:
             return await call_next(request)
 
         auth = request.headers.get("Authorization", "")

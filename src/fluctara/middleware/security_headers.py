@@ -36,6 +36,17 @@ CSP_DEFAULT = (
     "connect-src 'self' ws: wss:; "
     "frame-ancestors 'none'"
 )
+# Swagger UI loads JS/CSS from cdn.jsdelivr.net — relax CSP for /docs.
+CSP_DOCS = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https://fastapi.tiangolo.com; "
+    "font-src 'self' https://cdn.jsdelivr.net; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'"
+)
+_DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -52,5 +63,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers[name] = value
         if self._enable_hsts:
             response.headers[HSTS_HEADER] = HSTS_VALUE
-        response.headers[CSP_HEADER] = self._csp
+        # Relax CSP for Swagger/ReDoc so CDN scripts load.
+        if any(request.url.path.startswith(p) for p in _DOCS_PATHS):
+            response.headers[CSP_HEADER] = CSP_DOCS
+        else:
+            response.headers[CSP_HEADER] = self._csp
         return response
