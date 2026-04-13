@@ -24,7 +24,7 @@ import os
 import socket
 import subprocess
 import time
-from typing import Generator
+from collections.abc import Generator
 
 import pytest
 
@@ -35,7 +35,6 @@ os.environ.setdefault(
 )
 
 from playwright.sync_api import Page, expect  # noqa: E402
-
 
 _SHARED_SECRET = "e2e-test-secret-not-for-production"
 
@@ -52,12 +51,17 @@ def server_url() -> Generator[str, None, None]:
     env = {**os.environ, "FLUCTARA_AUTH_SECRET": _SHARED_SECRET}
     proc = subprocess.Popen(
         [
-            ".venv/bin/python", "-m", "uvicorn",
+            ".venv/bin/python",
+            "-m",
+            "uvicorn",
             "fluctara.server:create_app",
             "--factory",
-            "--host", "127.0.0.1",
-            "--port", str(port),
-            "--log-level", "warning",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
         ],
         env=env,
         stdout=subprocess.PIPE,
