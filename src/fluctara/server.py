@@ -22,10 +22,10 @@ from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import DEFAULT_CORS_ORIGINS, load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
+from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
-from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 
 _STATIC_DIR = Path(__file__).parent / "static"
