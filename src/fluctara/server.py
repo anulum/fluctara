@@ -25,6 +25,7 @@ from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -56,6 +57,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
+    app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
     app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)

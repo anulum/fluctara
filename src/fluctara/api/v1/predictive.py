@@ -250,6 +250,42 @@ def forecast(
 # --- Population ---
 
 
+@router.get("/forecast/{user_id}/{metric_type}")
+def forecast_for_user(
+    user_id: str,
+    metric_type: str,
+    horizon_days: int = 7,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Forecast with explicit user_id in path (SvelteKit frontend pattern)."""
+    return eng.forecast(user_id, metric_type, horizon_days)
+
+
+@router.get("/trends/{user_id}/{metric_type}")
+def trend_for_user(
+    user_id: str,
+    metric_type: str,
+    window: int = 14,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Trend with explicit user_id in path (SvelteKit frontend pattern)."""
+    return eng.compute_trend(user_id, metric_type, window)
+
+
+@router.get("/risk/{user_id}")
+def risk_for_user(
+    user_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Risk profile with explicit user_id in path (SvelteKit frontend pattern)."""
+    from fastapi import HTTPException
+
+    p = eng.get_risk(user_id)
+    if not p:
+        raise HTTPException(404, "No risk profile for user")
+    return p
+
+
 @router.get("/population")
 def population_summary(eng: ORMPredictiveEngine = Depends(_engine)) -> Any:
     return eng.population_summary()
