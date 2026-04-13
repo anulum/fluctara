@@ -72,11 +72,11 @@ _r(r"/api/v1/billing/invoices/[^/]+$", "/api/v1/billing/invoices")
 # /notifications/{uid} → /notifications (list)
 # But NOT /notifications/templates or /notifications/{notification_id}/read
 _r(
-    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences|read_all)[^/]+/unread_count$",
+    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences|send|read_all)[^/]+/unread_count$",
     "/api/v1/notifications/unread_count",
 )
 _r(
-    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences)[^/]+/read_all$",
+    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences|send)[^/]+/read_all$",
     "/api/v1/notifications/read_all",
 )
 # For the list endpoint: /notifications/{uid} → /notifications
@@ -84,7 +84,7 @@ _r(
 # We only rewrite GET requests to /notifications/{uid} where uid doesn't
 # match known sub-paths.  This is handled by the negative lookahead.
 _r(
-    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences|unread_count|read_all)[^/]+$",
+    r"/api/v1/notifications/(?!templates|stats|rules|escalation|preferences|send|unread_count|read_all)[^/]+$",
     "/api/v1/notifications",
 )
 

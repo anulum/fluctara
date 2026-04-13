@@ -82,6 +82,9 @@ class TestNotificationsRewrites:
     def test_preferences_preserved(self) -> None:
         assert _rewrite("/api/v1/notifications/preferences") == "/api/v1/notifications/preferences"
 
+    def test_send_preserved(self) -> None:
+        assert _rewrite("/api/v1/notifications/send") == "/api/v1/notifications/send"
+
 
 class TestSleepRewrites:
     def test_circadian(self) -> None:
