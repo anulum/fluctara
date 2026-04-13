@@ -98,5 +98,29 @@ window.entrainmentPanel = {
         resume.classList.toggle('hidden', state !== 'paused');
         stop.classList.toggle('hidden', state === 'idle');
         document.getElementById('ent-state-badge').textContent = state;
+    },
+
+    // ── WASM preview: generate a short binaural sample in-browser ──
+    async previewBinaural() {
+        const carrier = parseFloat(document.getElementById('ent-preview-carrier')?.value || '220');
+        const beat = parseFloat(document.getElementById('ent-preview-beat')?.value || '10');
+        const dur = 3; // 3-second preview
+        const wasmOk = window.fluctaraWasm && await window.fluctaraWasm.ready();
+        if (!wasmOk) { toast('WASM not available — use full session instead', 'warn'); return; }
+        const sr = window.fluctaraWasm.sampleRate();
+        const samples = await window.fluctaraWasm.generateBinaural(carrier, beat, 0.5, sr * dur);
+        if (!samples) { toast('WASM generation failed', 'error'); return; }
+        // Play via Web Audio API
+        const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: sr });
+        const buf = ctx.createBuffer(2, sr * dur, sr);
+        for (let ch = 0; ch < 2; ch++) {
+            const chan = buf.getChannelData(ch);
+            for (let i = 0; i < chan.length; i++) chan[i] = samples[i * 2 + ch];
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start();
+        toast(`Preview: ${carrier} Hz carrier, ${beat} Hz beat (WASM)`, 'success');
     }
 };

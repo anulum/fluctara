@@ -47,5 +47,42 @@ window.predictivePanel = {
                 ${d.factors ? `<div class="text-sm text-muted" style="margin-top:4px">${d.factors.join(', ')}</div>` : ''}
             </div>`;
         } catch (e) { toast(e.message, 'error'); }
+    },
+
+    async loadTrends() {
+        const user_id = document.getElementById('pred-user').value.trim();
+        if (!user_id) { toast('User ID required', 'warn'); return; }
+        try {
+            const d = await api.get(`/api/v1/predictive/trends/${user_id}`);
+            const el = document.getElementById('pred-trends');
+            const trends = d.trends || d.categories || {};
+            el.innerHTML = Object.entries(trends).map(([cat, t]) => {
+                const arrow = t.direction === 'improving' ? '↑' : t.direction === 'declining' ? '↓' : '→';
+                const color = t.direction === 'improving' ? 'var(--success)' : t.direction === 'declining' ? 'var(--danger)' : 'var(--text-muted)';
+                return `<div class="flex-between text-sm" style="padding:4px 0;border-bottom:1px solid var(--border)">
+                    <span>${cat}</span>
+                    <span style="color:${color}" class="mono">${arrow} ${(t.slope || 0).toFixed(3)}</span>
+                </div>`;
+            }).join('') || '<p class="text-muted">No trend data</p>';
+        } catch (e) { toast(e.message, 'error'); }
+    },
+
+    async loadForecast() {
+        const user_id = document.getElementById('pred-user').value.trim();
+        if (!user_id) { toast('User ID required', 'warn'); return; }
+        try {
+            const d = await api.get(`/api/v1/predictive/forecast/${user_id}`);
+            const el = document.getElementById('pred-forecast');
+            const forecasts = d.forecasts || [];
+            el.innerHTML = forecasts.map(f => `
+                <div class="card" style="margin-bottom:4px">
+                    <div class="flex-between">
+                        <strong class="text-sm">${f.metric || f.category}</strong>
+                        <span class="mono text-sm">${(f.predicted_value || 0).toFixed(1)}</span>
+                    </div>
+                    <div class="text-sm text-muted">Confidence: ${((f.confidence || 0) * 100).toFixed(0)}%</div>
+                </div>
+            `).join('') || '<p class="text-muted">No forecast data</p>';
+        } catch (e) { toast(e.message, 'error'); }
     }
 };

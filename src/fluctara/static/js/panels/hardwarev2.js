@@ -64,5 +64,35 @@ window.hardwarev2Panel = {
                 </div>
             </div>`;
         } catch (e) { toast(e.message, 'error'); }
+    },
+
+    async loadGarminData() {
+        try {
+            const d = await api.get('/api/v1/hardwarev2/garmin/body-battery?user_id=demo_user');
+            document.getElementById('hw-garmin').innerHTML = `<div class="card"><h4>Garmin Body Battery</h4>
+                <div class="grid-2 text-sm" style="margin-top:4px">
+                    <div><span class="text-muted">Level:</span> <span class="mono">${d.body_battery ?? '--'}</span></div>
+                    <div><span class="text-muted">Stress:</span> <span class="mono">${d.stress_level ?? '--'}</span></div>
+                    <div><span class="text-muted">Steps:</span> <span class="mono">${d.steps_today ?? '--'}</span></div>
+                    <div><span class="text-muted">Intensity:</span> <span class="mono">${d.intensity_minutes ?? '--'} min</span></div>
+                </div>
+            </div>`;
+        } catch (e) { toast(e.message, 'error'); }
+    },
+
+    async loadAllData() {
+        await Promise.allSettled([
+            this.loadOuraData(),
+            this.loadWhoopData(),
+            this.loadGarminData(),
+        ]);
+    },
+
+    async syncAll() {
+        try {
+            const d = await api.post('/api/v1/hardwarev2/sync', { user_id: 'demo_user' });
+            toast(`Synced ${d.synced_providers ?? 0} providers`, 'success');
+            await this.loadAllData();
+        } catch (e) { toast(e.message, 'error'); }
     }
 };
