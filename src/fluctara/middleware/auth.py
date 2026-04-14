@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -16,6 +17,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from fluctara.platform.auth import verify_token
+
+# User IDs with enterprise tier (no quota restrictions).
+# Comma-separated in FLUCTARA_ENTERPRISE_USERS env var.
+_ENTERPRISE_IDS: frozenset[str] = frozenset(
+    uid.strip() for uid in os.environ.get("FLUCTARA_ENTERPRISE_USERS", "").split(",") if uid.strip()
+)
 
 EXEMPT_PREFIXES = (
     "/health",
@@ -55,5 +62,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if result is None:
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 
-        request.state.user_id = result["user_id"]
+        uid = result["user_id"]
+        request.state.user_id = uid
+        request.state.tier = "enterprise" if uid in _ENTERPRISE_IDS else "free"
         return await call_next(request)
