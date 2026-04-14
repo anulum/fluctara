@@ -14,6 +14,8 @@ import subprocess
 import sys
 import time
 
+from fastapi.testclient import TestClient
+
 
 def test_create_app_succeeds():
     from fluctara.server import create_app
@@ -39,6 +41,24 @@ def test_create_app_timing():
     assert elapsed < 10.0, f"create_app took {elapsed:.1f}s"
 
 
+def test_cors_preflight_allows_put_requests(monkeypatch):
+    from fluctara.server import create_app
+
+    monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
+    client = TestClient(create_app())
+    response = client.options(
+        "/api/v3/tenant/tenants/tnt_example/branding",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type,authorization",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "PUT" in response.headers.get("access-control-allow-methods", "")
+
+
 def test_server_import_does_not_load_route_modules():
     """Subprocess isolation: importing server.py must not pull in route modules."""
     script = (
@@ -57,7 +77,7 @@ def test_server_import_does_not_load_route_modules():
     loaded = json.loads(result.stdout)
 
     # Lazy registry: ~17 fluctara modules (core + middleware + auth), not the 60+ route modules
-    assert len(loaded) <= 20, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    assert len(loaded) <= 21, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"

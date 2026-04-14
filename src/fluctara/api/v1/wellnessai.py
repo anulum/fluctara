@@ -227,6 +227,36 @@ def get_dashboard_for_user(user_id: str) -> Any:
     return _get_inmem().get_dashboard(user_id)
 
 
+@router.get("/data/{user_id}/history")
+def get_history_for_user(user_id: str, metric: str | None = None, limit: int = 100) -> Any:
+    """Data history with explicit user_id in path (SvelteKit frontend pattern)."""
+    return {"history": _get_inmem().get_history(user_id, metric, limit)}
+
+
+@router.get("/insights/{user_id}/summary")
+def insights_summary_for_user(user_id: str) -> Any:
+    """Insights summary with explicit user_id in path (SvelteKit frontend pattern)."""
+    engine = _get_inmem()
+    pts = engine._user_data(user_id)
+    recent_features: dict[str, float] = {}
+    metrics = {p.metric for p in pts}
+    for m in metrics:
+        vals = [p.value for p in pts if p.metric == m]
+        if vals:
+            recent_features[m] = vals[-1]
+    return {
+        "user_id": user_id,
+        "insights": engine.get_daily_insights(user_id, recent_features),
+        "data_points": len(pts),
+    }
+
+
+@router.get("/patterns/{user_id}/{metric}")
+def get_patterns_for_user(user_id: str, metric: str) -> Any:
+    """Patterns with explicit user_id in path (SvelteKit frontend pattern)."""
+    return _get_inmem().get_patterns(user_id, metric)
+
+
 @router.get("/model/info")
 def model_info() -> Any:
     from fluctara.wellnessai.engine import _FEATURE_WEIGHTS

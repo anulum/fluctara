@@ -19,9 +19,10 @@ from fastapi.staticfiles import StaticFiles
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
-from fluctara.config import DEFAULT_CORS_ORIGINS, load_config
+from fluctara.config import load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
+from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
@@ -56,6 +57,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
+    app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
     app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)
@@ -75,9 +77,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_origins or DEFAULT_CORS_ORIGINS,
+        allow_origins=cors_origins or cfg.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.add_middleware(QuotaManagerMiddleware, default_tier="free")

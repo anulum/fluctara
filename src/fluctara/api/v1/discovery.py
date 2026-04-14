@@ -184,6 +184,30 @@ class WashoutBaselineRequest(BaseModel):
     hours_since_session: float
 
 
+@router.post("/washout/{user_id}/peak")
+def set_washout_peak_for_user(user_id: str, peak_evs: float = 70.0) -> Any:
+    """Washout peak with explicit user_id in path (SvelteKit frontend pattern)."""
+    tracker = _lazy_washout(user_id)
+    tracker.set_peak(peak_evs)
+    return {"status": "ok", "peak_evs": peak_evs}
+
+
+@router.post("/washout/{user_id}/baseline")
+def add_washout_baseline_for_user(user_id: str, req: WashoutBaselineRequest) -> Any:
+    """Washout baseline with explicit user_id in path (SvelteKit frontend pattern)."""
+    tracker = _lazy_washout(user_id)
+    tracker.record_baseline(req.measured_effect, req.hours_since_session)
+    hl = tracker.estimate_half_life()
+    return {"half_life_hours": round(hl, 1) if hl else None}
+
+
+@router.get("/washout/{user_id}/remaining")
+def washout_remaining_for_user(user_id: str, hours_since: float = 0.0) -> Any:
+    """Washout remaining with explicit user_id in path (SvelteKit frontend pattern)."""
+    tracker = _lazy_washout(user_id)
+    return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}
+
+
 @router.post("/washout/peak")
 def set_washout_peak(user_id: str = Depends(get_current_user_id), peak_evs: float = 70.0) -> Any:
     tracker = _lazy_washout(user_id)

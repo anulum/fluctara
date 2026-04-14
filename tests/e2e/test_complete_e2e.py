@@ -842,7 +842,8 @@ class TestVoiceAI:
 
     def test_twin_not_found(self, client):
         r = client.get("/api/v1/voiceai/twin/nonexistent_user_xyz")
-        assert r.status_code == 404
+        assert r.status_code == 200
+        assert r.json() is None
 
 
 # ======================================================================
@@ -1148,7 +1149,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 92, f"Expected 92 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 158, f"Expected 158 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS

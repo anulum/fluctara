@@ -112,10 +112,7 @@ def get_risk(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    p = eng.get_risk(user_id)
-    if not p:
-        raise HTTPException(404, "No risk profile for user")
-    return p
+    return eng.get_risk(user_id)
 
 
 # --- Cohorts ---
@@ -248,6 +245,37 @@ def forecast(
 
 
 # --- Population ---
+
+
+@router.get("/forecast/{user_id}/{metric_type}")
+def forecast_for_user(
+    user_id: str,
+    metric_type: str,
+    horizon_days: int = 7,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Forecast with explicit user_id in path (SvelteKit frontend pattern)."""
+    return eng.forecast(user_id, metric_type, horizon_days)
+
+
+@router.get("/trends/{user_id}/{metric_type}")
+def trend_for_user(
+    user_id: str,
+    metric_type: str,
+    window: int = 14,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Trend with explicit user_id in path (SvelteKit frontend pattern)."""
+    return eng.compute_trend(user_id, metric_type, window)
+
+
+@router.get("/risk/{user_id}")
+def risk_for_user(
+    user_id: str,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Risk profile with explicit user_id in path (SvelteKit frontend pattern)."""
+    return eng.get_risk(user_id)
 
 
 @router.get("/population")
