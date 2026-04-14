@@ -112,10 +112,7 @@ def get_risk(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    p = eng.get_risk(user_id)
-    if not p:
-        raise HTTPException(404, "No risk profile for user")
-    return p
+    return eng.get_risk(user_id)
 
 
 # --- Cohorts ---
@@ -278,12 +275,7 @@ def risk_for_user(
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
     """Risk profile with explicit user_id in path (SvelteKit frontend pattern)."""
-    from fastapi import HTTPException
-
-    p = eng.get_risk(user_id)
-    if not p:
-        raise HTTPException(404, "No risk profile for user")
-    return p
+    return eng.get_risk(user_id)
 
 
 @router.get("/population")

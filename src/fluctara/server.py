@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
-from fluctara.config import DEFAULT_CORS_ORIGINS, load_config
+from fluctara.config import load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
@@ -77,9 +77,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_origins or DEFAULT_CORS_ORIGINS,
+        allow_origins=cors_origins or cfg.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
     app.add_middleware(QuotaManagerMiddleware, default_tier="free")

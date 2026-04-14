@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -101,11 +101,8 @@ def _update_twin_state(user_id: str, req: TwinUpdateRequest) -> dict[str, Any]:
     return asdict(twin)
 
 
-def _get_twin_state(user_id: str) -> dict[str, Any]:
-    twin = _get_inmem().get_twin(user_id)
-    if not twin:
-        raise HTTPException(404, "No digital twin found")
-    return twin
+def _get_twin_state(user_id: str) -> Any:
+    return _get_inmem().get_twin(user_id)
 
 
 @router.post("/twin")

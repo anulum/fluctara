@@ -105,10 +105,7 @@ def get_circadian(
     user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    p = eng.get_circadian_profile(user_id)
-    if not p:
-        raise HTTPException(404, "Profile not found")
-    return p
+    return eng.get_circadian_profile(user_id)
 
 
 @router.get("/circadian/recommend")
