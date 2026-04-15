@@ -169,7 +169,10 @@ def _build_catalogue() -> list[dict[str, Any]]:
                 key = (entry["method"], entry["path"])
                 entries.setdefault(key, entry)
 
-    return sorted(entries.values(), key=lambda item: (item["category"], item["path"], item["method"]))
+    return sorted(
+        entries.values(),
+        key=lambda item: (item["category"], item["path"], item["method"]),
+    )
 
 
 def _catalogue() -> list[dict[str, Any]]:

@@ -78,11 +78,10 @@ def _consume_string_literal(text: str, start: int) -> tuple[str, int]:
 
     while i < len(text):
         ch = text[i]
-        if ch == "\\":
-            if i + 1 < len(text):
-                parts.append(text[i : i + 2])
-                i += 2
-                continue
+        if ch == "\\" and i + 1 < len(text):
+            parts.append(text[i : i + 2])
+            i += 2
+            continue
         if quote == "`" and ch == "$" and i + 1 < len(text) and text[i + 1] == "{":
             depth = 1
             j = i + 2
@@ -180,7 +179,9 @@ def test_frontend_api_v1_paths_have_backend_coverage():
         pytest.skip(f"frontend endpoint registry not present at {_FRONTEND_ENDPOINTS}")
 
     frontend_calls = _extract_frontend_calls(_FRONTEND_ENDPOINTS.read_text(encoding="utf-8"))
-    assert len(frontend_calls) >= 250, "frontend endpoint parser extracted unexpectedly few /api/v1 calls"
+    assert len(frontend_calls) >= 250, (
+        "frontend endpoint parser extracted unexpectedly few /api/v1 calls"
+    )
 
     backend_routes = _backend_routes()
     missing = [
@@ -189,4 +190,6 @@ def test_frontend_api_v1_paths_have_backend_coverage():
         if (method, resolved_path) not in backend_routes
     ]
 
-    assert not missing, "Missing backend coverage for frontend /api/v1 calls:\n" + "\n".join(missing)
+    assert not missing, (
+        "Missing backend coverage for frontend /api/v1 calls:\n" + "\n".join(missing)
+    )
