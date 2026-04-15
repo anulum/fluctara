@@ -9,28 +9,48 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.multipersoncompat as mp_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
+def _make_client(db_url: str) -> TestClient:
+    init_db(db_url)
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
+@pytest.fixture(scope="module")
+def db_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+    db_path = tmp_path_factory.mktemp("multiperson-compat") / "multiperson.sqlite"
+    return f"sqlite:///{db_path}"
+
+
+@pytest.fixture(scope="module")
+def client(db_url: str) -> Iterator[TestClient]:
+    c = _make_client(db_url)
+    try:
+        yield c
+    finally:
+        c.close()
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    mp_module._rooms.clear()
-    mp_module._code_index.clear()
-    mp_module._user_room.clear()
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == "multiperson_compat").delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 def _create_room(client: TestClient, name: str = "Group Focus") -> dict[str, Any]:
@@ -67,6 +87,16 @@ class TestStatus:
         _create_room(client)
         body = client.get("/api/v2/multiperson/status").json()
         assert body["active_rooms"] == 1
+
+    def test_status_ignores_ended_rooms(self, client: TestClient) -> None:
+        room = _create_room(client)
+        leader_id = _leader_id(room)
+        client.post(
+            f"/api/v2/multiperson/rooms/{room['id']}/end",
+            params={"user_id": leader_id},
+        )
+        body = client.get("/api/v2/multiperson/status").json()
+        assert body["active_rooms"] == 0
 
 
 class TestCreateRoom:
@@ -154,6 +184,19 @@ class TestJoin:
         )
         assert r.status_code == 404
 
+    def test_join_ended_room(self, client: TestClient) -> None:
+        room = _create_room(client)
+        leader_id = _leader_id(room)
+        client.post(
+            f"/api/v2/multiperson/rooms/{room['id']}/end",
+            params={"user_id": leader_id},
+        )
+        r = client.post(
+            f"/api/v2/multiperson/rooms/join/{room['join_code']}",
+            json={"username": "bob"},
+        )
+        assert r.status_code == 400
+
 
 class TestLeave:
     def test_leave_success(self, client: TestClient) -> None:
@@ -165,6 +208,8 @@ class TestLeave:
         )
         assert r.status_code == 200
         assert r.json()["left"] is True
+        status = client.get("/api/v2/multiperson/status").json()
+        assert status["active_rooms"] == 0
 
     def test_leave_unknown_user(self, client: TestClient) -> None:
         room = _create_room(client)
@@ -181,6 +226,24 @@ class TestLeave:
             params={"user_id": "x"},
         )
         assert r.status_code == 404
+
+    def test_leader_leave_promotes_next_participant(self, client: TestClient) -> None:
+        room = _create_room(client)
+        join = client.post(
+            f"/api/v2/multiperson/rooms/join/{room['join_code']}",
+            json={"username": "bob", "display_name": "Bob"},
+        )
+        assert join.status_code == 200
+        leader_id = _leader_id(room)
+        leave = client.post(
+            f"/api/v2/multiperson/rooms/{room['id']}/leave",
+            params={"user_id": leader_id},
+        )
+        assert leave.status_code == 200
+        refreshed = client.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
+        assert len(refreshed["participants"]) == 1
+        assert refreshed["participants"][0]["display_name"] == "Bob"
+        assert refreshed["participants"][0]["role"] == "leader"
 
 
 class TestSessionLifecycle:
@@ -394,3 +457,31 @@ class TestRoomInfoAndCoherence:
     def test_coherence_unknown_room(self, client: TestClient) -> None:
         r = client.get("/api/v2/multiperson/rooms/nope/coherence")
         assert r.status_code == 404
+
+
+class TestPersistence:
+    def test_room_survives_app_recreation(self, client: TestClient, db_url: str) -> None:
+        room = _create_room(client)
+        leader_id = _leader_id(room)
+        client.post(
+            f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
+            params={"user_id": leader_id},
+            json={"heart_rate": 66.0, "hrv": 61.0, "coherence": 0.84},
+        )
+
+        rebooted = _make_client(db_url)
+        try:
+            status = rebooted.get("/api/v2/multiperson/status").json()
+            assert status["active_rooms"] == 1
+            restored = rebooted.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
+            assert restored["id"] == room["id"]
+            assert restored["participants"][0]["id"] == leader_id
+            assert restored["participants"][0]["biometrics"]["coherence"] == 0.84
+            joined = rebooted.post(
+                f"/api/v2/multiperson/rooms/join/{room['join_code']}",
+                json={"username": "bob", "display_name": "Bob"},
+            )
+            assert joined.status_code == 200
+            assert len(joined.json()["participants"]) == 2
+        finally:
+            rebooted.close()

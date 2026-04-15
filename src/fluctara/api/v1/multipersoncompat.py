@@ -17,10 +17,13 @@ metrics.
   real coherence computation, NO real biometric stream. Group
   coherence metrics are deterministic averages of submitted
   participant biometrics.
+- Room state persists through Fluctara's DB-backed `generic_store`
+  when the application database is available, but there is still NO
+  distributed real-time engine or cross-process session coordination.
 - Leader-only operations (start, pause, end, sync-mode) check the
-  in-memory `leader_id` field but no real RBAC.
-- Tests verify SHAPE only — they do NOT verify real-time delivery
-  semantics or coherence math fidelity.
+  stored `leader_id` field but no real RBAC.
+- Tests verify contract shape and restart persistence — they do NOT
+  verify real-time delivery semantics or coherence math fidelity.
 - WebSocket /ws/multiperson/{room_id} is NOT included — REST only.
 """
 
@@ -33,8 +36,11 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.db.deps import Session, get_db
+from fluctara.db.persistent import PersistentEngineMixin
 
 router = APIRouter(prefix="/api/v2/multiperson", tags=["multi-person-session"])
 
@@ -64,13 +70,70 @@ class ParticipantRole(StrEnum):
 
 
 # -----------------------------------------------------------------------------
-# In-memory state
+# Persistence store
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-_rooms: dict[str, dict[str, Any]] = {}
-_code_index: dict[str, str] = {}
-_user_room: dict[str, str] = {}
+
+
+class _MultipersonStore(PersistentEngineMixin):
+    _engine_name = "multiperson_compat"
+
+    def __init__(self, db: Session | None = None):
+        self._init_persistent(db)
+
+    def save_room(self, room: dict[str, Any]) -> None:
+        self._store("room", room["room_id"], room, user_id=room.get("leader_id"))
+        self._store(
+            "join_code",
+            str(room["room_code"]).upper(),
+            {"room_id": room["room_id"]},
+            user_id=room.get("leader_id"),
+        )
+
+    def get_room(self, room_id: str) -> dict[str, Any] | None:
+        return self._load("room", room_id)
+
+    def delete_room(self, room_id: str) -> bool:
+        room = self.get_room(room_id)
+        if room is None:
+            return False
+        self._delete("room", room_id)
+        room_code = room.get("room_code")
+        if isinstance(room_code, str):
+            self._delete("join_code", room_code.upper())
+        return True
+
+    def list_rooms(self, limit: int = 1000) -> list[dict[str, Any]]:
+        return self._list_entities("room", limit=limit)
+
+    def get_room_by_code(self, join_code: str) -> dict[str, Any] | None:
+        code = join_code.upper()
+        mapping = self._load("join_code", code)
+        if mapping is not None:
+            room_id = mapping.get("room_id")
+            if isinstance(room_id, str):
+                room = self.get_room(room_id)
+                if room is not None:
+                    return room
+        for room in self.list_rooms():
+            if room.get("room_code") == code:
+                return room
+        return None
+
+    def count_active_rooms(self) -> int:
+        return sum(
+            1
+            for room in self.list_rooms()
+            if room.get("participants") and room.get("state") != SessionState.ENDED.value
+        )
+
+
+_FALLBACK_STORE = _MultipersonStore()
+
+
+def _get_store(db: Session | None) -> _MultipersonStore:
+    return _MultipersonStore(db) if db is not None else _FALLBACK_STORE
 
 
 def _now_iso() -> str:
@@ -93,8 +156,8 @@ def _parse_sync_mode(value: str) -> SyncMode:
         return SyncMode.ADAPTIVE
 
 
-def _require_room(room_id: str) -> dict[str, Any]:
-    room = _rooms.get(room_id)
+def _require_room(store: _MultipersonStore, room_id: str) -> dict[str, Any]:
+    room = store.get_room(room_id)
     if room is None:
         raise HTTPException(404, "Room not found")
     return room
@@ -140,6 +203,13 @@ def _compute_coherence(room: dict[str, Any]) -> dict[str, float]:
 
 
 def _serialise_participants(room: dict[str, Any]) -> list[dict[str, Any]]:
+    participants = list(room["participants"].values())
+    participants.sort(
+        key=lambda participant: (
+            0 if participant["role"] == ParticipantRole.LEADER.value else 1,
+            participant["display_name"],
+        )
+    )
     return [
         {
             "id": p["user_id"],
@@ -149,7 +219,7 @@ def _serialise_participants(room: dict[str, Any]) -> list[dict[str, Any]]:
             "connected": p["connected"],
             "biometrics": p["biometrics"],
         }
-        for p in room["participants"].values()
+        for p in participants
     ]
 
 
@@ -162,6 +232,7 @@ def _basic_room_envelope(room: dict[str, Any]) -> dict[str, Any]:
         "state": room["state"],
         "max_participants": room["max_participants"],
         "sync_mode": room["sync_mode"],
+        "created_at": room.get("created_at"),
         "participants": _serialise_participants(room),
     }
 
@@ -200,17 +271,21 @@ class BiometricsUpdateRequest(BaseModel):
 
 
 @router.get("/status")
-def multiperson_status() -> dict[str, Any]:
+def multiperson_status(db: Session = Depends(get_db)) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
         return {
             "status": "ok",
             "available": True,
-            "active_rooms": len(_rooms),
+            "active_rooms": store.count_active_rooms(),
         }
 
 
 @router.post("/rooms")
-def create_multiperson_room(request: CreateRoomRequest) -> dict[str, Any]:
+def create_multiperson_room(
+    request: CreateRoomRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     sync_mode = _parse_sync_mode(request.sync_mode)
     creator_id = _new_user_id()
     room_id = f"room_{uuid.uuid4().hex[:12]}"
@@ -234,21 +309,26 @@ def create_multiperson_room(request: CreateRoomRequest) -> dict[str, Any]:
         "created_at": _now_iso(),
         "participants": {creator_id: leader_participant},
     }
+    store = _get_store(db)
     with _LOCK:
-        _rooms[room_id] = room
-        _code_index[room_code] = room_id
-        _user_room[creator_id] = room_id
+        store.save_room(room)
     return _basic_room_envelope(room)
 
 
 @router.post("/rooms/join/{join_code}")
-def join_multiperson_room(join_code: str, request: JoinRoomRequest) -> dict[str, Any]:
+def join_multiperson_room(
+    join_code: str,
+    request: JoinRoomRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     code = join_code.upper()
+    store = _get_store(db)
     with _LOCK:
-        room_id = _code_index.get(code)
-        if room_id is None:
+        room = store.get_room_by_code(code)
+        if room is None:
             raise HTTPException(404, "Room not found")
-        room = _rooms[room_id]
+        if room["state"] == SessionState.ENDED.value:
+            raise HTTPException(400, "Room has ended")
         if len(room["participants"]) >= room["max_participants"]:
             raise HTTPException(404, "Room is full")
         participant_id = _new_user_id()
@@ -260,46 +340,77 @@ def join_multiperson_room(join_code: str, request: JoinRoomRequest) -> dict[str,
             "connected": True,
             "biometrics": None,
         }
-        _user_room[participant_id] = room_id
+        store.save_room(room)
     return _basic_room_envelope(room)
 
 
 @router.post("/rooms/{room_id}/leave")
-def leave_multiperson_room(room_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def leave_multiperson_room(
+    room_id: str,
+    user_id: str = Query(...),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         left = room["participants"].pop(user_id, None) is not None
-        if left:
-            _user_room.pop(user_id, None)
+        if not left:
+            return {"status": "ok", "left": False}
+        if not room["participants"]:
+            store.delete_room(room_id)
+            return {"status": "ok", "left": True}
+        if room["leader_id"] == user_id:
+            promoted_id, promoted = next(iter(room["participants"].items()))
+            promoted["role"] = ParticipantRole.LEADER.value
+            room["leader_id"] = promoted_id
+        store.save_room(room)
     return {"status": "ok", "left": left}
 
 
 @router.post("/rooms/{room_id}/start")
-def start_multiperson_session(room_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def start_multiperson_session(
+    room_id: str,
+    user_id: str = Query(...),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         if room["state"] != SessionState.WAITING.value:
             raise HTTPException(400, "Cannot start: session is not waiting")
         _require_leader(room, user_id, "start the session")
         room["state"] = SessionState.RUNNING.value
+        store.save_room(room)
     return {"status": "ok", "state": room["state"]}
 
 
 @router.post("/rooms/{room_id}/pause")
-def pause_multiperson_session(room_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def pause_multiperson_session(
+    room_id: str,
+    user_id: str = Query(...),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         _require_leader(room, user_id, "pause the session")
         room["state"] = SessionState.PAUSED.value
+        store.save_room(room)
     return {"status": "ok", "state": room["state"]}
 
 
 @router.post("/rooms/{room_id}/end")
-def end_multiperson_session(room_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def end_multiperson_session(
+    room_id: str,
+    user_id: str = Query(...),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         _require_leader(room, user_id, "end the session")
         room["state"] = SessionState.ENDED.value
+        store.save_room(room)
     return {"status": "ok", "state": room["state"]}
 
 
@@ -308,15 +419,18 @@ def set_sync_mode(
     room_id: str,
     sync_mode: str = Query(...),
     user_id: str = Query(...),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
         new_mode = SyncMode(sync_mode)
     except ValueError as exc:
         raise HTTPException(400, "Invalid sync mode") from exc
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         _require_leader(room, user_id, "change sync mode")
         room["sync_mode"] = new_mode.value
+        store.save_room(room)
     return {"status": "ok", "sync_mode": room["sync_mode"]}
 
 
@@ -325,21 +439,25 @@ def update_participant_biometrics(
     room_id: str,
     request: BiometricsUpdateRequest,
     user_id: str = Query(...),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         participant = room["participants"].get(user_id)
         if participant is None:
             raise HTTPException(400, "Participant not in this room")
         biometrics = {k: v for k, v in request.model_dump().items() if v is not None}
         participant["biometrics"] = biometrics if biometrics else None
+        store.save_room(room)
     return {"status": "ok"}
 
 
 @router.get("/rooms/{room_id}")
-def get_room_info(room_id: str) -> dict[str, Any]:
+def get_room_info(room_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         coherence = _compute_coherence(room)
         envelope = {
             "status": "ok",
@@ -363,9 +481,10 @@ def get_room_info(room_id: str) -> dict[str, Any]:
 
 
 @router.get("/rooms/{room_id}/coherence")
-def get_group_coherence(room_id: str) -> dict[str, Any]:
+def get_group_coherence(room_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    store = _get_store(db)
     with _LOCK:
-        room = _require_room(room_id)
+        room = _require_room(store, room_id)
         coherence = _compute_coherence(room)
         total = len(room["participants"])
     return {
