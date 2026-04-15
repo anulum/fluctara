@@ -190,6 +190,6 @@ def test_frontend_api_v1_paths_have_backend_coverage():
         if (method, resolved_path) not in backend_routes
     ]
 
-    assert not missing, (
-        "Missing backend coverage for frontend /api/v1 calls:\n" + "\n".join(missing)
+    assert not missing, "Missing backend coverage for frontend /api/v1 calls:\n" + "\n".join(
+        missing
     )
