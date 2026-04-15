@@ -105,6 +105,7 @@ async def create_session(req: SessionCreate | None = None) -> Any:
         "session_id": sid,
         "session_type": req.session_type if req else "immersive_vr",
         "status": "active",
+        "audio_sources": [],
     }
     _sessions[sid] = session
     return session
@@ -120,6 +121,13 @@ async def get_session(session_id: str) -> Any:
     if session_id not in _sessions:
         raise HTTPException(404, "Session not found")
     return _sessions[session_id]
+
+
+@router.get("/sessions/{session_id}/audio-sources")
+async def get_audio_sources(session_id: str) -> Any:
+    if session_id not in _sessions:
+        raise HTTPException(404, "Session not found")
+    return {"audio_sources": _sessions[session_id].get("audio_sources", [])}
 
 
 @router.post("/sessions/{session_id}/end")

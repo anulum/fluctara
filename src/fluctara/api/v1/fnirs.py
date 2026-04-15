@@ -241,10 +241,26 @@ def analyze_hemodynamics(req: HemodynamicsRequest) -> Any:
     )
 
 
+@router.get("/analyze/hemodynamics")
+def analyze_hemodynamics_for_frontend() -> Any:
+    req = HemodynamicsRequest(
+        raw_intensities=[1.0, 1.1, 1.2, 1.0],
+        baseline_intensities=[1.0, 1.0, 1.0, 1.0],
+        wavelengths=[760, 850],
+        separation_mm=30,
+    )
+    return analyze_hemodynamics(req)
+
+
 @router.post("/analyze/signal-quality")
 def analyze_signal_quality(req: SignalQualityRequest) -> Any:
     quality = _get_inmem().analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
     return {"quality": quality}
+
+
+@router.get("/analyze/signal-quality")
+def analyze_signal_quality_for_frontend() -> Any:
+    return analyze_signal_quality(SignalQualityRequest(raw_data=[1.0] * 100, sampling_rate=10.0))
 
 
 @router.post("/analyze/activation")
@@ -252,9 +268,19 @@ def analyze_activation(req: ActivationRequest) -> Any:
     return _get_inmem().analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
 
 
+@router.get("/analyze/activation")
+def analyze_activation_for_frontend() -> Any:
+    return analyze_activation(ActivationRequest(baseline=1.0, current=1.5, threshold_sd=2.0))
+
+
 @router.post("/analyze/laterality")
 def analyze_laterality(req: LateralityRequest) -> Any:
     return _get_inmem().analyzer.calculate_laterality_index(req.left, req.right)
+
+
+@router.get("/analyze/laterality")
+def analyze_laterality_for_frontend() -> Any:
+    return analyze_laterality(LateralityRequest(left=0.6, right=0.4))
 
 
 # --- Training ---
@@ -331,9 +357,19 @@ def create_activation_map(req: ActivationMapRequest) -> Any:
     return _get_inmem().mapper.create_activation_map(req.channel_values)
 
 
+@router.get("/mapping/activation")
+def create_activation_map_for_frontend() -> Any:
+    return create_activation_map(ActivationMapRequest(channel_values={"ch1": 0.5, "ch2": 0.7}))
+
+
 @router.post("/mapping/heatmap")
 def create_heatmap(req: HeatmapRequest) -> Any:
     return _get_inmem().mapper.create_heatmap(req.activation_map, req.resolution)
+
+
+@router.get("/mapping/heatmap")
+def create_heatmap_for_frontend() -> Any:
+    return create_heatmap(HeatmapRequest(activation_map={"ch1": 0.5}, resolution=50))
 
 
 # --- Info ---

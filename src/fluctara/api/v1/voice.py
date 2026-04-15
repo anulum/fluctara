@@ -77,3 +77,9 @@ def list_categories() -> Any:
 @router.get("/suggest")
 def suggestions() -> Any:
     return {"suggestions": _get_inmem().suggest()}
+
+
+@router.post("/suggest")
+def suggestions_for_frontend(_payload: dict[str, Any] | None = None) -> Any:
+    """Frontend method alias; payload is currently ignored by the in-memory engine."""
+    return suggestions()

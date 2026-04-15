@@ -13,7 +13,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -237,9 +237,20 @@ kb_router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
 _kb: KnowledgeBase | None = None
 
 
+class KnowledgeSearchRequest(BaseModel):
+    query: str
+    category: str | None = None
+    limit: int = 10
+
+
 @kb_router.get("/search")
 async def kb_search(q: str, category: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
     return [asdict(e) for e in _get_kb().search(q, category, limit)]
+
+
+@kb_router.post("/search")
+async def kb_search_post(req: KnowledgeSearchRequest) -> list[dict[str, Any]]:
+    return [asdict(e) for e in _get_kb().search(req.query, req.category, req.limit)]
 
 
 @kb_router.get("/categories")
@@ -305,6 +316,18 @@ async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
         req.protocol_id,
     )
     return asdict(debrief)
+
+
+@coach_router.get("/{session_id}/debrief")
+async def coach_debrief_for_frontend(session_id: str) -> Any:
+    """Frontend read alias when no explicit debrief metrics are available."""
+    session = _get_coach().get_session(session_id)
+    if session is None:
+        raise HTTPException(404, "Session not found")
+    debrief = _get_coach().generate_debrief(session_id, 0.0, 0.0, "C", 0.0, "unspecified")
+    payload = asdict(debrief)
+    payload["messages"] = len(session.messages)
+    return payload
 
 
 # --- CGM Reports ---

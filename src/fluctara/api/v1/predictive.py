@@ -86,6 +86,17 @@ def get_metrics(
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
+@router.get("/metrics/{user_id}")
+def get_metrics_for_user(
+    user_id: str,
+    metric_type: str | None = None,
+    limit: int = 100,
+    eng: ORMPredictiveEngine = Depends(_engine),
+) -> Any:
+    """Compatibility alias for frontend explicit-user metric paths."""
+    return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
+
+
 @router.get("/trends/{metric_type}")
 def compute_trend(
     metric_type: str,

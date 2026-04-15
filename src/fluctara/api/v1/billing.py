@@ -100,6 +100,13 @@ async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"tier": engine.user_tier(user_id)}
 
 
+@router.get("/tier/{user_id}")
+async def get_user_tier_for_user(user_id: str) -> Any:
+    """Compatibility alias for explicit-user frontend paths."""
+    engine = _get_engine()
+    return {"tier": engine.user_tier(user_id)}
+
+
 # --- Invoices ---
 
 

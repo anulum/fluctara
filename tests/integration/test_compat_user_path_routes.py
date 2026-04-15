@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 
 def test_analytics_goal_routes_support_explicit_user_paths(client):
     create = client.post(
@@ -72,3 +74,125 @@ def test_wellnessai_dashboard_supports_explicit_user_path(client):
     response = client.get("/api/v1/wellnessai/dashboard/compat_wellness")
     assert response.status_code == 200
     assert response.json()["user_id"] == "compat_wellness"
+
+
+def test_billing_tier_supports_explicit_user_path(client):
+    response = client.get("/api/v1/billing/tier/compat_billing")
+    assert response.status_code == 200
+    assert response.json()["tier"] == "FREE"
+
+
+def test_notifications_support_explicit_user_paths(client):
+    import fluctara.api.v1.notifications as notifications_module
+
+    captured: dict[str, tuple[str, ...]] = {}
+
+    class DummyEngine:
+        def unread_count(self, user_id: str) -> int:
+            captured["unread"] = (user_id,)
+            return 3
+
+        def mark_all_read(self, user_id: str) -> int:
+            captured["read_all"] = (user_id,)
+            return 3
+
+    notifications_module._inmem = DummyEngine()
+
+    unread = client.get("/api/v1/notifications/compat_notify/unread_count")
+    assert unread.status_code == 200
+    assert unread.json()["unread"] == 3
+    assert captured["unread"] == ("test_user",)
+
+    read_all = client.post("/api/v1/notifications/compat_notify/read_all")
+    assert read_all.status_code == 200
+    assert read_all.json()["marked_read"] == 3
+    assert captured["read_all"] == ("test_user",)
+
+
+def test_community_profile_patch_supports_explicit_user_path(client):
+    created = client.post(
+        "/api/v1/community/profiles",
+        json={"user_id": "ignored_by_native_route", "display_name": "Compat Operator"},
+    )
+    assert created.status_code == 200
+
+    updated = client.patch(
+        "/api/v1/community/profiles/test_user",
+        json={"bio": "Updated through explicit user path", "specialties": ["focus"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["bio"] == "Updated through explicit user path"
+    assert updated.json()["specialties"] == ["focus"]
+
+
+def test_personalization_aliases_support_explicit_user_paths(client, monkeypatch):
+    import fluctara.api.v1.personalization as personalization_module
+
+    captured: list[tuple[str, str, dict[str, Any]]] = []
+
+    class DummyEngine:
+        def update_profile(self, user_id: str, data: dict[str, Any]) -> None:
+            captured.append(("profile", user_id, data))
+
+        def set_preferences(self, user_id: str, data: dict[str, Any]) -> None:
+            captured.append(("preferences", user_id, data))
+
+    monkeypatch.setattr(personalization_module, "_get_inmem", lambda: DummyEngine())
+
+    profile_resp = client.patch(
+        "/api/v1/personalization/profile/compat_personal",
+        json={"intent": "focus"},
+    )
+    preferences_resp = client.post(
+        "/api/v1/personalization/preferences/compat_personal",
+        json={"soundscape": "rain"},
+    )
+
+    assert profile_resp.status_code == 200
+    assert preferences_resp.status_code == 200
+    assert ("profile", "test_user", {"intent": "focus"}) in captured
+    assert ("preferences", "test_user", {"soundscape": "rain"}) in captured
+
+
+def test_therapy_profile_patch_supports_explicit_user_path(client):
+    updated = client.patch(
+        "/api/v1/therapy/profile/test_user",
+        json={"preferred_framework": "dbt", "goals": ["sleep"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["preferred_framework"] == "dbt"
+    assert updated.json()["goals"] == ["sleep"]
+
+
+def test_analytics_insight_dismiss_supports_explicit_user_path(client, monkeypatch):
+    import fluctara.api.v1.analytics as analytics_module
+
+    captured: dict[str, tuple[str, str]] = {}
+
+    def fake_dismiss(_self: object, user_id: str, insight_id: str) -> bool:
+        captured["args"] = (user_id, insight_id)
+        return True
+
+    monkeypatch.setattr(analytics_module.ORMAnalyticsEngine, "dismiss_insight", fake_dismiss)
+
+    response = client.post("/api/v1/analytics/insights/compat_analytics/insight-42/dismiss")
+    assert response.status_code == 200
+    assert response.json()["dismissed"] is True
+    assert captured["args"] == ("test_user", "insight-42")
+
+
+def test_privacy_withdraw_supports_explicit_user_path(client, monkeypatch):
+    import fluctara.api.v1.privacy as privacy_module
+
+    captured: dict[str, tuple[str, str]] = {}
+
+    def fake_withdraw(_self: object, user_id: str, purpose: str) -> bool:
+        captured["args"] = (user_id, purpose)
+        return True
+
+    monkeypatch.setattr(privacy_module.ORMPrivacyEngine, "withdraw_consent", fake_withdraw)
+
+    withdrawn = client.post("/api/v1/privacy/consent/test_user/withdraw/marketing")
+    assert withdrawn.status_code == 200
+    assert withdrawn.json()["withdrawn"] is True
+    assert captured["args"] == ("test_user", "marketing")

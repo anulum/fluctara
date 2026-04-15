@@ -102,6 +102,15 @@ def update_status(blueprint_id: str, status: str) -> Any:
     return bp
 
 
+@router.get("/blueprints/{blueprint_id}/status")
+def get_blueprint_status(blueprint_id: str) -> Any:
+    """Frontend read alias for blueprint status polling."""
+    bp = _get_inmem().get_blueprint(blueprint_id)
+    if not bp:
+        raise HTTPException(404, "Blueprint not found")
+    return {"blueprint_id": blueprint_id, "status": bp.get("status", "unknown")}
+
+
 @router.post("/templates")
 def create_template(req: TemplateRequest) -> Any:
     tpl = _get_inmem().create_template(req.name, req.goal, req.stages, req.description)

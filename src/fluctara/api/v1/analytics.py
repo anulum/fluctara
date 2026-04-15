@@ -183,3 +183,16 @@ def dismiss_insight(
     if not ok:
         raise HTTPException(404, "Insight not found")
     return {"dismissed": True}
+
+
+@router.post("/insights/{user_id}/{insight_id}/dismiss")
+def dismiss_insight_for_user(
+    user_id: str,
+    insight_id: str,
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    """Compatibility alias for explicit-user frontend paths."""
+    ok = eng.dismiss_insight(user_id, insight_id)
+    if not ok:
+        raise HTTPException(404, "Insight not found")
+    return {"dismissed": True}
