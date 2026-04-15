@@ -82,7 +82,7 @@ def test_billing_tier_supports_explicit_user_path(client):
     assert response.json()["tier"] == "FREE"
 
 
-def test_notifications_support_explicit_user_paths(client):
+def test_notifications_support_explicit_user_paths(client, monkeypatch):
     import fluctara.api.v1.notifications as notifications_module
 
     captured: dict[str, tuple[str, ...]] = {}
@@ -96,7 +96,7 @@ def test_notifications_support_explicit_user_paths(client):
             captured["read_all"] = (user_id,)
             return 3
 
-    notifications_module._inmem = DummyEngine()
+    monkeypatch.setattr(notifications_module, "_inmem", DummyEngine())
 
     unread = client.get("/api/v1/notifications/compat_notify/unread_count")
     assert unread.status_code == 200
