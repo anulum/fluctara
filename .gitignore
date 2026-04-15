@@ -51,3 +51,6 @@ PIPELINE_LOG.md
 PORTING_PLAN.md
 BACKUP/
 ARCHIVE/
+!archive/
+archive/*
+!archive/.gitignore

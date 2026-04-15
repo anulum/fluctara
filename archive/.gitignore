@@ -1,0 +1,3 @@
+# Keep the archive directory itself in git, but ignore archived contents by default.
+*
+!.gitignore

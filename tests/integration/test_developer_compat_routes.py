@@ -27,6 +27,7 @@ def client() -> TestClient:
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     dev_module._keys.clear()
+    dev_module._catalogue_cache = None
 
 
 class TestCatalogue:
@@ -46,6 +47,13 @@ class TestCatalogue:
         body = client.get("/api/v3/developer/catalogue").json()
         cats = body["categories"]
         assert cats == sorted(set(cats))
+
+    def test_catalogue_is_router_derived_not_three_endpoint_stub(self, client: TestClient) -> None:
+        body = client.get("/api/v3/developer/catalogue").json()
+        paths = {entry["path"] for entry in body["endpoints"]}
+        assert body["total_endpoints"] > 50
+        assert "/api/v1/sessions" in paths
+        assert "/api/v4/partners" in paths
 
 
 class TestKeys:

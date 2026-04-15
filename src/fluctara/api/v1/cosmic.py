@@ -96,6 +96,17 @@ def calculate_chart(req: ChartRequest) -> Any:
     return result
 
 
+@router.get("/chart")
+def calculate_chart_for_frontend() -> Any:
+    """Frontend read alias using the current UTC timestamp and origin coordinates."""
+    from datetime import UTC, datetime
+
+    chart = _lazy_astro().calculate_chart(datetime.now(UTC), 0.0, 0.0)
+    result = _lazy_astro().chart_to_dict(chart)
+    result["disclaimer"] = _DISCLAIMER
+    return result
+
+
 @router.get("/positions")
 def current_positions() -> Any:
     return {"positions": _lazy_astro().current_positions()}

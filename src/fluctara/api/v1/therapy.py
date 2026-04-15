@@ -264,6 +264,13 @@ def update_profile(req: UpdateProfileRequest, user_id: str = Depends(get_current
     return _get_inmem().update_profile(user_id, updates)
 
 
+@router.patch("/profile/{user_id}")
+def update_profile_for_user(user_id: str, req: UpdateProfileRequest) -> Any:
+    """Compatibility alias for explicit-user frontend paths."""
+    updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    return _get_inmem().update_profile(user_id, updates)
+
+
 # --- Mood ---
 
 

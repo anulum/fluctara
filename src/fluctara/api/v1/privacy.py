@@ -66,6 +66,17 @@ async def withdraw_consent(
     return {"withdrawn": ok}
 
 
+@router.post("/consent/{user_id}/withdraw/{purpose}")
+async def withdraw_consent_for_user(
+    user_id: str,
+    purpose: str,
+    eng: ORMPrivacyEngine = Depends(_engine),
+) -> Any:
+    """Compatibility alias for explicit-user frontend paths."""
+    ok = eng.withdraw_consent(user_id, purpose)
+    return {"withdrawn": ok}
+
+
 @router.get("/export")
 async def export_data(
     user_id: str = Depends(get_current_user_id),

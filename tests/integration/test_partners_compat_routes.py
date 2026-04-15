@@ -183,14 +183,19 @@ class TestConfigureWebhooks:
 
 
 class TestWebhookHistory:
-    def test_history_empty(self, client: TestClient) -> None:
+    def test_history_contains_registration_audit_entry(self, client: TestClient) -> None:
         pid = _register(client)
         body = client.get(f"/api/v4/partners/{pid}/webhooks/history").json()
-        assert body["history"] == []
+        assert body["history"]
+        assert body["history"][0]["event"] == "partner.registered"
         assert body["limit"] == 50
 
     def test_history_custom_limit(self, client: TestClient) -> None:
         pid = _register(client)
+        client.post(
+            f"/api/v4/partners/{pid}/webhooks",
+            json={"url": "https://hooks.example", "events": ["session.completed"]},
+        )
         body = client.get(f"/api/v4/partners/{pid}/webhooks/history", params={"limit": 100}).json()
         assert body["limit"] == 100
 
@@ -210,13 +215,16 @@ class TestUsage:
         body = client.get(f"/api/v4/partners/{pid}/usage").json()
         assert body["partner_id"] == pid
         assert body["days"] == 30
-        assert body["total_requests"] == 0
+        assert body["total_requests"] >= 1
         assert body["tier"] == "sandbox"
 
     def test_usage_custom_days(self, client: TestClient) -> None:
         pid = _register(client)
+        client.get(f"/api/v4/partners/{pid}")
+        client.patch(f"/api/v4/partners/{pid}/tier", params={"tier": "growth"})
         body = client.get(f"/api/v4/partners/{pid}/usage", params={"days": 90}).json()
         assert body["days"] == 90
+        assert body["total_requests"] >= 3
 
     def test_usage_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v4/partners/unknown/usage")
@@ -235,7 +243,7 @@ class TestRateLimit:
         assert body["partner_id"] == pid
         assert body["tier"] == "sandbox"
         assert body["rate_limit"] == 100
-        assert body["remaining"] == 100
+        assert body["remaining"] == body["rate_limit"] - 1
         assert body["window_seconds"] == 3600
 
     def test_rate_limit_after_tier_change(self, client: TestClient) -> None:
@@ -244,6 +252,7 @@ class TestRateLimit:
         body = client.get(f"/api/v4/partners/{pid}/rate-limit").json()
         assert body["tier"] == "enterprise"
         assert body["rate_limit"] == 20_000
+        assert body["remaining"] < body["rate_limit"]
 
     def test_rate_limit_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v4/partners/unknown/rate-limit")

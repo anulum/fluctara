@@ -32,6 +32,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v3/developer", tags=["developer-portal"])
@@ -70,33 +71,8 @@ _TIER_LIMITS: dict[str, dict[str, Any]] = {
 }
 
 
-# -----------------------------------------------------------------------------
-# Static API catalogue — placeholder list (NOT real router introspection)
-# -----------------------------------------------------------------------------
-
-_CATALOGUE: list[dict[str, Any]] = [
-    {
-        "method": "GET",
-        "path": "/api/v3/sessions",
-        "category": "Sessions",
-        "summary": "List user sessions",
-        "tier_required": "free",
-    },
-    {
-        "method": "POST",
-        "path": "/api/v3/sessions",
-        "category": "Sessions",
-        "summary": "Create a new session",
-        "tier_required": "starter",
-    },
-    {
-        "method": "GET",
-        "path": "/api/v3/biometrics",
-        "category": "Biometrics",
-        "summary": "Read biometric stream",
-        "tier_required": "pro",
-    },
-]
+_CATALOGUE_LOCK = RLock()
+_catalogue_cache: list[dict[str, Any]] | None = None
 
 
 # -----------------------------------------------------------------------------
@@ -109,6 +85,102 @@ _keys: dict[str, dict[str, Any]] = {}
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _humanize(value: str) -> str:
+    return " ".join(part.capitalize() for part in value.replace("-", " ").replace("_", " ").split())
+
+
+def _guess_category(path: str, tags: list[str]) -> str:
+    if tags:
+        return _humanize(tags[0])
+    parts = [part for part in path.split("/") if part]
+    if len(parts) >= 3 and parts[0] == "api":
+        return _humanize(parts[2])
+    if parts:
+        return _humanize(parts[0])
+    return "General"
+
+
+def _guess_tier(path: str, tags: list[str]) -> str:
+    haystack = f"{path} {' '.join(tags)}".lower()
+    if any(token in haystack for token in ("enterprise", "tenant", "developer", "partners")):
+        return "enterprise"
+    if any(
+        token in haystack
+        for token in (
+            "analytics",
+            "biometrics",
+            "closedloop",
+            "community",
+            "marketplace",
+            "monitor",
+            "notifications",
+            "research",
+            "sdk",
+        )
+    ):
+        return "pro"
+    if any(
+        token in haystack
+        for token in (
+            "billing",
+            "devices",
+            "discovery",
+            "lazarus",
+            "player",
+            "protocol",
+            "session",
+            "voice",
+        )
+    ):
+        return "starter"
+    return "free"
+
+
+def _describe_route(route: APIRoute, method: str) -> dict[str, Any]:
+    path = getattr(route, "path_format", route.path)
+    tags = list(getattr(route, "tags", []) or [])
+    summary = route.summary or _humanize(route.name or f"{method} {path}")
+    description = route.description or ""
+    return {
+        "method": method,
+        "path": path,
+        "category": _guess_category(path, tags),
+        "summary": summary,
+        "description": description,
+        "tier_required": _guess_tier(path, tags),
+    }
+
+
+def _build_catalogue() -> list[dict[str, Any]]:
+    from fluctara.api.v1.registry import ROUTERS
+
+    entries: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for lazy_router in ROUTERS:
+        router = lazy_router.load()
+        for route in getattr(router, "routes", []):
+            if not isinstance(route, APIRoute):
+                continue
+            methods = sorted((route.methods or set()) - {"HEAD", "OPTIONS"})
+            for method in methods:
+                entry = _describe_route(route, method)
+                key = (entry["method"], entry["path"])
+                entries.setdefault(key, entry)
+
+    return sorted(
+        entries.values(),
+        key=lambda item: (item["category"], item["path"], item["method"]),
+    )
+
+
+def _catalogue() -> list[dict[str, Any]]:
+    global _catalogue_cache
+    with _CATALOGUE_LOCK:
+        if _catalogue_cache is None:
+            _catalogue_cache = _build_catalogue()
+        return list(_catalogue_cache)
 
 
 # -----------------------------------------------------------------------------
@@ -132,11 +204,12 @@ class RevokeKeyRequest(BaseModel):
 
 @router.get("/catalogue")
 def dev_catalogue() -> dict[str, Any]:
-    categories = sorted({e["category"] for e in _CATALOGUE})
+    catalogue = _catalogue()
+    categories = sorted({e["category"] for e in catalogue})
     return {
-        "total_endpoints": len(_CATALOGUE),
+        "total_endpoints": len(catalogue),
         "categories": categories,
-        "endpoints": list(_CATALOGUE),
+        "endpoints": catalogue,
     }
 
 

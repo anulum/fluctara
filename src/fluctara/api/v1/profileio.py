@@ -46,6 +46,13 @@ def do_export(req: ExportRequest) -> Any:
     return asdict(result)
 
 
+@router.get("/export")
+def export_default_profile() -> Any:
+    """Frontend read alias that returns an empty JSON export envelope."""
+    result = export_profile({"preferences": {}}, ExportFormat.JSON, ["preferences"])
+    return asdict(result)
+
+
 @router.post("/import")
 def do_import(req: ImportRequest) -> Any:
     fmt = ExportFormat(req.format)
