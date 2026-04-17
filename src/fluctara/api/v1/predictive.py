@@ -86,14 +86,18 @@ def get_metrics(
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
-@router.get("/metrics/{user_id}")
+@router.get("/metrics/{path_user_id}")
 def get_metrics_for_user(
-    user_id: str,
+    path_user_id: str,
     metric_type: str | None = None,
     limit: int = 100,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    """Compatibility alias for frontend explicit-user metric paths."""
+    # The SvelteKit frontend embeds the authenticated user id in the
+    # URL; the handler discards it and reads identity from the JWT so
+    # cross-user reads are not possible through this alias.
+    del path_user_id
     return {"metrics": eng.get_metrics(user_id, metric_type, limit)}
 
 
@@ -255,38 +259,43 @@ def forecast(
     return eng.forecast(user_id, metric_type, horizon_days)
 
 
-# --- Population ---
-
-
-@router.get("/forecast/{user_id}/{metric_type}")
+@router.get("/forecast/{path_user_id}/{metric_type}")
 def forecast_for_user(
-    user_id: str,
+    path_user_id: str,
     metric_type: str,
     horizon_days: int = 7,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    """Forecast with explicit user_id in path (SvelteKit frontend pattern)."""
+    # Frontend URL carries the caller's user id; handler discards it
+    # and reads identity from the JWT to prevent IDOR.
+    del path_user_id
     return eng.forecast(user_id, metric_type, horizon_days)
 
 
-@router.get("/trends/{user_id}/{metric_type}")
+@router.get("/trends/{path_user_id}/{metric_type}")
 def trend_for_user(
-    user_id: str,
+    path_user_id: str,
     metric_type: str,
     window: int = 14,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    """Trend with explicit user_id in path (SvelteKit frontend pattern)."""
+    del path_user_id
     return eng.compute_trend(user_id, metric_type, window)
 
 
-@router.get("/risk/{user_id}")
+@router.get("/risk/{path_user_id}")
 def risk_for_user(
-    user_id: str,
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    """Risk profile with explicit user_id in path (SvelteKit frontend pattern)."""
+    del path_user_id
     return eng.get_risk(user_id)
+
+
+# --- Population ---
 
 
 @router.get("/population")
