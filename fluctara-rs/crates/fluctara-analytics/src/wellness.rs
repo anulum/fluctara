@@ -181,44 +181,16 @@ pub fn biometric_goal_bonus(
     heart_rate: f64,
     goal: u8,
 ) -> f64 {
+    // `match` guards collapse the former nested `if` / `else` branches that
+    // clippy 1.95 flags under `collapsible_match`.
     match goal {
         0 => stress * 0.01,
-        1 => {
-            if heart_rate > 70.0 {
-                0.1
-            } else {
-                0.0
-            }
-        }
-        2 => {
-            if recovery < 50.0 {
-                0.15
-            } else {
-                0.0
-            }
-        }
-        3 => {
-            if recovery > 60.0 {
-                0.1
-            } else {
-                0.0
-            }
-        }
+        1 if heart_rate > 70.0 => 0.1,
+        2 if recovery < 50.0 => 0.15,
+        3 if recovery > 60.0 => 0.1,
         4 => stress * 0.015,
-        5 => {
-            if hrv > 40.0 {
-                0.1
-            } else {
-                0.0
-            }
-        }
-        6 => {
-            if stress < 40.0 && recovery > 50.0 {
-                0.1
-            } else {
-                0.0
-            }
-        }
+        5 if hrv > 40.0 => 0.1,
+        6 if stress < 40.0 && recovery > 50.0 => 0.1,
         _ => 0.0,
     }
 }
