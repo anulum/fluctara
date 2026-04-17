@@ -52,7 +52,7 @@ def _replace_template_expressions(path: str) -> str:
     return "".join(parts)
 
 
-def _normalize_path(path: str) -> str:
+def _normalise_path(path: str) -> str:
     path = _replace_template_expressions(path)
     path = path.split("?", 1)[0]
     path = re.sub(r"\{[^}/]+\}", "{}", path)
@@ -68,7 +68,7 @@ def _apply_frontend_compat(path: str) -> str:
         if candidate != rewritten:
             rewritten = candidate
             break
-    return _normalize_path(rewritten)
+    return _normalise_path(rewritten)
 
 
 def _consume_string_literal(text: str, start: int) -> tuple[str, int]:
@@ -153,7 +153,7 @@ def _extract_frontend_calls(text: str) -> dict[tuple[str, str], str]:
         raw_path = _extract_first_path_argument(text, call_open)
         if raw_path is None:
             continue
-        frontend_path = _normalize_path(raw_path)
+        frontend_path = _normalise_path(raw_path)
         calls[(method, frontend_path)] = _apply_frontend_compat(frontend_path)
 
     return calls
@@ -167,7 +167,7 @@ def _backend_routes() -> set[tuple[str, str]]:
             continue
         if not route.path.startswith("/api/v1/"):
             continue
-        normalized = _normalize_path(route.path)
+        normalized = _normalise_path(route.path)
         for method in route.methods or set():
             if method in _HTTP_METHODS:
                 routes.add((method, normalized))
