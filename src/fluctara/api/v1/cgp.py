@@ -22,7 +22,6 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-
 # --- CGP ---
 cgp_router = APIRouter(prefix="/api/v1/cgp", tags=["cgp"])
 
@@ -323,7 +322,7 @@ class TransitRequest(BaseModel):
 @cgp_router.post("/temporal/transits")
 async def cgp_temporal_transits(req: TransitRequest) -> dict[str, Any]:
     """Transit aspects between a natal chart and the target moment."""
-    from fluctara.cosmic.astrology import ASPECT_DEFS, Planet, all_positions
+    from fluctara.cosmic.astrology import ASPECT_DEFS, all_positions
 
     natal_dt = _parse_iso(req.birth_datetime).replace(tzinfo=None)
     target_dt = (
@@ -394,7 +393,6 @@ async def cgp_temporal_progressions(req: TransitRequest) -> dict[str, Any]:
 @cgp_router.post("/temporal/returns")
 async def cgp_temporal_returns(req: TransitRequest) -> dict[str, Any]:
     """Solar + lunar return timing within the next year of the target."""
-    import math
 
     from fluctara.cosmic.astrology import Planet, all_positions
 
@@ -445,7 +443,6 @@ async def cgp_temporal_future_aspects(hours: int = 168) -> dict[str, Any]:
     """Upcoming aspects over the next `hours` hours (default 7 days)."""
     from fluctara.cosmic.astrology import (
         ASPECT_DEFS,
-        Planet,
         all_positions,
         detect_aspects,
     )
@@ -488,7 +485,6 @@ async def cgp_temporal_significant_dates(
 ) -> dict[str, Any]:
     """Surface new / full moons and station points over the next `days_ahead`
     days."""
-    import math
 
     from fluctara.cosmic.astrology import Planet, all_positions
 
