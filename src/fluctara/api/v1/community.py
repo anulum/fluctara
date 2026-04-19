@@ -165,20 +165,6 @@ def update_profile(
     return result
 
 
-@router.patch("/profiles/{user_id}")
-def update_profile_for_user(
-    user_id: str,
-    req: UpdateProfileRequest,
-    eng: ORMCommunityEngine = Depends(_engine),
-) -> Any:
-    """Compatibility alias for explicit-user frontend paths."""
-    updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    result = eng.update_profile(user_id, updates)
-    if not result:
-        raise HTTPException(404, "Profile not found")
-    return result
-
-
 @router.post("/profiles/follow")
 def follow_user(
     req: FollowRequest,

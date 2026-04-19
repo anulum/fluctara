@@ -87,18 +87,18 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _humanize(value: str) -> str:
+def _humanise(value: str) -> str:
     return " ".join(part.capitalize() for part in value.replace("-", " ").replace("_", " ").split())
 
 
 def _guess_category(path: str, tags: list[str]) -> str:
     if tags:
-        return _humanize(tags[0])
+        return _humanise(tags[0])
     parts = [part for part in path.split("/") if part]
     if len(parts) >= 3 and parts[0] == "api":
-        return _humanize(parts[2])
+        return _humanise(parts[2])
     if parts:
-        return _humanize(parts[0])
+        return _humanise(parts[0])
     return "General"
 
 
@@ -141,7 +141,7 @@ def _guess_tier(path: str, tags: list[str]) -> str:
 def _describe_route(route: APIRoute, method: str) -> dict[str, Any]:
     path = getattr(route, "path_format", route.path)
     tags = list(getattr(route, "tags", []) or [])
-    summary = route.summary or _humanize(route.name or f"{method} {path}")
+    summary = route.summary or _humanise(route.name or f"{method} {path}")
     description = route.description or ""
     return {
         "method": method,

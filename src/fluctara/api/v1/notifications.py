@@ -106,12 +106,6 @@ def unread_count(user_id: str = Depends(get_current_user_id)) -> Any:
     return {"unread": _get_inmem().unread_count(user_id)}
 
 
-@router.get("/{user_id}/unread_count")
-def unread_count_for_user(user_id: str) -> Any:
-    """Compatibility alias for explicit-user frontend paths."""
-    return {"unread": _get_inmem().unread_count(user_id)}
-
-
 @router.get("/stats")
 def user_stats(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().user_stats(user_id)
@@ -133,13 +127,6 @@ def dismiss(notification_id: str) -> Any:
 
 @router.post("/read_all")
 def mark_all_read(user_id: str = Depends(get_current_user_id)) -> Any:
-    count = _get_inmem().mark_all_read(user_id)
-    return {"marked_read": count}
-
-
-@router.post("/{user_id}/read_all")
-def mark_all_read_for_user(user_id: str) -> Any:
-    """Compatibility alias for explicit-user frontend paths."""
     count = _get_inmem().mark_all_read(user_id)
     return {"marked_read": count}
 

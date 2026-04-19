@@ -100,14 +100,6 @@ async def update_profile(data: dict[str, Any], user_id: str = Depends(get_curren
         eng.update_profile(user_id, data)
 
 
-@router.patch("/profile/{user_id}")
-async def update_profile_for_user(user_id: str, data: dict[str, Any]) -> None:
-    """Compatibility alias for explicit-user frontend paths."""
-    eng = _get_inmem()
-    if hasattr(eng, "update_profile"):
-        eng.update_profile(user_id, data)
-
-
 @router.get("/recommend")
 async def recommend(user_id: str = Depends(get_current_user_id)) -> Any:
     """Recommend personalisation parameters for user."""
@@ -137,14 +129,6 @@ async def set_preferences(
     data: dict[str, Any], user_id: str = Depends(get_current_user_id)
 ) -> None:
     """Set user sound/session preferences."""
-    eng = _get_inmem()
-    if hasattr(eng, "set_preferences"):
-        eng.set_preferences(user_id, data)
-
-
-@router.post("/preferences/{user_id}")
-async def set_preferences_for_user(user_id: str, data: dict[str, Any]) -> None:
-    """Compatibility alias for explicit-user frontend paths."""
     eng = _get_inmem()
     if hasattr(eng, "set_preferences"):
         eng.set_preferences(user_id, data)
