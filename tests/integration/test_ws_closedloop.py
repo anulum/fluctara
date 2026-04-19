@@ -67,3 +67,52 @@ def test_ws_unknown_action():
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
+
+
+def test_ws_ingest_when_idle_returns_null_event():
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "data": {"hrv_coherence": 0.8}})
+        resp = ws.receive_json()
+        assert resp["type"] == "ingested"
+        assert resp["event"] is None
+
+
+def test_ws_ingest_rejects_non_dict_data():
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "data": "not-a-dict"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "object" in resp["msg"]
+
+
+def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch):
+    """When the coordinator yields `adjust_frequency:X`, the WS emits a
+    typed `frequency_update` message in addition to the raw adaptation
+    event."""
+    client = _fresh_client()
+    coord = ws_closedloop_mod._coordinator or ClosedLoopCoordinator()
+    ws_closedloop_mod._coordinator = coord
+
+    def fake_on_data(_data):
+        return {
+            "timestamp": 1234.5,
+            "evs_score": 42.0,
+            "metrics": [],
+            "outcomes": [{"action": "adjust_frequency", "value": 8.5}],
+            "action": "adjust_frequency:8.5",
+        }
+
+    monkeypatch.setattr(coord, "on_data", fake_on_data)
+
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "ingest", "data": {"hrv_coherence": 0.3}})
+        adaptation = ws.receive_json()
+        freq = ws.receive_json()
+
+    assert adaptation["type"] == "adaptation"
+    assert adaptation["event"]["action"] == "adjust_frequency:8.5"
+    assert freq["type"] == "frequency_update"
+    assert freq["target_hz"] == 8.5
+    assert freq["evs_score"] == 42.0
