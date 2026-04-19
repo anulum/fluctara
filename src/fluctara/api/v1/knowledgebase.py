@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Knowledge Base
+"""Knowledge-base search endpoints.
+
+Previously lived alongside CGP in `cgp.py`; split out so each file
+owns a single responsibility (SHARED_CONTEXT rule 10).
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import TYPE_CHECKING, Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from fluctara.intelligence.knowledge import KnowledgeBase
+
+
+kb_router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
+_kb: KnowledgeBase | None = None
+
+
+def _get_kb() -> KnowledgeBase:
+    global _kb
+    if _kb is None:
+        from fluctara.intelligence.knowledge import KnowledgeBase
+
+        _kb = KnowledgeBase()
+    return _kb
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str
+    category: str | None = None
+    limit: int = 10
+
+
+@kb_router.get("/search")
+async def kb_search(q: str, category: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
+    return [asdict(e) for e in _get_kb().search(q, category, limit)]
+
+
+@kb_router.post("/search")
+async def kb_search_post(req: KnowledgeSearchRequest) -> list[dict[str, Any]]:
+    return [asdict(e) for e in _get_kb().search(req.query, req.category, req.limit)]
+
+
+@kb_router.get("/categories")
+async def kb_categories() -> list[str]:
+    return _get_kb().list_categories()
+
+
+@kb_router.get("/{entry_id}")
+async def kb_get(entry_id: str) -> Any:
+    entry = _get_kb().get(entry_id)
+    return asdict(entry) if entry else {"error": "Not found"}
