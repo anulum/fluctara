@@ -64,9 +64,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
             elif action == "ingest":
                 data = msg.get("data", {}) or {}
                 if not isinstance(data, dict):
-                    await ws.send_json(
-                        {"type": "error", "msg": "ingest.data must be an object"}
-                    )
+                    await ws.send_json({"type": "error", "msg": "ingest.data must be an object"})
                     continue
                 event = coord.on_data(data)
                 if event is None:
@@ -76,9 +74,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                 # Surface the adjust_frequency action as a first-class message
                 # so clients do not need to parse the `action` string.
                 action_str = event.get("action", "")
-                if isinstance(action_str, str) and action_str.startswith(
-                    "adjust_frequency:"
-                ):
+                if isinstance(action_str, str) and action_str.startswith("adjust_frequency:"):
                     try:
                         new_hz = float(action_str.split(":", 1)[1])
                     except (ValueError, IndexError):
