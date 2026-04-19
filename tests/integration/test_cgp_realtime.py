@@ -10,11 +10,15 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from fluctara.server import create_app
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _client() -> TestClient:
-    return TestClient(create_app())
+    c = TestClient(create_app())
+    token = create_token("test", _AUTH_SECRET)
+    c.headers["Authorization"] = f"Bearer {token}"
+    return c
 
 
 def test_realtime_status_reports_provider():
