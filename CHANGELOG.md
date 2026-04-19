@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — IDOR hardening (2026-04-17)
+- Predictive `user_id` routes now require token-bound identity; unauthenticated or mismatched callers are rejected
+- Integration coverage at `tests/integration/test_user_path_isolation.py`
+
+### Changed — Repository hygiene (2026-04-17)
+- Dead `user_id` alias handlers removed across analytics, billing, community, developercompat, notifications, personalization, privacy, therapy
+- Helper identifiers normalised to British English
+- `.githooks/pre-push` enforces `Co-Authored-By: Arcane Sapience` trailer on every commit
+
+### Fixed — CI (2026-04-17)
+- `fluctara-analytics::biometric_goal_bonus` rewritten with match guards; resolves 5 × `collapsible_match` lint errors under Rust 1.95 `-D warnings`
+
+### Changed — Actions infrastructure (2026-04-18)
+- `actions/upload-pages-artifact` bumped from v4 to v5
+
 ### Added — Wave 3 Cross-Domain Discovery (2026-03-29)
 - **Discovery Engine** — automated cross-domain correlation finder: spacing effect, circadian response, HRV stratification, habituation curves, frequency response
 - **Session Context Model** — pre-session readiness score (0–100) from sleep, HRV, circadian, stress, spacing, experience
