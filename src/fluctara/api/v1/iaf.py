@@ -32,7 +32,10 @@ COGNITIVE_STATES: list[dict[str, Any]] = [
     {
         "id": "high_alpha",
         "iaf_range": [10.5, 13.0],
-        "description": "Higher-than-population IAF — meditators, athletes, high cognitive performers.",
+        "description": (
+            "Higher-than-population IAF — meditators, athletes, "
+            "high cognitive performers."
+        ),
         "recommended_band_hz": [10.0, 12.5],
     },
 ]
