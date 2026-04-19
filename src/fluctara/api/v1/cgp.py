@@ -54,8 +54,17 @@ async def cgp_transits() -> list[dict[str, Any]]:
 # /cgp/alignments endpoints from CCW_STANDALONE on top of
 # `fluctara.cosmic.astrology.all_positions`. The CCW Babylon integration
 # produced the same response shape by combining current positions +
-# transit harmony + space-weather; we reproduce it without the skyfield
-# dependency.
+# transit harmony + space-weather.
+#
+# HEURISTIC v0 — the coefficients in `cgp_modulation`,
+# `cgp_ccw_modulation`, and `cgp_cosmic_context` (0.08, 0.12, 0.018,
+# 1.5, etc.) are first-pass scaling factors chosen to produce a
+# response in the CCW range, NOT derived from a specific published
+# model. The original CCW `cgp_babylon_integration.CosmicInfluence`
+# module (527 LoC) blends skyfield positions with space-weather
+# K-index and Babylon world-state weightings that we have not yet
+# reproduced. Calibration against CCW output is a TODO before these
+# routes are relied on for any clinical decision.
 
 
 def _harmony_score_from_aspects(aspects: Any) -> float:

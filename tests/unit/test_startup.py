@@ -409,22 +409,55 @@ def test_ws_devices_module_import_defers_device_stack():
     assert all(loaded["after"].values())
 
 
-def test_cgp_module_import_defers_helper_stacks():
+def test_cgp_module_import_defers_engine():
+    """Importing fluctara.api.v1.cgp must not eagerly pull in
+    fluctara.cosmic.cgp — the score/temporal/transit helpers
+    should only import the engine lazily on first call."""
     script = (
         "import sys, json, asyncio; "
-        "targets = ["
-        "'fluctara.cosmic.cgp', "
-        "'fluctara.devices.metabolic.cgm_reports', "
-        "'fluctara.intelligence.coach', "
-        "'fluctara.intelligence.knowledge', "
-        "'fluctara.sessions.group', "
-        "'fluctara.content.educational', "
-        "'fluctara.spaceweather.alerts'"
-        "]; "
         "import fluctara.api.v1.cgp as mod; "
+        "before = 'fluctara.cosmic.cgp' in sys.modules; "
+        "asyncio.run(mod.cgp_score()); "
+        "after = 'fluctara.cosmic.cgp' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded["before"] is False
+    assert loaded["after"] is True
+
+
+def test_split_helper_modules_defer_engines():
+    """Each module extracted from cgp.py (spaceweather alerts, group
+    sessions, educational content, knowledge base, brain coach, CGM
+    reports) must lazy-load its underlying engine only when its first
+    endpoint fires or its `_get_*` helper runs."""
+    script = (
+        "import sys, json, asyncio; "
+        "import fluctara.api.v1.spaceweatheralerts as swa; "
+        "import fluctara.api.v1.groupsessions as gs; "
+        "import fluctara.api.v1.educational as edu; "
+        "import fluctara.api.v1.knowledgebase as kb; "
+        "import fluctara.api.v1.braincoach as bc; "
+        "import fluctara.api.v1.cgmreports as cg; "
+        "targets = ["
+        "'fluctara.spaceweather.alerts', 'fluctara.sessions.group', "
+        "'fluctara.content.educational', 'fluctara.intelligence.knowledge', "
+        "'fluctara.intelligence.coach', 'fluctara.devices.metabolic.cgm_reports'"
+        "]; "
         "before = {name: name in sys.modules for name in targets}; "
-        "asyncio.run(mod.cgp_score()); asyncio.run(mod.sw_evaluate()); "
-        "mod._get_group_mgr(); mod._get_edu(); mod._get_kb(); mod._get_coach(); mod._get_cgm(); "
+        "asyncio.run(swa.sw_evaluate()); "
+        "gs._get_group_mgr(); "
+        "edu._get_edu(); "
+        "kb._get_kb(); "
+        "bc._get_coach(); "
+        "cg._get_cgm(); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
@@ -436,8 +469,12 @@ def test_cgp_module_import_defers_helper_stacks():
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
-    assert all(not value for value in loaded["before"].values())
-    assert all(loaded["after"].values())
+    assert all(not value for value in loaded["before"].values()), (
+        f"engines imported eagerly: {loaded['before']}"
+    )
+    assert all(loaded["after"].values()), (
+        f"engines not loaded after helper calls: {loaded['after']}"
+    )
 
 
 def test_temporal_route_import_defers_engine_stack():
@@ -494,7 +531,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 158, f"expected 158 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 162, f"expected 162 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
