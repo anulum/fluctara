@@ -548,6 +548,22 @@ class TestCGP:
         _assert_json_list(r)
 
 
+class TestChakra:
+    def test_reference_lists_seven_entries(self, client):
+        r = client.get("/api/v1/chakra/frequencies/reference")
+        _assert_json_dict(r, required_keys=("reference", "count"))
+        assert r.json()["count"] == 7
+
+    def test_frequency_lookup_and_mapping(self, client):
+        r = client.get("/api/v1/chakra/4/frequency")
+        _assert_json_dict(r, required_keys=("name", "frequency", "recommended_beat"))
+        assert r.json()["name"] == "Heart"
+
+        m = client.get("/api/v1/chakra/scpn/mapping")
+        _assert_json_dict(m, required_keys=("mapping", "layers_with_chakra", "domains"))
+        assert len(m.json()["mapping"]) == 16
+
+
 class TestSpaceWeather:
     def test_current_has_kp_schumann_wind(self, client):
         r = client.get("/api/v1/spaceweather/current")
@@ -1149,7 +1165,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 159, f"Expected 159 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 160, f"Expected 160 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
