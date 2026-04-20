@@ -433,6 +433,28 @@ def test_cgp_module_import_defers_engine() -> None:
     assert loaded["after"] is True
 
 
+def test_thetagamma_module_import_is_lightweight() -> None:
+    """Importing fluctara.api.v1.thetagamma must not eagerly pull in
+    fluctara.protocols.theta_gamma."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.thetagamma as mod; "
+        "before = 'fluctara.protocols.theta_gamma' in sys.modules; "
+        "mod.theta_gamma_service.get_protocols(); "
+        "after = 'fluctara.protocols.theta_gamma' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": False}
+
+
 def test_spaceweatheralerts_defers_engine() -> None:
     """`fluctara.api.v1.spaceweatheralerts` must not import the
     numpy/scipy-backed `spaceweather.alerts` engine at module-load
@@ -620,7 +642,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 158, f"expected 158 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 159, f"expected 159 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
