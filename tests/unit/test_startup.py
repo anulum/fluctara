@@ -409,24 +409,17 @@ def test_ws_devices_module_import_defers_device_stack():
     assert all(loaded["after"].values())
 
 
-def test_cgp_module_import_defers_helper_stacks():
+def test_cgp_module_import_defers_engine() -> None:
+    """Importing fluctara.api.v1.cgp must not eagerly pull in
+    fluctara.cosmic.cgp — the score/temporal/transit helpers
+    should only import the engine lazily on first call."""
     script = (
         "import sys, json, asyncio; "
-        "targets = ["
-        "'fluctara.cosmic.cgp', "
-        "'fluctara.devices.metabolic.cgm_reports', "
-        "'fluctara.intelligence.coach', "
-        "'fluctara.intelligence.knowledge', "
-        "'fluctara.sessions.group', "
-        "'fluctara.content.educational', "
-        "'fluctara.spaceweather.alerts'"
-        "]; "
         "import fluctara.api.v1.cgp as mod; "
-        "before = {name: name in sys.modules for name in targets}; "
-        "asyncio.run(mod.cgp_score()); asyncio.run(mod.sw_evaluate()); "
-        "mod._get_group_mgr(); mod._get_edu(); mod._get_kb(); mod._get_coach(); mod._get_cgm(); "
-        "after = {name: name in sys.modules for name in targets}; "
-        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+        "before = 'fluctara.cosmic.cgp' in sys.modules; "
+        "asyncio.run(mod.cgp_score()); "
+        "after = 'fluctara.cosmic.cgp' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -436,8 +429,141 @@ def test_cgp_module_import_defers_helper_stacks():
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
-    assert all(not value for value in loaded["before"].values())
-    assert all(loaded["after"].values())
+    assert loaded["before"] is False
+    assert loaded["after"] is True
+
+
+def test_spaceweatheralerts_defers_engine() -> None:
+    """`fluctara.api.v1.spaceweatheralerts` must not import the
+    numpy/scipy-backed `spaceweather.alerts` engine at module-load
+    time — only on first endpoint invocation."""
+    script = (
+        "import sys, json, asyncio; "
+        "import fluctara.api.v1.spaceweatheralerts as mod; "
+        "before = 'fluctara.spaceweather.alerts' in sys.modules; "
+        "asyncio.run(mod.sw_evaluate()); "
+        "after = 'fluctara.spaceweather.alerts' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_groupsessions_defers_engine() -> None:
+    """`fluctara.api.v1.groupsessions` must not import
+    `fluctara.sessions.group` until `_get_group_mgr()` fires."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.groupsessions as mod; "
+        "before = 'fluctara.sessions.group' in sys.modules; "
+        "mod._get_group_mgr(); "
+        "after = 'fluctara.sessions.group' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_educational_defers_engine() -> None:
+    """`fluctara.api.v1.educational` must not import
+    `fluctara.content.educational` until `_get_edu()` fires."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.educational as mod; "
+        "before = 'fluctara.content.educational' in sys.modules; "
+        "mod._get_edu(); "
+        "after = 'fluctara.content.educational' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_knowledgebase_defers_engine() -> None:
+    """`fluctara.api.v1.knowledgebase` must not import
+    `fluctara.intelligence.knowledge` until `_get_kb()` fires."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.knowledgebase as mod; "
+        "before = 'fluctara.intelligence.knowledge' in sys.modules; "
+        "mod._get_kb(); "
+        "after = 'fluctara.intelligence.knowledge' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_braincoach_defers_engine() -> None:
+    """`fluctara.api.v1.braincoach` must not import
+    `fluctara.intelligence.coach` until `_get_coach()` fires."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.braincoach as mod; "
+        "before = 'fluctara.intelligence.coach' in sys.modules; "
+        "mod._get_coach(); "
+        "after = 'fluctara.intelligence.coach' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_cgmreports_defers_engine() -> None:
+    """`fluctara.api.v1.cgmreports` must not import
+    `fluctara.devices.metabolic.cgm_reports` until `_get_cgm()` fires."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.cgmreports as mod; "
+        "before = 'fluctara.devices.metabolic.cgm_reports' in sys.modules; "
+        "mod._get_cgm(); "
+        "after = 'fluctara.devices.metabolic.cgm_reports' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
 
 
 def test_temporal_route_import_defers_engine_stack():
