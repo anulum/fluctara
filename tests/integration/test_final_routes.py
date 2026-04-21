@@ -1230,6 +1230,22 @@ class TestVisualRoutes:
 
 
 # ---------------------------------------------------------------------------
+# api/v1/analyticscharts.py — charts, summaries, user aliases
+# ---------------------------------------------------------------------------
+
+
+class TestAnalyticsChartsRoutes:
+    """Analytics charts routes are dashboard wrappers. Verify route registration."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/analytics/charts" in routes
+        assert "/api/v1/analytics/charts/available" in routes
+        assert "/api/v1/analytics/users/{user_id}/metrics" in routes
+        assert "/api/v1/analytics/users/{user_id}/frequency-distribution" in routes
+
+
+# ---------------------------------------------------------------------------
 # api/v1/marketplace.py — lines 100, 112, 120, 162, 173, 190
 # ---------------------------------------------------------------------------
 

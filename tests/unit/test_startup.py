@@ -748,7 +748,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 166, f"expected 166 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 167, f"expected 167 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
@@ -813,3 +813,24 @@ def test_visual_route_import_defers_engine() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded == {"after": True, "before": False}
+
+
+def test_analyticscharts_route_import_defers_engine() -> None:
+    script = (
+        "import sys, json; "
+        "target = 'fluctara.analytics.orm_engine'; "
+        "import fluctara.api.v1.analyticscharts as mod; "
+        "before = target in sys.modules; "
+        "mod.get_available_charts(); "
+        "after = target in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"after": False, "before": False}
