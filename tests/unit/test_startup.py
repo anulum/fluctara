@@ -748,7 +748,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 164, f"expected 164 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 165, f"expected 165 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
@@ -765,3 +765,30 @@ def test_registry_lazy_entries_are_not_preloaded():
         assert hasattr(lazy, "_module"), "LazyRouter missing _module"
         assert hasattr(lazy, "_attr"), "LazyRouter missing _attr"
         assert hasattr(lazy, "load"), "LazyRouter missing load()"
+
+
+def test_progress_route_import_defers_engines() -> None:
+    script = (
+        "import sys, json; "
+        "targets = ["
+        "'fluctara.analytics.orm_engine', "
+        "'fluctara.gamification.orm_engine', "
+        "'fluctara.db.persistent'"
+        "]; "
+        "import fluctara.api.v1.progress as mod; "
+        "loaded = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps(loaded, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {
+        "fluctara.analytics.orm_engine": False,
+        "fluctara.db.persistent": False,
+        "fluctara.gamification.orm_engine": False,
+    }

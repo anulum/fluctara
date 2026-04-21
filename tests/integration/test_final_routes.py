@@ -1200,6 +1200,21 @@ class TestGamificationRoutes:
 
 
 # ---------------------------------------------------------------------------
+# api/v1/progress.py — summary, achievements, level
+# ---------------------------------------------------------------------------
+
+
+class TestProgressRoutes:
+    """Progress routes are compatibility wrappers over gamification and analytics."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/progress/summary" in routes
+        assert "/api/v1/progress/achievements" in routes
+        assert "/api/v1/progress/level" in routes
+
+
+# ---------------------------------------------------------------------------
 # api/v1/marketplace.py — lines 100, 112, 120, 162, 173, 190
 # ---------------------------------------------------------------------------
 
