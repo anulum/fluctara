@@ -49,6 +49,7 @@ When marking `DONE`, add:
 - `stochasticbitstream.py` is already represented by `src/fluctara/api/v1/scpn.py` plus `src/fluctara/scpn/bridge.py`.
 - `lif.py` has been added on `main` and is now represented by `src/fluctara/api/v1/lif.py`.
 - `chakraassessmentsession.py` has been added on `main` and is now represented by `src/fluctara/api/v1/chakraassessmentsession.py`.
+- `phase6a.py` subrouters are now exposed through logical wrappers `eeg.py`, `gamma.py`, and `effectiveness.py`; the underlying monolith split remains pending.
 - `wearablescompat.py` and `phase6a.py` already exist; the remaining work there is split / cleanup, not first-time porting.
 - `/generate-*` aliases and WebSocket compatibility aliases are still pending.
 
