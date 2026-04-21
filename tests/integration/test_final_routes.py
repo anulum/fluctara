@@ -830,6 +830,20 @@ class TestImmersiveRoutes:
 
 
 # ---------------------------------------------------------------------------
+# api/v1/bodyatlas.py — route registration
+# ---------------------------------------------------------------------------
+
+
+class TestBodyAtlasRoutes:
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/body-atlas/chakras" in routes
+        assert "/api/v1/body-atlas/meridians" in routes
+        assert "/api/v1/body-atlas/acupoints" in routes
+        assert "/api/v1/body-atlas/scpn-mapping/{layer}" in routes
+
+
+# ---------------------------------------------------------------------------
 # api/v1/mobile.py — lines 32, 87-88, 96-97, 111-112, 118, 135-136
 # ---------------------------------------------------------------------------
 
