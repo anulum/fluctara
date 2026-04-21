@@ -1215,6 +1215,21 @@ class TestProgressRoutes:
 
 
 # ---------------------------------------------------------------------------
+# api/v1/visual.py — configure, sync, patterns
+# ---------------------------------------------------------------------------
+
+
+class TestVisualRoutes:
+    """Visual entrainment routes are controller-backed. Verify route registration."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/visual/configure" in routes
+        assert "/api/v1/visual/sync" in routes
+        assert "/api/v1/visual/patterns" in routes
+
+
+# ---------------------------------------------------------------------------
 # api/v1/marketplace.py — lines 100, 112, 120, 162, 173, 190
 # ---------------------------------------------------------------------------
 

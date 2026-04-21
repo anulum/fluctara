@@ -748,7 +748,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 165, f"expected 165 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 166, f"expected 166 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()
@@ -792,3 +792,24 @@ def test_progress_route_import_defers_engines() -> None:
         "fluctara.db.persistent": False,
         "fluctara.gamification.orm_engine": False,
     }
+
+
+def test_visual_route_import_defers_engine() -> None:
+    script = (
+        "import sys, json; "
+        "target = 'fluctara.visualization.entrainment'; "
+        "import fluctara.api.v1.visual as mod; "
+        "before = target in sys.modules; "
+        "mod._lazy(); "
+        "after = target in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"after": True, "before": False}
