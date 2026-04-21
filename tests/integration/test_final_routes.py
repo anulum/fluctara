@@ -337,6 +337,19 @@ class TestProtocolRoutes:
         assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
 
 
+class TestANSRoutes:
+    def test_ans_protocol_catalogue_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/ans/protocols" in routes
+
+    def test_ans_session_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/ans/session/start" in routes
+        assert "/api/v1/ans/session/{session_id}/advance" in routes
+        assert "/api/v1/ans/session/{session_id}/status" in routes
+        assert "/api/v1/ans/session/{session_id}/end" in routes
+
+
 # ---------------------------------------------------------------------------
 # api/v1/evs.py — lines 30-31, 55, 64, 73, 83, 93, 104-108, 117, 126, 139, 147, 155
 # ---------------------------------------------------------------------------

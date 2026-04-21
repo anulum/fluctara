@@ -278,6 +278,21 @@ class TestEntrainment:
         iaf = r.json()["iaf_hz"]
         assert 7.0 <= iaf <= 13.0  # physiological range
 
+    def test_ans_catalogue_and_classify(self, client):
+        r = client.get("/api/v1/ans/protocols")
+        assert r.status_code == 200
+        assert len(r.json()["protocols"]) == 5
+
+        c = client.get("/api/v1/ans/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70")
+        assert c.status_code == 200
+        assert c.json()["ans_state"] in {
+            "balanced",
+            "parasympathetic",
+            "sympathetic",
+            "vagal_tone",
+            "stress_recovery",
+        }
+
 
 # ======================================================================
 # 7. EVS (Rust-dependent)
@@ -1189,7 +1204,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 162, f"Expected 162 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 163, f"Expected 163 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
