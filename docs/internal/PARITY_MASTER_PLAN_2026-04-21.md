@@ -1,7 +1,7 @@
 # Fluctara Parity Master Plan
 
 **Status:** active tracker
-**Baseline verified:** backend `main` has `170` REST routers and `14` WebSocket routers as of 2026-04-21
+**Baseline verified:** backend `main` has `171` REST routers and `14` WebSocket routers as of 2026-04-21
 **Purpose:** one canonical plan for backend parity, frontend parity, cross-wiring, and later architecture cleanup
 
 This file is the working tracker. Update it as parity lands. Keep the older audit and handover docs for history only.
@@ -35,6 +35,7 @@ When marking `DONE`, add:
 - ANS
 - HRV extras
 - LIF
+- Chakra assessment session
 - Progress
 - Visual
 - Analytics charts
@@ -47,7 +48,7 @@ When marking `DONE`, add:
 - `biometricloop.py` is already represented by `src/fluctara/api/v1/biometrics.py` and its `/api/v1/biometrics/loop/*` routes.
 - `stochasticbitstream.py` is already represented by `src/fluctara/api/v1/scpn.py` plus `src/fluctara/scpn/bridge.py`.
 - `lif.py` has been added on `main` and is now represented by `src/fluctara/api/v1/lif.py`.
-- `chakraassessmentsession.py` is still missing as a dedicated backend surface.
+- `chakraassessmentsession.py` has been added on `main` and is now represented by `src/fluctara/api/v1/chakraassessmentsession.py`.
 - `wearablescompat.py` and `phase6a.py` already exist; the remaining work there is split / cleanup, not first-time porting.
 - `/generate-*` aliases and WebSocket compatibility aliases are still pending.
 
@@ -58,7 +59,7 @@ When marking `DONE`, add:
 | `lif.py` | DONE | commit `80f50a2`; verified with `./.venv/bin/ruff check src/fluctara/api/v1/lif.py src/fluctara/api/v1/registry.py tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py`, `./.venv/bin/ruff format --check src/fluctara/api/v1/lif.py src/fluctara/api/v1/registry.py tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py`, `./.venv/bin/mypy src/fluctara/api/v1/lif.py tests/integration/test_lif_module.py`, and `./.venv/bin/pytest tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py -q -k 'lif or test_rest_router_count or test_routes_registered or test_lif_routes_exist'`; session log `.coordination/sessions/CCW/codex_2026-04-21T1002_lif_parity_router.md` |
 | `biometricloop.py` | TODO | legacy biometric loop surface already covered by `/api/v1/biometrics/loop/*` |
 | `stochasticbitstream.py` | TODO | legacy stochastic bitstream surface already covered by `scpn.py` and `scpn.bridge` |
-| `chakraassessmentsession.py` | TODO | legacy chakra assessment/session surface |
+| `chakraassessmentsession.py` | DONE | commit `2658c10`; verified with `./.venv/bin/ruff check src/fluctara/api/v1/chakraassessmentsession.py src/fluctara/api/v1/registry.py tests/integration/test_chakraassessmentsession_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py docs/internal/PARITY_MASTER_PLAN_2026-04-21.md`, `./.venv/bin/ruff format --check src/fluctara/api/v1/chakraassessmentsession.py src/fluctara/api/v1/registry.py tests/integration/test_chakraassessmentsession_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py`, `./.venv/bin/mypy src/fluctara/api/v1/chakraassessmentsession.py tests/integration/test_chakraassessmentsession_module.py`, and `./.venv/bin/pytest tests/integration/test_chakraassessmentsession_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py -q -k 'chakraassessmentsession or test_rest_router_count or test_routes_registered or test_session_lifecycle_routes_exist'`; session log `.coordination/sessions/CCW/codex_2026-04-21T1106_chakra_assessment_session_parity.md` |
 | `wearablescompat.py` split | TODO | present, split by responsibility if still monolithic |
 | `phase6a.py` split | TODO | present, split by responsibility if still monolithic |
 | `/generate-*` aliases | TODO | keep backward compatibility while parity is completed |
