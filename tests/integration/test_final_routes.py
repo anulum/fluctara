@@ -595,6 +595,8 @@ class TestPersonalizationRoutes:
         """Cover lines 134-137. ORM-backed."""
         routes = {r.path for r in client.app.routes}
         assert "/api/v1/personalization/questionnaires/{template_id}" in routes
+        assert "/api/v1/personalization/questionnaires/responses" in routes
+        assert "/api/v1/personalization/questionnaires/recommended-battery" in routes
 
 
 # ---------------------------------------------------------------------------
