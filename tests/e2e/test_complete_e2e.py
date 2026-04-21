@@ -564,6 +564,18 @@ class TestChakra:
         assert len(m.json()["mapping"]) == 16
 
 
+class TestCircadian:
+    def test_chronotypes_non_empty(self, client):
+        r = client.get("/api/v1/circadian/chronotypes")
+        _assert_json_dict(r, required_keys=("chronotypes", "count"))
+        assert r.json()["count"] == 5
+
+    def test_phases_non_empty(self, client):
+        r = client.get("/api/v1/circadian/phases")
+        _assert_json_dict(r, required_keys=("phases", "count"))
+        assert r.json()["count"] == 8
+
+
 class TestSpaceWeather:
     def test_current_has_kp_schumann_wind(self, client):
         r = client.get("/api/v1/spaceweather/current")
@@ -1165,7 +1177,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 160, f"Expected 160 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 161, f"Expected 161 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
