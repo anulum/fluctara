@@ -34,6 +34,7 @@ When marking `DONE`, add:
 - CGP split routers and follow-on temporal / IAF / theta-gamma / chakra / circadian / questionnaire work
 - ANS
 - HRV extras
+- LIF
 - Progress
 - Visual
 - Analytics charts
@@ -45,7 +46,7 @@ When marking `DONE`, add:
 
 - `biometricloop.py` is already represented by `src/fluctara/api/v1/biometrics.py` and its `/api/v1/biometrics/loop/*` routes.
 - `stochasticbitstream.py` is already represented by `src/fluctara/api/v1/scpn.py` plus `src/fluctara/scpn/bridge.py`.
-- `lif.py` is the next real missing backend surface and is being added in this session.
+- `lif.py` has been added on `main` and is now represented by `src/fluctara/api/v1/lif.py`.
 - `chakraassessmentsession.py` is still missing as a dedicated backend surface.
 - `wearablescompat.py` and `phase6a.py` already exist; the remaining work there is split / cleanup, not first-time porting.
 - `/generate-*` aliases and WebSocket compatibility aliases are still pending.
@@ -54,7 +55,7 @@ When marking `DONE`, add:
 
 | Item | Status | Notes |
 |---|---|---|
-| `lif.py` | IN_PROGRESS | router and tests added locally; awaiting commit |
+| `lif.py` | DONE | commit `80f50a2`; verified with `./.venv/bin/ruff check src/fluctara/api/v1/lif.py src/fluctara/api/v1/registry.py tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py`, `./.venv/bin/ruff format --check src/fluctara/api/v1/lif.py src/fluctara/api/v1/registry.py tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py`, `./.venv/bin/mypy src/fluctara/api/v1/lif.py tests/integration/test_lif_module.py`, and `./.venv/bin/pytest tests/integration/test_lif_module.py tests/integration/test_final_routes.py tests/unit/test_startup.py tests/e2e/test_complete_e2e.py -q -k 'lif or test_rest_router_count or test_routes_registered or test_lif_routes_exist'`; session log `.coordination/sessions/CCW/codex_2026-04-21T1002_lif_parity_router.md` |
 | `biometricloop.py` | TODO | legacy biometric loop surface already covered by `/api/v1/biometrics/loop/*` |
 | `stochasticbitstream.py` | TODO | legacy stochastic bitstream surface already covered by `scpn.py` and `scpn.bridge` |
 | `chakraassessmentsession.py` | TODO | legacy chakra assessment/session surface |
