@@ -168,6 +168,26 @@ def test_sessions_route_import_defers_session_store():
     assert loaded == {"before": False, "after": True}
 
 
+def test_lif_route_import_defers_heavy_stack():
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.lif as mod; "
+        "before = 'numpy' in sys.modules; "
+        "mod.LIFNeuronEntrainment().simulate_entrainment(10.0, duration_s=0.2, amplitude=0.5); "
+        "after = 'numpy' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": False}
+
+
 def test_intelligence_route_import_defers_heavy_modules():
     script = (
         "import sys, json; "
@@ -788,7 +808,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 169, f"expected 169 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 170, f"expected 170 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()

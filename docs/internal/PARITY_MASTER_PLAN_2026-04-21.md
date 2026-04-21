@@ -1,7 +1,7 @@
 # Fluctara Parity Master Plan
 
 **Status:** active tracker
-**Baseline verified:** backend `main` has `169` REST routers and `14` WebSocket routers as of 2026-04-21
+**Baseline verified:** backend `main` has `170` REST routers and `14` WebSocket routers as of 2026-04-21
 **Purpose:** one canonical plan for backend parity, frontend parity, cross-wiring, and later architecture cleanup
 
 This file is the working tracker. Update it as parity lands. Keep the older audit and handover docs for history only.
@@ -41,16 +41,25 @@ When marking `DONE`, add:
 - Profiles export
 - SCPN frequency catalogue routes
 
+### Audit findings
+
+- `biometricloop.py` is already represented by `src/fluctara/api/v1/biometrics.py` and its `/api/v1/biometrics/loop/*` routes.
+- `stochasticbitstream.py` is already represented by `src/fluctara/api/v1/scpn.py` plus `src/fluctara/scpn/bridge.py`.
+- `lif.py` is the next real missing backend surface and is being added in this session.
+- `chakraassessmentsession.py` is still missing as a dedicated backend surface.
+- `wearablescompat.py` and `phase6a.py` already exist; the remaining work there is split / cleanup, not first-time porting.
+- `/generate-*` aliases and WebSocket compatibility aliases are still pending.
+
 ### Remaining named backend gaps
 
 | Item | Status | Notes |
 |---|---|---|
-| `lif.py` | TODO | legacy low-intensity field surface |
-| `biometricloop.py` | TODO | legacy biometric loop surface |
-| `stochasticbitstream.py` | TODO | legacy stochastic bitstream surface |
+| `lif.py` | IN_PROGRESS | router and tests added locally; awaiting commit |
+| `biometricloop.py` | TODO | legacy biometric loop surface already covered by `/api/v1/biometrics/loop/*` |
+| `stochasticbitstream.py` | TODO | legacy stochastic bitstream surface already covered by `scpn.py` and `scpn.bridge` |
 | `chakraassessmentsession.py` | TODO | legacy chakra assessment/session surface |
-| `wearablescompat.py` split | TODO | split by responsibility if still monolithic |
-| `phase6a.py` split | TODO | split by responsibility if still monolithic |
+| `wearablescompat.py` split | TODO | present, split by responsibility if still monolithic |
+| `phase6a.py` split | TODO | present, split by responsibility if still monolithic |
 | `/generate-*` aliases | TODO | keep backward compatibility while parity is completed |
 | WebSocket compatibility aliases | TODO | keep parity with CCW event flows |
 

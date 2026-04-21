@@ -350,6 +350,14 @@ class TestANSRoutes:
         assert "/api/v1/ans/session/{session_id}/end" in routes
 
 
+class TestLIFRoutes:
+    def test_lif_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/lif/simulate-entrainment" in routes
+        assert "/api/v1/lif/frequency-response" in routes
+        assert "/api/v1/lif/brainwave-entrainment" in routes
+
+
 class TestHRVExtrasRoutes:
     def test_hrv_scan_route_exists(self, client):
         routes = {r.path for r in client.app.routes}
