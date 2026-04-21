@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Body, HTTPException, Query
 
 try:
-    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg
+    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg  # type: ignore[import-untyped]
 
     _HAS_RUST = True
 except ImportError:

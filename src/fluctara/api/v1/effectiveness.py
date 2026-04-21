@@ -5,10 +5,91 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Effectiveness
-"""Logical-name wrapper for the legacy effectiveness compatibility router."""
+"""Effectiveness compatibility routes exposed under a logical module name."""
 
 from __future__ import annotations
 
-from fluctara.api.v1.phase6a import effectiveness_router
+from typing import Any
 
-router = effectiveness_router
+from fastapi import APIRouter, Query
+
+from fluctara.api.v1.phase6a import (
+    BaselineRequest,
+    EffectivenessCalculateRequest,
+    StoredBaseline,
+    _get_effectiveness_service,
+)
+
+router = APIRouter(prefix="/api/v2/effectiveness", tags=["Objective Effectiveness"])
+
+
+@router.get("/metrics")
+def list_effectiveness_metrics() -> dict[str, Any]:
+    return {"metrics": _get_effectiveness_service().get_metric_definitions()}
+
+
+@router.get("/levels")
+def list_effectiveness_levels() -> dict[str, Any]:
+    return {"levels": _get_effectiveness_service().get_effectiveness_levels()}
+
+
+@router.get("/goals")
+def list_session_goals() -> dict[str, Any]:
+    return {"goals": _get_effectiveness_service().get_goal_options()}
+
+
+@router.post("/baseline")
+def set_user_baseline(request: BaselineRequest) -> dict[str, Any]:
+    baseline = StoredBaseline(
+        heart_rate_avg=request.heart_rate_avg,
+        heart_rate_std=request.heart_rate_std,
+        hrv_rmssd=request.hrv_rmssd,
+        hrv_sdnn=request.hrv_sdnn,
+        stress_index=request.stress_index,
+        coherence_ratio=request.coherence_ratio,
+        alpha_power=request.alpha_power,
+        theta_power=request.theta_power,
+        beta_power=request.beta_power,
+        gamma_power=request.gamma_power,
+        dominant_band=request.dominant_band,
+    )
+    _get_effectiveness_service().set_baseline(request.user_id, baseline)
+    return {"success": True, "user_id": request.user_id, "baseline": baseline.to_dict()}
+
+
+@router.get("/baseline/{user_id}")
+def get_user_baseline(user_id: str) -> dict[str, Any]:
+    baseline = _get_effectiveness_service().get_baseline(user_id)
+    if baseline is None:
+        return {"user_id": user_id, "has_baseline": False, "baseline": None}
+    return {"user_id": user_id, "has_baseline": True, "baseline": baseline.to_dict()}
+
+
+@router.post("/calculate")
+def calculate_effectiveness(request: EffectivenessCalculateRequest) -> dict[str, Any]:
+    score = _get_effectiveness_service().calculate_session_effectiveness(
+        session_id=request.session_id,
+        user_id=request.user_id,
+        measurements=request.measurements,
+        session_data=request.session_data,
+        goal=request.goal,
+    )
+    return score.to_dict()
+
+
+@router.get("/session/{session_id}")
+def get_session_effectiveness(session_id: str) -> dict[str, Any]:
+    score = _get_effectiveness_service().get_session_score(session_id)
+    if score is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail=f"No score found for session: {session_id}")
+    return score.to_dict()
+
+
+@router.get("/statistics/{user_id}")
+def get_effectiveness_statistics(
+    user_id: str,
+    limit: int = Query(default=10, ge=1, le=100),
+) -> dict[str, Any]:
+    return _get_effectiveness_service().get_user_statistics(user_id, limit)
