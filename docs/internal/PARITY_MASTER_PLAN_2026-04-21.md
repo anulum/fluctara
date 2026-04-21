@@ -1,0 +1,127 @@
+# Fluctara Parity Master Plan
+
+**Status:** active tracker
+**Baseline verified:** backend `main` has `169` REST routers and `14` WebSocket routers as of 2026-04-21
+**Purpose:** one canonical plan for backend parity, frontend parity, cross-wiring, and later architecture cleanup
+
+This file is the working tracker. Update it as parity lands. Keep the older audit and handover docs for history only.
+
+## Order
+
+1. Backend material parity
+2. Frontend parity
+3. Cross-wiring
+4. Architecture and naming cleanup
+
+Do not start step 4 until steps 1-3 are materially complete.
+
+## Status Legend
+
+- `TODO` - not started
+- `IN_PROGRESS` - being worked now
+- `BLOCKED` - blocked by a missing dependency, upstream gap, or unresolved design choice
+- `DONE` - committed on `main` and verified
+
+When marking `DONE`, add:
+- commit hash
+- verification command(s)
+- session log path
+
+## Backend Material Parity
+
+### Done on `main`
+
+- CGP split routers and follow-on temporal / IAF / theta-gamma / chakra / circadian / questionnaire work
+- ANS
+- HRV extras
+- Progress
+- Visual
+- Analytics charts
+- Body atlas
+- Profiles export
+- SCPN frequency catalogue routes
+
+### Remaining named backend gaps
+
+| Item | Status | Notes |
+|---|---|---|
+| `lif.py` | TODO | legacy low-intensity field surface |
+| `biometricloop.py` | TODO | legacy biometric loop surface |
+| `stochasticbitstream.py` | TODO | legacy stochastic bitstream surface |
+| `chakraassessmentsession.py` | TODO | legacy chakra assessment/session surface |
+| `wearablescompat.py` split | TODO | split by responsibility if still monolithic |
+| `phase6a.py` split | TODO | split by responsibility if still monolithic |
+| `/generate-*` aliases | TODO | keep backward compatibility while parity is completed |
+| WebSocket compatibility aliases | TODO | keep parity with CCW event flows |
+
+### Backend completion rule
+
+If a legacy module cannot import because a dependency is missing:
+- still add the FLUCTARA router path
+- still register it lazily in `src/fluctara/api/v1/registry.py`
+- still add tests that prove the route exists or that the blocker is explicit
+- still record the blocker in the session log
+
+## Frontend Parity
+
+### Highest-priority surface areas
+
+| Item | Status | Notes |
+|---|---|---|
+| `body-atlas-3d` | TODO | `/app/atlas` depth pass |
+| `ai-coach` | TODO | `/app/ai` depth pass |
+| `coherence-journey` | TODO | `/app/coherence` depth pass |
+| `phase51-cymatics-panel` | TODO | `/app/cymatics` depth pass |
+| `heartmath-coherence-panel` | TODO | `/app/biometrics` subsurface |
+| `vibrana-geometry` | TODO | `/app/vibrana` depth pass |
+| `webxr-integration` | TODO | `/app/xr` depth pass |
+| `multiperson-session-ui` | TODO | `/app/multiperson` depth pass |
+| `gamification` | TODO | `/app/gamification` depth pass |
+| `social-features` | TODO | `/app/community` depth pass |
+| `rag-knowledge-browser` | TODO | new route |
+| `theta-gamma-coupling-viz` | TODO | new route + backend coupling |
+| `arsis-controller` + `arsis-visualization` | TODO | new route surface |
+| `babylon-temporal-dashboard` | TODO | `/app/cgp` tab |
+| `closed-loop-visualization` | TODO | `/app/closedloop-dashboard` |
+
+### Frontend parity rule
+
+Build the route, state machine, and API contract first.
+Only then deepen visuals and interaction details.
+
+## Cross-Wiring
+
+### Pending integration seams
+
+- audio chunking and seamless generator path
+- biometric live feed to player/control surfaces
+- atlas / analytics / progress / personalization coordination
+- WebSocket event flows
+- backend alias paths to frontend route consumers
+- v1 / v2 / v3 compatibility alignment
+
+### Cross-wiring rule
+
+Do not add a frontend surface that depends on a backend contract that is still only implied in a branch or a stale doc.
+Wire against `main` only.
+
+## Architecture and Naming Cleanup
+
+Only after backend parity, frontend parity, and cross-wiring are all materially complete:
+
+- normalise route names
+- collapse versioned aliases where safe
+- remove redundant compatibility wrappers
+- standardise module naming around the actual responsibility
+- keep legacy aliases until the replacement path is proven by tests
+
+## Progress Updates
+
+Future agents should update this file with small, explicit changes:
+
+- change status from `TODO` to `IN_PROGRESS`, `BLOCKED`, or `DONE`
+- cite the commit hash when done
+- cite the exact test command used
+- add the new session log path
+
+Do not rewrite this plan wholesale unless the scope changes. Append new progress and keep the history readable.
