@@ -350,6 +350,16 @@ class TestANSRoutes:
         assert "/api/v1/ans/session/{session_id}/end" in routes
 
 
+class TestHRVExtrasRoutes:
+    def test_hrv_scan_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/hrv/scan" in routes
+
+    def test_hrv_adjust_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/hrv/adjust" in routes
+
+
 # ---------------------------------------------------------------------------
 # api/v1/evs.py — lines 30-31, 55, 64, 73, 83, 93, 104-108, 117, 126, 139, 147, 155
 # ---------------------------------------------------------------------------
