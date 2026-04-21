@@ -493,6 +493,52 @@ def test_cgp_module_import_defers_engine() -> None:
     assert loaded["after"] is True
 
 
+def test_cgp_temporal_routes_defer_astrology() -> None:
+    """The verified temporal routes must keep astrology imports lazy."""
+    script = (
+        "import sys, json, asyncio; "
+        "from datetime import datetime, UTC; "
+        "import fluctara.api.v1.cgp as mod; "
+        "request = mod.NatalChartRequest("
+        "natal_datetime=datetime(2026, 4, 21, 12, 0, tzinfo=UTC), "
+        "latitude=46.95, longitude=7.45); "
+        "before = 'fluctara.cosmic.astrology' in sys.modules; "
+        "asyncio.run(mod.cgp_temporal_natal_chart(request)); "
+        "after = 'fluctara.cosmic.astrology' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
+def test_cgp_space_weather_proxy_defer_engine() -> None:
+    """The CGP space-weather proxy must not import the engine until called."""
+    script = (
+        "import sys, json, asyncio; "
+        "import fluctara.api.v1.cgp as mod; "
+        "before = 'fluctara.spaceweather.engine' in sys.modules; "
+        "asyncio.run(mod.cgp_realtime_space_weather()); "
+        "after = 'fluctara.spaceweather.engine' in sys.modules; "
+        "print(json.dumps({'before': before, 'after': after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {"before": False, "after": True}
+
+
 def test_thetagamma_module_import_is_lightweight() -> None:
     """Importing fluctara.api.v1.thetagamma must not eagerly pull in
     fluctara.protocols.theta_gamma."""
