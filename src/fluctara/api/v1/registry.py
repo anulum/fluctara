@@ -141,6 +141,7 @@ ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.api.v1.multitenant"),
     LazyRouter("fluctara.api.v1.expansion"),
     LazyRouter("fluctara.api.v1.protocolgen"),
+    LazyRouter("fluctara.api.v1.generationcompat"),
     LazyRouter("fluctara.api.v1.reporting"),
     LazyRouter("fluctara.api.v1.collab"),
     LazyRouter("fluctara.api.v1.predictive"),
@@ -218,5 +219,6 @@ WS_ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.ws.lazarus"),
     LazyRouter("fluctara.ws.vibrana"),
     LazyRouter("fluctara.ws.sessions"),
+    LazyRouter("fluctara.ws.compat"),
 ]
 # fmt: on
