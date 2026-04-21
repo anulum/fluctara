@@ -358,6 +358,18 @@ class TestLIFRoutes:
         assert "/api/v1/lif/brainwave-entrainment" in routes
 
 
+class TestChakraAssessmentSessionRoutes:
+    def test_session_lifecycle_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/analytics/session/start" in routes
+        assert "/api/v1/analytics/session/{session_id}" in routes
+        assert "/api/v1/analytics/session/{session_id}/end" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/frequency" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/chakra" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/scpn" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/biofeedback" in routes
+
+
 class TestHRVExtrasRoutes:
     def test_hrv_scan_route_exists(self, client):
         routes = {r.path for r in client.app.routes}

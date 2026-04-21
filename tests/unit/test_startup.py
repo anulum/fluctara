@@ -188,6 +188,28 @@ def test_lif_route_import_defers_heavy_stack():
     assert loaded == {"before": False, "after": False}
 
 
+def test_chakra_assessment_session_route_import_defers_heavy_stack():
+    script = (
+        "import sys, json; "
+        "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.analytics.orm_engine']; "
+        "import fluctara.api.v1.chakraassessmentsession as mod; "
+        "before = {name: name in sys.modules for name in targets}; "
+        "mod.start_session(user_id='u1', preset_id='chakra-a', goal='balance'); "
+        "after = {name: name in sys.modules for name in targets}; "
+        "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert all(not value for value in loaded["before"].values())
+    assert all(not value for value in loaded["after"].values())
+
+
 def test_intelligence_route_import_defers_heavy_modules():
     script = (
         "import sys, json; "
@@ -808,7 +830,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
 def test_registry_load_produces_all_routers():
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 170, f"expected 170 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 171, f"expected 171 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 14, f"expected 14 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()

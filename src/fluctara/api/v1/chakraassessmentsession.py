@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Chakra Assessment Session
+"""Compatibility routes for chakra assessment session analytics."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+
+router = APIRouter(prefix="/api/v1/analytics/session", tags=["analytics", "chakra"])
+
+
+@dataclass(slots=True)
+class ChakraAssessmentSession:
+    session_id: str
+    user_id: str
+    preset_id: str | None
+    goal: str | None
+    started_at: str
+    ended_at: str | None = None
+    rating: int | None = None
+    notes: str = ""
+    outcomes: str = ""
+    logs: list[dict[str, Any]] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "user_id": self.user_id,
+            "preset_id": self.preset_id,
+            "goal": self.goal,
+            "started_at": self.started_at,
+            "ended_at": self.ended_at,
+            "rating": self.rating,
+            "notes": self.notes,
+            "outcomes": self.outcomes,
+            "logs": list(self.logs),
+        }
+
+
+_SESSIONS: dict[str, ChakraAssessmentSession] = {}
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _get_session(session_id: str) -> ChakraAssessmentSession:
+    session = _SESSIONS.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    return session
+
+
+def _create_log(session_id: str, kind: str, payload: dict[str, Any]) -> dict[str, Any]:
+    session = _get_session(session_id)
+    record = {"kind": kind, "timestamp": _now(), **payload}
+    session.logs.append(record)
+    return {"status": "ok", "session_id": session_id, "log": record}
+
+
+@router.post("/start")
+def start_session(
+    user_id: str = "default",
+    preset_id: str | None = None,
+    goal: str | None = None,
+) -> dict[str, Any]:
+    session = ChakraAssessmentSession(
+        session_id=uuid.uuid4().hex[:16],
+        user_id=user_id,
+        preset_id=preset_id,
+        goal=goal,
+        started_at=_now(),
+    )
+    _SESSIONS[session.session_id] = session
+    return {"status": "ok", "session": session.as_dict()}
+
+
+@router.get("/{session_id}")
+def get_session(session_id: str) -> dict[str, Any]:
+    session = _get_session(session_id)
+    return {"status": "ok", "session": session.as_dict()}
+
+
+@router.post("/{session_id}/end")
+def end_session(
+    session_id: str,
+    rating: int | None = None,
+    notes: str = "",
+    outcomes: str = "",
+) -> dict[str, Any]:
+    session = _get_session(session_id)
+    session.ended_at = _now()
+    session.rating = rating
+    session.notes = notes
+    session.outcomes = outcomes
+    return {"status": "ok", "session": session.as_dict()}
+
+
+@router.post("/{session_id}/log/frequency")
+def log_frequency(
+    session_id: str,
+    carrier_freq: float,
+    beat_freq: float,
+    duration_secs: float = 0,
+) -> dict[str, Any]:
+    return _create_log(
+        session_id,
+        "frequency",
+        {
+            "carrier_freq": carrier_freq,
+            "beat_freq": beat_freq,
+            "duration_secs": duration_secs,
+        },
+    )
+
+
+@router.post("/{session_id}/log/chakra")
+def log_chakra(
+    session_id: str,
+    chakra_num: int,
+    duration_secs: float = 0,
+) -> dict[str, Any]:
+    return _create_log(
+        session_id,
+        "chakra",
+        {
+            "chakra_num": chakra_num,
+            "duration_secs": duration_secs,
+        },
+    )
+
+
+@router.post("/{session_id}/log/scpn")
+def log_scpn(session_id: str, layers: str) -> dict[str, Any]:
+    parsed_layers = [int(layer.strip()) for layer in layers.split(",") if layer.strip()]
+    return _create_log(session_id, "scpn", {"layers": parsed_layers})
+
+
+@router.post("/{session_id}/log/biofeedback")
+def log_biofeedback(
+    session_id: str,
+    hrv_coherence: float,
+    brain_state: str = "unknown",
+    arousal: float = 0.5,
+) -> dict[str, Any]:
+    return _create_log(
+        session_id,
+        "biofeedback",
+        {
+            "hrv_coherence": hrv_coherence,
+            "brain_state": brain_state,
+            "arousal": arousal,
+        },
+    )
