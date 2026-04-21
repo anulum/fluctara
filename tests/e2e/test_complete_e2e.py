@@ -576,6 +576,18 @@ class TestCircadian:
         assert r.json()["count"] == 8
 
 
+class TestIAF:
+    def test_states_non_empty(self, client):
+        r = client.get("/api/v1/iaf/cognitive-states")
+        _assert_json_dict(r, required_keys=("cognitive_states", "count"))
+        assert r.json()["count"] == 6
+
+    def test_quick_estimate_shape(self, client):
+        r = client.get("/api/v1/iaf/quick-estimate?age=35&cognitive_state=focus")
+        _assert_json_dict(r, required_keys=("iaf_hz", "bands", "recommendation"))
+        assert r.json()["recommendation"]["state"] == "focus"
+
+
 class TestSpaceWeather:
     def test_current_has_kp_schumann_wind(self, client):
         r = client.get("/api/v1/spaceweather/current")
@@ -1177,7 +1189,7 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 161, f"Expected 161 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 162, f"Expected 162 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
