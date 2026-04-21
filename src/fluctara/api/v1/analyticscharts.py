@@ -12,14 +12,16 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from fluctara.analytics.engine import SessionRecord
-from fluctara.analytics.orm_engine import ORMAnalyticsEngine
 from fluctara.db.deps import Session, get_db
+
+if TYPE_CHECKING:
+    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
@@ -27,6 +29,8 @@ _engine: ORMAnalyticsEngine | None = None
 
 
 def _lazy_engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
+    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+
     global _engine
     if _engine is None:
         _engine = ORMAnalyticsEngine(db=db)

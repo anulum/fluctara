@@ -16,14 +16,7 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
-
-try:
-    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg  # type: ignore[import-untyped]
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.genus import GENUS_PROTOCOL
@@ -43,11 +36,6 @@ from fluctara.protocols.engine import ClinicalProtocolEngine, GammaConfig
 
 if TYPE_CHECKING:
     from fluctara.intelligence.effectiveness import EffectivenessScore as CoreEffectivenessScore
-
-
-eeg_router = APIRouter(prefix="/api/v2/eeg", tags=["EEG Integration"])
-gamma_router = APIRouter(prefix="/api/v2/gamma", tags=["40Hz Gamma Protocol"])
-effectiveness_router = APIRouter(prefix="/api/v2/effectiveness", tags=["Objective Effectiveness"])
 
 
 _BANDS: tuple[dict[str, Any], ...] = (
@@ -1002,6 +990,14 @@ class EffectivenessCompatibilityService:
         return built
 
 
+try:
+    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg  # type: ignore[import-untyped]  # noqa: I001
+
+    _HAS_RUST = True
+except (AttributeError, ImportError):
+    _HAS_RUST = False
+
+
 _eeg_service: EEGCompatibilityService | None = None
 _gamma_service: GammaCompatibilityService | None = None
 _effectiveness_service: EffectivenessCompatibilityService | None = None
@@ -1068,256 +1064,3 @@ class EffectivenessCalculateRequest(BaseModel):
     measurements: list[dict[str, Any]] = Field(default_factory=list)
     session_data: dict[str, Any] = Field(default_factory=dict)
     goal: str | None = Field(default=None, description="Session goal")
-
-
-@eeg_router.get("/devices")
-def list_eeg_devices() -> dict[str, Any]:
-    service = _get_eeg_service()
-    return {
-        "devices": service.get_available_devices(),
-        "connected": service.is_connected(),
-        "recording": service.is_recording(),
-    }
-
-
-@eeg_router.get("/bands")
-def get_brainwave_bands() -> dict[str, Any]:
-    return {"bands": _get_eeg_service().get_brainwave_bands()}
-
-
-@eeg_router.post("/connect")
-def connect_eeg_device(request: EEGConnectRequest) -> dict[str, Any]:
-    if not _get_eeg_service().connect_device(request.device_type, request.port):
-        raise HTTPException(status_code=400, detail=f"Invalid device type: {request.device_type}")
-    return {
-        "success": True,
-        "device_type": request.device_type,
-        "message": f"Connected to {request.device_type}",
-    }
-
-
-@eeg_router.post("/disconnect")
-def disconnect_eeg_device() -> dict[str, Any]:
-    _get_eeg_service().disconnect_device()
-    return {"success": True, "message": "Device disconnected"}
-
-
-@eeg_router.post("/session/start")
-def start_eeg_session(request: EEGSessionStartRequest) -> dict[str, Any]:
-    service = _get_eeg_service()
-    if not service.is_connected():
-        raise HTTPException(status_code=400, detail="No device connected")
-    session_id = service.start_session(request.target_frequency, request.metadata)
-    if session_id is None:
-        raise HTTPException(status_code=500, detail="Failed to start session")
-    return {
-        "success": True,
-        "session_id": session_id,
-        "target_frequency": request.target_frequency,
-    }
-
-
-@eeg_router.post("/session/stop")
-def stop_eeg_session() -> dict[str, Any]:
-    session_data = _get_eeg_service().stop_session()
-    if session_data is None:
-        raise HTTPException(status_code=400, detail="No active session")
-    return {
-        "success": True,
-        "session_id": session_data["session_id"],
-        "duration_seconds": session_data["duration_seconds"],
-        "average_entrainment": session_data["average_entrainment"],
-        "entrainment_percentage": session_data["entrainment_percentage"],
-    }
-
-
-@eeg_router.get("/session/state")
-def get_eeg_state() -> dict[str, Any]:
-    state = _get_eeg_service().get_current_state()
-    if state is None:
-        return {"recording": False, "state": None}
-    return {"recording": True, "state": state}
-
-
-@eeg_router.get("/session/summary")
-def get_eeg_session_summary() -> dict[str, Any]:
-    summary = _get_eeg_service().get_session_summary()
-    if summary is None:
-        return {"active_session": False, "summary": None}
-    return {"active_session": bool(summary["is_active"]), "summary": summary}
-
-
-@gamma_router.get("/presets")
-def list_gamma_presets() -> dict[str, Any]:
-    return {"presets": _get_gamma_service().get_presets()}
-
-
-@gamma_router.get("/presets/{preset_id}")
-def get_gamma_preset(preset_id: str) -> dict[str, Any]:
-    config = _get_gamma_service().get_preset_config(preset_id)
-    if config is None:
-        raise HTTPException(status_code=404, detail=f"Preset not found: {preset_id}")
-    return {"preset_id": preset_id, "config": config}
-
-
-@gamma_router.get("/modalities")
-def list_gamma_modalities() -> dict[str, Any]:
-    return {"modalities": _get_gamma_service().get_modalities()}
-
-
-@gamma_router.get("/audio-methods")
-def list_audio_methods() -> dict[str, Any]:
-    return {"methods": _get_gamma_service().get_audio_methods()}
-
-
-@gamma_router.get("/visual-patterns")
-def list_visual_patterns() -> dict[str, Any]:
-    return {"patterns": _get_gamma_service().get_visual_patterns()}
-
-
-@gamma_router.post("/safety-check")
-def check_gamma_safety(
-    preset_id: str | None = Body(default=None),
-    custom_config: dict[str, Any] | None = Body(default=None),
-    user_conditions: list[str] = Body(default_factory=list),
-) -> dict[str, Any]:
-    return _get_gamma_service().check_safety(preset_id, custom_config, user_conditions)
-
-
-@gamma_router.get("/contraindications")
-def get_contraindications() -> list[str]:
-    return _get_gamma_service().get_contraindication_list()
-
-
-@gamma_router.post("/session/start")
-def start_gamma_session(request: GammaSessionStartRequest) -> dict[str, Any]:
-    result = _get_gamma_service().start_session(
-        request.preset_id,
-        request.custom_config,
-        request.user_conditions,
-    )
-    if not result.get("success"):
-        raise HTTPException(status_code=400, detail=result.get("error", "Failed to start session"))
-    return result
-
-
-@gamma_router.get("/session/state")
-def get_gamma_session_state() -> dict[str, Any]:
-    state = _get_gamma_service().get_current_state()
-    if state is None:
-        return {"active_session": False, "state": None}
-    return {"active_session": True, "state": state}
-
-
-@gamma_router.post("/session/update")
-def update_gamma_session() -> dict[str, Any]:
-    state = _get_gamma_service().update_session()
-    if state is None:
-        return {"active_session": False}
-    return {"active_session": True, "state": state}
-
-
-@gamma_router.post("/session/pause")
-def pause_gamma_session() -> dict[str, Any]:
-    return _get_gamma_service().pause_session()
-
-
-@gamma_router.post("/session/resume")
-def resume_gamma_session() -> dict[str, Any]:
-    return _get_gamma_service().resume_session()
-
-
-@gamma_router.post("/session/stop")
-def stop_gamma_session() -> dict[str, Any]:
-    return _get_gamma_service().stop_session()
-
-
-@gamma_router.get("/session/visual-frame")
-def get_visual_frame(timestamp: float | None = None) -> dict[str, Any]:
-    frame = _get_gamma_service().get_visual_frame(timestamp)
-    if frame is None:
-        return {"active": False, "frame": None}
-    return {"active": True, "frame": frame}
-
-
-@gamma_router.get("/session/audio-params")
-def get_audio_params() -> dict[str, Any]:
-    params = _get_gamma_service().get_audio_parameters()
-    if params is None:
-        return {"active": False, "params": None}
-    return {"active": True, "params": params}
-
-
-@gamma_router.get("/history")
-def get_gamma_history(limit: int = Query(default=10, ge=1, le=100)) -> dict[str, Any]:
-    return {"sessions": _get_gamma_service().get_session_history(limit)}
-
-
-@effectiveness_router.get("/metrics")
-def list_effectiveness_metrics() -> dict[str, Any]:
-    return {"metrics": _get_effectiveness_service().get_metric_definitions()}
-
-
-@effectiveness_router.get("/levels")
-def list_effectiveness_levels() -> dict[str, Any]:
-    return {"levels": _get_effectiveness_service().get_effectiveness_levels()}
-
-
-@effectiveness_router.get("/goals")
-def list_session_goals() -> dict[str, Any]:
-    return {"goals": _get_effectiveness_service().get_goal_options()}
-
-
-@effectiveness_router.post("/baseline")
-def set_user_baseline(request: BaselineRequest) -> dict[str, Any]:
-    baseline = StoredBaseline(
-        heart_rate_avg=request.heart_rate_avg,
-        heart_rate_std=request.heart_rate_std,
-        hrv_rmssd=request.hrv_rmssd,
-        hrv_sdnn=request.hrv_sdnn,
-        stress_index=request.stress_index,
-        coherence_ratio=request.coherence_ratio,
-        alpha_power=request.alpha_power,
-        theta_power=request.theta_power,
-        beta_power=request.beta_power,
-        gamma_power=request.gamma_power,
-        dominant_band=request.dominant_band,
-    )
-    _get_effectiveness_service().set_baseline(request.user_id, baseline)
-    return {"success": True, "user_id": request.user_id, "baseline": baseline.to_dict()}
-
-
-@effectiveness_router.get("/baseline/{user_id}")
-def get_user_baseline(user_id: str) -> dict[str, Any]:
-    baseline = _get_effectiveness_service().get_baseline(user_id)
-    if baseline is None:
-        return {"user_id": user_id, "has_baseline": False, "baseline": None}
-    return {"user_id": user_id, "has_baseline": True, "baseline": baseline.to_dict()}
-
-
-@effectiveness_router.post("/calculate")
-def calculate_effectiveness(request: EffectivenessCalculateRequest) -> dict[str, Any]:
-    score = _get_effectiveness_service().calculate_session_effectiveness(
-        session_id=request.session_id,
-        user_id=request.user_id,
-        measurements=request.measurements,
-        session_data=request.session_data,
-        goal=request.goal,
-    )
-    return score.to_dict()
-
-
-@effectiveness_router.get("/session/{session_id}")
-def get_session_effectiveness(session_id: str) -> dict[str, Any]:
-    score = _get_effectiveness_service().get_session_score(session_id)
-    if score is None:
-        raise HTTPException(status_code=404, detail=f"No score found for session: {session_id}")
-    return score.to_dict()
-
-
-@effectiveness_router.get("/statistics/{user_id}")
-def get_effectiveness_statistics(
-    user_id: str,
-    limit: int = Query(default=10, ge=1, le=100),
-) -> dict[str, Any]:
-    return _get_effectiveness_service().get_user_statistics(user_id, limit)
