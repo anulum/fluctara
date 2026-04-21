@@ -844,6 +844,19 @@ class TestBodyAtlasRoutes:
 
 
 # ---------------------------------------------------------------------------
+# api/v1/profilesexport.py — route registration
+# ---------------------------------------------------------------------------
+
+
+class TestProfilesExportRoutes:
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/profiles/export" in routes
+        assert "/api/v1/profiles/import" in routes
+        assert "/api/v1/profiles/sections" in routes
+
+
+# ---------------------------------------------------------------------------
 # api/v1/mobile.py — lines 32, 87-88, 96-97, 111-112, 118, 135-136
 # ---------------------------------------------------------------------------
 
