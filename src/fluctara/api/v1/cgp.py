@@ -4,75 +4,267 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Cgp
-"""CGP, space weather alerts, group sessions, educational, knowledge, coach, CGM API."""
+# Fluctara — CGP
+"""Cosmic Geometry Protocol API — score, temporal forecast, transits,
+verified temporal charts, and realtime ephemeris.
+
+Space-weather alerts, group sessions, educational content, knowledge
+base, brain coach, and CGM reports used to live in this file; each
+is now a standalone module with a single responsibility (see
+`spaceweatheralerts.py`, `groupsessions.py`, `educational.py`,
+`knowledgebase.py`, `braincoach.py`, `cgmreports.py`).
+"""
 
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-
-from fluctara.api.v1.deps import get_current_user_id
-
-if TYPE_CHECKING:
-    from fluctara.content.educational import EducationalEngine
-    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
-    from fluctara.intelligence.coach import BrainCoach
-    from fluctara.intelligence.knowledge import KnowledgeBase
-    from fluctara.sessions.group import GroupSessionManager
-
-
-def _get_group_mgr() -> GroupSessionManager:
-    global _group_mgr
-    if _group_mgr is None:
-        from fluctara.sessions.group import GroupSessionManager
-
-        _group_mgr = GroupSessionManager()
-    return _group_mgr
-
-
-def _get_edu() -> EducationalEngine:
-    global _edu
-    if _edu is None:
-        from fluctara.content.educational import EducationalEngine
-
-        _edu = EducationalEngine()
-    return _edu
-
-
-def _get_kb() -> KnowledgeBase:
-    global _kb
-    if _kb is None:
-        from fluctara.intelligence.knowledge import KnowledgeBase
-
-        _kb = KnowledgeBase()
-    return _kb
-
-
-def _get_coach() -> BrainCoach:
-    global _coach
-    if _coach is None:
-        from fluctara.intelligence.coach import BrainCoach
-
-        _coach = BrainCoach()
-    return _coach
-
-
-def _get_cgm() -> CGMReportEngine:
-    global _cgm
-    if _cgm is None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
-
-        _cgm = CGMReportEngine()
-    return _cgm
-
 
 # --- CGP ---
 cgp_router = APIRouter(prefix="/api/v1/cgp", tags=["cgp"])
+
+
+class NatalChartRequest(BaseModel):
+    natal_datetime: datetime
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    house_system: Literal["whole_sign", "equal"] = "whole_sign"
+
+
+class TransitsRequest(BaseModel):
+    natal_datetime: datetime
+    transit_datetime: datetime
+
+
+class ProgressionsRequest(BaseModel):
+    natal_datetime: datetime
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    age_years: float = Field(..., ge=0.0, le=120.0)
+    house_system: Literal["whole_sign", "equal"] = "whole_sign"
+
+
+class ReturnsRequest(BaseModel):
+    natal_datetime: datetime
+    scan_days: int = Field(default=366, ge=1, le=366)
+    step_hours: int = Field(default=6, ge=1, le=24)
+
+
+def _now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def _normalise_datetime(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def _angular_separation(lon_a: float, lon_b: float) -> float:
+    diff = abs(lon_a - lon_b) % 360
+    return diff if diff <= 180 else 360 - diff
+
+
+_ASPECT_ANGLES = {
+    "conjunction": 0.0,
+    "opposition": 180.0,
+    "trine": 120.0,
+    "square": 90.0,
+    "sextile": 60.0,
+    "quincunx": 150.0,
+    "semisextile": 30.0,
+}
+
+
+def _match_aspect(separation: float, include_minor: bool = True) -> tuple[str, float, float] | None:
+    from fluctara.cosmic.astrology import ASPECT_DEFS
+
+    for aspect_type, (angle, orb) in ASPECT_DEFS.items():
+        if not include_minor and aspect_type in {"quincunx", "semisextile"}:
+            continue
+        error = abs(separation - angle)
+        if error <= orb:
+            return aspect_type, orb, round(1.0 - error / orb, 3)
+    return None
+
+
+def _chart_payload(
+    dt: datetime,
+    latitude: float,
+    longitude: float,
+    house_system: str,
+) -> dict[str, Any]:
+    from fluctara.cosmic.astrology import AstrologyEngine
+
+    engine = AstrologyEngine()
+    chart = engine.calculate_chart(
+        _normalise_datetime(dt),
+        latitude,
+        longitude,
+        house_system=house_system,
+    )
+    payload = engine.chart_to_dict(chart)
+    payload["house_system"] = house_system
+    payload["fixed_stars"] = engine.fixed_star_conjunctions(chart.positions)
+    return payload
+
+
+def _cross_aspects(
+    source_dt: datetime,
+    target_dt: datetime,
+    include_minor: bool = True,
+    source_label: str = "source",
+    target_label: str = "target",
+) -> list[dict[str, Any]]:
+    from fluctara.cosmic.astrology import all_positions
+
+    source_positions = all_positions(_normalise_datetime(source_dt))
+    target_positions = all_positions(_normalise_datetime(target_dt))
+    records: list[dict[str, Any]] = []
+    for source_planet, source_pos in source_positions.items():
+        for target_planet, target_pos in target_positions.items():
+            separation = _angular_separation(source_pos.longitude, target_pos.longitude)
+            matched = _match_aspect(separation, include_minor=include_minor)
+            if matched is None:
+                continue
+            aspect_type, _, strength = matched
+            records.append(
+                {
+                    f"{source_label}_body": source_planet.value,
+                    f"{target_label}_body": target_planet.value,
+                    "aspect_type": aspect_type,
+                    "angle_deg": round(separation, 4),
+                    "orb": round(abs(separation - _ASPECT_ANGLES[aspect_type]), 4),
+                    "strength": strength,
+                }
+            )
+    return records
+
+
+def _best_return(
+    natal_dt: datetime,
+    body: str,
+    scan_days: int,
+    step_hours: int,
+) -> dict[str, Any]:
+    from fluctara.cosmic.astrology import Planet, all_positions
+
+    natal_positions = all_positions(_normalise_datetime(natal_dt))
+    natal_lon = natal_positions[Planet(body)].longitude
+    best: dict[str, Any] | None = None
+    for offset_hours in range(0, scan_days * 24 + 1, step_hours):
+        candidate_dt = _normalise_datetime(natal_dt) + timedelta(hours=offset_hours)
+        candidate_positions = all_positions(candidate_dt)
+        lon = candidate_positions[Planet(body)].longitude
+        orb = _angular_separation(lon, natal_lon)
+        if best is None or orb < best["orb"]:
+            best = {
+                "body": body,
+                "natal_longitude": round(natal_lon, 4),
+                "returned_longitude": round(lon, 4),
+                "best_datetime": candidate_dt.isoformat(),
+                "orb": round(orb, 4),
+                "scan_days": scan_days,
+                "step_hours": step_hours,
+            }
+    return best or {
+        "body": body,
+        "natal_longitude": round(natal_lon, 4),
+        "returned_longitude": round(natal_lon, 4),
+        "best_datetime": _normalise_datetime(natal_dt).isoformat(),
+        "orb": 0.0,
+        "scan_days": scan_days,
+        "step_hours": step_hours,
+    }
+
+
+def _future_aspect_events(
+    start_dt: datetime,
+    horizon_days: int,
+    step_hours: int,
+    include_minor: bool,
+) -> list[dict[str, Any]]:
+    from fluctara.cosmic.astrology import all_positions, detect_aspects
+
+    best: dict[tuple[str, str, str], dict[str, Any]] = {}
+    start = _normalise_datetime(start_dt)
+    for offset_hours in range(0, horizon_days * 24 + 1, step_hours):
+        current_dt = start + timedelta(hours=offset_hours)
+        aspects = detect_aspects(all_positions(current_dt), include_minor=include_minor)
+        for aspect in aspects:
+            planet1, planet2 = sorted((aspect.planet1.value, aspect.planet2.value))
+            key: tuple[str, str, str] = (planet1, planet2, aspect.aspect_type)
+            payload = {
+                "datetime": current_dt.isoformat(),
+                "planet1": aspect.planet1.value,
+                "planet2": aspect.planet2.value,
+                "aspect_type": aspect.aspect_type,
+                "orb": aspect.orb,
+                "applying": aspect.applying,
+                "strength": aspect.strength,
+            }
+            current = best.get(key)
+            if current is None or payload["orb"] < current["orb"]:
+                best[key] = payload
+    return sorted(
+        best.values(),
+        key=lambda item: (
+            item["datetime"],
+            item["planet1"],
+            item["planet2"],
+            item["aspect_type"],
+        ),
+    )
+
+
+def _significant_dates(
+    start_dt: datetime,
+    horizon_days: int,
+    step_hours: int,
+) -> list[dict[str, Any]]:
+    from fluctara.cosmic.astrology import Planet, all_positions
+
+    start = _normalise_datetime(start_dt)
+    samples: list[tuple[datetime, float]] = []
+    for offset_hours in range(0, horizon_days * 24 + 1, step_hours):
+        current_dt = start + timedelta(hours=offset_hours)
+        positions = all_positions(current_dt)
+        separation = _angular_separation(
+            positions[Planet.SUN].longitude,
+            positions[Planet.MOON].longitude,
+        )
+        samples.append((current_dt, separation))
+
+    events: list[dict[str, Any]] = []
+    for index in range(1, len(samples) - 1):
+        current_dt, separation = samples[index]
+        prev_sep = samples[index - 1][1]
+        next_sep = samples[index + 1][1]
+        if separation > prev_sep or separation > next_sep:
+            continue
+        new_orb = separation
+        full_orb = abs(separation - 180.0)
+        if new_orb <= full_orb and new_orb <= 8.0:
+            events.append(
+                {
+                    "datetime": current_dt.isoformat(),
+                    "event": "new_moon",
+                    "orb": round(new_orb, 4),
+                    "phase_angle_deg": round(separation, 4),
+                }
+            )
+        elif full_orb < new_orb and full_orb <= 8.0:
+            events.append(
+                {
+                    "datetime": current_dt.isoformat(),
+                    "event": "full_moon",
+                    "orb": round(full_orb, 4),
+                    "phase_angle_deg": round(separation, 4),
+                }
+            )
+    return events
 
 
 @cgp_router.get("/score")
@@ -95,6 +287,146 @@ async def cgp_transits() -> list[dict[str, Any]]:
     from fluctara.cosmic.cgp import interpret_transits
 
     return [asdict(t) for t in interpret_transits()]
+
+
+@cgp_router.get("/modulation")
+async def cgp_modulation() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    integration = get_cgp_babylon_integration()
+    return {"status": "ok", "modulation": await integration.get_cgp_modulation_params()}
+
+
+@cgp_router.get("/cosmic-context")
+async def cgp_cosmic_context() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    context = await get_cgp_babylon_integration().get_cosmic_context()
+    return {"status": "ok", "context": context.to_dict()}
+
+
+@cgp_router.get("/ccw-modulation")
+async def cgp_ccw_modulation(
+    base_carrier: float = Query(default=432.0, ge=20.0, le=20000.0),
+    base_binaural: float = Query(default=10.0, ge=0.1, le=40.0),
+) -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    modulation = await get_cgp_babylon_integration().get_ccw_modulation(
+        base_carrier=base_carrier,
+        base_binaural=base_binaural,
+    )
+    return {"status": "ok", "modulation": modulation.to_dict()}
+
+
+@cgp_router.get("/alignments")
+async def cgp_alignments() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    context = await get_cgp_babylon_integration().get_cosmic_context()
+    payload = context.to_dict()
+    return {
+        "status": "ok",
+        "timestamp": payload["timestamp"],
+        "alignments": payload["alignments"],
+        "overall_intensity": payload["overall_intensity"],
+        "warnings": payload["warnings"],
+    }
+
+
+@cgp_router.post("/temporal/natal-chart")
+async def cgp_temporal_natal_chart(req: NatalChartRequest) -> dict[str, Any]:
+    return _chart_payload(req.natal_datetime, req.latitude, req.longitude, req.house_system)
+
+
+@cgp_router.post("/temporal/transits")
+async def cgp_temporal_transits(req: TransitsRequest) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "natal_datetime": _normalise_datetime(req.natal_datetime).isoformat(),
+        "transit_datetime": _normalise_datetime(req.transit_datetime).isoformat(),
+        "transits": _cross_aspects(
+            req.natal_datetime,
+            req.transit_datetime,
+            source_label="natal",
+            target_label="transit",
+        ),
+    }
+
+
+@cgp_router.post("/temporal/progressions")
+async def cgp_temporal_progressions(req: ProgressionsRequest) -> dict[str, Any]:
+    progressed_dt = _normalise_datetime(req.natal_datetime) + timedelta(days=req.age_years)
+    progressed_chart = _chart_payload(progressed_dt, req.latitude, req.longitude, req.house_system)
+    natal_chart = _chart_payload(req.natal_datetime, req.latitude, req.longitude, req.house_system)
+    return {
+        "status": "ok",
+        "natal_datetime": _normalise_datetime(req.natal_datetime).isoformat(),
+        "progressed_datetime": progressed_dt.isoformat(),
+        "age_years": req.age_years,
+        "natal_chart": natal_chart,
+        "progressed_chart": progressed_chart,
+        "natal_to_progressed_aspects": _cross_aspects(
+            req.natal_datetime,
+            progressed_dt,
+            source_label="natal",
+            target_label="progressed",
+        ),
+    }
+
+
+@cgp_router.post("/temporal/returns")
+async def cgp_temporal_returns(req: ReturnsRequest) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "natal_datetime": _normalise_datetime(req.natal_datetime).isoformat(),
+        "scan_days": req.scan_days,
+        "step_hours": req.step_hours,
+        "solar_return": _best_return(req.natal_datetime, "sun", req.scan_days, req.step_hours),
+        "lunar_return": _best_return(req.natal_datetime, "moon", req.scan_days, req.step_hours),
+    }
+
+
+@cgp_router.get("/temporal/future-aspects")
+async def cgp_temporal_future_aspects(
+    start_datetime: datetime | None = None,
+    horizon_days: int = Query(default=30, ge=1, le=366),
+    step_hours: int = Query(default=12, ge=1, le=24),
+    include_minor: bool = True,
+) -> dict[str, Any]:
+    start = _normalise_datetime(start_datetime or _now_utc())
+    return {
+        "status": "ok",
+        "start_datetime": start.isoformat(),
+        "horizon_days": horizon_days,
+        "step_hours": step_hours,
+        "include_minor": include_minor,
+        "events": _future_aspect_events(start, horizon_days, step_hours, include_minor),
+    }
+
+
+@cgp_router.get("/temporal/significant-dates")
+async def cgp_temporal_significant_dates(
+    start_datetime: datetime | None = None,
+    horizon_days: int = Query(default=366, ge=1, le=366),
+    step_hours: int = Query(default=6, ge=1, le=24),
+) -> dict[str, Any]:
+    start = _normalise_datetime(start_datetime or _now_utc())
+    return {
+        "status": "ok",
+        "start_datetime": start.isoformat(),
+        "horizon_days": horizon_days,
+        "step_hours": step_hours,
+        "events": _significant_dates(start, horizon_days, step_hours),
+    }
+
+
+@cgp_router.get("/realtime/space-weather")
+async def cgp_realtime_space_weather() -> dict[str, Any]:
+    from fluctara.spaceweather.engine import SpaceWeatherEngine
+
+    engine = SpaceWeatherEngine()
+    return asdict(engine.get_current())
 
 
 def _moon_phase_name(angle_deg: float) -> str:
@@ -266,332 +598,3 @@ async def cgp_realtime_complete() -> dict[str, Any]:
         ],
         "score": asdict(score),
     }
-
-
-# --- Space Weather Alerts ---
-sw_alerts_router = APIRouter(prefix="/api/v1/spaceweather/alerts", tags=["spaceweather"])
-
-
-@sw_alerts_router.get("/evaluate")
-async def sw_evaluate(kp: float = 3.0, solar_wind: float = 400.0) -> list[dict[str, Any]]:
-    from fluctara.spaceweather.alerts import evaluate_alerts
-
-    return [asdict(a) for a in evaluate_alerts(kp, solar_wind)]
-
-
-class HRVKpRequest(BaseModel):
-    readings: list[list[float]]
-
-
-@sw_alerts_router.post("/hrv-correlation")
-async def sw_hrv_correlation(req: HRVKpRequest) -> Any:
-    from fluctara.spaceweather.alerts import correlate_hrv_kp
-
-    pairs = [(r[0], r[1]) for r in req.readings if len(r) >= 2]
-    result = correlate_hrv_kp(pairs)
-    return asdict(result) if result else {"error": "Insufficient data (need >= 3 readings)"}
-
-
-# --- Group Sessions ---
-group_router = APIRouter(prefix="/api/v1/sessions/group", tags=["group_sessions"])
-_group_mgr: GroupSessionManager | None = None
-
-
-class CreateRoomRequest(BaseModel):
-    host_user_id: str
-    protocol_id: str | None = None
-    max_participants: int = Field(default=10, ge=2, le=100)
-
-
-class JoinRoomRequest(BaseModel):
-    user_id: str
-    display_name: str
-
-
-@group_router.post("/rooms")
-async def create_room(req: CreateRoomRequest) -> Any:
-    room = _get_group_mgr().create_room(req.host_user_id, req.protocol_id, req.max_participants)
-    return asdict(room)
-
-
-@group_router.post("/rooms/{room_id}/join")
-async def join_room(room_id: str, req: JoinRoomRequest) -> Any:
-    ok = _get_group_mgr().join_room(room_id, req.user_id, req.display_name)
-    return {"joined": ok}
-
-
-@group_router.post("/rooms/{room_id}/start")
-async def start_room(room_id: str, host_user_id: str = Depends(get_current_user_id)) -> Any:
-    return {"started": _get_group_mgr().start_room(room_id, host_user_id)}
-
-
-@group_router.post("/rooms/{room_id}/end")
-async def end_room(room_id: str) -> Any:
-    room = _get_group_mgr().end_room(room_id)
-    return asdict(room) if room else {"error": "Room not found"}
-
-
-@group_router.get("/rooms/{room_id}")
-async def get_room(room_id: str) -> Any:
-    room = _get_group_mgr().get_room(room_id)
-    return asdict(room) if room else {"error": "Room not found"}
-
-
-@group_router.get("/rooms/{room_id}/evs")
-async def group_evs(room_id: str) -> Any:
-    avg = _get_group_mgr().group_evs_avg(room_id)
-    return {"evs_avg": avg}
-
-
-# --- Educational ---
-edu_router = APIRouter(prefix="/api/v1/education", tags=["education"])
-_edu: EducationalEngine | None = None
-
-
-@edu_router.get("/lessons")
-async def list_lessons(
-    category: str | None = None, difficulty: str | None = None
-) -> list[dict[str, Any]]:
-    return [asdict(ls) for ls in _get_edu().list_lessons(category, difficulty)]
-
-
-@edu_router.get("/lessons/{lesson_id}")
-async def get_lesson(lesson_id: str) -> Any:
-    ls = _get_edu().get_lesson(lesson_id)
-    return asdict(ls) if ls else {"error": "Not found"}
-
-
-@edu_router.post("/lessons/{lesson_id}/complete")
-async def complete_lesson(
-    lesson_id: str,
-    user_id: str | None = None,
-    current_user_id: str = Depends(get_current_user_id),
-    quiz_score: float | None = None,
-) -> Any:
-    resolved_user_id = user_id or current_user_id
-    progress = _get_edu().complete_lesson(resolved_user_id, lesson_id, quiz_score)
-    return asdict(progress)
-
-
-@edu_router.get("/progress")
-async def get_progress(user_id: str = Depends(get_current_user_id)) -> Any:
-    edu = _get_edu()
-    return {
-        "progress": [asdict(p) for p in edu.get_progress(user_id)],
-        "completion_pct": edu.completion_pct(user_id),
-    }
-
-
-@edu_router.get("/progress/{user_id}")
-async def get_progress_for_user(user_id: str) -> Any:
-    edu = _get_edu()
-    return {
-        "progress": [asdict(p) for p in edu.get_progress(user_id)],
-        "completion_pct": edu.completion_pct(user_id),
-    }
-
-
-@edu_router.get("/next")
-async def next_lesson(user_id: str = Depends(get_current_user_id)) -> Any:
-    ls = _get_edu().next_lesson(user_id)
-    return asdict(ls) if ls else {"message": "All lessons completed"}
-
-
-@edu_router.get("/next/{user_id}")
-async def next_lesson_for_user(user_id: str) -> Any:
-    ls = _get_edu().next_lesson(user_id)
-    return asdict(ls) if ls else {"message": "All lessons completed"}
-
-
-# --- Knowledge Base ---
-kb_router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
-_kb: KnowledgeBase | None = None
-
-
-class KnowledgeSearchRequest(BaseModel):
-    query: str
-    category: str | None = None
-    limit: int = 10
-
-
-@kb_router.get("/search")
-async def kb_search(q: str, category: str | None = None, limit: int = 10) -> list[dict[str, Any]]:
-    return [asdict(e) for e in _get_kb().search(q, category, limit)]
-
-
-@kb_router.post("/search")
-async def kb_search_post(req: KnowledgeSearchRequest) -> list[dict[str, Any]]:
-    return [asdict(e) for e in _get_kb().search(req.query, req.category, req.limit)]
-
-
-@kb_router.get("/categories")
-async def kb_categories() -> list[str]:
-    return _get_kb().list_categories()
-
-
-@kb_router.get("/{entry_id}")
-async def kb_get(entry_id: str) -> Any:
-    entry = _get_kb().get(entry_id)
-    return asdict(entry) if entry else {"error": "Not found"}
-
-
-# --- Brain Coach ---
-coach_router = APIRouter(prefix="/api/v1/coach", tags=["coach"])
-_coach: BrainCoach | None = None
-
-
-class CoachStartRequest(BaseModel):
-    user_id: str
-    style: str = "supportive"
-
-
-class CoachMessageRequest(BaseModel):
-    text: str
-    biometric_context: str = "HRV: Normal, EEG: Baseline"
-
-
-class DebriefRequest(BaseModel):
-    evs_avg: float
-    evs_peak: float
-    evs_grade: str
-    duration_min: float
-    protocol_id: str
-
-
-@coach_router.post("/start")
-async def coach_start(req: CoachStartRequest) -> Any:
-    from fluctara.intelligence.coach import CoachingStyle
-
-    style = CoachingStyle(req.style)
-    session = _get_coach().start_session(req.user_id, style)
-    return {
-        "session_id": session.session_id,
-        "greeting": session.messages[0].text,
-    }
-
-
-@coach_router.post("/{session_id}/message")
-async def coach_message(session_id: str, req: CoachMessageRequest) -> Any:
-    msg = _get_coach().process_message(session_id, req.text, req.biometric_context)
-    return {"response": msg.text} if msg else {"error": "Session not found"}
-
-
-@coach_router.post("/{session_id}/debrief")
-async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
-    debrief = _get_coach().generate_debrief(
-        session_id,
-        req.evs_avg,
-        req.evs_peak,
-        req.evs_grade,
-        req.duration_min,
-        req.protocol_id,
-    )
-    return asdict(debrief)
-
-
-@coach_router.get("/{session_id}/debrief")
-async def coach_debrief_for_frontend(session_id: str) -> Any:
-    """Frontend read alias when no explicit debrief metrics are available."""
-    session = _get_coach().get_session(session_id)
-    if session is None:
-        raise HTTPException(404, "Session not found")
-    debrief = _get_coach().generate_debrief(session_id, 0.0, 0.0, "C", 0.0, "unspecified")
-    payload = asdict(debrief)
-    payload["messages"] = len(session.messages)
-    return payload
-
-
-# --- CGM Reports ---
-cgm_router = APIRouter(prefix="/api/v1/cgm", tags=["cgm"])
-_cgm: CGMReportEngine | None = None
-
-
-class CGMReadingsRequest(BaseModel):
-    readings: list[dict[str, Any]]
-
-
-@cgm_router.get("/adaptation")
-async def cgm_adaptation() -> Any:
-    """Glucose-based entrainment protocol adaptation recommendations."""
-    import random
-
-    from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
-
-    glucose = round(random.gauss(105, 15), 1)
-    trend = random.choice(["rising", "falling", "stable"])
-    adaptation: dict[str, Any] = {"current_glucose_mg_dl": glucose, "trend": trend}
-    if glucose < TARGET_LOW:
-        adaptation["recommendation"] = "Hypoglycaemia detected — pause entrainment, alert user"
-        adaptation["protocol_action"] = "pause"
-        adaptation["severity"] = "critical"
-    elif glucose > TARGET_HIGH:
-        adaptation["recommendation"] = "Hyperglycaemia — shift to calming alpha protocols"
-        adaptation["protocol_action"] = "shift_alpha"
-        adaptation["severity"] = "warning"
-    else:
-        adaptation["recommendation"] = "Glucose in range — standard entrainment"
-        adaptation["protocol_action"] = "continue"
-        adaptation["severity"] = "normal"
-    if trend == "falling":
-        adaptation["optimal_session_window"] = "post-meal 60–90 min"
-    elif trend == "stable":
-        adaptation["optimal_session_window"] = "anytime"
-    else:
-        adaptation["optimal_session_window"] = "wait 30 min"
-    return adaptation
-
-
-@cgm_router.post("/demo-readings")
-async def cgm_demo_readings() -> Any:
-    """Generate 24h of simulated CGM readings for demonstration."""
-    import random
-
-    readings = []
-    for h in range(24):
-        for m in (0, 15, 30, 45):
-            base = 100 + 20 * (1 if 7 <= h <= 9 or 12 <= h <= 14 or 18 <= h <= 20 else 0)
-            value = round(max(50, min(300, random.gauss(base, 12))), 1)
-            readings.append(
-                {
-                    "value_mg_dl": value,
-                    "timestamp": f"2026-03-31T{h:02d}:{m:02d}:00Z",
-                    "device": "demo_cgm",
-                }
-            )
-    return {"count": len(readings), "readings": readings}
-
-
-@cgm_router.post("/summary")
-async def cgm_summary(req: CGMReadingsRequest) -> Any:
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    summary = _get_cgm().summarize(readings)
-    return asdict(summary) if summary else {"error": "No readings"}
-
-
-@cgm_router.post("/hourly")
-async def cgm_hourly(req: CGMReadingsRequest) -> Any:
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    return _get_cgm().hourly_profile(readings)
-
-
-@cgm_router.post("/export/csv")
-async def cgm_csv(req: CGMReadingsRequest) -> Any:
-    from fastapi.responses import PlainTextResponse
-
-    from fluctara.devices.metabolic.cgm_reports import GlucoseReading
-
-    readings = [
-        GlucoseReading(r["value_mg_dl"], r.get("timestamp", ""), r.get("device", "unknown"))
-        for r in req.readings
-    ]
-    return PlainTextResponse(_get_cgm().export_csv(readings), media_type="text/csv")

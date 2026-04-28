@@ -5,10 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scpn
-"""REST routes for the SCPN live bridge (UPDE + SEC + L16)."""
+"""REST routes for the SCPN live bridge, frequency catalogues, and
+layer-band lookups (UPDE + SEC + L16)."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict
 from typing import Any
 
@@ -20,6 +22,33 @@ from fluctara.scpn.knowledge import KnowledgeStore
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 
 _bridge: SCPNBridge | StochasticSCPNBridge | None = None
+
+_SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
+    174.0,
+    285.0,
+    396.0,
+    417.0,
+    528.0,
+    639.0,
+    741.0,
+    852.0,
+    963.0,
+)
+
+_SCHUMANN_HARMONICS: tuple[float, ...] = (7.83, 14.3, 20.8, 27.3, 33.8)
+_SCHUMANN_FUNDAMENTAL_HZ = 7.83
+
+
+def _band_for_frequency(hz: float) -> str:
+    if hz < 4.0:
+        return "delta"
+    if hz < 8.0:
+        return "theta"
+    if hz < 13.0:
+        return "alpha"
+    if hz < 30.0:
+        return "beta"
+    return "gamma"
 
 
 def _get_bridge() -> SCPNBridge | StochasticSCPNBridge:
@@ -110,3 +139,39 @@ async def sync_knowledge() -> Any:
     s = _get_store()
     count = s.load_from_catalogue()
     return {"status": "synced", "parameters_loaded": count}
+
+
+@router.get("/solfeggio-frequencies")
+async def scpn_solfeggio_frequencies() -> Any:
+    return {
+        "frequencies": list(_SOLFEGGIO_FREQUENCIES),
+        "count": len(_SOLFEGGIO_FREQUENCIES),
+    }
+
+
+@router.get("/schumann-resonance")
+async def scpn_schumann_resonance() -> Any:
+    return {
+        "fundamental_hz": _SCHUMANN_FUNDAMENTAL_HZ,
+        "harmonics": list(_SCHUMANN_HARMONICS),
+        "count": len(_SCHUMANN_HARMONICS),
+    }
+
+
+@router.get("/layers/frequency-band")
+async def scpn_layers_frequency_band() -> Any:
+    from fluctara.scpn.parameters import LAYER_NAMES, OMEGA_N
+
+    layers: list[dict[str, Any]] = []
+    for index, (name, omega) in enumerate(zip(LAYER_NAMES, OMEGA_N, strict=True), start=1):
+        hz = omega / (2.0 * math.pi)
+        layers.append(
+            {
+                "layer": index,
+                "name": name,
+                "omega_rad_s": round(omega, 3),
+                "frequency_hz": round(hz, 3),
+                "band": _band_for_frequency(hz),
+            }
+        )
+    return {"layers": layers, "count": len(layers)}

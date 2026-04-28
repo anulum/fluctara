@@ -12,13 +12,14 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
+from fluctara.personalization.questionnaire import Timing
 from fluctara.personalization.research_params import (
     EVIDENCE_PRESETS,
     check_contraindications,
@@ -74,6 +75,20 @@ class SubmitQuestionnaireRequest(BaseModel):
     responses: dict[str, object]
     session_id: str | None = None
     user_id: str | None = None
+    timing: Timing | None = None
+
+
+def _questionnaire_response_payload(response: Any) -> dict[str, Any]:
+    timing = response.timing.value if hasattr(response.timing, "value") else response.timing
+    return {
+        "id": response.id,
+        "template_id": response.template_id,
+        "session_id": response.session_id,
+        "timing": timing,
+        "responses": response.responses,
+        "submitted_at": response.submitted_at,
+        "user_id": response.user_id,
+    }
 
 
 @router.get("/profile")
@@ -225,6 +240,51 @@ async def list_questionnaire_templates(
     ]
 
 
+@router.get("/questionnaires/responses")
+async def list_questionnaire_responses(
+    session_id: str | None = None,
+    user_id: str | None = None,
+    template_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
+) -> Any:
+    target_user_id = user_id
+    responses = mgr.list_responses(
+        session_id=session_id,
+        user_id=target_user_id,
+        template_id=template_id,
+        limit=limit,
+    )
+    return {
+        "count": len(responses),
+        "responses": [_questionnaire_response_payload(r) for r in responses],
+    }
+
+
+@router.post("/questionnaires/responses")
+async def submit_questionnaire_response(
+    req: SubmitQuestionnaireRequest,
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
+) -> Any:
+    response = mgr.submit(
+        template_id=req.template_id,
+        responses=req.responses,
+        session_id=req.session_id,
+        user_id=req.user_id,
+        timing=req.timing,
+    )
+    return _questionnaire_response_payload(response)
+
+
+@router.get("/questionnaires/recommended-battery")
+async def recommended_questionnaire_battery(
+    session_id: str | None = None,
+    user_id: str | None = None,
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
+) -> Any:
+    return mgr.recommend_battery(user_id, session_id)
+
+
 @router.get("/questionnaires/{template_id}")
 async def get_questionnaire(
     template_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
@@ -243,29 +303,22 @@ async def get_questionnaire(
 
 @router.post("/questionnaires/submit")
 async def submit_questionnaire(
-    req: SubmitQuestionnaireRequest, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
+    req: SubmitQuestionnaireRequest,
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
     qr = mgr.submit(
         template_id=req.template_id,
         responses=req.responses,
         session_id=req.session_id,
         user_id=req.user_id,
+        timing=req.timing,
     )
-    return {"id": qr.id, "template_id": qr.template_id, "submitted_at": qr.submitted_at}
+    return _questionnaire_response_payload(qr)
 
 
 @router.get("/questionnaires/responses/{session_id}")
 async def get_session_responses(
     session_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
 ) -> Any:
-    responses = mgr.get_for_session(session_id)
-    return [
-        {
-            "id": r.id,
-            "template_id": r.template_id,
-            "timing": r.timing.value,
-            "responses": r.responses,
-            "submitted_at": r.submitted_at,
-        }
-        for r in responses
-    ]
+    responses = mgr.list_responses(session_id=session_id)
+    return [_questionnaire_response_payload(r) for r in responses]
