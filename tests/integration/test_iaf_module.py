@@ -39,6 +39,7 @@ def test_cognitive_states_include_focus_and_sleep(client: TestClient) -> None:
     response = client.get("/api/v1/iaf/cognitive-states")
     names = {item["id"] for item in response.json()["cognitive_states"]}
     assert {"focus", "sleep"}.issubset(names)
+    assert response.json()["states"] == response.json()["cognitive_states"]
 
 
 def test_quick_estimate_defaults_to_relaxation(client: TestClient) -> None:
@@ -62,6 +63,15 @@ def test_quick_estimate_roundtrip_focus_with_traits(client: TestClient) -> None:
     assert payload["cognitive_state"] == "focus"
     assert payload["traits"] == ["athlete", "high_cognitive", "meditation_experienced"]
     assert payload["recommendation"]["state"] == "focus"
+    assert payload["estimated_iaf_hz"] == payload["iaf_hz"]
+
+
+def test_quick_estimate_accepts_trait_aliases(client: TestClient) -> None:
+    response = client.get("/api/v1/iaf/quick-estimate?age=30&meditation_experienced=true&adhd=true")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["traits"] == ["meditation_experienced", "adhd"]
+    assert payload["estimated_iaf_hz"] == payload["iaf_hz"]
 
 
 def test_quick_estimate_clamps_low_age(client: TestClient) -> None:

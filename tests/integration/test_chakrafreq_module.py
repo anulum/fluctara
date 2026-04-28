@@ -56,6 +56,21 @@ def test_frequency_lookup_crown(client: TestClient) -> None:
     assert payload["frequency"] == 963.0
 
 
+def test_frequency_lookup_named_chakra(client: TestClient) -> None:
+    response = client.get("/api/v1/chakra/heart/frequency")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["chakra_id"] == 4
+    assert payload["key"] == "heart"
+    assert payload["frequency_hz"] == 639.0
+
+
+def test_frequency_lookup_sanskrit_alias(client: TestClient) -> None:
+    response = client.get("/api/v1/chakra/anahata/frequency")
+    assert response.status_code == 200
+    assert response.json()["key"] == "heart"
+
+
 def test_frequency_lookup_invalid_returns_404(client: TestClient) -> None:
     response = client.get("/api/v1/chakra/9/frequency")
     assert response.status_code == 404
@@ -79,6 +94,8 @@ def test_scpn_mapping_includes_root_layers(client: TestClient) -> None:
     payload = response.json()
     assert payload["layers_with_chakra"]["1"] == "Root"
     assert payload["layers_with_chakra"]["2"] == "Root"
+    assert payload["layer_to_chakra"]["1"] == "root"
+    assert 1 in payload["chakra_to_layers"]["root"]
 
 
 def test_assessment_empty_payload_defaults(client: TestClient) -> None:
@@ -126,6 +143,24 @@ def test_assessment_roundtrip_low_values(client: TestClient) -> None:
     assert payload["overall_balance"] in {"needs_attention", "comprehensive_needed"}
     assert len(payload["low_chakras"]) >= 1
     assert len(payload["recommendations"]) >= 1
+
+
+def test_assessment_accepts_question_answer_list(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/chakra/assessment",
+        json={
+            "answers": [
+                {"question_id": "q1", "score": 5},
+                {"question_id": "q2", "score": 5},
+                {"question_id": "q3", "score": 5},
+                {"question_id": "q4", "score": 1},
+            ]
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["low_chakras"][0]["name"] == "Heart"
+    assert payload["overall_balance"] in {"needs_attention", "comprehensive_needed"}
 
 
 def test_reference_matches_frequency_lookup_roundtrip(client: TestClient) -> None:

@@ -61,24 +61,29 @@ def _state_enum(cognitive_state: str) -> Any:
 def cognitive_states() -> Any:
     iaf_mod = _iaf_module()
     items = [_state_payload(state) for state in iaf_mod.CognitiveState]
-    return {"cognitive_states": items, "count": len(items)}
+    return {"cognitive_states": items, "states": items, "count": len(items)}
 
 
 @router.get("/quick-estimate")
 def quick_estimate(
     age: int = Query(..., ge=0, le=200),
     meditation_experience: bool = False,
+    meditation_experienced: bool = False,
+    adhd: bool = False,
     cognitive_state: str = Query("relaxation"),
     traits: list[str] | None = Query(default=None),
 ) -> Any:
     iaf_mod = _iaf_module()
-    trait_list = _normalise_traits(traits, meditation_experience)
+    trait_list = _normalise_traits(traits, meditation_experience or meditation_experienced)
+    if adhd:
+        trait_list.append("adhd")
     profile = iaf_mod.estimate_iaf(age, trait_list or None)
     state = _state_enum(cognitive_state)
     target = iaf_mod.recommend(profile, state)
     return {
         "age": age,
         "iaf_hz": profile.iaf_hz,
+        "estimated_iaf_hz": profile.iaf_hz,
         "bands": profile.bands,
         "confidence": profile.confidence,
         "source": profile.source,

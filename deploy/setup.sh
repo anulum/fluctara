@@ -4,6 +4,7 @@
 set -euo pipefail
 
 echo "=== Fluctara Production Setup ==="
+RUST_PATH='export PATH="/home/fluctara/.cargo/bin:/root/.cargo/bin:$PATH";'
 
 # 1. System packages
 apt-get update
@@ -40,7 +41,7 @@ sudo -u fluctara .venv/bin/pip install maturin
 
 # 6. Build Rust extension
 cd fluctara-rs
-sudo -u fluctara bash -c "source /opt/fluctara/.venv/bin/activate && maturin develop --release -m crates/fluctara-python/Cargo.toml"
+sudo -u fluctara bash -c "${RUST_PATH} source /opt/fluctara/.venv/bin/activate && maturin develop --release -m crates/fluctara-python/Cargo.toml"
 cd /opt/fluctara
 
 # 7. Data directory
