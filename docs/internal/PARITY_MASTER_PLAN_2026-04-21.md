@@ -92,7 +92,7 @@ If a legacy module cannot import because a dependency is missing:
 | `multiperson-session-ui` | TODO | `/app/multiperson` depth pass |
 | `gamification` | TODO | `/app/gamification` depth pass |
 | `social-features` | TODO | `/app/community` depth pass |
-| `rag-knowledge-browser` | TODO | new route |
+| `rag-knowledge-browser` | DONE | frontend commit `cccc1ce`; `/app/knowledge` route backed by SCPN knowledge search/sync helpers, navigation entries, targeted Vitest coverage, `svelte-check`, navigation tests, and `npm run build` verified |
 | `theta-gamma-coupling-viz` | DONE | frontend commit `1af7de8`; `/app/theta-gamma` route, API client helpers, navigation entries, targeted Vitest coverage, `svelte-check`, and `npm run build` verified |
 | `arsis-controller` + `arsis-visualization` | TODO | new route surface |
 | `babylon-temporal-dashboard` | TODO | `/app/cgp` tab |
