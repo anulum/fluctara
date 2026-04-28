@@ -991,7 +991,7 @@ class EffectivenessCompatibilityService:
 
 
 try:
-    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg  # type: ignore[import-untyped]  # noqa: I001
+    from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg
 
     _HAS_RUST = True
 except (AttributeError, ImportError):
