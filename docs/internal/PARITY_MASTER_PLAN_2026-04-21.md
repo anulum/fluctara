@@ -93,7 +93,7 @@ If a legacy module cannot import because a dependency is missing:
 | `gamification` | TODO | `/app/gamification` depth pass |
 | `social-features` | TODO | `/app/community` depth pass |
 | `rag-knowledge-browser` | TODO | new route |
-| `theta-gamma-coupling-viz` | TODO | new route + backend coupling |
+| `theta-gamma-coupling-viz` | DONE | frontend commit `1af7de8`; `/app/theta-gamma` route, API client helpers, navigation entries, targeted Vitest coverage, `svelte-check`, and `npm run build` verified |
 | `arsis-controller` + `arsis-visualization` | TODO | new route surface |
 | `babylon-temporal-dashboard` | TODO | `/app/cgp` tab |
 | `closed-loop-visualization` | TODO | `/app/closedloop-dashboard` |
