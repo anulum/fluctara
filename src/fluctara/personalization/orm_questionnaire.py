@@ -72,6 +72,23 @@ class ORMQuestionnaireManager:
         )
         return [_row_to_response(r) for r in rows]
 
+    def list_responses(
+        self,
+        session_id: str | None = None,
+        user_id: str | None = None,
+        template_id: str | None = None,
+        limit: int = 100,
+    ) -> list[QuestionnaireResponse]:
+        query = self._db.query(QuestionnaireResponseRecord)
+        if session_id is not None:
+            query = query.filter(QuestionnaireResponseRecord.session_id == session_id)
+        if user_id is not None:
+            query = query.filter(QuestionnaireResponseRecord.user_id == user_id)
+        if template_id is not None:
+            query = query.filter(QuestionnaireResponseRecord.template_id == template_id)
+        rows = query.order_by(QuestionnaireResponseRecord.submitted_at.desc()).limit(limit).all()
+        return [_row_to_response(r) for r in rows]
+
     def get_for_user(self, user_id: str, limit: int = 100) -> list[QuestionnaireResponse]:
         rows = (
             self._db.query(QuestionnaireResponseRecord)
@@ -120,6 +137,47 @@ class ORMQuestionnaireManager:
             "changes": changes,
             "avg_session_quality": round(quality, 2) if quality is not None else None,
             "would_repeat_pct": round(repeat_pct, 1) if repeat_pct is not None else None,
+        }
+
+    def recommend_battery(
+        self, user_id: str | None = None, session_id: str | None = None
+    ) -> dict[str, Any]:
+        responses = self.list_responses(session_id=session_id, user_id=user_id, limit=20)
+        template_ids = {response.template_id for response in responses}
+
+        if not responses:
+            recommended_ids = ["pre_session_v1", "post_session_v1"]
+            reason = "default pre/post battery"
+        elif template_ids == {"pre_session_v1"}:
+            recommended_ids = ["post_session_v1"]
+            reason = "post-session follow-up missing"
+        elif template_ids == {"post_session_v1"}:
+            recommended_ids = ["pre_session_v1"]
+            reason = "pre-session baseline missing"
+        else:
+            recommended_ids = ["pre_session_v1", "post_session_v1"]
+            reason = "standard pre/post battery"
+
+        battery = []
+        for template_id in recommended_ids:
+            template = TEMPLATES.get(template_id)
+            if template is None:
+                continue
+            battery.append(
+                {
+                    "id": template.id,
+                    "name": template.name,
+                    "timing": template.timing.value,
+                    "question_count": len(template.questions),
+                }
+            )
+
+        return {
+            "user_id": user_id,
+            "session_id": session_id,
+            "response_count": len(responses),
+            "battery": battery,
+            "reason": reason,
         }
 
 

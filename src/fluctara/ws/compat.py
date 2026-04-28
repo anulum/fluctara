@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — WebSocket Compatibility
+"""Legacy CCW websocket aliases on top of the current WS stack."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from fluctara.ws.auth import authenticate_ws
+
+router = APIRouter()
+
+_BIOMETRICS: dict[str, dict[str, Any]] = {}
+_ADAPTATION: dict[str, dict[str, Any]] = {}
+_AUDIO: dict[str, dict[str, Any]] = {}
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _client_key(user_id: str, client_id: str | None) -> str:
+    return client_id or user_id
+
+
+def _biometrics_payload(key: str) -> dict[str, Any]:
+    state = _BIOMETRICS.setdefault(
+        key,
+        {
+            "heart_rate": 70,
+            "hrv_rmssd": 50,
+            "stress_index": 0.3,
+            "coherence": 0.5,
+            "readiness": 0.7,
+            "adaptation_mode": "moderate",
+        },
+    )
+    return {"client_id": key, "biometrics": state}
+
+
+def _adaptation_payload(key: str) -> dict[str, Any]:
+    state = _ADAPTATION.setdefault(
+        key,
+        {
+            "active": False,
+            "preset_id": "default",
+            "duration_minutes": 20,
+            "elapsed_seconds": 0.0,
+        },
+    )
+    biometrics = _biometrics_payload(key)["biometrics"]
+    stress = float(biometrics.get("stress_index", 0.3))
+    coherence = float(biometrics.get("coherence", 0.5))
+    state["adaptation"] = {
+        "recommended_intensity": round(
+            max(0.1, min(1.0, 0.75 - stress * 0.3 + coherence * 0.2)), 2
+        ),
+        "recommended_beat_hz": round(max(1.0, 10.0 - stress * 3.0 + coherence * 2.0), 1),
+        "quality": "good" if coherence >= 0.5 else "developing",
+    }
+    return {"client_id": key, "session": state, "biometrics": biometrics}
+
+
+def _audio_payload(key: str) -> dict[str, Any]:
+    state = _AUDIO.setdefault(
+        key,
+        {
+            "connected_at": _now(),
+            "mode": "single",
+            "params": {"carrier": 432, "beat": 10, "volume": 0.5, "waveform": "sine"},
+            "multi_carriers": [],
+            "is_playing": False,
+            "scpn_target": None,
+        },
+    )
+    return {"client_id": key, "session": state}
+
+
+async def _ws_biometrics(ws: WebSocket, client_id: str | None = None) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+    key = _client_key(user_id, client_id)
+    await ws.send_json({"type": "connected", **_biometrics_payload(key)})
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action") or msg.get("type")
+            if action in {"status", "get_state"}:
+                await ws.send_json({"type": "status", **_biometrics_payload(key)})
+            elif action in {"update", "biometric_update"}:
+                payload = msg.get("data") or msg.get("biometrics") or {}
+                if isinstance(payload, dict):
+                    _BIOMETRICS.setdefault(key, {}).update(payload)
+                await ws.send_json({"type": "biometrics_update", **_biometrics_payload(key)})
+            elif action == "ping":
+                await ws.send_json({"type": "pong", "timestamp": _now()})
+            else:
+                await ws.send_json({"type": "error", "msg": f"Unknown action: {action}"})
+    except WebSocketDisconnect:
+        return
+
+
+async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+    key = _client_key(user_id, client_id)
+    await ws.send_json({"type": "connected", **_adaptation_payload(key)})
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action") or msg.get("type")
+            if action in {"start", "start_session"}:
+                session = _ADAPTATION.setdefault(key, {})
+                session.update(
+                    {
+                        "active": True,
+                        "preset_id": msg.get("preset_id", "default"),
+                        "duration_minutes": msg.get("duration_minutes", 20),
+                        "start_time": _now(),
+                        "elapsed_seconds": 0.0,
+                    }
+                )
+                await ws.send_json({"type": "session_started", **_adaptation_payload(key)})
+            elif action in {"stop", "stop_session"}:
+                session = _ADAPTATION.setdefault(key, {})
+                session["active"] = False
+                await ws.send_json({"type": "session_stopped", **_adaptation_payload(key)})
+            elif action in {"status", "get_state"}:
+                await ws.send_json({"type": "status", **_adaptation_payload(key)})
+            elif action in {"biometric_update", "sample"}:
+                biometrics = msg.get("data") or msg.get("biometrics") or {}
+                if isinstance(biometrics, dict):
+                    _BIOMETRICS.setdefault(key, {}).update(biometrics)
+                await ws.send_json({"type": "adaptation_update", **_adaptation_payload(key)})
+            elif action == "tick":
+                session = _ADAPTATION.setdefault(key, {})
+                session["elapsed_seconds"] = float(session.get("elapsed_seconds", 0.0)) + 1.0
+                await ws.send_json({"type": "tick_result", **_adaptation_payload(key)})
+            elif action == "ping":
+                await ws.send_json({"type": "pong", "timestamp": _now()})
+            else:
+                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+    except WebSocketDisconnect:
+        return
+
+
+async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+    key = _client_key(user_id, client_id)
+    await ws.send_json({"type": "connected", **_audio_payload(key)})
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action") or msg.get("type")
+            session = _AUDIO.setdefault(key, {})
+            if action in {"set_params", "update_params"}:
+                params = msg.get("params") or {}
+                if isinstance(params, dict):
+                    session["mode"] = "single"
+                    session.setdefault("params", {}).update(params)
+                    session["is_playing"] = bool(
+                        params.get("playing", session.get("is_playing", False))
+                    )
+                await ws.send_json({"type": "params_updated", **_audio_payload(key)})
+            elif action in {"set_multi_carrier", "multi_carrier"}:
+                session["mode"] = "multi"
+                session["multi_carriers"] = msg.get("carriers", [])
+                session["scpn_target"] = msg.get("scpn_preset")
+                session["is_playing"] = bool(msg.get("playing", True))
+                await ws.send_json({"type": "multi_carrier_updated", **_audio_payload(key)})
+            elif action == "play_chakra":
+                chakra_id = int(msg.get("chakra_id", 4))
+                chakra_map = {
+                    1: (256.0, 7.83),
+                    2: (432.0, 8.0),
+                    3: (528.0, 10.0),
+                    4: (639.0, 10.0),
+                    5: (741.0, 7.0),
+                    6: (852.0, 6.0),
+                    7: (963.0, 4.0),
+                }
+                carrier, beat = chakra_map.get(chakra_id, (432.0, 10.0))
+                session["mode"] = "single"
+                session["params"] = {
+                    "carrier": carrier,
+                    "beat": beat,
+                    "volume": 0.5,
+                    "waveform": "sine",
+                }
+                session["scpn_target"] = f"chakra_{chakra_id}"
+                session["is_playing"] = True
+                await ws.send_json({"type": "chakra_playing", **_audio_payload(key)})
+            elif action == "stop":
+                session["is_playing"] = False
+                await ws.send_json({"type": "stopped", **_audio_payload(key)})
+            elif action in {"status", "get_state"}:
+                await ws.send_json({"type": "state", **_audio_payload(key)})
+            elif action == "biofeedback_update":
+                biofeedback = msg.get("biofeedback", {})
+                session["last_biofeedback"] = biofeedback
+                await ws.send_json(
+                    {
+                        "type": "adaptation_recommendation",
+                        "biofeedback": biofeedback,
+                        "session": session,
+                    }
+                )
+            elif action == "ping":
+                await ws.send_json({"type": "pong", "timestamp": _now()})
+            else:
+                await ws.send_json({"type": "error", "msg": f"Unknown action: {action}"})
+    except WebSocketDisconnect:
+        return
+
+
+async def _ws_connections(ws: WebSocket) -> None:
+    user_id = await authenticate_ws(ws)
+    if user_id is None:
+        return
+    await ws.send_json(
+        {
+            "type": "status",
+            "user_id": user_id,
+            "connections": {
+                "biometrics": len(_BIOMETRICS),
+                "adaptation": len(_ADAPTATION),
+                "audio": len(_AUDIO),
+            },
+        }
+    )
+    try:
+        while True:
+            msg = await ws.receive_json()
+            action = msg.get("action") or msg.get("type")
+            if action in {"status", "list"}:
+                await ws.send_json(
+                    {
+                        "type": "status",
+                        "connections": {
+                            "biometrics": len(_BIOMETRICS),
+                            "adaptation": len(_ADAPTATION),
+                            "audio": len(_AUDIO),
+                        },
+                    }
+                )
+            elif action == "ping":
+                await ws.send_json({"type": "pong", "timestamp": _now()})
+            else:
+                await ws.send_json({"type": "error", "msg": f"Unknown action: {action}"})
+    except WebSocketDisconnect:
+        return
+
+
+@router.websocket("/ws/biometrics")
+async def websocket_biometrics(ws: WebSocket) -> None:
+    await _ws_biometrics(ws)
+
+
+@router.websocket("/ws/biometrics/{client_id}")
+async def websocket_biometrics_compat(ws: WebSocket, client_id: str) -> None:
+    await _ws_biometrics(ws, client_id)
+
+
+@router.websocket("/ws/adaptation")
+async def websocket_adaptation(ws: WebSocket) -> None:
+    await _ws_adaptation(ws)
+
+
+@router.websocket("/ws/adaptation/{client_id}")
+async def websocket_adaptation_compat(ws: WebSocket, client_id: str) -> None:
+    await _ws_adaptation(ws, client_id)
+
+
+@router.websocket("/ws/audio")
+async def websocket_audio(ws: WebSocket) -> None:
+    await _ws_audio(ws)
+
+
+@router.websocket("/ws/audio/{client_id}")
+async def websocket_audio_compat(ws: WebSocket, client_id: str) -> None:
+    await _ws_audio(ws, client_id)
+
+
+@router.websocket("/ws/audio/sessions")
+async def websocket_audio_sessions(ws: WebSocket) -> None:
+    await _ws_connections(ws)
+
+
+@router.websocket("/ws/simulate-biometrics")
+async def websocket_simulate_biometrics(ws: WebSocket) -> None:
+    await _ws_biometrics(ws, "simulate")
+
+
+@router.websocket("/ws/simulate-biometrics/{client_id}")
+async def websocket_simulate_biometrics_compat(ws: WebSocket, client_id: str) -> None:
+    await _ws_biometrics(ws, client_id)
+
+
+@router.websocket("/ws/connections")
+async def websocket_connections(ws: WebSocket) -> None:
+    await _ws_connections(ws)

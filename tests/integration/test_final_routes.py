@@ -337,6 +337,49 @@ class TestProtocolRoutes:
         assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
 
 
+class TestANSRoutes:
+    def test_ans_protocol_catalogue_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/ans/protocols" in routes
+
+    def test_ans_session_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/ans/session/start" in routes
+        assert "/api/v1/ans/session/{session_id}/advance" in routes
+        assert "/api/v1/ans/session/{session_id}/status" in routes
+        assert "/api/v1/ans/session/{session_id}/end" in routes
+
+
+class TestLIFRoutes:
+    def test_lif_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/lif/simulate-entrainment" in routes
+        assert "/api/v1/lif/frequency-response" in routes
+        assert "/api/v1/lif/brainwave-entrainment" in routes
+
+
+class TestChakraAssessmentSessionRoutes:
+    def test_session_lifecycle_routes_exist(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/analytics/session/start" in routes
+        assert "/api/v1/analytics/session/{session_id}" in routes
+        assert "/api/v1/analytics/session/{session_id}/end" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/frequency" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/chakra" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/scpn" in routes
+        assert "/api/v1/analytics/session/{session_id}/log/biofeedback" in routes
+
+
+class TestHRVExtrasRoutes:
+    def test_hrv_scan_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/hrv/scan" in routes
+
+    def test_hrv_adjust_route_exists(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/hrv/adjust" in routes
+
+
 # ---------------------------------------------------------------------------
 # api/v1/evs.py — lines 30-31, 55, 64, 73, 83, 93, 104-108, 117, 126, 139, 147, 155
 # ---------------------------------------------------------------------------
@@ -595,6 +638,8 @@ class TestPersonalizationRoutes:
         """Cover lines 134-137. ORM-backed."""
         routes = {r.path for r in client.app.routes}
         assert "/api/v1/personalization/questionnaires/{template_id}" in routes
+        assert "/api/v1/personalization/questionnaires/responses" in routes
+        assert "/api/v1/personalization/questionnaires/recommended-battery" in routes
 
 
 # ---------------------------------------------------------------------------
@@ -802,6 +847,33 @@ class TestImmersiveRoutes:
         """Cover lines 80-83."""
         resp = client.get("/api/v1/immersive/journeys/nonexistent")
         assert resp.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# api/v1/bodyatlas.py — route registration
+# ---------------------------------------------------------------------------
+
+
+class TestBodyAtlasRoutes:
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/body-atlas/chakras" in routes
+        assert "/api/v1/body-atlas/meridians" in routes
+        assert "/api/v1/body-atlas/acupoints" in routes
+        assert "/api/v1/body-atlas/scpn-mapping/{layer}" in routes
+
+
+# ---------------------------------------------------------------------------
+# api/v1/profilesexport.py — route registration
+# ---------------------------------------------------------------------------
+
+
+class TestProfilesExportRoutes:
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/profiles/export" in routes
+        assert "/api/v1/profiles/import" in routes
+        assert "/api/v1/profiles/sections" in routes
 
 
 # ---------------------------------------------------------------------------
@@ -1172,6 +1244,52 @@ class TestGamificationRoutes:
         assert "/api/v1/gamification/skill-trees/{tree}" in routes
         assert "/api/v1/gamification/skill-trees/unlock" in routes
         assert "/api/v1/gamification/leaderboard/friends" in routes
+
+
+# ---------------------------------------------------------------------------
+# api/v1/progress.py — summary, achievements, level
+# ---------------------------------------------------------------------------
+
+
+class TestProgressRoutes:
+    """Progress routes are compatibility wrappers over gamification and analytics."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/progress/summary" in routes
+        assert "/api/v1/progress/achievements" in routes
+        assert "/api/v1/progress/level" in routes
+
+
+# ---------------------------------------------------------------------------
+# api/v1/visual.py — configure, sync, patterns
+# ---------------------------------------------------------------------------
+
+
+class TestVisualRoutes:
+    """Visual entrainment routes are controller-backed. Verify route registration."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/visual/configure" in routes
+        assert "/api/v1/visual/sync" in routes
+        assert "/api/v1/visual/patterns" in routes
+
+
+# ---------------------------------------------------------------------------
+# api/v1/analyticscharts.py — charts, summaries, user aliases
+# ---------------------------------------------------------------------------
+
+
+class TestAnalyticsChartsRoutes:
+    """Analytics charts routes are dashboard wrappers. Verify route registration."""
+
+    def test_routes_registered(self, client):
+        routes = {r.path for r in client.app.routes}
+        assert "/api/v1/analytics/charts" in routes
+        assert "/api/v1/analytics/charts/available" in routes
+        assert "/api/v1/analytics/users/{user_id}/metrics" in routes
+        assert "/api/v1/analytics/users/{user_id}/frequency-distribution" in routes
 
 
 # ---------------------------------------------------------------------------

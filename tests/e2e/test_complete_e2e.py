@@ -278,6 +278,21 @@ class TestEntrainment:
         iaf = r.json()["iaf_hz"]
         assert 7.0 <= iaf <= 13.0  # physiological range
 
+    def test_ans_catalogue_and_classify(self, client):
+        r = client.get("/api/v1/ans/protocols")
+        assert r.status_code == 200
+        assert len(r.json()["protocols"]) == 5
+
+        c = client.get("/api/v1/ans/classify?lf_hf_ratio=1.2&rmssd=40&heart_rate=70")
+        assert c.status_code == 200
+        assert c.json()["ans_state"] in {
+            "balanced",
+            "parasympathetic",
+            "sympathetic",
+            "vagal_tone",
+            "stress_recovery",
+        }
+
 
 # ======================================================================
 # 7. EVS (Rust-dependent)
@@ -546,6 +561,46 @@ class TestCGP:
     def test_transits_returns_list(self, client):
         r = client.get("/api/v1/cgp/transits")
         _assert_json_list(r)
+
+
+class TestChakra:
+    def test_reference_lists_seven_entries(self, client):
+        r = client.get("/api/v1/chakra/frequencies/reference")
+        _assert_json_dict(r, required_keys=("reference", "count"))
+        assert r.json()["count"] == 7
+
+    def test_frequency_lookup_and_mapping(self, client):
+        r = client.get("/api/v1/chakra/4/frequency")
+        _assert_json_dict(r, required_keys=("name", "frequency", "recommended_beat"))
+        assert r.json()["name"] == "Heart"
+
+        m = client.get("/api/v1/chakra/scpn/mapping")
+        _assert_json_dict(m, required_keys=("mapping", "layers_with_chakra", "domains"))
+        assert len(m.json()["mapping"]) == 16
+
+
+class TestCircadian:
+    def test_chronotypes_non_empty(self, client):
+        r = client.get("/api/v1/circadian/chronotypes")
+        _assert_json_dict(r, required_keys=("chronotypes", "count"))
+        assert r.json()["count"] == 5
+
+    def test_phases_non_empty(self, client):
+        r = client.get("/api/v1/circadian/phases")
+        _assert_json_dict(r, required_keys=("phases", "count"))
+        assert r.json()["count"] == 8
+
+
+class TestIAF:
+    def test_states_non_empty(self, client):
+        r = client.get("/api/v1/iaf/cognitive-states")
+        _assert_json_dict(r, required_keys=("cognitive_states", "count"))
+        assert r.json()["count"] == 6
+
+    def test_quick_estimate_shape(self, client):
+        r = client.get("/api/v1/iaf/quick-estimate?age=35&cognitive_state=focus")
+        _assert_json_dict(r, required_keys=("iaf_hz", "bands", "recommendation"))
+        assert r.json()["recommendation"]["state"] == "focus"
 
 
 class TestSpaceWeather:
@@ -1149,12 +1204,12 @@ class TestRouteCompleteness:
     def test_rest_router_count(self):
         from fluctara.api.v1.registry import ROUTERS
 
-        assert len(ROUTERS) == 158, f"Expected 158 REST routers, got {len(ROUTERS)}"
+        assert len(ROUTERS) == 172, f"Expected 172 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self):
         from fluctara.api.v1.registry import WS_ROUTERS
 
-        assert len(WS_ROUTERS) == 14, f"Expected 14 WS routers, got {len(WS_ROUTERS)}"
+        assert len(WS_ROUTERS) == 15, f"Expected 15 WS routers, got {len(WS_ROUTERS)}"
 
     def test_total_route_count(self, app):
         routes = [r for r in app.routes if hasattr(r, "path")]

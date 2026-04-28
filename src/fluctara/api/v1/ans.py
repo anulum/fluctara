@@ -1,0 +1,363 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — ANS
+"""Standalone-compatible ANS targeting routes.
+
+The standalone contract exposes an ANS catalogue, goal-based
+recommendation, session lifecycle, breath-pattern lookup, and
+state classification. This router keeps those surfaces available
+while delegating the physiological protocol data to
+``fluctara.protocols.ans``.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import asdict
+from datetime import UTC, datetime
+from threading import RLock
+from typing import TYPE_CHECKING, Any
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from fluctara.protocols.ans import ANSMode, ANSProtocol
+
+router = APIRouter(prefix="/api/v1/ans", tags=["ans"])
+
+_LOCK = RLock()
+_SESSIONS: dict[str, dict[str, Any]] = {}
+
+_PHASE_PROFILES: dict[str, tuple[tuple[str, float], ...]] = {
+    "parasympathetic": (
+        ("settle", 0.2),
+        ("vagal_activation", 0.6),
+        ("integration", 0.2),
+    ),
+    "sympathetic": (
+        ("prime", 0.2),
+        ("engage", 0.6),
+        ("cool_down", 0.2),
+    ),
+    "balanced": (
+        ("centre", 0.2),
+        ("stabilise", 0.6),
+        ("integrate", 0.2),
+    ),
+    "vagal_tone": (
+        ("slow_breath", 0.2),
+        ("resonance", 0.6),
+        ("rest", 0.2),
+    ),
+    "stress_recovery": (
+        ("downshift", 0.2),
+        ("cohere", 0.6),
+        ("recover", 0.2),
+    ),
+}
+
+_BREATH_PATTERNS: list[dict[str, Any]] = [
+    {
+        "pattern": "standard",
+        "breathing_rate_bpm": 6.0,
+        "inhalation_seconds": 5.0,
+        "exhalation_seconds": 5.0,
+        "description": "Even rhythm for baseline coherence training.",
+    },
+    {
+        "pattern": "relaxing",
+        "breathing_rate_bpm": 5.5,
+        "inhalation_seconds": 4.5,
+        "exhalation_seconds": 6.5,
+        "description": "Longer exhale to support parasympathetic settling.",
+    },
+    {
+        "pattern": "coherence",
+        "breathing_rate_bpm": 6.0,
+        "inhalation_seconds": 5.0,
+        "exhalation_seconds": 5.0,
+        "description": "Balanced breathing at the resonance sweet spot.",
+    },
+    {
+        "pattern": "vagal",
+        "breathing_rate_bpm": 4.5,
+        "inhalation_seconds": 6.0,
+        "exhalation_seconds": 7.0,
+        "description": "Slower pacing for strong vagal tone support.",
+    },
+]
+
+
+class ANSMetricsInput(BaseModel):
+    """Input ANS metrics for recommendation and session updates."""
+
+    lf_power: float = Field(0.5, ge=0.0, le=1.0)
+    hf_power: float = Field(0.5, ge=0.0, le=1.0)
+    lf_hf_ratio: float = Field(1.0, ge=0.0, le=10.0)
+    rmssd: float = Field(40.0, ge=0.0)
+    coherence: float = Field(0.5, ge=0.0, le=1.0)
+    heart_rate: float = Field(70.0, ge=30.0, le=220.0)
+    respiratory_rate: float = Field(12.0, ge=3.0, le=30.0)
+
+
+class ANSProtocolRequest(BaseModel):
+    """Request to start an ANS session."""
+
+    protocol_type: str = Field(..., description="ANS protocol type")
+    initial_metrics: ANSMetricsInput | None = None
+
+
+class ANSRecommendationRequest(BaseModel):
+    """Request for a goal-guided ANS recommendation."""
+
+    goal: str = Field(..., description="User goal such as relaxation or focus")
+    current_metrics: ANSMetricsInput | None = None
+
+
+class ANSSessionUpdateRequest(BaseModel):
+    """Request to update an active ANS session."""
+
+    session_id: str = Field(...)
+    metrics: ANSMetricsInput = Field(...)
+    elapsed_seconds: float = Field(..., ge=0.0)
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _protocol_payload(protocol: Any) -> dict[str, Any]:
+    payload = asdict(protocol)
+    payload["mode"] = protocol.mode.value
+    return payload
+
+
+def _metrics_payload(metrics: ANSMetricsInput | None) -> dict[str, Any] | None:
+    if metrics is None:
+        return None
+    return metrics.model_dump()
+
+
+def _phase_plan(mode: str, duration_min: int) -> list[dict[str, Any]]:
+    profile = _PHASE_PROFILES[mode]
+    durations = [max(1, int(round(duration_min * share))) for _, share in profile]
+    durations[-1] = max(1, duration_min - sum(durations[:-1]))
+    return [
+        {"name": name, "duration_min": duration, "mode": mode}
+        for (name, _), duration in zip(profile, durations, strict=True)
+    ]
+
+
+def _classify_ans_state(metrics: ANSMetricsInput) -> str:
+    if metrics.lf_hf_ratio >= 2.0 or metrics.heart_rate >= 95.0:
+        return "stress_recovery"
+    if metrics.lf_hf_ratio >= 1.5:
+        return "parasympathetic"
+    if metrics.rmssd < 20.0:
+        return "vagal_tone"
+    if metrics.lf_hf_ratio <= 0.8:
+        return "sympathetic"
+    return "balanced"
+
+
+def _store_session(session: dict[str, Any]) -> dict[str, Any]:
+    with _LOCK:
+        _SESSIONS[session["session_id"]] = session
+    return session
+
+
+def _load_session(session_id: str) -> dict[str, Any] | None:
+    with _LOCK:
+        return _SESSIONS.get(session_id)
+
+
+def _session_snapshot(session: dict[str, Any]) -> dict[str, Any]:
+    snapshot = dict(session)
+    snapshot["protocol"] = _protocol_payload(session["protocol"])
+    snapshot["initial_metrics"] = _metrics_payload(session.get("initial_metrics"))
+    snapshot["latest_metrics"] = _metrics_payload(session.get("latest_metrics"))
+    return snapshot
+
+
+def _recommend_protocol(
+    goal: str, current_metrics: ANSMetricsInput | None
+) -> tuple[ANSProtocol, str]:
+    from fluctara.protocols.ans import HRVMetrics, select_protocol
+
+    if current_metrics is not None:
+        hrv = HRVMetrics(
+            rmssd_ms=current_metrics.rmssd,
+            sdnn_ms=current_metrics.rmssd,
+            lf_power=current_metrics.lf_power,
+            hf_power=current_metrics.hf_power,
+        )
+        return select_protocol(hrv=hrv, goal=goal), "hrv-guided"
+    return select_protocol(goal=goal), "goal-guided"
+
+
+def _parse_mode(protocol_type: str) -> ANSMode:
+    from fluctara.protocols.ans import ANSMode
+
+    try:
+        return ANSMode(protocol_type.lower())
+    except ValueError as exc:
+        valid = [mode.value for mode in ANSMode]
+        raise HTTPException(
+            status_code=400,
+            detail=(f"Invalid protocol type: {protocol_type}. Valid types: {valid}"),
+        ) from exc
+
+
+def _new_session(protocol: ANSProtocol, initial_metrics: ANSMetricsInput | None) -> dict[str, Any]:
+    session_id = f"ans_{uuid.uuid4().hex[:12]}"
+    phases = _phase_plan(protocol.mode, protocol.duration_min)
+    session = {
+        "session_id": session_id,
+        "protocol": protocol,
+        "protocol_type": protocol.mode.value,
+        "status": "active",
+        "current_phase_index": 0,
+        "current_phase": phases[0],
+        "phases": phases,
+        "total_phases": len(phases),
+        "started_at": _now_iso(),
+        "ended_at": None,
+        "elapsed_seconds": 0.0,
+        "state": "balanced",
+        "initial_metrics": initial_metrics,
+        "latest_metrics": initial_metrics,
+    }
+    return _store_session(session)
+
+
+@router.get("/protocols")
+def list_protocols() -> dict[str, Any]:
+    from fluctara.protocols.ans import ANSMode, get_protocol
+
+    protocols = [_protocol_payload(get_protocol(mode)) for mode in ANSMode]
+    return {"protocols": protocols, "total_count": len(protocols)}
+
+
+@router.get("/protocols/{protocol_type}")
+def protocol_details(protocol_type: str) -> dict[str, Any]:
+    from fluctara.protocols.ans import get_protocol
+
+    mode = _parse_mode(protocol_type)
+    protocol = get_protocol(mode)
+    return _protocol_payload(protocol)
+
+
+@router.post("/recommend")
+def recommend(request: ANSRecommendationRequest) -> dict[str, Any]:
+    protocol, selection_mode = _recommend_protocol(request.goal, request.current_metrics)
+    return {
+        "goal": request.goal,
+        "selection_mode": selection_mode,
+        "protocol": _protocol_payload(protocol),
+        "current_metrics": _metrics_payload(request.current_metrics),
+    }
+
+
+@router.post("/session/start")
+def start_session(request: ANSProtocolRequest) -> dict[str, Any]:
+    from fluctara.protocols.ans import get_protocol
+
+    mode = _parse_mode(request.protocol_type)
+    protocol = get_protocol(mode)
+    return _session_snapshot(_new_session(protocol, request.initial_metrics))
+
+
+@router.post("/session/update")
+def update_session(request: ANSSessionUpdateRequest) -> dict[str, Any]:
+    session = _load_session(request.session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session not found: {request.session_id}")
+
+    state = _classify_ans_state(request.metrics)
+    session["elapsed_seconds"] = request.elapsed_seconds
+    session["latest_metrics"] = request.metrics
+    session["state"] = state
+    session["current_phase"] = dict(session["current_phase"], state=state)
+    return _session_snapshot(session)
+
+
+@router.post("/session/{session_id}/advance")
+def advance_session(session_id: str) -> dict[str, Any]:
+    session = _load_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+
+    next_index = int(session["current_phase_index"]) + 1
+    if next_index >= len(session["phases"]):
+        session["status"] = "completed"
+        session["current_phase_index"] = len(session["phases"]) - 1
+        session["current_phase"] = None
+        session["ended_at"] = _now_iso()
+    else:
+        session["current_phase_index"] = next_index
+        session["current_phase"] = session["phases"][next_index]
+    return _session_snapshot(session)
+
+
+@router.get("/session/{session_id}/status")
+def session_status(session_id: str) -> dict[str, Any]:
+    session = _load_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+    return _session_snapshot(session)
+
+
+@router.post("/session/{session_id}/end")
+def end_session(session_id: str) -> dict[str, Any]:
+    session = _load_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+
+    session["status"] = "completed"
+    session["ended_at"] = _now_iso()
+    session["current_phase"] = None
+    return {
+        "session_id": session_id,
+        "protocol_type": session["protocol_type"],
+        "status": session["status"],
+        "total_phases": session["total_phases"],
+        "started_at": session["started_at"],
+        "ended_at": session["ended_at"],
+        "elapsed_seconds": session["elapsed_seconds"],
+        "final_state": session["state"],
+    }
+
+
+@router.get("/breath-patterns")
+def breath_patterns() -> dict[str, Any]:
+    return {"patterns": list(_BREATH_PATTERNS)}
+
+
+@router.get("/classify")
+def classify(
+    lf_hf_ratio: float = Query(..., ge=0.0, le=10.0),
+    rmssd: float = Query(..., ge=0.0),
+    heart_rate: float = Query(..., ge=30.0, le=220.0),
+) -> dict[str, Any]:
+    state = _classify_ans_state(
+        ANSMetricsInput(
+            lf_power=0.5,
+            hf_power=0.5,
+            lf_hf_ratio=lf_hf_ratio,
+            rmssd=rmssd,
+            coherence=0.5,
+            heart_rate=heart_rate,
+            respiratory_rate=12.0,
+        )
+    )
+    return {
+        "lf_hf_ratio": lf_hf_ratio,
+        "rmssd": rmssd,
+        "heart_rate": heart_rate,
+        "ans_state": state,
+    }
