@@ -289,6 +289,51 @@ async def cgp_transits() -> list[dict[str, Any]]:
     return [asdict(t) for t in interpret_transits()]
 
 
+@cgp_router.get("/modulation")
+async def cgp_modulation() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    integration = get_cgp_babylon_integration()
+    return {"status": "ok", "modulation": await integration.get_cgp_modulation_params()}
+
+
+@cgp_router.get("/cosmic-context")
+async def cgp_cosmic_context() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    context = await get_cgp_babylon_integration().get_cosmic_context()
+    return {"status": "ok", "context": context.to_dict()}
+
+
+@cgp_router.get("/ccw-modulation")
+async def cgp_ccw_modulation(
+    base_carrier: float = Query(default=432.0, ge=20.0, le=20000.0),
+    base_binaural: float = Query(default=10.0, ge=0.1, le=40.0),
+) -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    modulation = await get_cgp_babylon_integration().get_ccw_modulation(
+        base_carrier=base_carrier,
+        base_binaural=base_binaural,
+    )
+    return {"status": "ok", "modulation": modulation.to_dict()}
+
+
+@cgp_router.get("/alignments")
+async def cgp_alignments() -> dict[str, Any]:
+    from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+    context = await get_cgp_babylon_integration().get_cosmic_context()
+    payload = context.to_dict()
+    return {
+        "status": "ok",
+        "timestamp": payload["timestamp"],
+        "alignments": payload["alignments"],
+        "overall_intensity": payload["overall_intensity"],
+        "warnings": payload["warnings"],
+    }
+
+
 @cgp_router.post("/temporal/natal-chart")
 async def cgp_temporal_natal_chart(req: NatalChartRequest) -> dict[str, Any]:
     return _chart_payload(req.natal_datetime, req.latitude, req.longitude, req.house_system)

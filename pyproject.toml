@@ -28,6 +28,8 @@ dependencies = [
     "pydantic>=2.10.0",
     "numpy>=1.26.0",
     "structlog>=24.0.0",
+    "httpx>=0.28.0",
+    "skyfield>=1.49",
 ]
 
 [project.optional-dependencies]
@@ -36,7 +38,6 @@ all = [
     "soundfile>=0.12.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.14.0",
-    "httpx>=0.28.0",
     "websockets>=14.0",
     "bleak>=0.22.0",
     "brainflow>=5.12.0",
