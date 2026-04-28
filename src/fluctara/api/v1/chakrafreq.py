@@ -160,6 +160,8 @@ _DOMAIN_BY_KEY = {
     "crown": "unity",
 }
 
+_QUESTION_TO_CHAKRA = {f"q{index}": index for index in range(1, 8)}
+
 
 def _get_engine() -> BodyAtlasEngine:
     global _engine
@@ -200,11 +202,26 @@ def _coerce_score(value: Any, *, chakra_key: str) -> float:
     return min(max(score, 0.0), 1.0)
 
 
+def _coerce_answer_score(value: Any, *, chakra_key: str) -> float:
+    score = _coerce_score(value, chakra_key=chakra_key)
+    try:
+        raw_score = float(value)
+    except (TypeError, ValueError):
+        return score
+    if 1.0 <= raw_score <= 5.0:
+        return raw_score / 5.0
+    return score
+
+
 def _normalise_assessment(payload: dict[str, Any] | None) -> dict[int, float]:
     if not payload:
         return {}
     if not isinstance(payload, dict):
         raise HTTPException(400, "Assessment payload must be an object")
+
+    answers = payload.get("answers")
+    if isinstance(answers, list):
+        return _normalise_answer_items(answers)
 
     source: Any = payload
     for key in ("responses", "ratings", "chakras", "assessment"):
@@ -220,6 +237,24 @@ def _normalise_assessment(payload: dict[str, Any] | None) -> dict[int, float]:
             raise HTTPException(400, f"Unknown chakra key: {raw_key}")
         entry = _reference_entry(chakra_id)
         scores[chakra_id] = _coerce_score(raw_value, chakra_key=entry["key"])
+    return scores
+
+
+def _normalise_answer_items(answers: list[Any]) -> dict[int, float]:
+    scores: dict[int, float] = {}
+    for answer in answers:
+        if not isinstance(answer, dict):
+            raise HTTPException(400, "Assessment answers must be objects")
+        raw_key = answer.get("chakra") or answer.get("chakra_id") or answer.get("question_id")
+        resolved: int | None
+        if isinstance(raw_key, str) and raw_key in _QUESTION_TO_CHAKRA:
+            resolved = _QUESTION_TO_CHAKRA[raw_key]
+        else:
+            resolved = _resolve_key(raw_key)
+        if resolved is None:
+            raise HTTPException(400, f"Unknown chakra key: {raw_key}")
+        entry = _reference_entry(resolved)
+        scores[resolved] = _coerce_answer_score(answer.get("score"), chakra_key=entry["key"])
     return scores
 
 
@@ -293,16 +328,19 @@ def reference_frequencies() -> Any:
 
 
 @router.get("/{chakra_id}/frequency")
-def chakra_frequency(chakra_id: int) -> Any:
-    entry = _reference_entry(chakra_id)
+def chakra_frequency(chakra_id: str) -> Any:
+    resolved = _resolve_key(chakra_id)
+    if resolved is None:
+        raise HTTPException(404, f"Chakra not found: {chakra_id}")
+    entry = _reference_entry(resolved)
     return {
-        "chakra_id": chakra_id,
+        "chakra_id": resolved,
         "key": entry["key"],
         "name": entry["name"],
         "sanskrit": entry["sanskrit"],
         "frequency": entry["frequency"],
         "frequency_hz": entry["frequency"],
-        "recommended_beat": _RECOMMENDED_BEATS[chakra_id],
+        "recommended_beat": _RECOMMENDED_BEATS[resolved],
         "duration_minutes": 15,
         "colour": entry["colour"],
         "element": entry["element"],
@@ -314,6 +352,8 @@ def chakra_frequency(chakra_id: int) -> Any:
 def scpn_mapping() -> Any:
     mapping: list[dict[str, Any]] = []
     layers_with_chakra: dict[str, str] = {}
+    layer_to_chakra: dict[str, str] = {}
+    chakra_to_layers: dict[str, list[int]] = {}
     domains: dict[str, str] = {}
     atlas = _get_engine()
 
@@ -337,11 +377,15 @@ def scpn_mapping() -> Any:
             }
         )
         layers_with_chakra[str(layer)] = entry["name"]
+        layer_to_chakra[str(layer)] = entry["key"]
+        chakra_to_layers.setdefault(entry["key"], []).append(layer)
         domains[entry["key"]] = domain
 
     return {
         "mapping": mapping,
         "layers_with_chakra": layers_with_chakra,
+        "layer_to_chakra": layer_to_chakra,
+        "chakra_to_layers": chakra_to_layers,
         "domains": domains,
         "timestamp": datetime.now(UTC).isoformat(),
     }
