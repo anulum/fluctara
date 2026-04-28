@@ -11,17 +11,19 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
 
-_app = None
+_app: FastAPI | None = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -42,7 +44,7 @@ class _QuestionnaireResponse:
 
 
 class _QuestionnaireManagerStub:
-    def __init__(self, _db=None):
+    def __init__(self, _db: object | None = None) -> None:
         self.responses: list[_QuestionnaireResponse] = []
 
     def submit(
@@ -110,7 +112,7 @@ class _QuestionnaireManagerStub:
         }
 
 
-def test_personalize_default():
+def test_personalize_default() -> None:
     client = _fresh_client()
     resp = client.post("/api/v1/personalization/personalize", json={"intent": "relaxation"})
     assert resp.status_code == 200
@@ -119,7 +121,7 @@ def test_personalize_default():
     assert len(data["phases"]) == 3
 
 
-def test_personalize_with_profile():
+def test_personalize_with_profile() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
@@ -137,7 +139,7 @@ def test_personalize_with_profile():
     assert data["carrier_hz"] == 396.0
 
 
-def test_personalize_safety():
+def test_personalize_safety() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
@@ -149,7 +151,7 @@ def test_personalize_safety():
     assert data["max_intensity"] == 0.0
 
 
-def test_research_presets_list():
+def test_research_presets_list() -> None:
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/research-presets")
     assert resp.status_code == 200
@@ -158,7 +160,7 @@ def test_research_presets_list():
     assert "sleep_induction" in data
 
 
-def test_validate_params():
+def test_validate_params() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 300.0, "beat_hz": 10.0}
@@ -167,7 +169,7 @@ def test_validate_params():
     assert resp.json()["valid"] is True
 
 
-def test_validate_invalid_params():
+def test_validate_invalid_params() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 50.0, "beat_hz": 50.0}
@@ -176,7 +178,7 @@ def test_validate_invalid_params():
     assert resp.json()["valid"] is False
 
 
-def test_contraindications_check():
+def test_contraindications_check() -> None:
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/contraindications",
@@ -186,7 +188,7 @@ def test_contraindications_check():
     assert resp.json()["safe"] is False
 
 
-def test_questionnaire_templates():
+def test_questionnaire_templates() -> None:
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/questionnaires")
     assert resp.status_code == 200
@@ -194,7 +196,7 @@ def test_questionnaire_templates():
     assert len(data) == 2
 
 
-def test_questionnaire_submit_and_retrieve():
+def test_questionnaire_submit_and_retrieve() -> None:
     client = _fresh_client()
     submit_resp = client.post(
         "/api/v1/personalization/questionnaires/submit",
@@ -208,7 +210,7 @@ def test_questionnaire_submit_and_retrieve():
     assert qr_id is not None
 
 
-def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch):
+def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch: MonkeyPatch) -> None:
     import fluctara.api.v1.personalization as personalization_module
 
     stub = _QuestionnaireManagerStub()
@@ -234,7 +236,9 @@ def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch):
     assert data["responses"][0]["template_id"] == "pre_session_v1"
 
 
-def test_questionnaire_responses_filters_and_recommended_battery(monkeypatch):
+def test_questionnaire_responses_filters_and_recommended_battery(
+    monkeypatch: MonkeyPatch,
+) -> None:
     import fluctara.api.v1.personalization as personalization_module
 
     stub = _QuestionnaireManagerStub()
@@ -270,7 +274,7 @@ def test_questionnaire_responses_filters_and_recommended_battery(monkeypatch):
     assert [item["id"] for item in adapted.json()["battery"]] == ["post_session_v1"]
 
 
-def test_questionnaire_responses_rejects_invalid_limit():
+def test_questionnaire_responses_rejects_invalid_limit() -> None:
     client = _fresh_client()
     resp = client.get(
         "/api/v1/personalization/questionnaires/responses",
@@ -279,7 +283,7 @@ def test_questionnaire_responses_rejects_invalid_limit():
     assert resp.status_code == 422
 
 
-def test_questionnaire_responses_finish_within_budget():
+def test_questionnaire_responses_finish_within_budget() -> None:
     client = _fresh_client()
     start = time.perf_counter()
     client.get("/api/v1/personalization/questionnaires/responses")

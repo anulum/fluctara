@@ -15,16 +15,17 @@ import sys
 import time
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 
 
-def test_create_app_succeeds():
+def test_create_app_succeeds() -> None:
     from fluctara.server import create_app
 
     app = create_app()
     assert app is not None
 
 
-def test_create_app_has_routes():
+def test_create_app_has_routes() -> None:
     from fluctara.server import create_app
 
     app = create_app()
@@ -32,7 +33,7 @@ def test_create_app_has_routes():
     assert routes >= 700, f"expected >=700 routes, got {routes}"
 
 
-def test_create_app_timing():
+def test_create_app_timing() -> None:
     from fluctara.server import create_app
 
     start = time.perf_counter()
@@ -41,7 +42,7 @@ def test_create_app_timing():
     assert elapsed < 10.0, f"create_app took {elapsed:.1f}s"
 
 
-def test_cors_preflight_allows_put_requests(monkeypatch):
+def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
@@ -59,7 +60,7 @@ def test_cors_preflight_allows_put_requests(monkeypatch):
     assert "PUT" in response.headers.get("access-control-allow-methods", "")
 
 
-def test_server_import_does_not_load_route_modules():
+def test_server_import_does_not_load_route_modules() -> None:
     """Subprocess isolation: importing server.py must not pull in route modules."""
     script = (
         "import sys, json; "
@@ -83,7 +84,7 @@ def test_server_import_does_not_load_route_modules():
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"
 
 
-def test_server_import_total_module_count():
+def test_server_import_total_module_count() -> None:
     """Total module count (including third-party) stays under 500."""
     script = (
         "import sys; "
@@ -102,7 +103,7 @@ def test_server_import_total_module_count():
     assert count < 500, f"server import loaded {count} modules (expected <500)"
 
 
-def test_db_deps_import_defers_sqlalchemy_stack():
+def test_db_deps_import_defers_sqlalchemy_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
@@ -125,7 +126,7 @@ def test_db_deps_import_defers_sqlalchemy_stack():
     }
 
 
-def test_temporal_route_import_defers_db_stack():
+def test_temporal_route_import_defers_db_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
@@ -148,7 +149,7 @@ def test_temporal_route_import_defers_db_stack():
     assert all(not value for value in loaded["after_inmem"].values())
 
 
-def test_sessions_route_import_defers_session_store():
+def test_sessions_route_import_defers_session_store() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.sessions as mod; "
@@ -168,7 +169,7 @@ def test_sessions_route_import_defers_session_store():
     assert loaded == {"before": False, "after": True}
 
 
-def test_lif_route_import_defers_heavy_stack():
+def test_lif_route_import_defers_heavy_stack() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.lif as mod; "
@@ -188,7 +189,7 @@ def test_lif_route_import_defers_heavy_stack():
     assert loaded == {"before": False, "after": False}
 
 
-def test_chakra_assessment_session_route_import_defers_heavy_stack():
+def test_chakra_assessment_session_route_import_defers_heavy_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.analytics.orm_engine']; "
@@ -210,7 +211,7 @@ def test_chakra_assessment_session_route_import_defers_heavy_stack():
     assert all(not value for value in loaded["after"].values())
 
 
-def test_intelligence_route_import_defers_heavy_modules():
+def test_intelligence_route_import_defers_heavy_modules() -> None:
     script = (
         "import sys, json; "
         "targets = ["
@@ -239,7 +240,7 @@ def test_intelligence_route_import_defers_heavy_modules():
     assert all(loaded["after"].values())
 
 
-def test_devices_route_import_defers_device_stack():
+def test_devices_route_import_defers_device_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ["
@@ -267,7 +268,7 @@ def test_devices_route_import_defers_device_stack():
     assert all(loaded["after"].values())
 
 
-def test_protocols_route_import_defers_protocol_engine():
+def test_protocols_route_import_defers_protocol_engine() -> None:
     script = (
         "import sys, json; "
         "targets = ["
@@ -295,7 +296,7 @@ def test_protocols_route_import_defers_protocol_engine():
     assert loaded["after"]["fluctara.protocols.engine"] is True
 
 
-def test_chakra_route_import_defers_atlas_engine():
+def test_chakra_route_import_defers_atlas_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.chakrafreq as mod; "
@@ -315,7 +316,7 @@ def test_chakra_route_import_defers_atlas_engine():
     assert loaded == {"before": False, "after": True}
 
 
-def test_bodyatlas_route_import_defers_atlas_engine():
+def test_bodyatlas_route_import_defers_atlas_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.bodyatlas as mod; "
@@ -335,7 +336,7 @@ def test_bodyatlas_route_import_defers_atlas_engine():
     assert loaded == {"before": False, "after": True}
 
 
-def test_profilesexport_route_import_defers_profile_io():
+def test_profilesexport_route_import_defers_profile_io() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.profilesexport as mod; "
@@ -355,7 +356,7 @@ def test_profilesexport_route_import_defers_profile_io():
     assert loaded == {"before": False, "after": True}
 
 
-def test_circadian_route_import_defers_chronotype_stack():
+def test_circadian_route_import_defers_chronotype_stack() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.circadian as mod; "
@@ -375,7 +376,7 @@ def test_circadian_route_import_defers_chronotype_stack():
     assert loaded == {"before": False, "after": True}
 
 
-def test_iaf_route_import_defers_protocol_stack():
+def test_iaf_route_import_defers_protocol_stack() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.iaf as mod; "
@@ -395,7 +396,7 @@ def test_iaf_route_import_defers_protocol_stack():
     assert loaded == {"before": False, "after": True}
 
 
-def test_cymatics_route_import_defers_engine():
+def test_cymatics_route_import_defers_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.cymatics as mod; "
@@ -415,7 +416,7 @@ def test_cymatics_route_import_defers_engine():
     assert loaded == {"before": False, "after": True}
 
 
-def test_immersive_route_import_defers_engine_stack():
+def test_immersive_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['fluctara.immersive.engine', 'fluctara.immersive.orm_engine']; "
@@ -437,7 +438,7 @@ def test_immersive_route_import_defers_engine_stack():
     assert all(loaded["after"].values())
 
 
-def test_mobile_route_import_defers_engine_stack():
+def test_mobile_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['fluctara.mobile.engine', 'fluctara.mobile.orm_engine']; "
@@ -460,7 +461,7 @@ def test_mobile_route_import_defers_engine_stack():
     assert all(loaded["after"].values())
 
 
-def test_voiceai_route_import_defers_engine_stack():
+def test_voiceai_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['fluctara.voiceai.engine', 'fluctara.voiceai.orm_engine']; "
@@ -482,7 +483,7 @@ def test_voiceai_route_import_defers_engine_stack():
     assert all(loaded["after"].values())
 
 
-def test_advancedai_route_import_defers_engine_stack():
+def test_advancedai_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['fluctara.advancedai.engine', 'fluctara.advancedai.orm_engine']; "
@@ -504,7 +505,7 @@ def test_advancedai_route_import_defers_engine_stack():
     assert all(loaded["after"].values())
 
 
-def test_crossmodal_route_import_defers_engine_module():
+def test_crossmodal_route_import_defers_engine_module() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.crossmodal as mod; "
@@ -524,7 +525,7 @@ def test_crossmodal_route_import_defers_engine_module():
     assert loaded == {"before": False, "after": True}
 
 
-def test_ws_devices_module_import_defers_device_stack():
+def test_ws_devices_module_import_defers_device_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ["
@@ -776,7 +777,7 @@ def test_cgmreports_defers_engine() -> None:
     assert loaded == {"before": False, "after": True}
 
 
-def test_temporal_route_import_defers_engine_stack():
+def test_temporal_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
         "targets = ['fluctara.temporal.engine', 'fluctara.temporal.orm_engine']; "
@@ -799,7 +800,7 @@ def test_temporal_route_import_defers_engine_stack():
     assert all(loaded["after"].values())
 
 
-def test_temporal_orm_import_does_not_pull_signal_engine():
+def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
     script = (
         "import sys, json; "
         "before = {"
@@ -827,7 +828,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine():
     assert loaded["name"] == "ORMTemporalEngine"
 
 
-def test_registry_load_produces_all_routers():
+def test_registry_load_produces_all_routers() -> None:
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
     assert len(ROUTERS) == 172, f"expected 172 REST routers, got {len(ROUTERS)}"
@@ -837,7 +838,7 @@ def test_registry_load_produces_all_routers():
         assert hasattr(router, "routes"), f"{lazy._module}.{lazy._attr} is not a router"
 
 
-def test_registry_lazy_entries_are_not_preloaded():
+def test_registry_lazy_entries_are_not_preloaded() -> None:
     """LazyRouter entries should defer actual imports until .load() is called."""
     from fluctara.api.v1.registry import ROUTERS
 
