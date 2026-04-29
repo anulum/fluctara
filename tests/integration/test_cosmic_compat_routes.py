@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cosmic Geometry Compat Routes Tests
-"""Integration tests for the 26 /api/v3/cosmic/* compat routes."""
+"""Integration tests for the cosmic compat route surfaces."""
 
 from __future__ import annotations
 
@@ -14,6 +14,28 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_FRONTEND_V1_ALIAS_PATHS = (
+    "/api/v1/cosmic/catalogue",
+    "/api/v1/cosmic/clusters",
+    "/api/v1/cosmic/clusters/hyades",
+    "/api/v1/cosmic/clusters/pleiades",
+    "/api/v1/cosmic/frequencies/schumann",
+    "/api/v1/cosmic/galactic/center",
+    "/api/v1/cosmic/galactic/features",
+    "/api/v1/cosmic/galactic/position",
+    "/api/v1/cosmic/galaxies",
+    "/api/v1/cosmic/galaxies/andromeda",
+    "/api/v1/cosmic/pulsars",
+    "/api/v1/cosmic/pulsars/frequencies",
+    "/api/v1/cosmic/stars",
+    "/api/v1/cosmic/stars/royal",
+    "/api/v1/cosmic/stars/sirius",
+    "/api/v1/cosmic/stats",
+    "/api/v1/cosmic/superclusters",
+    "/api/v1/cosmic/superclusters/great-attractor",
+    "/api/v1/cosmic/zodiac",
+)
 
 
 @pytest.fixture(scope="module")
@@ -39,6 +61,17 @@ class TestStatsAndCatalogue:
         assert "pulsars" in body
         assert "frequency_mappings" in body
         assert "disclaimer" in body
+
+
+class TestFrontendV1Aliases:
+    @pytest.mark.parametrize("path", _FRONTEND_V1_ALIAS_PATHS)
+    def test_frontend_v1_alias_path_is_served(
+        self,
+        client: TestClient,
+        path: str,
+    ) -> None:
+        response = client.get(path)
+        assert response.status_code == 200, path
 
 
 class TestBodies:

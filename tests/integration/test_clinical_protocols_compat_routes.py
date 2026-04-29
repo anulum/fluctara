@@ -17,7 +17,7 @@ from fluctara.protocols.clinical_protocols_compat import (
 
 
 def test_clinical_protocol_routes_return_status_and_wav_payloads(client, monkeypatch):
-    monkeypatch.setattr(get_clinical_protocols_compat_service(), "_sample_rate", 2_000)
+    monkeypatch.setattr(get_clinical_protocols_compat_service(), "_sample_rate", 20)
 
     status = client.get("/api/v3/clinical-protocols/status")
     assert status.status_code == 200
