@@ -26,7 +26,7 @@ def _fresh_store():
 _test_token = create_token("test", _AUTH_SECRET)
 
 
-@pytest.fixture()
+@pytest.fixture(scope="module")
 def client():
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {_test_token}"

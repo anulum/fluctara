@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -53,16 +54,15 @@ class BrainCoach:
 
     def __init__(self) -> None:
         self._sessions: dict[str, CoachSession] = {}
+        self._engine = None
+        model_path = os.environ.get("FLUCTARA_ARCANE_MODEL")
+        if not model_path:
+            return
         try:
             from fluctara_engine import RustArcaneSapienceEngine
 
-            # Path to a quantized ONNX NLP model (e.g. Phi-3 mini)
-            model_path = (
-                "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
-                "/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
-            )
             self._engine = RustArcaneSapienceEngine(model_path)
-        except ImportError:
+        except (ImportError, OSError, RuntimeError):
             self._engine = None
 
     def start_session(

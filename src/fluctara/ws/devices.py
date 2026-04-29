@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from queue import Queue
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +44,7 @@ async def devices_stream(ws: WebSocket) -> None:
     queue: Queue[dict[str, Any]] = Queue(maxsize=100)
     mgr.add_listener(queue)
     loop = asyncio.get_running_loop()
+    owned_device_ids: set[str] = set()
 
     async def _drain_queue() -> None:
         while True:
@@ -86,6 +88,7 @@ async def devices_stream(ws: WebSocket) -> None:
                         eeg_config=eeg_cfg,
                         hr_config=hr_cfg,
                     )
+                    owned_device_ids.add(result["device_id"])
                     await ws.send_json({"type": "connected", **result})
                     if drain_task is None or drain_task.done():
                         drain_task = asyncio.create_task(_drain_queue())
@@ -96,6 +99,7 @@ async def devices_stream(ws: WebSocket) -> None:
                 device_id = msg.get("device_id", "")
                 try:
                     mgr.disconnect(device_id)
+                    owned_device_ids.discard(device_id)
                     await ws.send_json({"type": "disconnected", "device_id": device_id})
                 except KeyError:
                     await ws.send_json({"type": "error", "msg": f"Not found: {device_id}"})
@@ -111,4 +115,7 @@ async def devices_stream(ws: WebSocket) -> None:
     finally:
         if drain_task is not None:
             drain_task.cancel()
+        for device_id in tuple(owned_device_ids):
+            with contextlib.suppress(KeyError):
+                mgr.disconnect(device_id)
         mgr.remove_listener(queue)

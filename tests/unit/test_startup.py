@@ -831,7 +831,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
 def test_registry_load_produces_all_routers() -> None:
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 172, f"expected 172 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 173, f"expected 173 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 15, f"expected 15 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()

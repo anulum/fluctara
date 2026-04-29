@@ -44,6 +44,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 router = APIRouter(prefix="/api/v3/cosmic", tags=["cosmic-geometry"])
+router_v1 = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic-geometry"])
 
 
 _DISCLAIMER = (
@@ -419,6 +420,7 @@ def _frequency_mappings() -> dict[str, float]:
 
 
 @router.get("/stats")
+@router_v1.get("/stats")
 def get_cosmic_stats() -> dict[str, Any]:
     return {
         "total_bodies": len(_all_bodies()),
@@ -433,6 +435,7 @@ def get_cosmic_stats() -> dict[str, Any]:
 
 
 @router.get("/catalogue")
+@router_v1.get("/catalogue")
 def get_full_catalogue() -> dict[str, Any]:
     return {
         "galactic_features": list(_GALACTIC_FEATURES.values()),
@@ -488,16 +491,19 @@ def get_cosmic_body(name: str) -> dict[str, Any]:
 
 
 @router.get("/galactic/center")
+@router_v1.get("/galactic/center")
 def get_galactic_center() -> dict[str, Any]:
     return dict(_GALACTIC_FEATURES["galactic_center"])
 
 
 @router.get("/galactic/features")
+@router_v1.get("/galactic/features")
 def list_galactic_features() -> dict[str, Any]:
     return {"features": list(_GALACTIC_FEATURES.values())}
 
 
 @router.get("/galactic/position")
+@router_v1.get("/galactic/position")
 def get_earth_galactic_position() -> dict[str, Any]:
     return {
         "galactic_longitude_deg": 0.0,
@@ -514,6 +520,7 @@ def get_earth_galactic_position() -> dict[str, Any]:
 
 
 @router.get("/galaxies")
+@router_v1.get("/galaxies")
 def list_local_group_galaxies() -> dict[str, Any]:
     return {
         "count": len(_LOCAL_GROUP),
@@ -522,11 +529,13 @@ def list_local_group_galaxies() -> dict[str, Any]:
 
 
 @router.get("/galaxies/andromeda")
+@router_v1.get("/galaxies/andromeda")
 def get_andromeda_info() -> dict[str, Any]:
     return dict(_LOCAL_GROUP["andromeda"])
 
 
 @router.get("/clusters")
+@router_v1.get("/clusters")
 def list_star_clusters() -> dict[str, Any]:
     return {
         "count": len(_STAR_CLUSTERS),
@@ -535,6 +544,7 @@ def list_star_clusters() -> dict[str, Any]:
 
 
 @router.get("/clusters/pleiades")
+@router_v1.get("/clusters/pleiades")
 def get_pleiades() -> dict[str, Any]:
     base = dict(_STAR_CLUSTERS["pleiades"])
     base["seven_sisters"] = [
@@ -550,11 +560,13 @@ def get_pleiades() -> dict[str, Any]:
 
 
 @router.get("/clusters/hyades")
+@router_v1.get("/clusters/hyades")
 def get_hyades() -> dict[str, Any]:
     return dict(_STAR_CLUSTERS["hyades"])
 
 
 @router.get("/superclusters")
+@router_v1.get("/superclusters")
 def list_superclusters() -> dict[str, Any]:
     return {
         "count": len(_SUPERCLUSTERS),
@@ -563,6 +575,7 @@ def list_superclusters() -> dict[str, Any]:
 
 
 @router.get("/superclusters/great-attractor")
+@router_v1.get("/superclusters/great-attractor")
 def get_great_attractor() -> dict[str, Any]:
     return dict(_SUPERCLUSTERS["great_attractor"])
 
@@ -573,6 +586,7 @@ def get_great_attractor() -> dict[str, Any]:
 
 
 @router.get("/stars")
+@router_v1.get("/stars")
 def list_fixed_stars(royal_only: bool = Query(False)) -> dict[str, Any]:
     if royal_only:
         royal = [_FIXED_STARS[k] for k in _ROYAL_STAR_KEYS]
@@ -584,6 +598,7 @@ def list_fixed_stars(royal_only: bool = Query(False)) -> dict[str, Any]:
 
 
 @router.get("/stars/royal")
+@router_v1.get("/stars/royal")
 def get_royal_stars_endpoint() -> dict[str, Any]:
     royal = [_FIXED_STARS[k] for k in _ROYAL_STAR_KEYS]
     return {
@@ -593,6 +608,7 @@ def get_royal_stars_endpoint() -> dict[str, Any]:
 
 
 @router.get("/stars/{name}")
+@router_v1.get("/stars/{name}")
 def get_star_info(name: str) -> dict[str, Any]:
     lower = name.lower()
     if lower in _FIXED_STARS:
@@ -609,6 +625,7 @@ def get_star_info(name: str) -> dict[str, Any]:
 
 
 @router.get("/pulsars")
+@router_v1.get("/pulsars")
 def list_pulsars() -> dict[str, Any]:
     return {
         "count": len(_PULSARS),
@@ -617,6 +634,7 @@ def list_pulsars() -> dict[str, Any]:
 
 
 @router.get("/pulsars/frequencies")
+@router_v1.get("/pulsars/frequencies")
 def get_pulsar_frequencies() -> dict[str, Any]:
     freqs = [p["frequency_hz"] for p in _PULSARS.values()]
     categorised = {
@@ -736,6 +754,7 @@ def get_cosmic_frequencies() -> dict[str, Any]:
 
 
 @router.get("/frequencies/{body_name}")
+@router_v1.get("/frequencies/{body_name}")
 def get_body_frequency(body_name: str) -> dict[str, Any]:
     mappings = _frequency_mappings()
     lower = body_name.lower()
@@ -769,6 +788,7 @@ def _zodiac_positions() -> dict[str, list[dict[str, Any]]]:
 
 
 @router.get("/zodiac")
+@router_v1.get("/zodiac")
 def get_zodiac_positions() -> dict[str, Any]:
     return {
         "positions": _zodiac_positions(),
