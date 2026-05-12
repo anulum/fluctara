@@ -1,0 +1,390 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Protocol Templates
+"""Pre-built phase-scheduled audio protocol templates."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import numpy as np
+
+from fluctara.audio.engine import AudioEngine, BinauralParams, stereo_to_wav_bytes
+
+
+@dataclass(frozen=True)
+class ProtocolPhase:
+    name: str
+    phase_type: str
+    duration_minutes: float
+    carrier_hz: float
+    beat_hz: float
+    modulation_depth: float
+    volume: float = 0.7
+    description: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "phase_type": self.phase_type,
+            "duration_minutes": self.duration_minutes,
+            "description": self.description,
+            "frequencies": {
+                "carrier_hz": self.carrier_hz,
+                "beat_hz": self.beat_hz,
+                "modulation_depth": self.modulation_depth,
+                "pan_frequency": 0.1,
+                "volume": self.volume,
+            },
+            "transition_time_seconds": 30.0,
+        }
+
+
+@dataclass(frozen=True)
+class ProtocolTemplate:
+    id: str
+    name: str
+    category: str
+    difficulty: str
+    total_duration_minutes: float
+    popularity_score: int
+    phases: tuple[ProtocolPhase, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "category": self.category,
+            "difficulty": self.difficulty,
+            "total_duration_minutes": self.total_duration_minutes,
+            "phases": [phase.to_dict() for phase in self.phases],
+            "popularity_score": self.popularity_score,
+        }
+
+
+def _phase(
+    name: str,
+    phase_type: str,
+    duration_minutes: float,
+    carrier_hz: float,
+    beat_hz: float,
+    modulation_depth: float,
+    description: str,
+) -> ProtocolPhase:
+    return ProtocolPhase(
+        name=name,
+        phase_type=phase_type,
+        duration_minutes=duration_minutes,
+        carrier_hz=carrier_hz,
+        beat_hz=beat_hz,
+        modulation_depth=modulation_depth,
+        description=description,
+    )
+
+
+def _template(
+    protocol_id: str,
+    name: str,
+    category: str,
+    difficulty: str,
+    total_duration_minutes: float,
+    popularity_score: int,
+    phases: tuple[ProtocolPhase, ...],
+) -> ProtocolTemplate:
+    return ProtocolTemplate(
+        id=protocol_id,
+        name=name,
+        category=category,
+        difficulty=difficulty,
+        total_duration_minutes=total_duration_minutes,
+        popularity_score=popularity_score,
+        phases=phases,
+    )
+
+
+PROTOCOL_TEMPLATES: dict[str, ProtocolTemplate] = {
+    item.id: item
+    for item in (
+        _template(
+            "deep_sleep_induction",
+            "Deep Sleep Induction",
+            "sleep",
+            "beginner",
+            45,
+            95,
+            (
+                _phase("Relaxation", "induction", 10, 432, 10.0, 0.5, "Alpha waves"),
+                _phase("Theta Transition", "deepening", 10, 396, 6.0, 0.6, "Theta descent"),
+                _phase("Deep Delta", "main", 25, 285, 2.5, 0.7, "Delta sleep"),
+            ),
+        ),
+        _template(
+            "power_nap",
+            "20-Minute Power Nap",
+            "sleep",
+            "beginner",
+            20,
+            88,
+            (
+                _phase("Quick Drop", "induction", 5, 417, 8.0, 0.6, "Alpha-theta descent"),
+                _phase("Light Sleep", "main", 10, 396, 5.5, 0.65, "Theta restoration"),
+                _phase("Gentle Wake", "emergence", 5, 528, 12.0, 0.5, "Alpha-SMR return"),
+            ),
+        ),
+        _template(
+            "deep_focus",
+            "Deep Focus & Flow State",
+            "focus",
+            "intermediate",
+            60,
+            92,
+            (
+                _phase("Activation", "induction", 5, 400, 10.0, 0.5, "Calm alertness"),
+                _phase("Focus Block 1", "main", 25, 440, 14.0, 0.55, "SMR-low beta"),
+                _phase("Micro-Reset", "transition", 3, 432, 10.0, 0.4, "Alpha reset"),
+                _phase("Focus Block 2", "main", 25, 440, 15.0, 0.55, "Sustained focus"),
+                _phase("Wind Down", "emergence", 2, 432, 10.0, 0.4, "Completion"),
+            ),
+        ),
+        _template(
+            "study_session",
+            "Study & Learning Enhancement",
+            "focus",
+            "beginner",
+            45,
+            85,
+            (
+                _phase("Open Mind", "induction", 5, 528, 10.5, 0.5, "Receptivity"),
+                _phase("Active Learning", "main", 20, 440, 12.0, 0.55, "SMR learning"),
+                _phase("Memory Encoding", "deepening", 15, 417, 7.5, 0.6, "Encoding"),
+                _phase("Integration", "emergence", 5, 432, 10.0, 0.45, "Integration"),
+            ),
+        ),
+        _template(
+            "zen_meditation",
+            "Zen Meditation",
+            "meditation",
+            "intermediate",
+            30,
+            90,
+            (
+                _phase("Settling", "induction", 5, 136.1, 10.0, 0.4, "Om alpha"),
+                _phase("Deepening", "deepening", 5, 136.1, 7.83, 0.5, "Schumann"),
+                _phase("Stillness", "main", 15, 136.1, 7.0, 0.55, "Deep theta"),
+                _phase("Return", "emergence", 5, 136.1, 10.0, 0.4, "Alpha return"),
+            ),
+        ),
+        _template(
+            "theta_gateway",
+            "Theta Gateway - Deep Meditation",
+            "meditation",
+            "advanced",
+            45,
+            78,
+            (
+                _phase("Preparation", "induction", 8, 432, 10.0, 0.5, "Alpha foundation"),
+                _phase("Descent", "deepening", 7, 396, 6.5, 0.6, "Theta entry"),
+                _phase("Deep Theta", "main", 20, 396, 4.5, 0.7, "Theta immersion"),
+                _phase("Integration", "transition", 5, 417, 7.0, 0.55, "Integration"),
+                _phase("Grounded Return", "emergence", 5, 256, 10.0, 0.4, "Grounding"),
+            ),
+        ),
+        _template(
+            "instant_calm",
+            "Instant Calm",
+            "stress_relief",
+            "beginner",
+            10,
+            94,
+            (
+                _phase("Emergency Calm", "induction", 3, 396, 8.0, 0.6, "Rapid alpha"),
+                _phase("Stabilization", "main", 5, 432, 10.0, 0.55, "Sustained calm"),
+                _phase("Centered Return", "emergence", 2, 528, 10.5, 0.45, "Balanced return"),
+            ),
+        ),
+        _template(
+            "deep_relaxation",
+            "Deep Relaxation & Recovery",
+            "stress_relief",
+            "beginner",
+            30,
+            89,
+            (
+                _phase("Unwinding", "induction", 8, 432, 10.0, 0.5, "Alpha relaxation"),
+                _phase("Deep Rest", "main", 15, 396, 6.0, 0.6, "Theta rest"),
+                _phase("Renewal", "emergence", 7, 528, 10.0, 0.45, "Renewal"),
+            ),
+        ),
+        _template(
+            "morning_activation",
+            "Morning Activation",
+            "energy",
+            "beginner",
+            15,
+            87,
+            (
+                _phase("Gentle Wake", "induction", 3, 528, 10.0, 0.4, "Awakening"),
+                _phase("Activation", "main", 8, 528, 14.0, 0.55, "SMR-beta activation"),
+                _phase("Ready State", "emergence", 4, 440, 16.0, 0.5, "Ready state"),
+            ),
+        ),
+        _template(
+            "afternoon_recharge",
+            "Afternoon Energy Recharge",
+            "energy",
+            "beginner",
+            12,
+            82,
+            (
+                _phase("Reset", "induction", 3, 432, 10.0, 0.45, "Alpha reset"),
+                _phase("Energize", "main", 6, 528, 18.0, 0.55, "Beta energising"),
+                _phase("Sustain", "emergence", 3, 440, 14.0, 0.5, "SMR sustain"),
+            ),
+        ),
+        _template(
+            "creative_flow",
+            "Creative Flow State",
+            "creativity",
+            "intermediate",
+            40,
+            83,
+            (
+                _phase("Open Mind", "induction", 8, 417, 10.0, 0.5, "Openness"),
+                _phase("Alpha-Theta Gateway", "deepening", 7, 417, 7.83, 0.6, "Gateway"),
+                _phase("Creative Flow", "main", 20, 432, 8.0, 0.55, "Creative state"),
+                _phase("Manifestation", "emergence", 5, 528, 12.0, 0.45, "Creative action"),
+            ),
+        ),
+        _template(
+            "cellular_healing",
+            "528 Hz Cellular Healing",
+            "healing",
+            "intermediate",
+            35,
+            80,
+            (
+                _phase("Preparation", "induction", 5, 528, 10.0, 0.5, "528 Hz alpha"),
+                _phase("Healing State", "main", 25, 528, 7.0, 0.6, "Healing theta"),
+                _phase("Integration", "emergence", 5, 528, 10.0, 0.45, "Integration"),
+            ),
+        ),
+        _template(
+            "pain_relief",
+            "Natural Pain Relief",
+            "pain_management",
+            "beginner",
+            25,
+            75,
+            (
+                _phase("Relaxation", "induction", 5, 174, 10.0, 0.5, "174 Hz foundation"),
+                _phase("Pain Modulation", "main", 15, 174, 4.0, 0.6, "Delta modulation"),
+                _phase("Comfort", "emergence", 5, 285, 10.0, 0.45, "Comfort return"),
+            ),
+        ),
+        _template(
+            "pre_performance",
+            "Pre-Performance Peak State",
+            "athletic",
+            "intermediate",
+            20,
+            77,
+            (
+                _phase("Center", "induction", 5, 432, 10.0, 0.5, "Alpha centring"),
+                _phase("Visualisation", "main", 8, 440, 8.5, 0.55, "Visualisation"),
+                _phase("Activation", "emergence", 7, 528, 14.0, 0.5, "Peak state"),
+            ),
+        ),
+        _template(
+            "sacred_connection",
+            "Sacred Connection",
+            "spiritual",
+            "advanced",
+            45,
+            72,
+            (
+                _phase("Purification", "induction", 8, 396, 10.0, 0.5, "396 Hz liberation"),
+                _phase("Heart Opening", "deepening", 10, 528, 7.0, 0.6, "528 Hz heart"),
+                _phase("Crown Activation", "main", 17, 963, 4.0, 0.65, "963 Hz crown"),
+                _phase("Integration", "transition", 5, 432, 7.83, 0.55, "Earth connection"),
+                _phase("Grounded Return", "emergence", 5, 256, 10.0, 0.4, "Root grounding"),
+            ),
+        ),
+    )
+}
+
+
+def list_protocol_templates() -> list[dict[str, Any]]:
+    return [template.to_dict() for template in PROTOCOL_TEMPLATES.values()]
+
+
+def get_protocol_template(protocol_id: str) -> dict[str, Any] | None:
+    template = PROTOCOL_TEMPLATES.get(protocol_id)
+    return template.to_dict() if template else None
+
+
+def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int]:
+    total_minutes = sum(phase.duration_minutes for phase in template.phases)
+    counts = [
+        int(np.floor(n_samples * phase.duration_minutes / total_minutes))
+        for phase in template.phases
+    ]
+    remainder = n_samples - sum(counts)
+    for index in range(remainder):
+        counts[index % len(counts)] += 1
+    return counts
+
+
+def _edge_fade(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    fade_n = min(max(1, int(0.005 * sample_rate)), len(samples) // 2)
+    if fade_n <= 1:
+        return samples
+    fade = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade_n, endpoint=True)))
+    out = samples.astype(np.float64, copy=True)
+    out[:fade_n] *= fade
+    out[-fade_n:] *= fade[::-1]
+    return out.astype(np.float32)
+
+
+def render_protocol_template_wav(
+    protocol_id: str,
+    *,
+    duration_s: float | None = None,
+    sample_rate: int = 44100,
+    bit_depth: Literal[16, 24, 32] = 16,
+    amplitude_scale: float = 1.0,
+) -> bytes:
+    template = PROTOCOL_TEMPLATES.get(protocol_id)
+    if template is None:
+        raise KeyError(protocol_id)
+    if duration_s is None:
+        duration_s = template.total_duration_minutes * 60.0
+    if duration_s <= 0.0:
+        raise ValueError("duration_s must be positive")
+
+    n_samples = max(1, int(duration_s * sample_rate))
+    engine = AudioEngine(sample_rate=sample_rate)
+    left_parts: list[np.ndarray] = []
+    right_parts: list[np.ndarray] = []
+    for phase, count in zip(
+        template.phases, _phase_sample_counts(template, n_samples), strict=True
+    ):
+        amplitude = float(np.clip(phase.volume * phase.modulation_depth * amplitude_scale, 0, 1))
+        left, right = engine.binaural(
+            BinauralParams(
+                carrier_hz=phase.carrier_hz,
+                beat_hz=phase.beat_hz,
+                amplitude=amplitude,
+            ),
+            count / sample_rate,
+        )
+        left_parts.append(_edge_fade(left, sample_rate))
+        right_parts.append(_edge_fade(right, sample_rate))
+
+    left_out = np.concatenate(left_parts).astype(np.float32)
+    right_out = np.concatenate(right_parts).astype(np.float32)
+    return stereo_to_wav_bytes(left_out, right_out, sample_rate, bit_depth)

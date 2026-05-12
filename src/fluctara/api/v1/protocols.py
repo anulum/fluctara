@@ -9,9 +9,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from fluctara.db.deps import Session, get_db
@@ -68,6 +69,13 @@ class TinnitusRequest(BaseModel):
 class SessionStartRequest(BaseModel):
     protocol_type: str
     config: dict[str, Any] | None = None
+
+
+class TemplateAudioRequest(BaseModel):
+    duration_s: float | None = Field(default=None, gt=0)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
+    amplitude_scale: float = Field(1.0, ge=0.0, le=1.0)
 
 
 # --- Audio generation (delegates to original numpy engine) ---
@@ -138,6 +146,46 @@ def list_protocol_types() -> Any:
             "breath_pacer",
         ]
     }
+
+
+# --- Pre-built phase-scheduled audio templates ---
+
+
+@router.get("/templates")
+def list_templates() -> Any:
+    from fluctara.protocols.templates import list_protocol_templates
+
+    protocols = list_protocol_templates()
+    return {"protocols": protocols, "total": len(protocols)}
+
+
+@router.get("/templates/{protocol_id}")
+def get_template(protocol_id: str) -> Any:
+    from fluctara.protocols.templates import get_protocol_template
+
+    protocol = get_protocol_template(protocol_id)
+    if protocol is None:
+        raise HTTPException(404, "Protocol template not found")
+    return protocol
+
+
+@router.post("/templates/{protocol_id}/audio")
+def generate_template_audio(protocol_id: str, req: TemplateAudioRequest) -> Response:
+    from fluctara.protocols.templates import render_protocol_template_wav
+
+    if req.bit_depth not in (16, 24, 32):
+        raise HTTPException(422, "bit_depth must be 16, 24, or 32")
+    try:
+        wav = render_protocol_template_wav(
+            protocol_id,
+            duration_s=req.duration_s,
+            sample_rate=req.sample_rate,
+            bit_depth=req.bit_depth,
+            amplitude_scale=req.amplitude_scale,
+        )
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template not found") from exc
+    return Response(content=wav, media_type="audio/wav")
 
 
 # --- IAF ---
