@@ -7,8 +7,8 @@
 # Fluctara — Test Audio Routes
 """Integration tests for audio API routes.
 
-When Rust engine is absent, endpoints return 503.
-When present, they return valid WAV audio.
+Core audio endpoints return valid WAV audio through Rust when available and
+through the NumPy fallback otherwise.
 """
 
 from __future__ import annotations
@@ -22,48 +22,31 @@ def test_audio_routes_registered(client):
     assert "/api/v1/audio/mix" in routes
 
 
-def test_binaural_returns_503_without_rust(client):
-    try:
-        from fluctara_engine import RustBinauralGenerator  # noqa: F401
+def _assert_wav(resp):
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"
+    assert resp.content[:4] == b"RIFF"
+    assert b"WAVE" in resp.content[:20]
 
-        return  # Rust available — skip this test
-    except ImportError:
-        pass
+
+def test_binaural_returns_wav_without_rust(client):
     resp = client.post("/api/v1/audio/binaural", json={})
-    assert resp.status_code == 503
+    _assert_wav(resp)
 
 
-def test_isochronic_returns_503_without_rust(client):
-    try:
-        from fluctara_engine import RustIsochronicGenerator  # noqa: F401
-
-        return
-    except ImportError:
-        pass
+def test_isochronic_returns_wav_without_rust(client):
     resp = client.post("/api/v1/audio/isochronic", json={})
-    assert resp.status_code == 503
+    _assert_wav(resp)
 
 
-def test_noise_returns_503_without_rust(client):
-    try:
-        from fluctara_engine import RustNoiseGenerator  # noqa: F401
-
-        return
-    except ImportError:
-        pass
+def test_noise_returns_wav_without_rust(client):
     resp = client.post("/api/v1/audio/noise", json={})
-    assert resp.status_code == 503
+    _assert_wav(resp)
 
 
-def test_mix_returns_503_without_rust(client):
-    try:
-        from fluctara_engine import RustMultiCarrierMixer  # noqa: F401
-
-        return
-    except ImportError:
-        pass
+def test_mix_returns_wav_without_rust(client):
     resp = client.post("/api/v1/audio/mix", json={})
-    assert resp.status_code == 503
+    _assert_wav(resp)
 
 
 def test_binaural_validates_carrier_hz(client):

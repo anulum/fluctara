@@ -119,6 +119,10 @@ def _lazy_engine(sample_rate: int) -> Any:
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
+def _rust_unavailable(exc: RuntimeError) -> HTTPException:
+    return HTTPException(status_code=503, detail=str(exc))
+
+
 def _wav_response(wav_bytes: bytes) -> Response:
     return Response(content=wav_bytes, media_type="audio/wav")
 
@@ -186,7 +190,10 @@ async def generate_chaos(req: ChaosRequest) -> Response:
     params = ChaosParams(
         attractor_type=req.attractor_type, dt=req.dt, initial_state=req.initial_state
     )
-    mono = engine.generate_chaos(params, req.duration_s)
+    try:
+        mono = engine.generate_chaos(params, req.duration_s)
+    except RuntimeError as exc:
+        raise _rust_unavailable(exc) from exc
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
@@ -202,7 +209,10 @@ async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
         phase_offset=req.phase_offset,
     )
     c = ChaosParams(attractor_type=req.chaos_type)
-    left, right = engine.binaural_chaos(p, c, req.chaos_intensity, req.duration_s)
+    try:
+        left, right = engine.binaural_chaos(p, c, req.chaos_intensity, req.duration_s)
+    except RuntimeError as exc:
+        raise _rust_unavailable(exc) from exc
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
@@ -219,7 +229,10 @@ async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
         edge_samples=req.edge_samples,
     )
     c = ChaosParams(attractor_type=req.chaos_type)
-    mono = engine.isochronic_chaos(p, c, req.chaos_intensity, req.duration_s)
+    try:
+        mono = engine.isochronic_chaos(p, c, req.chaos_intensity, req.duration_s)
+    except RuntimeError as exc:
+        raise _rust_unavailable(exc) from exc
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 

@@ -1784,7 +1784,6 @@ class TestSCIP:
 # 31-32. audio/biometrics (Rust-dependent, test fallback paths only)
 # ---------------------------------------------------------------------------
 
-from fluctara.audio.engine import _HAS_RUST as AUDIO_HAS_RUST
 from fluctara.audio.engine import stereo_to_wav_bytes
 
 
@@ -1797,12 +1796,11 @@ class TestAudio:
         assert wav[:4] == b"RIFF"
         assert b"WAVE" in wav[:20]
 
-    @pytest.mark.skipif(AUDIO_HAS_RUST, reason="Only test fallback when Rust is absent")
-    def test_audio_engine_requires_rust(self):
-        from fluctara.audio.engine import AudioEngine
+    def test_audio_engine_python_fallback(self):
+        from fluctara.audio.engine import AudioEngine, NoiseParams
 
-        with pytest.raises(RuntimeError):
-            AudioEngine()
+        samples = AudioEngine(sample_rate=8000).noise(NoiseParams(color="white"), duration_s=0.1)
+        assert samples.shape == (800,)
 
 
 from fluctara.biometrics.engine import _HAS_RUST as BIO_HAS_RUST

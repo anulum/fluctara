@@ -404,14 +404,12 @@ class TestAudioEngine:
             with pytest.raises(RuntimeError):
                 _require_rust()
 
-    def test_engine_no_rust(self):
+    def test_engine_python_fallback(self):
         from fluctara.audio import engine
 
-        if not engine._HAS_RUST:
-            import pytest
-
-            with pytest.raises(RuntimeError):
-                engine.AudioEngine()
+        audio = engine.AudioEngine(sample_rate=8000)
+        mono = audio.noise(engine.NoiseParams(color="white"), duration_s=0.1)
+        assert mono.size == 800
 
 
 # ---------------------------------------------------------------------------
@@ -586,8 +584,8 @@ class TestInputValidatorMiddleware:
                 content=b'{"dt": 0.01}',
                 headers={"Content-Type": "application/json"},
             )
-            # Exercises the validator path; 500 if Rust engine unavailable
-            assert resp.status_code in (200, 422, 500)
+            # Exercises the validator path; 503 is valid when no SCPN backend is configured.
+            assert resp.status_code in (200, 422, 500, 503)
         except RuntimeError:
             pytest.skip("Rust engine not available")
 

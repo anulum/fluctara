@@ -731,16 +731,14 @@ class TestAudioEngineWavEncoding:
         assert isinstance(packed, bytes)
         assert len(packed) == 5 * 3  # 3 bytes per sample
 
-    def test_audio_engine_requires_rust(self):
-        """AudioEngine without Rust — covers _require_rust (lines 79-83)."""
-        from fluctara.audio.engine import _HAS_RUST
+    def test_audio_engine_python_fallback_available(self):
+        """AudioEngine constructs without Rust so core audio remains available."""
+        from fluctara.audio.engine import AudioEngine, BinauralParams
 
-        if _HAS_RUST:
-            pytest.skip("Rust engine is built")
-        from fluctara.audio.engine import AudioEngine
-
-        with pytest.raises(RuntimeError, match="fluctara_engine not available"):
-            AudioEngine()
+        engine = AudioEngine(sample_rate=8000)
+        left, right = engine.binaural(BinauralParams(), duration_s=0.1)
+        assert left.shape == right.shape
+        assert left.size == 800
 
     def test_audio_engine_spatialize_mocked(self):
         """Cover spatialize method (lines 121-129) via mock."""
