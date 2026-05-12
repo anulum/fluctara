@@ -159,6 +159,44 @@ def list_templates() -> Any:
     return {"protocols": protocols, "total": len(protocols)}
 
 
+@router.get("/templates/categories")
+def list_template_categories() -> Any:
+    from fluctara.protocols.templates import list_protocol_categories
+
+    return {"categories": list_protocol_categories()}
+
+
+@router.get("/templates/popular")
+def list_popular_templates(limit: int = 10) -> Any:
+    from fluctara.protocols.templates import list_popular_protocol_templates
+
+    bounded_limit = min(max(limit, 1), 50)
+    protocols = list_popular_protocol_templates(bounded_limit)
+    return {"protocols": protocols, "total": len(protocols)}
+
+
+@router.get("/templates/search")
+def search_templates(q: str) -> Any:
+    from fluctara.protocols.templates import search_protocol_templates
+
+    results = search_protocol_templates(q)
+    return {"query": q, "results": results, "total": len(results)}
+
+
+@router.get("/templates/category/{category}")
+def list_templates_by_category(category: str) -> Any:
+    from fluctara.protocols.templates import (
+        list_protocol_categories,
+        list_protocol_templates_by_category,
+    )
+
+    protocols = list_protocol_templates_by_category(category)
+    known_categories = {item["id"] for item in list_protocol_categories()}
+    if category not in known_categories:
+        raise HTTPException(404, "Protocol template category not found")
+    return {"category": category, "protocols": protocols, "total": len(protocols)}
+
+
 @router.get("/templates/{protocol_id}")
 def get_template(protocol_id: str) -> Any:
     from fluctara.protocols.templates import get_protocol_template
@@ -167,6 +205,16 @@ def get_template(protocol_id: str) -> Any:
     if protocol is None:
         raise HTTPException(404, "Protocol template not found")
     return protocol
+
+
+@router.post("/templates/{protocol_id}/session/start")
+def start_template_session(protocol_id: str, user_id: str = "default") -> Any:
+    from fluctara.protocols.templates import start_protocol_template_session
+
+    try:
+        return start_protocol_template_session(protocol_id, user_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template not found") from exc
 
 
 @router.post("/templates/{protocol_id}/audio")

@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Literal
+from uuid import uuid4
 
 import numpy as np
 
@@ -322,9 +324,70 @@ def list_protocol_templates() -> list[dict[str, Any]]:
     return [template.to_dict() for template in PROTOCOL_TEMPLATES.values()]
 
 
+def list_protocol_categories() -> list[dict[str, Any]]:
+    counts: dict[str, int] = {}
+    for template in PROTOCOL_TEMPLATES.values():
+        counts[template.category] = counts.get(template.category, 0) + 1
+    return [
+        {"id": category, "name": category.replace("_", " ").title(), "count": counts[category]}
+        for category in sorted(counts)
+    ]
+
+
+def list_protocol_templates_by_category(category: str) -> list[dict[str, Any]]:
+    return [
+        template.to_dict()
+        for template in PROTOCOL_TEMPLATES.values()
+        if template.category == category
+    ]
+
+
+def list_popular_protocol_templates(limit: int = 10) -> list[dict[str, Any]]:
+    sorted_templates = sorted(
+        PROTOCOL_TEMPLATES.values(),
+        key=lambda template: template.popularity_score,
+        reverse=True,
+    )
+    return [template.to_dict() for template in sorted_templates[:limit]]
+
+
+def search_protocol_templates(query: str) -> list[dict[str, Any]]:
+    q = query.lower()
+    return [
+        template.to_dict()
+        for template in PROTOCOL_TEMPLATES.values()
+        if q in template.id.lower()
+        or q in template.name.lower()
+        or q in template.category.lower()
+        or any(
+            q in phase.name.lower() or q in phase.description.lower() for phase in template.phases
+        )
+    ]
+
+
 def get_protocol_template(protocol_id: str) -> dict[str, Any] | None:
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     return template.to_dict() if template else None
+
+
+def start_protocol_template_session(protocol_id: str, user_id: str = "default") -> dict[str, Any]:
+    template = PROTOCOL_TEMPLATES.get(protocol_id)
+    if template is None:
+        raise KeyError(protocol_id)
+    now = datetime.now(UTC).isoformat()
+    return {
+        "session_id": str(uuid4()),
+        "protocol_id": template.id,
+        "protocol_name": template.name,
+        "user_id": user_id,
+        "status": "active",
+        "current_phase_index": 0,
+        "phase_started_at": now,
+        "session_started_at": now,
+        "total_phases": len(template.phases),
+        "total_duration_minutes": template.total_duration_minutes,
+        "current_phase": template.phases[0].to_dict(),
+    }
 
 
 def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int]:
