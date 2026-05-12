@@ -53,6 +53,11 @@ class PythonSCPNLiveEngine:
     ) -> dict[str, Any]:
         """Reset the wrapped UPDE solver and return its current state."""
 
+        _validate_initialise_parameters(
+            dt=dt,
+            field_pressure=field_pressure,
+            noise_amplitude=noise_amplitude,
+        )
         self.dt = dt
         self.field_pressure = field_pressure
         self.noise_amplitude = noise_amplitude
@@ -76,6 +81,11 @@ class PythonSCPNLiveEngine:
 
     def evolve(self, *, n_steps: int, method: str) -> dict[str, Any]:
         """Run the requested integration method and return updated state."""
+
+        if n_steps < 1:
+            raise ValueError("n_steps must be >= 1")
+        if method not in {"euler", "rk4"}:
+            raise ValueError("method must be 'euler' or 'rk4'")
 
         step_fn = self.solver.step_rk4 if method == "rk4" else self.solver.step_euler
         for _ in range(n_steps):
@@ -144,6 +154,20 @@ def _validate_parameters(*, omega_n: Any, knm_matrix: Any) -> None:
         raise ValueError(f"omega_n must have shape ({N_LAYERS},), got {omega.shape}")
     if knm.shape != (N_LAYERS, N_LAYERS):
         raise ValueError(f"knm_matrix must have shape ({N_LAYERS}, {N_LAYERS}), got {knm.shape}")
+
+
+def _validate_initialise_parameters(
+    *,
+    dt: float,
+    field_pressure: float,
+    noise_amplitude: float,
+) -> None:
+    if not 0.0 < dt <= 0.1:
+        raise ValueError("dt must be > 0.0 and <= 0.1")
+    if not 0.0 <= field_pressure <= 10.0:
+        raise ValueError("field_pressure must be >= 0.0 and <= 10.0")
+    if not 0.0 <= noise_amplitude <= 1.0:
+        raise ValueError("noise_amplitude must be >= 0.0 and <= 1.0")
 
 
 def _json_safe_audio(audio: dict[str, Any]) -> dict[str, Any]:

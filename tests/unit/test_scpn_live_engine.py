@@ -113,6 +113,56 @@ def test_python_scpn_live_engine_rejects_wrong_phase_count(tmp_path: Path) -> No
         )
 
 
+@pytest.mark.parametrize(
+    ("dt", "field_pressure", "noise_amplitude", "message"),
+    [
+        (0.0, 0.1, 0.05, "dt"),
+        (0.2, 0.1, 0.05, "dt"),
+        (0.01, -0.1, 0.05, "field_pressure"),
+        (0.01, 10.1, 0.05, "field_pressure"),
+        (0.01, 0.1, -0.01, "noise_amplitude"),
+        (0.01, 0.1, 1.1, "noise_amplitude"),
+    ],
+)
+def test_python_scpn_live_engine_rejects_invalid_initialise_parameters(
+    tmp_path: Path,
+    dt: float,
+    field_pressure: float,
+    noise_amplitude: float,
+    message: str,
+) -> None:
+    _write_fake_scpn_codebase(tmp_path)
+    engine = load_python_scpn_engine(tmp_path)
+
+    with pytest.raises(ValueError, match=message):
+        engine.initialise(
+            dt=dt,
+            field_pressure=field_pressure,
+            noise_amplitude=noise_amplitude,
+            initial_phases=[0.0] * 16,
+        )
+
+
+@pytest.mark.parametrize(
+    ("n_steps", "method", "message"),
+    [
+        (0, "rk4", "n_steps"),
+        (1, "midpoint", "method"),
+    ],
+)
+def test_python_scpn_live_engine_rejects_invalid_evolve_request(
+    tmp_path: Path,
+    n_steps: int,
+    method: str,
+    message: str,
+) -> None:
+    _write_fake_scpn_codebase(tmp_path)
+    engine = load_python_scpn_engine(tmp_path)
+
+    with pytest.raises(ValueError, match=message):
+        engine.evolve(n_steps=n_steps, method=method)
+
+
 def test_python_scpn_live_engine_reports_missing_codebase(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="SCPN live engine unavailable"):
         load_python_scpn_engine(tmp_path / "missing")
