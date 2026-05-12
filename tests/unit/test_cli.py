@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import struct
+
 import pytest
 
 from fluctara.cli import main
@@ -51,3 +53,37 @@ def test_generate_bad_directory(tmp_path):
         if "Rust engine" in str(e) or "fluctara_engine" in str(e):
             pytest.skip("Rust engine not built")
         raise
+
+
+def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(tmp_path, monkeypatch):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    output = tmp_path / "cli.wav"
+    ret = main(
+        [
+            "generate",
+            "-o",
+            str(output),
+            "-d",
+            "0.25",
+            "--carrier",
+            "440",
+            "--beat",
+            "12",
+            "--amplitude",
+            "0.4",
+            "--sample-rate",
+            "8000",
+            "--bit-depth",
+            "24",
+        ]
+    )
+
+    assert ret == 0
+    wav = output.read_bytes()
+    assert wav[:4] == b"RIFF"
+    assert struct.unpack_from("<I", wav, 24)[0] == 8000
+    assert struct.unpack_from("<H", wav, 34)[0] == 24
+    assert struct.unpack_from("<I", wav, 40)[0] == int(0.25 * 8000) * 2 * 3

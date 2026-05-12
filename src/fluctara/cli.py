@@ -30,6 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
     gen.add_argument("--carrier", type=float, default=400.0, help="Carrier frequency Hz")
     gen.add_argument("--beat", type=float, default=10.0, help="Binaural beat frequency Hz")
+    gen.add_argument("--amplitude", type=float, default=0.8, help="Binaural amplitude (0-1)")
+    gen.add_argument("--sample-rate", type=int, default=44100, help="Audio sample rate Hz")
+    gen.add_argument(
+        "--bit-depth", type=int, choices=[16, 24, 32], default=16, help="WAV bit depth"
+    )
     gen.add_argument(
         "--noise",
         choices=["white", "pink", "brown", "blue", "violet"],
@@ -81,10 +86,10 @@ def _generate(args: argparse.Namespace) -> int:
         return 1
 
     duration = args.duration
-    engine = AudioEngine()
+    engine = AudioEngine(sample_rate=args.sample_rate)
 
     left, right = engine.binaural(
-        BinauralParams(carrier_hz=args.carrier, beat_hz=args.beat),
+        BinauralParams(carrier_hz=args.carrier, beat_hz=args.beat, amplitude=args.amplitude),
         duration,
     )
 
@@ -93,13 +98,20 @@ def _generate(args: argparse.Namespace) -> int:
         left = left + noise_buf
         right = right + noise_buf
 
-    wav = stereo_to_wav_bytes(left, right)
+    wav = stereo_to_wav_bytes(left, right, sample_rate=args.sample_rate, bit_depth=args.bit_depth)
     output.write_bytes(wav)
 
     store = SessionStore()
     session = store.create(
         protocol_id=f"binaural_{args.beat}hz",
-        state={"carrier_hz": args.carrier, "beat_hz": args.beat, "duration_s": duration},
+        state={
+            "carrier_hz": args.carrier,
+            "beat_hz": args.beat,
+            "amplitude": args.amplitude,
+            "duration_s": duration,
+            "sample_rate": args.sample_rate,
+            "bit_depth": args.bit_depth,
+        },
     )
     store.update(session.id, duration_s=duration)
 
