@@ -13,7 +13,9 @@ use std::f64::consts::TAU;
 
 pub mod binaural;
 pub mod chaos;
+#[cfg(feature = "native")]
 pub mod cymatics;
+#[cfg(feature = "native")]
 pub mod generative;
 pub mod isochronic;
 pub mod mixer;
@@ -26,6 +28,7 @@ pub mod webxr;
 
 pub use binaural::BinauralGenerator;
 pub use chaos::{AttractorType, ChaosEngine, ChaosPoint};
+#[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};

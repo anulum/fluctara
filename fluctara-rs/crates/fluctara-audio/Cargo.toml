@@ -5,11 +5,15 @@ edition.workspace = true
 license.workspace = true
 description = "Audio synthesis engine — binaural, isochronic, carriers, spatial mixing"
 
+[features]
+default = ["native"]
+native = ["dep:ort", "dep:rayon"]
+
 [dependencies]
 serde = { workspace = true }
 once_cell = { workspace = true }
-rayon = { workspace = true }
-ort = { workspace = true }
+rayon = { workspace = true, optional = true }
+ort = { workspace = true, optional = true }
 ndarray = { workspace = true }
 
 [dev-dependencies]
