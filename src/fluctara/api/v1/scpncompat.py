@@ -12,18 +12,14 @@ the four REST endpoints that drive the UPDE solver and expose its
 state to clients. The existing fluctara `/api/v1/scpn/*` routes remain
 unchanged; this module is a sibling at `/api/v3/scpn/*`.
 
-**Caveats (lead first):**
-- This is a **shape-parity shim**, NOT a wired SCPN engine. The real
-  fluctara SCPN bridge lives in `fluctara.scpn.bridge.SCPNBridge` and
-  exposes a different method surface (`step` not `evolve`,
-  `UPDESnapshot` dataclass not `StateResponse` pydantic). Wiring this
-  compat through the real engine is deferred to a follow-up sweep.
-- `/evolve`, `/step`, and `/state` return deterministic closed-form
-  values seeded from the in-memory step counter so clients can drive
-  state machines without crashing.
-- Tests verify SHAPE only (key set, types, monotonicity of step
-  counter). They do NOT verify physical UPDE dynamics.
-- In-memory state with `threading.RLock`; resets on restart.
+Runtime engine selection:
+- If `SCPN_CODEBASE_PATH` is set, these routes use
+  `optimizations.vectorized_upde.VectorizedUPDESolver` from that codebase,
+  matching CCW Standalone's Python fallback bridge semantics.
+- If `SCPN_CODEBASE_PATH` is absent, the routes retain a deterministic local
+  fallback so development/test clients can exercise the contract explicitly
+  without pretending physical UPDE parity.
+- In-memory state is protected with `threading.RLock`; it resets on restart.
 - WebSocket `/ws/scpn/stream` is NOT included — REST endpoints only.
 """
 

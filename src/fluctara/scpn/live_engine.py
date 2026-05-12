@@ -112,12 +112,14 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
     if root_text not in sys.path:
         sys.path.insert(0, root_text)
     importlib.invalidate_caches()
+    _evict_external_optimizations_modules()
 
     try:
         params = importlib.import_module("optimizations.scpn_params")
         upde = importlib.import_module("optimizations.vectorized_upde")
         omega_n = params.load_omega_n()
         knm_matrix = params.build_knm_matrix(n_layers=N_LAYERS)
+        _validate_parameters(omega_n=omega_n, knm_matrix=knm_matrix)
         solver_class = upde.VectorizedUPDESolver
     except Exception as exc:
         raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
@@ -127,6 +129,21 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
         omega_n=omega_n,
         knm_matrix=knm_matrix,
     )
+
+
+def _evict_external_optimizations_modules() -> None:
+    for module_name in list(sys.modules):
+        if module_name == "optimizations" or module_name.startswith("optimizations."):
+            del sys.modules[module_name]
+
+
+def _validate_parameters(*, omega_n: Any, knm_matrix: Any) -> None:
+    omega = np.asarray(omega_n, dtype=np.float64)
+    knm = np.asarray(knm_matrix, dtype=np.float64)
+    if omega.shape != (N_LAYERS,):
+        raise ValueError(f"omega_n must have shape ({N_LAYERS},), got {omega.shape}")
+    if knm.shape != (N_LAYERS, N_LAYERS):
+        raise ValueError(f"knm_matrix must have shape ({N_LAYERS}, {N_LAYERS}), got {knm.shape}")
 
 
 def _json_safe_audio(audio: dict[str, Any]) -> dict[str, Any]:

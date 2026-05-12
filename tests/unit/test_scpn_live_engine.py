@@ -16,15 +16,21 @@ import pytest
 from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
 
 
-def _write_fake_scpn_codebase(root: Path) -> None:
+def _write_fake_scpn_codebase(
+    root: Path,
+    *,
+    beat_hz: float = 12.5,
+    omega_count: int = 16,
+    knm_size: int = 16,
+) -> None:
     optimizations = root / "optimizations"
-    optimizations.mkdir()
+    optimizations.mkdir(parents=True)
     (optimizations / "__init__.py").write_text("", encoding="utf-8")
     (optimizations / "scpn_params.py").write_text(
         "def load_omega_n():\n"
-        "    return [1.0, 2.0, 3.0, 4.0]\n"
+        f"    return {[float(i + 1) for i in range(omega_count)]!r}\n"
         "def build_knm_matrix(n_layers=16):\n"
-        "    return [[0.0 for _ in range(n_layers)] for _ in range(n_layers)]\n",
+        f"    return [[0.0 for _ in range({knm_size})] for _ in range({knm_size})]\n",
         encoding="utf-8",
     )
     (optimizations / "vectorized_upde.py").write_text(
@@ -60,7 +66,7 @@ def _write_fake_scpn_codebase(root: Path) -> None:
         "        return {\n"
         "            'R_global': round(r_global, 4),\n"
         "            'entrainment_intensity': round(r_global, 4),\n"
-        "            'beat_hz': 12.5,\n"
+        f"            'beat_hz': {beat_hz!r},\n"
         "            'pulse_hz': 10.5,\n"
         "            'spatial_angle_deg': 90.0,\n"
         "            'brainwave_band': 'beta',\n"
@@ -110,3 +116,35 @@ def test_python_scpn_live_engine_rejects_wrong_phase_count(tmp_path: Path) -> No
 def test_python_scpn_live_engine_reports_missing_codebase(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="SCPN live engine unavailable"):
         load_python_scpn_engine(tmp_path / "missing")
+
+
+def test_load_python_scpn_engine_reloads_when_codebase_path_changes(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    _write_fake_scpn_codebase(first, beat_hz=12.5)
+    _write_fake_scpn_codebase(second, beat_hz=33.0)
+
+    first_engine = load_python_scpn_engine(first)
+    second_engine = load_python_scpn_engine(second)
+
+    assert first_engine.get_state()["audio_params"]["beat_hz"] == 12.5
+    assert second_engine.get_state()["audio_params"]["beat_hz"] == 33.0
+
+
+@pytest.mark.parametrize(
+    ("omega_count", "knm_size", "message"),
+    [
+        (15, 16, "omega_n"),
+        (16, 15, "knm_matrix"),
+    ],
+)
+def test_load_python_scpn_engine_validates_parameter_dimensions(
+    tmp_path: Path,
+    omega_count: int,
+    knm_size: int,
+    message: str,
+) -> None:
+    _write_fake_scpn_codebase(tmp_path, omega_count=omega_count, knm_size=knm_size)
+
+    with pytest.raises(RuntimeError, match=message):
+        load_python_scpn_engine(tmp_path)
