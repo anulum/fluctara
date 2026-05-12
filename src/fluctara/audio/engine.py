@@ -5,10 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""Thin Python wrapper around the Rust audio synthesis engine.
+"""Audio synthesis engine facade.
 
-All DSP runs in Rust via PyO3. This module provides Pythonic parameter
-objects and an AudioEngine facade that orchestrates generators.
+Rust/PyO3 generators are used when available. Core user-facing synthesis
+also has a NumPy backend so deployments without a local Rust extension still
+produce real audio instead of a disabled API surface.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Any, Literal
 import numpy as np
 
 try:
-    from fluctara_engine import (
+    from fluctara_engine import (  # type: ignore[import-untyped]
         RustBinauralGenerator,
         RustChaosEngine,
         RustGenerativeEngine,
@@ -100,50 +101,169 @@ def _require_rust() -> None:
         )
 
 
+def _normalize_to_amplitude(samples: np.ndarray, amplitude: float) -> np.ndarray:
+    amp = float(np.clip(amplitude, 0.0, 1.0))
+    peak = float(np.max(np.abs(samples))) if samples.size else 0.0
+    if peak <= 0.0:
+        return samples.astype(np.float32)
+    return (samples * (amp / peak)).astype(np.float32)
+
+
+def _raised_cosine_session_envelope(
+    n_samples: int,
+    sample_rate: int,
+    ramp_seconds: float,
+) -> np.ndarray:
+    envelope = np.ones(n_samples, dtype=np.float64)
+    ramp_n = min(int(max(ramp_seconds, 0.0) * sample_rate), n_samples // 2)
+    if ramp_n <= 0:
+        return envelope
+    ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, ramp_n, endpoint=True)))
+    envelope[:ramp_n] = ramp
+    envelope[-ramp_n:] = ramp[::-1]
+    return envelope
+
+
+def _python_isochronic(params: IsochronicParams, n_samples: int, sample_rate: int) -> np.ndarray:
+    if params.pulse_hz <= 0.0:
+        raise ValueError(f"pulse_hz must be positive, got {params.pulse_hz}")
+    t = np.arange(n_samples, dtype=np.float64) / float(sample_rate)
+    carrier = np.sin(2.0 * np.pi * params.carrier_hz * t)
+    duty = float(np.clip(params.duty_cycle, 0.0, 1.0))
+    if duty <= 0.0:
+        return np.zeros(n_samples, dtype=np.float32)
+
+    pulse_period = 1.0 / float(params.pulse_hz)
+    on_time = pulse_period * duty
+    cycle_pos = np.mod(t, pulse_period)
+    pulse = (cycle_pos < on_time).astype(np.float64)
+
+    edge_s = min(float(max(params.edge_samples, 0)) / float(sample_rate), on_time * 0.5)
+    if edge_s > 0.0:
+        rise = cycle_pos < edge_s
+        pulse[rise] = 0.5 * (1.0 - np.cos(np.pi * cycle_pos[rise] / edge_s))
+        fall = (cycle_pos >= on_time - edge_s) & (cycle_pos < on_time)
+        pulse[fall] = 0.5 * (1.0 - np.cos(np.pi * (on_time - cycle_pos[fall]) / edge_s))
+
+    return (float(np.clip(params.amplitude, 0.0, 1.0)) * carrier * pulse).astype(np.float32)
+
+
+def _python_noise(params: NoiseParams, n_samples: int) -> np.ndarray:
+    rng = np.random.default_rng(params.seed if params.seed != 0 else 0xDEADBEEFCAFEBABE)
+    white = rng.uniform(-1.0, 1.0, n_samples).astype(np.float64)
+
+    if params.color == "white":
+        shaped = white
+    elif params.color == "pink":
+        b0 = 0.0
+        b1 = 0.0
+        b2 = 0.0
+        shaped = np.empty_like(white)
+        for i, sample in enumerate(white):
+            b0 = 0.99765 * b0 + sample * 0.0990460
+            b1 = 0.96300 * b1 + sample * 0.2965164
+            b2 = 0.57000 * b2 + sample * 1.0526913
+            shaped[i] = (b0 + b1 + b2 + sample * 0.1848) * 0.11
+    elif params.color == "brown":
+        shaped = np.clip(np.cumsum(white * 0.02), -1.0, 1.0)
+    elif params.color == "blue":
+        shaped = np.diff(np.concatenate(([0.0], white))) * 0.5
+    elif params.color == "violet":
+        blue = np.diff(np.concatenate(([0.0], white)))
+        shaped = np.diff(np.concatenate(([0.0], blue))) * 0.25
+    else:
+        raise ValueError(f"unsupported noise color: {params.color}")
+
+    return _normalize_to_amplitude(shaped, params.amplitude)
+
+
+def _python_spatialize(
+    mono: np.ndarray,
+    params: SpatialParams,
+    sample_rate: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    azimuth_rad = np.deg2rad(float(np.clip(params.azimuth, -90.0, 90.0)))
+    distance_gain = 1.0 / max(float(params.distance), 1.0e-6)
+    left_gain = float(np.cos(0.25 * np.pi * (np.sin(azimuth_rad) + 1.0)))
+    right_gain = float(np.sin(0.25 * np.pi * (np.sin(azimuth_rad) + 1.0)))
+    itd_samples = int(round(0.00065 * sample_rate * np.sin(azimuth_rad)))
+
+    left = mono.astype(np.float32, copy=True) * left_gain * distance_gain
+    right = mono.astype(np.float32, copy=True) * right_gain * distance_gain
+    if itd_samples > 0:
+        right = np.pad(right, (itd_samples, 0), mode="constant")[: len(mono)]
+    elif itd_samples < 0:
+        left = np.pad(left, (-itd_samples, 0), mode="constant")[: len(mono)]
+    return left.astype(np.float32), right.astype(np.float32)
+
+
 class AudioEngine:
-    """Facade for Rust audio generators."""
+    """Facade for Rust-accelerated and NumPy audio generators."""
 
     def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE):
-        _require_rust()
+        if sample_rate <= 0:
+            raise ValueError(f"sample_rate must be positive, got {sample_rate}")
         self.sample_rate = sample_rate
-        self._binaural = RustBinauralGenerator(sample_rate)
-        self._isochronic = RustIsochronicGenerator(sample_rate)
-        self._spatial = RustSpatialProcessor(sample_rate)
+        self._binaural = RustBinauralGenerator(sample_rate) if _HAS_RUST else None
+        self._isochronic = RustIsochronicGenerator(sample_rate) if _HAS_RUST else None
+        self._spatial = RustSpatialProcessor(sample_rate) if _HAS_RUST else None
+
+    def _num_samples(self, duration_s: float) -> int:
+        if not np.isfinite(duration_s) or duration_s <= 0.0:
+            raise ValueError(f"duration_s must be a positive finite value, got {duration_s}")
+        return int(duration_s * self.sample_rate)
 
     def binaural(self, params: BinauralParams, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
-        n = int(duration_s * self.sample_rate)
-        left, right = self._binaural.generate(
-            params.carrier_hz, params.beat_hz, params.amplitude, params.phase_offset, n
-        )
-        return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+        n = self._num_samples(duration_s)
+        if self._binaural is not None:
+            left, right = self._binaural.generate(
+                params.carrier_hz, params.beat_hz, params.amplitude, params.phase_offset, n
+            )
+            return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+
+        t = np.arange(n, dtype=np.float64) / float(self.sample_rate)
+        amp = float(np.clip(params.amplitude, 0.0, 1.0))
+        phase = float(params.phase_offset)
+        left_np = amp * np.sin(2.0 * np.pi * params.carrier_hz * t + phase)
+        right_np = amp * np.sin(2.0 * np.pi * (params.carrier_hz + params.beat_hz) * t + phase)
+        return left_np.astype(np.float32), right_np.astype(np.float32)
 
     def isochronic(self, params: IsochronicParams, duration_s: float) -> np.ndarray:
-        n = int(duration_s * self.sample_rate)
-        buf = self._isochronic.generate(
-            params.carrier_hz,
-            params.pulse_hz,
-            params.amplitude,
-            params.duty_cycle,
-            params.edge_samples,
-            n,
-        )
-        return np.asarray(buf, dtype=np.float32)
+        n = self._num_samples(duration_s)
+        if self._isochronic is not None:
+            buf = self._isochronic.generate(
+                params.carrier_hz,
+                params.pulse_hz,
+                params.amplitude,
+                params.duty_cycle,
+                params.edge_samples,
+                n,
+            )
+            return np.asarray(buf, dtype=np.float32)
+
+        return _python_isochronic(params, n, self.sample_rate)
 
     def noise(self, params: NoiseParams, duration_s: float) -> np.ndarray:
-        n = int(duration_s * self.sample_rate)
-        gen = RustNoiseGenerator(params.seed)
-        buf = gen.generate(params.color, params.amplitude, n)
-        return np.asarray(buf, dtype=np.float32)
+        n = self._num_samples(duration_s)
+        if _HAS_RUST:
+            gen = RustNoiseGenerator(params.seed)
+            buf = gen.generate(params.color, params.amplitude, n)
+            return np.asarray(buf, dtype=np.float32)
+
+        return _python_noise(params, n)
 
     def spatialize(self, mono: np.ndarray, params: SpatialParams) -> tuple[np.ndarray, np.ndarray]:
-        left, right = self._spatial.spatialize(
-            mono.tolist(),
-            params.azimuth,
-            params.elevation,
-            params.distance,
-            params.frequency_hz,
-        )
-        return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+        if self._spatial is not None:
+            left, right = self._spatial.spatialize(
+                mono.tolist(),
+                params.azimuth,
+                params.elevation,
+                params.distance,
+                params.frequency_hz,
+            )
+            return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+
+        return _python_spatialize(np.asarray(mono, dtype=np.float32), params, self.sample_rate)
 
     def generate_chaos(self, params: ChaosParams, duration_s: float) -> np.ndarray:
         if not _HAS_RUST:
@@ -221,12 +341,35 @@ class AudioEngine:
         return {k: np.array(v, dtype=np.float32) for k, v in raw_map.items()}
 
     def mix(self, params: MixerParams, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
-        n = int(duration_s * self.sample_rate)
-        mixer = RustMultiCarrierMixer(
-            params.carriers, self.sample_rate, params.master_amplitude, params.ramp_seconds
+        n = self._num_samples(duration_s)
+        if _HAS_RUST:
+            mixer = RustMultiCarrierMixer(
+                params.carriers, self.sample_rate, params.master_amplitude, params.ramp_seconds
+            )
+            left, right = mixer.generate(n)
+            return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+
+        left = np.zeros(n, dtype=np.float64)
+        right = np.zeros(n, dtype=np.float64)
+        carriers = params.carriers or [{"carrier_hz": 400.0, "beat_hz": 10.0, "amplitude": 1.0}]
+        for carrier in carriers:
+            binaural_params = BinauralParams(
+                carrier_hz=float(carrier.get("carrier_hz", carrier.get("frequency_hz", 400.0))),
+                beat_hz=float(carrier.get("beat_hz", carrier.get("modulation_hz", 0.0))),
+                amplitude=float(carrier.get("amplitude", carrier.get("gain", 1.0))),
+                phase_offset=float(carrier.get("phase_offset", 0.0)),
+            )
+            carrier_left, carrier_right = self.binaural(binaural_params, duration_s)
+            left += carrier_left.astype(np.float64, copy=False)
+            right += carrier_right.astype(np.float64, copy=False)
+
+        peak = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1.0)
+        scale = float(np.clip(params.master_amplitude, 0.0, 1.0)) / peak
+        envelope = _raised_cosine_session_envelope(n, self.sample_rate, params.ramp_seconds)
+        return (
+            (left * scale * envelope).astype(np.float32),
+            (right * scale * envelope).astype(np.float32),
         )
-        left, right = mixer.generate(n)
-        return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
 
 
 def _pack_pcm24(samples: np.ndarray) -> bytes:

@@ -73,16 +73,19 @@ def test_session_lifecycle(client):
     assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
 
 
-@pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-def test_audio_binaural_endpoint(client):
+def test_audio_binaural_endpoint(client, monkeypatch):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
     resp = client.post(
         "/api/v1/audio/binaural",
-        json={"carrier_hz": 400, "beat_hz": 10, "duration_s": 1.0},
+        json={"carrier_hz": 400, "beat_hz": 10, "duration_s": 0.25, "sample_rate": 8000},
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
-    assert len(resp.content) > 44
+    assert len(resp.content) == 44 + int(0.25 * 8000) * 2 * 2
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")

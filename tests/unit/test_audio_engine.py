@@ -12,15 +12,25 @@ from __future__ import annotations
 import struct
 
 import numpy as np
+import pytest
 
 from fluctara.audio.engine import (
+    AudioEngine,
     BinauralParams,
+    ChaosParams,
     IsochronicParams,
     MixerParams,
     NoiseParams,
     SpatialParams,
     stereo_to_wav_bytes,
 )
+
+
+def _dominant_frequency(samples: np.ndarray, sample_rate: int) -> float:
+    window = np.hanning(len(samples)).astype(np.float32)
+    spectrum = np.fft.rfft(samples * window)
+    bins = np.fft.rfftfreq(len(samples), d=1.0 / sample_rate)
+    return float(bins[int(np.argmax(np.abs(spectrum)))])
 
 
 def test_binaural_params_defaults():
@@ -204,10 +214,78 @@ def test_stereo_to_wav_bytes_invalid_bit_depth():
         stereo_to_wav_bytes(left, right, 44100, bit_depth=8)
 
 
-def test_audio_engine_requires_rust():
-    from fluctara.audio.engine import _HAS_RUST, AudioEngine
+def test_audio_engine_python_binaural_backend_generates_true_beat(monkeypatch: pytest.MonkeyPatch):
+    from fluctara.audio import engine as audio_engine_module
 
-    if _HAS_RUST:
-        return  # can't test absence when Rust is present
-    with __import__("pytest").raises(RuntimeError, match="fluctara_engine not available"):
-        AudioEngine()
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    sample_rate = 8000
+    engine = AudioEngine(sample_rate=sample_rate)
+    left, right = engine.binaural(
+        BinauralParams(carrier_hz=440.0, beat_hz=12.0, amplitude=0.5),
+        duration_s=1.0,
+    )
+
+    assert left.dtype == np.float32
+    assert right.dtype == np.float32
+    assert len(left) == sample_rate
+    assert len(right) == sample_rate
+    assert np.max(np.abs(left)) <= 0.5 + 1e-6
+    assert np.max(np.abs(right)) <= 0.5 + 1e-6
+    assert _dominant_frequency(left, sample_rate) == pytest.approx(440.0, abs=1.0)
+    assert _dominant_frequency(right, sample_rate) == pytest.approx(452.0, abs=1.0)
+
+
+def test_audio_engine_python_isochronic_backend_has_duty_gaps(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    engine = AudioEngine(sample_rate=8000)
+    mono = engine.isochronic(
+        IsochronicParams(
+            carrier_hz=400.0,
+            pulse_hz=10.0,
+            amplitude=0.7,
+            duty_cycle=0.25,
+            edge_samples=0,
+        ),
+        duration_s=1.0,
+    )
+
+    assert mono.dtype == np.float32
+    assert len(mono) == 8000
+    assert np.max(np.abs(mono)) <= 0.7 + 1e-6
+    assert np.count_nonzero(np.abs(mono) < 1e-7) / len(mono) > 0.70
+
+
+def test_audio_engine_python_noise_backend_is_seed_reproducible(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    engine = AudioEngine(sample_rate=8000)
+    first = engine.noise(NoiseParams(color="pink", amplitude=0.2, seed=123), duration_s=0.25)
+    second = engine.noise(NoiseParams(color="pink", amplitude=0.2, seed=123), duration_s=0.25)
+
+    assert first.dtype == np.float32
+    assert len(first) == 2000
+    assert np.array_equal(first, second)
+    assert float(np.std(first)) > 0.001
+    assert np.max(np.abs(first)) <= 0.2 + 1e-6
+
+
+def test_audio_engine_requires_rust_only_for_rust_exclusive_generators(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+    engine = AudioEngine()
+
+    with pytest.raises(RuntimeError, match="fluctara_engine not available"):
+        engine.generate_chaos(ChaosParams(), 0.1)
