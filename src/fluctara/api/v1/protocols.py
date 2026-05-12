@@ -217,6 +217,47 @@ def start_template_session(protocol_id: str, user_id: str = "default") -> Any:
         raise HTTPException(404, "Protocol template not found") from exc
 
 
+@router.post("/session/start/{protocol_id}")
+def start_template_session_standalone_shape(
+    protocol_id: str,
+    user_id: str = "default",
+) -> Any:
+    return start_template_session(protocol_id, user_id)
+
+
+@router.get("/templates/session/{session_id}")
+@router.get("/session/{session_id}")
+def get_template_session(session_id: str) -> Any:
+    from fluctara.protocols.templates import get_protocol_template_session
+
+    try:
+        return get_protocol_template_session(session_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template session not found") from exc
+
+
+@router.post("/templates/session/{session_id}/next")
+@router.post("/session/{session_id}/next")
+def advance_template_session(session_id: str) -> Any:
+    from fluctara.protocols.templates import advance_protocol_template_session
+
+    try:
+        return advance_protocol_template_session(session_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template session not found") from exc
+
+
+@router.post("/templates/session/{session_id}/stop")
+@router.post("/session/{session_id}/stop")
+def stop_template_session(session_id: str) -> Any:
+    from fluctara.protocols.templates import stop_protocol_template_session
+
+    try:
+        return stop_protocol_template_session(session_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template session not found") from exc
+
+
 @router.post("/templates/{protocol_id}/audio")
 def generate_template_audio(protocol_id: str, req: TemplateAudioRequest) -> Response:
     from fluctara.protocols.templates import render_protocol_template_wav

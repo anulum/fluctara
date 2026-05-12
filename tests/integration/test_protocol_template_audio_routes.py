@@ -74,6 +74,60 @@ def test_protocol_template_session_start_returns_current_phase(client: TestClien
     assert session["current_phase"]["name"] == "Activation"
 
 
+def test_protocol_template_session_lifecycle_advances_and_stops(client: TestClient) -> None:
+    started = client.post(
+        "/api/v1/protocols/templates/power_nap/session/start",
+        params={"user_id": "u2"},
+    ).json()
+    session_id = started["session_id"]
+
+    state = client.get(f"/api/v1/protocols/templates/session/{session_id}")
+    assert state.status_code == 200
+    assert state.json()["current_phase"]["name"] == "Quick Drop"
+
+    next_phase = client.post(f"/api/v1/protocols/templates/session/{session_id}/next")
+    assert next_phase.status_code == 200
+    assert next_phase.json()["current_phase_index"] == 1
+    assert next_phase.json()["current_phase"]["name"] == "Light Sleep"
+
+    client.post(f"/api/v1/protocols/templates/session/{session_id}/next")
+    completed = client.post(f"/api/v1/protocols/templates/session/{session_id}/next")
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+    assert completed.json()["current_phase"]["name"] == "Gentle Wake"
+
+    stopped = client.post(f"/api/v1/protocols/templates/session/{session_id}/stop")
+    assert stopped.status_code == 200
+    assert stopped.json()["status"] == "stopped"
+
+
+def test_protocol_template_session_lifecycle_rejects_unknown_session(client: TestClient) -> None:
+    state = client.get("/api/v1/protocols/templates/session/not-a-session")
+    advance = client.post("/api/v1/protocols/templates/session/not-a-session/next")
+    stop = client.post("/api/v1/protocols/templates/session/not-a-session/stop")
+
+    assert state.status_code == 404
+    assert advance.status_code == 404
+    assert stop.status_code == 404
+
+
+def test_protocol_template_session_accepts_standalone_route_shape(client: TestClient) -> None:
+    started = client.post(
+        "/api/v1/protocols/session/start/deep_focus",
+        params={"user_id": "u3"},
+    )
+    assert started.status_code == 200
+    session_id = started.json()["session_id"]
+
+    state = client.get(f"/api/v1/protocols/session/{session_id}")
+    assert state.status_code == 200
+    assert state.json()["protocol_id"] == "deep_focus"
+
+    next_phase = client.post(f"/api/v1/protocols/session/{session_id}/next")
+    assert next_phase.status_code == 200
+    assert next_phase.json()["current_phase"]["name"] == "Focus Block 1"
+
+
 def test_protocol_template_audio_generates_phase_scheduled_wav(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

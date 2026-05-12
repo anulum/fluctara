@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from threading import RLock
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -319,6 +321,9 @@ PROTOCOL_TEMPLATES: dict[str, ProtocolTemplate] = {
     )
 }
 
+_SESSION_LOCK = RLock()
+_ACTIVE_TEMPLATE_SESSIONS: dict[str, dict[str, Any]] = {}
+
 
 def list_protocol_templates() -> list[dict[str, Any]]:
     return [template.to_dict() for template in PROTOCOL_TEMPLATES.values()]
@@ -370,13 +375,18 @@ def get_protocol_template(protocol_id: str) -> dict[str, Any] | None:
     return template.to_dict() if template else None
 
 
+def _copy_session(session: dict[str, Any]) -> dict[str, Any]:
+    return deepcopy(session)
+
+
 def start_protocol_template_session(protocol_id: str, user_id: str = "default") -> dict[str, Any]:
     template = PROTOCOL_TEMPLATES.get(protocol_id)
     if template is None:
         raise KeyError(protocol_id)
+    session_id = str(uuid4())
     now = datetime.now(UTC).isoformat()
-    return {
-        "session_id": str(uuid4()),
+    session = {
+        "session_id": session_id,
         "protocol_id": template.id,
         "protocol_name": template.name,
         "user_id": user_id,
@@ -388,6 +398,48 @@ def start_protocol_template_session(protocol_id: str, user_id: str = "default") 
         "total_duration_minutes": template.total_duration_minutes,
         "current_phase": template.phases[0].to_dict(),
     }
+    with _SESSION_LOCK:
+        _ACTIVE_TEMPLATE_SESSIONS[session_id] = session
+        return _copy_session(session)
+
+
+def get_protocol_template_session(session_id: str) -> dict[str, Any]:
+    with _SESSION_LOCK:
+        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
+        if session is None:
+            raise KeyError(session_id)
+        return _copy_session(session)
+
+
+def advance_protocol_template_session(session_id: str) -> dict[str, Any]:
+    with _SESSION_LOCK:
+        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
+        if session is None:
+            raise KeyError(session_id)
+        template = PROTOCOL_TEMPLATES.get(session["protocol_id"])
+        if template is None:
+            raise KeyError(session["protocol_id"])
+
+        if session["status"] == "active":
+            next_index = session["current_phase_index"] + 1
+            if next_index >= len(template.phases):
+                session["status"] = "completed"
+                session["completed_at"] = datetime.now(UTC).isoformat()
+            else:
+                session["current_phase_index"] = next_index
+                session["current_phase"] = template.phases[next_index].to_dict()
+                session["phase_started_at"] = datetime.now(UTC).isoformat()
+        return _copy_session(session)
+
+
+def stop_protocol_template_session(session_id: str) -> dict[str, Any]:
+    with _SESSION_LOCK:
+        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
+        if session is None:
+            raise KeyError(session_id)
+        session["status"] = "stopped"
+        session["stopped_at"] = datetime.now(UTC).isoformat()
+        return _copy_session(session)
 
 
 def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int]:
