@@ -118,6 +118,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
     if not (root / "optimizations").is_dir():
         raise RuntimeError(f"SCPN live engine unavailable: missing optimizations package in {root}")
 
+    previous_sys_path = list(sys.path)
     _promote_codebase_path(root)
     importlib.invalidate_caches()
     _evict_external_optimizations_modules()
@@ -130,6 +131,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
         _validate_parameters(omega_n=omega_n, knm_matrix=knm_matrix)
         solver_class = upde.VectorizedUPDESolver
     except Exception as exc:
+        sys.path[:] = previous_sys_path
         raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
 
     return PythonSCPNLiveEngine(

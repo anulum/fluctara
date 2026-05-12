@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -200,3 +201,14 @@ def test_load_python_scpn_engine_validates_parameter_dimensions(
 
     with pytest.raises(RuntimeError, match=message):
         load_python_scpn_engine(tmp_path)
+
+
+def test_load_python_scpn_engine_restores_sys_path_on_failed_load(tmp_path: Path) -> None:
+    invalid = tmp_path / "invalid"
+    _write_fake_scpn_codebase(invalid, omega_count=15)
+    before = list(sys.path)
+
+    with pytest.raises(RuntimeError, match="omega_n"):
+        load_python_scpn_engine(invalid)
+
+    assert sys.path == before
