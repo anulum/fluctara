@@ -279,6 +279,48 @@ def test_audio_engine_python_noise_backend_is_seed_reproducible(
     assert np.max(np.abs(first)) <= 0.2 + 1e-6
 
 
+def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    sample_rate = 8000
+    engine = AudioEngine(sample_rate=sample_rate)
+    channels = engine.mix_multichannel(
+        MixerParams(
+            carriers=[
+                {
+                    "type": "binaural",
+                    "carrier_hz": 440.0,
+                    "beat_hz": 12.0,
+                    "amplitude": 0.5,
+                },
+                {
+                    "type": "isochronic",
+                    "carrier_hz": 200.0,
+                    "beat_hz": 40.0,
+                    "amplitude": 0.25,
+                    "duty_cycle": 0.25,
+                    "edge_samples": 0,
+                },
+            ],
+            master_amplitude=0.8,
+            ramp_seconds=0.0,
+        ),
+        duration_s=1.0,
+    )
+
+    assert set(channels) == {"ch_0_L", "ch_0_R", "ch_1"}
+    assert all(buf.dtype == np.float32 for buf in channels.values())
+    assert all(len(buf) == sample_rate for buf in channels.values())
+    assert _dominant_frequency(channels["ch_0_L"], sample_rate) == pytest.approx(440.0, abs=1.0)
+    assert _dominant_frequency(channels["ch_0_R"], sample_rate) == pytest.approx(452.0, abs=1.0)
+    assert np.count_nonzero(np.abs(channels["ch_1"]) < 1e-7) / sample_rate > 0.70
+    assert max(float(np.max(np.abs(buf))) for buf in channels.values()) <= 0.8 + 1e-6
+
+
 def test_audio_engine_requires_rust_only_for_rust_exclusive_generators(
     monkeypatch: pytest.MonkeyPatch,
 ):

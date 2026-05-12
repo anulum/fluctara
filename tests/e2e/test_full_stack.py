@@ -9,6 +9,9 @@
 
 from __future__ import annotations
 
+import io
+import zipfile
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -86,6 +89,36 @@ def test_audio_binaural_endpoint(client, monkeypatch):
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
     assert len(resp.content) == 44 + int(0.25 * 8000) * 2 * 2
+
+
+def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(client, monkeypatch):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    resp = client.post(
+        "/api/v1/audio/multichannel",
+        json={
+            "carriers": [
+                {"type": "binaural", "carrier_hz": 400, "beat_hz": 10, "amplitude": 0.5},
+                {"type": "isochronic", "carrier_hz": 240, "beat_hz": 20, "amplitude": 0.4},
+            ],
+            "duration_s": 0.25,
+            "sample_rate": 8000,
+            "bit_depth": 16,
+            "master_amplitude": 0.8,
+            "ramp_seconds": 0.0,
+        },
+    )
+
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/zip")
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
+        assert sorted(zf.namelist()) == ["ch_0_L.wav", "ch_0_R.wav", "ch_1.wav"]
+        for name in zf.namelist():
+            wav = zf.read(name)
+            assert wav[:4] == b"RIFF"
+            assert len(wav) == 44 + int(0.25 * 8000) * 2 * 2
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")

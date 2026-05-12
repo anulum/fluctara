@@ -197,6 +197,14 @@ def _python_spatialize(
     return left.astype(np.float32), right.astype(np.float32)
 
 
+def _carrier_value(carrier: dict[str, Any], *names: str, default: float) -> float:
+    for name in names:
+        value = carrier.get(name)
+        if value is not None:
+            return float(value)
+    return default
+
+
 class AudioEngine:
     """Facade for Rust-accelerated and NumPy audio generators."""
 
@@ -329,16 +337,57 @@ class AudioEngine:
         return np.array(samples, dtype=np.float32)
 
     def mix_multichannel(self, params: MixerParams, duration_s: float) -> dict[str, np.ndarray]:
-        if not _HAS_RUST:
-            raise RuntimeError("fluctara_engine not available")
-        mixer = RustMultiCarrierMixer(
-            carriers=params.carriers,
-            sample_rate=self.sample_rate,
-            master_amplitude=params.master_amplitude,
-            ramp_seconds=params.ramp_seconds,
-        )
-        raw_map = mixer.generate_multichannel(int(self.sample_rate * duration_s))
-        return {k: np.array(v, dtype=np.float32) for k, v in raw_map.items()}
+        n = self._num_samples(duration_s)
+        if _HAS_RUST:
+            mixer = RustMultiCarrierMixer(
+                carriers=params.carriers,
+                sample_rate=self.sample_rate,
+                master_amplitude=params.master_amplitude,
+                ramp_seconds=params.ramp_seconds,
+            )
+            raw_map = mixer.generate_multichannel(n)
+            return {k: np.array(v, dtype=np.float32) for k, v in raw_map.items()}
+
+        outputs: dict[str, np.ndarray] = {}
+        master_amplitude = float(np.clip(params.master_amplitude, 0.0, 1.0))
+        envelope = _raised_cosine_session_envelope(n, self.sample_rate, params.ramp_seconds)
+        for index, carrier in enumerate(params.carriers):
+            amplitude = _carrier_value(carrier, "amplitude", "gain", default=1.0)
+            amplitude = float(np.clip(amplitude * master_amplitude, 0.0, 1.0))
+            carrier_hz = _carrier_value(carrier, "carrier_hz", "frequency_hz", default=400.0)
+            beat_hz = _carrier_value(carrier, "beat_hz", "modulation_hz", default=0.0)
+            carrier_type = str(carrier.get("type", carrier.get("audio_type", "binaural"))).lower()
+
+            if carrier_type == "isochronic":
+                mono = _python_isochronic(
+                    IsochronicParams(
+                        carrier_hz=carrier_hz,
+                        pulse_hz=beat_hz,
+                        amplitude=amplitude,
+                        duty_cycle=_carrier_value(carrier, "duty_cycle", default=0.5),
+                        edge_samples=int(_carrier_value(carrier, "edge_samples", default=220.0)),
+                    ),
+                    n,
+                    self.sample_rate,
+                )
+                outputs[f"ch_{index}"] = (mono.astype(np.float64) * envelope).astype(np.float32)
+            else:
+                left, right = self.binaural(
+                    BinauralParams(
+                        carrier_hz=carrier_hz,
+                        beat_hz=beat_hz,
+                        amplitude=amplitude,
+                        phase_offset=_carrier_value(carrier, "phase_offset", default=0.0),
+                    ),
+                    duration_s,
+                )
+                outputs[f"ch_{index}_L"] = (left.astype(np.float64, copy=False) * envelope).astype(
+                    np.float32
+                )
+                outputs[f"ch_{index}_R"] = (right.astype(np.float64, copy=False) * envelope).astype(
+                    np.float32
+                )
+        return outputs
 
     def mix(self, params: MixerParams, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
         n = self._num_samples(duration_s)
