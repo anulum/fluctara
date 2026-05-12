@@ -119,6 +119,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
         raise RuntimeError(f"SCPN live engine unavailable: missing optimizations package in {root}")
 
     previous_sys_path = list(sys.path)
+    previous_modules = _snapshot_external_optimizations_modules()
     _promote_codebase_path(root)
     importlib.invalidate_caches()
     _evict_external_optimizations_modules()
@@ -132,6 +133,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
         solver_class = upde.VectorizedUPDESolver
     except Exception as exc:
         sys.path[:] = previous_sys_path
+        _restore_external_optimizations_modules(previous_modules)
         raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
 
     return PythonSCPNLiveEngine(
@@ -145,6 +147,19 @@ def _evict_external_optimizations_modules() -> None:
     for module_name in list(sys.modules):
         if module_name == "optimizations" or module_name.startswith("optimizations."):
             del sys.modules[module_name]
+
+
+def _snapshot_external_optimizations_modules() -> dict[str, Any]:
+    return {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "optimizations" or name.startswith("optimizations.")
+    }
+
+
+def _restore_external_optimizations_modules(snapshot: dict[str, Any]) -> None:
+    _evict_external_optimizations_modules()
+    sys.modules.update(snapshot)
 
 
 def _promote_codebase_path(root: Path) -> None:

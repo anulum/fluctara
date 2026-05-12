@@ -212,3 +212,28 @@ def test_load_python_scpn_engine_restores_sys_path_on_failed_load(tmp_path: Path
         load_python_scpn_engine(invalid)
 
     assert sys.path == before
+
+
+def test_load_python_scpn_engine_restores_modules_on_failed_load(tmp_path: Path) -> None:
+    valid = tmp_path / "valid"
+    invalid = tmp_path / "invalid"
+    _write_fake_scpn_codebase(valid, beat_hz=12.5)
+    _write_fake_scpn_codebase(invalid, beat_hz=33.0, omega_count=15)
+
+    load_python_scpn_engine(valid)
+    before_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "optimizations" or name.startswith("optimizations.")
+    }
+
+    with pytest.raises(RuntimeError, match="omega_n"):
+        load_python_scpn_engine(invalid)
+
+    after_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name == "optimizations" or name.startswith("optimizations.")
+    }
+    assert after_modules == before_modules
+    assert load_python_scpn_engine(valid).get_state()["audio_params"]["beat_hz"] == 12.5
