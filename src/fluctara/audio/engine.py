@@ -22,7 +22,7 @@ from typing import Any, Literal
 import numpy as np
 
 try:
-    from fluctara_engine import (  # type: ignore[import-untyped]
+    from fluctara_engine import (
         RustBinauralGenerator,
         RustChaosEngine,
         RustGenerativeEngine,
