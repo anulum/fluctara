@@ -30,11 +30,14 @@ unchanged; this module is a sibling at `/api/v3/scpn/*`.
 from __future__ import annotations
 
 import math
+import os
 from threading import RLock
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
 
 router = APIRouter(prefix="/api/v3/scpn", tags=["scpn-bridge"])
 
@@ -79,6 +82,8 @@ _state: dict[str, Any] = {
     "step_count": 0,
     "phases": list(_DEFAULT_PHASES),
 }
+_live_engine: PythonSCPNLiveEngine | None = None
+_live_engine_source: str | None = None
 
 
 def _r_global(phases: list[float]) -> float:
@@ -102,30 +107,82 @@ def _layer_coherences(phases: list[float]) -> list[float]:
     return [round(abs(math.cos(p - mean)), 4) for p in phases]
 
 
-def _audio_params(r_global: float, step_count: int) -> dict[str, Any]:
-    binaural = round(0.5 + r_global * 39.5, 3)
+def _brainwave_band(beat_hz: float) -> str:
+    if beat_hz < 4.0:
+        return "delta"
+    if beat_hz < 8.0:
+        return "theta"
+    if beat_hz < 12.0:
+        return "alpha"
+    if beat_hz < 30.0:
+        return "beta"
+    return "gamma"
+
+
+def _audio_params(
+    r_global: float,
+    step_count: int,
+    layer_coherences: list[float],
+) -> dict[str, Any]:
+    entrainment_intensity = round(r_global, 4)
+    beat_hz = round(0.5 + r_global * 39.5, 3)
+    layer_4_coherence = layer_coherences[3] if len(layer_coherences) > 3 else 0.0
+    pulse_hz = round(1.0 + 19.0 * layer_4_coherence, 3)
+    theurgic_mode = r_global >= 0.85
     return {
-        "master_intensity": round(r_global, 4),
-        "binaural_beat_hz": binaural,
-        "isochronic_pulse_hz": round(0.1 + r_global * 9.9, 3),
+        "R_global": entrainment_intensity,
+        "entrainment_intensity": entrainment_intensity,
+        "beat_hz": beat_hz,
+        "pulse_hz": pulse_hz,
+        "brainwave_band": _brainwave_band(beat_hz),
+        "master_intensity": entrainment_intensity,
+        "binaural_beat_hz": beat_hz,
+        "isochronic_pulse_hz": pulse_hz,
         "spatial_angle_deg": round((step_count * 3.6) % 360.0, 2),
         "preset": "deep_focus" if r_global >= 0.6 else "relaxed",
-        "theurgic_mode": r_global >= 0.85,
+        "theurgic_mode": theurgic_mode,
     }
 
 
 def _build_state_response() -> StateResponse:
     phases = list(_state["phases"])
     r = _r_global(phases)
-    audio = _audio_params(r, _state["step_count"])
+    layer_coherences = _layer_coherences(phases)
+    audio = _audio_params(r, _state["step_count"], layer_coherences)
     return StateResponse(
         time=round(_state["step_count"] * _state["dt"], 4),
         phases=[round(p, 6) for p in phases],
         R_global=r,
         is_theurgic=audio["theurgic_mode"],
         audio_params=audio,
-        layer_coherences=_layer_coherences(phases),
+        layer_coherences=layer_coherences,
     )
+
+
+def _get_live_engine() -> PythonSCPNLiveEngine | None:
+    codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
+    if not codebase_path:
+        return None
+
+    global _live_engine, _live_engine_source
+    if _live_engine is not None and _live_engine_source == codebase_path:
+        return _live_engine
+
+    try:
+        _live_engine = load_python_scpn_engine(codebase_path)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    _live_engine_source = codebase_path
+    return _live_engine
+
+
+def _state_response_from_live(payload: dict[str, Any]) -> StateResponse:
+    audio = dict(payload["audio_params"])
+    audio.setdefault("master_intensity", audio.get("entrainment_intensity"))
+    audio.setdefault("binaural_beat_hz", audio.get("beat_hz"))
+    audio.setdefault("isochronic_pulse_hz", audio.get("pulse_hz"))
+    audio.setdefault("theurgic_mode", payload["is_theurgic"])
+    return StateResponse.model_validate({**payload, "audio_params": audio})
 
 
 def _evolve_phases(n_steps: int) -> None:
@@ -152,6 +209,18 @@ def init_solver(request: InitRequest) -> dict[str, Any]:
     if request.initial_phases is not None and len(request.initial_phases) != _N_LAYERS:
         raise HTTPException(400, "initial_phases must have exactly 16 values")
     with _LOCK:
+        live_engine = _get_live_engine()
+        if live_engine is not None:
+            state = _state_response_from_live(
+                live_engine.initialise(
+                    dt=request.dt,
+                    field_pressure=request.field_pressure,
+                    noise_amplitude=request.noise_amplitude,
+                    initial_phases=request.initial_phases,
+                )
+            )
+            return {"success": True, "state": state.model_dump()}
+
         _state["dt"] = request.dt
         _state["field_pressure"] = request.field_pressure
         _state["noise_amplitude"] = request.noise_amplitude
@@ -168,6 +237,11 @@ def init_solver(request: InitRequest) -> dict[str, Any]:
 @router.post("/evolve", response_model=StateResponse)
 def evolve_solver(request: EvolveRequest) -> StateResponse:
     with _LOCK:
+        live_engine = _get_live_engine()
+        if live_engine is not None:
+            return _state_response_from_live(
+                live_engine.evolve(n_steps=request.n_steps, method=request.method)
+            )
         _evolve_phases(request.n_steps)
         return _build_state_response()
 
@@ -176,6 +250,11 @@ def evolve_solver(request: EvolveRequest) -> StateResponse:
 def step_solver(request: EvolveRequest) -> StateResponse:
     """Alias for /evolve — backwards compatibility per standalone."""
     with _LOCK:
+        live_engine = _get_live_engine()
+        if live_engine is not None:
+            return _state_response_from_live(
+                live_engine.evolve(n_steps=request.n_steps, method=request.method)
+            )
         _evolve_phases(request.n_steps)
         return _build_state_response()
 
@@ -183,4 +262,7 @@ def step_solver(request: EvolveRequest) -> StateResponse:
 @router.get("/state", response_model=StateResponse)
 def get_solver_state() -> StateResponse:
     with _LOCK:
+        live_engine = _get_live_engine()
+        if live_engine is not None:
+            return _state_response_from_live(live_engine.get_state())
         return _build_state_response()

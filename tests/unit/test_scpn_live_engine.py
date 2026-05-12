@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SCPN Live Engine Tests
+"""Tests for the SCPN live-engine adapter."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
+
+
+def _write_fake_scpn_codebase(root: Path) -> None:
+    optimizations = root / "optimizations"
+    optimizations.mkdir()
+    (optimizations / "__init__.py").write_text("", encoding="utf-8")
+    (optimizations / "scpn_params.py").write_text(
+        "def load_omega_n():\n"
+        "    return [1.0, 2.0, 3.0, 4.0]\n"
+        "def build_knm_matrix(n_layers=16):\n"
+        "    return [[0.0 for _ in range(n_layers)] for _ in range(n_layers)]\n",
+        encoding="utf-8",
+    )
+    (optimizations / "vectorized_upde.py").write_text(
+        "import numpy as np\n"
+        "class VectorizedUPDESolver:\n"
+        "    def __init__(\n"
+        "        self, n_layers, knm_matrix, omega_intrinsic, dt, field_pressure, noise_amplitude\n"
+        "    ):\n"
+        "        self.n_layers = n_layers\n"
+        "        self.dt = dt\n"
+        "        self.field_pressure = field_pressure\n"
+        "        self.noise_amplitude = noise_amplitude\n"
+        "    def step_rk4(self, states):\n"
+        "        states += 0.25\n"
+        "        return states\n"
+        "    def step_euler(self, states):\n"
+        "        states += 0.5\n"
+        "        return states\n"
+        "    def compute_order_parameter(self, states):\n"
+        "        return float(np.mean(states) / 10.0)\n"
+        "    def compute_layer_coherences(self, states):\n"
+        "        return np.ones(self.n_layers) * 0.5\n"
+        "    def detect_phase_transition(self, states):\n"
+        "        coherences = self.compute_layer_coherences(states)\n"
+        "        r_global = self.compute_order_parameter(states)\n"
+        "        return {\n"
+        "            'R_global': r_global,\n"
+        "            'is_theurgic': r_global >= 0.95,\n"
+        "            'layer_coherences': coherences,\n"
+        "        }\n"
+        "    def get_audio_mapping(self, states):\n"
+        "        r_global = self.compute_order_parameter(states)\n"
+        "        return {\n"
+        "            'R_global': round(r_global, 4),\n"
+        "            'entrainment_intensity': round(r_global, 4),\n"
+        "            'beat_hz': 12.5,\n"
+        "            'pulse_hz': 10.5,\n"
+        "            'spatial_angle_deg': 90.0,\n"
+        "            'brainwave_band': 'beta',\n"
+        "            'layer_coherences': [0.5 for _ in range(self.n_layers)],\n"
+        "            'is_theurgic': r_global >= 0.95,\n"
+        "        }\n",
+        encoding="utf-8",
+    )
+
+
+def test_python_scpn_live_engine_loads_external_solver_and_evolves(tmp_path: Path) -> None:
+    _write_fake_scpn_codebase(tmp_path)
+    engine = load_python_scpn_engine(tmp_path)
+    assert isinstance(engine, PythonSCPNLiveEngine)
+
+    initial = engine.initialise(
+        dt=0.02,
+        field_pressure=0.3,
+        noise_amplitude=0.0,
+        initial_phases=[0.0] * 16,
+    )
+    evolved = engine.evolve(n_steps=2, method="rk4")
+
+    assert initial["time"] == 0.0
+    assert initial["R_global"] == 0.0
+    assert evolved["time"] == 0.04
+    assert evolved["phases"] == [0.5] * 16
+    assert evolved["R_global"] == 0.05
+    assert evolved["audio_params"]["beat_hz"] == 12.5
+    assert evolved["audio_params"]["pulse_hz"] == 10.5
+    assert evolved["audio_params"]["brainwave_band"] == "beta"
+
+
+def test_python_scpn_live_engine_rejects_wrong_phase_count(tmp_path: Path) -> None:
+    _write_fake_scpn_codebase(tmp_path)
+    engine = load_python_scpn_engine(tmp_path)
+
+    with pytest.raises(ValueError, match="exactly 16"):
+        engine.initialise(
+            dt=0.01,
+            field_pressure=0.1,
+            noise_amplitude=0.05,
+            initial_phases=[0.0, 1.0],
+        )
+
+
+def test_python_scpn_live_engine_reports_missing_codebase(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="SCPN live engine unavailable"):
+        load_python_scpn_engine(tmp_path / "missing")

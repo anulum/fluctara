@@ -28,6 +28,8 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    scpn_module._live_engine = None
+    scpn_module._live_engine_source = None
     scpn_module._state["dt"] = 0.01
     scpn_module._state["field_pressure"] = 0.1
     scpn_module._state["noise_amplitude"] = 0.05
@@ -130,14 +132,124 @@ class TestEvolve:
         body = client.post("/api/v3/scpn/evolve", json={"n_steps": 10}).json()
         audio = body["audio_params"]
         assert {
-            "master_intensity",
+            "entrainment_intensity",
+            "beat_hz",
+            "pulse_hz",
+            "brainwave_band",
             "binaural_beat_hz",
             "isochronic_pulse_hz",
+            "master_intensity",
             "spatial_angle_deg",
             "preset",
             "theurgic_mode",
         } <= set(audio.keys())
+        assert audio["beat_hz"] == audio["binaural_beat_hz"]
+        assert audio["pulse_hz"] == audio["isochronic_pulse_hz"]
+        assert audio["entrainment_intensity"] == audio["master_intensity"]
         assert audio["preset"] in {"deep_focus", "relaxed"}
+
+    def test_audio_pulse_uses_layer_four_coherence_contract(self, client: TestClient) -> None:
+        client.post("/api/v3/scpn/init", json={"initial_phases": [0.0] * 16})
+        audio = client.get("/api/v3/scpn/state").json()["audio_params"]
+
+        assert audio["R_global"] == 1.0
+        assert audio["entrainment_intensity"] == 1.0
+        assert audio["beat_hz"] == 40.0
+        assert audio["pulse_hz"] == 20.0
+        assert audio["brainwave_band"] == "gamma"
+
+    def test_evolve_uses_live_engine_when_scpn_codebase_is_configured(
+        self,
+        client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        class FakeLiveEngine:
+            def __init__(self) -> None:
+                self.initialise_calls: list[dict[str, object]] = []
+                self.evolve_calls: list[dict[str, object]] = []
+
+            def initialise(
+                self,
+                *,
+                dt: float,
+                field_pressure: float,
+                noise_amplitude: float,
+                initial_phases: list[float] | None,
+            ) -> dict[str, object]:
+                self.initialise_calls.append(
+                    {
+                        "dt": dt,
+                        "field_pressure": field_pressure,
+                        "noise_amplitude": noise_amplitude,
+                        "initial_phases": initial_phases,
+                    }
+                )
+                return self.get_state()
+
+            def evolve(self, *, n_steps: int, method: str) -> dict[str, object]:
+                self.evolve_calls.append({"n_steps": n_steps, "method": method})
+                return {
+                    "time": 1.0,
+                    "phases": [0.25] * 16,
+                    "R_global": 0.42,
+                    "is_theurgic": False,
+                    "audio_params": {
+                        "R_global": 0.42,
+                        "entrainment_intensity": 0.42,
+                        "beat_hz": 12.5,
+                        "pulse_hz": 10.5,
+                        "brainwave_band": "beta",
+                    },
+                    "layer_coherences": [0.5] * 16,
+                }
+
+            def get_state(self) -> dict[str, object]:
+                return {
+                    "time": 0.0,
+                    "phases": [0.0] * 16,
+                    "R_global": 1.0,
+                    "is_theurgic": True,
+                    "audio_params": {
+                        "R_global": 1.0,
+                        "entrainment_intensity": 1.0,
+                        "beat_hz": 40.0,
+                        "pulse_hz": 20.0,
+                        "brainwave_band": "gamma",
+                    },
+                    "layer_coherences": [1.0] * 16,
+                }
+
+        fake_engine = FakeLiveEngine()
+        monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
+        monkeypatch.setattr(
+            scpn_module,
+            "load_python_scpn_engine",
+            lambda path: fake_engine,
+            raising=False,
+        )
+
+        init_response = client.post(
+            "/api/v3/scpn/init",
+            json={"dt": 0.02, "field_pressure": 0.3, "noise_amplitude": 0.0},
+        )
+        evolve_response = client.post(
+            "/api/v3/scpn/evolve",
+            json={"n_steps": 7, "method": "euler"},
+        )
+
+        assert init_response.status_code == 200
+        assert evolve_response.status_code == 200
+        assert fake_engine.initialise_calls == [
+            {
+                "dt": 0.02,
+                "field_pressure": 0.3,
+                "noise_amplitude": 0.0,
+                "initial_phases": None,
+            }
+        ]
+        assert fake_engine.evolve_calls == [{"n_steps": 7, "method": "euler"}]
+        assert evolve_response.json()["R_global"] == 0.42
+        assert evolve_response.json()["audio_params"]["beat_hz"] == 12.5
 
 
 class TestStep:

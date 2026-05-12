@@ -1,0 +1,409 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Behavioural Parity Harness Tests
+"""Tests for executable behaviour-comparison support."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from fluctara.parity.harness import (
+    EndpointCase,
+    ImportProbe,
+    ResponseSnapshot,
+    compare_snapshots,
+    probe_standalone_import,
+    run_endpoint_case,
+    run_standalone_endpoint_cases,
+)
+from fluctara.parity.scpn_slice import build_scpn_cases, run_scpn_slice
+
+
+def test_probe_standalone_import_reports_missing_module(tmp_path: Path) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "import definitely_missing_ccw_dependency\nfrom fastapi import FastAPI\napp = FastAPI()\n",
+        encoding="utf-8",
+    )
+
+    result = probe_standalone_import(tmp_path)
+
+    assert result.importable is False
+    assert result.error_type == "ModuleNotFoundError"
+    assert result.missing_module == "definitely_missing_ccw_dependency"
+    assert result.route_count == 0
+    json.dumps(result.to_dict())
+
+
+def test_probe_standalone_import_extracts_fastapi_form_dependency(
+    tmp_path: Path,
+) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "raise RuntimeError('Form data requires \"python-multipart\" to be installed.')\n",
+        encoding="utf-8",
+    )
+
+    result = probe_standalone_import(tmp_path)
+
+    assert result.importable is False
+    assert result.error_type == "RuntimeError"
+    assert result.missing_module == "python-multipart"
+
+
+def test_run_endpoint_case_captures_status_json_and_elapsed_time() -> None:
+    app = FastAPI()
+
+    @app.post("/api/v3/scpn/init")
+    def initialise_scpn(payload: dict[str, object]) -> dict[str, object]:
+        return {"success": True, "state": {"R_global": 1.0, "phases": payload["phases"]}}
+
+    case = EndpointCase(
+        name="scpn-init",
+        method="POST",
+        path="/api/v3/scpn/init",
+        json_body={"phases": [0.0] * 16},
+        semantic_paths=("success", "state.R_global", "state.phases"),
+    )
+
+    snapshot = run_endpoint_case(TestClient(app), case)
+
+    assert snapshot.status_code == 200
+    assert snapshot.json_body["state"]["R_global"] == 1.0
+    assert snapshot.elapsed_ms >= 0.0
+    json.dumps(snapshot.to_dict())
+
+
+def test_run_standalone_endpoint_cases_executes_in_child_process(tmp_path: Path) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "from fastapi import FastAPI\n"
+        "app = FastAPI()\n"
+        "@app.post('/api/v3/scpn/evolve')\n"
+        "def evolve(payload: dict[str, object]):\n"
+        "    return {'time': payload['n_steps'] * 0.01, 'R_global': 0.5}\n",
+        encoding="utf-8",
+    )
+    cases = (
+        EndpointCase(
+            name="scpn-evolve",
+            method="POST",
+            path="/api/v3/scpn/evolve",
+            json_body={"n_steps": 25},
+            semantic_paths=("time", "R_global"),
+        ),
+    )
+
+    snapshots = run_standalone_endpoint_cases(tmp_path, cases, python_executable=sys.executable)
+
+    assert snapshots["scpn-evolve"].status_code == 200
+    assert snapshots["scpn-evolve"].json_body == {"time": 0.25, "R_global": 0.5}
+    assert snapshots["scpn-evolve"].elapsed_ms >= 0.0
+
+
+def test_run_standalone_endpoint_cases_can_request_tier_token(tmp_path: Path) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "production_security.py").write_text(
+        "from dataclasses import dataclass\n"
+        "class UserRole:\n"
+        "    USER = type('Role', (), {'value': 'user'})()\n"
+        "@dataclass\n"
+        "class User:\n"
+        "    id: str\n"
+        "    username: str\n"
+        "    roles: list[object]\n"
+        "    tier: str\n"
+        "def create_access_token(user):\n"
+        "    return 'token-for-' + user.tier\n",
+        encoding="utf-8",
+    )
+    (package / "app.py").write_text(
+        "from fastapi import FastAPI, Request\n"
+        "app = FastAPI()\n"
+        "@app.get('/api/v3/scpn/state')\n"
+        "def state(request: Request):\n"
+        "    return {'authorization': request.headers.get('authorization')}\n",
+        encoding="utf-8",
+    )
+    cases = (
+        EndpointCase(
+            name="scpn-state",
+            method="GET",
+            path="/api/v3/scpn/state",
+            semantic_paths=("authorization",),
+        ),
+    )
+
+    snapshots = run_standalone_endpoint_cases(
+        tmp_path,
+        cases,
+        python_executable=sys.executable,
+        auth_tier="pro",
+    )
+
+    assert snapshots["scpn-state"].json_body["authorization"] == "Bearer token-for-pro"
+
+
+def test_run_standalone_endpoint_cases_accepts_environment_overrides(tmp_path: Path) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "import os\n"
+        "from fastapi import FastAPI\n"
+        "app = FastAPI()\n"
+        "@app.get('/env')\n"
+        "def env_value():\n"
+        "    return {'value': os.environ['SCPN_CODEBASE_PATH']}\n",
+        encoding="utf-8",
+    )
+    cases = (EndpointCase(name="env", method="GET", path="/env"),)
+
+    snapshots = run_standalone_endpoint_cases(
+        tmp_path,
+        cases,
+        python_executable=sys.executable,
+        environment={"SCPN_CODEBASE_PATH": "/tmp/scpn-codebase"},
+    )
+
+    assert snapshots["env"].json_body == {"value": "/tmp/scpn-codebase"}
+    assert os.environ.get("SCPN_CODEBASE_PATH") != "/tmp/scpn-codebase"
+
+
+def test_compare_snapshots_flags_status_mismatch_and_missing_semantic_field() -> None:
+    case = EndpointCase(
+        name="scpn-state",
+        method="GET",
+        path="/api/v3/scpn/state",
+        semantic_paths=("time", "R_global", "audio_params.binaural_beat_hz"),
+    )
+    standalone = ResponseSnapshot(
+        status_code=200,
+        json_body={"time": 0.1, "R_global": 0.75, "audio_params": {"binaural_beat_hz": 10.0}},
+        elapsed_ms=2.0,
+    )
+    fluctara = ResponseSnapshot(
+        status_code=503,
+        json_body={"time": 0.1, "R_global": 0.75, "audio_params": {}},
+        elapsed_ms=3.0,
+    )
+
+    comparison = compare_snapshots(case, standalone=standalone, fluctara=fluctara)
+
+    assert comparison.passed is False
+    assert comparison.status_match is False
+    assert comparison.field_results["time"].matches is True
+    assert comparison.field_results["R_global"].matches is True
+    assert comparison.field_results["audio_params.binaural_beat_hz"].matches is False
+    assert comparison.field_results["audio_params.binaural_beat_hz"].fluctara_missing is True
+    json.dumps(comparison.to_dict())
+
+
+def test_compare_snapshots_rejects_different_numeric_semantics() -> None:
+    case = EndpointCase(
+        name="scpn-evolve",
+        method="POST",
+        path="/api/v3/scpn/evolve",
+        json_body={"n_steps": 100, "method": "rk4"},
+        semantic_paths=("time", "R_global"),
+        numeric_tolerance=1.0e-6,
+    )
+    standalone = ResponseSnapshot(
+        status_code=200,
+        json_body={"time": 1.0, "R_global": 0.5},
+        elapsed_ms=1.0,
+    )
+    fluctara = ResponseSnapshot(
+        status_code=200,
+        json_body={"time": 1.0, "R_global": 0.5002},
+        elapsed_ms=1.0,
+    )
+
+    comparison = compare_snapshots(case, standalone=standalone, fluctara=fluctara)
+
+    assert comparison.status_match is True
+    assert comparison.field_results["time"].matches is True
+    assert comparison.field_results["R_global"].matches is False
+    assert comparison.passed is False
+
+
+def test_probe_standalone_import_succeeds_for_importable_app(tmp_path: Path) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "from fastapi import FastAPI\n"
+        "app = FastAPI()\n"
+        "@app.get('/health')\n"
+        "def health():\n"
+        "    return {'status': 'ok'}\n",
+        encoding="utf-8",
+    )
+
+    result = probe_standalone_import(tmp_path, python_executable=sys.executable)
+
+    assert result.importable is True
+    assert result.error_type is None
+    assert result.route_count >= 5
+
+
+def test_scpn_slice_cases_track_live_semantics() -> None:
+    cases = build_scpn_cases()
+
+    assert [case.name for case in cases] == ["scpn-init", "scpn-state", "scpn-evolve"]
+    assert cases[0].path == "/api/v3/scpn/init"
+    assert "state.R_global" in cases[0].semantic_paths
+    assert cases[0].json_body is not None
+    assert cases[0].json_body["noise_amplitude"] == 0.0
+    assert "audio_params.beat_hz" in cases[2].semantic_paths
+    assert "audio_params.pulse_hz" in cases[2].semantic_paths
+
+
+def test_scpn_slice_report_records_standalone_blocker_and_fluctara_snapshots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text(
+        "import missing_live_ccw_dependency\n",
+        encoding="utf-8",
+    )
+
+    app = FastAPI()
+
+    @app.post("/api/v3/scpn/init")
+    def initialise_scpn() -> dict[str, object]:
+        return {
+            "success": True,
+            "state": {
+                "time": 0.0,
+                "R_global": 1.0,
+                "audio_params": {"binaural_beat_hz": 10.0},
+            },
+        }
+
+    @app.get("/api/v3/scpn/state")
+    def scpn_state() -> dict[str, object]:
+        return {"time": 0.0, "R_global": 1.0, "audio_params": {"binaural_beat_hz": 10.0}}
+
+    @app.post("/api/v3/scpn/evolve")
+    def evolve_scpn() -> dict[str, object]:
+        return {"time": 1.0, "R_global": 0.9, "audio_params": {"binaural_beat_hz": 9.0}}
+
+    seen_python: dict[str, str | None] = {"python": None}
+
+    def fake_probe(
+        standalone_root: Path,
+        *,
+        python_executable: str | None = None,
+    ) -> ImportProbe:
+        assert standalone_root == tmp_path
+        seen_python["python"] = python_executable
+        return ImportProbe(
+            importable=False,
+            route_count=0,
+            error_type="ModuleNotFoundError",
+            error_message="No module named missing_live_ccw_dependency",
+            missing_module="missing_live_ccw_dependency",
+        )
+
+    monkeypatch.setattr("fluctara.parity.scpn_slice.probe_standalone_import", fake_probe)
+
+    report = run_scpn_slice(
+        tmp_path,
+        fluctara_client=TestClient(app),
+        standalone_python="/tmp/ccw-python",
+    )
+
+    assert report["standalone_import"]["importable"] is False
+    assert report["standalone_import"]["missing_module"] == "missing_live_ccw_dependency"
+    assert seen_python["python"] == "/tmp/ccw-python"
+    assert report["standalone_blocked"] is True
+    assert set(report["fluctara_snapshots"]) == {"scpn-init", "scpn-state", "scpn-evolve"}
+    assert report["comparisons"] == {}
+    json.dumps(report)
+
+
+def test_scpn_slice_sets_fluctara_scpn_codebase_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    package = tmp_path / "ccw_application"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "app.py").write_text("import missing_live_ccw_dependency\n", encoding="utf-8")
+
+    app = FastAPI()
+
+    @app.post("/api/v3/scpn/init")
+    def initialise_scpn() -> dict[str, object]:
+        return {
+            "success": True,
+            "state": {
+                "time": 0.0,
+                "R_global": 1.0,
+                "audio_params": {"codebase_path": os.environ.get("SCPN_CODEBASE_PATH")},
+            },
+        }
+
+    @app.get("/api/v3/scpn/state")
+    def scpn_state() -> dict[str, object]:
+        return {
+            "time": 0.0,
+            "R_global": 1.0,
+            "audio_params": {"codebase_path": os.environ.get("SCPN_CODEBASE_PATH")},
+        }
+
+    @app.post("/api/v3/scpn/evolve")
+    def evolve_scpn() -> dict[str, object]:
+        return {
+            "time": 1.0,
+            "R_global": 0.9,
+            "audio_params": {"codebase_path": os.environ.get("SCPN_CODEBASE_PATH")},
+        }
+
+    monkeypatch.delenv("SCPN_CODEBASE_PATH", raising=False)
+    monkeypatch.setattr(
+        "fluctara.parity.scpn_slice.probe_standalone_import",
+        lambda standalone_root, *, python_executable=None: ImportProbe(
+            importable=False,
+            route_count=0,
+            error_type="ModuleNotFoundError",
+            error_message="No module named missing_live_ccw_dependency",
+            missing_module="missing_live_ccw_dependency",
+        ),
+    )
+
+    report = run_scpn_slice(
+        tmp_path,
+        fluctara_client=TestClient(app),
+        scpn_codebase_path="/tmp/scpn-codebase",
+    )
+
+    assert (
+        report["fluctara_snapshots"]["scpn-init"]["json_body"]["state"]["audio_params"][
+            "codebase_path"
+        ]
+        == "/tmp/scpn-codebase"
+    )
+    assert os.environ.get("SCPN_CODEBASE_PATH") is None
