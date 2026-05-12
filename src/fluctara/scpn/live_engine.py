@@ -118,9 +118,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
     if not (root / "optimizations").is_dir():
         raise RuntimeError(f"SCPN live engine unavailable: missing optimizations package in {root}")
 
-    root_text = str(root)
-    if root_text not in sys.path:
-        sys.path.insert(0, root_text)
+    _promote_codebase_path(root)
     importlib.invalidate_caches()
     _evict_external_optimizations_modules()
 
@@ -145,6 +143,12 @@ def _evict_external_optimizations_modules() -> None:
     for module_name in list(sys.modules):
         if module_name == "optimizations" or module_name.startswith("optimizations."):
             del sys.modules[module_name]
+
+
+def _promote_codebase_path(root: Path) -> None:
+    root_text = str(root)
+    sys.path[:] = [path for path in sys.path if path != root_text]
+    sys.path.insert(0, root_text)
 
 
 def _validate_parameters(*, omega_n: Any, knm_matrix: Any) -> None:

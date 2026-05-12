@@ -176,9 +176,11 @@ def test_load_python_scpn_engine_reloads_when_codebase_path_changes(tmp_path: Pa
 
     first_engine = load_python_scpn_engine(first)
     second_engine = load_python_scpn_engine(second)
+    first_again_engine = load_python_scpn_engine(first)
 
     assert first_engine.get_state()["audio_params"]["beat_hz"] == 12.5
     assert second_engine.get_state()["audio_params"]["beat_hz"] == 33.0
+    assert first_again_engine.get_state()["audio_params"]["beat_hz"] == 12.5
 
 
 @pytest.mark.parametrize(
