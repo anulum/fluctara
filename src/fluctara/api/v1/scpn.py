@@ -11,17 +11,20 @@ layer-band lookups (UPDE + SEC + L16)."""
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import asdict
-from typing import Any
+from typing import Any, TypeGuard
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from fluctara.scpn.bridge import _HAS_RUST, SCPNBridge, StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
+from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 
-_bridge: SCPNBridge | StochasticSCPNBridge | None = None
+_bridge: SCPNBridge | StochasticSCPNBridge | PythonSCPNLiveEngine | None = None
+_bridge_source: str | None = None
 
 _SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
     174.0,
@@ -51,11 +54,45 @@ def _band_for_frequency(hz: float) -> str:
     return "gamma"
 
 
-def _get_bridge() -> SCPNBridge | StochasticSCPNBridge:
-    global _bridge
+def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | PythonSCPNLiveEngine:
+    global _bridge, _bridge_source
     if _bridge is None:
-        _bridge = SCPNBridge()
+        if _HAS_RUST:
+            _bridge = SCPNBridge()
+            _bridge_source = "rust"
+            return _bridge
+
+        codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
+        if not codebase_path:
+            raise HTTPException(
+                status_code=503,
+                detail=("SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH"),
+            )
+        try:
+            _bridge = load_python_scpn_engine(codebase_path)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _bridge_source = f"python:{codebase_path}"
     return _bridge
+
+
+def _python_snapshot(state: dict[str, Any], step_count: int) -> dict[str, Any]:
+    return {
+        "theta": state["phases"],
+        "t": state["time"],
+        "r_global": state["R_global"],
+        "step_count": step_count,
+    }
+
+
+def _is_python_live_engine(bridge: object) -> TypeGuard[PythonSCPNLiveEngine]:
+    return isinstance(bridge, PythonSCPNLiveEngine) or (
+        not isinstance(bridge, SCPNBridge | StochasticSCPNBridge)
+        and hasattr(bridge, "initialise")
+        and hasattr(bridge, "evolve")
+        and hasattr(bridge, "get_state")
+        and hasattr(bridge, "step_count")
+    )
 
 
 @router.post("/init")
@@ -64,38 +101,76 @@ async def scpn_init(
     field_pressure: float = 0.1,
     noise_amplitude: float = 0.05,
 ) -> Any:
-    global _bridge
-    _bridge = SCPNBridge(
+    global _bridge, _bridge_source
+    if _HAS_RUST:
+        _bridge = SCPNBridge(
+            dt=dt,
+            field_pressure=field_pressure,
+            noise_amplitude=noise_amplitude,
+        )
+        _bridge_source = "rust"
+        return {"status": "initialized", "has_rust": True, "backend": "rust"}
+
+    _bridge = None
+    _bridge_source = None
+    b = _get_bridge()
+    if not _is_python_live_engine(b):
+        raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
+    b.initialise(
         dt=dt,
         field_pressure=field_pressure,
         noise_amplitude=noise_amplitude,
+        initial_phases=None,
     )
-    return {"status": "initialized", "has_rust": _HAS_RUST}
+    return {
+        "status": "initialized",
+        "has_rust": False,
+        "backend": "python-scpn-codebase",
+    }
 
 
 @router.post("/step")
 async def scpn_step(n_steps: int = 1) -> Any:
     b = _get_bridge()
-    snap = b.step(n_steps)
-    result: dict[str, Any] = {"snapshot": asdict(snap)}
-    if isinstance(b, SCPNBridge):
-        result["audio_mapping"] = b.audio_mapping()
-    return result
+    if _is_python_live_engine(b):
+        state = b.evolve(n_steps=n_steps, method="rk4")
+        return {
+            "snapshot": _python_snapshot(state, b.step_count),
+            "audio_mapping": state["audio_params"],
+        }
+    if isinstance(b, SCPNBridge | StochasticSCPNBridge):
+        snap = b.step(n_steps)
+        result: dict[str, Any] = {"snapshot": asdict(snap)}
+        if isinstance(b, SCPNBridge):
+            result["audio_mapping"] = b.audio_mapping()
+        return result
+    raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
 
 
 @router.get("/state")
 async def scpn_state() -> Any:
     b = _get_bridge()
-    return {
-        "theta": b.theta,
-        "r_global": b.r_global,
-        "step_count": b.step_count,
-    }
+    if _is_python_live_engine(b):
+        state = b.get_state()
+        return {
+            "theta": state["phases"],
+            "r_global": state["R_global"],
+            "step_count": b.step_count,
+        }
+    if isinstance(b, SCPNBridge | StochasticSCPNBridge):
+        return {
+            "theta": b.theta,
+            "r_global": b.r_global,
+            "step_count": b.step_count,
+        }
+    raise HTTPException(status_code=500, detail="Unexpected SCPN bridge backend")
 
 
 @router.get("/audio")
 async def scpn_audio() -> Any:
     b = _get_bridge()
+    if _is_python_live_engine(b):
+        return b.get_state()["audio_params"]
     if not isinstance(b, SCPNBridge):
         return {"error": "audio_mapping not available for stochastic bridge"}
     return b.audio_mapping()
@@ -104,6 +179,11 @@ async def scpn_audio() -> Any:
 @router.get("/sec")
 async def scpn_sec(dt: float = 0.01) -> Any:
     b = _get_bridge()
+    if _is_python_live_engine(b):
+        raise HTTPException(
+            status_code=501,
+            detail="SEC not available for Python SCPN live engine",
+        )
     if not isinstance(b, SCPNBridge):
         return {"error": "SEC not available for stochastic bridge"}
     sec = b.evaluate_sec(dt)
@@ -113,7 +193,14 @@ async def scpn_sec(dt: float = 0.01) -> Any:
 @router.post("/reset")
 async def scpn_reset() -> Any:
     global _bridge
-    if _bridge is not None and hasattr(_bridge, "reset"):
+    if _bridge is not None and _is_python_live_engine(_bridge):
+        _bridge.initialise(
+            dt=_bridge.dt,
+            field_pressure=_bridge.field_pressure,
+            noise_amplitude=_bridge.noise_amplitude,
+            initial_phases=None,
+        )
+    elif _bridge is not None and hasattr(_bridge, "reset"):
         _bridge.reset()
     return {"status": "reset"}
 
