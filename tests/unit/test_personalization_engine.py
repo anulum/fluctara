@@ -5,6 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Personalization Engine
+"""Tests for the resonance personalisation engine.
+
+Covers intent-driven beat and noise selection, IAF-relative targeting, dosha
+mapping with the unknown-dosha guard, chronotype windows with the
+unknown-chronotype guard, every experience band, sound-sensitivity reduction,
+the full safety matrix (pacemaker, epilepsy including the gamma-to-alpha
+replacement, heart, pregnancy and psychiatric), phase construction for short
+and long sessions, and calculation notes.
+"""
 
 from __future__ import annotations
 
@@ -137,3 +146,45 @@ def test_phases_sum_to_duration():
 def test_calculation_notes_populated():
     rp = _engine().create_profile(UserProfile(), "relaxation", 30.0)
     assert len(rp.calculation_notes) >= 2
+
+
+def test_unknown_dosha_is_ignored():
+    user = UserProfile(dosha="not_a_dosha")
+    rp = _engine().create_profile(user, "relaxation", 30.0)
+    assert not any("dosha=" in n for n in rp.calculation_notes)
+
+
+def test_unknown_chronotype_is_ignored():
+    user = UserProfile(chronotype="not_a_chronotype")
+    rp = _engine().create_profile(user, "relaxation", 30.0, current_hour=8)
+    assert not any("chronotype=" in n for n in rp.calculation_notes)
+
+
+def test_intermediate_experience_band():
+    user = UserProfile(experience_sessions=30)
+    rp = _engine().create_profile(user, "relaxation", 30.0)
+    assert any("intermediate" in n for n in rp.calculation_notes)
+
+
+def test_heart_condition_warning():
+    user = UserProfile(has_heart_condition=True)
+    rp = _engine().create_profile(user, "relaxation", 30.0)
+    assert any("Heart condition" in n for n in rp.safety_notes)
+
+
+def test_psychiatric_condition_warning():
+    user = UserProfile(has_psychiatric_condition=True)
+    rp = _engine().create_profile(user, "relaxation", 30.0)
+    assert any("Psychiatric" in n for n in rp.safety_notes)
+
+
+def test_epilepsy_replaces_gamma_beat_with_alpha():
+    # No intent reaches the gamma range, so the safety stage is driven directly
+    # with a profile whose beat has been forced above 30 Hz.
+    eng = _engine()
+    rp = eng.create_profile(UserProfile(), "energy", 30.0)
+    rp.beat_hz = 40.0
+    rp.safety_notes.clear()
+    eng._apply_safety(rp, UserProfile(has_epilepsy=True))
+    assert rp.beat_hz == 10.0
+    assert any("alpha" in n.lower() for n in rp.safety_notes)
