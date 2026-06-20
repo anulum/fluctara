@@ -87,3 +87,36 @@ def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(tmp_path, monk
     assert struct.unpack_from("<I", wav, 24)[0] == 8000
     assert struct.unpack_from("<H", wav, 34)[0] == 24
     assert struct.unpack_from("<I", wav, 40)[0] == int(0.25 * 8000) * 2 * 3
+
+
+def test_serve_builds_app_and_starts_uvicorn(monkeypatch):
+    """serve constructs the app and hands it to uvicorn (run is stubbed)."""
+    import uvicorn
+
+    captured: dict[str, object] = {}
+
+    def _fake_run(app, **kwargs):
+        captured["app"] = app
+        captured.update(kwargs)
+
+    monkeypatch.setattr(uvicorn, "run", _fake_run)
+    ret = main(["serve"])
+    assert ret == 0
+    assert captured["app"] is not None
+    assert "host" in captured
+    assert "port" in captured
+
+
+def test_generate_mixes_background_noise(tmp_path, monkeypatch, capsys):
+    """generate --noise adds a coloured-noise buffer to both channels."""
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+
+    output = tmp_path / "noise.wav"
+    ret = main(
+        ["generate", "-o", str(output), "-d", "0.25", "--noise", "pink", "--noise-amp", "0.2"]
+    )
+    assert ret == 0
+    assert output.read_bytes()[:4] == b"RIFF"
+    assert "pink noise" in capsys.readouterr().out
