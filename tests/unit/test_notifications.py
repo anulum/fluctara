@@ -5,6 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Notifications
+"""Tests for the notification and alerting engine.
+
+Covers built-in and custom templates, sending with template rendering plus the
+preference channel filter and muted-category suppression, listing with the
+status filter, read/dismiss/mark-all with their not-found and non-delivered
+paths, unread counts and user stats, alert rule creation, listing, deletion
+and evaluation including the other-user/inactive skip, the cooldown window and
+the missing-metric guard, escalation policies, and preference updates across
+every field. The engine is pure in-memory state with no Rust path.
+"""
 
 from __future__ import annotations
 
@@ -168,3 +178,103 @@ def test_muted_category_suppresses_delivery():
     eng.update_preferences("u1", muted_categories=["marketing"])
     notif = eng.send("u1", "session_complete", {}, category="marketing")
     assert notif.channels == []
+
+
+def test_send_filters_channels_by_enabled_preferences():
+    eng = NotificationEngine()
+    eng.update_preferences("u1", enabled_channels=["in_app"])
+    # session_complete defaults to ["in_app", "push"]; push is filtered out.
+    notif = eng.send("u1", "session_complete", {})
+    assert notif.channels == ["in_app"]
+
+
+def test_list_notifications_status_filter():
+    eng = NotificationEngine()
+    first = eng.send("u1", "session_complete", {})
+    eng.send("u1", "session_complete", {})
+    eng.mark_read(first.notification_id)
+    read = eng.list_notifications("u1", status="read")
+    assert len(read) == 1
+    assert read[0]["status"] == "read"
+
+
+def test_mark_read_not_found():
+    assert NotificationEngine().mark_read("nope") is False
+
+
+def test_dismiss_not_found():
+    assert NotificationEngine().dismiss("nope") is False
+
+
+def test_mark_all_read_skips_non_delivered_and_other_users():
+    eng = NotificationEngine()
+    dismissed = eng.send("u1", "session_complete", {})
+    eng.dismiss(dismissed.notification_id)
+    eng.send("u2", "session_complete", {})
+    assert eng.mark_all_read("u1") == 0
+
+
+def test_list_rules_filters_by_user():
+    eng = NotificationEngine()
+    conditions = [{"metric": "hr", "operator": "gt", "threshold": 100}]
+    eng.create_rule("R1", "u1", conditions, "system_alert")
+    eng.create_rule("R2", "u2", conditions, "system_alert")
+    u1_rules = eng.list_rules("u1")
+    assert len(u1_rules) == 1
+    assert u1_rules[0]["name"] == "R1"
+
+
+def test_evaluate_rules_skips_other_user_and_inactive():
+    eng = NotificationEngine()
+    conditions = [{"metric": "x", "operator": "gt", "threshold": 0}]
+    eng.create_rule("Other", "u2", conditions, "system_alert")
+    inactive = eng.create_rule("Inactive", "u1", conditions, "system_alert")
+    inactive.active = False
+    assert eng.evaluate_rules("u1", {"x": 100}) == []
+
+
+def test_evaluate_rules_respects_cooldown():
+    eng = NotificationEngine()
+    eng.create_rule(
+        "Stress",
+        "u1",
+        [{"metric": "stress", "operator": "gte", "threshold": 70}],
+        "system_alert",
+        cooldown_seconds=300,
+    )
+    assert len(eng.evaluate_rules("u1", {"stress": 85})) == 1
+    # Second evaluation within the cooldown window does not fire again.
+    assert eng.evaluate_rules("u1", {"stress": 85}) == []
+
+
+def test_evaluate_rules_refires_after_cooldown_elapses():
+    eng = NotificationEngine()
+    eng.create_rule(
+        "Stress",
+        "u1",
+        [{"metric": "stress", "operator": "gte", "threshold": 70}],
+        "system_alert",
+        cooldown_seconds=0,
+    )
+    # With a zero cooldown the elapsed time always clears the window, so a
+    # previously-fired rule fires again on the next evaluation.
+    assert len(eng.evaluate_rules("u1", {"stress": 85})) == 1
+    assert len(eng.evaluate_rules("u1", {"stress": 85})) == 1
+
+
+def test_evaluate_rules_missing_metric_does_not_fire():
+    eng = NotificationEngine()
+    eng.create_rule(
+        "HR",
+        "u1",
+        [{"metric": "hr", "operator": "gt", "threshold": 100}],
+        "system_alert",
+    )
+    assert eng.evaluate_rules("u1", {"stress": 50}) == []
+
+
+def test_update_preferences_quiet_hours():
+    eng = NotificationEngine()
+    prefs = eng.update_preferences("u1", quiet_hours_start=22, quiet_hours_end=7)
+    assert prefs.quiet_hours_start == 22
+    assert prefs.quiet_hours_end == 7
