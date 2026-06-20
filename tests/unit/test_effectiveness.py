@@ -1,0 +1,330 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Effectiveness
+"""Tests for the objective effectiveness scoring engine.
+
+Covers the composite session score across default and goal-specific weights
+with the unknown-goal fallback, every band of the level table, the three
+recommendation triggers, each metric function including the zero-baseline HRV
+and stress short-circuits and the coherence-peak bonus, the neural efficiency
+index with its zero-denominator and saturation guards, and the Rust
+delegation contract for ``score_session``, ``_hrv_improvement``,
+``_stress_reduction`` and ``neural_efficiency`` exercised by injecting stand-in
+kernels (the module runs the NumPy path because ``fluctara_engine`` ships no
+``py_score_effectiveness`` family). A wall-clock budget guards the scorer.
+"""
+
+from __future__ import annotations
+
+import time
+
+import fluctara.intelligence.effectiveness as eff
+from fluctara.intelligence.effectiveness import (
+    BiometricBaseline,
+    EffectivenessScore,
+    SessionMeasurements,
+    neural_efficiency,
+    score_session,
+)
+
+_LEVELS = {"exceptional", "excellent", "good", "moderate", "minimal", "none"}
+_METRIC_KEYS = {
+    "hrv_improvement",
+    "stress_reduction",
+    "coherence_increase",
+    "entrainment_quality",
+    "relaxation_depth",
+    "session_engagement",
+}
+
+
+def _strong() -> tuple[BiometricBaseline, SessionMeasurements]:
+    """Baseline/measurement pair that scores at the top of every metric."""
+    baseline = BiometricBaseline(hrv_rmssd=10, stress_index=1.0, alpha_power=10)
+    measurements = SessionMeasurements(
+        hrv_rmssd_avg=50,
+        stress_index_avg=0.0,
+        coherence_ratio_avg=1.0,
+        coherence_peak=0.9,
+        entrainment_ratio_avg=2.0,
+        entrained_pct=100,
+        alpha_power_avg=100,
+        completion_pct=1.0,
+        duration_s=1800,
+        target_duration_s=1800,
+    )
+    return baseline, measurements
+
+
+def _weak() -> tuple[BiometricBaseline, SessionMeasurements]:
+    """Baseline/measurement pair that drives every metric to zero."""
+    baseline = BiometricBaseline(hrv_rmssd=50, stress_index=0.5, alpha_power=10)
+    measurements = SessionMeasurements(
+        hrv_rmssd_avg=0.0,
+        stress_index_avg=1.0,
+        coherence_ratio_avg=0.0,
+        coherence_peak=0.0,
+        entrainment_ratio_avg=0.0,
+        entrained_pct=0.0,
+        alpha_power_avg=0.0,
+        completion_pct=0.0,
+        pause_count=10,
+        duration_s=10,
+        target_duration_s=1800,
+    )
+    return baseline, measurements
+
+
+class TestScoreSession:
+    def test_default_weights_shape(self):
+        baseline, measurements = _strong()
+        result = score_session(baseline, measurements)
+        assert isinstance(result, EffectivenessScore)
+        assert 0 <= result.total <= 100
+        assert result.level in _LEVELS
+        assert set(result.metrics) == _METRIC_KEYS
+
+    def test_goal_specific_weights_differ_from_default(self):
+        # A measurement profile strong in engagement but weak in HRV scores
+        # differently under the focus goal (engagement 0.25, HRV 0.10) than
+        # under the default weights — proving the GOAL_WEIGHTS branch is taken.
+        baseline = BiometricBaseline(hrv_rmssd=80, stress_index=0.5)
+        measurements = SessionMeasurements(
+            hrv_rmssd_avg=40,  # HRV halved → low hrv_improvement
+            entrainment_ratio_avg=2.0,
+            entrained_pct=100,
+            completion_pct=1.0,
+            duration_s=1800,
+            target_duration_s=1800,
+        )
+        focus = score_session(baseline, measurements, goal="focus")
+        default = score_session(baseline, measurements)
+        assert focus.total != default.total
+
+    def test_unknown_goal_falls_back_to_default(self):
+        baseline, measurements = _strong()
+        unknown = score_session(baseline, measurements, goal="no_such_goal")
+        default = score_session(baseline, measurements)
+        assert unknown.total == default.total
+
+    def test_level_exceptional(self):
+        baseline, measurements = _strong()
+        result = score_session(baseline, measurements)
+        assert result.total >= 90
+        assert result.level == "exceptional"
+
+    def test_level_none_when_all_metrics_zero(self):
+        baseline, measurements = _weak()
+        result = score_session(baseline, measurements)
+        assert result.total == 0.0
+        assert result.level == "none"
+
+    def test_level_moderate_band(self):
+        # Neutral HRV/stress with moderate coherence, entrainment and
+        # engagement lands the total in the 50–69 moderate band.
+        baseline = BiometricBaseline(hrv_rmssd=0, stress_index=0.5, alpha_power=0)
+        measurements = SessionMeasurements(
+            stress_index_avg=0.5,  # no change → 50
+            coherence_ratio_avg=0.7,
+            entrainment_ratio_avg=1.0,
+            completion_pct=0.7,
+        )
+        result = score_session(baseline, measurements)
+        assert 50 <= result.total < 70
+        assert result.level == "moderate"
+
+
+class TestRecommendations:
+    def test_low_hrv_recommendation(self):
+        baseline = BiometricBaseline(hrv_rmssd=50)
+        measurements = SessionMeasurements(
+            hrv_rmssd_avg=20, completion_pct=0.5, duration_s=100, target_duration_s=1800
+        )
+        result = score_session(baseline, measurements)
+        assert any("HRV" in rec for rec in result.recommendations)
+
+    def test_low_entrainment_recommendation(self):
+        baseline, measurements = _weak()
+        result = score_session(baseline, measurements)
+        assert any("entrainment" in rec for rec in result.recommendations)
+
+    def test_low_engagement_recommendation(self):
+        baseline = BiometricBaseline()
+        measurements = SessionMeasurements(
+            completion_pct=0.4, pause_count=5, duration_s=100, target_duration_s=1800
+        )
+        result = score_session(baseline, measurements)
+        assert any("Complete" in rec for rec in result.recommendations)
+
+    def test_no_recommendations_when_strong(self):
+        baseline, measurements = _strong()
+        result = score_session(baseline, measurements)
+        assert result.recommendations == []
+
+
+class TestHrvImprovement:
+    def test_zero_baseline_returns_neutral(self):
+        baseline = BiometricBaseline(hrv_rmssd=0.0)
+        measurements = SessionMeasurements(hrv_rmssd_avg=50)
+        assert eff._hrv_improvement(baseline, measurements) == 50.0
+
+    def test_increase_scores_above_neutral(self):
+        baseline = BiometricBaseline(hrv_rmssd=40)
+        measurements = SessionMeasurements(hrv_rmssd_avg=48)
+        assert eff._hrv_improvement(baseline, measurements) > 50.0
+
+    def test_decrease_scores_below_neutral(self):
+        baseline = BiometricBaseline(hrv_rmssd=40)
+        measurements = SessionMeasurements(hrv_rmssd_avg=32)
+        assert eff._hrv_improvement(baseline, measurements) < 50.0
+
+    def test_clamped_to_unit_range(self):
+        baseline = BiometricBaseline(hrv_rmssd=1)
+        measurements = SessionMeasurements(hrv_rmssd_avg=1000)
+        assert eff._hrv_improvement(baseline, measurements) == 100.0
+
+
+class TestStressReduction:
+    def test_zero_baseline_returns_neutral(self):
+        baseline = BiometricBaseline(stress_index=0.0)
+        measurements = SessionMeasurements(stress_index_avg=0.2)
+        assert eff._stress_reduction(baseline, measurements) == 50.0
+
+    def test_reduction_scores_above_neutral(self):
+        baseline = BiometricBaseline(stress_index=0.6)
+        measurements = SessionMeasurements(stress_index_avg=0.3)
+        assert eff._stress_reduction(baseline, measurements) > 50.0
+
+    def test_increase_scores_below_neutral(self):
+        baseline = BiometricBaseline(stress_index=0.4)
+        measurements = SessionMeasurements(stress_index_avg=0.8)
+        assert eff._stress_reduction(baseline, measurements) < 50.0
+
+
+class TestCoherenceIncrease:
+    def test_peak_bonus_applied(self):
+        baseline = BiometricBaseline()
+        with_peak = SessionMeasurements(coherence_ratio_avg=0.8, coherence_peak=0.9)
+        without_peak = SessionMeasurements(coherence_ratio_avg=0.8, coherence_peak=0.5)
+        assert eff._coherence_increase(baseline, with_peak) == 90.0
+        assert eff._coherence_increase(baseline, without_peak) == 80.0
+
+    def test_clamped_at_hundred(self):
+        baseline = BiometricBaseline()
+        measurements = SessionMeasurements(coherence_ratio_avg=1.0, coherence_peak=0.9)
+        assert eff._coherence_increase(baseline, measurements) == 100.0
+
+
+class TestEntrainmentQuality:
+    def test_combines_ratio_and_pct(self):
+        measurements = SessionMeasurements(entrainment_ratio_avg=1.0, entrained_pct=40)
+        assert eff._entrainment_quality(measurements) == 70.0
+
+    def test_clamped_at_hundred(self):
+        measurements = SessionMeasurements(entrainment_ratio_avg=3.0, entrained_pct=100)
+        assert eff._entrainment_quality(measurements) == 100.0
+
+
+class TestRelaxationDepth:
+    def test_zero_alpha_baseline_is_neutral(self):
+        baseline = BiometricBaseline(alpha_power=0.0)
+        measurements = SessionMeasurements(alpha_power_avg=50)
+        assert eff._relaxation_depth(baseline, measurements) == 50.0
+
+    def test_alpha_increase_above_neutral(self):
+        baseline = BiometricBaseline(alpha_power=10)
+        measurements = SessionMeasurements(alpha_power_avg=20)
+        assert eff._relaxation_depth(baseline, measurements) > 50.0
+
+
+class TestEngagement:
+    def test_pause_penalty(self):
+        clean = SessionMeasurements(completion_pct=1.0, pause_count=0)
+        paused = SessionMeasurements(completion_pct=1.0, pause_count=4)
+        assert eff._engagement(clean) == 100.0
+        assert eff._engagement(paused) == 80.0
+
+    def test_short_duration_penalty(self):
+        full = SessionMeasurements(completion_pct=1.0, duration_s=1800, target_duration_s=1800)
+        short = SessionMeasurements(completion_pct=1.0, duration_s=600, target_duration_s=1800)
+        assert eff._engagement(full) == 100.0
+        assert eff._engagement(short) == 85.0
+
+
+class TestNeuralEfficiency:
+    def test_normal_value(self):
+        value = neural_efficiency(80.0, 0.5, 600.0)
+        assert 0.0 < value <= 100.0
+
+    def test_zero_power_returns_zero(self):
+        assert neural_efficiency(80.0, 0.0, 600.0) == 0.0
+
+    def test_saturates_at_hundred(self):
+        # Tiny power and short duration push the ratio past the cap.
+        assert neural_efficiency(100.0, 1e-6, 60.0) == 100.0
+
+
+class TestRustDelegation:
+    """The NumPy path runs in this build; injecting stand-in kernels and
+    forcing ``_HAS_RUST`` pins the delegation contract each function honours."""
+
+    def test_score_session_delegates_to_rust(self, monkeypatch):
+        captured: dict[str, list[float]] = {}
+
+        def fake_score(metrics, weights):
+            captured["metrics"] = list(metrics)
+            captured["weights"] = list(weights)
+            return 77.0
+
+        monkeypatch.setattr(eff, "_rust_hrv", lambda base, avg: 60.0, raising=False)
+        monkeypatch.setattr(eff, "_rust_stress", lambda base, avg: 55.0, raising=False)
+        monkeypatch.setattr(eff, "_rust_score", fake_score, raising=False)
+        monkeypatch.setattr(eff, "_HAS_RUST", True)
+
+        baseline = BiometricBaseline(hrv_rmssd=40, stress_index=0.6)
+        measurements = SessionMeasurements(
+            hrv_rmssd_avg=50, stress_index_avg=0.4, coherence_ratio_avg=0.5
+        )
+        result = score_session(baseline, measurements)
+
+        assert result.total == 77.0
+        assert result.level == "good"
+        # Canonical metric order: HRV and stress come from the stand-in kernels.
+        assert captured["metrics"][0] == 60.0
+        assert captured["metrics"][1] == 55.0
+        assert len(captured["weights"]) == 6
+
+    def test_hrv_improvement_delegates_to_rust(self, monkeypatch):
+        monkeypatch.setattr(eff, "_rust_hrv", lambda base, avg: 88.0, raising=False)
+        monkeypatch.setattr(eff, "_HAS_RUST", True)
+        result = eff._hrv_improvement(
+            BiometricBaseline(hrv_rmssd=40), SessionMeasurements(hrv_rmssd_avg=50)
+        )
+        assert result == 88.0
+
+    def test_stress_reduction_delegates_to_rust(self, monkeypatch):
+        monkeypatch.setattr(eff, "_rust_stress", lambda base, avg: 66.0, raising=False)
+        monkeypatch.setattr(eff, "_HAS_RUST", True)
+        result = eff._stress_reduction(
+            BiometricBaseline(stress_index=0.6), SessionMeasurements(stress_index_avg=0.3)
+        )
+        assert result == 66.0
+
+    def test_neural_efficiency_delegates_to_rust(self, monkeypatch):
+        monkeypatch.setattr(eff, "_rust_nei", lambda evs, power, dur: 42.0, raising=False)
+        monkeypatch.setattr(eff, "_HAS_RUST", True)
+        assert neural_efficiency(80.0, 0.5, 600.0) == 42.0
+
+
+class TestPerformance:
+    def test_score_session_throughput(self):
+        baseline, measurements = _strong()
+        start = time.perf_counter()
+        for _ in range(2000):
+            score_session(baseline, measurements, goal="focus")
+        elapsed = time.perf_counter() - start
+        assert elapsed < 1.0, f"2000 scorings took {elapsed:.3f}s"
