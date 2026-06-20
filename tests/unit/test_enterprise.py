@@ -5,6 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Enterprise
+"""Tests for the enterprise and telehealth engine.
+
+Covers organisation creation with and without a signed BAA, provider creation
+and lookup including the missing-organisation and missing-provider guards,
+telehealth session scheduling and start with their not-found guards, EHR
+connection with the BAA, unsupported-system and missing-organisation guards,
+the EHR catalogue, patient data export with format validation, the HIPAA
+checklist, and organisation analytics with its not-found guard.
+"""
 
 from __future__ import annotations
 
@@ -139,3 +148,35 @@ def test_org_analytics():
     assert stats["total_providers"] == 1
     assert stats["total_sessions"] == 1
     assert stats["hipaa_compliant"] is True
+
+
+def test_get_provider():
+    eng = EnterpriseEngine()
+    org = eng.create_organization("C", "clinic", "c@c.com", False)
+    prov = eng.create_provider(org.org_id, "Dr. A", "a@c.com", ["MD"])
+    assert eng.get_provider(prov.provider_id) is prov
+    assert eng.get_provider("nonexistent") is None
+
+
+def test_create_telehealth_session_invalid_provider():
+    eng = EnterpriseEngine()
+    with pytest.raises(ValueError):
+        eng.create_telehealth_session("bad_provider", "p1", "initial")
+
+
+def test_start_telehealth_not_found():
+    eng = EnterpriseEngine()
+    with pytest.raises(ValueError):
+        eng.start_telehealth("bad_session")
+
+
+def test_connect_ehr_org_not_found():
+    eng = EnterpriseEngine()
+    with pytest.raises(ValueError):
+        eng.connect_ehr("bad_org", "epic", "c", "s", "https://f.com")
+
+
+def test_org_analytics_not_found():
+    eng = EnterpriseEngine()
+    with pytest.raises(ValueError):
+        eng.get_org_analytics("bad_org")
