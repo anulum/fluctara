@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test IAF
+"""Tests for the Individual Alpha Frequency estimator.
+
+Covers age-banded IAF estimation (Klimesch 1999, Grandy et al. 2013 age
+decline), trait adjustments with clamping to 7.5–13.0 Hz, IAF-relative band
+boundaries, EEG peak detection over the Rust path and the forced NumPy FFT
+fallback including the no-alpha-bin guard, the cognitive-state entrainment
+recommendation with its minimum clamp and rationale string, and an
+estimate_iaf timing budget.
+
+Rust path: py_detect_iaf.
+"""
+
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from fluctara.protocols import iaf as iaf_module
+from fluctara.protocols.iaf import (
+    CognitiveState,
+    EntrainmentTarget,
+    IAFProfile,
+    detect_iaf_from_eeg,
+    estimate_iaf,
+    recommend,
+)
+
+
+class TestIAF:
+    def test_estimate_iaf_child(self):
+        p = estimate_iaf(4)
+        assert p.iaf_hz == 8.0
+        assert p.confidence == 0.5
+        assert p.source == "estimated"
+        assert p.age == 4
+
+    def test_estimate_iaf_teenager(self):
+        p = estimate_iaf(14)
+        assert p.iaf_hz == 9.2
+
+    def test_estimate_iaf_adult(self):
+        p = estimate_iaf(40)
+        assert p.iaf_hz == 9.7
+
+    def test_estimate_iaf_elderly(self):
+        p = estimate_iaf(80)
+        assert p.iaf_hz == 9.1
+
+    def test_estimate_iaf_with_traits(self):
+        p = estimate_iaf(30, traits=["meditation_experienced", "athlete"])
+        assert p.iaf_hz == 10.35
+        assert p.confidence == 0.6
+
+    def test_estimate_iaf_with_negative_traits(self):
+        p = estimate_iaf(30, traits=["adhd", "anxiety_prone"])
+        assert p.iaf_hz == 9.05
+
+    def test_estimate_iaf_clamps(self):
+        p = estimate_iaf(200, traits=["adhd", "anxiety_prone"])
+        assert p.iaf_hz >= 7.5
+        p2 = estimate_iaf(5, traits=["high_cognitive", "meditation_experienced", "athlete"])
+        assert p2.iaf_hz <= 13.0
+
+    def test_estimate_iaf_unknown_trait(self):
+        p = estimate_iaf(30, traits=["unknown_trait"])
+        assert p.confidence == 0.6
+
+    def test_estimate_iaf_age_6(self):
+        p = estimate_iaf(6)
+        assert p.iaf_hz == 8.0
+
+    def test_estimate_iaf_age_20(self):
+        p = estimate_iaf(20)
+        # age >= 20 takes the else branch: 10.0 - 0.015*(20-20) = 10.0
+        assert p.iaf_hz == 10.0
+
+    def test_iaf_profile_bands(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        bands = p.bands
+        assert "theta" in bands
+        assert "lower_alpha" in bands
+        assert "upper_alpha" in bands
+        assert "beta" in bands
+        assert bands["theta"] == (4.0, 8.0)
+        assert bands["lower_alpha"] == (8.0, 10.0)
+        assert bands["upper_alpha"] == (10.0, 12.0)
+
+    def test_detect_iaf_from_eeg(self):
+        rng = np.random.default_rng(42)
+        sr = 256.0
+        t = np.arange(0, 2, 1 / sr)
+        signal = np.sin(2 * np.pi * 10 * t) + 0.1 * rng.normal(size=len(t))
+        p = detect_iaf_from_eeg(signal, sample_rate=sr)
+        assert abs(p.iaf_hz - 10.0) < 1.0
+        assert p.source == "eeg_measured"
+        assert p.confidence > 0.5
+
+    def test_detect_iaf_from_eeg_no_alpha(self):
+        signal = np.zeros(10)
+        p = detect_iaf_from_eeg(signal, sample_rate=256.0)
+        assert isinstance(p, IAFProfile)
+
+    def test_recommend_relaxation(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.RELAXATION)
+        assert isinstance(target, EntrainmentTarget)
+        assert target.frequency_hz == 10.0
+        assert target.carrier_hz == 200
+        assert target.duration_min == 20
+
+    def test_recommend_sleep(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.SLEEP)
+        assert target.frequency_hz == 3.0
+        assert target.duration_min == 30
+        assert target.carrier_hz == 100
+
+    def test_recommend_focus(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.FOCUS)
+        assert target.frequency_hz == 12.0
+
+    def test_recommend_meditation(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.MEDITATION)
+        assert target.frequency_hz == 8.0
+
+    def test_recommend_creativity(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.CREATIVITY)
+        assert target.frequency_hz == 9.0
+
+    def test_recommend_memory(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.MEMORY)
+        assert target.frequency_hz == 11.0
+
+    def test_recommend_min_clamp(self):
+        p = IAFProfile(iaf_hz=7.5, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.SLEEP)
+        assert target.frequency_hz == 0.5
+
+    def test_rationale_string(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.FOCUS)
+        assert "IAF 10.0 Hz" in target.rationale
+        assert "+2.0" in target.rationale
+
+    def test_rationale_negative_offset(self):
+        p = IAFProfile(iaf_hz=10.0, confidence=0.9, source="eeg")
+        target = recommend(p, CognitiveState.SLEEP)
+        assert "-7.0" in target.rationale
+
+
+class TestNumpyDetectFallback:
+    """Force the NumPy FFT peak detector (Rust disabled) and its no-alpha guard."""
+
+    def test_numpy_detects_alpha_peak(self, monkeypatch):
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        rng = np.random.default_rng(7)
+        sr = 256.0
+        t = np.arange(0, 2, 1 / sr)
+        signal = np.sin(2 * np.pi * 10 * t) + 0.1 * rng.normal(size=len(t))
+        p = detect_iaf_from_eeg(signal, sample_rate=sr)
+        assert abs(p.iaf_hz - 10.0) < 1.0
+        assert p.source == "eeg_measured"
+        assert 0.5 <= p.confidence <= 0.95
+
+    def test_numpy_no_alpha_bin_returns_default(self, monkeypatch):
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        # 4 samples at 256 Hz → rfft bins at 0/64/128 Hz, none inside 7–13 Hz.
+        p = detect_iaf_from_eeg(np.zeros(4), sample_rate=256.0)
+        assert p.source == "default"
+        assert p.iaf_hz == 10.0
+        assert p.confidence == 0.3
+
+    def test_rust_numpy_peak_parity(self, monkeypatch):
+        rng = np.random.default_rng(11)
+        sr = 256.0
+        t = np.arange(0, 2, 1 / sr)
+        signal = np.sin(2 * np.pi * 10 * t) + 0.05 * rng.normal(size=len(t))
+        rust_p = detect_iaf_from_eeg(signal, sample_rate=sr)
+        monkeypatch.setattr(iaf_module, "_HAS_RUST", False)
+        numpy_p = detect_iaf_from_eeg(signal, sample_rate=sr)
+        assert abs(rust_p.iaf_hz - numpy_p.iaf_hz) < 1.0
+
+
+class TestIAFPerformance:
+    """Age/trait estimation is a hot personalisation call; keep it cheap."""
+
+    def test_estimate_iaf_budget(self):
+        start = time.perf_counter()
+        for age in range(1, 100):
+            for _ in range(100):
+                estimate_iaf(age, traits=["athlete", "adhd"])
+        elapsed = time.perf_counter() - start
+        assert elapsed < 1.0, f"estimate_iaf too slow: {elapsed:.3f}s for 9900 calls"
