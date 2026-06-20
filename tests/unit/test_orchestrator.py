@@ -5,6 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Orchestrator
+"""Tests for the end-to-end session orchestrator state machine.
+
+Covers the IDLE→BASELINE→ADAPTING→ENTRAINING→COOLDOWN→COMPLETE lifecycle,
+abort from every state, status and telemetry with capping, protocol selection
+across explicit, spaceweather-storm, voiceai-twin, recommender and goal-map
+paths including their twin-without-recommendation, empty-recommendation and
+exception fallbacks, the entraining subsystem hooks (lazarus, vibrana,
+spaceweather, cgm) with their no-coordinator, no-score, exception and
+summary-none branches, feed-data with and without EEG and HR-RR, finalize
+across every optional insight subsystem in its present, falsy-return and
+exception forms, persistence to the session store, and device cleanup. Driven
+with mock subsystems; the orchestrator has no Rust path.
+"""
 
 from __future__ import annotations
 
@@ -751,3 +764,237 @@ def test_configure_sets_all_subsystems():
     orch.configure(**mocks)
     for key, mock in mocks.items():
         assert getattr(orch, f"_{key}") is mock, f"_{key} not set"
+
+
+# -- tick in a non-driving state --
+
+
+def test_tick_in_idle_returns_none():
+    assert SessionOrchestrator().tick(_eeg_data()) is None
+
+
+# -- Protocol selection: fallback branches --
+
+
+def test_protocol_spaceweather_exception_falls_through():
+    orch = SessionOrchestrator()
+    sw = MagicMock()
+    sw.get_current = MagicMock(side_effect=RuntimeError("boom"))
+    orch.configure(spaceweather=sw, coordinator=_mock_coordinator())
+    orch.start(_default_config(goal=SessionGoal.FOCUS, baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "deep_focus"
+
+
+def test_protocol_voiceai_twin_without_recommendation():
+    orch = SessionOrchestrator()
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(return_value={})
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(goal=SessionGoal.FOCUS, baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "deep_focus"
+
+
+def test_protocol_voiceai_exception_falls_through():
+    orch = SessionOrchestrator()
+    voiceai = MagicMock()
+    voiceai.get_twin = MagicMock(side_effect=RuntimeError("boom"))
+    orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
+    orch.start(_default_config(goal=SessionGoal.RELAX, baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "instant_calm"
+
+
+def test_protocol_recommender_empty_falls_back_to_goal():
+    orch = SessionOrchestrator()
+    rec = MagicMock()
+    rec.recommend = MagicMock(return_value=[])
+    orch.configure(
+        recommender=rec, outcome_tracker=_mock_outcome_tracker(), coordinator=_mock_coordinator()
+    )
+    orch.start(_default_config(goal=SessionGoal.SLEEP, baseline_duration_s=0.01))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    assert orch._protocol_id == "gentle_relax"
+
+
+# -- Entraining: branches without coordinator / score / via exceptions --
+
+
+def _drive_to_entraining(orch, **extra):
+    """Drive to ENTRAINING with a scoring EVS and optional extra subsystems.
+
+    No coordinator is configured unless one is passed in ``extra``.
+    """
+    evs = _mock_evs()
+    evs.add_sample = MagicMock(return_value={"evs_score": 50.0, "beat_hz": 10.0})
+    orch.configure(evs=evs, **extra)
+    orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=999))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # baseline → adapting
+    orch.tick(_eeg_data())  # adapting → entraining
+    return evs
+
+
+def test_entraining_without_coordinator():
+    orch = SessionOrchestrator()
+    _drive_to_entraining(orch)
+    event = orch.tick(_eeg_data())
+    assert event["state"] == "entraining"
+
+
+def test_entraining_without_evs_score():
+    orch = SessionOrchestrator()
+    evs = _drive_to_entraining(orch)
+    evs.add_sample = MagicMock(return_value=None)
+    event = orch.tick(_eeg_data())
+    assert event["state"] == "entraining"
+
+
+def test_entraining_spaceweather_exception_suppressed():
+    orch = SessionOrchestrator()
+    sw = MagicMock()
+    sw.get_current = MagicMock(side_effect=RuntimeError("boom"))
+    _drive_to_entraining(orch, spaceweather=sw)
+    event = orch.tick(_eeg_data())
+    assert "spaceweather" not in event
+
+
+def test_entraining_cgm_summary_none_omitted():
+    orch = SessionOrchestrator()
+    cgm = MagicMock()
+    cgm.summarize = MagicMock(return_value=None)
+    _drive_to_entraining(orch, cgm=cgm)
+    event = orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]})
+    assert "cgm" not in event
+
+
+def test_entraining_cgm_exception_suppressed():
+    orch = SessionOrchestrator()
+    cgm = MagicMock()
+    cgm.summarize = MagicMock(side_effect=RuntimeError("boom"))
+    _drive_to_entraining(orch, cgm=cgm)
+    event = orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]})
+    assert "cgm" not in event
+
+
+def test_feed_data_without_eeg_channels():
+    orch = SessionOrchestrator()
+    _drive_to_entraining(orch)
+    event = orch.tick({})
+    assert event["state"] == "entraining"
+
+
+def test_feed_data_passes_hr_rr_to_bio():
+    orch = SessionOrchestrator()
+    bio = MagicMock()
+    _drive_to_entraining(orch, bio=bio)
+    orch.tick({"eeg_channels": [[0.5]], "hr_rr_ms": 800.0})
+    bio.add_rr_interval.assert_called_with(800.0)
+
+
+# -- Cooldown: no coordinator, not-yet-complete --
+
+
+def test_cooldown_without_coordinator_and_not_complete():
+    orch = SessionOrchestrator()
+    evs = _mock_evs()
+    evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
+    orch.configure(evs=evs)  # no coordinator
+    orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=0.01, cooldown_s=999))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # baseline → adapting
+    orch.tick(_eeg_data())  # adapting → entraining
+    time.sleep(0.02)
+    orch.tick(_eeg_data())  # entraining → cooldown (no coordinator)
+    event = orch.tick(_eeg_data())  # cooldown tick, not complete
+    assert event["state"] == "cooldown"
+
+
+# -- Finalize: missing evs, empty summary, persistence --
+
+
+def test_finalize_without_evs_via_abort():
+    orch = SessionOrchestrator()
+    orch.start(_default_config(baseline_duration_s=999))
+    summary = orch.abort()
+    assert summary["state"] == "complete"
+    assert summary["evs_grade"] == "F"
+
+
+def test_finalize_empty_evs_summary_keeps_defaults():
+    orch = SessionOrchestrator()
+    evs = _mock_evs()
+    evs.add_sample = MagicMock(return_value={"evs_score": 50.0})
+    evs.session_summary = MagicMock(return_value=None)
+    orch.configure(evs=evs, coordinator=_mock_coordinator())
+    orch.start(_default_config(baseline_duration_s=0.01, target_duration_s=999))
+    time.sleep(0.02)
+    orch.tick(_eeg_data())
+    orch.tick(_eeg_data())
+    summary = orch.abort()
+    assert summary["evs_grade"] == "F"
+
+
+def test_finalize_persists_to_session_store():
+    orch = SessionOrchestrator()
+    store = MagicMock()
+    summary = _run_full_session(orch, session_store=store)
+    assert summary["state"] == "complete"
+    store.create.assert_called_once()
+
+
+def test_finalize_subsystems_falsy_returns_omit_insights():
+    orch = SessionOrchestrator()
+    sleep = MagicMock()
+    sleep.circadian_recommend = MagicMock(return_value=None)
+    wellness = MagicMock()
+    wellness.assess_risk = MagicMock(return_value=None)
+    predictive = MagicMock()
+    predictive.forecast_outcome = MagicMock(return_value=None)
+    gam = MagicMock()
+    gam.award_session_xp = MagicMock(return_value=None)
+    summary = _run_full_session(
+        orch, sleep=sleep, wellnessai=wellness, predictive=predictive, gamification=gam
+    )
+    insights = summary["insights"]
+    assert "circadian_recommendation" not in insights
+    assert "wellness_risk" not in insights
+    assert "predicted_next_evs" not in insights
+    assert "xp_awarded" not in insights
+
+
+def test_finalize_subsystems_exceptions_suppressed():
+    orch = SessionOrchestrator()
+    sleep = MagicMock()
+    sleep.circadian_recommend = MagicMock(side_effect=RuntimeError("boom"))
+    wellness = MagicMock()
+    wellness.assess_risk = MagicMock(side_effect=RuntimeError("boom"))
+    predictive = MagicMock()
+    predictive.forecast_outcome = MagicMock(side_effect=RuntimeError("boom"))
+    gam = MagicMock()
+    gam.award_session_xp = MagicMock(side_effect=RuntimeError("boom"))
+    sw = MagicMock()
+    sw.get_current = MagicMock(side_effect=RuntimeError("boom"))
+    summary = _run_full_session(
+        orch,
+        sleep=sleep,
+        wellnessai=wellness,
+        predictive=predictive,
+        gamification=gam,
+        spaceweather=sw,
+    )
+    assert summary["state"] == "complete"
+
+
+def test_cleanup_disconnects_device():
+    orch = SessionOrchestrator()
+    dm = MagicMock()
+    dm.connect = MagicMock(return_value={"device_id": "dev1"})
+    summary = _run_full_session(orch, device_manager=dm)
+    assert summary["state"] == "complete"
+    dm.disconnect.assert_called_once_with("dev1")
