@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test ORM Presets
+"""Tests for the ORM-backed preset manager.
+
+Covers the built-in catalogue and built-in lookup, user preset creation,
+lookup and deletion, the refusal to delete a built-in, the not-found delete,
+the combined built-in plus user listing with category and user filters, the
+unknown-preset return, and search. Each test runs against a fresh in-memory
+SQLite database.
+"""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.db.models import Base
+from fluctara.platform.orm_presets import ORMPresetManager
+from fluctara.platform.presets import PresetCategory
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def _manager() -> ORMPresetManager:
+    return ORMPresetManager(db=_db())
+
+
+class TestORMPresetManager:
+    def test_builtins_and_lookup(self):
+        mgr = _manager()
+        builtins = mgr.get_builtin()
+        assert builtins
+        first_id = next(iter(builtins))
+        assert mgr.get_preset(first_id) is not None
+
+    def test_create_lookup_delete_user_preset(self):
+        mgr = _manager()
+        p = mgr.create_user_preset("My Preset", 10.0, 200.0, 30, "u1", category="custom")
+        assert p.name == "My Preset"
+        assert mgr.get_preset(p.preset_id) is not None
+        assert mgr.delete_user_preset(p.preset_id) is True
+        assert mgr.delete_user_preset(p.preset_id) is False
+
+    def test_delete_builtin_refused(self):
+        mgr = _manager()
+        first_id = next(iter(mgr.get_builtin()))
+        assert mgr.delete_user_preset(first_id) is False
+
+    def test_get_preset_not_found(self):
+        assert _manager().get_preset("bad") is None
+
+    def test_list_all_with_filters(self):
+        mgr = _manager()
+        mgr.create_user_preset("Custom One", 10.0, 200.0, 30, "u1", category="custom")
+        assert len(mgr.list_all()) >= 1
+        custom = mgr.list_all(category=PresetCategory.CUSTOM)
+        assert all(p.category == PresetCategory.CUSTOM for p in custom)
+        user_only = mgr.list_all(user_id="u1")
+        assert any(p.created_by == "u1" for p in user_only)
+
+    def test_search(self):
+        mgr = _manager()
+        mgr.create_user_preset("Focus Boost", 10.0, 200.0, 30, "u1")
+        results = mgr.search("focus")
+        assert isinstance(results, list)
+
+    def test_corrupt_params_json_falls_back_to_custom(self):
+        # A row with malformed params_json exercises both JSON-decode fallbacks.
+        from fluctara.db.models import Preset as PresetModel
+
+        db = _db()
+        mgr = ORMPresetManager(db=db)
+        row = PresetModel(
+            user_id="u1", name="Broken", carrier_hz=200.0, beat_hz=10.0, params_json="{invalid"
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        preset = mgr.get_preset(row.id)
+        assert preset is not None
+        assert preset.category == PresetCategory.CUSTOM
+        custom = mgr.list_all(category=PresetCategory.CUSTOM)
+        assert any(p.preset_id == row.id for p in custom)
+
+
+class TestORMPresetPerformance:
+    """Preset listing reads the built-in plus user catalogue on the picker path."""
+
+    def test_list_budget(self):
+        mgr = _manager()
+        for i in range(100):
+            mgr.create_user_preset(f"P{i}", 10.0, 200.0, 30, "u1")
+        start = time.perf_counter()
+        for _i in range(500):
+            mgr.list_all(user_id="u1")
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"orm presets too slow: {elapsed:.3f}s"

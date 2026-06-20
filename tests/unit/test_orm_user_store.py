@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test ORM User Store
+"""Tests for the ORM-backed user store.
+
+Covers user creation, lookup by id and email, password verification across
+correct, wrong and unknown-email cases, preference updates, deletion, the
+user listing, the duplicate-email ValueError, and the not-found returns. Each
+test runs against a fresh in-memory SQLite database.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.db.models import Base
+from fluctara.platform.orm_store import ORMUserStore
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def _store() -> ORMUserStore:
+    return ORMUserStore(db=_db())
+
+
+class TestORMUserStore:
+    def test_create_and_lookup(self):
+        store = _store()
+        u = store.create_user("a@b.com", "Alice", "pass")
+        assert u.email == "a@b.com"
+        assert store.get_user(u.id).display_name == "Alice"
+        assert store.get_by_email("a@b.com").id == u.id
+        assert len(store.list_users()) == 1
+
+    def test_verify_password(self):
+        store = _store()
+        store.create_user("a@b.com", "Alice", "pass")
+        assert store.verify_password("a@b.com", "pass") is not None
+        assert store.verify_password("a@b.com", "wrong") is None
+        assert store.verify_password("none@b.com", "x") is None
+
+    def test_update_preferences(self):
+        store = _store()
+        u = store.create_user("a@b.com", "Alice", "pass")
+        assert store.update_preferences(u.id, {"theme": "dark"}) is not None
+
+    def test_delete_user(self):
+        store = _store()
+        u = store.create_user("a@b.com", "Alice", "pass")
+        assert store.delete_user(u.id) is True
+        assert store.get_user(u.id) is None
+
+    def test_duplicate_email_raises(self):
+        store = _store()
+        store.create_user("a@b.com", "Alice", "pass")
+        with pytest.raises(ValueError, match="Email already exists"):
+            store.create_user("a@b.com", "Bob", "pass")
+
+    def test_not_found_paths(self):
+        store = _store()
+        assert store.get_user("bad") is None
+        assert store.get_by_email("bad@b.com") is None
+        assert store.update_preferences("bad", {}) is None
+        assert store.delete_user("bad") is False
+
+
+class TestORMUserStorePerformance:
+    """User lookup runs on every authenticated request (create is bcrypt-bound)."""
+
+    def test_lookup_budget(self):
+        store = _store()
+        users = [store.create_user(f"u{i}@b.com", f"User{i}", "pass") for i in range(20)]
+        start = time.perf_counter()
+        for _ in range(2_000):
+            store.get_user(users[0].id)
+            store.get_by_email("u0@b.com")
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"orm user store lookup too slow: {elapsed:.3f}s"
