@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Auth Middleware
+"""Tests for the bearer-token authentication middleware.
+
+Covers the exempt-prefix and exact-path bypass, the missing-bearer and
+non-bearer 401s, the invalid-token 401, a valid token that passes and
+populates request state, and the enterprise-tier classification from the
+configured user set. The middleware is exercised through a real Starlette
+application with a synchronous TestClient.
+"""
+
+from __future__ import annotations
+
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from fluctara.middleware import auth as auth_module
+from fluctara.middleware.auth import AuthMiddleware
+from fluctara.platform.auth import create_token
+
+_SECRET = "test-secret-123"
+
+
+def _client() -> TestClient:
+    async def protected(request):
+        return JSONResponse(
+            {
+                "user_id": getattr(request.state, "user_id", None),
+                "tier": getattr(request.state, "tier", None),
+            }
+        )
+
+    async def public(request):
+        return JSONResponse({"ok": True})
+
+    app = Starlette(
+        routes=[
+            Route("/api/v1/data", protected),
+            Route("/health", public),
+            Route("/", public),
+        ]
+    )
+    return TestClient(AuthMiddleware(app, secret=_SECRET))
+
+
+class TestAuthMiddleware:
+    def test_missing_bearer_returns_401(self):
+        resp = _client().get("/api/v1/data")
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
+
+    def test_non_bearer_scheme_returns_401(self):
+        resp = _client().get("/api/v1/data", headers={"Authorization": "Basic abc"})
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Not authenticated"
+
+    def test_invalid_token_returns_401(self):
+        resp = _client().get("/api/v1/data", headers={"Authorization": "Bearer not.a.real.token"})
+        assert resp.status_code == 401
+        assert "Invalid" in resp.json()["detail"]
+
+    def test_valid_token_passes_and_sets_state(self):
+        token = create_token("user42", _SECRET)
+        resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["user_id"] == "user42"
+        assert body["tier"] == "free"
+
+    def test_exempt_prefix_bypasses_auth(self):
+        assert _client().get("/health").status_code == 200
+
+    def test_exempt_exact_root_bypasses_auth(self):
+        assert _client().get("/").status_code == 200
+
+    def test_enterprise_tier_from_configured_set(self, monkeypatch):
+        monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
+        token = create_token("vip", _SECRET)
+        resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 200
+        assert resp.json()["tier"] == "enterprise"
