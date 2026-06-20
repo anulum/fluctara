@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
-from fluctara.community.engine import CommunityManager
+import time
+
+import fluctara.community.engine as community_module
+from fluctara.community.engine import CommunityManager, get_engine
 
 
 def test_create_profile():
@@ -211,3 +214,146 @@ def test_get_user_challenges():
     cm.challenges.join_challenge(c.challenge_id, "u2")
     user_c = cm.challenges.get_user_challenges("u2")
     assert len(user_c) == 1
+
+
+class TestCommunityEngine:
+    """Unfollow, experts, full sessions, challenge progress and marketplace not-found."""
+
+    def test_unfollow_user(self):
+        cm = CommunityManager()
+        cm.create_profile("u1", "Alice")
+        cm.create_profile("u2", "Bob")
+        cm.follow_user("u1", "u2")
+        assert cm.unfollow_user("u1", "u2")["unfollowed"] == "u2"
+
+    def test_get_experts(self):
+        cm = CommunityManager()
+        p = cm.create_profile("u1", "Expert User")
+        p.role = "expert"
+        assert len(cm.get_experts()) == 1
+
+    def test_group_session_full(self):
+        cm = CommunityManager()
+        gs = cm.sessions.create_session("u1", "Host", {"title": "Test", "max_participants": 1})
+        assert cm.sessions.join_session(gs.session_id, "u2") == {"error": "session full"}
+
+    def test_challenge_update_progress(self):
+        cm = CommunityManager()
+        c = cm.challenges.create_challenge("u1", {"title": "Test", "goal_value": 10.0})
+        cm.challenges.join_challenge(c.challenge_id, "u2")
+        assert cm.challenges.update_progress(c.challenge_id, "u2", 5.0) is not None
+
+    def test_marketplace_browse_by_tags(self):
+        cm = CommunityManager()
+        assert isinstance(cm.marketplace.browse_protocols(tags=["morning"]), list)
+
+    def test_award_badge(self):
+        cm = CommunityManager()
+        cm.create_profile("u1", "User")
+        assert "pioneer" in cm.award_badge("u1", "pioneer")["badges"]
+
+    def test_marketplace_not_found(self):
+        cm = CommunityManager()
+        assert cm.marketplace.like_protocol("bad") is None
+        assert cm.marketplace.rate_protocol("bad", 3) is None
+        assert cm.marketplace.download_protocol("bad", "u1") is None
+
+
+class TestCommunityEdgeCases:
+    """Not-found returns, host guards, idempotent joins and profile-absent follow paths."""
+
+    def test_get_protocol_found_and_missing(self):
+        cm = CommunityManager()
+        pid = cm.marketplace.browse_protocols()[0]["protocol_id"]
+        assert cm.marketplace.get_protocol(pid) is not None
+        assert cm.marketplace.get_protocol("ghost") is None
+
+    def test_join_session_unknown(self):
+        assert CommunityManager().sessions.join_session("ghost", "u1") is None
+
+    def test_join_session_idempotent(self):
+        cm = CommunityManager()
+        s = cm.sessions.create_session("u1", "Host", {"title": "T", "max_participants": 5})
+        cm.sessions.join_session(s.session_id, "u2")
+        result = cm.sessions.join_session(s.session_id, "u2")
+        assert result["participants"].count("u2") == 1
+
+    def test_leave_session_unknown_and_non_member(self):
+        cm = CommunityManager()
+        assert cm.sessions.leave_session("ghost", "u1") is None
+        s = cm.sessions.create_session("u1", "Host", {"title": "T"})
+        result = cm.sessions.leave_session(s.session_id, "stranger")
+        assert "stranger" not in result["participants"]
+
+    def test_start_session_wrong_host(self):
+        cm = CommunityManager()
+        s = cm.sessions.create_session("u1", "Host", {"title": "T"})
+        assert cm.sessions.start_session(s.session_id, "imposter") is None
+
+    def test_end_session_wrong_host(self):
+        cm = CommunityManager()
+        s = cm.sessions.create_session("u1", "Host", {"title": "T"})
+        assert cm.sessions.end_session(s.session_id, "imposter") is None
+
+    def test_send_message_unknown_session(self):
+        assert CommunityManager().sessions.send_message("ghost", "u1", "U", "hi") is None
+
+    def test_list_active_and_scheduled_sessions(self):
+        cm = CommunityManager()
+        scheduled = cm.sessions.create_session("u1", "Host", {"title": "S"})
+        active = cm.sessions.create_session("u2", "Host2", {"title": "A"})
+        cm.sessions.start_session(active.session_id, "u2")
+        assert len(cm.sessions.list_active_sessions()) == 1
+        assert len(cm.sessions.list_scheduled_sessions()) == 1
+        assert scheduled.session_id in {
+            s["session_id"] for s in cm.sessions.list_scheduled_sessions()
+        }
+
+    def test_join_challenge_unknown(self):
+        assert CommunityManager().challenges.join_challenge("ghost", "u1") is None
+
+    def test_join_challenge_idempotent(self):
+        cm = CommunityManager()
+        c = cm.challenges.create_challenge("u1", {"title": "T", "goal_value": 5})
+        cm.challenges.join_challenge(c.challenge_id, "u2")
+        result = cm.challenges.join_challenge(c.challenge_id, "u2")
+        assert result["participants"]["u2"] == 0.0
+
+    def test_update_progress_unknown_or_non_participant(self):
+        cm = CommunityManager()
+        c = cm.challenges.create_challenge("u1", {"title": "T", "goal_value": 5})
+        assert cm.challenges.update_progress("ghost", "u2", 1.0) is None
+        assert cm.challenges.update_progress(c.challenge_id, "outsider", 1.0) is None
+
+    def test_follow_unfollow_without_profiles(self):
+        # follower and target have no profiles; the counters are simply skipped.
+        cm = CommunityManager()
+        assert cm.follow_user("a", "b")["following"] == "b"
+        assert cm.unfollow_user("a", "b")["unfollowed"] == "b"
+
+    def test_award_badge_unknown_user(self):
+        assert CommunityManager().award_badge("ghost", "x") is None
+
+
+def test_community_get_engine_singleton():
+    community_module._instance = None
+    e1 = get_engine()
+    e2 = get_engine()
+    assert e1 is e2
+    community_module._instance = None
+
+
+class TestCommunityPerformance:
+    """Marketplace browse and session joins sit on the community-feed path."""
+
+    def test_browse_and_join_budget(self):
+        cm = CommunityManager()
+        for i in range(200):
+            cm.marketplace.share_protocol(
+                f"u{i}", f"User{i}", {"name": f"P{i}", "goal": "focus", "parameters": {}}
+            )
+        start = time.perf_counter()
+        for _ in range(500):
+            cm.marketplace.browse_protocols(goal="focus", limit=20)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"community browse too slow: {elapsed:.3f}s"
