@@ -5,6 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Scip
+"""Tests for the self-consistent individualised protocol engine.
+
+Covers default recommendation by intent, history-driven weighted scoring with
+the availability filter and the all-filtered-out fallback to the available
+default, the learning curve, sensitivity scoring, exploration/exploitation in
+the next-protocol suggestion with its instant-calm fallback, the empty profile,
+optimal duration, and the no-history profile-update guard.
+"""
 
 from __future__ import annotations
 
@@ -94,3 +102,34 @@ def test_optimal_duration():
     eng.record_outcome("u1", SessionOutcome("s2", "p1", 75.0, 85.0, 30.0))
     profile = eng.get_profile("u1")
     assert profile.optimal_duration_min > 0
+
+
+def test_recommend_all_filtered_out_uses_available_default():
+    # History exists but the only available protocol matches nothing recorded,
+    # so scoring is empty and the default for the intent — itself unavailable —
+    # falls back to the first available protocol.
+    eng = _engine()
+    eng.record_outcome("u1", SessionOutcome("s1", "p1", 80.0, 90.0, 30.0))
+    rec = eng.recommend("u1", "relaxation", available_protocols=["other_only"])
+    assert rec.protocol_id == "other_only"
+    assert rec.confidence == 0.0
+
+
+def test_suggest_falls_back_to_instant_calm():
+    eng = _engine()
+    all_protocols = [
+        "deep_sleep",
+        "deep_focus",
+        "zen_meditation",
+        "instant_calm",
+        "morning_energy",
+        "creative_flow",
+    ]
+    # Everything explored and no recorded best protocol → instant_calm default.
+    assert eng.suggest_next_protocol("u1", explored_protocols=all_protocols) == "instant_calm"
+
+
+def test_update_profile_without_history_is_noop():
+    eng = _engine()
+    eng._update_profile("ghost")
+    assert eng.get_profile("ghost").sessions_analyzed == 0
