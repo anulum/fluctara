@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test ClinicalValidation ORM Engine
+"""Tests for the ORM-backed clinical validation engine.
+
+Covers study creation and listing, participant enrolment by arm, adverse
+event reporting, assessment recording with summed scoring, the instrument
+helpers, compliance registration and status updates, the compliance report
+and audit trail, and the not-found return on an unknown study. Each test runs
+against a fresh in-memory SQLite database via the PersistentEngineMixin.
+"""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
+from fluctara.db.models import Base
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def _engine() -> ORMClinicalValidationEngine:
+    return ORMClinicalValidationEngine(db=_db())
+
+
+class TestORMClinicalValidation:
+    def test_study_and_participants(self):
+        eng = _engine()
+        s = eng.create_study("Trial", "Dr PI", arm_count=3)
+        sid = s["study_id"]
+        assert s["status"] == "draft"
+        assert eng.get_study(sid)["arm_count"] == 3
+        assert len(eng.list_studies()) == 1
+        part = eng.enroll_participant(sid, "u1", arm="active")
+        assert part["arm"] == "active"
+        assert len(eng.list_participants()) == 1
+
+    def test_adverse_events_and_assessments(self):
+        eng = _engine()
+        s = eng.create_study("T", "PI")
+        eng.report_adverse_event(s["study_id"], "p1", "moderate", "dizziness")
+        assert len(eng.list_adverse_events()) == 1
+        assessment = eng.record_assessment("p1", "phq9", [1, 2, 3])
+        assert assessment["score"] == 6
+
+    def test_instruments(self):
+        eng = _engine()
+        assert eng.list_instruments() == []
+        assert eng.get_instrument("phq9") is None
+        assert eng.score_instrument("phq9", [1, 2, 3])["score"] == 6
+
+    def test_compliance(self):
+        eng = _engine()
+        s = eng.create_study("T", "PI")
+        sid = s["study_id"]
+        reg = eng.register_compliance(sid, "EU")
+        assert reg["status"] == "registered"
+        upd = eng.update_compliance_status(sid, "gdpr", "compliant")
+        assert upd["status"] == "compliant"
+        assert eng.get_compliance_report(sid)["status"] == "pending"
+        assert eng.get_audit_trail(sid) == []
+
+    def test_get_study_not_found(self):
+        assert _engine().get_study("bad") is None
+
+
+class TestORMClinicalValidationPerformance:
+    """Participant enrolment persists on the clinical-trial path."""
+
+    def test_enrol_budget(self):
+        eng = _engine()
+        s = eng.create_study("T", "PI")
+        sid = s["study_id"]
+        start = time.perf_counter()
+        for i in range(300):
+            eng.enroll_participant(sid, f"u{i}")
+        eng.list_participants(limit=100)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"clinicalvalidation orm too slow: {elapsed:.3f}s"
