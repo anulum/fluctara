@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Membership
+"""Tests for membership tiers and feature gating.
+
+Covers tier ordering and access checks, feature gates including the
+ungated-feature pass, the longest-prefix API path matching with the
+unmatched-path default, per-tier limits, the frontend gate map, the tier
+info table, and tier parsing across valid, lower-case and invalid inputs.
+The module is pure logic with no Rust path.
+"""
+
+from __future__ import annotations
+
+from fluctara.platform.membership import (
+    Tier,
+    can_access,
+    check_api_path,
+    check_feature,
+    get_frontend_gates,
+    get_limits,
+    get_tier_info,
+    parse_tier,
+)
+
+
+class TestAccess:
+    def test_can_access_ordering(self):
+        assert can_access(Tier.PRO, Tier.PREMIUM) is True
+        assert can_access(Tier.FREE, Tier.PREMIUM) is False
+        assert can_access(Tier.PREMIUM, Tier.PREMIUM) is True
+
+
+class TestFeatureGates:
+    def test_free_feature(self):
+        assert check_feature(Tier.FREE, "tab:frequencies") is True
+
+    def test_premium_feature_gated(self):
+        assert check_feature(Tier.FREE, "expert_mode") is False
+        assert check_feature(Tier.PREMIUM, "expert_mode") is True
+
+    def test_enterprise_feature(self):
+        assert check_feature(Tier.PRO, "white_label_sdk") is False
+        assert check_feature(Tier.ENTERPRISE, "white_label_sdk") is True
+
+    def test_unknown_feature_is_open(self):
+        assert check_feature(Tier.FREE, "no_such_feature") is True
+
+
+class TestApiGates:
+    def test_longest_prefix_match(self):
+        assert check_api_path(Tier.FREE, "/api/v1/data") is True
+        assert check_api_path(Tier.FREE, "/api/v3/coach/chat") is False
+        assert check_api_path(Tier.PREMIUM, "/api/v3/coach/chat") is True
+        assert check_api_path(Tier.PREMIUM, "/api/v3/scpn/live") is False
+        assert check_api_path(Tier.PRO, "/api/v3/scpn/live") is True
+
+    def test_unmatched_path_defaults_to_free(self):
+        assert check_api_path(Tier.FREE, "/unknown/path") is True
+
+
+class TestTierInfo:
+    def test_limits_per_tier(self):
+        assert get_limits(Tier.FREE).sessions_per_week == 3
+        assert get_limits(Tier.PRO).expert_mode is True
+
+    def test_frontend_gates(self):
+        gates = get_frontend_gates()
+        assert gates["tab:frequencies"] == "free"
+        assert gates["tab:clinical"] == "pro"
+
+    def test_tier_info_table(self):
+        info = get_tier_info()
+        assert len(info) == 4
+        premium = next(row for row in info if row["tier"] == "premium")
+        assert premium["monthly"] == 9.99
+        assert premium["limits"]["expert_mode"] is True
+
+
+class TestParseTier:
+    def test_valid(self):
+        assert parse_tier("PRO") == Tier.PRO
+
+    def test_lowercase(self):
+        assert parse_tier("premium") == Tier.PREMIUM
+
+    def test_invalid_defaults_to_free(self):
+        assert parse_tier("nonsense") == Tier.FREE
+        assert parse_tier("") == Tier.FREE
