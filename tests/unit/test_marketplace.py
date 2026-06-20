@@ -5,6 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Marketplace
+"""Tests for the plugin marketplace engine.
+
+Covers developer registration across tiers, lookup and listing, plugin
+publishing with slug deduplication and the missing-developer guard, version
+addition with its not-found guard, search by query, category and pricing,
+featured and trending listings, install/uninstall with the not-found,
+idempotent and not-installed paths, reviews with rating clamping and the
+not-found guard, helpful votes, the rating-recalc guard, collections, and
+developer revenue stats with its unknown-developer guard.
+"""
 
 from __future__ import annotations
 
@@ -201,3 +211,88 @@ def test_trending_plugins():
     trending = eng.trending_plugins(limit=5)
     assert len(trending) >= 1
     assert trending[0]["name"] == "Popular"
+
+
+def test_list_developers():
+    eng = MarketplaceEngine()
+    eng.register_developer("u1", "Dev One")
+    eng.register_developer("u2", "Dev Two")
+    assert len(eng.list_developers()) == 2
+
+
+def test_add_version_plugin_not_found():
+    eng = MarketplaceEngine()
+    assert eng.add_version("bad_plugin", "2.0.0") is None
+
+
+def test_search_by_pricing():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    eng.publish_plugin(dev.developer_id, "Free One", "d", pricing="free")
+    eng.publish_plugin(dev.developer_id, "Paid One", "d", pricing="one_time", price_cents=500)
+    paid = eng.search_plugins(pricing="one_time")
+    assert len(paid) == 1
+    assert paid[0]["name"] == "Paid One"
+
+
+def test_featured_plugins():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "Star", "d")
+    plugin.featured = True
+    featured = eng.featured_plugins()
+    assert len(featured) == 1
+    assert featured[0]["name"] == "Star"
+
+
+def test_install_plugin_not_found():
+    eng = MarketplaceEngine()
+    assert eng.install_plugin("bad_plugin", "u2") is None
+
+
+def test_uninstall_not_installed():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "P", "d")
+    assert eng.uninstall_plugin(plugin.plugin_id, "never_installed") is False
+
+
+def test_add_review_plugin_not_found():
+    eng = MarketplaceEngine()
+    assert eng.add_review("bad_plugin", "u2", 5) is None
+
+
+def test_recalc_rating_no_reviews_is_noop():
+    eng = MarketplaceEngine()
+    eng._recalc_rating("ghost")  # no reviews, no plugin → early return
+    assert eng.get_plugin("ghost") is None
+
+
+def test_developer_revenue_stats_unknown():
+    eng = MarketplaceEngine()
+    assert eng.developer_revenue_stats("unknown") == {}
+
+
+def test_install_with_orphaned_developer_still_succeeds():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "P", "d")
+    del eng._developers[dev.developer_id]  # orphan the plugin's developer
+    assert eng.install_plugin(plugin.plugin_id, "u2") is not None
+
+
+def test_uninstall_skips_other_users_install():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "P", "d")
+    eng.install_plugin(plugin.plugin_id, "owner")
+    assert eng.uninstall_plugin(plugin.plugin_id, "someone_else") is False
+
+
+def test_uninstall_after_plugin_removed():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "P", "d")
+    eng.install_plugin(plugin.plugin_id, "u2")
+    del eng._plugins[plugin.plugin_id]  # install record outlives the plugin
+    assert eng.uninstall_plugin(plugin.plugin_id, "u2") is True
