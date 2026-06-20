@@ -10,18 +10,29 @@
 from __future__ import annotations
 
 import struct
+import time
 
 import numpy as np
 import pytest
 
+from fluctara.audio import engine as audio_engine_module
 from fluctara.audio.engine import (
     AudioEngine,
     BinauralParams,
     ChaosParams,
+    GenerativeParams,
     IsochronicParams,
     MixerParams,
     NoiseParams,
     SpatialParams,
+    _carrier_value,
+    _normalize_to_amplitude,
+    _python_isochronic,
+    _python_noise,
+    _python_spatialize,
+    _raised_cosine_session_envelope,
+    _require_rust,
+    mono_to_wav_bytes,
     stereo_to_wav_bytes,
 )
 
@@ -331,3 +342,265 @@ def test_audio_engine_requires_rust_only_for_rust_exclusive_generators(
 
     with pytest.raises(RuntimeError, match="fluctara_engine not available"):
         engine.generate_chaos(ChaosParams(), 0.1)
+
+
+class TestPythonHelpers:
+    """Pure NumPy helper functions, exercised directly."""
+
+    def test_normalize_to_amplitude_scales_peak(self):
+        out = _normalize_to_amplitude(np.array([0.0, 2.0, -4.0], dtype=np.float32), 0.5)
+        assert np.max(np.abs(out)) == pytest.approx(0.5, abs=1e-6)
+        assert out.dtype == np.float32
+
+    def test_normalize_to_amplitude_silent_input(self):
+        out = _normalize_to_amplitude(np.zeros(8, dtype=np.float32), 0.9)
+        assert np.all(out == 0.0)
+        assert out.dtype == np.float32
+
+    def test_raised_cosine_envelope_ramps(self):
+        env = _raised_cosine_session_envelope(1000, 8000, ramp_seconds=0.05)
+        assert env[0] == pytest.approx(0.0, abs=1e-9)
+        assert env[-1] == pytest.approx(0.0, abs=1e-9)
+        assert env[500] == pytest.approx(1.0, abs=1e-9)
+
+    def test_raised_cosine_envelope_no_ramp(self):
+        env = _raised_cosine_session_envelope(1000, 8000, ramp_seconds=0.0)
+        assert np.all(env == 1.0)
+
+    def test_python_isochronic_rejects_nonpositive_pulse(self):
+        with pytest.raises(ValueError, match="pulse_hz must be positive"):
+            _python_isochronic(IsochronicParams(pulse_hz=0.0), 800, 8000)
+
+    def test_python_isochronic_zero_duty_is_silent(self):
+        out = _python_isochronic(IsochronicParams(pulse_hz=10.0, duty_cycle=0.0), 800, 8000)
+        assert np.all(out == 0.0)
+
+    def test_python_isochronic_edge_smoothing(self):
+        out = _python_isochronic(
+            IsochronicParams(carrier_hz=400.0, pulse_hz=10.0, amplitude=0.6, edge_samples=40),
+            8000,
+            8000,
+        )
+        assert out.dtype == np.float32
+        assert np.max(np.abs(out)) <= 0.6 + 1e-6
+
+    @pytest.mark.parametrize("color", ["white", "pink", "brown", "blue", "violet"])
+    def test_python_noise_colours(self, color):
+        out = _python_noise(NoiseParams(color=color, amplitude=0.3, seed=7), 4000)
+        assert out.dtype == np.float32
+        assert len(out) == 4000
+        assert np.max(np.abs(out)) <= 0.3 + 1e-6
+
+    def test_python_noise_unsupported_colour(self):
+        with pytest.raises(ValueError, match="unsupported noise color"):
+            _python_noise(NoiseParams(color="green"), 100)
+
+    def test_python_spatialize_positive_azimuth_delays_right(self):
+        left, right = _python_spatialize(
+            np.ones(400, dtype=np.float32), SpatialParams(azimuth=45.0, distance=1.0), 8000
+        )
+        assert left.dtype == np.float32
+        assert right.dtype == np.float32
+        assert right[0] == pytest.approx(0.0)  # leading ITD pad on the lagging ear
+
+    def test_python_spatialize_negative_azimuth_delays_left(self):
+        left, _right = _python_spatialize(
+            np.ones(400, dtype=np.float32), SpatialParams(azimuth=-60.0), 8000
+        )
+        assert left[0] == pytest.approx(0.0)
+
+    def test_python_spatialize_centred_has_no_delay(self):
+        # Zero azimuth → zero interaural delay; neither channel is padded.
+        left, right = _python_spatialize(
+            np.ones(400, dtype=np.float32), SpatialParams(azimuth=0.0), 8000
+        )
+        assert left[0] != pytest.approx(0.0)
+        assert right[0] != pytest.approx(0.0)
+
+    def test_carrier_value_prefers_first_present(self):
+        assert _carrier_value({"gain": 0.7}, "amplitude", "gain", default=1.0) == 0.7
+        assert _carrier_value({}, "amplitude", default=0.4) == 0.4
+
+
+class TestAudioEngineRustPath:
+    """Rust-backed generators (the extension is loaded in this environment)."""
+
+    def setup_method(self):
+        if not audio_engine_module._HAS_RUST:
+            pytest.skip("Rust engine not built")
+        self.engine = AudioEngine(sample_rate=8000)
+
+    def test_binaural_rust(self):
+        left, right = self.engine.binaural(BinauralParams(carrier_hz=300.0, beat_hz=8.0), 0.1)
+        assert left.shape == right.shape == (800,)
+        assert left.dtype == np.float32
+
+    def test_isochronic_rust(self):
+        assert self.engine.isochronic(IsochronicParams(), 0.1).shape == (800,)
+
+    def test_noise_rust(self):
+        assert self.engine.noise(NoiseParams(color="pink"), 0.1).shape == (800,)
+
+    def test_spatialize_rust(self):
+        left, right = self.engine.spatialize(np.zeros(800, np.float32), SpatialParams(azimuth=30.0))
+        assert left.dtype == np.float32
+        assert right.dtype == np.float32
+
+    def test_generate_chaos_with_initial_state(self):
+        out = self.engine.generate_chaos(ChaosParams(initial_state=(0.1, 0.1, 0.1)), 0.05)
+        assert out.dtype == np.float32
+        assert len(out) == 400
+
+    def test_generate_chaos_default_state(self):
+        out = self.engine.generate_chaos(ChaosParams(), 0.05)
+        assert len(out) == 400
+
+    def test_binaural_chaos_rust(self):
+        left, right = self.engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.05)
+        assert left.dtype == np.float32
+        assert right.dtype == np.float32
+
+    def test_binaural_chaos_with_initial_state(self):
+        left, right = self.engine.binaural_chaos(
+            BinauralParams(), ChaosParams(initial_state=(0.1, 0.2, 0.3)), 0.5, 0.05
+        )
+        assert left.dtype == np.float32
+        assert right.dtype == np.float32
+
+    def test_isochronic_chaos_rust(self):
+        mono = self.engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.05)
+        assert mono.dtype == np.float32
+
+    def test_isochronic_chaos_with_initial_state(self):
+        mono = self.engine.isochronic_chaos(
+            IsochronicParams(), ChaosParams(initial_state=(0.1, 0.2, 0.3)), 0.5, 0.05
+        )
+        assert mono.dtype == np.float32
+
+    def test_ai_soundscape_rust(self):
+        out = self.engine.ai_soundscape(
+            GenerativeParams(model_path="procedural"), 400.0, 10.0, 0.05
+        )
+        assert out.dtype == np.float32
+        assert len(out) > 0
+
+    def test_mix_rust(self):
+        # The Rust mixer requires fully specified carriers (type + amplitude).
+        left, right = self.engine.mix(
+            MixerParams(
+                carriers=[
+                    {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
+                ]
+            ),
+            0.05,
+        )
+        assert left.dtype == np.float32
+        assert right.dtype == np.float32
+
+    def test_mix_multichannel_rust(self):
+        out = self.engine.mix_multichannel(
+            MixerParams(
+                carriers=[
+                    {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
+                ]
+            ),
+            0.05,
+        )
+        assert isinstance(out, dict)
+        assert out
+
+
+class TestAudioEnginePythonFallbackExtra:
+    """NumPy fallback paths not reached by the existing fallback tests."""
+
+    def test_spatialize_python_fallback(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine(sample_rate=8000)
+        left, right = engine.spatialize(np.ones(400, np.float32), SpatialParams(azimuth=30.0))
+        assert left.dtype == np.float32
+        assert len(left) == 400
+        assert len(right) == 400
+
+    def test_noise_python_brown(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine(sample_rate=8000)
+        assert engine.noise(NoiseParams(color="brown", amplitude=0.2), 0.1).shape == (800,)
+
+    def test_mix_python_fallback(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine(sample_rate=8000)
+        left, right = engine.mix(
+            MixerParams(
+                carriers=[{"carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}],
+                ramp_seconds=0.0,
+            ),
+            0.1,
+        )
+        assert left.dtype == np.float32
+        assert len(left) == 800
+        assert len(right) == 800
+
+    def test_mix_python_fallback_default_carrier(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine(sample_rate=8000)
+        # Empty carriers fall through to the built-in 400/10 carrier.
+        left, right = engine.mix(MixerParams(carriers=[], ramp_seconds=0.0), 0.1)
+        assert len(left) == 800
+        assert len(right) == 800
+
+
+class TestAudioEngineGuards:
+    """Constructor and duration validation, plus the Rust-exclusive guard."""
+
+    def test_sample_rate_must_be_positive(self):
+        with pytest.raises(ValueError, match="sample_rate must be positive"):
+            AudioEngine(sample_rate=0)
+
+    def test_num_samples_rejects_zero_duration(self):
+        with pytest.raises(ValueError, match="positive finite"):
+            AudioEngine(sample_rate=8000).binaural(BinauralParams(), 0.0)
+
+    def test_num_samples_rejects_infinite_duration(self):
+        with pytest.raises(ValueError, match="positive finite"):
+            AudioEngine(sample_rate=8000).binaural(BinauralParams(), float("inf"))
+
+    def test_require_rust_noop_when_available(self):
+        if not audio_engine_module._HAS_RUST:
+            pytest.skip("Rust engine not built")
+        assert _require_rust() is None
+
+    def test_require_rust_raises_when_unavailable(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        with pytest.raises(RuntimeError, match="maturin"):
+            _require_rust()
+
+    def test_rust_exclusive_methods_raise_without_rust(self, monkeypatch):
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine()
+        calls = (
+            lambda: engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.1),
+            lambda: engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.1),
+            lambda: engine.ai_soundscape(GenerativeParams(model_path="x"), 400.0, 10.0, 0.1),
+        )
+        for call in calls:
+            with pytest.raises(RuntimeError, match="fluctara_engine not available"):
+                call()
+
+
+class TestWavMonoAndPerformance:
+    def test_mono_to_wav_bytes_duplicates_to_stereo(self):
+        wav = mono_to_wav_bytes(np.zeros(500, dtype=np.float32), 44100)
+        assert wav[:4] == b"RIFF"
+        channels = struct.unpack_from("<H", wav, 22)[0]
+        assert channels == 2
+
+    def test_generation_budget(self):
+        if not audio_engine_module._HAS_RUST:
+            pytest.skip("Rust engine not built")
+        engine = AudioEngine(sample_rate=44100)
+        start = time.perf_counter()
+        for _ in range(50):
+            left, right = engine.binaural(BinauralParams(), 0.1)
+            stereo_to_wav_bytes(left, right, 44100)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"binaural+encode too slow: {elapsed:.3f}s"
