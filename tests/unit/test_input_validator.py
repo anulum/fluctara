@@ -5,11 +5,25 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Input Validator
+"""Tests for the input validation middleware.
+
+Covers the pass-through for clean JSON, rejection of script tags, event
+handlers and SQL patterns, the oversized-body guard via both the
+content-length header and the post-read length check, the non-JSON/form
+content-type bypass, the GET pass-through, and the Rust delegation contract
+for the suspicious-pattern scanner exercised with an injected stand-in kernel.
+"""
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+import asyncio
 
+from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+import fluctara.middleware.input_validator as input_validator
+from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -82,3 +96,52 @@ def test_get_requests_not_validated():
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.status_code == 200
+
+
+def test_non_json_content_type_not_inspected():
+    # A text/plain body carrying a script tag bypasses inspection (the
+    # validator only scans json/form payloads) and is not rejected as 400.
+    client = _fresh_client()
+    resp = client.post(
+        "/api/v1/sessions",
+        content="<script>alert(1)</script>",
+        headers={"content-type": "text/plain"},
+    )
+    assert resp.status_code != 400
+
+
+def test_contains_suspicious_delegates_to_rust(monkeypatch):
+    # _HAS_RUST is False in this build (py_contains_suspicious is absent);
+    # inject a stand-in kernel to pin the delegation contract.
+    monkeypatch.setattr(
+        input_validator, "_rust_suspicious", lambda text: "rust verdict", raising=False
+    )
+    monkeypatch.setattr(input_validator, "_HAS_RUST", True)
+    assert input_validator._contains_suspicious("harmless") == "rust verdict"
+
+
+def test_dispatch_rejects_oversized_real_body():
+    # No content-length header, so the early guard is skipped; the post-read
+    # length check rejects the body that exceeds the configured limit.
+    async def run() -> object:
+        middleware = InputValidatorMiddleware(app=None, max_body_bytes=10)
+
+        async def call_next(_request: Request) -> JSONResponse:
+            return JSONResponse({"ok": True})
+
+        body = b'{"data":"xxxxxxxxxxxxxxxxxxxx"}'
+
+        async def receive() -> dict[str, object]:
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/x",
+            "headers": [(b"content-type", b"application/json")],
+            "query_string": b"",
+        }
+        return await middleware.dispatch(Request(scope, receive), call_next)
+
+    response = asyncio.run(run())
+    assert response.status_code == 413
