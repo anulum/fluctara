@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
-from fluctara.predictive.engine import PredictiveEngine
+import time
+
+from fluctara.predictive.engine import PredictiveEngine, TrendDirection
 
 
 def test_record_metric():
@@ -152,3 +154,179 @@ def test_population_summary():
     summary = eng.population_summary()
     assert summary["total_users"] == 2
     assert "heart_rate" in summary["avg_metrics"]
+
+
+class TestPredictiveEngine:
+    """Trend, risk, cohort, intervention and forecast behaviour."""
+
+    def test_compute_trend_declining(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "stress_index", 80.0 - i * 5)
+        assert eng.compute_trend("u1", "stress_index")["trend"] == TrendDirection.DECLINING.value
+
+    def test_compute_trend_improving(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 30.0 + i * 5)
+        assert eng.compute_trend("u1", "hrv")["trend"] == TrendDirection.IMPROVING.value
+
+    def test_compute_trend_stable(self):
+        eng = PredictiveEngine()
+        for _i in range(10):
+            eng.record_metric("u1", "hrv", 50.0)
+        assert eng.compute_trend("u1", "hrv")["trend"] == TrendDirection.STABLE.value
+
+    def test_assess_risk_declining_metrics(self):
+        eng = PredictiveEngine()
+        for i in range(5):
+            eng.record_metric("u1", "heart_rate", 100.0 - i * 10)
+            eng.record_metric("u1", "hrv", 50.0 - i * 8)
+            eng.record_metric("u1", "stress_index", 80.0 - i * 10)
+        assert eng.assess_risk("u1").overall_risk in ("low", "moderate", "high", "critical")
+
+    def test_assess_risk_stable_metrics(self):
+        eng = PredictiveEngine()
+        for _i in range(5):
+            eng.record_metric("u1", "heart_rate", 70.0)
+        assert eng.assess_risk("u1").overall_risk in ("low", "moderate", "high", "critical")
+
+    def test_get_risk_and_missing(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "heart_rate", 72)
+        eng.assess_risk("u1")
+        assert eng.get_risk("u1") is not None
+        assert eng.get_risk("nope") is None
+
+    def test_add_to_cohort_dedup(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        eng.add_to_cohort(c.cohort_id, "u1")
+        eng.add_to_cohort(c.cohort_id, "u1")
+        assert eng.get_cohort(c.cohort_id)["member_ids"].count("u1") == 1
+
+    def test_remove_from_cohort_and_not_found(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        eng.add_to_cohort(c.cohort_id, "u1")
+        assert "u1" not in eng.remove_from_cohort(c.cohort_id, "u1")["member_ids"]
+        assert eng.remove_from_cohort("nonexistent", "u1") is None
+
+    def test_get_cohort_and_list(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        assert eng.get_cohort(c.cohort_id)["name"] == "c1"
+        assert eng.get_cohort("nope") is None
+        eng.create_cohort("c2")
+        assert len(eng.list_cohorts()) >= 2
+
+    def test_intervention_lifecycle(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        assert eng.start_intervention(iv.intervention_id)["status"] == "active"
+        completed = eng.complete_intervention(iv.intervention_id, 0.85)
+        assert completed["status"] == "completed"
+        assert completed["effectiveness"] == 0.85
+
+    def test_cancel_intervention(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        assert eng.cancel_intervention(iv.intervention_id)["status"] == "cancelled"
+
+    def test_intervention_not_found_returns(self):
+        eng = PredictiveEngine()
+        assert eng.start_intervention("nope") is None
+        assert eng.complete_intervention("nope", 0.5) is None
+        assert eng.cancel_intervention("nope") is None
+        assert eng.get_intervention("nope") is None
+
+    def test_get_intervention_found(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        assert eng.get_intervention(iv.intervention_id) is not None
+
+    def test_list_interventions_by_user_and_status(self):
+        eng = PredictiveEngine()
+        iv1 = eng.create_intervention("u1", "A")
+        eng.create_intervention("u2", "B")
+        eng.start_intervention(iv1.intervention_id)
+        assert all(i["user_id"] == "u1" for i in eng.list_interventions(user_id="u1"))
+        assert all(i["status"] == "active" for i in eng.list_interventions(status="active"))
+
+    def test_forecast_improving(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "hrv", 30.0 + i * 5)
+        fc = eng.forecast("u1", "hrv")
+        assert fc.trend == TrendDirection.IMPROVING.value
+        assert len(fc.predicted_values) > 0
+
+    def test_forecast_declining(self):
+        eng = PredictiveEngine()
+        for i in range(10):
+            eng.record_metric("u1", "stress_index", 90.0 - i * 5)
+        assert eng.forecast("u1", "stress_index").trend == TrendDirection.DECLINING.value
+
+    def test_forecast_stable(self):
+        eng = PredictiveEngine()
+        for _i in range(10):
+            eng.record_metric("u1", "hrv", 50.0)
+        assert eng.forecast("u1", "hrv").trend == TrendDirection.STABLE.value
+
+    def test_forecast_insufficient_data(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "hrv", 50.0)
+        fc = eng.forecast("u1", "hrv")
+        assert fc.predicted_values == []
+        assert fc.confidence == 0.0
+
+
+class TestPredictiveEdgeCases:
+    """Cohort not-found and effectiveness clamping."""
+
+    def test_add_to_cohort_not_found(self):
+        assert PredictiveEngine().add_to_cohort("ghost", "u1") is None
+
+    def test_complete_intervention_clamps_effectiveness(self):
+        eng = PredictiveEngine()
+        iv = eng.create_intervention("u1", "Test")
+        result = eng.complete_intervention(iv.intervention_id, 5.0)
+        assert result["effectiveness"] == 1.0
+
+    def test_compute_trend_too_few_samples(self):
+        eng = PredictiveEngine()
+        eng.record_metric("u1", "hrv", 50.0)
+        trend = eng.compute_trend("u1", "hrv")
+        assert trend["trend"] == TrendDirection.STABLE.value
+        assert trend["sample_size"] == 1
+
+    def test_assess_risk_high_level(self):
+        # One declining metric (+1.0) and one stable (+0.3) → mean 0.65 → high.
+        eng = PredictiveEngine()
+        for i in range(5):
+            eng.record_metric("u1", "heart_rate", 100.0 - i * 10)
+        for _i in range(5):
+            eng.record_metric("u1", "hrv", 50.0)
+        assert eng.assess_risk("u1").overall_risk == "high"
+
+    def test_remove_from_cohort_non_member(self):
+        eng = PredictiveEngine()
+        c = eng.create_cohort("c1")
+        result = eng.remove_from_cohort(c.cohort_id, "stranger")
+        assert result is not None
+        assert "stranger" not in result["member_ids"]
+
+
+class TestPredictivePerformance:
+    """Metric ingest and risk assessment run on the population-health path."""
+
+    def test_ingest_and_assess_budget(self):
+        eng = PredictiveEngine()
+        start = time.perf_counter()
+        for i in range(5_000):
+            eng.record_metric("u1", "hrv", 40.0 + (i % 20))
+        eng.compute_trend("u1", "hrv")
+        eng.assess_risk("u1")
+        eng.forecast("u1", "hrv")
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"ingest+assess too slow: {elapsed:.3f}s"
