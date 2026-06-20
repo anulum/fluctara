@@ -5,8 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Auth Tokens
+"""Tests for HMAC-signed token creation and verification.
+
+Covers the create/verify round-trip, expiry rejection, signature tampering,
+wrong-secret rejection, the malformed-parts guard, and a payload that passes
+the HMAC check but fails base64/JSON decoding.
+"""
 
 from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import time
 
 from fluctara.platform.auth import create_token, verify_token
 
@@ -32,3 +44,34 @@ def test_tampered_returns_none():
 def test_wrong_secret_returns_none():
     token = create_token("user123", "secret", ttl_s=3600)
     assert verify_token(token, "other_secret") is None
+
+
+def test_wrong_number_of_parts_returns_none():
+    assert verify_token("no-dot-here", "secret") is None
+
+
+def test_malformed_payload_passing_hmac_returns_none():
+    # A payload that is not valid base64/JSON but carries a correct signature
+    # passes the HMAC check and is rejected by the decode guard.
+    secret = "secret"
+    bad_payload = "!!!not-valid-base64!!!"
+    sig = hmac.new(secret.encode(), bad_payload.encode(), hashlib.sha256).hexdigest()
+    assert verify_token(f"{bad_payload}.{sig}", secret) is None
+
+
+def test_payload_needing_no_base64_padding():
+    # Exercise the no-padding branch: build a token whose base64 payload length
+    # is already a multiple of four, so verify_token skips padding restoration.
+    secret = "secret"
+    payload_b64 = ""
+    for filler in ("u", "us", "use", "user"):
+        raw = json.dumps({"sub": filler, "exp": int(time.time()) + 3600}).encode()
+        candidate = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        if len(candidate) % 4 == 0:
+            payload_b64 = candidate
+            break
+    assert payload_b64, "no unpadded payload found"
+    sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+    result = verify_token(f"{payload_b64}.{sig}", secret)
+    assert result is not None
+    assert result["user_id"] in ("u", "us", "use", "user")
