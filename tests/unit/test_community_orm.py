@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Community ORM Engine
+"""Tests for the ORM-backed community engine.
+
+Covers profiles with update, follow/unfollow, badges and the experts filter;
+the protocol marketplace with sharing, goal and tag browsing, download, like
+and rating; group sessions across the waiting → active → ended lifecycle with
+join/leave, messaging and active/scheduled listings; challenges with join and
+progress; and the not-found returns across every mutating lookup. Each test
+runs against a fresh in-memory SQLite database via the PersistentEngineMixin.
+"""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.community.orm_engine import ORMCommunityEngine
+from fluctara.db.models import Base
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def _engine() -> ORMCommunityEngine:
+    return ORMCommunityEngine(db=_db())
+
+
+class TestORMCommunityProfiles:
+    def test_profile_lifecycle(self):
+        eng = _engine()
+        eng.create_profile("u1", "Alice", {"bio": "hi"})
+        assert eng.get_profile("u1")["display_name"] == "Alice"
+        assert eng.update_profile("u1", {"bio": "updated"})["bio"] == "updated"
+        assert eng.award_badge("u1", "pioneer")["badges"] == ["pioneer"]
+
+    def test_follow_and_unfollow(self):
+        eng = _engine()
+        assert eng.follow_user("u1", "u2")["status"] == "followed"
+        assert eng.unfollow_user("u1", "u2")["status"] == "unfollowed"
+
+    def test_get_experts_filters_by_specialties(self):
+        eng = _engine()
+        eng.create_profile("u1", "Plain")
+        eng.create_profile("u2", "Pro", {"specialties": ["hrv"]})
+        experts = eng.get_experts()
+        assert [e["user_id"] for e in experts] == ["u2"]
+
+    def test_profile_not_found(self):
+        eng = _engine()
+        assert eng.get_profile("bad") is None
+        assert eng.update_profile("bad", {}) is None
+        assert eng.award_badge("bad", "x") is None
+
+
+class TestORMCommunityMarketplace:
+    def test_share_browse_download_like_rate(self):
+        eng = _engine()
+        p = eng.share_protocol("u1", "Alice", {"name": "Focus", "goal": "focus", "tags": ["am"]})
+        pid = p["protocol_id"]
+        assert eng.get_shared_protocol(pid)["name"] == "Focus"
+        assert len(eng.browse_protocols(goal="focus")) == 1
+        assert len(eng.browse_protocols(tags=["am"])) == 1
+        assert len(eng.browse_protocols(goal="sleep")) == 0
+        assert eng.download_protocol(pid, "u2")["downloads"] == 1
+        assert eng.like_protocol(pid)["likes"] == 1
+        rated = eng.rate_protocol(pid, 4.0)
+        assert rated["rating"] == 4.0
+        assert rated["rating_count"] == 1
+        assert len(eng.get_user_library("u1")) == 1
+
+    def test_marketplace_not_found(self):
+        eng = _engine()
+        assert eng.get_shared_protocol("bad") is None
+        assert eng.download_protocol("bad", "u") is None
+        assert eng.like_protocol("bad") is None
+        assert eng.rate_protocol("bad", 5) is None
+
+
+class TestORMCommunityGroupSessions:
+    def test_session_lifecycle(self):
+        eng = _engine()
+        s = eng.create_group_session("u1", "Host", {"title": "T"})
+        sid = s["session_id"]
+        assert eng.join_group_session(sid, "u2")["participants"] == ["u1", "u2"]
+        assert "u2" not in eng.leave_group_session(sid, "u2")["participants"]
+        msg = eng.send_message(sid, "u1", "Host", "hello")
+        assert msg["content"] == "hello"
+        assert len(eng.get_messages(sid)) == 1
+        assert eng.start_group_session(sid, "u1")["status"] == "active"
+        assert len(eng.list_active_sessions()) == 1
+        assert eng.end_group_session(sid, "u1")["status"] == "ended"
+
+    def test_join_is_idempotent(self):
+        eng = _engine()
+        s = eng.create_group_session("u1", "Host", {"title": "T"})
+        eng.join_group_session(s["session_id"], "u2")
+        assert eng.join_group_session(s["session_id"], "u2")["participants"].count("u2") == 1
+
+    def test_scheduled_listing(self):
+        eng = _engine()
+        eng.create_group_session("u1", "Host", {"title": "T"})  # status waiting
+        assert len(eng.list_scheduled_sessions()) == 1
+
+    def test_join_rejected_when_not_waiting(self):
+        eng = _engine()
+        s = eng.create_group_session("u1", "Host", {"title": "T"})
+        eng.start_group_session(s["session_id"], "u1")  # active
+        assert eng.join_group_session(s["session_id"], "u3") is None
+
+    def test_start_and_end_wrong_host(self):
+        eng = _engine()
+        s = eng.create_group_session("u1", "Host", {"title": "T"})
+        assert eng.start_group_session(s["session_id"], "imposter") is None
+        assert eng.end_group_session(s["session_id"], "imposter") is None
+
+    def test_leave_non_member(self):
+        eng = _engine()
+        s = eng.create_group_session("u1", "Host", {"title": "T"})
+        assert (
+            "stranger" not in eng.leave_group_session(s["session_id"], "stranger")["participants"]
+        )
+
+    def test_session_not_found(self):
+        eng = _engine()
+        assert eng.join_group_session("bad", "u") is None
+        assert eng.leave_group_session("bad", "u") is None
+        assert eng.start_group_session("bad", "u") is None
+        assert eng.end_group_session("bad", "u") is None
+        assert eng.send_message("bad", "u", "n", "c") is None
+        assert eng.get_messages("bad") == []
+
+
+class TestORMCommunityChallenges:
+    def test_challenge_lifecycle(self):
+        eng = _engine()
+        c = eng.create_challenge("u1", {"title": "T", "goal_value": 10})
+        cid = c["challenge_id"]
+        assert eng.join_challenge(cid, "u2")["participants"] == ["u2"]
+        assert eng.update_progress(cid, "u2", 5.0)["progress"]["u2"] == 5.0
+        assert len(eng.get_active_challenges()) == 1
+        assert len(eng.get_user_challenges("u2")) == 1
+
+    def test_join_is_idempotent(self):
+        eng = _engine()
+        c = eng.create_challenge("u1", {"title": "T"})
+        eng.join_challenge(c["challenge_id"], "u2")
+        assert eng.join_challenge(c["challenge_id"], "u2")["participants"].count("u2") == 1
+
+    def test_challenge_not_found(self):
+        eng = _engine()
+        assert eng.join_challenge("bad", "u") is None
+        assert eng.update_progress("bad", "u", 1) is None
+
+
+class TestORMCommunityPerformance:
+    """Protocol sharing and browsing persist on the community-marketplace path."""
+
+    def test_share_and_browse_budget(self):
+        eng = _engine()
+        start = time.perf_counter()
+        for i in range(200):
+            eng.share_protocol(f"u{i}", "X", {"name": f"P{i}", "goal": "focus"})
+        eng.browse_protocols(goal="focus", limit=20)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"community orm too slow: {elapsed:.3f}s"
