@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Marketplace ORM Engine
+"""Tests for the ORM-backed plugin marketplace engine.
+
+Covers developer registration with revenue stats, plugin publishing,
+versioning, slug lookup and search across query/category/pricing filters,
+featured and trending listings, install/uninstall with user-install
+listings, reviews with helpful votes, collections, and the not-found returns
+across every developer- and plugin-bound operation. Each test runs against a
+fresh in-memory SQLite database via the PersistentEngineMixin.
+"""
+
+from __future__ import annotations
+
+import time
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.db.models import Base
+from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def _engine() -> ORMMarketplaceEngine:
+    return ORMMarketplaceEngine(db=_db())
+
+
+class TestORMMarketplaceDevelopers:
+    def test_register_and_stats(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev", tier="pro")
+        did = d["developer_id"]
+        assert d["tier"] == "pro"
+        assert len(eng.list_developers()) == 1
+        assert eng.get_developer(did)["display_name"] == "Dev"
+        stats = eng.developer_revenue_stats(did)
+        assert stats["total_revenue"] == 0
+
+    def test_developer_not_found(self):
+        eng = _engine()
+        assert eng.get_developer("bad") is None
+        assert eng.developer_revenue_stats("bad") is None
+
+
+class TestORMMarketplacePlugins:
+    def _published(self, eng):
+        d = eng.register_developer("u1", "Dev")
+        return eng.publish_plugin(d["developer_id"], "Focus Tool", "A focus plugin", tags=["am"])
+
+    def test_publish_version_and_lookup(self):
+        eng = _engine()
+        p = self._published(eng)
+        pid = p["plugin_id"]
+        assert p["slug"] == "focus-tool"
+        ver = eng.add_version(pid, "2.0", changelog="fixes")
+        assert ver["version"] == "2.0"
+        assert eng.get_plugin(pid)["version"] == "2.0"
+        assert eng.get_plugin_by_slug("focus-tool")["plugin_id"] == pid
+        assert eng.get_plugin_by_slug("missing") is None
+
+    def test_search_filters(self):
+        eng = _engine()
+        self._published(eng)
+        assert len(eng.search_plugins(query="focus")) == 1
+        assert len(eng.search_plugins(query="nomatch")) == 0
+        assert len(eng.search_plugins(category="other")) == 1
+        assert len(eng.search_plugins(category="games")) == 0
+        assert len(eng.search_plugins(pricing="free")) == 1
+        assert len(eng.search_plugins(pricing="paid")) == 0
+
+    def test_featured_and_trending(self):
+        eng = _engine()
+        self._published(eng)
+        assert len(eng.featured_plugins()) == 1
+        assert len(eng.trending_plugins()) == 1
+
+    def test_plugin_not_found(self):
+        eng = _engine()
+        assert eng.publish_plugin("bad", "T", "D") is None
+        assert eng.add_version("bad", "1.0") is None
+        assert eng.get_plugin("bad") is None
+        assert eng.install_plugin("bad", "u") is None
+        assert eng.add_review("bad", "u", 5) is None
+
+
+class TestORMMarketplaceInstalls:
+    def test_install_uninstall_cycle(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        p = eng.publish_plugin(d["developer_id"], "Tool", "D")
+        pid = p["plugin_id"]
+        inst = eng.install_plugin(pid, "u2")
+        assert inst["plugin_id"] == pid
+        assert eng.get_plugin(pid)["installs"] == 1
+        assert len(eng.list_user_installs("u2")) == 1
+        assert eng.uninstall_plugin(pid, "u2") is True
+        assert eng.uninstall_plugin(pid, "u2") is False
+
+    def test_uninstall_non_installed_plugin_scans_past_others(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        a = eng.publish_plugin(d["developer_id"], "A", "D")
+        b = eng.publish_plugin(d["developer_id"], "B", "D")
+        eng.install_plugin(a["plugin_id"], "u2")  # only A installed by u2
+        # Uninstalling B scans past the A install (no match) and returns False.
+        assert eng.uninstall_plugin(b["plugin_id"], "u2") is False
+
+    def test_reviews(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        p = eng.publish_plugin(d["developer_id"], "Tool", "D")
+        pid = p["plugin_id"]
+        review = eng.add_review(pid, "u2", 5, title="Great")
+        assert review["rating"] == 5
+        assert len(eng.list_reviews(pid)) == 1
+        assert eng.vote_helpful(review["review_id"]) is True
+        assert eng.vote_helpful("bad") is False
+
+
+class TestORMMarketplaceCollections:
+    def test_collections(self):
+        eng = _engine()
+        c = eng.create_collection("Best", description="Top picks", plugin_ids=["p1"])
+        assert eng.get_collection(c["collection_id"])["name"] == "Best"
+        assert len(eng.list_collections()) == 1
+        assert eng.get_collection("bad") is None
+
+
+class TestORMMarketplacePerformance:
+    """Plugin publishing and search persist on the marketplace path."""
+
+    def test_publish_and_search_budget(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        did = d["developer_id"]
+        start = time.perf_counter()
+        for i in range(200):
+            eng.publish_plugin(did, f"Plugin {i}", "desc")
+        eng.search_plugins(query="plugin", limit=20)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"marketplace orm too slow: {elapsed:.3f}s"
