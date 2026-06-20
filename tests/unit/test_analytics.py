@@ -8,8 +8,12 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime
 
+import pytest
+
+from fluctara.analytics import engine as analytics_module
 from fluctara.analytics.engine import AnalyticsEngine, SessionRecord
 
 
@@ -148,3 +152,154 @@ def test_top_protocols():
     eng.record_session(_rec(protocol="sleep"))
     m = eng.get_metrics("u1", "all_time")
     assert m["favorite_protocols"][0] == "focus"
+
+
+def _rec_on(date_iso: str, user: str = "u1", completed: bool = True) -> SessionRecord:
+    return SessionRecord(
+        session_id=f"s-{id(object()):x}",
+        user_id=user,
+        protocol_type="focus",
+        started_at=date_iso,
+        duration_seconds=600,
+        completed=completed,
+    )
+
+
+class TestStatisticalFunctions:
+    """The NumPy fallback statistics (the live path while the Rust symbols are absent)."""
+
+    def test_ewma_empty(self):
+        assert AnalyticsEngine.ewma([]) == []
+
+    def test_ewma_smooths(self):
+        out = AnalyticsEngine.ewma([10.0, 0.0, 0.0, 0.0], alpha=0.5)
+        assert out[0] == 10.0
+        assert out[1] == 5.0
+        assert out[-1] < out[1]
+
+    def test_sma_too_short(self):
+        assert AnalyticsEngine.sma([1.0, 2.0], window=7) == []
+
+    def test_sma_zero_window(self):
+        assert AnalyticsEngine.sma([1.0, 2.0, 3.0], window=0) == []
+
+    def test_sma_rolling(self):
+        out = AnalyticsEngine.sma([1.0, 2.0, 3.0, 4.0, 5.0], window=3)
+        assert out == [2.0, 3.0, 4.0]
+
+    def test_std_dev_too_short(self):
+        assert AnalyticsEngine.std_dev([5.0]) == 0.0
+
+    def test_std_dev_value(self):
+        assert AnalyticsEngine.std_dev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]) == 2.0
+
+    def test_linear_predict_empty(self):
+        assert AnalyticsEngine.linear_predict([], n_ahead=3) == [0.0, 0.0, 0.0]
+
+    def test_linear_predict_single(self):
+        assert AnalyticsEngine.linear_predict([4.0], n_ahead=2) == [4.0, 4.0]
+
+    def test_linear_predict_trend(self):
+        out = AnalyticsEngine.linear_predict([1.0, 2.0, 3.0, 4.0, 5.0], n_ahead=2)
+        assert out[0] == pytest.approx(6.0)
+        assert out[1] == pytest.approx(7.0)
+
+
+class TestRustDelegation:
+    """When the engine exports the kernels, the statistics delegate to them.
+
+    The shipped fluctara_engine omits py_compute_streak, so the whole Rust
+    import block fails and _HAS_RUST is False even though py_ewma, py_sma,
+    py_std_dev and py_linear_predict do exist. These tests inject stand-in
+    symbols to pin the delegation contract for when the streak kernel lands.
+    """
+
+    def test_ewma_delegates(self, monkeypatch):
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
+        monkeypatch.setattr(analytics_module, "_rust_ewma", lambda d, a: [9.0], raising=False)
+        assert AnalyticsEngine.ewma([1.0, 2.0], 0.3) == [9.0]
+
+    def test_sma_delegates(self, monkeypatch):
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
+        monkeypatch.setattr(analytics_module, "_rust_sma", lambda d, w: [8.0], raising=False)
+        assert AnalyticsEngine.sma([1.0, 2.0, 3.0], 2) == [8.0]
+
+    def test_std_dev_delegates(self, monkeypatch):
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
+        monkeypatch.setattr(analytics_module, "_rust_std_dev", lambda d: 7.0, raising=False)
+        assert AnalyticsEngine.std_dev([1.0, 2.0]) == 7.0
+
+    def test_linear_predict_delegates(self, monkeypatch):
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
+        monkeypatch.setattr(
+            analytics_module, "_rust_linear_predict", lambda d, n: [6.0], raising=False
+        )
+        assert AnalyticsEngine.linear_predict([1.0, 2.0], 1) == [6.0]
+
+    def test_streak_delegates(self, monkeypatch):
+        monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
+        monkeypatch.setattr(analytics_module, "_rust_streak", lambda ts: 42, raising=False)
+        eng = AnalyticsEngine()
+        eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
+        assert eng._calc_streak("u1") == 42
+
+
+class TestStreakAndGoals:
+    """Streak counting across calendar days and goal-progress units."""
+
+    def test_streak_no_sessions(self):
+        assert AnalyticsEngine()._calc_streak("ghost") == 0
+
+    def test_streak_consecutive_days(self):
+        eng = AnalyticsEngine()
+        for day in ("20", "19", "18"):
+            eng.record_session(_rec_on(f"2026-06-{day}T10:00:00+00:00"))
+        assert eng._calc_streak("u1") == 3
+
+    def test_streak_breaks_on_gap(self):
+        eng = AnalyticsEngine()
+        eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
+        eng.record_session(_rec_on("2026-06-18T10:00:00+00:00"))
+        assert eng._calc_streak("u1") == 1
+
+    def test_goal_progress_minutes(self):
+        eng = AnalyticsEngine()
+        goal = eng.create_goal("u1", "focus", 30.0, unit="minutes")
+        eng.record_session(_rec(duration=1800))  # 30 minutes
+        goals = eng.get_goals("u1")
+        assert goals[0]["current_value"] == pytest.approx(30.0)
+        assert goal.unit == "minutes"
+
+    def test_goal_progress_other_unit_keeps_current(self):
+        eng = AnalyticsEngine()
+        eng.create_goal("u1", "focus", 5.0, unit="streak_days")
+        goals = eng.get_goals("u1")
+        assert goals[0]["current_value"] == 0.0
+
+
+class TestTrendsCompletion:
+    """The completion-rate trend branch."""
+
+    def test_completion_trend_direction(self):
+        eng = AnalyticsEngine()
+        eng.record_session(_rec(completed=False))
+        eng.record_session(_rec(completed=False))
+        eng.record_session(_rec(completed=True))
+        eng.record_session(_rec(completed=True))
+        t = eng.get_trends("u1", metric="completion")
+        assert t["metric"] == "completion"
+        assert t["direction"] == "up"
+
+
+class TestAnalyticsPerformance:
+    """Session recording and metric aggregation run on the dashboard path."""
+
+    def test_record_and_metrics_budget(self):
+        eng = AnalyticsEngine()
+        start = time.perf_counter()
+        for i in range(5_000):
+            eng.record_session(_rec(duration=600 + i % 100))
+        eng.get_metrics("u1", "all_time")
+        eng.get_trends("u1", "duration")
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"record+metrics too slow: {elapsed:.3f}s"
