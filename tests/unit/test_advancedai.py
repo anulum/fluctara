@@ -8,12 +8,20 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date
 
+import fluctara.advancedai.engine as advancedai_module
 from fluctara.advancedai.engine import (
+    AdaptiveProtocolGenerator,
     AdvancedAIEngine,
     BiorhythmCalculator,
+    BiorhythmState,
     CoachingStyle,
+    PredictiveEngine,
+    _optimal_activities,
+    _ultradian_score,
+    get_engine,
 )
 
 
@@ -137,3 +145,127 @@ def test_all_coaching_styles():
     for style in CoachingStyle:
         resp = eng.chat("u1", "stressed and anxious", style)
         assert resp.style_used == style.value
+
+
+class TestAdvancedAI:
+    """Generator adaptations, user patterns, the singleton and coaching moods."""
+
+    def test_biorhythm_no_birthdate(self):
+        assert AdvancedAIEngine().get_biorhythm("u1") is None
+
+    def test_biorhythm_forecast_no_birthdate(self):
+        assert AdvancedAIEngine().get_biorhythm_forecast("u1") is None
+
+    def test_generate_protocol_high_stress(self):
+        result = AdaptiveProtocolGenerator().generate("focus", current_state={"stress_level": 9})
+        assert result.beat_frequency < 14.0
+
+    def test_generate_protocol_high_fatigue(self):
+        result = AdaptiveProtocolGenerator().generate("focus", current_state={"fatigue_level": 9})
+        assert result.session_duration > 25
+
+    def test_generate_protocol_beginner(self):
+        result = AdaptiveProtocolGenerator().generate(
+            "focus", user_profile={"experience_level": "beginner"}
+        )
+        assert "beginner" in result.adaptations[0].lower()
+
+    def test_generate_protocol_low_biorhythm(self):
+        br = BiorhythmState(
+            physical=-0.5, emotional=-0.5, intellectual=-0.3, intuitive=-0.4, composite=-0.5
+        )
+        result = AdaptiveProtocolGenerator().generate("focus", biorhythm=br)
+        assert any("biorhythm" in a.lower() for a in result.adaptations)
+
+    def test_generate_protocol_advanced_profile_no_beginner_adaptation(self):
+        result = AdaptiveProtocolGenerator().generate(
+            "focus", user_profile={"experience_level": "advanced"}
+        )
+        assert not any("beginner" in a.lower() for a in result.adaptations)
+
+    def test_get_user_patterns(self):
+        eng = AdvancedAIEngine()
+        assert eng.get_user_patterns("u1")["sessions"] == 0
+        eng.record_session_outcome("u1", "focus", "deep_focus", 0.8, 30)
+        assert eng.get_user_patterns("u1")["sessions"] == 1
+
+    def test_singleton(self):
+        advancedai_module._instance = None
+        e1 = get_engine()
+        e2 = get_engine()
+        assert e1 is e2
+        advancedai_module._instance = None
+
+    def test_coaching_styles(self):
+        eng = AdvancedAIEngine()
+        assert (
+            eng.chat("u1", "I feel stressed", CoachingStyle.SCIENTIFIC).mood_detected == "stressed"
+        )
+        assert eng.chat("u1", "I'm tired", CoachingStyle.MEDITATIVE).mood_detected == "tired"
+        assert eng.chat("u1", "hello", CoachingStyle.HOLISTIC).mood_detected == "neutral"
+
+
+class TestHelperFunctions:
+    """The ultradian-cycle and optimal-activity helpers, exercised directly."""
+
+    def test_ultradian_score_sleeping_hours(self):
+        # 23 hours awake (wrapped) is past the 16-hour ceiling → rest floor.
+        assert _ultradian_score(wake_hour=7, current_hour=6) == 0.1
+
+    def test_ultradian_score_in_unit_range(self):
+        for current in range(7, 22):
+            score = _ultradian_score(wake_hour=7, current_hour=current)
+            assert 0.0 <= score <= 1.0
+
+    def test_optimal_activities_rest_fallback(self):
+        acts = _optimal_activities(
+            {"physical": 0.0, "intellectual": 0.0, "emotional": 0.0, "intuitive": 0.0}
+        )
+        assert acts == ["rest and recovery"]
+
+    def test_optimal_activities_high_state(self):
+        acts = _optimal_activities(
+            {"physical": 0.8, "intellectual": 0.8, "emotional": 0.8, "intuitive": 0.8}
+        )
+        assert "exercise" in acts
+        assert "creative work" in acts
+
+
+class TestPredictiveEngineInternals:
+    """The biorhythm- and biometric-aware scoring branches and personalisation factors."""
+
+    def test_predict_uses_biorhythm_factors(self):
+        pe = PredictiveEngine()
+        br = BiorhythmState(
+            physical=0.0, emotional=0.0, intellectual=0.5, intuitive=0.0, composite=-0.3
+        )
+        rec = pe.predict_optimal_session("u1", biorhythm=br, goals=["focus", "relaxation"])
+        assert "biorhythm state" in rec.personalization_factors
+
+    def test_predict_uses_biometric_factors(self):
+        pe = PredictiveEngine()
+        rec = pe.predict_optimal_session(
+            "u1", biometrics={"hrv": 20}, goals=["relaxation", "focus"]
+        )
+        assert "current biometrics" in rec.personalization_factors
+
+    def test_predict_confidence_grows_with_history(self):
+        pe = PredictiveEngine()
+        base = pe.predict_optimal_session("u1", goals=["focus"]).confidence
+        for _ in range(5):
+            pe.record_session("u1", {"goal": "focus"})
+        assert pe.predict_optimal_session("u1", goals=["focus"]).confidence >= base
+
+
+class TestAdvancedAIPerformance:
+    """Recommendation and protocol generation run on each coaching turn."""
+
+    def test_recommend_and_generate_budget(self):
+        eng = AdvancedAIEngine()
+        eng.set_user_birth_date("u1", date(1990, 1, 1))
+        start = time.perf_counter()
+        for _ in range(2_000):
+            eng.get_recommendation("u1")
+            eng.generate_protocol("focus", current_state={"stress_level": 8})
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"recommend+generate too slow: {elapsed:.3f}s"
