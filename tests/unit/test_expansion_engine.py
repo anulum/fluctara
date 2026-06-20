@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Expansion Engine
+"""Tests for the clinical expansion engine.
+
+Covers the six clinical protocols (pain gate, psychedelic support, addiction
+recovery, PTSD bilateral, autism sensory, Parkinson gait), the intensity →
+target-frequency interpolation across the protocol band, pain and anxiety
+score recording with 0–10 clamping, the session lifecycle from start through
+scoring to stop, and a start-plus-params timing budget.
+
+The engine maps protocol metadata and clamps scores; it has no sample-rate
+compute kernel, so it carries no Rust path.
+"""
+
+from __future__ import annotations
+
+import time
+
+from fluctara.expansion.engine import ExpansionEngine, ExpansionSession
+
+
+class TestExpansionEngine:
+    def setup_method(self):
+        self.engine = ExpansionEngine()
+
+    def test_get_protocols(self):
+        protos = self.engine.get_protocols()
+        assert len(protos) == 6
+        assert all("id" in p for p in protos)
+
+    def test_get_protocol(self):
+        p = self.engine.get_protocol("pain_gate")
+        assert p is not None
+        assert p["id"] == "pain_gate"
+
+    def test_get_protocol_all(self):
+        for pid in [
+            "pain_gate",
+            "psychedelic_support",
+            "addiction_recovery",
+            "ptsd_bilateral",
+            "autism_sensory",
+            "parkinson_gait",
+        ]:
+            p = self.engine.get_protocol(pid)
+            assert p is not None
+
+    def test_get_protocol_nonexistent(self):
+        assert self.engine.get_protocol("nonexistent") is None
+
+    def test_generate_audio_params(self):
+        result = self.engine.generate_audio_params("pain_gate", intensity=0.5)
+        assert result["protocol"] == "pain_gate"
+        assert result["intensity"] == 0.5
+
+    def test_generate_audio_params_high_intensity(self):
+        result = self.engine.generate_audio_params("pain_gate", intensity=1.0)
+        assert result["target_frequency_hz"] == 10.0
+
+    def test_generate_audio_params_low_intensity(self):
+        result = self.engine.generate_audio_params("pain_gate", intensity=0.0)
+        assert result["target_frequency_hz"] == 4.0
+
+    def test_generate_audio_params_midpoint(self):
+        # pain_gate band is (4.0, 10.0); intensity 0.5 interpolates to 7.0.
+        result = self.engine.generate_audio_params("pain_gate", intensity=0.5)
+        assert result["target_frequency_hz"] == 7.0
+        assert result["carrier_frequency_hz"] == 200.0
+
+    def test_generate_audio_params_unknown(self):
+        result = self.engine.generate_audio_params("nonexistent")
+        assert result == {"error": "unknown protocol"}
+
+    def test_start_session(self):
+        s = self.engine.start_session("pain_gate")
+        assert isinstance(s, ExpansionSession)
+        assert s.protocol == "pain_gate"
+        assert s.ended_at is None
+
+    def test_start_session_with_config(self):
+        s = self.engine.start_session("ptsd_bilateral", config={"intensity": 0.3})
+        assert s.config == {"intensity": 0.3}
+
+    def test_record_pain_score(self):
+        s = self.engine.start_session("pain_gate")
+        result = self.engine.record_pain_score(s.session_id, 5.0)
+        assert result is not None
+        assert 5.0 in result["pain_scores"]
+
+    def test_record_pain_score_clamps(self):
+        s = self.engine.start_session("pain_gate")
+        self.engine.record_pain_score(s.session_id, 15.0)
+        assert s.pain_scores[-1] == 10.0
+        self.engine.record_pain_score(s.session_id, -5.0)
+        assert s.pain_scores[-1] == 0.0
+
+    def test_record_pain_score_nonexistent(self):
+        assert self.engine.record_pain_score("no-id", 5.0) is None
+
+    def test_record_anxiety_score(self):
+        s = self.engine.start_session("ptsd_bilateral")
+        result = self.engine.record_anxiety_score(s.session_id, 7.0)
+        assert result is not None
+        assert 7.0 in result["anxiety_scores"]
+
+    def test_record_anxiety_score_clamps(self):
+        s = self.engine.start_session("ptsd_bilateral")
+        self.engine.record_anxiety_score(s.session_id, 12.0)
+        assert s.anxiety_scores[-1] == 10.0
+        self.engine.record_anxiety_score(s.session_id, -3.0)
+        assert s.anxiety_scores[-1] == 0.0
+
+    def test_record_anxiety_score_nonexistent(self):
+        assert self.engine.record_anxiety_score("no-id", 5.0) is None
+
+    def test_stop_session(self):
+        s = self.engine.start_session("pain_gate")
+        stopped = self.engine.stop_session(s.session_id, notes="Good session")
+        assert stopped is not None
+        assert stopped.ended_at is not None
+        assert stopped.outcome_notes == "Good session"
+
+    def test_stop_session_no_notes(self):
+        s = self.engine.start_session("pain_gate")
+        stopped = self.engine.stop_session(s.session_id)
+        assert stopped.outcome_notes == ""
+
+    def test_stop_session_nonexistent(self):
+        assert self.engine.stop_session("no-id") is None
+
+    def test_get_session(self):
+        s = self.engine.start_session("pain_gate")
+        fetched = self.engine.get_session(s.session_id)
+        assert fetched is not None
+        assert fetched["session_id"] == s.session_id
+
+    def test_get_session_nonexistent(self):
+        assert self.engine.get_session("no-id") is None
+
+    def test_list_sessions(self):
+        self.engine.start_session("pain_gate")
+        self.engine.start_session("ptsd_bilateral")
+        sessions = self.engine.list_sessions()
+        assert len(sessions) == 2
+
+    def test_list_sessions_limit(self):
+        for _ in range(5):
+            self.engine.start_session("pain_gate")
+        assert len(self.engine.list_sessions(limit=3)) == 3
+
+
+class TestExpansionLifecycle:
+    """Start a protocol, log scores during it, stop with notes, and read it back."""
+
+    def test_session_lifecycle_preserves_scores_and_notes(self):
+        engine = ExpansionEngine()
+        s = engine.start_session("pain_gate", config={"intensity": 0.4})
+        engine.record_pain_score(s.session_id, 8.0)
+        engine.record_pain_score(s.session_id, 5.0)
+        engine.record_anxiety_score(s.session_id, 6.0)
+
+        stopped = engine.stop_session(s.session_id, notes="improved")
+        assert stopped is not None
+        assert stopped.ended_at is not None
+
+        fetched = engine.get_session(s.session_id)
+        assert fetched["pain_scores"] == [8.0, 5.0]
+        assert fetched["anxiety_scores"] == [6.0]
+        assert fetched["outcome_notes"] == "improved"
+        assert fetched["config"] == {"intensity": 0.4}
+
+
+class TestExpansionPerformance:
+    """Session start and parameter generation sit on the request path."""
+
+    def test_start_and_params_budget(self):
+        engine = ExpansionEngine()
+        start = time.perf_counter()
+        for _ in range(5_000):
+            engine.start_session("pain_gate")
+            engine.generate_audio_params("pain_gate", intensity=0.5)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 1.0, f"start+params too slow: {elapsed:.3f}s for 5k cycles"
