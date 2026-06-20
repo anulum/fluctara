@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Sensor Fusion
+"""Tests for the multi-sensor biometric signature aggregator.
+
+Covers device reliability priors, single-reading and empty-group handling,
+grouping by metric, the Rust-backed multi-device fusion, and the forced
+NumPy fallback including weighted averaging, outlier rejection, the
+all-rejected recovery, agreement and confidence, with a Rust↔NumPy value
+parity check and a fusion timing budget.
+
+The fused value agrees between the two paths on outlier-free input; the
+confidence and agreement heuristics differ, so only the value is asserted
+for parity.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from fluctara.intelligence import sensor_fusion as fusion_module
+from fluctara.intelligence.sensor_fusion import SensorReading, SignatureAggregator
+
+
+class TestSignatureAggregator:
+    def test_device_confidence(self):
+        agg = SignatureAggregator()
+        assert agg.device_confidence("polar") == 0.95
+        assert agg.device_confidence("POLAR") == 0.95
+        assert agg.device_confidence("unknown-device") == 0.50
+
+    def test_empty_group(self):
+        fused = SignatureAggregator().fuse_single("hr", [])
+        assert fused.value == 0.0
+        assert fused.source_count == 0
+
+    def test_single_reading_uses_device_prior(self):
+        agg = SignatureAggregator()
+        fused = agg.fuse([SensorReading("polar", "heart_rate", 72.0)])[0]
+        assert fused.source_count == 1
+        assert fused.confidence == 0.95
+
+    def test_single_reading_uses_reported_confidence(self):
+        agg = SignatureAggregator()
+        fused = agg.fuse_single("hr", [SensorReading("polar", "hr", 72.0, confidence=0.6)])
+        assert fused.confidence == 0.6
+
+    def test_fuse_groups_by_metric_sorted(self):
+        agg = SignatureAggregator()
+        fused = agg.fuse(
+            [
+                SensorReading("polar", "hrv", 50.0),
+                SensorReading("apple_watch", "heart_rate", 72.0),
+            ]
+        )
+        assert [f.metric for f in fused] == ["heart_rate", "hrv"]
+
+
+class TestRustPath:
+    def test_multi_device_fusion_rust(self):
+        if not fusion_module._HAS_RUST:
+            pytest.skip("Rust engine not built")
+        agg = SignatureAggregator()
+        fused = agg.fuse_single(
+            "heart_rate",
+            [
+                SensorReading("polar", "heart_rate", 72.0),
+                SensorReading("apple_watch", "heart_rate", 73.0),
+            ],
+        )
+        assert fused.source_count >= 1
+        assert 71.0 <= fused.value <= 74.0
+
+
+class TestNumpyFallback:
+    def test_weighted_fusion(self, monkeypatch):
+        monkeypatch.setattr(fusion_module, "_HAS_RUST", False)
+        agg = SignatureAggregator()
+        fused = agg.fuse_single(
+            "heart_rate",
+            [
+                SensorReading("polar", "heart_rate", 72.0),
+                SensorReading("apple_watch", "heart_rate", 74.0),
+            ],
+        )
+        assert 72.0 <= fused.value <= 74.0
+        assert fused.source_count == 2
+        assert 0.0 <= fused.device_agreement <= 1.0
+
+    def test_outlier_rejected(self, monkeypatch):
+        monkeypatch.setattr(fusion_module, "_HAS_RUST", False)
+        agg = SignatureAggregator(outlier_z=1.5)
+        fused = agg.fuse_single(
+            "heart_rate",
+            [
+                SensorReading("polar", "heart_rate", 72.0),
+                SensorReading("apple_watch", "heart_rate", 73.0),
+                SensorReading("garmin", "heart_rate", 71.5),
+                SensorReading("fitbit", "heart_rate", 200.0),
+            ],
+        )
+        assert fused.outliers_rejected >= 1
+        assert fused.value < 100.0
+
+    def test_all_outliers_recovery(self, monkeypatch):
+        monkeypatch.setattr(fusion_module, "_HAS_RUST", False)
+        agg = SignatureAggregator(outlier_z=0.001)
+        fused = agg.fuse_single(
+            "heart_rate",
+            [
+                SensorReading("polar", "heart_rate", 72.0),
+                SensorReading("apple_watch", "heart_rate", 100.0),
+            ],
+        )
+        # Every reading flagged → fall back to keeping all, zero rejected.
+        assert fused.source_count == 2
+        assert fused.outliers_rejected == 0
+
+    def test_confidence_capped(self, monkeypatch):
+        monkeypatch.setattr(fusion_module, "_HAS_RUST", False)
+        agg = SignatureAggregator()
+        readings = [SensorReading(d, "hr", 72.0) for d in ("polar", "garmin", "apple_watch")]
+        fused = agg.fuse_single("hr", readings)
+        assert fused.confidence <= 0.99
+
+
+class TestRustPythonParity:
+    def test_fused_value_parity(self, monkeypatch):
+        if not fusion_module._HAS_RUST:
+            pytest.skip("Rust engine not built")
+        readings = [
+            SensorReading("polar", "hr", 72.0),
+            SensorReading("apple_watch", "hr", 73.0),
+            SensorReading("garmin", "hr", 71.0),
+        ]
+        rust = SignatureAggregator().fuse_single("hr", readings).value
+        monkeypatch.setattr(fusion_module, "_HAS_RUST", False)
+        py = SignatureAggregator().fuse_single("hr", readings).value
+        assert rust == pytest.approx(py, rel=0.02)
+
+
+class TestSensorFusionPerformance:
+    """Fusion runs on every multi-device biometric tick."""
+
+    def test_fuse_budget(self):
+        agg = SignatureAggregator()
+        readings = [
+            SensorReading("polar", "hr", 72.0),
+            SensorReading("apple_watch", "hr", 73.0),
+            SensorReading("garmin", "hr", 71.0),
+        ]
+        start = time.perf_counter()
+        for _ in range(20_000):
+            agg.fuse_single("hr", readings)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"sensor fusion too slow: {elapsed:.3f}s"
