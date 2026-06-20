@@ -10,10 +10,17 @@
 from __future__ import annotations
 
 import math
+import time
 
 import pytest
 
-from fluctara.biometrics.engine import _HAS_RUST, BiometricsEngine, ClosedLoopEngine
+from fluctara.biometrics import engine as biometrics_engine_module
+from fluctara.biometrics.engine import (
+    _HAS_RUST,
+    BiometricsEngine,
+    ClosedLoopEngine,
+    _require_rust,
+)
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
@@ -108,3 +115,105 @@ class TestClosedLoopEngine:
         pid = ClosedLoopEngine.pid_controller(1.0, 0.0, 0.0)
         out = pid.update(5.0, 1.0)
         assert abs(out - 5.0) < 1e-10
+
+
+class TestBiometricsStaticMethods:
+    """The Rust-delegating DSP static methods on BiometricsEngine."""
+
+    def test_phi_approximation(self):
+        sig = [math.sin(i * 0.3) for i in range(64)]
+        phi = BiometricsEngine.phi_approximation([sig, [s * 0.9 for s in sig]])
+        assert isinstance(phi, float)
+        assert phi >= 0.0
+
+    def test_permutation_entropy_in_unit_range(self):
+        sig = [math.sin(i * 0.3) for i in range(64)]
+        pe = BiometricsEngine.permutation_entropy(sig, order=3, delay=1)
+        assert 0.0 <= pe <= 1.0
+
+    def test_permutation_entropy_constant_signal_is_low(self):
+        pe = BiometricsEngine.permutation_entropy([5.0] * 64, order=3, delay=1)
+        assert pe < 0.1
+
+    def test_classify_artifact_clean(self):
+        sig = [math.sin(i * 0.3) for i in range(64)]
+        assert BiometricsEngine.classify_artifact(sig) == "Clean"
+
+    def test_classify_artifact_returns_label(self):
+        spike = [0.0] * 64
+        spike[10] = 5000.0
+        label = BiometricsEngine.classify_artifact(spike)
+        assert isinstance(label, str)
+        assert label
+
+    def test_heart_brain_coherence(self):
+        sig = [math.sin(i * 0.3) for i in range(64)]
+        coherence = BiometricsEngine.heart_brain_coherence([800, 810, 790, 805] * 4, sig)
+        assert isinstance(coherence, float)
+        assert 0.0 <= coherence <= 1.0
+
+    def test_biquad_filter_processes_samples(self):
+        bq = BiometricsEngine.biquad_filter("lowpass", 256.0, 40.0)
+        out = bq.process_sample(1.0)
+        assert isinstance(out, float)
+        # A lowpass settles a step input towards a finite value without NaN.
+        for _ in range(50):
+            out = bq.process_sample(1.0)
+        assert math.isfinite(out)
+
+
+class TestClosedLoopLifecycle:
+    """Session-state transitions beyond start/stop."""
+
+    def test_pause_and_resume(self):
+        eng = ClosedLoopEngine(calibration_s=0.0, cooldown_s=0.0)
+        eng.start()
+        eng.tick(1.0)
+        assert eng.session_state == "running"
+        eng.pause()
+        assert eng.session_state == "paused"
+        eng.resume()
+        assert eng.session_state == "running"
+
+    def test_adaptation_cycle(self):
+        eng = ClosedLoopEngine(calibration_s=0.0, cooldown_s=0.0)
+        eng.start()
+        eng.tick(1.0)
+        eng.begin_adaptation()
+        assert eng.session_state == "adapting"
+        eng.finish_adaptation()
+        assert eng.session_state == "running"
+
+    def test_reset_returns_to_idle(self):
+        eng = ClosedLoopEngine(calibration_s=0.0, cooldown_s=0.0)
+        eng.start()
+        eng.tick(1.0)
+        eng.reset()
+        assert eng.session_state == "idle"
+
+
+class TestRequireRustGuard:
+    """The Rust-availability guard raises with the offending name when absent."""
+
+    def test_require_rust_raises_when_unavailable(self, monkeypatch):
+        monkeypatch.setattr(biometrics_engine_module, "_HAS_RUST", False)
+        with pytest.raises(RuntimeError, match="permutation_entropy requires the Rust engine"):
+            _require_rust("permutation_entropy")
+
+    def test_require_rust_noop_when_available(self):
+        assert _require_rust("anything") is None
+
+
+class TestBiometricsPerformance:
+    """HRV ingest and EEG band powers run on the streaming biometrics path."""
+
+    def test_hrv_ingest_and_eeg_budget(self):
+        eng = BiometricsEngine(eeg_sample_rate=256.0, eeg_window=256)
+        signal = [math.sin(2.0 * math.pi * 10.0 * i / 256.0) for i in range(256)]
+        start = time.perf_counter()
+        for i in range(5_000):
+            eng.add_rr_interval(800.0 + (i % 50))
+        for _ in range(200):
+            eng.eeg_band_powers(signal)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"hrv+eeg too slow: {elapsed:.3f}s"
