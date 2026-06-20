@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fluctara.federated.engine import FederatedEngine
 
 
@@ -28,3 +30,201 @@ def test_list_experiments():
     eng.create_experiment("A")
     eng.create_experiment("B")
     assert len(eng.list_experiments()) == 2
+
+
+class TestFederatedEngine:
+    """Participant lifecycle, aggregation strategies and differential privacy."""
+
+    def test_revoke_participant(self):
+        eng = FederatedEngine()
+        p = eng.register_participant("u1", "Alice", 100)
+        assert eng.revoke_participant(p.participant_id) is True
+
+    def test_join_experiment_revoked(self):
+        eng = FederatedEngine()
+        p = eng.register_participant("u1", "Alice", 100)
+        eng.revoke_participant(p.participant_id)
+        exp = eng.create_experiment("test")
+        assert eng.join_experiment(exp.experiment_id, p.participant_id) is False
+
+    def test_start_round_not_enough_participants(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("test", min_participants=3)
+        p = eng.register_participant("u1", "Alice")
+        eng.join_experiment(exp.experiment_id, p.participant_id)
+        assert eng.start_round(exp.experiment_id) is None
+
+    def test_aggregate_weighted_avg(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("test", aggregation="weighted_avg")
+        p1 = eng.register_participant("u1", "Alice", 100)
+        p2 = eng.register_participant("u2", "Bob", 200)
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        eng.submit_update(rnd.round_id, p1.participant_id, [1.0, 2.0], 100)
+        eng.submit_update(rnd.round_id, p2.participant_id, [3.0, 4.0], 200)
+        assert eng.aggregate_round(rnd.round_id) is not None
+
+    def test_aggregate_fed_prox(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("test", aggregation="fed_prox")
+        p1 = eng.register_participant("u1", "Alice")
+        p2 = eng.register_participant("u2", "Bob")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        eng.submit_update(rnd.round_id, p1.participant_id, [1.0])
+        eng.submit_update(rnd.round_id, p2.participant_id, [3.0])
+        assert eng.aggregate_round(rnd.round_id) is not None
+
+    def test_privacy_report(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("test")
+        result = eng.privacy_report(exp.experiment_id)
+        assert result is not None
+        assert result["exhausted"] is False
+
+    def test_laplace_noise(self):
+        eng = FederatedEngine()
+        result = eng.compute_private_statistic([1.0, 2.0, 3.0], mechanism="laplace")
+        assert result["n"] == 3
+
+    def test_training_history(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("test")
+        p1 = eng.register_participant("u1", "A")
+        p2 = eng.register_participant("u2", "B")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        eng.submit_update(rnd.round_id, p1.participant_id, [1.0])
+        eng.submit_update(rnd.round_id, p2.participant_id, [2.0])
+        eng.aggregate_round(rnd.round_id)
+        assert len(eng.training_history(exp.experiment_id)) == 1
+
+    def test_list_participants_with_status(self):
+        eng = FederatedEngine()
+        eng.register_participant("u1", "A")
+        assert len(eng.list_participants(status="active")) == 1
+
+
+class TestFederatedEdgeCases:
+    """Not-found returns, idempotent join, the no-privacy noise path and defensive guards."""
+
+    def _ready_round(self, aggregation="fed_avg"):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("e", aggregation=aggregation)
+        p1 = eng.register_participant("u1", "A")
+        p2 = eng.register_participant("u2", "B")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        return eng, exp, (p1, p2), rnd
+
+    def test_no_privacy_when_epsilon_zero(self):
+        eng = FederatedEngine()
+        result = eng.compute_private_statistic([2.0, 4.0], epsilon=0.0)
+        assert result["noised_mean"] == result["mean"] == 3.0
+
+    def test_revoke_unknown_participant(self):
+        assert FederatedEngine().revoke_participant("ghost") is False
+
+    def test_join_is_idempotent(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("e")
+        p = eng.register_participant("u1", "A")
+        eng.join_experiment(exp.experiment_id, p.participant_id)
+        eng.join_experiment(exp.experiment_id, p.participant_id)
+        assert eng.get_experiment(exp.experiment_id)["participant_ids"].count(p.participant_id) == 1
+
+    def test_start_round_unknown_experiment(self):
+        assert FederatedEngine().start_round("ghost") is None
+
+    def test_submit_update_unknown_round(self):
+        assert FederatedEngine().submit_update("ghost", "p", [1.0]) is None
+
+    def test_submit_update_participant_not_in_round(self):
+        eng, _exp, _ps, rnd = self._ready_round()
+        outsider = eng.register_participant("u9", "Z")
+        assert eng.submit_update(rnd.round_id, outsider.participant_id, [1.0]) is None
+
+    def test_submit_update_orphan_participant_skips_counter(self):
+        # A roster id with no registry entry must still record the update.
+        eng, _exp, _ps, rnd = self._ready_round()
+        rnd.participant_ids.append("orphan")
+        update = eng.submit_update(rnd.round_id, "orphan", [1.0])
+        assert update is not None
+
+    def test_aggregate_round_orphaned_experiment(self):
+        eng, exp, ps, rnd = self._ready_round()
+        eng.submit_update(rnd.round_id, ps[0].participant_id, [1.0])
+        del eng._experiments[exp.experiment_id]
+        assert eng.aggregate_round(rnd.round_id) is None
+
+    def test_aggregate_empty_updates(self):
+        assert FederatedEngine._aggregate([], "fed_avg") == []
+
+    def test_get_round_found_and_missing(self):
+        eng, _exp, _ps, rnd = self._ready_round()
+        assert eng.get_round(rnd.round_id) is not None
+        assert eng.get_round("ghost") is None
+
+    def test_training_history_unknown_experiment(self):
+        assert FederatedEngine().training_history("ghost") == []
+
+    def test_privacy_report_unknown_experiment(self):
+        assert FederatedEngine().privacy_report("ghost") is None
+
+    def test_get_participant_found_and_missing(self):
+        eng = FederatedEngine()
+        p = eng.register_participant("u1", "A")
+        assert eng.get_participant(p.participant_id) is not None
+        assert eng.get_participant("ghost") is None
+
+    def test_list_participants_no_filter(self):
+        eng = FederatedEngine()
+        eng.register_participant("u1", "A")
+        eng.register_participant("u2", "B")
+        assert len(eng.list_participants()) == 2
+
+    def test_start_round_exhausted_budget(self):
+        eng, exp, ps, rnd = self._ready_round()
+        eng.submit_update(rnd.round_id, ps[0].participant_id, [1.0])
+        eng.aggregate_round(rnd.round_id)  # one round spends the whole budget
+        assert exp.dp_budget.exhausted
+        assert eng.start_round(exp.experiment_id) is None
+
+    def test_aggregate_round_without_updates(self):
+        eng, _exp, _ps, rnd = self._ready_round()
+        assert eng.aggregate_round(rnd.round_id) is None
+
+    def test_private_statistic_empty_values(self):
+        result = FederatedEngine().compute_private_statistic([])
+        assert result["n"] == 0
+        assert result["mean"] == 0.0
+
+
+class TestFederatedPerformance:
+    """Submit and aggregation sit on the federated-learning hot path.
+
+    A single round absorbs the whole DP budget in one aggregation (the engine
+    spends all remaining epsilon per round), so the budget is measured with a
+    single round and many updates rather than many rounds.
+    """
+
+    def test_submit_and_aggregate_budget(self):
+        eng = FederatedEngine()
+        exp = eng.create_experiment("perf", epsilon_total=1e9)
+        p1 = eng.register_participant("u1", "A", 100)
+        p2 = eng.register_participant("u2", "B", 100)
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        start = time.perf_counter()
+        for _ in range(5_000):
+            eng.submit_update(rnd.round_id, p1.participant_id, [1.0, 2.0, 3.0], 100)
+            eng.submit_update(rnd.round_id, p2.participant_id, [4.0, 5.0, 6.0], 100)
+        eng.aggregate_round(rnd.round_id)
+        elapsed = time.perf_counter() - start
+        assert elapsed < 2.0, f"federated submit+aggregate too slow: {elapsed:.3f}s"
