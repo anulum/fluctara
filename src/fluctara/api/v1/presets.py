@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from fluctara.db.deps import Session, get_db
+from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.platform.orm_presets import ORMPresetManager
 from fluctara.platform.presets import PresetCategory
 
@@ -67,9 +68,13 @@ def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)) -> Any:
 @router.post("/")
 def create_preset(
     req: CreatePresetRequest,
+    db: Session = Depends(get_db),
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
+    # Anchor the auth-store user in the ORM database so the preset's foreign
+    # key resolves (credentials stay in the separate auth store).
+    ensure_orm_user(db, uid)
     p = mgr.create_user_preset(
         name=req.name,
         beat_frequency=req.beat_frequency,

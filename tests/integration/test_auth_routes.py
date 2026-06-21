@@ -12,14 +12,17 @@ import os
 
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.auth as auth_mod
+import fluctara.platform.user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.store import UserStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _fresh_client():
-    auth_mod._store = UserStore(":memory:")
+    # The auth routes resolve their store through the shared provider; reset it
+    # and seed a fresh in-memory store so each test starts with no users.
+    provider.reset_user_store()
+    provider._store = UserStore(":memory:")
     os.environ["FLUCTARA_AUTH_SECRET"] = "test-secret"
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)

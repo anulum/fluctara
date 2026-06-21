@@ -17,22 +17,13 @@ from pydantic import BaseModel, Field
 
 from fluctara.platform.auth import create_token, verify_token
 from fluctara.platform.store import UserStore
+from fluctara.platform.user_store_provider import get_user_store
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-_store: UserStore | None = None
-
 
 def _lazy_store() -> UserStore:
-    global _store
-    if _store is None:
-        from pathlib import Path
-
-        base_db = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
-        # UserStore has its own schema — keep it separate from ORM DB
-        db_path = ":memory:" if base_db == ":memory:" else str(Path(base_db).parent / "auth.db")
-        _store = UserStore(db_path=db_path)
-    return _store
+    return get_user_store()
 
 
 _ephemeral_secret: str | None = None
