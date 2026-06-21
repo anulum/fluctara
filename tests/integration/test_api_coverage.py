@@ -2042,7 +2042,7 @@ class TestPresets:
             return
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
-        pid = r.json()["id"]
+        pid = r.json()["preset_id"]
 
         r2 = client.get(f"/api/v1/presets/{pid}")
         assert r2.status_code == 200

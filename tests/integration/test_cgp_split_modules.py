@@ -390,6 +390,11 @@ def test_split_endpoints_respect_wall_clock_budget() -> None:
         ("GET", "/api/v1/knowledge/categories", None),
         ("GET", "/api/v1/cgm/adaptation", None),
     ]
+    # Warm lazily-loaded resources (skyfield ephemeris, catalogue caches) once so
+    # the budget measures steady-state latency on a warm cache — as the docstring
+    # states — not one-time cold-start cost on a slow CI runner.
+    for method, path, body in probes:
+        c.get(path) if method == "GET" else c.post(path, json=body or {})
     for method, path, body in probes:
         start = time.perf_counter()
         r = c.get(path) if method == "GET" else c.post(path, json=body or {})

@@ -23,7 +23,12 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-    "fastapi>=0.135.3",
+    # Pinned below starlette 1.1: starlette 1.1 wraps included routers in
+    # `_IncludedRouter` objects so `app.routes` is no longer flat, which breaks
+    # route introspection across the app and the suite. Migrate to starlette 1.3
+    # + FastAPI 0.138 deliberately (see docs/internal/TODO.md) rather than float.
+    "fastapi>=0.135.3,<0.136",
+    "starlette>=1.0,<1.1",
     "uvicorn[standard]>=0.44.0",
     "pydantic>=2.10.0",
     "numpy>=1.26.0",
