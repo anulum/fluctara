@@ -26,8 +26,30 @@ def client():
     return c
 
 
+def _registered_paths(app) -> set[str]:
+    """Collect every route path, descending into nested router groups.
+
+    Newer Starlette/FastAPI wrap included routers in container objects that
+    carry their child routes in ``.routes`` instead of a flat ``.path``; walk
+    recursively so the assertions hold regardless of the installed version.
+    """
+    paths: set[str] = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path is not None:
+                paths.add(path)
+            children = getattr(route, "routes", None)
+            if children:
+                walk(children)
+
+    walk(app.routes)
+    return paths
+
+
 def test_routes_registered(client):
-    routes = {r.path for r in client.app.routes}
+    routes = _registered_paths(client.app)
     assert "/api/v1/biometrics/hrv/add" in routes
     assert "/api/v1/biometrics/hrv/analyze" in routes
     assert "/api/v1/biometrics/eeg/band_powers" in routes

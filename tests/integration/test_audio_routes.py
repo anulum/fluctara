@@ -14,8 +14,30 @@ through the NumPy fallback otherwise.
 from __future__ import annotations
 
 
+def _registered_paths(app) -> set[str]:
+    """Collect every route path, descending into nested router groups.
+
+    Newer Starlette/FastAPI wrap included routers in container objects that
+    carry their child routes in ``.routes`` instead of a flat ``.path``; walk
+    recursively so the assertions hold regardless of the installed version.
+    """
+    paths: set[str] = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path is not None:
+                paths.add(path)
+            children = getattr(route, "routes", None)
+            if children:
+                walk(children)
+
+    walk(app.routes)
+    return paths
+
+
 def test_audio_routes_registered(client):
-    routes = [r.path for r in client.app.routes]
+    routes = _registered_paths(client.app)
     assert "/api/v1/audio/binaural" in routes
     assert "/api/v1/audio/isochronic" in routes
     assert "/api/v1/audio/noise" in routes

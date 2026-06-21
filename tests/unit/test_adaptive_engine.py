@@ -262,9 +262,7 @@ class TestAdaptivePerformance:
         # suggest scans 50 candidates against the observation set; bound the set.
         eng = AdaptiveProtocolEngine()
         for i in range(30):
-            eng.record_session(
-                SessionRecord(params=self._PARAMS, peak_entrainment=0.5 + i * 0.01)
-            )
+            eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5 + i * 0.01))
         start = time.perf_counter()
         for _ in range(50):
             eng.suggest_next()

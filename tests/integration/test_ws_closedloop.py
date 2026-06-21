@@ -115,9 +115,9 @@ def test_ws_real_hrv_ingest_drives_a_frequency_update():
         for rr in rr_stream:
             ws.send_json({"action": "ingest", "data": {"hr_rr_ms": rr, "eeg_channels": eeg}})
             msg = ws.receive_json()
-            if msg["type"] == "adaptation" and str(
-                msg["event"]["action"]
-            ).startswith("adjust_frequency:"):
+            if msg["type"] == "adaptation" and str(msg["event"]["action"]).startswith(
+                "adjust_frequency:"
+            ):
                 freq = ws.receive_json()
                 assert freq["type"] == "frequency_update"
                 assert isinstance(freq["target_hz"], (int, float))

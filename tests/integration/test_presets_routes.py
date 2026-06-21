@@ -84,7 +84,8 @@ class TestPresetCrud:
 
     def test_deleting_a_builtin_preset_is_rejected(self, client: TestClient) -> None:
         builtin = next(
-            p for p in client.get("/api/v1/presets/").json()["presets"]
+            p
+            for p in client.get("/api/v1/presets/").json()["presets"]
             if p["created_by"] == "system"
         )
         resp = client.delete(f"/api/v1/presets/{builtin['preset_id']}")
