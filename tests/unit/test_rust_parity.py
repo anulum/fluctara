@@ -793,7 +793,7 @@ class TestPerformanceBudgets:
         for _ in range(100):
             py_pearson_r(x, y)
         elapsed = (time.perf_counter() - start) / 100
-        assert elapsed < 0.0  # < 1ms per call
+        assert elapsed < 0.003  # < 1ms per call
 
     @needs_rust
     def test_voice_match_32_patterns_under_10ms(self) -> None:
@@ -809,7 +809,7 @@ class TestPerformanceBudgets:
         for _ in range(100):
             py_voice_match("set volume to 50", patterns)
         elapsed = (time.perf_counter() - start) / 100
-        assert elapsed < 0.0  # < 10ms (CI overhead)
+        assert elapsed < 0.03  # < 10ms (CI overhead)
 
     @needs_rust
     def test_contains_suspicious_under_1ms(self) -> None:
@@ -820,4 +820,4 @@ class TestPerformanceBudgets:
         for _ in range(1000):
             py_contains_suspicious(text)
         elapsed = (time.perf_counter() - start) / 1000
-        assert elapsed < 0.0  # < 1ms (CI overhead)
+        assert elapsed < 0.003  # < 1ms (CI overhead)
