@@ -23,18 +23,21 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
-    # Pinned below starlette 1.1: starlette 1.1 wraps included routers in
-    # `_IncludedRouter` objects so `app.routes` is no longer flat, which breaks
-    # route introspection across the app and the suite. Migrate to starlette 1.3
-    # + FastAPI 0.138 deliberately (see docs/internal/TODO.md) rather than float.
-    "fastapi>=0.135.3,<0.136",
-    "starlette>=1.0,<1.1",
+    # starlette < 1.3.1 carries CVE-2026-54283 (form-limit DoS, high), -54282
+    # and -48817; 1.3.1 also restructures `app.routes` (included routers become
+    # `_IncludedRouter` wrappers), handled by tests/conftest.registered_paths.
+    "fastapi>=0.138",
+    "starlette>=1.3.1",
     "uvicorn[standard]>=0.44.0",
     "pydantic>=2.10.0",
     "numpy>=1.26.0",
     "structlog>=24.0.0",
     "httpx>=0.28.0",
     "skyfield>=1.49",
+    # Security-advisory floors for transitive dependencies (pip-audit):
+    "aiohttp>=3.14.1",
+    "idna>=3.15",
+    "urllib3>=2.7.0",
 ]
 
 [project.optional-dependencies]
@@ -43,6 +46,7 @@ all = [
     "soundfile>=0.12.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.14.0",
+    "mako>=1.3.12",  # security floor (CVE-2026-44307), pulled via alembic
     "websockets>=14.0",
     "bleak>=0.22.0",
     "brainflow>=5.12.0",
@@ -51,7 +55,7 @@ devices = [
     "brainflow>=5.12.0",
 ]
 dev = [
-    "pytest>=8.0",
+    "pytest>=9.0.3",  # security floor (GHSA for <9.0.3)
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",

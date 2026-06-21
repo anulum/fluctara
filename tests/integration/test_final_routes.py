@@ -13,6 +13,31 @@ import pytest
 
 from fluctara.scpn.ssgf import _HAS_RUST
 
+
+def _registered_paths(app) -> set:
+    """All registered route paths, descending into nested router groups.
+
+    Starlette >= 1.3 wraps included routers in `_IncludedRouter` objects that
+    expose their children via `.original_router.routes` rather than a flat
+    `.path`; walk recursively so route-registration checks are version-stable.
+    """
+    paths: set = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path is not None:
+                paths.add(path)
+            children = getattr(route, "routes", None) or getattr(
+                getattr(route, "original_router", None), "routes", None
+            )
+            if children:
+                walk(children)
+
+    walk(app.routes)
+    return paths
+
+
 # ---------------------------------------------------------------------------
 # api/v1/enterprise.py — lines 109, 119, 124-136, 146, 151-157, 174-176, 190-191
 # ---------------------------------------------------------------------------
@@ -311,7 +336,7 @@ class TestBiometricsRoutes:
 class TestProtocolRoutes:
     def test_protocol_info_route_exists(self, client):
         """Cover line 165 (delegates to ORM). Verify registration."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/protocols/info/{protocol_type}" in routes
 
     def test_iaf_from_eeg(self, client):
@@ -328,22 +353,22 @@ class TestProtocolRoutes:
     def test_pac_measure_route_exists(self, client):
         """Cover lines 202-213. Route has a known signature mismatch.
         Just verify the route is registered."""
-        routes = [r.path for r in client.app.routes]
+        routes = _registered_paths(client.app)
         assert "/api/v1/protocols/theta-gamma/pac" in routes
 
     def test_sessions_stop_route_exists(self, client):
         """Cover lines 305-308. Route uses ORM (needs DB). Verify registration."""
-        routes = [r.path for r in client.app.routes]
+        routes = _registered_paths(client.app)
         assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
 
 
 class TestANSRoutes:
     def test_ans_protocol_catalogue_route_exists(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/ans/protocols" in routes
 
     def test_ans_session_routes_exist(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/ans/session/start" in routes
         assert "/api/v1/ans/session/{session_id}/advance" in routes
         assert "/api/v1/ans/session/{session_id}/status" in routes
@@ -352,7 +377,7 @@ class TestANSRoutes:
 
 class TestLIFRoutes:
     def test_lif_routes_exist(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/lif/simulate-entrainment" in routes
         assert "/api/v1/lif/frequency-response" in routes
         assert "/api/v1/lif/brainwave-entrainment" in routes
@@ -360,7 +385,7 @@ class TestLIFRoutes:
 
 class TestChakraAssessmentSessionRoutes:
     def test_session_lifecycle_routes_exist(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/analytics/session/start" in routes
         assert "/api/v1/analytics/session/{session_id}" in routes
         assert "/api/v1/analytics/session/{session_id}/end" in routes
@@ -372,11 +397,11 @@ class TestChakraAssessmentSessionRoutes:
 
 class TestHRVExtrasRoutes:
     def test_hrv_scan_route_exists(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/hrv/scan" in routes
 
     def test_hrv_adjust_route_exists(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/hrv/adjust" in routes
 
 
@@ -454,7 +479,7 @@ class TestCollabRoutes:
 
     def test_routes_registered(self, client):
         """Cover collab route registration."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/collab/channels/{channel_id}/join" in routes
         assert "/api/v1/collab/channels/{channel_id}/leave" in routes
         assert "/api/v1/collab/channels/{channel_id}/archive" in routes
@@ -636,7 +661,7 @@ class TestPersonalizationRoutes:
 
     def test_questionnaire_routes_registered(self, client):
         """Cover lines 134-137. ORM-backed."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/personalization/questionnaires/{template_id}" in routes
         assert "/api/v1/personalization/questionnaires/responses" in routes
         assert "/api/v1/personalization/questionnaires/recommended-battery" in routes
@@ -722,7 +747,7 @@ class TestMultitenantRoutes:
 
     def test_routes_registered(self, client):
         """Cover lines 64, 76, 85-88, 99."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/tenants/{tenant_id}" in routes
         assert "/api/v1/tenants/{tenant_id}/members" in routes
 
@@ -737,7 +762,7 @@ class TestReportingRoutes:
 
     def test_routes_registered(self, client):
         """Cover reporting route registration — lines 84,92,99,107,115,127,143."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/reporting/reports/{report_id}" in routes
         assert "/api/v1/reporting/schedules/{schedule_id}" in routes
         assert "/api/v1/reporting/submissions" in routes
@@ -832,7 +857,7 @@ class TestDatacollectionRoutes:
 
     def test_routes_registered(self, client):
         """Cover lines 54-57, 129."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/data/consent" in routes
         assert "/api/v1/data/user" in routes
 
@@ -856,7 +881,7 @@ class TestImmersiveRoutes:
 
 class TestBodyAtlasRoutes:
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/body-atlas/chakras" in routes
         assert "/api/v1/body-atlas/meridians" in routes
         assert "/api/v1/body-atlas/acupoints" in routes
@@ -870,7 +895,7 @@ class TestBodyAtlasRoutes:
 
 class TestProfilesExportRoutes:
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/profiles/export" in routes
         assert "/api/v1/profiles/import" in routes
         assert "/api/v1/profiles/sections" in routes
@@ -1239,7 +1264,7 @@ class TestGamificationRoutes:
 
     def test_routes_registered(self, client):
         """Cover lines 169-170, 208, 220-221, 310, 318."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/gamification/achievements/user" in routes
         assert "/api/v1/gamification/skill-trees/{tree}" in routes
         assert "/api/v1/gamification/skill-trees/unlock" in routes
@@ -1255,7 +1280,7 @@ class TestProgressRoutes:
     """Progress routes are compatibility wrappers over gamification and analytics."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/progress/summary" in routes
         assert "/api/v1/progress/achievements" in routes
         assert "/api/v1/progress/level" in routes
@@ -1270,7 +1295,7 @@ class TestVisualRoutes:
     """Visual entrainment routes are controller-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/visual/configure" in routes
         assert "/api/v1/visual/sync" in routes
         assert "/api/v1/visual/patterns" in routes
@@ -1285,7 +1310,7 @@ class TestAnalyticsChartsRoutes:
     """Analytics charts routes are dashboard wrappers. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/analytics/charts" in routes
         assert "/api/v1/analytics/charts/available" in routes
         assert "/api/v1/analytics/users/{user_id}/metrics" in routes
@@ -1302,7 +1327,7 @@ class TestMarketplaceRoutes:
 
     def test_routes_registered(self, client):
         """Cover lines 100, 112, 120, 162, 173, 190."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/marketplace/plugins" in routes
         assert "/api/v1/marketplace/plugins/{plugin_id}" in routes
         assert "/api/v1/marketplace/plugins/{plugin_id}/versions" in routes
@@ -1426,7 +1451,7 @@ class TestPrivacyRoutes:
 
     def test_routes_registered(self, client):
         """Cover lines 39, 44, 53-54, 65."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/privacy/consent" in routes
         assert "/api/v1/privacy/consent" in routes
         assert "/api/v1/privacy/consent/withdraw/{purpose}" in routes
@@ -1478,7 +1503,7 @@ class TestOnboardingRoutes:
 
     def test_routes_registered(self, client):
         """Cover line 52."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/onboarding/process" in routes
 
 
@@ -1515,7 +1540,7 @@ class TestContentRoutes:
 
     def test_routes_registered(self, client):
         """Cover line 63."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         assert "/api/v1/content/items/{content_id}" in routes
 
 
@@ -1528,7 +1553,7 @@ class TestNotificationsRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/notifications")]
         assert len(matching) > 0
 
@@ -1542,7 +1567,7 @@ class TestAnalyticsRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/analytics")]
         assert len(matching) > 0
 
@@ -1556,7 +1581,7 @@ class TestFNIRSRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/fnirs")]
         assert len(matching) > 0
 
@@ -1568,7 +1593,7 @@ class TestFNIRSRoutes:
 
 class TestIntelligenceRoutes:
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/intelligence")]
         assert len(matching) > 0
 
@@ -1580,7 +1605,7 @@ class TestIntelligenceRoutes:
 
 class TestCosmicRoutes:
     def test_cosmic_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/cosmic")]
         assert len(matching) > 0
 
@@ -1594,7 +1619,7 @@ class TestResearchRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if r.startswith("/api/v1/research")]
         assert len(matching) > 0
 
@@ -1608,7 +1633,7 @@ class TestResearchCollabRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/researchcollab" in r]
         assert len(matching) > 0
 
@@ -1622,7 +1647,7 @@ class TestClinicalCertRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/clinicalcert" in r]
         assert len(matching) > 0
 
@@ -1636,7 +1661,7 @@ class TestClinicalValidationRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/clinicalvalidation" in r]
         assert len(matching) > 0
 
@@ -1650,7 +1675,7 @@ class TestAdvancedAIRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/advancedai" in r]
         assert len(matching) > 0
 
@@ -1662,7 +1687,7 @@ class TestAdvancedAIRoutes:
 
 class TestCGPRoutes:
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/cgp" in r]
         assert len(matching) > 0
 
@@ -1675,7 +1700,7 @@ class TestCGPRoutes:
 class TestCommunityRoutes:
     def test_routes_registered(self, client):
         """Community routes. Some are ORM-backed."""
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/community" in r]
         assert len(matching) > 0
 
@@ -1689,7 +1714,7 @@ class TestTemporalRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/temporal" in r]
         assert len(matching) > 0
 
@@ -1703,7 +1728,7 @@ class TestPresetsRoutes:
     """ORM-backed. Verify route registration."""
 
     def test_routes_registered(self, client):
-        routes = {r.path for r in client.app.routes}
+        routes = _registered_paths(client.app)
         matching = [r for r in routes if "/presets" in r]
         assert len(matching) > 0
 

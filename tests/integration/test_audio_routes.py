@@ -28,7 +28,9 @@ def _registered_paths(app) -> set[str]:
             path = getattr(route, "path", None)
             if path is not None:
                 paths.add(path)
-            children = getattr(route, "routes", None)
+            children = getattr(route, "routes", None) or getattr(
+                getattr(route, "original_router", None), "routes", None
+            )
             if children:
                 walk(children)
 

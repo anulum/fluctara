@@ -18,6 +18,30 @@ from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
 
+def _registered_paths(app) -> set:
+    """All registered route paths, descending into nested router groups.
+
+    Starlette >= 1.3 wraps included routers in `_IncludedRouter` objects whose
+    children hang off `.original_router.routes`, so `app.routes` is no longer a
+    flat list of `APIRoute`s; walk recursively for a version-stable count.
+    """
+    paths: set = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path is not None:
+                paths.add(path)
+            children = getattr(route, "routes", None) or getattr(
+                getattr(route, "original_router", None), "routes", None
+            )
+            if children:
+                walk(children)
+
+    walk(app.routes)
+    return paths
+
+
 def test_create_app_succeeds() -> None:
     from fluctara.server import create_app
 
@@ -29,7 +53,7 @@ def test_create_app_has_routes() -> None:
     from fluctara.server import create_app
 
     app = create_app()
-    routes = len(app.routes)
+    routes = len(_registered_paths(app))
     assert routes >= 700, f"expected >=700 routes, got {routes}"
 
 
@@ -831,7 +855,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
 def test_registry_load_produces_all_routers() -> None:
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
-    assert len(ROUTERS) == 173, f"expected 173 REST routers, got {len(ROUTERS)}"
+    assert len(ROUTERS) == 174, f"expected 174 REST routers, got {len(ROUTERS)}"
     assert len(WS_ROUTERS) == 15, f"expected 15 WS routers, got {len(WS_ROUTERS)}"
     for lazy in ROUTERS + WS_ROUTERS:
         router = lazy.load()

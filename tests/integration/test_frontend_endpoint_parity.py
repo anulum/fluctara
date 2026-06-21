@@ -159,12 +159,26 @@ def _extract_frontend_calls(text: str) -> dict[tuple[str, str], str]:
     return calls
 
 
+def _iter_api_routes(routes):
+    """Yield every APIRoute, descending into Starlette >= 1.3 router wrappers.
+
+    Included routers are no longer flattened into `app.routes`; their APIRoutes
+    hang off `.original_router.routes`, so recurse to find them all.
+    """
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+        children = getattr(route, "routes", None) or getattr(
+            getattr(route, "original_router", None), "routes", None
+        )
+        if children:
+            yield from _iter_api_routes(children)
+
+
 def _backend_routes() -> set[tuple[str, str]]:
     app = create_app()
     routes: set[tuple[str, str]] = set()
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    for route in _iter_api_routes(app.routes):
         if not route.path.startswith("/api/v1/"):
             continue
         normalized = _normalise_path(route.path)

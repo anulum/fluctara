@@ -9,8 +9,32 @@
 from __future__ import annotations
 
 
+def _registered_paths(app) -> set:
+    """All registered route paths, descending into nested router groups.
+
+    Starlette >= 1.3 wraps included routers in `_IncludedRouter` objects that
+    expose their children via `.original_router.routes` rather than a flat
+    `.path`; walk recursively so route-registration checks are version-stable.
+    """
+    paths: set = set()
+
+    def walk(routes) -> None:
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path is not None:
+                paths.add(path)
+            children = getattr(route, "routes", None) or getattr(
+                getattr(route, "original_router", None), "routes", None
+            )
+            if children:
+                walk(children)
+
+    walk(app.routes)
+    return paths
+
+
 def test_chaos_route_registered(client):
-    routes = [r.path for r in client.app.routes]
+    routes = _registered_paths(client.app)
     assert "/api/v1/audio/chaos" in routes
 
 
