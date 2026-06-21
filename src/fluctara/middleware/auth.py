@@ -27,6 +27,9 @@ _ENTERPRISE_IDS: frozenset[str] = frozenset(
 EXEMPT_PREFIXES = (
     "/health",
     "/api/v1/auth/",
+    # Audio stream is authorised by its own short-lived signed query-param token
+    # (HTML5 <audio> cannot send a Bearer header); validated inside the endpoint.
+    "/api/v1/stream/audio",
     "/api/v1/entrainment/protocols",
     "/api/v1/entrainment/bands",
     "/api/v1/membership/tiers",

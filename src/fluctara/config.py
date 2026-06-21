@@ -37,6 +37,8 @@ class FluctaraConfig:
     auth_secret: str | None = None
     trusted_proxies: frozenset[str] = field(default_factory=frozenset)
     privacy_hmac_key: str | None = None
+    stream_token_secret: str | None = None
+    stream_token_ttl_seconds: int = 21600
 
 
 def _default_origins() -> list[str]:
@@ -64,4 +66,6 @@ def load_config() -> FluctaraConfig:
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
         trusted_proxies=proxies,
         privacy_hmac_key=os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY"),
+        stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
+        stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
     )

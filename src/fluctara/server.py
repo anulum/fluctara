@@ -56,6 +56,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         description="Consciousness-grade audio entrainment engine",
     )
 
+    # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
+    # Falls back to the Bearer secret when a dedicated one is not configured.
+    app.state.stream_secret = cfg.stream_token_secret or _AUTH_SECRET
+    app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
+
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)

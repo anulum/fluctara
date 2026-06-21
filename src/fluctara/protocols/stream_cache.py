@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Stream cache
+"""On-disk cache of rendered protocol WAVs for Range-served streaming.
+
+A full-length session (up to an hour) is hundreds of megabytes, and an
+``<audio>`` element issues several Range requests across playback. Rendering
+once to a file and serving it via a Range-aware response keeps memory bounded
+and makes seeking work. Files are keyed by their exact render parameters, so
+identical requests reuse the same file; stale files are pruned by age.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import tempfile
+import time
+from pathlib import Path
+from typing import Literal
+
+from fluctara.protocols.templates import render_protocol_template_wav
+
+
+def cache_dir() -> Path:
+    """Resolve (and create) the stream cache directory."""
+    base = os.environ.get("FLUCTARA_STREAM_CACHE_DIR") or os.path.join(
+        tempfile.gettempdir(), "fluctara_stream_cache"
+    )
+    path = Path(base)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _key(
+    protocol_id: str,
+    duration_s: float | None,
+    sample_rate: int,
+    bit_depth: Literal[16, 24, 32],
+    amplitude_scale: float,
+) -> str:
+    raw = f"{protocol_id}|{duration_s}|{sample_rate}|{bit_depth}|{amplitude_scale}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def render_to_cache(
+    protocol_id: str,
+    *,
+    duration_s: float | None,
+    sample_rate: int,
+    bit_depth: Literal[16, 24, 32],
+    amplitude_scale: float,
+) -> Path:
+    """Render the protocol WAV to a cache file (or reuse it) and return its path.
+
+    Raises ``KeyError`` for an unknown protocol id.
+    """
+    cache = cache_dir()
+    path = cache / f"{_key(protocol_id, duration_s, sample_rate, bit_depth, amplitude_scale)}.wav"
+    if path.exists() and path.stat().st_size > 0:
+        os.utime(path, None)  # refresh mtime so an in-use file survives pruning
+        return path
+    wav = render_protocol_template_wav(
+        protocol_id,
+        duration_s=duration_s,
+        sample_rate=sample_rate,
+        bit_depth=bit_depth,
+        amplitude_scale=amplitude_scale,
+    )
+    fd, tmp_name = tempfile.mkstemp(dir=str(cache), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(wav)
+        os.replace(tmp_name, path)  # atomic publish
+    except OSError:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
+    return path
+
+
+def prune_cache(max_age_s: float) -> int:
+    """Delete cache files older than ``max_age_s``; return how many were removed."""
+    cache = cache_dir()
+    now = time.time()
+    removed = 0
+    for entry in cache.glob("*.wav"):
+        try:
+            if now - entry.stat().st_mtime > max_age_s:
+                entry.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed

@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Stream tokens tests
+"""Tests for short-lived signed audio-stream tokens."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import time
+
+import pytest
+
+from fluctara.platform.stream_tokens import create_stream_token, verify_stream_token
+
+_SECRET = "stream-secret-xyz"
+
+
+def _make(secret: str = _SECRET, **overrides: object) -> str:
+    params = {
+        "protocol_id": "deep_sleep_induction",
+        "duration_s": 300.0,
+        "sample_rate": 44100,
+        "bit_depth": 16,
+        "amplitude_scale": 1.0,
+        "ttl_s": 3600,
+    }
+    params.update(overrides)
+    return create_stream_token(secret, **params)  # type: ignore[arg-type]
+
+
+def _sign(payload: dict[str, object], secret: str = _SECRET) -> str:
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+    return f"{payload_b64}.{sig}"
+
+
+class TestRoundtrip:
+    def test_valid_token_returns_render_params(self) -> None:
+        claims = verify_stream_token(_make(), _SECRET)
+        assert claims is not None
+        assert claims["protocol_id"] == "deep_sleep_induction"
+        assert claims["duration_s"] == 300.0
+        assert claims["sample_rate"] == 44100
+        assert claims["bit_depth"] == 16
+        assert claims["amplitude_scale"] == 1.0
+        assert claims["exp"] > time.time()
+
+    def test_none_duration_round_trips_as_none(self) -> None:
+        claims = verify_stream_token(_make(duration_s=None), _SECRET)
+        assert claims is not None
+        assert claims["duration_s"] is None
+
+
+class TestRejection:
+    def test_expired_token_is_rejected(self) -> None:
+        assert verify_stream_token(_make(ttl_s=-1), _SECRET) is None
+
+    def test_wrong_secret_is_rejected(self) -> None:
+        assert verify_stream_token(_make(), "other-secret") is None
+
+    def test_tampered_signature_is_rejected(self) -> None:
+        token = _make()
+        body, _sig = token.split(".")
+        assert verify_stream_token(f"{body}.deadbeef", _SECRET) is None
+
+    def test_malformed_token_is_rejected(self) -> None:
+        assert verify_stream_token("no-dot-here", _SECRET) is None
+        assert verify_stream_token("too.many.parts", _SECRET) is None
+
+    def test_non_json_payload_is_rejected(self) -> None:
+        payload_b64 = base64.urlsafe_b64encode(b"not-json").decode().rstrip("=")
+        sig = hmac.new(_SECRET.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+        assert verify_stream_token(f"{payload_b64}.{sig}", _SECRET) is None
+
+    def test_missing_field_is_rejected(self) -> None:
+        token = _sign({"dur": 1.0, "sr": 44100, "bd": 16, "amp": 1.0, "exp": int(time.time()) + 60})
+        assert verify_stream_token(token, _SECRET) is None
+
+    def test_non_numeric_field_is_rejected(self) -> None:
+        token = _sign(
+            {
+                "pid": "x",
+                "dur": "abc",
+                "sr": 44100,
+                "bd": 16,
+                "amp": 1.0,
+                "exp": int(time.time()) + 60,
+            }
+        )
+        assert verify_stream_token(token, _SECRET) is None
+
+
+@pytest.mark.parametrize("bit_depth", [16, 24, 32])
+def test_bit_depth_preserved(bit_depth: int) -> None:
+    claims = verify_stream_token(_make(bit_depth=bit_depth), _SECRET)
+    assert claims is not None
+    assert claims["bit_depth"] == bit_depth
