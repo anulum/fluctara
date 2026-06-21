@@ -285,6 +285,7 @@ class TestBreathSessionLifecycle:
 class TestCoherenceComputation:
     """Rust delegation and the pure-Python RMSSD/SDNN fallback must agree in range."""
 
+    @pytest.mark.skipif(not breath_pacer._HAS_RUST, reason="requires the Rust extension")
     def test_rust_path_active_and_bounded(self):
         assert breath_pacer._HAS_RUST is True
         score = _compute_coherence([700.0, 750.0, 800.0, 850.0, 900.0])

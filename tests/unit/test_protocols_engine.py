@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
+from fluctara.protocols import engine
 from fluctara.protocols.engine import (
     ClinicalProtocolEngine,
     CoherenceLevel,
@@ -233,6 +236,7 @@ class TestNumpyFallbackPath:
         assert result["rust_accelerated"] is False
         assert result["protocol"] == "notched_music"
 
+    @pytest.mark.skipif(not engine._HAS_RUST, reason="requires the Rust extension")
     def test_rust_and_numpy_share_structure(self):
         rust = ClinicalProtocolEngine(sample_rate=4410).generate_gamma(0.2)
         numpy_result = _numpy_engine().generate_gamma(0.2)

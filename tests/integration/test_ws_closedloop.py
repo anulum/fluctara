@@ -8,12 +8,20 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.ws.closedloop as ws_closedloop_mod
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+try:  # the closed-loop biometrics + adaptation engines are Rust-backed
+    import fluctara_engine  # noqa: F401
+
+    _HAS_RUST = True
+except ImportError:  # pragma: no cover - exercised only in no-Rust CI jobs
+    _HAS_RUST = False
 
 _token = None
 
@@ -87,6 +95,7 @@ def test_ws_ingest_rejects_non_dict_data():
         assert "object" in resp["msg"]
 
 
+@pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
 def test_ws_start_configures_biometrics_engine():
     """`start` wires the biometrics engine so ingested HRV can drive the rules."""
     client = _fresh_client()
@@ -100,7 +109,8 @@ def test_ws_start_configures_biometrics_engine():
         assert status["has_loop"] is True
 
 
-def test_ws_real_hrv_ingest_drives_a_frequency_update():
+@pytest.mark.skipif(not _HAS_RUST, reason="requires the Rust extension")
+def test_ws_real_biometrics_hrv_drives_a_frequency_update():
     """End-to-end over the real Rust engine: a started session fed a stream of
     RR intervals (plus EEG) computes HRV, runs the adaptation rules, and emits
     at least one typed `frequency_update` with a numeric target."""

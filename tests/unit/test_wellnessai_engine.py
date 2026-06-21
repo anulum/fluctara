@@ -268,6 +268,7 @@ class TestPredictiveModel:
 class TestRiskAssessor:
     """Weighted-dot-product score plus threshold classification, with Rust parity."""
 
+    @pytest.mark.skipif(not wellness_engine._HAS_RUST, reason="requires the Rust extension")
     def test_quick_risk_score_rust_active_and_bounded(self):
         assert wellness_engine._HAS_RUST is True
         score = RiskAssessor.quick_risk_score([0.8, 0.6, 0.4], [0.3, 0.3, 0.4])

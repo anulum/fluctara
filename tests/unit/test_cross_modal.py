@@ -278,6 +278,7 @@ class TestPythonFallbacks:
 class TestPhaseLockingValue:
     """The PLV is Rust-only and raises a clear error when the engine is absent."""
 
+    @pytest.mark.skipif(not cross_modal._HAS_RUST, reason="requires the Rust extension")
     def test_plv_rust_bounded(self):
         plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert 0.0 <= plv <= 1.0

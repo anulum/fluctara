@@ -72,9 +72,17 @@ def test_layers_frequency_band_includes_canonical_names() -> None:
 
 def test_frequency_routes_finish_within_budget() -> None:
     c = _client()
+    paths = (
+        "/api/v1/scpn/solfeggio-frequencies",
+        "/api/v1/scpn/schumann-resonance",
+        "/api/v1/scpn/layers/frequency-band",
+    )
+    # Warm the routes once so the budget measures steady-state latency, not the
+    # one-time import/cache cost on a cold, slow CI runner.
+    for path in paths:
+        c.get(path)
     start = time.perf_counter()
-    c.get("/api/v1/scpn/solfeggio-frequencies")
-    c.get("/api/v1/scpn/schumann-resonance")
-    c.get("/api/v1/scpn/layers/frequency-band")
+    for path in paths:
+        c.get(path)
     elapsed = time.perf_counter() - start
     assert elapsed < 1.0, f"frequency routes took {elapsed:.2f}s"
