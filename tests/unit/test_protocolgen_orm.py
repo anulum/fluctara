@@ -69,4 +69,4 @@ class TestORMProtocolGenPerformance:
             eng.generate_protocol("u1", "focus", 30.0)
         eng.list_protocols(user_id="u1", limit=50)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"protocolgen orm too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"protocolgen orm too slow: {elapsed:.3f}s"

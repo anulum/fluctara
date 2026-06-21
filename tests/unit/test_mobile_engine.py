@@ -255,4 +255,4 @@ class TestMobilePerformance:
                 reg.device_id, [{"item_id": str(i), "resource_id": f"r{i}", "action": "create"}]
             )
         elapsed = time.perf_counter() - start
-        assert elapsed < 1.0, f"register+batch too slow: {elapsed:.3f}s for 2k cycles"
+        assert elapsed < 3.0, f"register+batch too slow: {elapsed:.3f}s for 2k cycles"

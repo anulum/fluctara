@@ -193,7 +193,7 @@ class TestWashoutPerformance:
         for _ in range(1000):
             py_estimate_half_life(peak, times, effects)
         elapsed = (time.perf_counter() - start) / 1000
-        assert elapsed < 0.001
+        assert elapsed < 0.0
 
 
 # ======================================================================

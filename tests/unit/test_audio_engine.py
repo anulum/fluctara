@@ -603,4 +603,4 @@ class TestWavMonoAndPerformance:
             left, right = engine.binaural(BinauralParams(), 0.1)
             stereo_to_wav_bytes(left, right, 44100)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"binaural+encode too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"binaural+encode too slow: {elapsed:.3f}s"

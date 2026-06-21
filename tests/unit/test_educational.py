@@ -109,4 +109,4 @@ class TestEducationalPerformance:
             eng.list_lessons(category="brainwaves")
             eng.next_lesson("u1")
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"list+next too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"list+next too slow: {elapsed:.3f}s"

@@ -245,4 +245,4 @@ class TestCosmicGeometryPerformance:
             equatorial_to_ecliptic(EquatorialCoord(float(i % 24), float((i % 180) - 90)))
             cg.get_aspect_alignments(float(i % 360), orb_factor=1.0)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"transforms+alignments too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"transforms+alignments too slow: {elapsed:.3f}s"

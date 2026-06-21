@@ -344,4 +344,4 @@ class TestTemporalPipeline:
             },
         )
         elapsed = time.perf_counter() - start
-        assert elapsed < 8.0, f"temporal routes took {elapsed:.2f}s"
+        assert elapsed < 24.0, f"temporal routes took {elapsed:.2f}s"

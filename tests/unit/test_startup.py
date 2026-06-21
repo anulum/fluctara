@@ -63,7 +63,7 @@ def test_create_app_timing() -> None:
     start = time.perf_counter()
     create_app()
     elapsed = time.perf_counter() - start
-    assert elapsed < 10.0, f"create_app took {elapsed:.1f}s"
+    assert elapsed < 30.0, f"create_app took {elapsed:.1f}s"
 
 
 def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:

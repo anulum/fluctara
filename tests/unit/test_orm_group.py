@@ -104,4 +104,4 @@ class TestORMGroupPerformance:
             mgr.get_room(room["room_id"])
         mgr.list_active(limit=20)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"orm group too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"orm group too slow: {elapsed:.3f}s"

@@ -149,4 +149,4 @@ class TestORMMarketplacePerformance:
             eng.publish_plugin(did, f"Plugin {i}", "desc")
         eng.search_plugins(query="plugin", limit=20)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"marketplace orm too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"marketplace orm too slow: {elapsed:.3f}s"

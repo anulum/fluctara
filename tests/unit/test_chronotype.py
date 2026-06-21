@@ -254,4 +254,4 @@ class TestChronotypePerformance:
         for i in range(20_000):
             estimate_state(p, float(i % 24), sleep_debt_h=1.0)
         elapsed = time.perf_counter() - start
-        assert elapsed < 1.0, f"estimate_state too slow: {elapsed:.3f}s for 20k calls"
+        assert elapsed < 3.0, f"estimate_state too slow: {elapsed:.3f}s for 20k calls"

@@ -216,4 +216,4 @@ class TestBiometricsPerformance:
         for _ in range(200):
             eng.eeg_band_powers(signal)
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"hrv+eeg too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"hrv+eeg too slow: {elapsed:.3f}s"

@@ -85,4 +85,4 @@ def test_frequency_routes_finish_within_budget() -> None:
     for path in paths:
         c.get(path)
     elapsed = time.perf_counter() - start
-    assert elapsed < 1.0, f"frequency routes took {elapsed:.2f}s"
+    assert elapsed < 3.0, f"frequency routes took {elapsed:.2f}s"

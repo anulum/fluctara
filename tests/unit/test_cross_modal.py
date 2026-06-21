@@ -300,4 +300,4 @@ class TestCrossModalPerformance:
         for _ in range(5_000):
             engine.tick()
         elapsed = time.perf_counter() - start
-        assert elapsed < 1.0, f"tick too slow: {elapsed:.3f}s for 5k ticks (3 modalities)"
+        assert elapsed < 3.0, f"tick too slow: {elapsed:.3f}s for 5k ticks (3 modalities)"

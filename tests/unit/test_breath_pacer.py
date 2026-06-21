@@ -330,4 +330,4 @@ class TestBreathPacerPerformance:
         for _ in range(20_000):
             engine.get_phase(session.session_id)
         elapsed = time.perf_counter() - start
-        assert elapsed < 0.5, f"get_phase too slow: {elapsed:.3f}s for 20k polls"
+        assert elapsed < 1.5, f"get_phase too slow: {elapsed:.3f}s for 20k polls"

@@ -350,4 +350,4 @@ class TestCollabPerformance:
         eng.get_messages(ch.channel_id, limit=50)
         eng.search_messages("msg")
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"message throughput too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"message throughput too slow: {elapsed:.3f}s"

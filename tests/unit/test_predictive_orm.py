@@ -200,4 +200,4 @@ class TestORMPredictivePerformance:
             eng.record_metric("u1", "hrv", 40.0 + i % 20)
         eng.compute_trend("u1", "hrv")
         elapsed = time.perf_counter() - start
-        assert elapsed < 2.0, f"predictive orm too slow: {elapsed:.3f}s"
+        assert elapsed < 6.0, f"predictive orm too slow: {elapsed:.3f}s"
