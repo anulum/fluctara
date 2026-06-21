@@ -29,7 +29,11 @@ class ClosedLoopCoordinator:
 
     MAX_HISTORY = 200
 
-    def __init__(self) -> None:
+    #: Entrainment beat band the adapted frequency is clamped to (Hz).
+    MIN_HZ = 0.5
+    MAX_HZ = 40.0
+
+    def __init__(self, base_frequency: float = 10.0) -> None:
         self._evs: Any = None
         self._bio: Any = None
         self._loop: Any = None
@@ -37,10 +41,17 @@ class ClosedLoopCoordinator:
         self._running = False
         self._start_time: float | None = None
         self._history: list[dict[str, Any]] = []
+        self._base_frequency = base_frequency
+        self._target_frequency = base_frequency
         self._lock = threading.Lock()
 
     def configure(
-        self, evs: Any = None, bio: Any = None, loop_engine: Any = None, entrainment: Any = None
+        self,
+        evs: Any = None,
+        bio: Any = None,
+        loop_engine: Any = None,
+        entrainment: Any = None,
+        base_frequency: float | None = None,
     ) -> None:
         with self._lock:
             if evs is not None:
@@ -51,11 +62,16 @@ class ClosedLoopCoordinator:
                 self._loop = loop_engine
             if entrainment is not None:
                 self._entrainment = entrainment
+            if base_frequency is not None:
+                self._base_frequency = base_frequency
+                self._target_frequency = base_frequency
 
     def start(self) -> None:
         with self._lock:
             self._running = True
             self._start_time = time.monotonic()
+            # Each session adapts outward from the configured base frequency.
+            self._target_frequency = self._base_frequency
 
     def stop(self) -> None:
         with self._lock:
@@ -133,6 +149,7 @@ class ClosedLoopCoordinator:
                 "has_loop": self._loop is not None,
                 "has_entrainment": self._entrainment is not None,
                 "adaptation_count": len(self._history),
+                "target_frequency": self._target_frequency,
             }
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:
@@ -154,10 +171,27 @@ class ClosedLoopCoordinator:
             m.extend([0.0, 0.0])
         return m
 
+    def _apply_frequency_delta(self, delta: float) -> float:
+        """Apply an adjustment delta to the running target, clamped to the band."""
+        with self._lock:
+            self._target_frequency = max(
+                self.MIN_HZ, min(self.MAX_HZ, self._target_frequency + delta)
+            )
+            return round(self._target_frequency, 3)
+
     def _interpret_outcomes(self, outcomes: list[dict[str, Any]]) -> str:
+        # Explicit outcome schema (e.g. orchestration rules that name an action).
         for o in outcomes:
             if o.get("action") == "adjust_frequency":
                 return f"adjust_frequency:{o.get('value', 0)}"
             if o.get("action") == "switch_protocol":
                 return f"switch_protocol:{o.get('protocol_id', 'unknown')}"
+        # Rust AdaptationEngine schema: {rule_name, param_index, adjustment,
+        # confidence}. param_index 0 is the entrainment frequency; apply the
+        # highest-confidence adjustment as a delta on the running target.
+        freq = [o for o in outcomes if o.get("param_index") == 0 and "adjustment" in o]
+        if freq:
+            best = max(freq, key=lambda o: o.get("confidence", 0.0))
+            target = self._apply_frequency_delta(float(best.get("adjustment", 0.0)))
+            return f"adjust_frequency:{target}"
         return "no_action"

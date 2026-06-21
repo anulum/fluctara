@@ -87,6 +87,44 @@ def test_ws_ingest_rejects_non_dict_data():
         assert "object" in resp["msg"]
 
 
+def test_ws_start_configures_biometrics_engine():
+    """`start` wires the biometrics engine so ingested HRV can drive the rules."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "start"})
+        started = ws.receive_json()
+        assert started["type"] == "started"
+        ws.send_json({"action": "status"})
+        status = ws.receive_json()
+        assert status["has_bio"] is True
+        assert status["has_loop"] is True
+
+
+def test_ws_real_hrv_ingest_drives_a_frequency_update():
+    """End-to-end over the real Rust engine: a started session fed a stream of
+    RR intervals (plus EEG) computes HRV, runs the adaptation rules, and emits
+    at least one typed `frequency_update` with a numeric target."""
+    client = _fresh_client()
+    eeg = [[0.01 * ((i % 17) - 8) for i in range(300)]]
+    # A spread of RR intervals so the HRV analyser has enough beats to score.
+    rr_stream = [760.0, 1080.0, 720.0, 1100.0, 690.0, 1010.0, 880.0, 940.0, 700.0, 1120.0]
+    updates: list[float] = []
+    with client.websocket_connect(_ws_url("/ws/closedloop")) as ws:
+        ws.send_json({"action": "start"})
+        assert ws.receive_json()["type"] == "started"
+        for rr in rr_stream:
+            ws.send_json({"action": "ingest", "data": {"hr_rr_ms": rr, "eeg_channels": eeg}})
+            msg = ws.receive_json()
+            if msg["type"] == "adaptation" and str(
+                msg["event"]["action"]
+            ).startswith("adjust_frequency:"):
+                freq = ws.receive_json()
+                assert freq["type"] == "frequency_update"
+                assert isinstance(freq["target_hz"], (int, float))
+                updates.append(freq["target_hz"])
+    assert updates, "HRV ingestion did not produce any frequency_update"
+
+
 def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch):
     """When the coordinator yields `adjust_frequency:X`, the WS emits a
     typed `frequency_update` message in addition to the raw adaptation

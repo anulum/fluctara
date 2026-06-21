@@ -31,10 +31,10 @@ def _lazy_coordinator() -> ClosedLoopCoordinator:
 def start_closedloop() -> Any:
     coord = _lazy_coordinator()
     try:
-        from fluctara.biometrics.engine import ClosedLoopEngine
+        from fluctara.biometrics.engine import BiometricsEngine, ClosedLoopEngine
 
-        loop = ClosedLoopEngine()
-        coord.configure(loop_engine=loop)
+        # Configure both engines so ingested HRV/EEG actually drive the rules.
+        coord.configure(loop_engine=ClosedLoopEngine(), bio=BiometricsEngine())
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
     coord.start()

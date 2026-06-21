@@ -126,3 +126,76 @@ def test_status_reflects_state():
     assert c.status()["running"] is True
     c.stop()
     assert c.status()["running"] is False
+
+
+def _outcome(param_index: int, adjustment: float, confidence: float, name: str = "r"):
+    """One Rust AdaptationEngine outcome dict."""
+    return {
+        "rule_name": name,
+        "param_index": param_index,
+        "adjustment": adjustment,
+        "confidence": confidence,
+    }
+
+
+def _freq_loop(*outcomes):
+    """A mock loop engine yielding the Rust AdaptationEngine outcome schema."""
+    loop = MagicMock()
+    loop.evaluate_rules = MagicMock(return_value=list(outcomes))
+    return loop
+
+
+def test_rust_schema_outcome_adjusts_target_frequency():
+    c = ClosedLoopCoordinator(base_frequency=10.0)
+    c.configure(loop_engine=_freq_loop(_outcome(0, 2.5, 0.9)))
+    c.start()
+    event = c.on_data({"eeg_channels": [[0.1]]})
+    assert event["action"] == "adjust_frequency:12.5"
+    assert c.status()["target_frequency"] == 12.5
+
+
+def test_frequency_clamped_to_band():
+    c = ClosedLoopCoordinator(base_frequency=10.0)
+    c.configure(loop_engine=_freq_loop(_outcome(0, -100.0, 1.0)))
+    c.start()
+    event = c.on_data({"eeg_channels": [[0.1]]})
+    assert event["action"] == f"adjust_frequency:{ClosedLoopCoordinator.MIN_HZ}"
+
+
+def test_highest_confidence_frequency_outcome_wins():
+    c = ClosedLoopCoordinator(base_frequency=10.0)
+    c.configure(
+        loop_engine=_freq_loop(
+            _outcome(0, 1.0, 0.2, "weak"),
+            _outcome(0, 4.0, 0.95, "strong"),
+        )
+    )
+    c.start()
+    event = c.on_data({"eeg_channels": [[0.1]]})
+    assert event["action"] == "adjust_frequency:14.0"
+
+
+def test_non_frequency_param_index_yields_no_action():
+    c = ClosedLoopCoordinator()
+    c.configure(loop_engine=_freq_loop(_outcome(1, 2.0, 1.0, "amp")))
+    c.start()
+    event = c.on_data({"eeg_channels": [[0.1]]})
+    assert event["action"] == "no_action"
+
+
+def test_start_resets_target_to_base():
+    c = ClosedLoopCoordinator(base_frequency=10.0)
+    c.configure(loop_engine=_freq_loop(_outcome(0, 3.0, 1.0)))
+    c.start()
+    c.on_data({"eeg_channels": [[0.1]]})
+    assert c.status()["target_frequency"] == 13.0
+    c.stop()
+    c.start()
+    assert c.status()["target_frequency"] == 10.0
+
+
+def test_configure_sets_base_frequency():
+    c = ClosedLoopCoordinator()
+    c.configure(base_frequency=6.0)
+    c.start()
+    assert c.status()["target_frequency"] == 6.0
