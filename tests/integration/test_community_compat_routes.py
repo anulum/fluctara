@@ -497,10 +497,14 @@ class TestSessions:
 
     def test_join(self, client: TestClient) -> None:
         s = _create_session(client)
-        body = _as("bob").post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/join",
-            json={"user_name": "Bob"},
-        ).json()
+        body = (
+            _as("bob")
+            .post(
+                f"/api/v3/community/sessions/{s['session']['session_id']}/join",
+                json={"user_name": "Bob"},
+            )
+            .json()
+        )
         assert body["status"] == "joined"
         assert body["session"]["participant_count"] == 2
 
@@ -546,10 +550,14 @@ class TestSessions:
 
     def test_leave_not_in_session(self, client: TestClient) -> None:
         s = _create_session(client)
-        body = _as("ghost").post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/leave",
-            json={"user_name": "Ghost"},
-        ).json()
+        body = (
+            _as("ghost")
+            .post(
+                f"/api/v3/community/sessions/{s['session']['session_id']}/leave",
+                json={"user_name": "Ghost"},
+            )
+            .json()
+        )
         assert body["status"] == "not_in_session"
 
     def test_start_scheduled(self, client: TestClient) -> None:
@@ -657,9 +665,13 @@ class TestChallenges:
 
     def test_join(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        body = _as("bob").post(
-            f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-        ).json()
+        body = (
+            _as("bob")
+            .post(
+                f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
+            )
+            .json()
+        )
         assert body["status"] == "joined"
 
     def test_join_already_400(self, client: TestClient) -> None:
