@@ -44,26 +44,22 @@ def _engine(
 
 
 class AddXPRequest(BaseModel):
-    user_id: str = "default"
     amount: int = Field(50, ge=1)
 
 
 class AddCoinsRequest(BaseModel):
-    user_id: str = "default"
     amount: int = Field(10, ge=1)
 
 
 class StreakUpdateRequest(BaseModel):
-    user_id: str = "default"
+    pass
 
 
 class CheckAchievementsRequest(BaseModel):
-    user_id: str = "default"
     stats: dict[str, Any] = Field(default_factory=dict)
 
 
 class UnlockNodeRequest(BaseModel):
-    user_id: str = "default"
     node_id: str
 
 
@@ -80,16 +76,14 @@ class CreateChallengeRequest(BaseModel):
 
 
 class JoinChallengeRequest(BaseModel):
-    user_id: str = "default"
+    pass
 
 
 class ChallengeProgressRequest(BaseModel):
-    user_id: str = "default"
     value: float
 
 
 class LeaderboardUpdateRequest(BaseModel):
-    user_id: str = "default"
     score_type: str = "total_xp"
     value: float
 
@@ -99,12 +93,11 @@ class AddFriendRequest(BaseModel):
 
 
 class PurchaseRequest(BaseModel):
-    user_id: str = "default"
     user_coins: int = Field(0, ge=0)
 
 
 class RedeemRequest(BaseModel):
-    user_id: str = "default"
+    pass
 
 
 # --- XP / Coins / Streak ---
@@ -113,25 +106,28 @@ class RedeemRequest(BaseModel):
 @router.post("/xp/add")
 def add_xp(
     req: AddXPRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return eng.add_xp(req.user_id, req.amount)
+    return eng.add_xp(user_id, req.amount)
 
 
 @router.post("/coins/add")
 def add_coins(
     req: AddCoinsRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return eng.add_coins(req.user_id, req.amount)
+    return eng.add_coins(user_id, req.amount)
 
 
 @router.post("/streak/update")
 def update_streak(
     req: StreakUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return eng.update_streak(req.user_id)
+    return eng.update_streak(user_id)
 
 
 @router.get("/progress")
@@ -162,9 +158,10 @@ def get_levels() -> Any:
 @router.post("/achievements/check")
 def check_achievements(
     req: CheckAchievementsRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return {"earned": eng.check_achievements(req.user_id, req.stats)}
+    return {"earned": eng.check_achievements(user_id, req.stats)}
 
 
 @router.get("/achievements/user")
@@ -205,7 +202,7 @@ def list_skill_trees() -> Any:
 @router.get("/skill-trees/{tree}")
 def get_skill_tree(
     tree: str,
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
@@ -218,11 +215,12 @@ def get_skill_tree(
 @router.post("/skill-trees/unlock")
 def unlock_skill_node(
     req: UnlockNodeRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    progress = eng.get_progress(req.user_id)
+    progress = eng.get_progress(user_id)
     try:
-        return eng.unlock_node(req.user_id, req.node_id, progress)
+        return eng.unlock_node(user_id, req.node_id, progress)
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from None
 
@@ -242,10 +240,11 @@ def create_challenge(
 def join_challenge(
     challenge_id: str,
     req: JoinChallengeRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     try:
-        return eng.join_challenge(challenge_id, req.user_id)
+        return eng.join_challenge(challenge_id, user_id)
     except KeyError:
         raise HTTPException(404, "Challenge not found") from None
 
@@ -254,10 +253,11 @@ def join_challenge(
 def update_challenge_progress(
     challenge_id: str,
     req: ChallengeProgressRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     try:
-        return eng.update_challenge_progress(challenge_id, req.user_id, req.value)
+        return eng.update_challenge_progress(challenge_id, user_id, req.value)
     except KeyError:
         raise HTTPException(404, "Challenge not found") from None
 
@@ -293,9 +293,10 @@ def get_challenge(
 @router.post("/leaderboard/update")
 def update_leaderboard(
     req: LeaderboardUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return eng.update_leaderboard(req.user_id, req.score_type, req.value)
+    return eng.update_leaderboard(user_id, req.score_type, req.value)
 
 
 @router.get("/leaderboard/global")
@@ -330,7 +331,7 @@ def get_friends_leaderboard(
 
 @router.get("/rewards/unlockables")
 def get_unlockables(
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
@@ -341,10 +342,11 @@ def get_unlockables(
 def purchase_reward(
     unlock_id: str,
     req: PurchaseRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
     try:
-        return eng.purchase(req.user_id, unlock_id, req.user_coins)
+        return eng.purchase(user_id, unlock_id, req.user_coins)
     except KeyError:
         raise HTTPException(404, "Reward not found") from None
 
@@ -360,9 +362,10 @@ def get_partner_rewards(
 def redeem_reward(
     reward_id: str,
     req: RedeemRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMGamificationEngine = Depends(_engine),
 ) -> Any:
-    return eng.redeem(req.user_id, reward_id)
+    return eng.redeem(user_id, reward_id)
 
 
 # --- Summary ---

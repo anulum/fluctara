@@ -84,3 +84,24 @@ def test_get_insights(client):
     r = client.get("/api/v1/analytics/insights")
     assert r.status_code == 200
     assert "insights" in r.json()
+
+
+def test_goal_ignores_body_user_id(client):
+    # A user_id in the body cannot redirect the goal to another account: it is
+    # created for the token's user (test_user) and shows up in their own goals.
+    r = client.post(
+        "/api/v1/analytics/goals",
+        json={"user_id": "attacker", "goal_type": "sleep_quality", "target_value": 5.0},
+    )
+    assert r.status_code == 200
+    goals = client.get("/api/v1/analytics/goals").json()["goals"]
+    assert any(g["goal_type"] == "sleep_quality" for g in goals)
+
+
+def test_cross_user_read_leak_routes_removed(client):
+    # The dedicated /{user_id} read-leak variants (any authed user could read
+    # another account's metrics/trends/goals/insights) are gone; only the
+    # token-scoped routes remain.
+    assert client.get("/api/v1/analytics/metrics/someone_else").status_code == 404
+    assert client.get("/api/v1/analytics/trends/someone_else").status_code == 404
+    assert client.get("/api/v1/analytics/insights/someone_else").status_code == 404

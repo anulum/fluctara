@@ -160,6 +160,18 @@ class TestGamificationRoutes:
         )
         assert r.status_code == 200
 
+    def test_add_xp_credits_token_user_not_body(self, client):
+        # A body user_id cannot credit XP to another account: it lands on the
+        # token's user (test_user), visible in their own progress.
+        before = client.get("/api/v1/gamification/progress").json()["xp"]
+        r = client.post(
+            "/api/v1/gamification/xp/add",
+            json={"user_id": "attacker", "amount": 50},
+        )
+        assert r.status_code == 200
+        after = client.get("/api/v1/gamification/progress").json()["xp"]
+        assert after >= before + 50
+
     def test_update_streak(self, client):
         r = client.post(
             "/api/v1/gamification/streak/update",
