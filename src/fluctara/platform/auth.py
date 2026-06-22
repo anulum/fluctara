@@ -13,8 +13,30 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import secrets
 import time
 from typing import Any
+
+_EPHEMERAL_SECRET: str | None = None
+
+
+def get_auth_secret() -> str:
+    """The single auth-signing secret for the whole process.
+
+    Returns ``FLUCTARA_AUTH_SECRET`` when set; otherwise one process-wide
+    ephemeral secret generated on first use. Because token minting
+    (login/register) and token verification (the auth middleware) both call
+    this, they always agree on the key — even with the env var unset in dev
+    (where tokens simply do not survive a restart).
+    """
+    global _EPHEMERAL_SECRET
+    env = os.environ.get("FLUCTARA_AUTH_SECRET")
+    if env:
+        return env
+    if _EPHEMERAL_SECRET is None:
+        _EPHEMERAL_SECRET = secrets.token_hex(32)
+    return _EPHEMERAL_SECRET
 
 
 def create_token(user_id: str, secret: str, ttl_s: int = 86400) -> str:

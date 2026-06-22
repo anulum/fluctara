@@ -86,3 +86,21 @@ class TestAuthMiddleware:
         resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
         assert resp.json()["tier"] == "enterprise"
+
+
+def test_auth_secret_is_a_single_source(monkeypatch):
+    # Login/register mint tokens via api.v1.auth._secret(); the middleware
+    # verifies them via platform.auth.get_auth_secret(). With the env var unset
+    # both must derive the SAME key, or every authed request would be rejected.
+    import fluctara.platform.auth as platform_auth
+    from fluctara.api.v1.auth import _secret
+
+    monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
+    platform_auth._EPHEMERAL_SECRET = None
+    assert _secret() == platform_auth.get_auth_secret()
+    assert platform_auth.get_auth_secret() == platform_auth.get_auth_secret()
+
+    # When set, the env value is used verbatim by both.
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "env-secret-123")
+    assert platform_auth.get_auth_secret() == "env-secret-123"
+    assert _secret() == "env-secret-123"

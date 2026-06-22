@@ -27,12 +27,15 @@ from fluctara.middleware.input_validator import InputValidatorMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
+from fluctara.platform.auth import get_auth_secret
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-_AUTH_SECRET = os.environ.get("FLUCTARA_AUTH_SECRET", "")
-if not _AUTH_SECRET:
+# Single source shared with the login/register routes (fluctara.platform.auth)
+# so minted tokens always verify against the middleware's key.
+_AUTH_SECRET = get_auth_secret()
+if not os.environ.get("FLUCTARA_AUTH_SECRET"):
     import warnings
 
     warnings.warn(
@@ -40,9 +43,6 @@ if not _AUTH_SECRET:
         "Tokens will NOT survive restarts. Set this env var in production.",
         stacklevel=1,
     )
-    import secrets
-
-    _AUTH_SECRET = secrets.token_hex(32)
 
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:

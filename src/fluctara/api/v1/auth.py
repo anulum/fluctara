@@ -9,13 +9,12 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from fluctara.platform.auth import create_token, verify_token
+from fluctara.platform.auth import create_token, get_auth_secret, verify_token
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -26,28 +25,9 @@ def _lazy_store() -> UserStore:
     return get_user_store()
 
 
-_ephemeral_secret: str | None = None
-
-
 def _secret() -> str:
-    global _ephemeral_secret
-    secret = os.environ.get("FLUCTARA_AUTH_SECRET")
-    if not secret:
-        import warnings
-
-        warnings.warn(
-            "FLUCTARA_AUTH_SECRET not set — using ephemeral secret. "
-            "Set this variable in production.",
-            stacklevel=2,
-        )
-        # Generate a per-process ephemeral secret so tokens at least
-        # work within a single server lifetime.
-        import secrets
-
-        if _ephemeral_secret is None:
-            _ephemeral_secret = secrets.token_hex(32)
-        return _ephemeral_secret
-    return secret
+    # Single process-wide source so minted tokens verify against the middleware.
+    return get_auth_secret()
 
 
 class RegisterRequest(BaseModel):
