@@ -136,6 +136,57 @@ def get_insights(
     return {"insights": eng.get_insights(user_id, limit)}
 
 
+# ---------------------------------------------------------------------------
+# Token-bound path aliases for the legacy SvelteKit client, which calls
+# /analytics/{metrics,trends,goals,insights}/{user_id}. The path id is ignored
+# and the authenticated user's own analytics are served — a path id can no
+# longer read another user's metrics, trends, goals or insights.
+# ---------------------------------------------------------------------------
+
+
+@router.get("/metrics/{path_user_id}")
+def get_metrics_by_path(
+    path_user_id: str,
+    time_range: str = "month",
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    del path_user_id
+    return eng.get_metrics(user_id, time_range)
+
+
+@router.get("/trends/{path_user_id}")
+def get_trends_by_path(
+    path_user_id: str,
+    metric: str = "duration",
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    del path_user_id
+    return eng.get_trends(user_id, metric)
+
+
+@router.get("/goals/{path_user_id}")
+def get_goals_by_path(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    del path_user_id
+    return {"goals": eng.get_goals(user_id)}
+
+
+@router.get("/insights/{path_user_id}")
+def get_insights_by_path(
+    path_user_id: str,
+    limit: int = 10,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMAnalyticsEngine = Depends(_engine),
+) -> Any:
+    del path_user_id
+    return {"insights": eng.get_insights(user_id, limit)}
+
+
 @router.post("/insights/{insight_id}/dismiss")
 def dismiss_insight(
     insight_id: str,

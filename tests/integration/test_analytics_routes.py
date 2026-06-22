@@ -98,10 +98,17 @@ def test_goal_ignores_body_user_id(client):
     assert any(g["goal_type"] == "sleep_quality" for g in goals)
 
 
-def test_cross_user_read_leak_routes_removed(client):
-    # The dedicated /{user_id} read-leak variants (any authed user could read
-    # another account's metrics/trends/goals/insights) are gone; only the
-    # token-scoped routes remain.
-    assert client.get("/api/v1/analytics/metrics/someone_else").status_code == 404
-    assert client.get("/api/v1/analytics/trends/someone_else").status_code == 404
-    assert client.get("/api/v1/analytics/insights/someone_else").status_code == 404
+def test_cross_user_read_path_aliases_are_token_scoped(client):
+    # The /{user_id} variants survive for the legacy SvelteKit client, but the
+    # path id is ignored: each caller only ever sees their own analytics, so the
+    # previous read-leak (any authed user reading another account's
+    # metrics/trends/goals/insights) is closed.
+    own_metrics = client.get("/api/v1/analytics/metrics").json()
+    via_path = client.get("/api/v1/analytics/metrics/someone_else")
+    assert via_path.status_code == 200
+    # A path naming another account returns the token user's own metrics.
+    assert via_path.json() == own_metrics
+
+    for suffix in ("metrics", "trends", "goals", "insights"):
+        r = client.get(f"/api/v1/analytics/{suffix}/someone_else")
+        assert r.status_code == 200, suffix
