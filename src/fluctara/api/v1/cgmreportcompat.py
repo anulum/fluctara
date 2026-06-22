@@ -31,8 +31,10 @@ import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+from fluctara.api.v1.deps import get_current_user_id
 
 cgm_report_router = APIRouter(prefix="/api/v2/cgm-report", tags=["cgm-report"])
 
@@ -184,7 +186,7 @@ def _build_response(payload: dict[str, Any], requested_format: str) -> Response:
 
 @cgm_report_router.get("/generate")
 def generate_cgm_report(
-    user_id: str = Query("default_user"),
+    user_id: str = Depends(get_current_user_id),
     format: str = Query("html"),
     days: int = Query(7, ge=1, le=90),
     include_recommendations: bool = Query(True),
@@ -197,7 +199,7 @@ def generate_cgm_report(
 @cgm_report_router.post("/generate-from-data")
 def generate_report_from_data(
     readings: list[dict[str, Any]],
-    user_id: str = Query("default_user"),
+    user_id: str = Depends(get_current_user_id),
     format: str = Query("html"),
 ) -> Response:
     if not readings:

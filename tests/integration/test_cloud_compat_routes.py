@@ -39,13 +39,25 @@ def _login(client: TestClient, user_id: str = "alice") -> None:
     assert r.status_code == 200
 
 
+def _client_as(app_client: TestClient, user_id: str) -> TestClient:
+    """A client on the same app authenticated as ``user_id``.
+
+    The cloud login derives its identity from the bearer token, so testing
+    cross-user isolation means using distinct authenticated callers.
+    """
+    c = TestClient(app_client.app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 class TestLoginLogoutStatus:
     def test_login_success(self, client: TestClient) -> None:
+        # A body user_id is ignored; the cloud session belongs to the token user.
         r = client.post("/api/v3/cloud/login", json={"user_id": "alice", "email": "a@x.example"})
         assert r.status_code == 200
         body = r.json()
         assert body["success"] is True
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == "test_user"
         assert body["email"] == "a@x.example"
 
     def test_login_no_email(self, client: TestClient) -> None:
@@ -53,9 +65,12 @@ class TestLoginLogoutStatus:
         assert r.status_code == 200
         assert r.json()["email"] is None
 
-    def test_login_empty_user_id(self, client: TestClient) -> None:
+    def test_login_ignores_body_user_id(self, client: TestClient) -> None:
+        # The body user_id is no longer part of the contract; an empty one is
+        # simply ignored and the token still drives the session.
         r = client.post("/api/v3/cloud/login", json={"user_id": ""})
-        assert r.status_code == 422
+        assert r.status_code == 200
+        assert r.json()["user_id"] == "test_user"
 
     def test_logout(self, client: TestClient) -> None:
         _login(client)
@@ -74,7 +89,7 @@ class TestLoginLogoutStatus:
         _login(client, "alice")
         body = client.get("/api/v3/cloud/status").json()
         assert body["logged_in"] is True
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == "test_user"
 
 
 class TestBackup:
@@ -119,12 +134,15 @@ class TestBackup:
         assert len(body["backups"]) == 2
 
     def test_get_backups_isolation_between_users(self, client: TestClient) -> None:
-        _login(client, "alice")
-        client.post("/api/v3/cloud/backup", json={"session_id": "s_a", "session_data": {}})
-        client.post("/api/v3/cloud/logout")
-        _login(client, "bob")
-        client.post("/api/v3/cloud/backup", json={"session_id": "s_b", "session_data": {}})
-        body = client.get("/api/v3/cloud/backups").json()
+        # Identity comes from the token, so two distinct authenticated callers
+        # must back up to keep the per-user isolation observable.
+        alice = _client_as(client, "alice")
+        bob = _client_as(client, "bob")
+        _login(alice)
+        alice.post("/api/v3/cloud/backup", json={"session_id": "s_a", "session_data": {}})
+        _login(bob)
+        bob.post("/api/v3/cloud/backup", json={"session_id": "s_b", "session_data": {}})
+        body = bob.get("/api/v3/cloud/backups").json()
         assert len(body["backups"]) == 1
         assert body["backups"][0]["session_id"] == "s_b"
 

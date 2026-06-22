@@ -42,7 +42,7 @@ class TestAIContentGenerate:
         )
         assert r.status_code == 200
         body = r.json()
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == "test_user"
         assert body["intent"] == "relaxation"
         assert len(body["segments"]) >= 2  # opening + closing at minimum
         assert body["detected_state"] == "unknown"  # no biometrics

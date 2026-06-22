@@ -24,7 +24,9 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v2/protocols", tags=["protocols-v2"])
 
@@ -258,7 +260,7 @@ def get_protocol(protocol_id: str) -> dict[str, Any]:
 @router.post("/session/start/{protocol_id}")
 def start_protocol_session(
     protocol_id: str,
-    user_id: str = Query("default"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     protocol = _PROTOCOL_TEMPLATES.get(protocol_id)
     if protocol is None:

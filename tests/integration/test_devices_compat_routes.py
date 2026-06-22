@@ -78,7 +78,7 @@ class TestDevicesV1Lifecycle:
         body = r.json()
         assert body["device_id"] == "dev_a"
         assert body["connected"] is True
-        assert body["user_id"] == "u1"
+        assert body["user_id"] == "test_user"
 
     def test_connect_existing_reactivates(self, client: TestClient) -> None:
         # Pre-create device via direct manipulation matching internal state

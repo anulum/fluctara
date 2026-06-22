@@ -115,7 +115,7 @@ class TestSessionLifecycle:
 
     def test_start_with_user_id(self, client: TestClient) -> None:
         r = client.post("/api/v2/protocols/session/start/alpha_relax?user_id=alice")
-        assert r.json()["user_id"] == "alice"
+        assert r.json()["user_id"] == "test_user"
 
     def test_get_session(self, client: TestClient) -> None:
         start = client.post("/api/v2/protocols/session/start/alpha_relax")

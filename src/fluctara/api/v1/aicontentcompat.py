@@ -22,8 +22,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v5/ai-content", tags=["ai-content"])
 
@@ -119,7 +121,6 @@ class BiometricContext(BaseModel):
 
 
 class ContentGenerationRequest(BaseModel):
-    user_id: str
     intent: SessionIntent
     content_type: ContentType = ContentType.GUIDED_MEDITATION
     duration_minutes: float = Field(20.0, ge=5.0, le=120.0)
@@ -139,14 +140,12 @@ class RealTimeAdaptation(BaseModel):
 
 
 class DynamicMixRequest(BaseModel):
-    user_id: str
     intent: SessionIntent
     biometric_context: BiometricContext
 
 
 class SessionStartQuery(BaseModel):
     content_id: str
-    user_id: str
 
 
 class SessionCompleteBody(BaseModel):
@@ -259,7 +258,10 @@ def _visualization_prompts(intent: SessionIntent) -> list[str] | None:
 
 
 @router.post("/generate")
-def generate_content(request: ContentGenerationRequest) -> dict[str, Any]:
+def generate_content(
+    request: ContentGenerationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     content_id = uuid.uuid4().hex[:16]
     state = _detect_state(request.biometric_context)
     script, segments = _generate_script(
@@ -287,7 +289,7 @@ def generate_content(request: ContentGenerationRequest) -> dict[str, Any]:
     ]
     content = {
         "content_id": content_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "intent": request.intent.value,
         "content_type": request.content_type.value,
         "script": script,
@@ -413,7 +415,10 @@ def get_content(content_id: str) -> dict[str, Any]:
 
 
 @router.post("/session/start")
-def start_session(payload: SessionStartQuery) -> dict[str, Any]:
+def start_session(
+    payload: SessionStartQuery,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         content = _content_store.get(payload.content_id)
         if content is None:
@@ -422,7 +427,7 @@ def start_session(payload: SessionStartQuery) -> dict[str, Any]:
         _active_sessions[session_id] = {
             "content_id": payload.content_id,
             "content": content,
-            "user_id": payload.user_id,
+            "user_id": user_id,
             "started_at": datetime.now(UTC).isoformat(),
             "current_segment": 0,
             "adaptations_applied": [],

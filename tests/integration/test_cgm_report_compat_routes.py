@@ -52,7 +52,7 @@ class TestGenerateDemo:
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
         assert "CGM Report" in r.text
-        assert "default_user" in r.text
+        assert "test_user" in r.text
 
     def test_generate_html_with_user(self, client: TestClient) -> None:
         r = client.get(
@@ -60,13 +60,13 @@ class TestGenerateDemo:
             params={"user_id": "alice", "days": 3},
         )
         assert r.status_code == 200
-        assert "alice" in r.text
+        assert "test_user" in r.text
 
     def test_generate_json(self, client: TestClient) -> None:
         r = client.get("/api/v2/cgm-report/generate", params={"format": "json", "days": 1})
         assert r.status_code == 200
         body = r.json()
-        assert body["user_id"] == "default_user"
+        assert body["user_id"] == "test_user"
         assert "statistics" in body
         assert body["statistics"]["count"] > 0
         assert "recommendations" in body
@@ -121,7 +121,7 @@ class TestGenerateFromData:
         )
         assert r.status_code == 200
         assert "text/html" in r.headers["content-type"]
-        assert "alice" in r.text
+        assert "test_user" in r.text
 
     def test_generate_from_data_json(self, client: TestClient) -> None:
         r = client.post(

@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.audio import (
@@ -22,6 +22,7 @@ from fluctara.api.v1.audio import (
 from fluctara.api.v1.audio import (
     generate_multichannel as generate_audio_multichannel,
 )
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.protocolgen import _get_inmem
 
 router = APIRouter(tags=["generation-compat"])
@@ -30,7 +31,6 @@ router = APIRouter(tags=["generation-compat"])
 class QuickGenerateRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    user_id: str = "quick"
     goal: str = "meditation"
     duration_minutes: float = Field(30.0, ge=1.0, le=360.0)
     duration_seconds: int | None = Field(default=None, ge=1, le=7200)
@@ -204,14 +204,17 @@ def _default_full_body_channels() -> list[BodyChannelSpec]:
 
 
 @router.post("/quick-generate")
-def quick_generate(request: QuickGenerateRequest) -> dict[str, Any]:
+def quick_generate(
+    request: QuickGenerateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     duration_seconds = request.duration_seconds or int(
         round(_duration_seconds(request.duration_minutes))
     )
     blueprint = _blueprint_payload(
         goal=request.goal,
         duration_seconds=duration_seconds,
-        user_id=request.user_id,
+        user_id=user_id,
         template_id=request.template_id or request.preset_name,
         metadata=request.metadata,
     )

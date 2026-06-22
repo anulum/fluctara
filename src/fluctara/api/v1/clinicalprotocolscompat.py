@@ -12,10 +12,11 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.protocols.clinical_protocols_compat import (
     ClinicalProtocolsCompatService,
     get_clinical_protocols_compat_service,
@@ -165,19 +166,27 @@ def start_genus_prevention_session(
     }
 
 
-@router.get("/genus/consistency/{user_id}")
-def get_genus_consistency(user_id: str) -> dict[str, Any]:
+@router.get("/genus/consistency/{path_user_id}")
+def get_genus_consistency(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return _service().get_consistency(user_id)
 
 
-@router.get("/genus/consistency/{user_id}/streak")
-def get_genus_streak(user_id: str) -> dict[str, Any]:
+@router.get("/genus/consistency/{path_user_id}/streak")
+def get_genus_streak(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return _service().get_streak(user_id)
 
 
 @router.post("/genus/record-session")
 def record_genus_session(
-    user_id: str = Query(..., description="User ID"),
+    user_id: str = Depends(get_current_user_id),
     request: GENUSSessionRecordRequest = Body(...),
 ) -> dict[str, Any]:
     try:
@@ -193,6 +202,10 @@ def record_genus_session(
         raise _bad_request(exc) from exc
 
 
-@router.get("/genus/recommendations/{user_id}")
-def get_genus_recommendations(user_id: str) -> dict[str, Any]:
+@router.get("/genus/recommendations/{path_user_id}")
+def get_genus_recommendations(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return _service().get_genus_recommendations(user_id)

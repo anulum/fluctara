@@ -28,8 +28,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 # Phase 13 router (/api/v1/devices/*)
 router_v1 = APIRouter(prefix="/api/v1/devices", tags=["devices-v1"])
@@ -52,7 +54,6 @@ _SUPPORTED_EEG = [
 
 
 class DeviceConnectV1Request(BaseModel):
-    user_id: str = "default"
     device_address: str | None = None
 
 
@@ -107,7 +108,10 @@ def scan_v1() -> dict[str, Any]:
 
 
 @router_v1.post("/{device_id}/connect")
-def connect_v1(device_id: str, request: DeviceConnectV1Request) -> dict[str, Any]:
+def connect_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         device = _devices.get(device_id)
         if device is None:
@@ -117,7 +121,7 @@ def connect_v1(device_id: str, request: DeviceConnectV1Request) -> dict[str, Any
                 "model": "Generic",
                 "connected": True,
                 "connected_at": time.time(),
-                "user_id": request.user_id,
+                "user_id": user_id,
             }
             _devices[device_id] = device
         else:

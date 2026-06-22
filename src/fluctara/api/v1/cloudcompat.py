@@ -33,8 +33,10 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/cloud", tags=["cloud-sync"])
 
@@ -45,7 +47,6 @@ router = APIRouter(prefix="/api/v3/cloud", tags=["cloud-sync"])
 
 
 class CloudLoginRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     email: str | None = None
 
 
@@ -96,14 +97,17 @@ def _require_login() -> None:
 
 
 @router.post("/login")
-def cloud_login(request: CloudLoginRequest) -> dict[str, Any]:
+def cloud_login(
+    request: CloudLoginRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         _session["logged_in"] = True
-        _session["user_id"] = request.user_id
+        _session["user_id"] = user_id
         _session["email"] = request.email
     return {
         "success": True,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "email": request.email,
         "logged_in_at": _now_iso(),
     }
