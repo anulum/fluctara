@@ -295,6 +295,16 @@ class TestMarketplaceRoutes:
         r = client.get("/api/v1/marketplace/search?q=binaural")
         assert r.status_code == 200
 
+    def test_developer_registration_ignores_forged_body_user_id(self, client):
+        # A user_id smuggled in the body must be ignored: the developer is
+        # attributed to the authenticated token user, not the forged value.
+        r = client.post(
+            "/api/v1/marketplace/developers",
+            json={"display_name": "Dev", "tier": "free", "user_id": "forged_victim"},
+        )
+        assert r.status_code == 200
+        assert r.json()["user_id"] == "test_user"
+
     def test_featured(self, client):
         r = client.get("/api/v1/marketplace/featured")
         assert r.status_code == 200

@@ -26,7 +26,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMMarketplaceEngine:
 
 
 class RegisterDevRequest(BaseModel):
-    user_id: str
     display_name: str
     tier: str = "free"
 
@@ -48,7 +47,6 @@ class VersionRequest(BaseModel):
 
 
 class ReviewRequest(BaseModel):
-    user_id: str
     rating: int = Field(..., ge=1, le=5)
     title: str = ""
     body: str = ""
@@ -58,15 +56,15 @@ class CollectionRequest(BaseModel):
     name: str
     description: str = ""
     plugin_ids: list[str] = []
-    curator_id: str = ""
 
 
 @router.post("/developers")
 def register_developer(
     req: RegisterDevRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
-    return eng.register_developer(req.user_id, req.display_name, req.tier)
+    return eng.register_developer(user_id, req.display_name, req.tier)
 
 
 @router.get("/developers")
@@ -208,9 +206,10 @@ def user_installs(
 def add_review(
     plugin_id: str,
     req: ReviewRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
-    r = eng.add_review(plugin_id, req.user_id, req.rating, req.title, req.body)
+    r = eng.add_review(plugin_id, user_id, req.rating, req.title, req.body)
     if not r:
         raise HTTPException(404, "Plugin not found")
     return r
@@ -233,8 +232,12 @@ def vote_helpful(review_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -
 
 
 @router.post("/collections")
-def create_collection(req: CollectionRequest, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
-    return eng.create_collection(req.name, req.description, req.plugin_ids, req.curator_id)
+def create_collection(
+    req: CollectionRequest,
+    curator_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
+    return eng.create_collection(req.name, req.description, req.plugin_ids, curator_id)
 
 
 @router.get("/collections")
