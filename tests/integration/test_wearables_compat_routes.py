@@ -208,7 +208,8 @@ def test_terra_routes_support_widget_connections_data_and_webhooks(client):
     assert connected.status_code == 200
     assert connected.json()["status"] == "connected"
     assert "OURA" in connected.json()["message"]
-    assert connected.json()["user"]["reference_id"] == "terra_ref_user"
+    # The Terra reference_id is the bearer-token identity, not the body user_id.
+    assert connected.json()["user"]["reference_id"] == "test_user"
     terra_user_id = connected.json()["user"]["user_id"]
 
     users = client.get("/api/v2/terra/users")
@@ -327,6 +328,22 @@ def test_huawei_routes_support_simulated_connection_and_data_queries(client):
     disconnected = client.post("/api/v2/huawei/disconnect", params={"user_id": "hw_user"})
     assert disconnected.status_code == 200
     assert disconnected.json()["status"] == "disconnected"
+
+
+def test_wearable_identity_comes_from_token_not_body(client):
+    # A body/query user_id naming another account is ignored; the connection is
+    # owned by the bearer-token user, so reads for that user see the device.
+    registered = client.post(
+        "/api/v2/apple-watch/register",
+        json={"user_id": "victim", "device_id": "attacker_device", "name": "Spoof"},
+    )
+    assert registered.status_code == 200
+
+    # Reads with the token user surface the device registered above — proving it
+    # was stored under "test_user", not the body's "victim".
+    devices = client.get("/api/v2/apple-watch/devices", params={"user_id": "victim"})
+    assert devices.status_code == 200
+    assert any(item["device_id"] == "attacker_device" for item in devices.json())
 
 
 def test_emotibit_and_dexcom_routes_expose_live_and_historical_views(client):
