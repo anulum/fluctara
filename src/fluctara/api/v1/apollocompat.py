@@ -18,8 +18,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v1/apollo", tags=["apollo"])
 
@@ -62,12 +64,10 @@ _RECOMMENDATIONS: dict[tuple[str, str], str] = {
 
 
 class DeviceConnectRequest(BaseModel):
-    user_id: str = "default"
     device_address: str | None = None
 
 
 class ApolloVibeRequest(BaseModel):
-    user_id: str = "default"
     vibe: str
     intensity: float = Field(0.5, ge=0.0, le=1.0)
     duration_minutes: int = Field(15, ge=1, le=120)
@@ -98,12 +98,15 @@ def scan_apollo_devices() -> dict[str, Any]:
 
 
 @router.post("/connect")
-def connect_apollo(request: DeviceConnectRequest) -> dict[str, Any]:
+def connect_apollo(
+    request: DeviceConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     device_id = f"ap_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _devices[device_id] = {
             "device_id": device_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "address": request.device_address or "AA:BB:CC:DD:EE:01",
             "connected_at": time.time(),
         }
@@ -129,14 +132,17 @@ def get_apollo_vibes() -> dict[str, Any]:
 
 
 @router.post("/vibe/start")
-def start_apollo_vibe(request: ApolloVibeRequest) -> dict[str, Any]:
+def start_apollo_vibe(
+    request: ApolloVibeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if request.vibe not in _VIBES:
         raise HTTPException(status_code=400, detail=f"Unknown vibe: {request.vibe}")
     session_id = f"avs_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _sessions[session_id] = {
             "session_id": session_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "vibe": request.vibe,
             "intensity": request.intensity,
             "duration_minutes": request.duration_minutes,

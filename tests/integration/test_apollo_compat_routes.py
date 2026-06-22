@@ -50,6 +50,8 @@ class TestApolloCompat:
             },
         )
         assert s.status_code == 200
+        # The session owner is the bearer-token user, not the spoofed body value.
+        assert s.json()["user_id"] == "test_user"
         session_id = s.json()["session_id"]
         # session lookup
         g = client.get(f"/api/v1/apollo/session/{session_id}")
