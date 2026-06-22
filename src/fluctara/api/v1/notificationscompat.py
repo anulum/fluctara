@@ -37,8 +37,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/notifications", tags=["notifications"])
 
@@ -130,7 +132,6 @@ def _parse_channels(values: list[str]) -> list[str]:
 
 
 class SendNotifRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     title: str = Field(..., min_length=1, max_length=200)
     body: str = Field(..., min_length=1)
     channel: str = "in_app"
@@ -140,7 +141,6 @@ class SendNotifRequest(BaseModel):
 
 
 class SendFromTemplateRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     template_id: str
     variables: dict[str, str] = Field(default_factory=dict)
     channel_override: str | None = None
@@ -163,7 +163,6 @@ class AlertCondition(BaseModel):
 
 class CreateAlertRuleRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
-    owner_id: str = Field(..., min_length=1)
     conditions: list[dict[str, Any]] = Field(..., min_length=1)
     template_id: str | None = None
     channels: list[str] = Field(default_factory=lambda: ["in_app"])
@@ -181,7 +180,6 @@ class CreateEscalationRequest(BaseModel):
 
 
 class SetPrefsRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     digest_frequency: str | None = None
     enabled_channels: list[str] | None = None
     quiet_hours_start: str | None = None
@@ -283,11 +281,14 @@ def _store_notification(
 
 
 @router.post("/send")
-def send_notification(request: SendNotifRequest) -> dict[str, Any]:
+def send_notification(
+    request: SendNotifRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     channel = _parse_enum(request.channel, DeliveryChannel, "channel").value
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
     record = _store_notification(
-        request.user_id,
+        user_id,
         request.title,
         request.body,
         channel,
@@ -306,7 +307,10 @@ def _render_template_body(body: str, variables: dict[str, str]) -> str:
 
 
 @router.post("/send-template")
-def send_from_template(request: SendFromTemplateRequest) -> dict[str, Any]:
+def send_from_template(
+    request: SendFromTemplateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         tpl = _templates.get(request.template_id)
     if tpl is None:
@@ -320,7 +324,7 @@ def send_from_template(request: SendFromTemplateRequest) -> dict[str, Any]:
     rendered = _render_template_body(tpl["body"], request.variables)
     notifs = [
         _store_notification(
-            request.user_id,
+            user_id,
             tpl["subject"],
             rendered,
             ch,
@@ -333,12 +337,15 @@ def send_from_template(request: SendFromTemplateRequest) -> dict[str, Any]:
     return {"notifications": notifs}
 
 
-@router.get("/user/{user_id}")
+@router.get("/user/{path_user_id}")
 def get_user_notifications(
-    user_id: str,
+    path_user_id: str,
     status: str | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # Notifications are private; serve the token user's own inbox.
+    del path_user_id
     st = _parse_enum(status, NotifStatus, "status").value if status else None
     with _LOCK:
         items = [
@@ -350,8 +357,12 @@ def get_user_notifications(
     return {"notifications": items[:limit]}
 
 
-@router.get("/user/{user_id}/unread-count")
-def unread_count(user_id: str) -> dict[str, Any]:
+@router.get("/user/{path_user_id}/unread-count")
+def unread_count(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         count = sum(
             1
@@ -374,8 +385,12 @@ def mark_read(notif_id: str) -> dict[str, Any]:
     return {"ok": True}
 
 
-@router.post("/user/{user_id}/read-all")
-def mark_all_read(user_id: str) -> dict[str, Any]:
+@router.post("/user/{path_user_id}/read-all")
+def mark_all_read(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     marked = 0
     now = _now_iso()
     with _LOCK:
@@ -401,8 +416,12 @@ def dismiss(notif_id: str) -> dict[str, Any]:
     return {"ok": True}
 
 
-@router.get("/user/{user_id}/stats")
-def user_stats(user_id: str) -> dict[str, Any]:
+@router.get("/user/{path_user_id}/stats")
+def user_stats(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         owned = [n for n in _notifications.values() if n["user_id"] == user_id]
     total = len(owned)
@@ -419,8 +438,12 @@ def user_stats(user_id: str) -> dict[str, Any]:
     }
 
 
-@router.get("/user/{user_id}/digest")
-def get_digest(user_id: str) -> dict[str, Any]:
+@router.get("/user/{path_user_id}/digest")
+def get_digest(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         items = [
             dict(n)
@@ -454,7 +477,10 @@ def _validate_conditions(
 
 
 @router.post("/rules")
-def create_alert_rule(request: CreateAlertRuleRequest) -> dict[str, Any]:
+def create_alert_rule(
+    request: CreateAlertRuleRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     conditions = _validate_conditions(request.conditions)
     channels = _parse_channels(request.channels)
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
@@ -462,7 +488,7 @@ def create_alert_rule(request: CreateAlertRuleRequest) -> dict[str, Any]:
     record = {
         "id": rule_id,
         "name": request.name,
-        "owner_id": request.owner_id,
+        "owner_id": user_id,
         "conditions": conditions,
         "template_id": request.template_id,
         "channels": channels,
@@ -607,7 +633,10 @@ def list_escalation() -> dict[str, Any]:
 
 
 @router.post("/preferences")
-def set_prefs(request: SetPrefsRequest) -> dict[str, Any]:
+def set_prefs(
+    request: SetPrefsRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     digest = (
         _parse_enum(request.digest_frequency, DigestFrequency, "digest_frequency").value
         if request.digest_frequency
@@ -619,7 +648,7 @@ def set_prefs(request: SetPrefsRequest) -> dict[str, Any]:
         else [DeliveryChannel.IN_APP.value]
     )
     record = {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "digest_frequency": digest,
         "enabled_channels": enabled,
         "quiet_hours_start": request.quiet_hours_start,
@@ -628,12 +657,16 @@ def set_prefs(request: SetPrefsRequest) -> dict[str, Any]:
         "updated_at": _now_iso(),
     }
     with _LOCK:
-        _user_prefs[request.user_id] = record
+        _user_prefs[user_id] = record
     return dict(record)
 
 
-@router.get("/preferences/{user_id}")
-def get_prefs(user_id: str) -> dict[str, Any]:
+@router.get("/preferences/{path_user_id}")
+def get_prefs(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         prefs = _user_prefs.get(user_id)
     if prefs is None:

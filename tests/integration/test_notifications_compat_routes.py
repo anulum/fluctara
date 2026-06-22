@@ -26,6 +26,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; notification state is module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     notif_module._templates.clear()
@@ -52,11 +59,11 @@ def _create_template(client: TestClient, name: str = "welcome") -> str:
     return tid
 
 
-def _send(client: TestClient, user_id: str = "alice") -> str:
+def _send(client: TestClient, _label: str = "alice") -> str:
+    # The recipient is the caller's token; _label only documents intent.
     r = client.post(
         "/api/v3/notifications/send",
         json={
-            "user_id": user_id,
             "title": "Hi",
             "body": "Test",
             "channel": "in_app",
@@ -236,9 +243,10 @@ class TestUserListing:
         assert body["notifications"] == []
 
     def test_get_user_notifications(self, client: TestClient) -> None:
-        _send(client, "alice")
-        _send(client, "alice")
-        _send(client, "bob")
+        _send(client)
+        _send(client)
+        _send(_as("bob"))  # a different recipient — must not appear in alice's inbox
+        # The path id is ignored; the route serves the token user's own inbox.
         body = client.get("/api/v3/notifications/user/alice").json()
         assert len(body["notifications"]) == 2
 
@@ -295,9 +303,9 @@ class TestActions:
         assert r.status_code == 400
 
     def test_mark_all_read(self, client: TestClient) -> None:
-        _send(client, "alice")
-        _send(client, "alice")
-        _send(client, "bob")
+        _send(client)
+        _send(client)
+        _send(_as("bob"))  # another recipient — untouched by alice's read-all
         body = client.post("/api/v3/notifications/user/alice/read-all").json()
         assert body["marked"] == 2
 
@@ -320,9 +328,9 @@ class TestActions:
 
 class TestAlertRules:
     def _create_rule(self, client: TestClient, **overrides: object) -> str:
+        # The rule owner is the caller's token; owner_id in the body is ignored.
         body: dict[str, object] = {
             "name": "High HRV",
-            "owner_id": "alice",
             "conditions": [{"metric": "hrv", "operator": "gt", "threshold": 80}],
             "channels": ["in_app"],
             "priority": "high",
@@ -375,11 +383,12 @@ class TestAlertRules:
         assert r.status_code == 400
 
     def test_list_rules_filter_owner(self, client: TestClient) -> None:
-        self._create_rule(client, owner_id="alice")
-        self._create_rule(client, owner_id="bob", name="Bob's rule")
-        body = client.get("/api/v3/notifications/rules", params={"owner_id": "alice"}).json()
+        # Each rule is owned by the token that created it.
+        self._create_rule(client)
+        self._create_rule(_as("bob"), name="Bob's rule")
+        body = client.get("/api/v3/notifications/rules", params={"owner_id": "test_user"}).json()
         assert len(body["rules"]) == 1
-        assert body["rules"][0]["owner_id"] == "alice"
+        assert body["rules"][0]["owner_id"] == "test_user"
 
     def test_list_rules_filter_status(self, client: TestClient) -> None:
         rid = self._create_rule(client)
@@ -583,8 +592,9 @@ class TestPreferences:
         assert r.status_code == 400
 
     def test_get_prefs_default(self, client: TestClient) -> None:
+        # The path id is ignored; defaults are returned for the token user.
         body = client.get("/api/v3/notifications/preferences/alice").json()
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == "test_user"
         assert body["digest_frequency"] == "realtime"
         assert body["updated_at"] is None
 
