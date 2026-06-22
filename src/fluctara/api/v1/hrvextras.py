@@ -14,8 +14,10 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.spaceweather.hrv_correlation import HRVGeomagReport
@@ -32,12 +34,10 @@ class HRVPairInput(BaseModel):
 
 
 class HRVScanRequest(BaseModel):
-    user_id: str = Field(...)
     samples: list[HRVPairInput] = Field(..., min_length=3)
 
 
 class HRVAdjustRequest(BaseModel):
-    user_id: str = Field(...)
     samples: list[HRVPairInput] = Field(..., min_length=3)
     solar_wind_speed: float = Field(400.0, ge=0.0, le=1500.0)
 
@@ -52,7 +52,7 @@ def _report_payload(report: HRVGeomagReport) -> dict[str, Any]:
     return payload
 
 
-def _build_report(request: HRVScanRequest) -> dict[str, Any]:
+def _build_report(samples: list[HRVPairInput], user_id: str) -> dict[str, Any]:
     from fluctara.spaceweather.hrv_correlation import (
         GeomagSample,
         HRVGeomagCorrelator,
@@ -60,10 +60,10 @@ def _build_report(request: HRVScanRequest) -> dict[str, Any]:
     )
 
     correlator = HRVGeomagCorrelator()
-    for index, sample in enumerate(request.samples):
+    for index, sample in enumerate(samples):
         timestamp = float(sample.timestamp if sample.timestamp is not None else index)
         correlator.add_hrv(
-            request.user_id,
+            user_id,
             HRVSample(
                 rmssd=sample.rmssd_ms,
                 sdnn=sample.sdnn_ms if sample.sdnn_ms is not None else sample.rmssd_ms,
@@ -80,7 +80,7 @@ def _build_report(request: HRVScanRequest) -> dict[str, Any]:
             )
         )
 
-    report = correlator.analyze(request.user_id)
+    report = correlator.analyze(user_id)
     if report is None:
         raise HTTPException(status_code=422, detail="At least three aligned samples are required")
     return _report_payload(report)
@@ -133,20 +133,26 @@ def _recommendation(report: dict[str, Any], solar_wind_speed: float) -> dict[str
 
 
 @router.post("/scan")
-def scan_hrv(request: HRVScanRequest) -> dict[str, Any]:
-    report = _build_report(request)
+def scan_hrv(
+    request: HRVScanRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    report = _build_report(request.samples, user_id)
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "sample_count": len(request.samples),
         "report": report,
     }
 
 
 @router.post("/adjust")
-def adjust_hrv(request: HRVAdjustRequest) -> dict[str, Any]:
-    report = _build_report(HRVScanRequest(user_id=request.user_id, samples=request.samples))
+def adjust_hrv(
+    request: HRVAdjustRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    report = _build_report(request.samples, user_id)
     recommendation = _recommendation(report, request.solar_wind_speed)
     recommendation["generated_at"] = datetime.now(UTC).isoformat()
-    recommendation["user_id"] = request.user_id
+    recommendation["user_id"] = user_id
     recommendation["report"] = report
     return recommendation

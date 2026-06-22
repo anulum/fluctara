@@ -40,9 +40,15 @@ def test_scan_requires_three_samples(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-def test_scan_rejects_missing_user_id(client: TestClient) -> None:
-    response = client.post("/api/v1/hrv/scan", json={"samples": _samples()})
-    assert response.status_code == 422
+def test_scan_uses_token_identity_not_body(client: TestClient) -> None:
+    # Identity comes from the bearer token, so no body user_id is needed and a
+    # body user_id cannot redirect the scan to another account.
+    response = client.post(
+        "/api/v1/hrv/scan",
+        json={"user_id": "attacker", "samples": _samples()},
+    )
+    assert response.status_code == 200
+    assert response.json()["user_id"] == "hrv_extras_test"
 
 
 def test_scan_rejects_invalid_sample_shape(client: TestClient) -> None:

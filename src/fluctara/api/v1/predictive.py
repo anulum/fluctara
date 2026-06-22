@@ -26,7 +26,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMPredictiveEngine:
 
 
 class MetricRequest(BaseModel):
-    user_id: str
     metric_type: str
     value: float
     source: str = ""
@@ -43,7 +42,6 @@ class CohortMemberRequest(BaseModel):
 
 
 class InterventionRequest(BaseModel):
-    user_id: str
     name: str
     description: str = ""
 
@@ -71,9 +69,10 @@ def list_metric_types(eng: ORMPredictiveEngine = Depends(_engine)) -> Any:
 @router.post("/metrics")
 def record_metric(
     req: MetricRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    return eng.record_metric(req.user_id, req.metric_type, req.value, req.source)
+    return eng.record_metric(user_id, req.metric_type, req.value, req.source)
 
 
 @router.get("/metrics")
@@ -187,9 +186,10 @@ def remove_member(
 @router.post("/interventions")
 def create_intervention(
     req: InterventionRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMPredictiveEngine = Depends(_engine),
 ) -> Any:
-    return eng.create_intervention(req.user_id, req.name, req.description)
+    return eng.create_intervention(user_id, req.name, req.description)
 
 
 @router.get("/interventions")

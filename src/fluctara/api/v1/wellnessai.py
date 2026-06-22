@@ -45,7 +45,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMWellnessAIEngine:
 
 
 class RecordDataRequest(BaseModel):
-    user_id: str = "default"
     metric: str
     value: float
     source: str = "manual"
@@ -60,56 +59,55 @@ class BatchDataPoint(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    user_id: str = "default"
     data_points: list[BatchDataPoint]
 
 
 class PredictRequest(BaseModel):
-    user_id: str = "default"
     types: list[str] = Field(default_factory=lambda: ["mood", "stress", "sleep"])
     features: dict[str, float] = Field(default_factory=dict)
 
 
 class TrajectoryRequest(BaseModel):
-    user_id: str = "default"
     types: list[str] = Field(default_factory=lambda: ["mood", "stress"])
     features: dict[str, float] = Field(default_factory=dict)
     days_ahead: int = Field(7, ge=1, le=30)
 
 
 class RiskRequest(BaseModel):
-    user_id: str = "default"
     risk_type: str = "burnout"
     indicators: dict[str, float] = Field(default_factory=dict)
 
 
 class RecommendRequest(BaseModel):
-    user_id: str = "default"
     goals: list[str] = Field(default_factory=lambda: ["stress", "sleep"])
     available_time: int | None = None
     features: dict[str, float] = Field(default_factory=dict)
 
 
 class TrendsRequest(BaseModel):
-    user_id: str = "default"
     metrics: list[str] = Field(default_factory=lambda: ["mood", "stress"])
     window_days: int = Field(14, ge=1, le=90)
 
 
 class InsightsRequest(BaseModel):
-    user_id: str = "default"
     features: dict[str, float] = Field(default_factory=dict)
 
 
 @router.post("/data/record")
-def record_data(req: RecordDataRequest) -> Any:
-    return _get_inmem().record_data(req.user_id, req.metric, req.value, req.source)
+def record_data(
+    req: RecordDataRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().record_data(user_id, req.metric, req.value, req.source)
 
 
 @router.post("/data/batch")
-def record_batch(req: BatchRequest) -> Any:
+def record_batch(
+    req: BatchRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     points = [p.model_dump() for p in req.data_points]
-    return _get_inmem().record_batch(req.user_id, points)
+    return _get_inmem().record_batch(user_id, points)
 
 
 @router.get("/data/history")
@@ -120,16 +118,20 @@ def get_history(
 
 
 @router.post("/predict")
-def get_predictions(req: PredictRequest) -> Any:
-    return {"predictions": _get_inmem().get_predictions(req.user_id, req.types, req.features)}
+def get_predictions(
+    req: PredictRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return {"predictions": _get_inmem().get_predictions(user_id, req.types, req.features)}
 
 
 @router.post("/predict/trajectory")
-def get_trajectory(req: TrajectoryRequest) -> Any:
+def get_trajectory(
+    req: TrajectoryRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     return {
-        "trajectory": _get_inmem().get_trajectory(
-            req.user_id, req.types, req.features, req.days_ahead
-        )
+        "trajectory": _get_inmem().get_trajectory(user_id, req.types, req.features, req.days_ahead)
     }
 
 
@@ -139,9 +141,12 @@ def prediction_types() -> Any:
 
 
 @router.post("/risk/assess")
-def assess_risk(req: RiskRequest) -> Any:
+def assess_risk(
+    req: RiskRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().get_risk(req.user_id, req.risk_type, req.indicators)
+        return _get_inmem().get_risk(user_id, req.risk_type, req.indicators)
     except KeyError as exc:
         raise HTTPException(400, str(exc)) from None
 
@@ -152,21 +157,27 @@ def risk_types() -> Any:
 
 
 @router.post("/risk/monitor")
-def monitor_risk(req: RiskRequest) -> Any:
+def monitor_risk(
+    req: RiskRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     """Assess all known risk types for a user."""
     engine = _get_inmem()
     results = []
     for rtype in ("burnout", "relapse", "crisis"):
         with contextlib.suppress(KeyError):
-            results.append(engine.get_risk(req.user_id, rtype, req.indicators))
+            results.append(engine.get_risk(user_id, rtype, req.indicators))
     return {"assessments": results}
 
 
 @router.post("/recommendations")
-def get_recommendations(req: RecommendRequest) -> Any:
+def get_recommendations(
+    req: RecommendRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     return {
         "recommendations": _get_inmem().get_recommendations(
-            req.user_id, req.goals, req.available_time, req.features
+            user_id, req.goals, req.available_time, req.features
         )
     }
 
@@ -186,8 +197,11 @@ def list_interventions() -> Any:
 
 
 @router.post("/trends")
-def get_trends(req: TrendsRequest) -> Any:
-    return {"trends": _get_inmem().get_trends(req.user_id, req.metrics, req.window_days)}
+def get_trends(
+    req: TrendsRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return {"trends": _get_inmem().get_trends(user_id, req.metrics, req.window_days)}
 
 
 @router.get("/patterns/{metric}")
@@ -196,8 +210,11 @@ def get_patterns(metric: str, user_id: str = Depends(get_current_user_id)) -> An
 
 
 @router.post("/insights/daily")
-def daily_insights(req: InsightsRequest) -> Any:
-    return {"insights": _get_inmem().get_daily_insights(req.user_id, req.features)}
+def daily_insights(
+    req: InsightsRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return {"insights": _get_inmem().get_daily_insights(user_id, req.features)}
 
 
 @router.get("/insights/summary")
@@ -222,20 +239,35 @@ def get_dashboard(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_dashboard(user_id)
 
 
-@router.get("/dashboard/{user_id}")
-def get_dashboard_for_user(user_id: str) -> Any:
+@router.get("/dashboard/{path_user_id}")
+def get_dashboard_for_user(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    # The path segment is ignored; a caller only ever reads their own dashboard.
+    del path_user_id
     return _get_inmem().get_dashboard(user_id)
 
 
-@router.get("/data/{user_id}/history")
-def get_history_for_user(user_id: str, metric: str | None = None, limit: int = 100) -> Any:
-    """Data history with explicit user_id in path (SvelteKit frontend pattern)."""
+@router.get("/data/{path_user_id}/history")
+def get_history_for_user(
+    path_user_id: str,
+    metric: str | None = None,
+    limit: int = 100,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Data history; the path user_id is ignored in favour of the token user."""
+    del path_user_id
     return {"history": _get_inmem().get_history(user_id, metric, limit)}
 
 
-@router.get("/insights/{user_id}/summary")
-def insights_summary_for_user(user_id: str) -> Any:
-    """Insights summary with explicit user_id in path (SvelteKit frontend pattern)."""
+@router.get("/insights/{path_user_id}/summary")
+def insights_summary_for_user(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Insights summary; the path user_id is ignored in favour of the token user."""
+    del path_user_id
     engine = _get_inmem()
     pts = engine._user_data(user_id)
     recent_features: dict[str, float] = {}
@@ -251,9 +283,14 @@ def insights_summary_for_user(user_id: str) -> Any:
     }
 
 
-@router.get("/patterns/{user_id}/{metric}")
-def get_patterns_for_user(user_id: str, metric: str) -> Any:
-    """Patterns with explicit user_id in path (SvelteKit frontend pattern)."""
+@router.get("/patterns/{path_user_id}/{metric}")
+def get_patterns_for_user(
+    path_user_id: str,
+    metric: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Patterns; the path user_id is ignored in favour of the token user."""
+    del path_user_id
     return _get_inmem().get_patterns(user_id, metric)
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from fluctara.api.v1.arsis import (
     EffectivenessRequest,
@@ -20,6 +20,7 @@ from fluctara.api.v1.arsis import (
     SessionRecordRequest,
     _lazy_service,
 )
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v2/predictor", tags=["predictor"])
 
@@ -30,10 +31,13 @@ def get_predictor_status() -> dict[str, Any]:
 
 
 @router.post("/recommend")
-def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
+def get_recommendations(
+    request: RecommendationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     biometrics = request.biometrics.model_dump() if request.biometrics else None
     return _lazy_service().get_recommendations(
-        user_id=request.user_id,
+        user_id=user_id,
         biometrics=biometrics,
         requested_goal=request.requested_goal,
         num_recommendations=request.num_recommendations,
@@ -41,9 +45,12 @@ def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
 
 
 @router.post("/session/record")
-def record_session(request: SessionRecordRequest) -> dict[str, Any]:
+def record_session(
+    request: SessionRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().record_session(
-        user_id=request.user_id,
+        user_id=user_id,
         goal=request.goal,
         protocol=request.protocol,
         duration_minutes=request.duration_minutes,
@@ -53,26 +60,37 @@ def record_session(request: SessionRecordRequest) -> dict[str, Any]:
 
 
 @router.post("/effectiveness/record")
-def record_effectiveness(request: EffectivenessRequest) -> dict[str, Any]:
+def record_effectiveness(
+    request: EffectivenessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().record_effectiveness(
-        user_id=request.user_id,
+        user_id=user_id,
         goal_or_protocol=request.goal_or_protocol,
         score=request.score,
     )
 
 
 @router.put("/preferences")
-def update_preferences(request: PreferencesRequest) -> dict[str, Any]:
+def update_preferences(
+    request: PreferencesRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().update_preferences(
-        user_id=request.user_id,
+        user_id=user_id,
         preferred_goals=request.preferred_goals,
         circadian_preferences=request.circadian_preferences,
         sensitivity_profile=request.sensitivity_profile,
     )
 
 
-@router.get("/user/{user_id}/stats")
-def get_user_stats(user_id: str) -> dict[str, Any]:
+@router.get("/user/{path_user_id}/stats")
+def get_user_stats(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own stats.
+    del path_user_id
     return _lazy_service().get_user_stats(user_id)
 
 

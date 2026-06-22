@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.phase6a import (
     BaselineRequest,
     EffectivenessCalculateRequest,
@@ -39,7 +40,10 @@ def list_session_goals() -> dict[str, Any]:
 
 
 @router.post("/baseline")
-def set_user_baseline(request: BaselineRequest) -> dict[str, Any]:
+def set_user_baseline(
+    request: BaselineRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     baseline = StoredBaseline(
         heart_rate_avg=request.heart_rate_avg,
         heart_rate_std=request.heart_rate_std,
@@ -53,12 +57,17 @@ def set_user_baseline(request: BaselineRequest) -> dict[str, Any]:
         gamma_power=request.gamma_power,
         dominant_band=request.dominant_band,
     )
-    _get_effectiveness_service().set_baseline(request.user_id, baseline)
-    return {"success": True, "user_id": request.user_id, "baseline": baseline.to_dict()}
+    _get_effectiveness_service().set_baseline(user_id, baseline)
+    return {"success": True, "user_id": user_id, "baseline": baseline.to_dict()}
 
 
-@router.get("/baseline/{user_id}")
-def get_user_baseline(user_id: str) -> dict[str, Any]:
+@router.get("/baseline/{path_user_id}")
+def get_user_baseline(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own baseline.
+    del path_user_id
     baseline = _get_effectiveness_service().get_baseline(user_id)
     if baseline is None:
         return {"user_id": user_id, "has_baseline": False, "baseline": None}
@@ -66,10 +75,13 @@ def get_user_baseline(user_id: str) -> dict[str, Any]:
 
 
 @router.post("/calculate")
-def calculate_effectiveness(request: EffectivenessCalculateRequest) -> dict[str, Any]:
+def calculate_effectiveness(
+    request: EffectivenessCalculateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     score = _get_effectiveness_service().calculate_session_effectiveness(
         session_id=request.session_id,
-        user_id=request.user_id,
+        user_id=user_id,
         measurements=request.measurements,
         session_data=request.session_data,
         goal=request.goal,
@@ -87,9 +99,12 @@ def get_session_effectiveness(session_id: str) -> dict[str, Any]:
     return score.to_dict()
 
 
-@router.get("/statistics/{user_id}")
+@router.get("/statistics/{path_user_id}")
 def get_effectiveness_statistics(
-    user_id: str,
+    path_user_id: str,
     limit: int = Query(default=10, ge=1, le=100),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own statistics.
+    del path_user_id
     return _get_effectiveness_service().get_user_statistics(user_id, limit)
