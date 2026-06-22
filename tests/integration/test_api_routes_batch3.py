@@ -497,6 +497,21 @@ class TestI18NRoutes:
         r = client.get("/api/v1/i18n/contrast-modes")
         assert r.status_code == 200
 
+    def test_profile_defaults_when_unset(self, client):
+        # The caller's own preferences are not an error when absent — the route
+        # returns the default accessibility profile rather than 404.
+        r = client.get("/api/v1/i18n/profiles")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["high_contrast"] is False
+        assert body["reduced_motion"] is False
+
+    def test_profile_round_trips(self, client):
+        client.post("/api/v1/i18n/profiles", json={"settings": {"high_contrast": True}})
+        r = client.get("/api/v1/i18n/profiles")
+        assert r.status_code == 200
+        assert r.json()["high_contrast"] is True
+
 
 # ======================================================================
 # MULTITENANT — /api/v1/tenants

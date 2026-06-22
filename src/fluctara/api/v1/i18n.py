@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.i18n.engine import I18nEngine
+from fluctara.i18n.engine import AccessibilityProfile, I18nEngine
 from fluctara.i18n.orm_engine import ORMI18nEngine
 
 router = APIRouter(prefix="/api/v1/i18n", tags=["i18n"])
@@ -112,7 +112,10 @@ def set_profile(req: ProfileRequest, user_id: str = Depends(get_current_user_id)
 def get_profile(user_id: str = Depends(get_current_user_id)) -> Any:
     p = _get_inmem().get_profile(user_id)
     if not p:
-        raise HTTPException(404, "Profile not found")
+        # The caller's own preferences, simply not set yet — return the default
+        # accessibility profile rather than a 404 so clients need not treat an
+        # unset profile as an error.
+        return asdict(AccessibilityProfile(profile_id="", user_id=user_id))
     return p
 
 
