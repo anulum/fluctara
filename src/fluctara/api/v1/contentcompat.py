@@ -39,8 +39,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/content", tags=["content-library"])
 
@@ -227,7 +229,6 @@ def _summarise(item: dict[str, Any]) -> dict[str, Any]:
 
 
 class PlayRecordRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     content_id: str = Field(..., min_length=1)
     completed: bool = True
     duration_listened: int = Field(0, ge=0)
@@ -235,7 +236,6 @@ class PlayRecordRequest(BaseModel):
 
 
 class CreatePlaylistRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     title: str = Field(..., min_length=1, max_length=200)
     description: str = ""
     content_ids: list[str] = Field(default_factory=list)
@@ -364,8 +364,14 @@ def get_categories() -> dict[str, Any]:
     return {"categories": [c.value for c in ContentCategory]}
 
 
-@router.get("/recommendations/{user_id}")
-def get_recommendations(user_id: str, limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+@router.get("/recommendations/{path_user_id}")
+def get_recommendations(
+    path_user_id: str,
+    limit: int = Query(10, ge=1, le=50),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # Recommendations are derived from the token user's own play history.
+    del path_user_id
     with _LOCK:
         played = {entry["content_id"] for entry in _play_history.get(user_id, [])}
         candidates = [item for item in _CATALOGUE.values() if item["content_id"] not in played]
@@ -418,13 +424,16 @@ def get_content_item(content_id: str) -> dict[str, Any]:
 
 
 @router.post("/play")
-def record_play(request: PlayRecordRequest) -> dict[str, Any]:
+def record_play(
+    request: PlayRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         item = _CATALOGUE.get(request.content_id)
         if item is None:
             raise HTTPException(404, "Content not found")
         item["play_count"] += 1
-        history = _play_history.setdefault(request.user_id, [])
+        history = _play_history.setdefault(user_id, [])
         history.append(
             {
                 "content_id": request.content_id,
@@ -448,8 +457,14 @@ def record_play(request: PlayRecordRequest) -> dict[str, Any]:
     }
 
 
-@router.post("/favorites/{user_id}/{content_id}")
-def add_favorite(user_id: str, content_id: str) -> dict[str, Any]:
+@router.post("/favorites/{path_user_id}/{content_id}")
+def add_favorite(
+    path_user_id: str,
+    content_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A user can only favourite content into their own (token) collection.
+    del path_user_id
     with _LOCK:
         if content_id not in _CATALOGUE:
             raise HTTPException(404, "Content not found")
@@ -457,8 +472,13 @@ def add_favorite(user_id: str, content_id: str) -> dict[str, Any]:
     return {"added": True, "user_id": user_id, "content_id": content_id}
 
 
-@router.delete("/favorites/{user_id}/{content_id}")
-def remove_favorite(user_id: str, content_id: str) -> dict[str, Any]:
+@router.delete("/favorites/{path_user_id}/{content_id}")
+def remove_favorite(
+    path_user_id: str,
+    content_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         favs = _favourites.get(user_id, set())
         if content_id not in favs:
@@ -467,8 +487,7 @@ def remove_favorite(user_id: str, content_id: str) -> dict[str, Any]:
     return {"removed": True, "user_id": user_id, "content_id": content_id}
 
 
-@router.get("/favorites/{user_id}")
-def get_favorites(user_id: str) -> dict[str, Any]:
+def _favorites_payload(user_id: str) -> dict[str, Any]:
     with _LOCK:
         ids = list(_favourites.get(user_id, set()))
         items = [
@@ -479,12 +498,25 @@ def get_favorites(user_id: str) -> dict[str, Any]:
     return {"count": len(items), "favorites": items}
 
 
+@router.get("/favorites/{path_user_id}")
+def get_favorites(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A user's favourites are private; serve the token user's own.
+    del path_user_id
+    return _favorites_payload(user_id)
+
+
 @router.post("/playlists")
-def create_playlist(request: CreatePlaylistRequest) -> dict[str, Any]:
+def create_playlist(
+    request: CreatePlaylistRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     playlist_id = f"pl_{uuid.uuid4().hex[:12]}"
     record = {
         "playlist_id": playlist_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "title": request.title,
         "description": request.description,
         "content_ids": list(request.content_ids),
@@ -492,12 +524,11 @@ def create_playlist(request: CreatePlaylistRequest) -> dict[str, Any]:
         "created_at": _now_iso(),
     }
     with _LOCK:
-        _playlists.setdefault(request.user_id, []).append(record)
+        _playlists.setdefault(user_id, []).append(record)
     return {"created": True, "playlist_id": playlist_id}
 
 
-@router.get("/playlists/{user_id}")
-def get_user_playlists(user_id: str) -> dict[str, Any]:
+def _playlists_payload(user_id: str) -> dict[str, Any]:
     with _LOCK:
         items = [
             {
@@ -508,6 +539,16 @@ def get_user_playlists(user_id: str) -> dict[str, Any]:
             for p in _playlists.get(user_id, [])
         ]
     return {"count": len(items), "playlists": items}
+
+
+@router.get("/playlists/{path_user_id}")
+def get_user_playlists(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A user's playlists are private; serve the token user's own.
+    del path_user_id
+    return _playlists_payload(user_id)
 
 
 # -----------------------------------------------------------------------------
@@ -537,11 +578,19 @@ def content_library_alias(
     )
 
 
-@router.get("/users/{user_id}/favorites")
-def user_favorites_alias(user_id: str) -> dict[str, Any]:
-    return get_favorites(user_id)
+@router.get("/users/{path_user_id}/favorites")
+def user_favorites_alias(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
+    return _favorites_payload(user_id)
 
 
-@router.get("/users/{user_id}/playlists")
-def user_playlists_alias(user_id: str) -> dict[str, Any]:
-    return get_user_playlists(user_id)
+@router.get("/users/{path_user_id}/playlists")
+def user_playlists_alias(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
+    return _playlists_payload(user_id)

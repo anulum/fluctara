@@ -241,7 +241,8 @@ class TestFavourites:
         r = client.post("/api/v3/content/favorites/alice/sleep_deep_01")
         assert r.status_code == 200
         assert r.json()["added"] is True
-        assert "sleep_deep_01" in content_module._favourites["alice"]
+        # Stored under the bearer-token user, not the spoofable path id.
+        assert "sleep_deep_01" in content_module._favourites["test_user"]
 
     def test_add_favorite_unknown_content(self, client: TestClient) -> None:
         r = client.post("/api/v3/content/favorites/alice/nope")
@@ -270,8 +271,8 @@ class TestFavourites:
 
     def test_get_favorites_skips_deleted(self, client: TestClient) -> None:
         client.post("/api/v3/content/favorites/alice/sleep_deep_01")
-        # Simulate stale ref
-        content_module._favourites["alice"].add("ghost")
+        # Simulate stale ref (favourites are keyed by the token user).
+        content_module._favourites["test_user"].add("ghost")
         body = client.get("/api/v3/content/favorites/alice").json()
         assert body["count"] == 1
 
