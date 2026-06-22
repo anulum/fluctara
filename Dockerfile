@@ -41,4 +41,4 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
 
 USER fluctara
 
-CMD ["uvicorn", "fluctara.server:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "fluctara.server:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
