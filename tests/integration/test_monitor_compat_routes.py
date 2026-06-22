@@ -44,9 +44,10 @@ def test_monitor_routes_support_baselines_session_alerts_and_summary(client):
     assert calculated.status_code == 200
     assert calculated.json()["sample_count"] == 3
 
+    # The baseline owner is the bearer-token user; the path id is ignored.
     fetched_baseline = client.get("/api/v2/monitor/baseline/monitor_user")
     assert fetched_baseline.status_code == 200
-    assert fetched_baseline.json()["user_id"] == "monitor_user"
+    assert fetched_baseline.json()["user_id"] == "test_user"
 
     started = client.post(
         "/api/v2/monitor/session/start",
