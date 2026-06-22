@@ -202,7 +202,7 @@ class TestProgress:
             "/api/v5/genus/enroll",
             json={"user_id": "u", "protocol_type": "combined_av", "age": 65},
         )
-        g_module._enrollments["u"]["enrollment_date"] = (
+        g_module._enrollments["test_user"]["enrollment_date"] = (
             datetime.now(UTC) - timedelta(days=10)
         ).isoformat()
         r = client.get("/api/v5/genus/progress/u")
@@ -214,7 +214,7 @@ class TestProgress:
             "/api/v5/genus/enroll",
             json={"user_id": "u", "protocol_type": "combined_av", "age": 65},
         )
-        g_module._enrollments["u"]["enrollment_date"] = (
+        g_module._enrollments["test_user"]["enrollment_date"] = (
             datetime.now(UTC) - timedelta(days=35)
         ).isoformat()
         r = client.get("/api/v5/genus/progress/u")
@@ -226,10 +226,10 @@ class TestProgress:
             "/api/v5/genus/enroll",
             json={"user_id": "u", "protocol_type": "combined_av", "age": 65},
         )
-        g_module._enrollments["u"]["enrollment_date"] = (
+        g_module._enrollments["test_user"]["enrollment_date"] = (
             datetime.now(UTC) - timedelta(days=90)
         ).isoformat()
-        g_module._compliance["u"]["completed_sessions"] = 65
+        g_module._compliance["test_user"]["completed_sessions"] = 65
         r = client.get("/api/v5/genus/progress/u")
         assert r.json()["protocol_phase"] == "maintenance"
 
@@ -239,10 +239,10 @@ class TestProgress:
             "/api/v5/genus/enroll",
             json={"user_id": "u", "protocol_type": "combined_av", "age": 65},
         )
-        g_module._enrollments["u"]["enrollment_date"] = (
+        g_module._enrollments["test_user"]["enrollment_date"] = (
             datetime.now(UTC) - timedelta(days=200)
         ).isoformat()
-        g_module._compliance["u"]["completed_sessions"] = 65
+        g_module._compliance["test_user"]["completed_sessions"] = 65
         r = client.get("/api/v5/genus/progress/u")
         assert r.json()["protocol_phase"] == "completed"
 

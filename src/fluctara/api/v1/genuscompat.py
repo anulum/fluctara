@@ -32,8 +32,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v5/genus", tags=["genus"])
 
@@ -64,7 +66,6 @@ _GENUS_PARAMS: dict[str, Any] = {
 
 
 class GENUSEnrollmentRequest(BaseModel):
-    user_id: str
     protocol_type: str = "combined_av"
     target_duration_months: int = Field(6, ge=1, le=24)
     cognitive_concerns: list[str] = Field(default_factory=list)
@@ -128,13 +129,14 @@ def _check_safety_contraindications(request: GENUSEnrollmentRequest) -> None:
 
 def _build_enrollment_record(
     request: GENUSEnrollmentRequest,
+    user_id: str,
     protocol: GENUSProtocolType,
     enrollment_id: str,
     enrollment_date: datetime,
 ) -> dict[str, Any]:
     return {
         "enrollment_id": enrollment_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "protocol_type": protocol.value,
         "target_duration_months": request.target_duration_months,
         "enrollment_date": enrollment_date.isoformat(),
@@ -193,17 +195,20 @@ def _enrollment_response(
 
 
 @router.post("/enroll")
-def enroll_in_genus_protocol(request: GENUSEnrollmentRequest) -> dict[str, Any]:
+def enroll_in_genus_protocol(
+    request: GENUSEnrollmentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     _check_safety_contraindications(request)
     protocol = _parse_protocol(request.protocol_type)
     enrollment_id = str(uuid.uuid4())
     enrollment_date = _now()
     with _LOCK:
-        _enrollments[request.user_id] = _build_enrollment_record(
-            request, protocol, enrollment_id, enrollment_date
+        _enrollments[user_id] = _build_enrollment_record(
+            request, user_id, protocol, enrollment_id, enrollment_date
         )
-        _compliance[request.user_id] = _build_compliance_record(request.user_id, enrollment_date)
-        _sessions[request.user_id] = []
+        _compliance[user_id] = _build_compliance_record(user_id, enrollment_date)
+        _sessions[user_id] = []
     return _enrollment_response(enrollment_id, protocol, request.target_duration_months)
 
 
@@ -275,8 +280,8 @@ def _session_start_response(
 
 @router.post("/session/start")
 def start_genus_session(
-    user_id: str = Query(...),
     protocol_type: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
         enrollment = _enrollments.get(user_id)
@@ -388,8 +393,13 @@ def complete_genus_session(
     }
 
 
-@router.get("/compliance/{user_id}")
-def get_genus_compliance(user_id: str) -> dict[str, Any]:
+@router.get("/compliance/{path_user_id}")
+def get_genus_compliance(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # GENUS compliance is private clinical data; serve the token user's own.
+    del path_user_id
     with _LOCK:
         compliance = _compliance.get(user_id)
     if compliance is None:
@@ -397,8 +407,12 @@ def get_genus_compliance(user_id: str) -> dict[str, Any]:
     return compliance
 
 
-@router.get("/progress/{user_id}")
-def get_genus_progress(user_id: str) -> dict[str, Any]:
+@router.get("/progress/{path_user_id}")
+def get_genus_progress(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         enrollment = _enrollments.get(user_id)
         compliance = _compliance.get(user_id)
