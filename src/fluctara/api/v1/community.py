@@ -34,7 +34,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMCommunityEngine:
 
 
 class CreateProfileRequest(BaseModel):
-    user_id: str
     display_name: str
     bio: str = ""
     avatar_url: str = ""
@@ -48,12 +47,10 @@ class UpdateProfileRequest(BaseModel):
 
 
 class FollowRequest(BaseModel):
-    follower_id: str
     target_id: str
 
 
 class ShareProtocolRequest(BaseModel):
-    creator_id: str
     creator_name: str
     name: str
     description: str = ""
@@ -76,7 +73,6 @@ class RateRequest(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
-    host_id: str
     host_name: str
     title: str
     description: str = ""
@@ -86,18 +82,12 @@ class CreateSessionRequest(BaseModel):
     scheduled_time: str = ""
 
 
-class JoinLeaveRequest(BaseModel):
-    user_id: str
-
-
 class SendMessageRequest(BaseModel):
-    user_id: str
     user_name: str
     content: str
 
 
 class CreateChallengeRequest(BaseModel):
-    creator_id: str
     title: str
     description: str = ""
     challenge_type: ChallengeType = ChallengeType.STREAK
@@ -107,12 +97,7 @@ class CreateChallengeRequest(BaseModel):
     rewards: list[str] = Field(default_factory=list)
 
 
-class JoinChallengeRequest(BaseModel):
-    user_id: str
-
-
 class UpdateProgressRequest(BaseModel):
-    user_id: str
     value: float = Field(..., gt=0)
 
 
@@ -168,17 +153,19 @@ def update_profile(
 @router.post("/profiles/follow")
 def follow_user(
     req: FollowRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    return eng.follow_user(req.follower_id, req.target_id)
+    return eng.follow_user(user_id, req.target_id)
 
 
 @router.post("/profiles/unfollow")
 def unfollow_user(
     req: FollowRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    return eng.unfollow_user(req.follower_id, req.target_id)
+    return eng.unfollow_user(user_id, req.target_id)
 
 
 @router.post("/profiles/badge")
@@ -204,12 +191,12 @@ def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> Any:
 @router.post("/marketplace/share")
 def share_protocol(
     req: ShareProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
-    creator_id = data.pop("creator_id")
     creator_name = data.pop("creator_name")
-    return eng.share_protocol(creator_id, creator_name, data)
+    return eng.share_protocol(user_id, creator_name, data)
 
 
 @router.post("/marketplace/browse")
@@ -282,21 +269,21 @@ def get_user_library(
 @router.post("/sessions")
 def create_session(
     req: CreateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
-    host_id = data.pop("host_id")
     host_name = data.pop("host_name")
-    return eng.create_group_session(host_id, host_name, data)
+    return eng.create_group_session(user_id, host_name, data)
 
 
 @router.post("/sessions/{session_id}/join")
 def join_session(
     session_id: str,
-    req: JoinLeaveRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.join_group_session(session_id, req.user_id)
+    result = eng.join_group_session(session_id, user_id)
     if result is None:
         raise HTTPException(404, "Session not found or not joinable")
     return result
@@ -305,10 +292,10 @@ def join_session(
 @router.post("/sessions/{session_id}/leave")
 def leave_session(
     session_id: str,
-    req: JoinLeaveRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.leave_group_session(session_id, req.user_id)
+    result = eng.leave_group_session(session_id, user_id)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
@@ -317,10 +304,10 @@ def leave_session(
 @router.post("/sessions/{session_id}/start")
 def start_session(
     session_id: str,
-    host_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.start_group_session(session_id, host_id)
+    result = eng.start_group_session(session_id, user_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
     return result
@@ -329,10 +316,10 @@ def start_session(
 @router.post("/sessions/{session_id}/end")
 def end_session(
     session_id: str,
-    host_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.end_group_session(session_id, host_id)
+    result = eng.end_group_session(session_id, user_id)
     if not result:
         raise HTTPException(403, "Not host or session not found")
     return result
@@ -342,9 +329,10 @@ def end_session(
 def send_message(
     session_id: str,
     req: SendMessageRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.send_message(session_id, req.user_id, req.user_name, req.content)
+    result = eng.send_message(session_id, user_id, req.user_name, req.content)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
@@ -379,20 +367,20 @@ def list_scheduled_sessions(
 @router.post("/challenges")
 def create_challenge(
     req: CreateChallengeRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
-    creator_id = data.pop("creator_id")
-    return eng.create_challenge(creator_id, data)
+    return eng.create_challenge(user_id, data)
 
 
 @router.post("/challenges/{challenge_id}/join")
 def join_challenge(
     challenge_id: str,
-    req: JoinChallengeRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.join_challenge(challenge_id, req.user_id)
+    result = eng.join_challenge(challenge_id, user_id)
     if not result:
         raise HTTPException(404, "Challenge not found")
     return result
@@ -402,9 +390,10 @@ def join_challenge(
 def update_progress(
     challenge_id: str,
     req: UpdateProgressRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    result = eng.update_progress(challenge_id, req.user_id, req.value)
+    result = eng.update_progress(challenge_id, user_id, req.value)
     if not result:
         raise HTTPException(404, "Challenge or participant not found")
     return result

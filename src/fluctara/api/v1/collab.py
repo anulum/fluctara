@@ -28,13 +28,11 @@ def _engine(db: Session = Depends(get_db)) -> ORMCollabEngine:
 class ChannelRequest(BaseModel):
     name: str
     channel_type: str = "public"
-    created_by: str = ""
     topic: str = ""
 
 
 class MessageRequest(BaseModel):
     channel_id: str
-    sender_id: str
     content: str
     thread_id: str | None = None
 
@@ -44,21 +42,18 @@ class EditMessageRequest(BaseModel):
 
 
 class ReactionRequest(BaseModel):
-    user_id: str
     emoji: str
 
 
 class PresenceRequest(BaseModel):
-    user_id: str
     status: str = "online"
 
 
 class TypingRequest(BaseModel):
-    user_id: str
+    pass
 
 
 class NotifPrefRequest(BaseModel):
-    user_id: str
     channel_id: str
     level: str = "all"
     muted_until: str | None = None
@@ -68,13 +63,17 @@ class NotifPrefRequest(BaseModel):
 
 
 @router.post("/channels")
-def create_channel(req: ChannelRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    return eng.create_channel(req.name, req.channel_type, req.created_by, req.topic)
+def create_channel(
+    req: ChannelRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    return eng.create_channel(req.name, req.channel_type, user_id, req.topic)
 
 
 @router.get("/channels")
 def list_channels(
-    user_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
     return {"channels": eng.list_channels(user_id)}
@@ -136,8 +135,12 @@ def set_topic(
 
 
 @router.post("/messages")
-def send_message(req: MessageRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    msg = eng.send_message(req.channel_id, req.sender_id, req.content, req.thread_id)
+def send_message(
+    req: MessageRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    msg = eng.send_message(req.channel_id, user_id, req.content, req.thread_id)
     if not msg:
         raise HTTPException(404, "Channel not found")
     return msg
@@ -176,9 +179,10 @@ def get_messages(
 def add_reaction(
     message_id: str,
     req: ReactionRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    msg = eng.add_reaction(message_id, req.user_id, req.emoji)
+    msg = eng.add_reaction(message_id, user_id, req.emoji)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
@@ -228,8 +232,12 @@ def search_messages(
 
 
 @router.post("/presence")
-def update_presence(req: PresenceRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    return eng.update_presence(req.user_id, req.status)
+def update_presence(
+    req: PresenceRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    return eng.update_presence(user_id, req.status)
 
 
 @router.get("/presence")
@@ -251,10 +259,10 @@ def list_presence(eng: ORMCollabEngine = Depends(_engine)) -> Any:
 @router.post("/channels/{channel_id}/typing")
 def set_typing(
     channel_id: str,
-    req: TypingRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.set_typing(channel_id, req.user_id)
+    return eng.set_typing(channel_id, user_id)
 
 
 @router.delete("/channels/{channel_id}/typing")
@@ -275,8 +283,12 @@ def get_typing(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
 
 
 @router.post("/notifications/prefs")
-def set_notification_pref(req: NotifPrefRequest, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    return eng.set_notification_pref(req.user_id, req.channel_id, req.level, req.muted_until)
+def set_notification_pref(
+    req: NotifPrefRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    return eng.set_notification_pref(user_id, req.channel_id, req.level, req.muted_until)
 
 
 @router.get("/notifications/prefs/{channel_id}")
@@ -289,5 +301,8 @@ def get_notification_pref(
 
 
 @router.get("/notifications/prefs")
-def list_notification_prefs(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
+def list_notification_prefs(
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
     return {"prefs": eng.list_notification_prefs(user_id)}
