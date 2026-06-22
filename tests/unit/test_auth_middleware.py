@@ -43,6 +43,7 @@ def _client() -> TestClient:
     app = Starlette(
         routes=[
             Route("/api/v1/data", protected),
+            Route("/api/v1/billing/webhook", public, methods=["POST"]),
             Route("/health", public),
             Route("/", public),
         ]
@@ -79,6 +80,13 @@ class TestAuthMiddleware:
 
     def test_exempt_exact_root_bypasses_auth(self):
         assert _client().get("/").status_code == 200
+
+    def test_billing_webhook_bypasses_auth(self):
+        # Stripe posts webhooks with no bearer token; the route is exempt and the
+        # Stripe-Signature is verified inside the endpoint instead. Without the
+        # exemption Stripe would be rejected with 401 before the handler runs.
+        resp = _client().post("/api/v1/billing/webhook")
+        assert resp.status_code == 200
 
     def test_enterprise_tier_from_configured_set(self, monkeypatch):
         monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))

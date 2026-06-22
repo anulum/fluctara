@@ -30,6 +30,9 @@ EXEMPT_PREFIXES = (
     # Audio stream is authorised by its own short-lived signed query-param token
     # (HTML5 <audio> cannot send a Bearer header); validated inside the endpoint.
     "/api/v1/stream/audio",
+    # Stripe posts webhooks with no bearer token; the request is authenticated by
+    # its Stripe-Signature header, verified inside the endpoint.
+    "/api/v1/billing/webhook",
     "/api/v1/entrainment/protocols",
     "/api/v1/entrainment/bands",
     "/api/v1/membership/tiers",
