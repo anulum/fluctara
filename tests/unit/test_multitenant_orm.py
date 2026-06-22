@@ -38,7 +38,24 @@ class TestMembers:
         tenant = eng.create_tenant("Acme", "owner1")
         member = eng.add_member(tenant["tenant_id"], "u2", role="admin")
         assert member["role"] == "admin"
-        assert len(eng.list_members("u2")) == 1
+        members = eng.list_members(tenant["tenant_id"])
+        assert len(members) == 1
+        # A different tenant sees none of this tenant's members.
+        assert eng.list_members("other-tenant") == []
+
+    def test_member_mutations_are_tenant_scoped(self):
+        eng = _eng()
+        t1 = eng.create_tenant("T1", "o1")["tenant_id"]
+        t2 = eng.create_tenant("T2", "o2")["tenant_id"]
+        mid = eng.add_member(t1, "u", role="member")["member_id"]
+        # Another tenant can neither re-role nor remove t1's member.
+        assert eng.update_member_role(t2, mid, "admin") is None
+        assert eng.remove_member(t2, mid) is False
+        assert eng.get_member(mid)["role"] == "member"
+        # The owning tenant can.
+        assert eng.update_member_role(t1, mid, "admin")["role"] == "admin"
+        assert eng.remove_member(t1, mid) is True
+        assert eng.get_member(mid) is None
 
 
 class TestConfig:

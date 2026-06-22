@@ -1209,15 +1209,17 @@ class TestMultitenant:
             json={"user_id": "mu1", "role": "admin"},
         )
         assert r5.status_code == 200
+        member_id = r5.json()["member_id"]
 
         r6 = client.get(f"/api/v1/tenants/{tid}/members")
         assert r6.status_code == 200
 
-        r7 = client.delete(f"/api/v1/tenants/{tid}/members/mu1")
-        assert r7.status_code == 200
-
-        r8 = client.patch(f"/api/v1/tenants/{tid}/members/mu1/role?role=member")
+        r8 = client.patch(f"/api/v1/tenants/{tid}/members/{member_id}/role?role=member")
         assert r8.status_code == 200
+        assert r8.json()["role"] == "member"
+
+        r7 = client.delete(f"/api/v1/tenants/{tid}/members/{member_id}")
+        assert r7.status_code == 200
 
     def test_usage(self, client):
         t = client.post("/api/v1/tenants/", json={"name": "UsageTenant", "slug": "ut"}).json()

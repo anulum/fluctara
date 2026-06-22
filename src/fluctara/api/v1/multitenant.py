@@ -14,11 +14,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.multitenant.engine import MultitenantEngine
 from fluctara.multitenant.orm_engine import ORMMultitenantEngine
 
-router = APIRouter(prefix="/api/v1/tenants", tags=["tenants"])
+router = APIRouter(
+    prefix="/api/v1/tenants",
+    tags=["tenants"],
+    dependencies=[Depends(get_current_user_id)],
+)
 
 _inmem: MultitenantEngine | None = None
 
@@ -108,17 +113,29 @@ def add_member(
 
 @router.get("/{tenant_id}/members")
 def list_members(tenant_id: str, eng: ORMMultitenantEngine = Depends(_engine)) -> Any:
-    return {"members": eng.list_members()}
+    return {"members": eng.list_members(tenant_id)}
 
 
 @router.delete("/{tenant_id}/members/{member_id}")
-def remove_member(tenant_id: str, member_id: str) -> Any:
+def remove_member(
+    tenant_id: str, member_id: str, eng: ORMMultitenantEngine = Depends(_engine)
+) -> Any:
+    if not eng.remove_member(tenant_id, member_id):
+        raise HTTPException(404, "Member not found")
     return {"removed": True}
 
 
 @router.patch("/{tenant_id}/members/{member_id}/role")
-def update_role(tenant_id: str, member_id: str, role: str) -> Any:
-    return {"user_id": member_id, "role": role}
+def update_role(
+    tenant_id: str,
+    member_id: str,
+    role: str,
+    eng: ORMMultitenantEngine = Depends(_engine),
+) -> Any:
+    member = eng.update_member_role(tenant_id, member_id, role)
+    if member is None:
+        raise HTTPException(404, "Member not found")
+    return {"user_id": member["user_id"], "role": member["role"]}
 
 
 @router.get("/{tenant_id}/usage")

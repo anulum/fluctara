@@ -53,8 +53,33 @@ class ORMMultitenantEngine(PersistentEngineMixin):
         self._store("member", mid, data, user_id=user_id)
         return data
 
-    def list_members(self, user_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
-        return self._list_entities("member", user_id=user_id, limit=limit)
+    def list_members(self, tenant_id: str, limit: int = 100) -> list[dict[str, Any]]:
+        """Members of a single tenant. Scoped by ``tenant_id`` so a caller never
+        sees members of other tenants."""
+        members = self._list_entities("member", limit=10_000)
+        scoped = [m for m in members if m.get("tenant_id") == tenant_id]
+        return scoped[:limit]
+
+    def get_member(self, member_id: str) -> dict[str, Any] | None:
+        return self._load("member", member_id)
+
+    def remove_member(self, tenant_id: str, member_id: str) -> bool:
+        """Delete a member, but only if it belongs to ``tenant_id``."""
+        member = self._load("member", member_id)
+        if member is None or member.get("tenant_id") != tenant_id:
+            return False
+        return self._delete("member", member_id)
+
+    def update_member_role(
+        self, tenant_id: str, member_id: str, role: str
+    ) -> dict[str, Any] | None:
+        """Change a member's role, only within its own tenant."""
+        member = self._load("member", member_id)
+        if member is None or member.get("tenant_id") != tenant_id:
+            return None
+        member["role"] = role
+        self._store("member", member_id, member, user_id=member.get("user_id"))
+        return member
 
     def set_tenant_config(self, tenant_id: str, config: dict[str, Any]) -> dict[str, Any]:
         data = {
