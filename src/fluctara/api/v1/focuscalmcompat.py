@@ -22,8 +22,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v1/focuscalm", tags=["focuscalm"])
 
@@ -34,17 +36,14 @@ _calibrations: dict[str, dict[str, Any]] = {}
 
 
 class DeviceConnectRequest(BaseModel):
-    user_id: str = "default"
     device_serial: str | None = None
 
 
 class CalibrateRequest(BaseModel):
-    user_id: str = "default"
     duration_seconds: int = Field(60, ge=10, le=600)
 
 
 class FocusCalmSessionRequest(BaseModel):
-    user_id: str = "default"
     device_id: str
     session_type: str = Field("focus", pattern="^(focus|calm|both)$")
 
@@ -70,12 +69,15 @@ def scan_focuscalm_devices() -> dict[str, Any]:
 
 
 @router.post("/connect")
-def connect_focuscalm(request: DeviceConnectRequest) -> dict[str, Any]:
+def connect_focuscalm(
+    request: DeviceConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     device_id = f"fc_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _devices[device_id] = {
             "device_id": device_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "device_serial": request.device_serial or "FC-STUB-001",
             "connected_at": time.time(),
             "calibrated": False,
@@ -97,14 +99,18 @@ def disconnect_focuscalm(device_id: str | None = None) -> dict[str, Any]:
 
 
 @router.post("/calibrate")
-def calibrate_focuscalm(request: CalibrateRequest, device_id: str | None = None) -> dict[str, Any]:
+def calibrate_focuscalm(
+    request: CalibrateRequest,
+    device_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         if device_id and device_id not in _devices:
             raise HTTPException(status_code=404, detail="Device not found")
         cal_id = f"cal_{uuid.uuid4().hex[:10]}"
         _calibrations[cal_id] = {
             "calibration_id": cal_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "device_id": device_id or "fc_default",
             "duration_seconds": request.duration_seconds,
             "completed_at": time.time(),
@@ -117,14 +123,17 @@ def calibrate_focuscalm(request: CalibrateRequest, device_id: str | None = None)
 
 
 @router.post("/session/start")
-def start_focuscalm_session(request: FocusCalmSessionRequest) -> dict[str, Any]:
+def start_focuscalm_session(
+    request: FocusCalmSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         if request.device_id not in _devices:
             raise HTTPException(status_code=404, detail="Device not found")
         session_id = f"fcs_{uuid.uuid4().hex[:10]}"
         _sessions[session_id] = {
             "session_id": session_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "device_id": request.device_id,
             "session_type": request.session_type,
             "started_at": time.time(),

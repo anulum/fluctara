@@ -48,6 +48,8 @@ class TestFocusCalmCompat:
         r2 = client.get(f"/api/v1/focuscalm/device/{device_id}")
         assert r2.status_code == 200
         assert r2.json()["device_id"] == device_id
+        # The device owner is the bearer-token user, not the spoofed body user_id.
+        assert r2.json()["user_id"] == "test_user"
         # calibrate
         r3 = client.post(
             f"/api/v1/focuscalm/calibrate?device_id={device_id}",
