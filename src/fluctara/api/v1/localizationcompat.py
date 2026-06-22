@@ -12,8 +12,10 @@ from __future__ import annotations
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/localization", tags=["localization"])
 
@@ -117,7 +119,6 @@ _ACCESSIBILITY_MODE_PATTERN = "^(standard|low_vision|high_contrast|screen_reader
 
 
 class AccessibilityProfileRequest(BaseModel):
-    user_id: str
     mode: str = Field("standard", pattern=_ACCESSIBILITY_MODE_PATTERN)
     preferences: dict[str, Any] = Field(default_factory=dict)
 
@@ -199,20 +200,28 @@ def get_cultural_adaptation(region: str) -> dict[str, Any]:
 
 
 @router.post("/accessibility/profile")
-def create_accessibility_profile(request: AccessibilityProfileRequest) -> dict[str, Any]:
+def create_accessibility_profile(
+    request: AccessibilityProfileRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _PROFILES_LOCK:
         profile = {
-            "profile_id": f"prof_{request.user_id}",
-            "user_id": request.user_id,
+            "profile_id": f"prof_{user_id}",
+            "user_id": user_id,
             "mode": request.mode,
             "preferences": request.preferences,
         }
-        _PROFILES[request.user_id] = profile
+        _PROFILES[user_id] = profile
     return profile
 
 
-@router.get("/accessibility/profile/{user_id}")
-def get_accessibility_profile(user_id: str) -> dict[str, Any]:
+@router.get("/accessibility/profile/{path_user_id}")
+def get_accessibility_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The accessibility profile is private; serve the token user's own.
+    del path_user_id
     with _PROFILES_LOCK:
         profile = _PROFILES.get(user_id)
     if not profile:
@@ -224,10 +233,13 @@ def get_accessibility_profile(user_id: str) -> dict[str, Any]:
     }
 
 
-@router.put("/accessibility/profile/{user_id}")
+@router.put("/accessibility/profile/{path_user_id}")
 def update_accessibility_profile(
-    user_id: str, updates: dict[str, Any] = Body(...)
+    path_user_id: str,
+    updates: dict[str, Any] = Body(...),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    del path_user_id
     with _PROFILES_LOCK:
         profile = _PROFILES.get(user_id)
         if not profile:
@@ -280,9 +292,9 @@ def generate_narration(request: NarrationRequest) -> dict[str, Any]:
 
 @router.post("/user-locale")
 def set_user_locale(
-    user_id: str = Body(...),
     locale: str = Body(...),
     region: str | None = Body(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     if locale not in _LANGUAGES:
         raise HTTPException(400, "Locale not supported")
