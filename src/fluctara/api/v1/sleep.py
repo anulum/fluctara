@@ -31,7 +31,6 @@ class StageUpdateRequest(BaseModel):
 
 
 class CircadianRequest(BaseModel):
-    user_id: str = "default"
     chronotype: str = "intermediate"
     wake_time: str = "07:00"
     sleep_time: str = "23:00"

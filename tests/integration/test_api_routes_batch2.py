@@ -380,6 +380,16 @@ class TestMobileRoutes:
         )
         assert r.status_code == 200
 
+    def test_register_device_uses_token_not_body(self, client):
+        # A body user_id cannot register a device against another account; the
+        # device is always owned by the bearer-token user.
+        r = client.post(
+            "/api/v1/mobile/device/register",
+            json={"user_id": "attacker", "platform": "ios"},
+        )
+        assert r.status_code == 200
+        assert r.json()["user_id"] == "test_user"
+
     def test_get_user_devices(self, client):
         r = client.get("/api/v1/mobile/device/user")
         assert r.status_code == 200

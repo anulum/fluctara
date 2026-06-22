@@ -44,7 +44,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMMobileEngine:
 
 
 class RegisterDeviceRequest(BaseModel):
-    user_id: str = "default"
     platform: str = "ios"
     device_info: dict[str, Any] = Field(default_factory=dict)
 
@@ -67,7 +66,6 @@ class SyncBatchRequest(BaseModel):
 
 
 class SendNotificationRequest(BaseModel):
-    user_id: str = "default"
     title: str
     body: str
     data: dict[str, Any] = Field(default_factory=dict)
@@ -75,24 +73,24 @@ class SendNotificationRequest(BaseModel):
 
 
 class HealthKitAuthorizeRequest(BaseModel):
-    user_id: str = "default"
     types: list[str]
 
 
 class HealthKitSyncRequest(BaseModel):
-    user_id: str = "default"
     session_data: dict[str, Any]
 
 
 class GoogleFitConnectRequest(BaseModel):
-    user_id: str = "default"
     oauth_token: str
 
 
 @router.post("/device/register")
-def register_device(req: RegisterDeviceRequest) -> Any:
+def register_device(
+    req: RegisterDeviceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        dev = _get_inmem().register_device(req.user_id, req.platform, req.device_info)
+        dev = _get_inmem().register_device(user_id, req.platform, req.device_info)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     return asdict(dev)
@@ -133,23 +131,35 @@ def get_sync_status(device_id: str) -> Any:
 
 
 @router.post("/notifications/send")
-def send_notification(req: SendNotificationRequest) -> Any:
-    return _get_inmem().send_notification(req.user_id, req.title, req.body, req.data, req.platforms)
+def send_notification(
+    req: SendNotificationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().send_notification(user_id, req.title, req.body, req.data, req.platforms)
 
 
 @router.post("/healthkit/authorize")
-def healthkit_authorize(req: HealthKitAuthorizeRequest) -> Any:
+def healthkit_authorize(
+    req: HealthKitAuthorizeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().healthkit_authorize(req.user_id, req.types)
+        return _get_inmem().healthkit_authorize(user_id, req.types)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
 
 
 @router.post("/healthkit/sync")
-def healthkit_sync(req: HealthKitSyncRequest) -> Any:
-    return _get_inmem().healthkit_sync(req.user_id, req.session_data)
+def healthkit_sync(
+    req: HealthKitSyncRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().healthkit_sync(user_id, req.session_data)
 
 
 @router.post("/googlefit/connect")
-def googlefit_connect(req: GoogleFitConnectRequest) -> Any:
-    return _get_inmem().googlefit_connect(req.user_id, req.oauth_token)
+def googlefit_connect(
+    req: GoogleFitConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().googlefit_connect(user_id, req.oauth_token)

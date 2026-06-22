@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.hardwarev2.engine import HardwareV2Engine
 from fluctara.hardwarev2.orm_engine import ORMHardwareV2Engine
@@ -38,19 +39,16 @@ def _engine(db: Session = Depends(get_db)) -> ORMHardwareV2Engine:
 
 
 class ConnectRequest(BaseModel):
-    user_id: str = "default"
     access_token: str
     refresh_token: str | None = None
 
 
 class ComplicationRequest(BaseModel):
-    user_id: str = "default"
     complication_type: str = "hrv_gauge"
     data_source: str = "oura"
 
 
 class StandaloneSessionRequest(BaseModel):
-    user_id: str = "default"
     device_type: str = "polar_h10"
     config: dict[str, Any] = Field(default_factory=dict)
 
@@ -61,9 +59,13 @@ def list_providers() -> Any:
 
 
 @router.post("/providers/{provider}/connect")
-def connect(provider: str, req: ConnectRequest) -> Any:
+def connect(
+    provider: str,
+    req: ConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        conn = _get_inmem().connect(provider, req.user_id, req.access_token, req.refresh_token)
+        conn = _get_inmem().connect(provider, user_id, req.access_token, req.refresh_token)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
     from dataclasses import asdict
@@ -72,7 +74,7 @@ def connect(provider: str, req: ConnectRequest) -> Any:
 
 
 @router.post("/providers/{provider}/disconnect")
-def disconnect(provider: str, user_id: str = "default") -> Any:
+def disconnect(provider: str, user_id: str = Depends(get_current_user_id)) -> Any:
     ok = _get_inmem().disconnect(provider, user_id)
     if not ok:
         raise HTTPException(404, "Connection not found")
@@ -80,12 +82,12 @@ def disconnect(provider: str, user_id: str = "default") -> Any:
 
 
 @router.get("/status/{provider}")
-def get_status(provider: str, user_id: str = "default") -> Any:
+def get_status(provider: str, user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().get_status(provider, user_id)
 
 
 @router.get("/oura/readiness")
-def oura_readiness(user_id: str = "default") -> Any:
+def oura_readiness(user_id: str = Depends(get_current_user_id)) -> Any:
     try:
         return _get_inmem().get_oura_readiness(user_id)
     except PermissionError as e:
@@ -93,7 +95,7 @@ def oura_readiness(user_id: str = "default") -> Any:
 
 
 @router.get("/whoop/recovery")
-def whoop_recovery(user_id: str = "default") -> Any:
+def whoop_recovery(user_id: str = Depends(get_current_user_id)) -> Any:
     try:
         return _get_inmem().get_whoop_recovery(user_id)
     except PermissionError as e:
@@ -101,11 +103,12 @@ def whoop_recovery(user_id: str = "default") -> Any:
 
 
 @router.post("/apple-watch/complication")
-def configure_complication(req: ComplicationRequest) -> Any:
+def configure_complication(
+    req: ComplicationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().configure_complication(
-            req.user_id, req.complication_type, req.data_source
-        )
+        return _get_inmem().configure_complication(user_id, req.complication_type, req.data_source)
     except PermissionError as e:
         raise HTTPException(403, str(e)) from None
     except ValueError as e:
@@ -113,8 +116,11 @@ def configure_complication(req: ComplicationRequest) -> Any:
 
 
 @router.post("/standalone-session")
-def start_standalone_session(req: StandaloneSessionRequest) -> Any:
-    return _get_inmem().start_standalone_session(req.user_id, req.device_type, req.config)
+def start_standalone_session(
+    req: StandaloneSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().start_standalone_session(user_id, req.device_type, req.config)
 
 
 @router.get("/standalone-session/{session_id}")

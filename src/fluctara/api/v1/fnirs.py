@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.fnirs.engine import (
     _DEVICE_CONFIGS,
@@ -46,12 +47,10 @@ def _engine(db: Session = Depends(get_db)) -> ORMFNIRSEngine:
 
 class ConnectDeviceRequest(BaseModel):
     device: str = FNIRSDevice.GENERIC
-    user_id: str = "default"
     port: str | None = None
 
 
 class StartSessionRequest(BaseModel):
-    user_id: str = "default"
     device: str = FNIRSDevice.GENERIC
     protocol: str | None = None
 
@@ -82,7 +81,6 @@ class LateralityRequest(BaseModel):
 class StartTrainingRequest(BaseModel):
     session_id: str
     protocol: str = NeurofeedbackProtocol.FOCUS_TRAINING
-    user_id: str = "default"
     difficulty: int = Field(3, ge=1, le=6)
 
 
@@ -109,8 +107,11 @@ class HeatmapRequest(BaseModel):
 
 
 @router.post("/device/connect")
-def connect_device(req: ConnectDeviceRequest) -> Any:
-    return _get_inmem().connect_device(req.device, req.user_id, req.port)
+def connect_device(
+    req: ConnectDeviceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().connect_device(req.device, user_id, req.port)
 
 
 @router.delete("/device/{device_id}/disconnect")
@@ -196,8 +197,11 @@ def fnirs_status() -> Any:
 
 
 @router.post("/session/start")
-def start_session(req: StartSessionRequest) -> Any:
-    return _get_inmem().start_session(req.user_id, req.device, req.protocol)
+def start_session(
+    req: StartSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().start_session(user_id, req.device, req.protocol)
 
 
 @router.get("/session/active")
@@ -287,9 +291,12 @@ def analyze_laterality_for_frontend() -> Any:
 
 
 @router.post("/training/start")
-def start_training(req: StartTrainingRequest) -> Any:
+def start_training(
+    req: StartTrainingRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     return _get_inmem().neurofeedback.start_training(
-        req.session_id, req.protocol, req.user_id, req.difficulty
+        req.session_id, req.protocol, user_id, req.difficulty
     )
 
 
