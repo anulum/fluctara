@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Multi-person Session Compat Routes Tests
-"""Integration tests for the 11 /api/v2/multiperson/* compat routes."""
+"""Integration tests for the 11 /api/v2/multiperson/* compat routes.
+
+Room membership is keyed by the bearer-token identity: the room creator is the
+leader, a second authenticated caller (``_as("bob")``) is a distinct participant,
+and the leader-only operations are authorised against the token — a path/query id
+can no longer impersonate the leader or another participant.
+"""
 
 from __future__ import annotations
 
@@ -21,10 +27,17 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _make_client(db_url: str) -> TestClient:
+def _make_client(db_url: str, user_id: str = "test_user") -> TestClient:
     init_db(db_url)
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller sharing the same (already-initialised) DB.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -90,11 +103,8 @@ class TestStatus:
 
     def test_status_ignores_ended_rooms(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/end",
-            params={"user_id": leader_id},
-        )
+        # The leader (token user) ends the session — no body identity needed.
+        client.post(f"/api/v2/multiperson/rooms/{room['id']}/end")
         body = client.get("/api/v2/multiperson/status").json()
         assert body["active_rooms"] == 0
 
@@ -107,6 +117,11 @@ class TestCreateRoom:
         assert body["sync_mode"] == "adaptive"
         assert body["max_participants"] == 5
         assert len(body["join_code"]) == 6
+
+    def test_create_leader_is_token_user(self, client: TestClient) -> None:
+        body = _create_room(client)
+        assert _leader_id(body) == "test_user"
+        assert body["participants"][0]["role"] == "leader"
 
     def test_create_invalid_sync_mode_falls_back(self, client: TestClient) -> None:
         r = client.post(
@@ -140,7 +155,7 @@ class TestJoin:
     def test_join_success(self, client: TestClient) -> None:
         room = _create_room(client)
         code = room["join_code"]
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v2/multiperson/rooms/join/{code}",
             json={"username": "bob", "display_name": "Bob"},
         )
@@ -151,7 +166,7 @@ class TestJoin:
     def test_join_lowercase_code(self, client: TestClient) -> None:
         room = _create_room(client)
         code = str(room["join_code"]).lower()
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v2/multiperson/rooms/join/{code}",
             json={"username": "bob"},
         )
@@ -174,24 +189,31 @@ class TestJoin:
             },
         ).json()
         code = room["join_code"]
-        client.post(
+        # Leader (test_user) + bob fills the 2-seat room; carol is rejected.
+        _as("bob").post(
             f"/api/v2/multiperson/rooms/join/{code}",
             json={"username": "bob"},
         )
-        r = client.post(
+        r = _as("carol").post(
             f"/api/v2/multiperson/rooms/join/{code}",
             json={"username": "carol"},
         )
         assert r.status_code == 404
 
+    def test_join_idempotent_for_same_token(self, client: TestClient) -> None:
+        room = _create_room(client)
+        code = room["join_code"]
+        bob = _as("bob")
+        bob.post(f"/api/v2/multiperson/rooms/join/{code}", json={"username": "bob"})
+        # bob re-joins — the room still has exactly two participants.
+        again = bob.post(f"/api/v2/multiperson/rooms/join/{code}", json={"username": "bob"})
+        assert again.status_code == 200
+        assert len(again.json()["participants"]) == 2
+
     def test_join_ended_room(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/end",
-            params={"user_id": leader_id},
-        )
-        r = client.post(
+        client.post(f"/api/v2/multiperson/rooms/{room['id']}/end")
+        r = _as("bob").post(
             f"/api/v2/multiperson/rooms/join/{room['join_code']}",
             json={"username": "bob"},
         )
@@ -201,11 +223,7 @@ class TestJoin:
 class TestLeave:
     def test_leave_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/leave",
-            params={"user_id": leader_id},
-        )
+        r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
         assert r.status_code == 200
         assert r.json()["left"] is True
         status = client.get("/api/v2/multiperson/status").json()
@@ -213,32 +231,23 @@ class TestLeave:
 
     def test_leave_unknown_user(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/leave",
-            params={"user_id": "ghost"},
-        )
+        # A caller who never joined leaves — a silent no-op.
+        r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
         assert r.status_code == 200
         assert r.json()["left"] is False
 
     def test_leave_unknown_room(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v2/multiperson/rooms/nope/leave",
-            params={"user_id": "x"},
-        )
+        r = client.post("/api/v2/multiperson/rooms/nope/leave")
         assert r.status_code == 404
 
     def test_leader_leave_promotes_next_participant(self, client: TestClient) -> None:
         room = _create_room(client)
-        join = client.post(
+        join = _as("bob").post(
             f"/api/v2/multiperson/rooms/join/{room['join_code']}",
             json={"username": "bob", "display_name": "Bob"},
         )
         assert join.status_code == 200
-        leader_id = _leader_id(room)
-        leave = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/leave",
-            params={"user_id": leader_id},
-        )
+        leave = client.post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
         assert leave.status_code == 200
         refreshed = client.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
         assert len(refreshed["participants"]) == 1
@@ -249,122 +258,83 @@ class TestLeave:
 class TestSessionLifecycle:
     def test_start_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/start",
-            params={"user_id": leader_id},
-        )
+        r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/start")
         assert r.status_code == 200
         assert r.json()["state"] == "running"
 
     def test_start_not_leader(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/start",
-            params={"user_id": "ghost"},
-        )
+        r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/start")
         assert r.status_code == 403
 
     def test_start_unknown_room(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v2/multiperson/rooms/nope/start",
-            params={"user_id": "x"},
-        )
+        r = client.post("/api/v2/multiperson/rooms/nope/start")
         assert r.status_code == 404
 
     def test_start_already_running(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/start",
-            params={"user_id": leader_id},
-        )
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/start",
-            params={"user_id": leader_id},
-        )
+        client.post(f"/api/v2/multiperson/rooms/{room['id']}/start")
+        r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/start")
         assert r.status_code == 400
 
     def test_pause_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/start",
-            params={"user_id": leader_id},
-        )
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/pause",
-            params={"user_id": leader_id},
-        )
+        client.post(f"/api/v2/multiperson/rooms/{room['id']}/start")
+        r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/pause")
         assert r.status_code == 200
         assert r.json()["state"] == "paused"
 
     def test_pause_not_leader(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/pause",
-            params={"user_id": "ghost"},
-        )
+        r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/pause")
         assert r.status_code == 403
 
     def test_pause_unknown_room(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v2/multiperson/rooms/nope/pause",
-            params={"user_id": "x"},
-        )
+        r = client.post("/api/v2/multiperson/rooms/nope/pause")
         assert r.status_code == 404
 
     def test_end_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/end",
-            params={"user_id": leader_id},
-        )
+        r = client.post(f"/api/v2/multiperson/rooms/{room['id']}/end")
         assert r.status_code == 200
         assert r.json()["state"] == "ended"
 
     def test_end_not_leader(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.post(
-            f"/api/v2/multiperson/rooms/{room['id']}/end",
-            params={"user_id": "ghost"},
-        )
+        r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/end")
         assert r.status_code == 403
 
 
 class TestSyncMode:
     def test_set_sync_mode_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
         r = client.put(
             f"/api/v2/multiperson/rooms/{room['id']}/sync-mode",
-            params={"sync_mode": "democratic", "user_id": leader_id},
+            params={"sync_mode": "democratic"},
         )
         assert r.status_code == 200
         assert r.json()["sync_mode"] == "democratic"
 
     def test_set_sync_mode_invalid(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
         r = client.put(
             f"/api/v2/multiperson/rooms/{room['id']}/sync-mode",
-            params={"sync_mode": "telepathic", "user_id": leader_id},
+            params={"sync_mode": "telepathic"},
         )
         assert r.status_code == 400
 
     def test_set_sync_mode_not_leader(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.put(
+        r = _as("ghost").put(
             f"/api/v2/multiperson/rooms/{room['id']}/sync-mode",
-            params={"sync_mode": "democratic", "user_id": "ghost"},
+            params={"sync_mode": "democratic"},
         )
         assert r.status_code == 403
 
     def test_set_sync_mode_unknown_room(self, client: TestClient) -> None:
         r = client.put(
             "/api/v2/multiperson/rooms/nope/sync-mode",
-            params={"sync_mode": "democratic", "user_id": "x"},
+            params={"sync_mode": "democratic"},
         )
         assert r.status_code == 404
 
@@ -372,19 +342,17 @@ class TestSyncMode:
 class TestBiometrics:
     def test_update_biometrics_success(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
         r = client.post(
             f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
-            params={"user_id": leader_id},
             json={"heart_rate": 60.0, "hrv": 65.0, "coherence": 0.8},
         )
         assert r.status_code == 200
 
     def test_update_biometrics_unknown_user(self, client: TestClient) -> None:
         room = _create_room(client)
-        r = client.post(
+        # A caller who is not a participant cannot submit biometrics.
+        r = _as("ghost").post(
             f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
-            params={"user_id": "ghost"},
             json={"heart_rate": 60.0},
         )
         assert r.status_code == 400
@@ -392,17 +360,14 @@ class TestBiometrics:
     def test_update_biometrics_unknown_room(self, client: TestClient) -> None:
         r = client.post(
             "/api/v2/multiperson/rooms/nope/biometrics",
-            params={"user_id": "x"},
             json={},
         )
         assert r.status_code == 404
 
     def test_update_biometrics_empty_payload(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
         r = client.post(
             f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
-            params={"user_id": leader_id},
             json={},
         )
         assert r.status_code == 200
@@ -429,18 +394,16 @@ class TestRoomInfoAndCoherence:
 
     def test_coherence_with_biometrics(self, client: TestClient) -> None:
         room = _create_room(client)
-        leader_id = _leader_id(room)
+        bob = _as("bob")
         # Add a second participant
-        join = client.post(
+        bob.post(
             f"/api/v2/multiperson/rooms/join/{room['join_code']}",
             json={"username": "bob"},
-        ).json()
-        bob_id = join["participants"][-1]["id"]
-        # Submit coherent biometrics
-        for uid in (leader_id, bob_id):
-            client.post(
+        )
+        # Each participant submits their own coherent biometrics via their token.
+        for caller in (client, bob):
+            caller.post(
                 f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
-                params={"user_id": uid},
                 json={
                     "heart_rate": 65.0,
                     "hrv": 70.0,
@@ -465,7 +428,6 @@ class TestPersistence:
         leader_id = _leader_id(room)
         client.post(
             f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
-            params={"user_id": leader_id},
             json={"heart_rate": 66.0, "hrv": 61.0, "coherence": 0.84},
         )
 
@@ -477,7 +439,7 @@ class TestPersistence:
             assert restored["id"] == room["id"]
             assert restored["participants"][0]["id"] == leader_id
             assert restored["participants"][0]["biometrics"]["coherence"] == 0.84
-            joined = rebooted.post(
+            joined = _as("bob").post(
                 f"/api/v2/multiperson/rooms/join/{room['join_code']}",
                 json={"username": "bob", "display_name": "Bob"},
             )

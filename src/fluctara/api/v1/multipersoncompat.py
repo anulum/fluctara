@@ -39,6 +39,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.db.persistent import PersistentEngineMixin
 
@@ -143,10 +144,6 @@ def _now_iso() -> str:
 def _new_room_code() -> str:
     """Generate a 6-character uppercase room join code."""
     return secrets.token_hex(3).upper()
-
-
-def _new_user_id() -> str:
-    return f"user_{int(datetime.now(UTC).timestamp() * 1000)}_{uuid.uuid4().hex[:6]}"
 
 
 def _parse_sync_mode(value: str) -> SyncMode:
@@ -284,10 +281,11 @@ def multiperson_status(db: Session = Depends(get_db)) -> dict[str, Any]:
 @router.post("/rooms")
 def create_multiperson_room(
     request: CreateRoomRequest,
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     sync_mode = _parse_sync_mode(request.sync_mode)
-    creator_id = _new_user_id()
+    creator_id = user_id
     room_id = f"room_{uuid.uuid4().hex[:12]}"
     room_code = _new_room_code()
     leader_participant = {
@@ -319,6 +317,7 @@ def create_multiperson_room(
 def join_multiperson_room(
     join_code: str,
     request: JoinRoomRequest,
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     code = join_code.upper()
@@ -329,25 +328,26 @@ def join_multiperson_room(
             raise HTTPException(404, "Room not found")
         if room["state"] == SessionState.ENDED.value:
             raise HTTPException(400, "Room has ended")
-        if len(room["participants"]) >= room["max_participants"]:
-            raise HTTPException(404, "Room is full")
-        participant_id = _new_user_id()
-        room["participants"][participant_id] = {
-            "user_id": participant_id,
-            "username": request.username,
-            "display_name": request.display_name or request.username,
-            "role": ParticipantRole.PARTICIPANT.value,
-            "connected": True,
-            "biometrics": None,
-        }
-        store.save_room(room)
+        # The joining participant is the token user; re-joining is idempotent.
+        if user_id not in room["participants"]:
+            if len(room["participants"]) >= room["max_participants"]:
+                raise HTTPException(404, "Room is full")
+            room["participants"][user_id] = {
+                "user_id": user_id,
+                "username": request.username,
+                "display_name": request.display_name or request.username,
+                "role": ParticipantRole.PARTICIPANT.value,
+                "connected": True,
+                "biometrics": None,
+            }
+            store.save_room(room)
     return _basic_room_envelope(room)
 
 
 @router.post("/rooms/{room_id}/leave")
 def leave_multiperson_room(
     room_id: str,
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     store = _get_store(db)
@@ -370,7 +370,7 @@ def leave_multiperson_room(
 @router.post("/rooms/{room_id}/start")
 def start_multiperson_session(
     room_id: str,
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     store = _get_store(db)
@@ -387,7 +387,7 @@ def start_multiperson_session(
 @router.post("/rooms/{room_id}/pause")
 def pause_multiperson_session(
     room_id: str,
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     store = _get_store(db)
@@ -402,7 +402,7 @@ def pause_multiperson_session(
 @router.post("/rooms/{room_id}/end")
 def end_multiperson_session(
     room_id: str,
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     store = _get_store(db)
@@ -418,7 +418,7 @@ def end_multiperson_session(
 def set_sync_mode(
     room_id: str,
     sync_mode: str = Query(...),
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
@@ -438,7 +438,7 @@ def set_sync_mode(
 def update_participant_biometrics(
     room_id: str,
     request: BiometricsUpdateRequest,
-    user_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     store = _get_store(db)
