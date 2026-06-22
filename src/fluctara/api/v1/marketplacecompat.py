@@ -37,8 +37,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/marketplace", tags=["plugin-marketplace"])
 
@@ -132,7 +134,6 @@ def _require_developer(dev_id: str) -> dict[str, Any]:
 
 
 class RegisterDevRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     display_name: str = Field(..., min_length=1, max_length=200)
     tier: str = "free"
 
@@ -163,12 +164,7 @@ class UpdatePluginRequest(BaseModel):
     tags: list[str] | None = None
 
 
-class InstallRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-
-
 class AddReviewRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     rating: int = Field(..., ge=1, le=5)
     title: str = ""
     body: str = ""
@@ -211,12 +207,15 @@ def status() -> dict[str, Any]:
 
 
 @router.post("/developers")
-def register_developer(request: RegisterDevRequest) -> dict[str, Any]:
+def register_developer(
+    request: RegisterDevRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     tier = _parse_enum(request.tier, DeveloperTier, "tier")
     dev_id = f"dev_{uuid.uuid4().hex[:12]}"
     record = {
         "id": dev_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "display_name": request.display_name,
         "tier": tier.value,
         "plugins_published": 0,
@@ -438,7 +437,10 @@ def suspend_plugin(plugin_id: str) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/install")
-def install_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
+def install_plugin(
+    plugin_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None or plugin["status"] != PluginStatus.PUBLISHED.value:
@@ -447,7 +449,7 @@ def install_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
         record = {
             "id": install_id,
             "plugin_id": plugin_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "version": plugin["current_version"],
             "status": InstallStatus.INSTALLED.value,
             "installed_at": _now_iso(),
@@ -459,12 +461,15 @@ def install_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/uninstall")
-def uninstall_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
+def uninstall_plugin(
+    plugin_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         for inst in _installs.values():
             if (
                 inst["plugin_id"] == plugin_id
-                and inst["user_id"] == request.user_id
+                and inst["user_id"] == user_id
                 and inst["status"] == InstallStatus.INSTALLED.value
             ):
                 inst["status"] = InstallStatus.UNINSTALLED.value
@@ -472,8 +477,13 @@ def uninstall_plugin(plugin_id: str, request: InstallRequest) -> dict[str, Any]:
     raise HTTPException(400, "Not installed")
 
 
-@router.get("/users/{user_id}/installs")
-def user_installs(user_id: str) -> dict[str, Any]:
+@router.get("/users/{path_user_id}/installs")
+def user_installs(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A user's install list is private to the token user.
+    del path_user_id
     with _LOCK:
         owned = [
             dict(i)
@@ -489,20 +499,24 @@ def user_installs(user_id: str) -> dict[str, Any]:
 
 
 @router.post("/plugins/{plugin_id}/reviews")
-def add_review(plugin_id: str, request: AddReviewRequest) -> dict[str, Any]:
+def add_review(
+    plugin_id: str,
+    request: AddReviewRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None:
             raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
         # one-per-user-per-plugin guard
         for r in _reviews.values():
-            if r["plugin_id"] == plugin_id and r["user_id"] == request.user_id:
+            if r["plugin_id"] == plugin_id and r["user_id"] == user_id:
                 raise HTTPException(400, "Invalid rating, plugin not found, or already reviewed")
         review_id = f"rev_{uuid.uuid4().hex[:12]}"
         record = {
             "id": review_id,
             "plugin_id": plugin_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "rating": request.rating,
             "title": request.title,
             "body": request.body,

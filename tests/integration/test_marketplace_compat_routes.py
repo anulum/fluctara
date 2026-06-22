@@ -24,6 +24,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; marketplace state is module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     mp_module._developers.clear()
@@ -34,10 +41,12 @@ def reset_state() -> None:
     mp_module._collections.clear()
 
 
-def _register_dev(client: TestClient, user_id: str = "alice", tier: str = "free") -> str:
+def _register_dev(client: TestClient, _label: str = "alice", tier: str = "free") -> str:
+    # The developer-account owner is the bearer-token user; _label only varies the
+    # call so each registration yields a distinct generated developer id.
     r = client.post(
         "/api/v3/marketplace/developers",
-        json={"user_id": user_id, "display_name": "Alice", "tier": tier},
+        json={"display_name": "Alice", "tier": tier},
     )
     assert r.status_code == 200, r.text
     dev_id: str = r.json()["id"]
@@ -91,11 +100,12 @@ class TestDevelopers:
     def test_register_default_tier(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/marketplace/developers",
-            json={"user_id": "alice", "display_name": "Alice"},
+            json={"display_name": "Alice"},
         )
         assert r.status_code == 200
         body = r.json()
-        assert body["user_id"] == "alice"
+        # The developer account is owned by the bearer-token user.
+        assert body["user_id"] == "test_user"
         assert body["display_name"] == "Alice"
         assert body["tier"] == "free"
         assert body["plugins_published"] == 0
@@ -115,12 +125,14 @@ class TestDevelopers:
         )
         assert r.status_code == 400
 
-    def test_register_empty_user_id(self, client: TestClient) -> None:
+    def test_register_ignores_body_user_id(self, client: TestClient) -> None:
+        # A spoofed body user_id is ignored; the account belongs to the token.
         r = client.post(
             "/api/v3/marketplace/developers",
-            json={"user_id": "", "display_name": "x"},
+            json={"user_id": "victim", "display_name": "x"},
         )
-        assert r.status_code == 422
+        assert r.status_code == 200
+        assert r.json()["user_id"] == "test_user"
 
     def test_register_long_display_name(self, client: TestClient) -> None:
         r = client.post(
@@ -422,7 +434,8 @@ class TestInstalls:
         assert r.status_code == 200
         body = r.json()
         assert body["plugin_id"] == pid
-        assert body["user_id"] == "alice"
+        # The installer is the bearer-token user, not the spoofed body value.
+        assert body["user_id"] == "test_user"
         assert body["status"] == "installed"
 
     def test_install_unknown_plugin(self, client: TestClient) -> None:
@@ -561,11 +574,12 @@ class TestReviews:
         pid = _publish(client, dev)
         client.post(
             f"/api/v3/marketplace/plugins/{pid}/reviews",
-            json={"user_id": "u1", "rating": 5},
+            json={"rating": 5},
         )
-        client.post(
+        # A second, distinct reviewer (different token) so both reviews land.
+        _as("second_reviewer").post(
             f"/api/v3/marketplace/plugins/{pid}/reviews",
-            json={"user_id": "u2", "rating": 3},
+            json={"rating": 3},
         )
         body = client.get(f"/api/v3/marketplace/plugins/{pid}/reviews").json()
         assert len(body["reviews"]) == 2
