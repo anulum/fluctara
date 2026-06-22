@@ -35,6 +35,17 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         self._prefix = path_prefix
         self._trusted_proxies = trusted_proxies or frozenset()
         self._buckets: dict[str, list[float]] = {}
+        self._last_sweep = 0.0
+
+    def _sweep(self, now: float) -> None:
+        """Drop buckets for IPs with no hits left inside the window, so the map
+        stays bounded by the number of *active* clients instead of growing with
+        every distinct IP ever seen (a memory-exhaustion vector)."""
+        cutoff = now - self._window
+        stale = [ip for ip, hits in self._buckets.items() if not any(t > cutoff for t in hits)]
+        for ip in stale:
+            del self._buckets[ip]
+        self._last_sweep = now
 
     def _client_ip(self, request: Request) -> str:
         direct_ip = request.client.host if request.client else "unknown"
@@ -49,6 +60,9 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
 
         ip = self._client_ip(request)
         now = time.monotonic()
+        # Periodically evict idle clients so memory tracks active IPs, not all-time.
+        if now - self._last_sweep >= self._window:
+            self._sweep(now)
         hits = self._buckets.setdefault(ip, [])
         cutoff = now - self._window
         hits[:] = [t for t in hits if t > cutoff]

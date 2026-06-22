@@ -119,3 +119,14 @@ def test_no_trusted_proxies_ignores_xff():
     # All requests come from same direct IP regardless of XFF
     resp = client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"})
     assert resp.status_code == 429
+
+
+def test_sweep_evicts_idle_ip_buckets():
+    # Idle clients must not accumulate forever: a bucket whose only hits have
+    # aged out of the window is dropped, so memory tracks active IPs.
+    mw = RateLimiterMiddleware(FastAPI(), window_seconds=60)
+    mw._buckets["idle"] = [0.0]  # an expired hit
+    mw._buckets["active"] = [1000.0]  # a recent hit
+    mw._sweep(now=1000.0)  # cutoff = 940
+    assert "idle" not in mw._buckets
+    assert "active" in mw._buckets

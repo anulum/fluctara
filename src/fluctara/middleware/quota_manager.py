@@ -51,11 +51,25 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._reset_times: dict[str, float] = {}
         self._day_seconds = 86400
+        self._last_sweep = 0.0
+
+    def _sweep(self, now: float) -> None:
+        """Evict counters for users not seen within two reset windows, so memory
+        tracks active users rather than every user_id ever seen."""
+        stale_after = self._day_seconds * 2
+        stale = [uid for uid, t in self._reset_times.items() if now - t > stale_after]
+        for uid in stale:
+            self._counters.pop(uid, None)
+            self._reset_times.pop(uid, None)
+        self._last_sweep = now
 
     async def dispatch(self, request: Request, call_next: Callable[[Request], Any]) -> Response:
         user_id = getattr(request.state, "user_id", None) or "anonymous"
         tier = getattr(request.state, "tier", None) or self._default_tier
 
+        now = time.monotonic()
+        if now - self._last_sweep > self._day_seconds:
+            self._sweep(now)
         self._maybe_reset(user_id)
 
         # Global request quota
