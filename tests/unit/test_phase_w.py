@@ -319,6 +319,21 @@ class TestHL7:
         obx = build_obx(obs)
         assert "ST" in obx  # string type
 
+    def test_pid_escapes_separator_injection(self):
+        # A name carrying HL7 separators must not forge new fields/components.
+        pid = build_pid(PatientInfo("P001", "Smith|Jr", "A^B&C"))
+        clean = build_pid(PatientInfo("P001", "Doe", "John"))
+        # The injected "|" is escaped, so the segment keeps the same field count.
+        assert len(pid.split("|")) == len(clean.split("|"))
+        assert "Smith\\F\\Jr^A\\S\\B\\T\\C" in pid
+        assert "Smith|Jr" not in pid  # the raw separator is gone
+
+    def test_obx_escapes_value_injection(self):
+        obx = build_obx(Observation("X", "Disp", "val|with^seps"))
+        clean = build_obx(Observation("X", "Disp", "clean"))
+        assert len(obx.split("|")) == len(clean.split("|"))
+        assert "\\F\\" in obx and "\\S\\" in obx
+
     def test_full_oru_message(self):
         patient = PatientInfo("P001", "Smith", "Jane")
         observations = session_to_observations(

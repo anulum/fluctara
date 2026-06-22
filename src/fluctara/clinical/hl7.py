@@ -19,6 +19,26 @@ _ESC = "\\"
 _SUB = "&"
 _ENCODING = f"{_COMP}{_REP}{_ESC}{_SUB}"
 
+# HL7 v2 escape sequences for the encoding characters. The escape character
+# itself must be replaced first, otherwise the backslashes introduced for the
+# other separators would be escaped a second time.
+_HL7_ESCAPES = (
+    (_ESC, "\\E\\"),  # \ -> \E\
+    (_SEP, "\\F\\"),  # | -> \F\
+    (_COMP, "\\S\\"),  # ^ -> \S\
+    (_SUB, "\\T\\"),  # & -> \T\
+    (_REP, "\\R\\"),  # ~ -> \R\
+)
+
+
+def _escape(value: str) -> str:
+    """Escape HL7 encoding characters in free-text so a value cannot forge
+    field, component, repetition or sub-component boundaries when interpolated
+    into a segment (e.g. a patient name ``Smith|Jr`` or ``A^B``)."""
+    for char, seq in _HL7_ESCAPES:
+        value = value.replace(char, seq)
+    return value
+
 
 def _ts(dt: datetime | None = None) -> str:
     """HL7 timestamp: YYYYMMDDHHMMSS."""
@@ -66,7 +86,7 @@ def build_msh(
         _ts(),
         "",  # security
         message_type,
-        control_id,
+        _escape(control_id),
         "P",  # processing ID: P=production
         "2.5",  # version
     ]
@@ -75,17 +95,17 @@ def build_msh(
 
 def build_pid(patient: PatientInfo) -> str:
     """PID — Patient Identification Segment (HL7 v2.5 §3.4.2)."""
-    name = f"{patient.last_name}{_COMP}{patient.first_name}"
+    name = f"{_escape(patient.last_name)}{_COMP}{_escape(patient.first_name)}"
     fields = [
         "PID",
         "1",  # set ID
         "",  # external ID
-        patient.patient_id,
+        _escape(patient.patient_id),
         "",  # alternate ID
         name,
         "",  # mother's maiden name
-        patient.dob,
-        patient.sex,
+        _escape(patient.dob),
+        _escape(patient.sex),
     ]
     return _SEP.join(fields)
 
@@ -97,11 +117,11 @@ def build_obr(
     observation_time: datetime | None = None,
 ) -> str:
     """OBR — Observation Request Segment (HL7 v2.5 §4.5.3)."""
-    proc = f"{procedure_code}{_COMP}{procedure_name}"
+    proc = f"{_escape(procedure_code)}{_COMP}{_escape(procedure_name)}"
     fields = [
         "OBR",
         "1",  # set ID
-        order_id,
+        _escape(order_id),
         "",  # filler order number
         proc,
         "",  # priority
@@ -112,7 +132,7 @@ def build_obr(
 
 def build_obx(obs: Observation, set_id: int = 1) -> str:
     """OBX — Observation Result Segment (HL7 v2.5 §7.4.2)."""
-    identifier = f"{obs.code}{_COMP}{obs.display}"
+    identifier = f"{_escape(obs.code)}{_COMP}{_escape(obs.display)}"
     value_type = "NM" if _is_numeric(obs.value) else "ST"
     fields = [
         "OBX",
@@ -120,13 +140,13 @@ def build_obx(obs: Observation, set_id: int = 1) -> str:
         value_type,
         identifier,
         "",  # sub-ID
-        obs.value,
-        obs.units,
+        _escape(obs.value),
+        _escape(obs.units),
         "",  # reference range
         "",  # abnormal flags
         "",  # probability
         "",  # nature of abnormal test
-        obs.status,
+        _escape(obs.status),
         "",  # effective date
         _ts(obs.timestamp),
     ]
