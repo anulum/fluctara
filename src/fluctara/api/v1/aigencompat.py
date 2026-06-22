@@ -25,8 +25,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/ai-gen", tags=["ai-gen"])
 
@@ -122,14 +124,12 @@ def _build_stages(goal: SessionGoal, duration_sec: int) -> list[dict[str, Any]]:
 
 
 class GenerateRequest(BaseModel):
-    user_id: str
     goal: str
     duration_sec: int = Field(1800, ge=60, le=7200)
     context: dict[str, Any] = Field(default_factory=dict)
 
 
 class GenerateFromTemplateRequest(BaseModel):
-    user_id: str
     template_id: str
     context: dict[str, Any] = Field(default_factory=dict)
 
@@ -144,7 +144,6 @@ class CreateTemplateRequest(BaseModel):
 
 class RecordOutcomeRequest(BaseModel):
     blueprint_id: str
-    user_id: str
     rating: int = Field(..., ge=1, le=5)
     completed: bool = True
     notes: str = ""
@@ -215,20 +214,26 @@ def gen_status() -> dict[str, Any]:
 
 
 @router.post("/generate")
-def generate_blueprint(request: GenerateRequest) -> dict[str, Any]:
+def generate_blueprint(
+    request: GenerateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     goal = _parse_goal(request.goal)
-    return _create_blueprint(request.user_id, goal, request.duration_sec, request.context)
+    return _create_blueprint(user_id, goal, request.duration_sec, request.context)
 
 
 @router.post("/generate/from-template")
-def generate_from_template(request: GenerateFromTemplateRequest) -> dict[str, Any]:
+def generate_from_template(
+    request: GenerateFromTemplateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         template = _templates.get(request.template_id)
     if template is None:
         raise HTTPException(404, "Template not found")
     goal = SessionGoal(template["goal"])
     return _create_blueprint(
-        request.user_id,
+        user_id,
         goal,
         int(template["duration_sec"]),
         request.context,
@@ -318,7 +323,10 @@ def get_template(tpl_id: str) -> dict[str, Any]:
 
 
 @router.post("/outcomes")
-def record_outcome(request: RecordOutcomeRequest) -> dict[str, Any]:
+def record_outcome(
+    request: RecordOutcomeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         bp = _blueprints.get(request.blueprint_id)
         if bp is None:
@@ -327,7 +335,7 @@ def record_outcome(request: RecordOutcomeRequest) -> dict[str, Any]:
         outcome = {
             "outcome_id": outcome_id,
             "blueprint_id": request.blueprint_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "rating": request.rating,
             "completed": request.completed,
             "notes": request.notes,
@@ -354,7 +362,7 @@ def list_outcomes(
 
 
 @router.get("/outcomes/efficacy")
-def efficacy_summary(user_id: str = Query(...)) -> dict[str, Any]:
+def efficacy_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
     by_goal: dict[str, list[int]] = {}
@@ -370,8 +378,13 @@ def efficacy_summary(user_id: str = Query(...)) -> dict[str, Any]:
     }
 
 
-@router.get("/users/{user_id}/history")
-def user_history(user_id: str) -> dict[str, Any]:
+@router.get("/users/{path_user_id}/history")
+def user_history(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # Blueprint/outcome history is private; serve the token user's own.
+    del path_user_id
     with _LOCK:
         bps = [b for b in _blueprints.values() if b["user_id"] == user_id]
         outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
@@ -401,8 +414,12 @@ def user_history(user_id: str) -> dict[str, Any]:
     }
 
 
-@router.get("/users/{user_id}/recommend")
-def recommend(user_id: str) -> dict[str, Any]:
+@router.get("/users/{path_user_id}/recommend")
+def recommend(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
     if not outs:

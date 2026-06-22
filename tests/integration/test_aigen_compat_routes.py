@@ -24,6 +24,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; ai-gen state is module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     gen_module._blueprints.clear()
@@ -134,17 +141,12 @@ class TestBlueprintListAndLookup:
         assert r.json()["count"] == 0
 
     def test_list_filter_by_user(self, client: TestClient) -> None:
-        client.post(
-            "/api/v3/ai-gen/generate",
-            json={"user_id": "alice", "goal": "focus"},
-        )
-        client.post(
-            "/api/v3/ai-gen/generate",
-            json={"user_id": "bob", "goal": "sleep"},
-        )
-        r = client.get("/api/v3/ai-gen/blueprints?user_id=alice")
+        # Each blueprint is owned by the token that generated it.
+        client.post("/api/v3/ai-gen/generate", json={"goal": "focus"})
+        _as("bob").post("/api/v3/ai-gen/generate", json={"goal": "sleep"})
+        r = client.get("/api/v3/ai-gen/blueprints?user_id=test_user")
         assert r.json()["count"] == 1
-        assert r.json()["blueprints"][0]["user_id"] == "alice"
+        assert r.json()["blueprints"][0]["user_id"] == "test_user"
 
     def test_list_filter_by_status(self, client: TestClient) -> None:
         gen = client.post(
@@ -323,17 +325,19 @@ class TestOutcomes:
         assert r.json()["count"] == 1
 
     def test_list_outcomes_filter_by_user(self, client: TestClient) -> None:
-        bp_a = self._seed_blueprint(client, user="alice")
-        bp_b = self._seed_blueprint(client, user="bob")
+        bob = _as("bob")
+        bp_a = self._seed_blueprint(client)
+        bp_b = self._seed_blueprint(bob)
         client.post(
             "/api/v3/ai-gen/outcomes",
-            json={"blueprint_id": bp_a, "user_id": "alice", "rating": 4},
+            json={"blueprint_id": bp_a, "rating": 4},
         )
-        client.post(
+        bob.post(
             "/api/v3/ai-gen/outcomes",
-            json={"blueprint_id": bp_b, "user_id": "bob", "rating": 2},
+            json={"blueprint_id": bp_b, "rating": 2},
         )
-        r = client.get("/api/v3/ai-gen/outcomes?user_id=alice")
+        # Each outcome is owned by the token that recorded it.
+        r = client.get("/api/v3/ai-gen/outcomes?user_id=test_user")
         assert r.json()["count"] == 1
 
     def test_list_outcomes_filter_by_blueprint(self, client: TestClient) -> None:
