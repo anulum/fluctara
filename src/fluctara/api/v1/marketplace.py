@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -155,7 +155,7 @@ def search_plugins(
     category: str | None = None,
     pricing: str | None = None,
     sort: str = "installs",
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=200),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
     return {"plugins": eng.search_plugins(query, category, pricing, sort, limit)}
@@ -218,7 +218,7 @@ def add_review(
 @router.get("/plugins/{plugin_id}/reviews")
 def list_reviews(
     plugin_id: str,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=200),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
     return {"reviews": eng.list_reviews(plugin_id, limit)}

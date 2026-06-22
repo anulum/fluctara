@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -106,7 +106,7 @@ async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.get("/invoices")
 async def get_invoices(
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     engine = _get_engine()

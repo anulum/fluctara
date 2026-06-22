@@ -32,11 +32,16 @@ class TestPasswordHashing:
         assert _verify_hash("secret", stored) is True
         assert _verify_hash("wrong", stored) is False
 
-    def test_legacy_sha256_verification(self):
-        # A stored hash without a salt separator uses the legacy SHA-256 path.
+    def test_unsalted_hash_is_rejected(self):
+        # A stored value without the "salt:dk" separator must NOT verify against a
+        # weak unsalted SHA-256 — even when the password "matches" that digest.
         stored = hashlib.sha256(b"secret").hexdigest()
-        assert _verify_hash("secret", stored) is True
+        assert _verify_hash("secret", stored) is False
         assert _verify_hash("wrong", stored) is False
+
+    def test_malformed_salt_is_rejected(self):
+        # A non-hex salt does not raise; it is simply rejected.
+        assert _verify_hash("secret", "nothex:deadbeef") is False
 
 
 class TestUserStore:

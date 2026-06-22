@@ -51,11 +51,16 @@ def hash_password(password: str) -> str:
 
 
 def _verify_hash(password: str, stored: str) -> bool:
+    # Only salted PBKDF2 hashes ("salt:dk", produced by hash_password) are valid.
+    # A value without the separator is malformed/legacy and must NOT fall back to
+    # a weak unsalted SHA-256 comparison.
     if ":" not in stored:
-        candidate = hashlib.sha256(password.encode()).hexdigest()
-        return hmac.compare_digest(candidate, stored)
+        return False
     salt_hex, dk_hex = stored.split(":", 1)
-    salt = bytes.fromhex(salt_hex)
+    try:
+        salt = bytes.fromhex(salt_hex)
+    except ValueError:
+        return False
     dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations=600_000)
     return hmac.compare_digest(dk.hex(), dk_hex)
 

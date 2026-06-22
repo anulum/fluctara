@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -91,7 +91,7 @@ async def anonymize(req: AnonymizeRequest, eng: ORMPrivacyEngine = Depends(_engi
 
 @router.get("/audit")
 async def audit_log(
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
     eng: ORMPrivacyEngine = Depends(_engine),
 ) -> Any:

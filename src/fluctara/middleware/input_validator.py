@@ -58,11 +58,19 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if request.method in ("POST", "PUT", "PATCH"):
             content_length = request.headers.get("content-length")
-            if content_length and int(content_length) > self._max_body_bytes:
-                return JSONResponse(
-                    {"detail": "Request body too large"},
-                    status_code=413,
-                )
+            if content_length:
+                try:
+                    declared_length = int(content_length)
+                except ValueError:
+                    return JSONResponse(
+                        {"detail": "Invalid Content-Length header"},
+                        status_code=400,
+                    )
+                if declared_length > self._max_body_bytes:
+                    return JSONResponse(
+                        {"detail": "Request body too large"},
+                        status_code=413,
+                    )
 
             content_type = request.headers.get("content-type", "")
             if "json" in content_type or "form" in content_type:
