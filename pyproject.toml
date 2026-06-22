@@ -97,7 +97,9 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.mypy]
-python_version = "3.11"
+# 3.12 so mypy accepts the PEP 695 `type` statements in modern numpy stubs; the
+# 3.11 runtime is still guarded by the pytest matrix.
+python_version = "3.12"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
