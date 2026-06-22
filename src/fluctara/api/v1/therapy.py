@@ -69,7 +69,6 @@ class UpdateProfileRequest(BaseModel):
 
 
 class MoodEntryRequest(BaseModel):
-    user_id: str = "default"
     score: int = Field(5, ge=1, le=10)
     energy: int = Field(5, ge=1, le=10)
     anxiety: int = Field(5, ge=1, le=10)
@@ -268,8 +267,8 @@ def update_profile(req: UpdateProfileRequest, user_id: str = Depends(get_current
 
 
 @router.post("/mood/entry")
-def log_mood(req: MoodEntryRequest) -> Any:
-    return _get_inmem().log_mood(req.user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
+def log_mood(req: MoodEntryRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    return _get_inmem().log_mood(user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
 
 
 @router.get("/mood/entries")

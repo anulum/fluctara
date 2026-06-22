@@ -207,11 +207,16 @@ class TestTherapyRoutes:
         assert r.status_code == 200
 
     def test_log_mood(self, client):
+        # Identity comes from the token, not the body — the entry is recorded for
+        # the caller and shows up in their own history.
         r = client.post(
             "/api/v1/therapy/mood/entry",
-            json={"mood": 7, "energy": 6, "notes": "Feeling good"},
+            json={"score": 7, "energy": 6, "anxiety": 3, "sleep_hours": 7.5},
         )
         assert r.status_code == 200
+        assert r.json()["score"] == 7
+        entries = client.get("/api/v1/therapy/mood/entries").json()["entries"]
+        assert any(e["score"] == 7 for e in entries)
 
     def test_analyze_text(self, client):
         r = client.post(
