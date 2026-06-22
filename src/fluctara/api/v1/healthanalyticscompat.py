@@ -24,8 +24,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 try:
     from fluctara_engine import py_linear_slope as _rust_linear_slope
@@ -71,7 +73,6 @@ class RiskLevel(StrEnum):
 
 
 class RecordMetricRequest(BaseModel):
-    user_id: str
     category: str
     value: float
     unit: str = ""
@@ -95,7 +96,6 @@ class CreateInterventionRequest(BaseModel):
 
 
 class GenerateForecastRequest(BaseModel):
-    user_id: str
     category: str
     horizon_days: int = Field(30, ge=1, le=365)
 
@@ -240,27 +240,33 @@ def status_route() -> dict[str, Any]:
 
 
 @router.post("/metrics")
-def record_metric(request: RecordMetricRequest) -> dict[str, Any]:
+def record_metric(
+    request: RecordMetricRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     category = _parse_category(request.category)
     entry = {
         "metric_id": f"hm_{uuid.uuid4().hex[:12]}",
-        "user_id": request.user_id,
+        "user_id": user_id,
         "category": category.value,
         "value": request.value,
         "unit": request.unit,
         "recorded_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _metrics.setdefault(request.user_id, []).append(entry)
+        _metrics.setdefault(user_id, []).append(entry)
     return entry
 
 
-@router.get("/metrics/{user_id}")
+@router.get("/metrics/{path_user_id}")
 def get_user_metrics(
-    user_id: str,
+    path_user_id: str,
     category: str | None = None,
     limit: int = Query(100, ge=1, le=1000),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own metrics.
+    del path_user_id
     parsed = _parse_category(category) if category else None
     with _LOCK:
         metrics = list(_metrics.get(user_id, ()))
@@ -270,8 +276,14 @@ def get_user_metrics(
     return {"metrics": metrics}
 
 
-@router.get("/metrics/{user_id}/trend/{category}")
-def get_metric_trend(user_id: str, category: str) -> dict[str, Any]:
+@router.get("/metrics/{path_user_id}/trend/{category}")
+def get_metric_trend(
+    path_user_id: str,
+    category: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own trend.
+    del path_user_id
     parsed = _parse_category(category)
     with _LOCK:
         metrics = [m for m in _metrics.get(user_id, ()) if m["category"] == parsed.value]
@@ -292,8 +304,13 @@ def get_metric_trend(user_id: str, category: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 
 
-@router.post("/risk/{user_id}/assess")
-def assess_risk(user_id: str) -> dict[str, Any]:
+@router.post("/risk/{path_user_id}/assess")
+def assess_risk(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever assesses their own risk.
+    del path_user_id
     profile = _classify_risk(user_id)
     with _LOCK:
         _risk_profiles[user_id] = profile
@@ -310,8 +327,13 @@ def risk_distribution() -> dict[str, Any]:
     return {"total": len(profiles), "distribution": distribution}
 
 
-@router.get("/risk/{user_id}")
-def get_risk_profile(user_id: str) -> dict[str, Any]:
+@router.get("/risk/{path_user_id}")
+def get_risk_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own profile.
+    del path_user_id
     with _LOCK:
         profile = _risk_profiles.get(user_id)
     if profile is None:
@@ -476,12 +498,13 @@ def intervention_effectiveness(intv_id: str) -> dict[str, Any]:
 
 
 @router.post("/forecasts")
-def generate_forecast(request: GenerateForecastRequest) -> dict[str, Any]:
+def generate_forecast(
+    request: GenerateForecastRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     category = _parse_category(request.category)
     with _LOCK:
-        user_metrics = [
-            m for m in _metrics.get(request.user_id, ()) if m["category"] == category.value
-        ]
+        user_metrics = [m for m in _metrics.get(user_id, ()) if m["category"] == category.value]
     values = [float(m["value"]) for m in user_metrics]
     if len(values) < 3:
         raise HTTPException(400, "Insufficient data for forecast")
@@ -490,7 +513,7 @@ def generate_forecast(request: GenerateForecastRequest) -> dict[str, Any]:
     predicted = current + slope * request.horizon_days
     forecast = {
         "forecast_id": f"fc_{uuid.uuid4().hex[:12]}",
-        "user_id": request.user_id,
+        "user_id": user_id,
         "category": category.value,
         "horizon_days": request.horizon_days,
         "current_value": round(current, 2),
@@ -501,12 +524,17 @@ def generate_forecast(request: GenerateForecastRequest) -> dict[str, Any]:
         "generated_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _forecasts.setdefault(request.user_id, []).append(forecast)
+        _forecasts.setdefault(user_id, []).append(forecast)
     return forecast
 
 
-@router.get("/forecasts/{user_id}")
-def get_user_forecasts(user_id: str) -> dict[str, Any]:
+@router.get("/forecasts/{path_user_id}")
+def get_user_forecasts(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own forecasts.
+    del path_user_id
     with _LOCK:
         forecasts = list(_forecasts.get(user_id, ()))
     return {"forecasts": forecasts}

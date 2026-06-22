@@ -24,6 +24,18 @@ def client() -> TestClient:
     return c
 
 
+def _client_as(app_client: TestClient, user_id: str) -> TestClient:
+    """A second client bound to the same app but authenticated as ``user_id``.
+
+    Identity is taken from the bearer token, so population/cohort aggregates that
+    span several users must be driven by distinct authenticated callers rather
+    than a body ``user_id``.
+    """
+    c = TestClient(app_client.app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     ha_module._metrics.clear()
@@ -180,11 +192,12 @@ class TestRisk:
 
     def test_risk_distribution(self, client: TestClient) -> None:
         for user in ("a", "b", "c"):
-            client.post(
+            uc = _client_as(client, user)
+            uc.post(
                 "/api/v3/health-analytics/metrics",
-                json={"user_id": user, "category": "hrv", "value": 55.0},
+                json={"category": "hrv", "value": 55.0},
             )
-            client.post(f"/api/v3/health-analytics/risk/{user}/assess")
+            uc.post(f"/api/v3/health-analytics/risk/{user}/assess")
         r = client.get("/api/v3/health-analytics/risk/distribution")
         assert r.json()["total"] == 3
 
@@ -401,11 +414,12 @@ class TestInterventions:
         assert r.json()["mean_focus_improvement"] == 0.0
 
     def test_effectiveness_with_data(self, client: TestClient) -> None:
-        # Two focus metrics for u showing improvement
+        # Two focus metrics for u showing improvement, recorded as u.
+        uc = _client_as(client, "u")
         for val in (50.0, 80.0):
-            client.post(
+            uc.post(
                 "/api/v3/health-analytics/metrics",
-                json={"user_id": "u", "category": "focus", "value": val},
+                json={"category": "focus", "value": val},
             )
         create = client.post(
             "/api/v3/health-analytics/interventions",
@@ -478,11 +492,12 @@ class TestPopulationSummary:
 
     def test_summary_with_data(self, client: TestClient) -> None:
         for user in ("a", "b"):
-            client.post(
+            uc = _client_as(client, user)
+            uc.post(
                 "/api/v3/health-analytics/metrics",
-                json={"user_id": user, "category": "hrv", "value": 55.0},
+                json={"category": "hrv", "value": 55.0},
             )
-            client.post(f"/api/v3/health-analytics/risk/{user}/assess")
+            uc.post(f"/api/v3/health-analytics/risk/{user}/assess")
         r = client.get("/api/v3/health-analytics/population/summary")
         body = r.json()
         assert body["total_users"] == 2

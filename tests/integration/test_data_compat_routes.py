@@ -24,6 +24,17 @@ def client() -> TestClient:
     return c
 
 
+def _client_as(app_client: TestClient, user_id: str) -> TestClient:
+    """A second client on the same app authenticated as ``user_id``.
+
+    Consent and outcomes are attributed from the bearer token, so population
+    statistics spanning several users must be driven by distinct callers.
+    """
+    c = TestClient(app_client.app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     data_module._consents.clear()
@@ -163,6 +174,24 @@ class TestOutcomes:
         )
         r = client.get("/api/v3/data/outcomes/alice?measurement_type=mood")
         assert r.json()["count"] == 1
+
+    def test_outcomes_isolated_from_other_users(self, client: TestClient) -> None:
+        # A victim records a research outcome; an attacker who knows the victim's
+        # id cannot read it back through the path — the path segment is ignored
+        # and each caller only ever sees their own data.
+        victim = _client_as(client, "victim")
+        victim.post(
+            "/api/v3/data/consent",
+            json={"consent_type": "research", "granted": True},
+        )
+        victim.post(
+            "/api/v3/data/outcomes",
+            json={"measurement_type": "mood", "value": 9.0},
+        )
+        attacker = _client_as(client, "attacker")
+        r = attacker.get("/api/v3/data/outcomes/victim")
+        assert r.status_code == 200
+        assert r.json()["count"] == 0
 
     def test_get_outcomes_with_malformed_timestamp(self, client: TestClient) -> None:
         data_module._outcomes["u"] = [
@@ -320,13 +349,14 @@ class TestPopulationStats:
 
     def test_population_with_data(self, client: TestClient) -> None:
         for user in ("a", "b"):
-            client.post(
+            uc = _client_as(client, user)
+            uc.post(
                 "/api/v3/data/consent",
-                json={"user_id": user, "consent_type": "research", "granted": True},
+                json={"consent_type": "research", "granted": True},
             )
-            client.post(
+            uc.post(
                 "/api/v3/data/outcomes",
-                json={"user_id": user, "measurement_type": "mood", "value": 7.0},
+                json={"measurement_type": "mood", "value": 7.0},
             )
         r = client.get("/api/v3/data/population/statistics")
         body = r.json()

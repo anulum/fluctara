@@ -36,8 +36,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/scip", tags=["scip"])
 
@@ -64,7 +66,6 @@ class JobStatus(StrEnum):
 
 
 class PatientCreateRequest(BaseModel):
-    user_id: str | None = None
     date_of_birth: datetime | None = None
     biological_sex: str | None = None
     gender_identity: str | None = None
@@ -236,7 +237,12 @@ def _serialize_patient(patient: dict[str, Any], include_sensitive: bool = False)
 
 
 @router.post("/patients")
-def create_patient(request: PatientCreateRequest) -> dict[str, Any]:
+def create_patient(
+    request: PatientCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A patient record is linked to the creating account; full clinician RBAC
+    # (creating records on behalf of others) is tracked as a separate workstream.
     sex = _parse_sex(request.biological_sex)
     patient_id = str(uuid.uuid4())
     sensitive: dict[str, str] = {}
@@ -246,7 +252,7 @@ def create_patient(request: PatientCreateRequest) -> dict[str, Any]:
         sensitive["insurance_hash"] = hashlib.sha256(request.insurance_id.encode()).hexdigest()[:16]
     patient = {
         "id": patient_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "date_of_birth": (
             request.date_of_birth.date().isoformat() if request.date_of_birth else None
         ),

@@ -27,8 +27,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/data", tags=["data-v3"])
 
@@ -47,14 +49,12 @@ class ExportFormat(StrEnum):
 
 
 class ConsentRequest(BaseModel):
-    user_id: str
     consent_type: str
     granted: bool
     duration_days: int | None = Field(None, ge=1, le=3650)
 
 
 class OutcomeRequest(BaseModel):
-    user_id: str
     measurement_type: str
     value: float
     scale_min: float = 1.0
@@ -107,7 +107,10 @@ def data_status() -> dict[str, Any]:
 
 
 @router.post("/consent")
-def record_consent(request: ConsentRequest) -> dict[str, Any]:
+def record_consent(
+    request: ConsentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     consent_type = _parse_consent(request.consent_type)
     granted_at = datetime.now(UTC)
     expires_at = (
@@ -122,19 +125,31 @@ def record_consent(request: ConsentRequest) -> dict[str, Any]:
         "expires_at": expires_at,
     }
     with _LOCK:
-        _consents.setdefault(request.user_id, {})[consent_type.value] = entry
+        _consents.setdefault(user_id, {})[consent_type.value] = entry
     return {"recorded": True, "consent_type": consent_type.value, "granted": request.granted}
 
 
-@router.get("/consent/{user_id}")
-def check_consent(user_id: str, consent_type: str = Query(...)) -> dict[str, Any]:
+@router.get("/consent/{path_user_id}")
+def check_consent(
+    path_user_id: str,
+    consent_type: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own consent.
+    del path_user_id
     ct = _parse_consent(consent_type)
     granted = _has_active_consent(user_id, ct)
     return {"user_id": user_id, "consent_type": ct.value, "granted": granted}
 
 
-@router.delete("/consent/{user_id}")
-def revoke_consent(user_id: str, consent_type: str = Query(...)) -> dict[str, Any]:
+@router.delete("/consent/{path_user_id}")
+def revoke_consent(
+    path_user_id: str,
+    consent_type: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever revokes their own consent.
+    del path_user_id
     ct = _parse_consent(consent_type)
     with _LOCK:
         user_consents = _consents.get(user_id, {})
@@ -147,14 +162,17 @@ def revoke_consent(user_id: str, consent_type: str = Query(...)) -> dict[str, An
 
 
 @router.post("/outcomes")
-def record_outcome(request: OutcomeRequest) -> dict[str, Any]:
+def record_outcome(
+    request: OutcomeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     # Outcome recording requires active research consent.
-    if not _has_active_consent(request.user_id, ConsentType.RESEARCH):
+    if not _has_active_consent(user_id, ConsentType.RESEARCH):
         return {"recorded": False, "reason": "No consent"}
     outcome_id = f"out_{uuid.uuid4().hex[:12]}"
     entry = {
         "outcome_id": outcome_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "measurement_type": request.measurement_type,
         "value": request.value,
         "scale_min": request.scale_min,
@@ -163,16 +181,19 @@ def record_outcome(request: OutcomeRequest) -> dict[str, Any]:
         "recorded_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _outcomes.setdefault(request.user_id, []).append(entry)
+        _outcomes.setdefault(user_id, []).append(entry)
     return {"recorded": True, "outcome_id": outcome_id}
 
 
-@router.get("/outcomes/{user_id}")
+@router.get("/outcomes/{path_user_id}")
 def get_outcomes(
-    user_id: str,
+    path_user_id: str,
     measurement_type: str | None = None,
     days: int = Query(30, ge=1, le=3650),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own outcomes.
+    del path_user_id
     cutoff = datetime.now(UTC) - timedelta(days=days)
     with _LOCK:
         user_outcomes = list(_outcomes.get(user_id, ()))
@@ -238,9 +259,16 @@ def export_research_data(
     }
 
 
-@router.delete("/user/{user_id}")
-def delete_user_data(user_id: str) -> dict[str, Any]:
-    """GDPR-compliant deletion of all user-linked data."""
+@router.delete("/user/{path_user_id}")
+def delete_user_data(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """GDPR-compliant deletion of all user-linked data.
+
+    The path segment is ignored; a caller may only erase their own data.
+    """
+    del path_user_id
     with _LOCK:
         consent_count = len(_consents.pop(user_id, {}))
         outcome_count = len(_outcomes.pop(user_id, []))

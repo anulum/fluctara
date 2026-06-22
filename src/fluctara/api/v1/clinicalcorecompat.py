@@ -29,8 +29,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/clinical-core", tags=["clinical-core"])
 
@@ -65,7 +67,6 @@ class StudyRequest(BaseModel):
 
 
 class ConsentRequest(BaseModel):
-    user_id: str
     study_id: str
     consent_version: str
     consent_text: str
@@ -76,7 +77,6 @@ class ExportRequest(BaseModel):
     # "validate" shadows BaseModel.validate; use alias to preserve contract.
     model_config = {"populate_by_name": True}
 
-    user_id: str
     session_data: dict[str, Any]
     format: str = "json"
     study_id: str | None = None
@@ -202,12 +202,15 @@ def create_study(request: StudyRequest) -> dict[str, Any]:
 
 
 @router.post("/consent/record")
-def record_consent(request: ConsentRequest) -> dict[str, Any]:
+def record_consent(
+    request: ConsentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     consent_id = f"con_{uuid.uuid4().hex[:12]}"
     consent_date = _now_iso()
     entry = {
         "consent_id": consent_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "study_id": request.study_id,
         "consent_version": request.consent_version,
         "consent_text_hash": str(hash(request.consent_text)),
@@ -216,7 +219,7 @@ def record_consent(request: ConsentRequest) -> dict[str, Any]:
         "withdrawn": False,
     }
     with _LOCK:
-        _consents[(request.user_id, request.study_id)] = entry
+        _consents[(user_id, request.study_id)] = entry
     return {
         "success": True,
         "consent_id": consent_id,
@@ -224,8 +227,14 @@ def record_consent(request: ConsentRequest) -> dict[str, Any]:
     }
 
 
-@router.get("/consent/check/{user_id}/{study_id}")
-def check_consent(user_id: str, study_id: str) -> dict[str, Any]:
+@router.get("/consent/check/{path_user_id}/{study_id}")
+def check_consent(
+    path_user_id: str,
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever checks their own consent.
+    del path_user_id
     with _LOCK:
         consent = _consents.get((user_id, study_id))
     if consent is None or consent.get("withdrawn"):
@@ -238,8 +247,14 @@ def check_consent(user_id: str, study_id: str) -> dict[str, Any]:
     }
 
 
-@router.post("/consent/withdraw/{user_id}/{study_id}")
-def withdraw_consent(user_id: str, study_id: str) -> dict[str, Any]:
+@router.post("/consent/withdraw/{path_user_id}/{study_id}")
+def withdraw_consent(
+    path_user_id: str,
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever withdraws their own consent.
+    del path_user_id
     with _LOCK:
         consent = _consents.get((user_id, study_id))
         if consent is None or consent.get("withdrawn"):
@@ -255,14 +270,17 @@ def withdraw_consent(user_id: str, study_id: str) -> dict[str, Any]:
 
 
 @router.post("/export")
-def export_session_data(request: ExportRequest) -> dict[str, Any]:
+def export_session_data(
+    request: ExportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
         fmt = ExportFormat(request.format.lower())
     except ValueError as exc:
         valid = [f.value for f in ExportFormat]
         raise HTTPException(400, f"Invalid format. Valid formats: {valid}") from exc
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "format": fmt.value,
         "study_id": request.study_id,
         "validated": request.validate_data,
