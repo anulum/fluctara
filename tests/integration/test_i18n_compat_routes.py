@@ -280,7 +280,8 @@ class TestProfiles:
     def test_create_default(self, client: TestClient) -> None:
         body = _create_profile(client)
         assert body["id"].startswith("prof_")
-        assert body["user_id"] == "alice"
+        # The profile owner is the bearer-token user, not the body value.
+        assert body["user_id"] == "test_user"
 
     def test_create_with_modes(self, client: TestClient) -> None:
         body = _create_profile(
@@ -638,10 +639,10 @@ class TestUserPreferences:
         assert r.status_code == 404
 
     def test_get_with_unknown_language_falls_back(self, client: TestClient) -> None:
-        # Inject a prefs record with a language that's not in the catalogue
-        # to exercise the lang_config-None branch on read.
-        i18n_module._user_prefs["bob"] = {
-            "user_id": "bob",
+        # Inject a prefs record (keyed by the token user) with a language that's
+        # not in the catalogue to exercise the lang_config-None branch on read.
+        i18n_module._user_prefs["test_user"] = {
+            "user_id": "test_user",
             "language": "xx",
             "timezone": "UTC",
             "date_format": None,
@@ -651,6 +652,7 @@ class TestUserPreferences:
             "created": "2026-01-01T00:00:00+00:00",
             "last_updated": "2026-01-01T00:00:00+00:00",
         }
+        # The path id is ignored; the token user's own prefs are served.
         body = client.get("/api/v3/i18n/preferences/bob").json()
         assert body["language_name"] == "xx"
         assert body["text_direction"] == "ltr"

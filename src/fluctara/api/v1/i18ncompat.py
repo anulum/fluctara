@@ -51,8 +51,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/i18n", tags=["i18n-accessibility"])
 
@@ -476,7 +478,6 @@ class AddTranslationRequest(BaseModel):
 # Contract-locked American spellings: focus_highlight_color +
 # color_blind_mode are part of the standalone wire contract.
 class AccessibilityProfileRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1)
     features: dict[str, bool] | None = None
     contrast_mode: str | None = "normal"
@@ -524,7 +525,6 @@ class ARIAConfigRequest(BaseModel):
 
 
 class UserPreferencesRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     language: str = Field(..., min_length=1)
     timezone: str = "UTC"
     date_format: str | None = None
@@ -700,13 +700,14 @@ def get_completion_stats() -> dict[str, Any]:
 @router.post("/accessibility/profiles")
 def create_accessibility_profile(
     request: AccessibilityProfileRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     contrast = _parse_contrast_mode(request.contrast_mode)
     color_blind = _parse_color_blind_mode(request.color_blind_mode)
     profile_id = f"prof_{uuid.uuid4().hex[:12]}"
     profile: dict[str, Any] = {
         "id": profile_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "name": request.name,
         "features": dict(request.features or {}),
         "contrast_mode": contrast.value,
@@ -989,12 +990,15 @@ def update_keyboard_shortcut(
 
 
 @router.post("/preferences")
-def set_user_preferences(request: UserPreferencesRequest) -> dict[str, Any]:
+def set_user_preferences(
+    request: UserPreferencesRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         if request.language not in _languages:
             raise HTTPException(400, "Unsupported language")
         prefs = {
-            "user_id": request.user_id,
+            "user_id": user_id,
             "language": request.language,
             "timezone": request.timezone,
             "date_format": request.date_format,
@@ -1004,7 +1008,7 @@ def set_user_preferences(request: UserPreferencesRequest) -> dict[str, Any]:
             "created": _now_iso(),
             "last_updated": _now_iso(),
         }
-        _user_prefs[request.user_id] = prefs
+        _user_prefs[user_id] = prefs
     return {
         "user_id": prefs["user_id"],
         "language": prefs["language"],
@@ -1013,8 +1017,13 @@ def set_user_preferences(request: UserPreferencesRequest) -> dict[str, Any]:
     }
 
 
-@router.get("/preferences/{user_id}")
-def get_user_preferences(user_id: str) -> dict[str, Any]:
+@router.get("/preferences/{path_user_id}")
+def get_user_preferences(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # User preferences are private; serve the token user's own.
+    del path_user_id
     with _LOCK:
         prefs = _user_prefs.get(user_id)
         if prefs is None:
