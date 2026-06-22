@@ -23,6 +23,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A second authenticated caller; XR room state is module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 class TestXRCompat:
     def test_status(self, client: TestClient) -> None:
         r = client.get("/api/v3/xr/status")
@@ -105,26 +112,21 @@ class TestXRCompat:
         assert r.status_code == 404
 
     def test_social_room(self, client: TestClient) -> None:
-        # create
+        # create — the host is the token user.
         r = client.post(
             "/api/v3/xr/social/room/create",
-            json={"user_id": "host", "name": "Test Room", "max_participants": 4},
+            json={"name": "Test Room", "max_participants": 4},
         )
         assert r.status_code == 200
+        assert r.json()["host_user_id"] == "test_user"
         room_id = r.json()["room_id"]
-        # join
-        r2 = client.post(
-            f"/api/v3/xr/social/room/{room_id}/join",
-            json={"user_id": "guest1"},
-        )
+        # join as a distinct authenticated caller
+        r2 = _as("guest1").post(f"/api/v3/xr/social/room/{room_id}/join")
         assert r2.status_code == 200
         assert "guest1" in r2.json()["participants"]
 
     def test_social_room_join_unknown(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/xr/social/room/nonexistent/join",
-            json={"user_id": "u1"},
-        )
+        r = client.post("/api/v3/xr/social/room/nonexistent/join")
         assert r.status_code == 404
 
 
@@ -162,28 +164,22 @@ class TestXRSessionErrorPaths:
 
 class TestXRSocialRoomEdgeCases:
     def test_room_full(self, client: TestClient) -> None:
-        # Create with max_participants=1, host already counts
+        # Create with max_participants=1; the host (token user) already counts.
         r = client.post(
             "/api/v3/xr/social/room/create",
-            json={"user_id": "host", "name": "Tiny", "max_participants": 1},
+            json={"name": "Tiny", "max_participants": 1},
         )
         room_id = r.json()["room_id"]
-        r2 = client.post(
-            f"/api/v3/xr/social/room/{room_id}/join",
-            json={"user_id": "guest"},
-        )
+        r2 = _as("guest").post(f"/api/v3/xr/social/room/{room_id}/join")
         assert r2.status_code == 409
 
     def test_room_join_idempotent(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/xr/social/room/create",
-            json={"user_id": "host", "name": "Idem", "max_participants": 4},
+            json={"name": "Idem", "max_participants": 4},
         )
         room_id = r.json()["room_id"]
-        # Host already in participants — covers the no-op branch
-        r2 = client.post(
-            f"/api/v3/xr/social/room/{room_id}/join",
-            json={"user_id": "host"},
-        )
+        # The host (token user) is already in participants — the no-op branch.
+        r2 = client.post(f"/api/v3/xr/social/room/{room_id}/join")
         assert r2.status_code == 200
-        assert r2.json()["participants"].count("host") == 1
+        assert r2.json()["participants"].count("test_user") == 1

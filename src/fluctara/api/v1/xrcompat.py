@@ -18,8 +18,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/xr", tags=["xr"])
 
@@ -38,7 +40,6 @@ _ENVIRONMENTS = [
 
 
 class XRSessionStartRequest(BaseModel):
-    user_id: str = "default"
     environment: str = "forest_glade"
     duration_minutes: int = Field(20, ge=5, le=120)
 
@@ -56,13 +57,8 @@ class AudioSourceRequest(BaseModel):
 
 
 class SocialRoomCreateRequest(BaseModel):
-    user_id: str = "default"
     name: str
     max_participants: int = Field(8, ge=1, le=64)
-
-
-class SocialRoomJoinRequest(BaseModel):
-    user_id: str = "default"
 
 
 class EyeTrackingRecordRequest(BaseModel):
@@ -97,14 +93,17 @@ def get_environment(env_id: str) -> dict[str, Any]:
 
 
 @router.post("/session/start")
-def start_xr_session(request: XRSessionStartRequest) -> dict[str, Any]:
+def start_xr_session(
+    request: XRSessionStartRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if not any(env["env_id"] == request.environment for env in _ENVIRONMENTS):
         raise HTTPException(400, f"Unknown environment: {request.environment}")
     session_id = f"xrs_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _sessions[session_id] = {
             "session_id": session_id,
-            "user_id": request.user_id,
+            "user_id": user_id,
             "environment": request.environment,
             "duration_minutes": request.duration_minutes,
             "started_at": time.time(),
@@ -153,30 +152,36 @@ def add_audio_source(session_id: str, request: AudioSourceRequest) -> dict[str, 
 
 
 @router.post("/social/room/create")
-def create_social_room(request: SocialRoomCreateRequest) -> dict[str, Any]:
+def create_social_room(
+    request: SocialRoomCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     room_id = f"room_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _rooms[room_id] = {
             "room_id": room_id,
             "name": request.name,
-            "host_user_id": request.user_id,
+            "host_user_id": user_id,
             "max_participants": request.max_participants,
-            "participants": [request.user_id],
+            "participants": [user_id],
             "created_at": time.time(),
         }
     return _rooms[room_id]
 
 
 @router.post("/social/room/{room_id}/join")
-def join_social_room(room_id: str, request: SocialRoomJoinRequest) -> dict[str, Any]:
+def join_social_room(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         room = _rooms.get(room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
         if len(room["participants"]) >= room["max_participants"]:
             raise HTTPException(409, "Room full")
-        if request.user_id not in room["participants"]:
-            room["participants"].append(request.user_id)
+        if user_id not in room["participants"]:
+            room["participants"].append(user_id)
     return room
 
 
