@@ -228,6 +228,44 @@ def test_webhook_unknown_event():
     assert d["event_type"] == "some.unknown.event"
 
 
+def test_webhook_rejects_unsigned_when_secret_configured(monkeypatch):
+    """With a signing secret set, an unsigned (forged) event is rejected 400."""
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
+    billing_mod._engine = BillingEngine()
+    c = _fresh_client()
+    r = c.post(
+        "/api/v1/billing/webhook",
+        json={"type": "customer.subscription.deleted", "data": {"object": {}}},
+    )
+    assert r.status_code == 400
+
+
+def test_webhook_accepts_valid_signature(monkeypatch):
+    """A correctly signed event is accepted and processed."""
+    import hashlib
+    import hmac
+    import json
+    import time
+
+    secret = "whsec_route_test"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    billing_mod._engine = BillingEngine()
+    c = _fresh_client()
+    body = json.dumps({"type": "invoice.paid", "data": {"object": {}}}).encode()
+    ts = int(time.time())
+    digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
+    r = c.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "Stripe-Signature": f"t={ts},v1={digest}",
+            "Content-Type": "application/json",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["action"] == "invoice_recorded"
+
+
 # ── 10. Billing mode (demo) ─────────────────────────────────────────
 
 

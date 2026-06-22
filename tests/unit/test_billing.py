@@ -8,7 +8,61 @@
 
 from __future__ import annotations
 
-from fluctara.billing.engine import BillingEngine
+import hashlib
+import hmac
+
+import pytest
+
+from fluctara.billing.engine import WEBHOOK_TOLERANCE_S, BillingEngine
+
+
+def _sign(secret: str, body: bytes, ts: int) -> str:
+    digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
+    return f"t={ts},v1={digest}"
+
+
+class TestWebhookSignature:
+    SECRET = "whsec_test_abc123"
+    BODY = b'{"type":"customer.subscription.deleted"}'
+    NOW = 1_700_000_000.0
+
+    def _engine(self, monkeypatch: pytest.MonkeyPatch) -> BillingEngine:
+        monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", self.SECRET)
+        return BillingEngine()
+
+    def test_valid_signature_accepted(self, monkeypatch):
+        eng = self._engine(monkeypatch)
+        header = _sign(self.SECRET, self.BODY, int(self.NOW))
+        assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is True
+
+    def test_tampered_body_rejected(self, monkeypatch):
+        eng = self._engine(monkeypatch)
+        header = _sign(self.SECRET, self.BODY, int(self.NOW))
+        assert eng.verify_webhook_signature(b'{"type":"forged"}', header, now=self.NOW) is False
+
+    def test_wrong_secret_rejected(self, monkeypatch):
+        eng = self._engine(monkeypatch)
+        header = _sign("whsec_attacker", self.BODY, int(self.NOW))
+        assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
+
+    def test_expired_timestamp_rejected(self, monkeypatch):
+        eng = self._engine(monkeypatch)
+        old = int(self.NOW - WEBHOOK_TOLERANCE_S - 1)
+        header = _sign(self.SECRET, self.BODY, old)
+        assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
+
+    def test_missing_or_malformed_header_rejected(self, monkeypatch):
+        eng = self._engine(monkeypatch)
+        assert eng.verify_webhook_signature(self.BODY, None, now=self.NOW) is False
+        assert eng.verify_webhook_signature(self.BODY, "", now=self.NOW) is False
+        assert eng.verify_webhook_signature(self.BODY, "v1=deadbeef", now=self.NOW) is False
+        assert eng.verify_webhook_signature(self.BODY, "t=notanint,v1=x", now=self.NOW) is False
+
+    def test_unconfigured_secret_rejects_everything(self):
+        eng = BillingEngine()  # no STRIPE_WEBHOOK_SECRET
+        assert eng.webhook_secret is None
+        header = _sign(self.SECRET, self.BODY, int(self.NOW))
+        assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
 
 def test_demo_mode_by_default():

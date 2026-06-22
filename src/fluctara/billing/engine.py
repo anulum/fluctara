@@ -14,7 +14,10 @@ Operates in two modes:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
@@ -22,6 +25,10 @@ from enum import StrEnum
 from typing import Any, cast
 
 from fluctara.platform.membership import PRICING, Tier, parse_tier
+
+# Reject webhook events whose signature timestamp is older than this (replay
+# protection), matching Stripe's default tolerance.
+WEBHOOK_TOLERANCE_S = 300
 
 
 class SubscriptionStatus(StrEnum):
@@ -87,10 +94,44 @@ class BillingEngine:
         self._sessions: dict[str, CheckoutSession] = {}
         self._invoices: dict[str, Invoice] = {}
         self._stripe_key: str | None = os.environ.get("STRIPE_SECRET_KEY")
+        self._webhook_secret: str | None = os.environ.get("STRIPE_WEBHOOK_SECRET")
 
     @property
     def is_live(self) -> bool:
         return self._stripe_key is not None
+
+    @property
+    def webhook_secret(self) -> str | None:
+        """The Stripe webhook signing secret, or None in demo/unconfigured mode."""
+        return self._webhook_secret
+
+    def verify_webhook_signature(
+        self, raw_body: bytes, sig_header: str | None, *, now: float | None = None
+    ) -> bool:
+        """Verify a Stripe `Stripe-Signature` header against the signing secret.
+
+        Implements Stripe's `t=<ts>,v1=<hexdigest>` scheme: the signed payload is
+        ``"{ts}.{raw_body}"`` HMAC-SHA256'd with the secret. Returns False for any
+        missing/malformed/expired/mismatched input (fail-closed). Comparison is
+        timing-safe. Only meaningful when a webhook secret is configured.
+        """
+        secret = self._webhook_secret
+        if not secret or not sig_header:
+            return False
+        parts = dict(p.split("=", 1) for p in sig_header.split(",") if "=" in p)
+        timestamp, signature = parts.get("t"), parts.get("v1")
+        if not timestamp or not signature:
+            return False
+        try:
+            ts = int(timestamp)
+        except ValueError:
+            return False
+        current = time.time() if now is None else now
+        if abs(current - ts) > WEBHOOK_TOLERANCE_S:
+            return False
+        signed = timestamp.encode() + b"." + raw_body
+        expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature)
 
     def create_checkout_session(
         self,

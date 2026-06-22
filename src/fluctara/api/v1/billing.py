@@ -9,9 +9,10 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -117,12 +118,28 @@ async def get_invoices(
 
 @router.post("/webhook")
 async def stripe_webhook(request: Request) -> Any:
+    """Process a Stripe webhook event.
+
+    When a signing secret is configured (any real deployment) the
+    `Stripe-Signature` header is verified over the raw body before the event is
+    trusted, so forged `customer.subscription.*` events cannot grant or cancel
+    tiers. In demo mode (no secret) the event is processed unverified.
+    """
     engine = _get_engine()
-    body = await request.json()
+    raw = await request.body()
+    if engine.webhook_secret is not None:
+        signature = request.headers.get("Stripe-Signature")
+        if not engine.verify_webhook_signature(raw, signature):
+            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    try:
+        body = json.loads(raw)
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid event payload")
     event_type = body.get("type", "")
     data = body.get("data", {}).get("object", {})
-    result = engine.handle_webhook(event_type, data)
-    return result
+    return engine.handle_webhook(event_type, data)
 
 
 # --- Mode ---
