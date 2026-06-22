@@ -51,6 +51,26 @@ def _complete(client, session_id):
     return client.post(f"/api/v1/billing/checkout/complete/{session_id}")
 
 
+def _signed_webhook_post(client, secret, event):
+    """POST a webhook event with a valid Stripe-Signature for `secret`."""
+    import hashlib
+    import hmac
+    import json
+    import time
+
+    body = json.dumps(event).encode()
+    ts = int(time.time())
+    digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
+    return client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers={
+            "Stripe-Signature": f"t={ts},v1={digest}",
+            "Content-Type": "application/json",
+        },
+    )
+
+
 # ── 1. Create checkout session (PREMIUM monthly) ────────────────────
 
 
@@ -192,13 +212,16 @@ def test_invoices_after_checkout():
 # ── 8. Webhook checkout.session.completed ────────────────────────────
 
 
-def test_webhook_checkout_completed():
+def test_webhook_checkout_completed(monkeypatch):
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
+    billing_mod._engine = BillingEngine()
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
 
-    r = c.post(
-        "/api/v1/billing/webhook",
-        json={
+    r = _signed_webhook_post(
+        c,
+        "whsec_route_test",
+        {
             "type": "checkout.session.completed",
             "data": {"object": {"metadata": {"fluctara_session_id": sid}}},
         },
@@ -216,16 +239,28 @@ def test_webhook_checkout_completed():
 # ── 9. Webhook unknown event ────────────────────────────────────────
 
 
-def test_webhook_unknown_event():
+def test_webhook_unknown_event(monkeypatch):
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
+    billing_mod._engine = BillingEngine()
     c = _fresh_client()
-    r = c.post(
-        "/api/v1/billing/webhook",
-        json={"type": "some.unknown.event", "data": {"object": {}}},
+    r = _signed_webhook_post(
+        c, "whsec_route_test", {"type": "some.unknown.event", "data": {"object": {}}}
     )
     assert r.status_code == 200
     d = r.json()
     assert d["action"] == "ignored"
     assert d["event_type"] == "some.unknown.event"
+
+
+def test_webhook_refused_without_signing_secret():
+    """With no secret configured the webhook cannot be authenticated → 503,
+    so a forged event can never reach the handler in a demo deployment."""
+    c = _fresh_client()
+    r = c.post(
+        "/api/v1/billing/webhook",
+        json={"type": "customer.subscription.deleted", "data": {"object": {}}},
+    )
+    assert r.status_code == 503
 
 
 def test_webhook_rejects_unsigned_when_secret_configured(monkeypatch):

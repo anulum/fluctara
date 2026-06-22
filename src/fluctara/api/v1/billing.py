@@ -120,17 +120,21 @@ async def get_invoices(
 async def stripe_webhook(request: Request) -> Any:
     """Process a Stripe webhook event.
 
-    When a signing secret is configured (any real deployment) the
-    `Stripe-Signature` header is verified over the raw body before the event is
-    trusted, so forged `customer.subscription.*` events cannot grant or cancel
-    tiers. In demo mode (no secret) the event is processed unverified.
+    The endpoint is reachable without a bearer token (Stripe sends none), so the
+    `Stripe-Signature` header is the only proof the event came from Stripe. The
+    signed body is verified before the event is trusted, so forged
+    `customer.subscription.*` events cannot grant or cancel tiers. With no
+    signing secret configured the request cannot be authenticated at all, so it
+    is refused rather than processed (a demo deployment activates plans through
+    the checkout-complete route, not webhooks).
     """
     engine = _get_engine()
     raw = await request.body()
-    if engine.webhook_secret is not None:
-        signature = request.headers.get("Stripe-Signature")
-        if not engine.verify_webhook_signature(raw, signature):
-            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    if engine.webhook_secret is None:
+        raise HTTPException(status_code=503, detail="Webhook signing secret not configured")
+    signature = request.headers.get("Stripe-Signature")
+    if not engine.verify_webhook_signature(raw, signature):
+        raise HTTPException(status_code=400, detail="Invalid webhook signature")
     try:
         body = json.loads(raw)
     except (ValueError, json.JSONDecodeError) as exc:
