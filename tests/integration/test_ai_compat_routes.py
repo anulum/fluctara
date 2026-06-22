@@ -24,6 +24,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; AI sessions/profiles are module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     ai_module._sessions.clear()
@@ -320,6 +327,25 @@ class TestAIProfile:
         body = r.json()
         assert body["session_count"] == 0
         assert body["average_rating"] is None
+
+    def test_profile_is_isolated_by_token(self, client: TestClient) -> None:
+        # test_user records a rated session; another caller reading the same path
+        # sees only their own (empty) profile, never test_user's history.
+        start = client.post(
+            "/api/v3/ai/session/start",
+            json={"user_id": "alice", "goal": "focus"},
+        )
+        client.post(
+            "/api/v3/ai/session/end",
+            json={
+                "session_id": start.json()["session_id"],
+                "final_biometrics": _BIO_BASE,
+                "user_rating": 5.0,
+            },
+        )
+        intruder = _as("intruder").get("/api/v3/ai/profile/test_user").json()
+        assert intruder["session_count"] == 0
+        assert intruder["average_rating"] is None
 
     def test_profile_with_ratings(self, client: TestClient) -> None:
         start = client.post(

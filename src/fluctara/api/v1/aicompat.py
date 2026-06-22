@@ -23,8 +23,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/ai", tags=["ai-v3"])
 
@@ -129,7 +131,6 @@ class BiometricInput(BaseModel):
 
 
 class SessionStartRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     goal: str = Field(...)
     initial_biometrics: BiometricInput | None = None
     initial_protocol: dict[str, Any] | None = None
@@ -147,12 +148,10 @@ class SessionEndRequest(BaseModel):
 
 
 class RecommendationRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     goal: str = Field(...)
 
 
 class PredictionRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     goal: str = Field(...)
     current_biometrics: BiometricInput | None = None
 
@@ -254,7 +253,10 @@ def _describe_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 
 
 @router.post("/session/start")
-def start_session(request: SessionStartRequest) -> dict[str, Any]:
+def start_session(
+    request: SessionStartRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     goal = _parse_goal(request.goal)
     session_id = uuid.uuid4().hex[:16]
     protocol = _default_protocol(goal)
@@ -263,10 +265,10 @@ def start_session(request: SessionStartRequest) -> dict[str, Any]:
             if key in protocol:
                 protocol[key] = float(value)
     bio = request.initial_biometrics or BiometricInput.model_construct()
-    _ensure_profile(request.user_id)
+    _ensure_profile(user_id)
     entry = {
         "session_id": session_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "goal": goal.value,
         "start_time": time.time(),
         "protocol_history": [dict(protocol)],
@@ -277,7 +279,7 @@ def start_session(request: SessionStartRequest) -> dict[str, Any]:
         _sessions[session_id] = entry
     return {
         "session_id": session_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "goal": goal.value,
         "initial_protocol": protocol,
         "initial_achievement": round(_achievement_score(bio, goal), 2),
@@ -349,13 +351,16 @@ def session_status(session_id: str) -> dict[str, Any]:
 
 
 @router.post("/recommendations")
-def recommendations(request: RecommendationRequest) -> dict[str, Any]:
+def recommendations(
+    request: RecommendationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     goal = _parse_goal(request.goal)
-    profile = _ensure_profile(request.user_id)
+    profile = _ensure_profile(user_id)
     history = profile["goal_history"].get(goal.value, [])
     avg_achievement = sum(history) / len(history) if history else 50.0
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "goal": goal.value,
         "recommended_protocol": _default_protocol(goal),
         "expected_achievement": round(avg_achievement, 2),
@@ -379,18 +384,21 @@ def list_goals() -> dict[str, Any]:
 
 
 @router.post("/predict/outcome")
-def predict_outcome(request: PredictionRequest) -> dict[str, Any]:
+def predict_outcome(
+    request: PredictionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     goal = _parse_goal(request.goal)
     bio = request.current_biometrics or BiometricInput.model_construct()
     baseline = _achievement_score(bio, goal)
-    profile = _ensure_profile(request.user_id)
+    profile = _ensure_profile(user_id)
     history = profile["goal_history"].get(goal.value, [])
     learning_boost = min(20.0, len(history) * 2.0)
     predicted = min(100.0, baseline + learning_boost)
     # Optimal duration based on goal: sigmoid-blended 15..45 min
     optimal = 15.0 + (1.0 - math.exp(-len(history) / 5.0)) * 30.0
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "goal": goal.value,
         "predicted_achievement": round(predicted, 2),
         "predicted_duration_optimal": round(optimal, 1),
@@ -407,8 +415,13 @@ def predict_outcome(request: PredictionRequest) -> dict[str, Any]:
     }
 
 
-@router.get("/predict/timing/{user_id}/{goal}")
-def predict_timing(user_id: str, goal: str) -> dict[str, Any]:
+@router.get("/predict/timing/{path_user_id}/{goal}")
+def predict_timing(
+    path_user_id: str,
+    goal: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     parsed_goal = _parse_goal(goal)
     profile = _ensure_profile(user_id)
     history = profile["goal_history"].get(parsed_goal.value, [])
@@ -440,8 +453,12 @@ def predict_timing(user_id: str, goal: str) -> dict[str, Any]:
     }
 
 
-@router.get("/profile/{user_id}")
-def get_profile(user_id: str) -> dict[str, Any]:
+@router.get("/profile/{path_user_id}")
+def get_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     profile = _ensure_profile(user_id)
     avg_rating = sum(profile["ratings"]) / len(profile["ratings"]) if profile["ratings"] else None
     return {
@@ -453,8 +470,12 @@ def get_profile(user_id: str) -> dict[str, Any]:
     }
 
 
-@router.get("/profile/{user_id}/detailed")
-def get_detailed_profile(user_id: str) -> dict[str, Any]:
+@router.get("/profile/{path_user_id}/detailed")
+def get_detailed_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     profile = _ensure_profile(user_id)
     history = profile["goal_history"]
 
