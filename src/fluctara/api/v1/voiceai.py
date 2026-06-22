@@ -44,7 +44,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMVoiceAIEngine:
 
 
 class AnalyzeRequest(BaseModel):
-    user_id: str = "default"
     audio_samples: list[float] | None = None
 
 
@@ -65,8 +64,11 @@ class TwinUpdateRequest(BaseModel):
 
 
 @router.post("/voice/analyze")
-def analyze_voice(req: AnalyzeRequest) -> Any:
-    result = _get_inmem().analyze_voice(req.audio_samples, req.user_id)
+def analyze_voice(
+    req: AnalyzeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    result = _get_inmem().analyze_voice(req.audio_samples, user_id)
     return asdict(result)
 
 
@@ -110,8 +112,14 @@ def update_twin(req: TwinUpdateRequest, user_id: str = Depends(get_current_user_
     return _update_twin_state(user_id, req)
 
 
-@router.post("/twin/{user_id}")
-def update_twin_for_user(user_id: str, req: TwinUpdateRequest) -> Any:
+@router.post("/twin/{path_user_id}")
+def update_twin_for_user(
+    path_user_id: str,
+    req: TwinUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    # The path segment is ignored; a caller only ever updates their own twin.
+    del path_user_id
     return _update_twin_state(user_id, req)
 
 
@@ -120,6 +128,11 @@ def get_twin(user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_twin_state(user_id)
 
 
-@router.get("/twin/{user_id}")
-def get_twin_for_user(user_id: str) -> Any:
+@router.get("/twin/{path_user_id}")
+def get_twin_for_user(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    # The path segment is ignored; a caller only ever reads their own twin.
+    del path_user_id
     return _get_twin_state(user_id)

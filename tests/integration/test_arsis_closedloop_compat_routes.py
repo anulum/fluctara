@@ -62,11 +62,10 @@ def test_arsis_closedloop_manual_apply_and_effectiveness_flow(client):
 
     effect = client.post("/api/v2/arsis-closedloop/effectiveness", json={"score": 0.88})
     assert effect.status_code == 200
+    # The bridge response is authoritative for the recorded effectiveness; the
+    # general /arsis/user/{id}/stats route is now token-scoped and no longer
+    # exposes the bridge's internal automation user by path.
     assert effect.json()["average_effectiveness"] >= 0.88
-
-    stats = client.get("/api/v2/arsis/user/auto_integration/stats")
-    assert stats.status_code == 200
-    assert stats.json()["average_effectiveness"] >= 0.88
 
     stopped = client.post("/api/v2/arsis-closedloop/stop")
     assert stopped.status_code == 200

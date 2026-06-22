@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.intelligence.arsis import ARSISService
@@ -37,14 +39,12 @@ class BiometricContext(BaseModel):
 
 
 class RecommendationRequest(BaseModel):
-    user_id: str = Field(default="default_user", description="User ID")
     biometrics: BiometricContext | None = Field(None, description="Current biometric state")
     requested_goal: str | None = Field(None, description="Specific goal to optimise for")
     num_recommendations: int = Field(default=3, ge=1, le=10, description="Recommendation count")
 
 
 class SessionRecordRequest(BaseModel):
-    user_id: str = Field(default="default_user", description="User ID")
     goal: str = Field(..., description="Session goal")
     protocol: str = Field(..., description="Protocol used")
     duration_minutes: int = Field(..., ge=1, description="Session duration")
@@ -53,13 +53,11 @@ class SessionRecordRequest(BaseModel):
 
 
 class EffectivenessRequest(BaseModel):
-    user_id: str = Field(default="default_user", description="User ID")
     goal_or_protocol: str = Field(..., description="Goal or protocol name")
     score: float = Field(..., ge=0, le=1, description="Effectiveness score 0-1")
 
 
 class PreferencesRequest(BaseModel):
-    user_id: str = Field(default="default_user", description="User ID")
     preferred_goals: list[str] | None = Field(None, description="Preferred goals")
     circadian_preferences: dict[str, Any] | None = Field(None, description="Circadian preferences")
     sensitivity_profile: dict[str, float] | None = Field(None, description="Sensitivity profile")
@@ -73,10 +71,13 @@ def get_status() -> dict[str, Any]:
 
 @router.post("/api/v1/arsis/recommendations")
 @router.post("/api/v2/arsis/recommendations", include_in_schema=False)
-def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
+def get_recommendations(
+    request: RecommendationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     biometrics = request.biometrics.model_dump() if request.biometrics else None
     return _lazy_service().get_recommendations(
-        user_id=request.user_id,
+        user_id=user_id,
         biometrics=biometrics,
         requested_goal=request.requested_goal,
         num_recommendations=request.num_recommendations,
@@ -85,9 +86,12 @@ def get_recommendations(request: RecommendationRequest) -> dict[str, Any]:
 
 @router.post("/api/v1/arsis/session/record")
 @router.post("/api/v2/arsis/session/record", include_in_schema=False)
-def record_session(request: SessionRecordRequest) -> dict[str, Any]:
+def record_session(
+    request: SessionRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().record_session(
-        user_id=request.user_id,
+        user_id=user_id,
         goal=request.goal,
         protocol=request.protocol,
         duration_minutes=request.duration_minutes,
@@ -98,9 +102,12 @@ def record_session(request: SessionRecordRequest) -> dict[str, Any]:
 
 @router.post("/api/v1/arsis/effectiveness")
 @router.post("/api/v2/arsis/effectiveness", include_in_schema=False)
-def record_effectiveness(request: EffectivenessRequest) -> dict[str, Any]:
+def record_effectiveness(
+    request: EffectivenessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().record_effectiveness(
-        user_id=request.user_id,
+        user_id=user_id,
         goal_or_protocol=request.goal_or_protocol,
         score=request.score,
     )
@@ -108,18 +115,26 @@ def record_effectiveness(request: EffectivenessRequest) -> dict[str, Any]:
 
 @router.post("/api/v1/arsis/preferences")
 @router.post("/api/v2/arsis/preferences", include_in_schema=False)
-def update_preferences(request: PreferencesRequest) -> dict[str, Any]:
+def update_preferences(
+    request: PreferencesRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _lazy_service().update_preferences(
-        user_id=request.user_id,
+        user_id=user_id,
         preferred_goals=request.preferred_goals,
         circadian_preferences=request.circadian_preferences,
         sensitivity_profile=request.sensitivity_profile,
     )
 
 
-@router.get("/api/v1/arsis/user/{user_id}/stats")
-@router.get("/api/v2/arsis/user/{user_id}/stats", include_in_schema=False)
-def get_user_stats(user_id: str) -> dict[str, Any]:
+@router.get("/api/v1/arsis/user/{path_user_id}/stats")
+@router.get("/api/v2/arsis/user/{path_user_id}/stats", include_in_schema=False)
+def get_user_stats(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The path segment is ignored; a caller only ever reads their own stats.
+    del path_user_id
     return _lazy_service().get_user_stats(user_id)
 
 

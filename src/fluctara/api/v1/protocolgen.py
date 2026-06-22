@@ -42,14 +42,12 @@ def _engine(db: Session = Depends(get_db)) -> ORMProtocolGenEngine:
 class BlueprintRequest(BaseModel):
     goal: str
     duration_seconds: int = 1800
-    user_id: str = ""
     template_id: str | None = None
     metadata: dict[str, Any] | None = None
 
 
 class OutcomeRequest(BaseModel):
     blueprint_id: str
-    user_id: str
     completed: bool
     self_report_score: float = Field(..., ge=0, le=10)
     evs_score: float | None = None
@@ -70,11 +68,14 @@ def list_goals() -> Any:
 
 
 @router.post("/blueprints")
-def generate_blueprint(req: BlueprintRequest) -> Any:
+def generate_blueprint(
+    req: BlueprintRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     bp = _get_inmem().generate_blueprint(
         req.goal,
         req.duration_seconds,
-        req.user_id,
+        user_id,
         req.template_id,
         req.metadata,
     )
@@ -82,7 +83,10 @@ def generate_blueprint(req: BlueprintRequest) -> Any:
 
 
 @router.get("/blueprints")
-def list_blueprints(user_id: str | None = None, limit: int = 20) -> Any:
+def list_blueprints(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 20,
+) -> Any:
     return {"blueprints": _get_inmem().list_blueprints(user_id, limit)}
 
 
@@ -131,10 +135,13 @@ def get_template(template_id: str) -> Any:
 
 
 @router.post("/outcomes")
-def record_outcome(req: OutcomeRequest) -> Any:
+def record_outcome(
+    req: OutcomeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     rec = _get_inmem().record_outcome(
         req.blueprint_id,
-        req.user_id,
+        user_id,
         req.completed,
         req.self_report_score,
         req.evs_score,
@@ -145,12 +152,15 @@ def record_outcome(req: OutcomeRequest) -> Any:
 
 
 @router.get("/outcomes")
-def list_outcomes(user_id: str | None = None, limit: int = 50) -> Any:
+def list_outcomes(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 50,
+) -> Any:
     return {"outcomes": _get_inmem().list_outcomes(user_id, limit)}
 
 
 @router.get("/efficacy/{goal}")
-def predict_efficacy(goal: str, user_id: str = "") -> Any:
+def predict_efficacy(goal: str, user_id: str = Depends(get_current_user_id)) -> Any:
     return _get_inmem().predict_efficacy(goal, user_id)
 
 

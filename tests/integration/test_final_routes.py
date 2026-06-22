@@ -1092,7 +1092,13 @@ class TestHardwareV2Routes:
         assert resp.status_code == 404
 
     def test_disconnect_not_found(self, client):
-        resp = client.post("/api/v1/hardwarev2/providers/oura/disconnect?user_id=nobody")
+        # Identity now comes from the token, so the "no connection" branch must be
+        # isolated from connections other tests may have opened for this user on
+        # the shared in-memory engine.
+        import fluctara.api.v1.hardwarev2 as hardwarev2_module
+
+        hardwarev2_module._inmem = None
+        resp = client.post("/api/v1/hardwarev2/providers/oura/disconnect")
         assert resp.status_code == 404
 
     def test_oura_readiness_forbidden(self, client):
@@ -1678,6 +1684,16 @@ class TestAdvancedAIRoutes:
         routes = _registered_paths(client.app)
         matching = [r for r in routes if "/advancedai" in r]
         assert len(matching) > 0
+
+    def test_set_birthdate_uses_token_not_body(self, client):
+        # A body user_id cannot bind a birth date to another account; the
+        # response echoes the bearer-token user.
+        resp = client.post(
+            "/api/v1/advancedai/biorhythm/set-birthdate",
+            json={"user_id": "attacker", "birth_date": "1990-05-17"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user_id"] == "test_user"
 
 
 # ---------------------------------------------------------------------------

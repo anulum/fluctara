@@ -12,7 +12,9 @@ from __future__ import annotations
 from typing import Any
 
 
-def test_analytics_goal_routes_support_explicit_user_paths(client):
+def test_analytics_goals_are_token_scoped(client):
+    # A body user_id is ignored: the goal is created for the bearer-token user,
+    # and the token-scoped list (not a cross-user path) reads it back.
     create = client.post(
         "/api/v1/analytics/goals",
         json={
@@ -24,7 +26,7 @@ def test_analytics_goal_routes_support_explicit_user_paths(client):
     )
     assert create.status_code == 200
 
-    listed = client.get("/api/v1/analytics/goals/compat_analytics")
+    listed = client.get("/api/v1/analytics/goals")
     assert listed.status_code == 200
     assert "goals" in listed.json()
 
@@ -70,10 +72,11 @@ def test_education_supports_explicit_user_paths(client):
     assert next_lesson.status_code == 200
 
 
-def test_wellnessai_dashboard_supports_explicit_user_path(client):
+def test_wellnessai_dashboard_ignores_explicit_user_path(client):
+    # The path segment is ignored; the dashboard always belongs to the caller.
     response = client.get("/api/v1/wellnessai/dashboard/compat_wellness")
     assert response.status_code == 200
-    assert response.json()["user_id"] == "compat_wellness"
+    assert response.json()["user_id"] == "test_user"
 
 
 def test_billing_tier_supports_explicit_user_path(client):

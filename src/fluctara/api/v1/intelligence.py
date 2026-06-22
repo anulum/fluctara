@@ -12,8 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.clinical.outcomes import OutcomeTracker
@@ -90,12 +92,10 @@ def get_insights(session_id: str) -> Any:
 
 
 class OptimizeRequest(BaseModel):
-    user_id: str = "default"
     goal: str = "maximize_entrainment"
 
 
 class OutcomeRequest(BaseModel):
-    user_id: str = "default"
     goal: str = "maximize_entrainment"
     params: dict[str, Any]
     reward: float = Field(ge=0)
@@ -107,11 +107,14 @@ class AdaptRequest(BaseModel):
 
 
 @router.post("/optimize")
-def optimize(req: OptimizeRequest) -> Any:
+def optimize(
+    req: OptimizeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
-    result = _lazy_optimizer().optimize(req.user_id, goal)
+    result = _lazy_optimizer().optimize(user_id, goal)
     return asdict(result)
 
 
@@ -124,14 +127,17 @@ def adapt_realtime(req: AdaptRequest) -> Any:
 
 
 @router.post("/optimize/outcome")
-def record_outcome(req: OutcomeRequest) -> Any:
+def record_outcome(
+    req: OutcomeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     import numpy as np
 
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
     state = np.array(req.biometric_state) if req.biometric_state else None
-    _lazy_optimizer().record_outcome(req.user_id, goal, req.params, req.reward, state)
+    _lazy_optimizer().record_outcome(user_id, goal, req.params, req.reward, state)
     return {"status": "ok"}
 
 
@@ -176,7 +182,7 @@ class MonitorSampleRequest(BaseModel):
 
 
 @router.post("/monitor/start")
-def monitor_start(user_id: str = "default") -> Any:
+def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
     session = _lazy_monitor().start_session(user_id)
     return {"status": "started", "session_id": session.session_id}
 

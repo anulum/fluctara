@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Advancedai
-"""REST endpoints for Advanced AI & Personalization � ORM-backed."""
+"""REST endpoints for Advanced AI & Personalization — ORM-backed."""
 
 from __future__ import annotations
 
@@ -53,25 +53,21 @@ def _engine(db: Session = Depends(get_db)) -> ORMAdvancedAIEngine:
 
 
 class BirthDateRequest(BaseModel):
-    user_id: str
     birth_date: date
 
 
 class RecommendRequest(BaseModel):
-    user_id: str
     biometrics: dict[str, Any] | None = None
     goals: list[str] | None = None
 
 
 class ProtocolGenerateRequest(BaseModel):
     goal: str
-    user_id: str | None = None
     user_profile: dict[str, Any] | None = None
     current_state: dict[str, Any] | None = None
 
 
 class SessionLearnRequest(BaseModel):
-    user_id: str
     goal: str
     protocol: str
     effectiveness: float = Field(..., ge=0.0, le=1.0)
@@ -79,18 +75,20 @@ class SessionLearnRequest(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    user_id: str
     message: str
     style: CoachingStyleRequest = CoachingStyleRequest.ENCOURAGING
     context: dict[str, Any] | None = None
 
 
 @router.post("/biorhythm/set-birthdate")
-def set_birthdate(req: BirthDateRequest) -> Any:
-    _get_inmem().set_user_birth_date(req.user_id, req.birth_date)
+def set_birthdate(
+    req: BirthDateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    _get_inmem().set_user_birth_date(user_id, req.birth_date)
     return {
         "status": "ok",
-        "user_id": req.user_id,
+        "user_id": user_id,
         "birth_date": req.birth_date.isoformat(),
     }
 
@@ -116,30 +114,35 @@ def get_forecast(user_id: str = Depends(get_current_user_id), days: int = 7) -> 
 
 
 @router.post("/recommend")
-def recommend(req: RecommendRequest) -> Any:
+def recommend(
+    req: RecommendRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from dataclasses import asdict
 
-    result = _get_inmem().get_recommendation(req.user_id, req.biometrics, req.goals)
+    result = _get_inmem().get_recommendation(user_id, req.biometrics, req.goals)
     return asdict(result)
 
 
 @router.post("/protocol/generate")
-def generate_protocol(req: ProtocolGenerateRequest) -> Any:
+def generate_protocol(
+    req: ProtocolGenerateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from dataclasses import asdict
 
-    result = _get_inmem().generate_protocol(
-        req.goal, req.user_id, req.user_profile, req.current_state
-    )
+    result = _get_inmem().generate_protocol(req.goal, user_id, req.user_profile, req.current_state)
     return asdict(result)
 
 
 @router.post("/learn/session")
 def record_session(
     req: SessionLearnRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAdvancedAIEngine = Depends(_engine),
 ) -> Any:
     _get_inmem().record_session_outcome(
-        req.user_id, req.goal, req.protocol, req.effectiveness, req.duration
+        user_id, req.goal, req.protocol, req.effectiveness, req.duration
     )
     eng.log_training_run(req.protocol, req.duration, {"effectiveness": req.effectiveness})
     return {"status": "recorded"}
@@ -151,13 +154,16 @@ def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/coach/chat")
-def coach_chat(req: ChatRequest) -> Any:
+def coach_chat(
+    req: ChatRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from dataclasses import asdict
 
     from fluctara.advancedai.engine import CoachingStyle
 
     result = _get_inmem().chat(
-        req.user_id,
+        user_id,
         req.message,
         CoachingStyle(req.style.value),
         req.context,
