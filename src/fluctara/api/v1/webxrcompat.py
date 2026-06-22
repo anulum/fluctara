@@ -19,8 +19,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/webxr", tags=["webxr"])
 
@@ -38,7 +40,6 @@ _ENVIRONMENTS = [
 
 
 class WebXRSessionCreateRequest(BaseModel):
-    user_id: str = "default"
     environment: str = "calm_room"
     mode: str = Field("immersive_vr", pattern="^(immersive_vr|immersive_ar|inline)$")
 
@@ -69,18 +70,15 @@ class BiometricSample(BaseModel):
 
 
 class WebXRRoomCreateRequest(BaseModel):
-    user_id: str = "default"
     name: str
     max_participants: int = Field(8, ge=1, le=64)
 
 
 class WebXRRoomJoinRequest(BaseModel):
-    user_id: str = "default"
     room_id: str
 
 
 class WebXRRoomLeaveRequest(BaseModel):
-    user_id: str = "default"
     room_id: str
 
 
@@ -120,10 +118,13 @@ def list_environments() -> dict[str, Any]:
 
 
 @router.post("/session/create")
-def create_webxr_session(request: WebXRSessionCreateRequest) -> dict[str, Any]:
+def create_webxr_session(
+    request: WebXRSessionCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if not any(env["env_id"] == request.environment for env in _ENVIRONMENTS):
         raise HTTPException(400, f"Unknown environment: {request.environment}")
-    session = _new_session(request.user_id, request.environment, request.mode)
+    session = _new_session(user_id, request.environment, request.mode)
     with _LOCK:
         _sessions[session["session_id"]] = session
     return session
@@ -229,41 +230,50 @@ def get_session_visualization(session_id: str) -> dict[str, Any]:
 
 
 @router.post("/room/create")
-def create_webxr_room(request: WebXRRoomCreateRequest) -> dict[str, Any]:
+def create_webxr_room(
+    request: WebXRRoomCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     room_id = f"wxr_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _rooms[room_id] = {
             "room_id": room_id,
             "name": request.name,
-            "host_user_id": request.user_id,
+            "host_user_id": user_id,
             "max_participants": request.max_participants,
-            "participants": [request.user_id],
+            "participants": [user_id],
             "created_at": time.time(),
         }
     return _rooms[room_id]
 
 
 @router.post("/room/join")
-def join_webxr_room(request: WebXRRoomJoinRequest) -> dict[str, Any]:
+def join_webxr_room(
+    request: WebXRRoomJoinRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         room = _rooms.get(request.room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
         if len(room["participants"]) >= room["max_participants"]:
             raise HTTPException(409, "Room full")
-        if request.user_id not in room["participants"]:
-            room["participants"].append(request.user_id)
+        if user_id not in room["participants"]:
+            room["participants"].append(user_id)
     return room
 
 
 @router.post("/room/leave")
-def leave_webxr_room(request: WebXRRoomLeaveRequest) -> dict[str, Any]:
+def leave_webxr_room(
+    request: WebXRRoomLeaveRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         room = _rooms.get(request.room_id)
         if room is None:
             raise HTTPException(404, "Room not found")
-        if request.user_id in room["participants"]:
-            room["participants"].remove(request.user_id)
+        if user_id in room["participants"]:
+            room["participants"].remove(user_id)
     return room
 
 

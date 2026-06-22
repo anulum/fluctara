@@ -23,6 +23,14 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A second authenticated caller; webxr room state is module-global so a fresh
+    # app instance still joins/leaves the same rooms.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 class TestWebXRCompat:
     def test_status(self, client: TestClient) -> None:
         r = client.get("/api/v3/webxr/status")
@@ -103,36 +111,29 @@ class TestWebXRCompat:
         assert r.status_code == 404
 
     def test_room_lifecycle(self, client: TestClient) -> None:
-        # create
+        guest = _as("guest")
+        # create — the host is the token user.
         r = client.post(
             "/api/v3/webxr/room/create",
-            json={"user_id": "host", "name": "Main", "max_participants": 4},
+            json={"name": "Main", "max_participants": 4},
         )
         assert r.status_code == 200
+        assert r.json()["host_user_id"] == "test_user"
         room_id = r.json()["room_id"]
-        # join
-        r2 = client.post(
-            "/api/v3/webxr/room/join",
-            json={"user_id": "guest", "room_id": room_id},
-        )
+        # join as a distinct authenticated caller
+        r2 = guest.post("/api/v3/webxr/room/join", json={"room_id": room_id})
         assert r2.status_code == 200
         assert "guest" in r2.json()["participants"]
         # get
         r3 = client.get(f"/api/v3/webxr/room/{room_id}")
         assert r3.status_code == 200
         # leave
-        r4 = client.post(
-            "/api/v3/webxr/room/leave",
-            json={"user_id": "guest", "room_id": room_id},
-        )
+        r4 = guest.post("/api/v3/webxr/room/leave", json={"room_id": room_id})
         assert r4.status_code == 200
         assert "guest" not in r4.json()["participants"]
 
     def test_room_join_unknown(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/webxr/room/join",
-            json={"user_id": "u1", "room_id": "nonexistent"},
-        )
+        r = client.post("/api/v3/webxr/room/join", json={"room_id": "nonexistent"})
         assert r.status_code == 404
 
 
@@ -199,47 +200,35 @@ class TestWebXRRoomEdgeCases:
     def test_room_join_idempotent(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/webxr/room/create",
-            json={"user_id": "host", "name": "Test", "max_participants": 4},
+            json={"name": "Test", "max_participants": 4},
         )
         room_id = r.json()["room_id"]
-        # Host already in participants — covers "already in room" branch
-        r2 = client.post(
-            "/api/v3/webxr/room/join",
-            json={"user_id": "host", "room_id": room_id},
-        )
+        # The host (token user) is already in participants — "already in room" branch.
+        r2 = client.post("/api/v3/webxr/room/join", json={"room_id": room_id})
         assert r2.status_code == 200
-        assert r2.json()["participants"].count("host") == 1
+        assert r2.json()["participants"].count("test_user") == 1
 
     def test_room_join_room_full(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/webxr/room/create",
-            json={"user_id": "host", "name": "Tiny", "max_participants": 1},
+            json={"name": "Tiny", "max_participants": 1},
         )
         room_id = r.json()["room_id"]
-        r2 = client.post(
-            "/api/v3/webxr/room/join",
-            json={"user_id": "guest", "room_id": room_id},
-        )
+        r2 = _as("guest").post("/api/v3/webxr/room/join", json={"room_id": room_id})
         assert r2.status_code == 409
 
     def test_room_leave_unknown_room(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/webxr/room/leave",
-            json={"user_id": "u1", "room_id": "nonexistent"},
-        )
+        r = client.post("/api/v3/webxr/room/leave", json={"room_id": "nonexistent"})
         assert r.status_code == 404
 
     def test_room_leave_user_not_in_room(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/webxr/room/create",
-            json={"user_id": "host", "name": "Test", "max_participants": 4},
+            json={"name": "Test", "max_participants": 4},
         )
         room_id = r.json()["room_id"]
-        # User not in room — covers the no-op branch
-        r2 = client.post(
-            "/api/v3/webxr/room/leave",
-            json={"user_id": "stranger", "room_id": room_id},
-        )
+        # A stranger who never joined — covers the no-op branch.
+        r2 = _as("stranger").post("/api/v3/webxr/room/leave", json={"room_id": room_id})
         assert r2.status_code == 200
 
     def test_room_get_unknown(self, client: TestClient) -> None:
