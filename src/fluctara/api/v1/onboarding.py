@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.platform.onboarding import (
     CONTRAINDICATIONS,
@@ -23,13 +24,13 @@ from fluctara.platform.onboarding import (
     OnboardingProfile,
     UserGoal,
 )
+from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.platform.orm_onboarding import process_and_persist_onboarding
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
 
 
 class OnboardingRequest(BaseModel):
-    user_id: str
     goals: list[str] = []
     experience: str = "beginner"
     contraindications: list[str] = []
@@ -39,9 +40,16 @@ class OnboardingRequest(BaseModel):
 
 
 @router.post("/process")
-def process(req: OnboardingRequest, db: Session = Depends(get_db)) -> Any:
+def process(
+    req: OnboardingRequest,
+    db: Session = Depends(get_db),
+    uid: str = Depends(get_current_user_id),
+) -> Any:
+    # Anchor the auth-store user in the ORM database so the profile's foreign key
+    # resolves (credentials stay in the separate auth store).
+    ensure_orm_user(db, uid)
     profile = OnboardingProfile(
-        user_id=req.user_id,
+        user_id=uid,
         goals=[UserGoal(g) for g in req.goals if g in {goal.value for goal in UserGoal}],
         experience=ExperienceLevel(req.experience),
         contraindications=req.contraindications,

@@ -133,15 +133,21 @@ class TestOnboardingRoutes:
         assert isinstance(r.json(), dict)
 
     def test_process_onboarding(self, client):
+        # Identity comes from the bearer token, not the body — an attacker cannot
+        # onboard as someone else, and the result is attributed to the caller.
         r = client.post(
             "/api/v1/onboarding/process",
             json={
-                "user_id": "test_user",
+                "user_id": "someone_else",
                 "goals": ["sleep"],
                 "experience": "beginner",
+                "accepts_terms": True,
             },
         )
         assert r.status_code == 200
+        body = r.json()
+        assert body["completed"] is True
+        assert body["profile"]["user_id"] == "test_user"
 
 
 class TestProfileIORoutes:
