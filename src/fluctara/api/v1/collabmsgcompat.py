@@ -39,8 +39,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/collab-msg", tags=["collab-msg"])
 
@@ -152,45 +154,35 @@ def _require_message(message_id: str) -> dict[str, Any]:
 class CreateChannelRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     channel_type: str
-    created_by: str = Field(..., min_length=1)
     description: str = ""
     members: list[str] | None = None
 
 
 class SendMessageRequest(BaseModel):
-    sender_id: str = Field(..., min_length=1)
     content: str = Field(..., min_length=1)
     message_type: str = "text"
     reply_to: str | None = None
 
 
 class EditMessageRequest(BaseModel):
-    sender_id: str = Field(..., min_length=1)
     content: str = Field(..., min_length=1)
 
 
 class ReactionRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     emoji: str = Field(..., min_length=1)
 
 
 class SetPresenceRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     status: str
     status_text: str = ""
 
 
-class SetTypingRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
-
-
 class DMRequest(BaseModel):
-    user_a: str = Field(..., min_length=1)
+    # user_b is the *other* party (a cross-reference); the caller is the token user.
     user_b: str = Field(..., min_length=1)
 
 
 class NotificationPrefRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     channel_id: str = Field(..., min_length=1)
     level: str = "all"
     muted_until: str | None = None
@@ -291,12 +283,15 @@ def collab_status() -> dict[str, Any]:
 
 
 @router.post("/channels")
-def create_channel(request: CreateChannelRequest) -> dict[str, Any]:
+def create_channel(
+    request: CreateChannelRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     ct = _parse_channel_type(request.channel_type)
     channel = _build_channel(
         name=request.name,
         channel_type=ct,
-        created_by=request.created_by,
+        created_by=user_id,
         description=request.description,
         members=request.members,
     )
@@ -331,7 +326,10 @@ def get_channel(channel_id: str) -> dict[str, Any]:
 
 
 @router.post("/channels/{channel_id}/join")
-def join_channel(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def join_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
         if ch["archived"]:
@@ -344,7 +342,10 @@ def join_channel(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
 
 
 @router.post("/channels/{channel_id}/leave")
-def leave_channel(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def leave_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
         if user_id not in ch["members"]:
@@ -362,20 +363,23 @@ def archive_channel(channel_id: str) -> dict[str, Any]:
 
 
 @router.post("/dm")
-def get_or_create_dm(request: DMRequest) -> dict[str, Any]:
+def get_or_create_dm(
+    request: DMRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         for ch in _channels.values():
             if ch["channel_type"] == ChannelType.DIRECT.value and set(ch["members"]) == {
-                request.user_a,
+                user_id,
                 request.user_b,
             }:
                 return ch
         channel = _build_channel(
-            name=f"dm-{request.user_a}-{request.user_b}",
+            name=f"dm-{user_id}-{request.user_b}",
             channel_type=ChannelType.DIRECT,
-            created_by=request.user_a,
+            created_by=user_id,
             description="",
-            members=[request.user_a, request.user_b],
+            members=[user_id, request.user_b],
         )
         _channels[channel["id"]] = channel
         _channel_messages[channel["id"]] = []
@@ -388,17 +392,21 @@ def get_or_create_dm(request: DMRequest) -> dict[str, Any]:
 
 
 @router.post("/channels/{channel_id}/messages")
-def send_message(channel_id: str, request: SendMessageRequest) -> dict[str, Any]:
+def send_message(
+    channel_id: str,
+    request: SendMessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     mt = _parse_message_type(request.message_type)
     with _LOCK:
         ch = _require_channel(channel_id)
         if ch["archived"]:
             raise HTTPException(400, "Cannot send (channel archived or not a member)")
-        if request.sender_id not in ch["members"]:
+        if user_id not in ch["members"]:
             raise HTTPException(400, "Cannot send (channel archived or not a member)")
         msg = _build_message(
             channel_id=channel_id,
-            sender_id=request.sender_id,
+            sender_id=user_id,
             content=request.content,
             message_type=mt,
             reply_to=request.reply_to,
@@ -451,10 +459,14 @@ def search_messages(
 
 
 @router.put("/messages/{message_id}")
-def edit_message(message_id: str, request: EditMessageRequest) -> dict[str, Any]:
+def edit_message(
+    message_id: str,
+    request: EditMessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
-        if msg["sender_id"] != request.sender_id or msg["deleted"]:
+        if msg["sender_id"] != user_id or msg["deleted"]:
             raise HTTPException(400, "Cannot edit (not found, not sender, or deleted)")
         msg["content"] = request.content
         msg["edited"] = True
@@ -462,32 +474,39 @@ def edit_message(message_id: str, request: EditMessageRequest) -> dict[str, Any]
 
 
 @router.delete("/messages/{message_id}")
-def delete_message(message_id: str, sender_id: str = Query(...)) -> dict[str, Any]:
+def delete_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
-        if msg["sender_id"] != sender_id:
+        if msg["sender_id"] != user_id:
             raise HTTPException(400, "Cannot delete (not found or not sender)")
         msg["deleted"] = True
     return {"message_id": message_id, "deleted": True}
 
 
 @router.post("/messages/{message_id}/reactions")
-def add_reaction(message_id: str, request: ReactionRequest) -> dict[str, Any]:
+def add_reaction(
+    message_id: str,
+    request: ReactionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
         if msg["deleted"]:
             raise HTTPException(404, "Message not found")
         msg["reactions"].setdefault(request.emoji, [])
-        if request.user_id not in msg["reactions"][request.emoji]:
-            msg["reactions"][request.emoji].append(request.user_id)
+        if user_id not in msg["reactions"][request.emoji]:
+            msg["reactions"][request.emoji].append(user_id)
     return {"message_id": message_id, "emoji": request.emoji, "added": True}
 
 
 @router.delete("/messages/{message_id}/reactions")
 def remove_reaction(
     message_id: str,
-    user_id: str = Query(...),
     emoji: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
@@ -539,17 +558,20 @@ def get_pinned_messages(channel_id: str) -> dict[str, Any]:
 
 
 @router.post("/presence")
-def set_presence(request: SetPresenceRequest) -> dict[str, Any]:
+def set_presence(
+    request: SetPresenceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     status = _parse_presence_status(request.status)
     with _LOCK:
-        existing = _presence.get(request.user_id)
+        existing = _presence.get(user_id)
         if existing is not None:
             existing["status"] = status.value
             existing["status_text"] = request.status_text
             existing["last_seen"] = _now_iso()
             return existing
-        pres = _build_presence(request.user_id, status, request.status_text)
-        _presence[request.user_id] = pres
+        pres = _build_presence(user_id, status, request.status_text)
+        _presence[user_id] = pres
     return pres
 
 
@@ -572,11 +594,14 @@ def get_channel_presence(channel_id: str) -> dict[str, Any]:
 
 
 @router.post("/channels/{channel_id}/typing")
-def set_typing(channel_id: str, request: SetTypingRequest) -> dict[str, Any]:
+def set_typing(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         _require_channel(channel_id)
-        _typing.setdefault(channel_id, {})[request.user_id] = {
-            "user_id": request.user_id,
+        _typing.setdefault(channel_id, {})[user_id] = {
+            "user_id": user_id,
             "channel_id": channel_id,
             "started_at": _now_iso(),
         }
@@ -584,7 +609,10 @@ def set_typing(channel_id: str, request: SetTypingRequest) -> dict[str, Any]:
 
 
 @router.delete("/channels/{channel_id}/typing")
-def clear_typing(channel_id: str, user_id: str = Query(...)) -> dict[str, Any]:
+def clear_typing(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         bucket = _typing.get(channel_id)
         if bucket is not None and user_id in bucket:
@@ -606,17 +634,25 @@ def get_typing(channel_id: str) -> dict[str, Any]:
 
 
 @router.post("/notifications")
-def set_notification_pref(request: NotificationPrefRequest) -> dict[str, Any]:
+def set_notification_pref(
+    request: NotificationPrefRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     level = _parse_notification_level(request.level)
-    pref = _build_pref(request.user_id, request.channel_id, level, request.muted_until)
-    key = f"{request.user_id}:{request.channel_id}"
+    pref = _build_pref(user_id, request.channel_id, level, request.muted_until)
+    key = f"{user_id}:{request.channel_id}"
     with _LOCK:
         _notification_prefs[key] = pref
     return pref
 
 
-@router.get("/notifications/{user_id}")
-def get_user_prefs(user_id: str) -> dict[str, Any]:
+@router.get("/notifications/{path_user_id}")
+def get_user_prefs(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # Notification preferences are private; serve the token user's own prefs.
+    del path_user_id
     with _LOCK:
         prefs = [p for p in _notification_prefs.values() if p["user_id"] == user_id]
     return {"preferences": prefs, "count": len(prefs)}

@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Phase 57 Collaboration / Messaging Compat Routes Tests
-"""Integration tests for the 26 /api/v3/collab-msg/* compat routes."""
+"""Integration tests for the /api/v3/collab-msg/* compat routes.
+
+Identity is taken from the bearer token, never from the request body or query.
+The default ``client`` fixture authenticates as ``alice``; ``_as("bob")`` mints
+a second authenticated caller that shares the same process-local in-memory state,
+so the multi-user flows drive distinct token identities rather than a body field.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +28,15 @@ from fluctara.server import _AUTH_SECRET, create_app
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
+    return c
+
+
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; collab state is module-global so a fresh
+    # app instance still reads/writes the same channels, messages and presence.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -46,14 +60,12 @@ def _create_channel(
     *,
     name: str = "general",
     channel_type: str = "public",
-    created_by: str = "alice",
     description: str = "team channel",
     members: list[str] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "name": name,
         "channel_type": channel_type,
-        "created_by": created_by,
         "description": description,
     }
     if members is not None:
@@ -68,7 +80,6 @@ def _send_message(
     client: TestClient,
     channel_id: str,
     *,
-    sender_id: str = "alice",
     content: str = "hello world",
     message_type: str = "text",
     reply_to: str | None = None,
@@ -76,7 +87,6 @@ def _send_message(
     r = client.post(
         f"/api/v3/collab-msg/channels/{channel_id}/messages",
         json={
-            "sender_id": sender_id,
             "content": content,
             "message_type": message_type,
             "reply_to": reply_to,
@@ -108,11 +118,8 @@ class TestStatus:
         # Mark a second channel as archived to verify active_channels filter.
         ch2 = _create_channel(client, name="archived")
         client.post(f"/api/v3/collab-msg/channels/{ch2['id']}/archive")
-        # Set a user online to verify online_users counter.
-        client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "online"},
-        )
+        # Set the caller online to verify the online_users counter.
+        client.post("/api/v3/collab-msg/presence", json={"status": "online"})
         body = client.get("/api/v3/collab-msg/status").json()
         assert body["total_channels"] == 2
         assert body["active_channels"] == 1
@@ -139,7 +146,7 @@ class TestCreateChannel:
 
     def test_create_with_members_appends_creator(self, client: TestClient) -> None:
         body = _create_channel(client, members=["bob", "carol"])
-        # creator is appended if missing
+        # The token creator is appended if missing.
         assert "alice" in body["members"]
         assert set(body["members"]) == {"alice", "bob", "carol"}
 
@@ -150,7 +157,7 @@ class TestCreateChannel:
     def test_create_invalid_channel_type_400(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/collab-msg/channels",
-            json={"name": "x", "channel_type": "BOGUS", "created_by": "alice"},
+            json={"name": "x", "channel_type": "BOGUS"},
         )
         assert r.status_code == 400
 
@@ -161,9 +168,19 @@ class TestCreateChannel:
     def test_create_empty_name_422(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/collab-msg/channels",
-            json={"name": "", "channel_type": "public", "created_by": "alice"},
+            json={"name": "", "channel_type": "public"},
         )
         assert r.status_code == 422
+
+    def test_creator_is_token_not_body(self, client: TestClient) -> None:
+        # A spoofed created_by in the body is ignored; the token owns the channel.
+        r = client.post(
+            "/api/v3/collab-msg/channels",
+            json={"name": "spoof", "channel_type": "public", "created_by": "victim"},
+        )
+        assert r.status_code == 200
+        assert r.json()["created_by"] == "alice"
+        assert r.json()["members"] == ["alice"]
 
 
 class TestListChannels:
@@ -197,10 +214,11 @@ class TestListChannels:
         assert body["channels"][0]["channel_type"] == "announcement"
 
     def test_list_filter_by_member_id(self, client: TestClient) -> None:
-        ch1 = _create_channel(client, name="c1", created_by="alice")
-        _create_channel(client, name="c2", created_by="bob")
-        # bob joins ch1
-        client.post(f"/api/v3/collab-msg/channels/{ch1['id']}/join", params={"user_id": "bob"})
+        bob = _as("bob")
+        ch1 = _create_channel(client, name="c1")
+        _create_channel(bob, name="c2")
+        # bob joins ch1 (driven by bob's token, not a body field).
+        bob.post(f"/api/v3/collab-msg/channels/{ch1['id']}/join")
         body = client.get("/api/v3/collab-msg/channels", params={"member_id": "bob"}).json()
         assert body["count"] == 2
 
@@ -228,68 +246,56 @@ class TestGetChannel:
 
 class TestJoinChannel:
     def test_join_success(self, client: TestClient) -> None:
+        bob = _as("bob")
         ch = _create_channel(client)
-        r = client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join", params={"user_id": "bob"})
+        r = bob.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
         assert r.status_code == 200
         body = r.json()
         assert body["joined"] is True
+        assert body["user_id"] == "bob"
         ch_info = client.get(f"/api/v3/collab-msg/channels/{ch['id']}").json()
         assert "bob" in ch_info["members"]
 
     def test_join_already_member_idempotent(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        r = client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/join",
-            params={"user_id": "alice"},
-        )
+        r = client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
         assert r.status_code == 200
         ch_info = client.get(f"/api/v3/collab-msg/channels/{ch['id']}").json()
         assert ch_info["members"].count("alice") == 1
 
     def test_join_missing_404(self, client: TestClient) -> None:
-        r = client.post("/api/v3/collab-msg/channels/ch_missing/join", params={"user_id": "bob"})
+        r = _as("bob").post("/api/v3/collab-msg/channels/ch_missing/join")
         assert r.status_code == 404
 
     def test_join_archived_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
         client.post(f"/api/v3/collab-msg/channels/{ch['id']}/archive")
-        r = client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join", params={"user_id": "bob"})
+        r = _as("bob").post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
         assert r.status_code == 400
 
     def test_join_direct_400(self, client: TestClient) -> None:
-        dm = client.post("/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}).json()
-        r = client.post(
-            f"/api/v3/collab-msg/channels/{dm['id']}/join",
-            params={"user_id": "carol"},
-        )
+        dm = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
+        r = _as("carol").post(f"/api/v3/collab-msg/channels/{dm['id']}/join")
         assert r.status_code == 400
 
 
 class TestLeaveChannel:
     def test_leave_success(self, client: TestClient) -> None:
+        bob = _as("bob")
         ch = _create_channel(client)
-        client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join", params={"user_id": "bob"})
-        r = client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/leave",
-            params={"user_id": "bob"},
-        )
+        bob.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
+        r = bob.post(f"/api/v3/collab-msg/channels/{ch['id']}/leave")
         assert r.status_code == 200
         ch_info = client.get(f"/api/v3/collab-msg/channels/{ch['id']}").json()
         assert "bob" not in ch_info["members"]
 
     def test_leave_not_member_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        r = client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/leave",
-            params={"user_id": "ghost"},
-        )
+        r = _as("ghost").post(f"/api/v3/collab-msg/channels/{ch['id']}/leave")
         assert r.status_code == 400
 
     def test_leave_missing_channel_404(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/collab-msg/channels/ch_missing/leave",
-            params={"user_id": "alice"},
-        )
+        r = client.post("/api/v3/collab-msg/channels/ch_missing/leave")
         assert r.status_code == 404
 
 
@@ -313,43 +319,29 @@ class TestArchiveChannel:
 
 class TestDM:
     def test_dm_create_new(self, client: TestClient) -> None:
-        body = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
+        body = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
         assert body["channel_type"] == "direct"
         assert set(body["members"]) == {"alice", "bob"}
 
     def test_dm_returns_existing(self, client: TestClient) -> None:
-        first = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
-        second = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
+        first = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
+        second = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
         assert first["id"] == second["id"]
 
     def test_dm_reverse_user_order_returns_existing(self, client: TestClient) -> None:
-        first = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
-        second = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "bob", "user_b": "alice"}
-        ).json()
+        first = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
+        # bob opens the DM back to alice — same member set resolves the same channel.
+        second = _as("bob").post("/api/v3/collab-msg/dm", json={"user_b": "alice"}).json()
         assert first["id"] == second["id"]
 
     def test_dm_skips_non_matching_channels_in_loop(self, client: TestClient) -> None:
         # Seed a regular public channel + a DM with different members so the
         # lookup loop must iterate past at least one non-matching entry
-        # before reaching the candidate. Exercises the "False" branch of the
-        # condition inside the for-loop (368->367 in coverage).
+        # before reaching the candidate.
         _create_channel(client, name="general")
-        client.post("/api/v3/collab-msg/dm", json={"user_a": "carol", "user_b": "dan"})
-        first = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
-        second = client.post(
-            "/api/v3/collab-msg/dm", json={"user_a": "alice", "user_b": "bob"}
-        ).json()
+        _as("carol").post("/api/v3/collab-msg/dm", json={"user_b": "dan"})
+        first = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
+        second = client.post("/api/v3/collab-msg/dm", json={"user_b": "bob"}).json()
         assert first["id"] == second["id"]
 
 
@@ -364,6 +356,7 @@ class TestSendMessage:
         body = _send_message(client, ch["id"])
         assert body["id"].startswith("msg_")
         assert body["channel_id"] == ch["id"]
+        assert body["sender_id"] == "alice"
         assert body["content"] == "hello world"
         assert body["message_type"] == "text"
         assert body["edited"] is False
@@ -380,14 +373,14 @@ class TestSendMessage:
         ch = _create_channel(client)
         r = client.post(
             f"/api/v3/collab-msg/channels/{ch['id']}/messages",
-            json={"sender_id": "alice", "content": "hi", "message_type": "BOGUS"},
+            json={"content": "hi", "message_type": "BOGUS"},
         )
         assert r.status_code == 400
 
     def test_send_missing_channel_404(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/collab-msg/channels/ch_missing/messages",
-            json={"sender_id": "alice", "content": "hi"},
+            json={"content": "hi"},
         )
         assert r.status_code == 404
 
@@ -396,15 +389,16 @@ class TestSendMessage:
         client.post(f"/api/v3/collab-msg/channels/{ch['id']}/archive")
         r = client.post(
             f"/api/v3/collab-msg/channels/{ch['id']}/messages",
-            json={"sender_id": "alice", "content": "hi"},
+            json={"content": "hi"},
         )
         assert r.status_code == 400
 
     def test_send_non_member_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        r = client.post(
+        # ghost is authenticated but is not a member of alice's channel.
+        r = _as("ghost").post(
             f"/api/v3/collab-msg/channels/{ch['id']}/messages",
-            json={"sender_id": "ghost", "content": "hi"},
+            json={"content": "hi"},
         )
         assert r.status_code == 400
 
@@ -412,9 +406,19 @@ class TestSendMessage:
         ch = _create_channel(client)
         r = client.post(
             f"/api/v3/collab-msg/channels/{ch['id']}/messages",
-            json={"sender_id": "alice", "content": ""},
+            json={"content": ""},
         )
         assert r.status_code == 422
+
+    def test_sender_is_token_not_body(self, client: TestClient) -> None:
+        # A spoofed sender_id is ignored; the message is attributed to the token.
+        ch = _create_channel(client)
+        r = client.post(
+            f"/api/v3/collab-msg/channels/{ch['id']}/messages",
+            json={"content": "hi", "sender_id": "victim"},
+        )
+        assert r.status_code == 200
+        assert r.json()["sender_id"] == "alice"
 
 
 class TestListMessages:
@@ -434,7 +438,7 @@ class TestListMessages:
     def test_list_excludes_deleted(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
+        client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/messages").json()
         assert body["count"] == 0
 
@@ -506,7 +510,7 @@ class TestSearchMessages:
     def test_search_skips_deleted(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"], content="apple pie")
-        client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
+        client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
         body = client.get("/api/v3/collab-msg/messages/search", params={"query": "apple"}).json()
         assert body["count"] == 0
 
@@ -539,7 +543,7 @@ class TestEditMessage:
         m = _send_message(client, ch["id"])
         r = client.put(
             f"/api/v3/collab-msg/messages/{m['id']}",
-            json={"sender_id": "alice", "content": "edited"},
+            json={"content": "edited"},
         )
         assert r.status_code == 200
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/messages").json()
@@ -549,26 +553,27 @@ class TestEditMessage:
     def test_edit_missing_404(self, client: TestClient) -> None:
         r = client.put(
             "/api/v3/collab-msg/messages/msg_missing",
-            json={"sender_id": "alice", "content": "x"},
+            json={"content": "x"},
         )
         assert r.status_code == 404
 
     def test_edit_wrong_sender_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        r = client.put(
+        # ghost is not the author — the token sender mismatches.
+        r = _as("ghost").put(
             f"/api/v3/collab-msg/messages/{m['id']}",
-            json={"sender_id": "ghost", "content": "x"},
+            json={"content": "x"},
         )
         assert r.status_code == 400
 
     def test_edit_deleted_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
+        client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
         r = client.put(
             f"/api/v3/collab-msg/messages/{m['id']}",
-            json={"sender_id": "alice", "content": "x"},
+            json={"content": "x"},
         )
         assert r.status_code == 400
 
@@ -577,17 +582,17 @@ class TestDeleteMessage:
     def test_delete_success(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        r = client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
+        r = client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
         assert r.status_code == 200
 
     def test_delete_missing_404(self, client: TestClient) -> None:
-        r = client.delete("/api/v3/collab-msg/messages/msg_missing", params={"sender_id": "alice"})
+        r = client.delete("/api/v3/collab-msg/messages/msg_missing")
         assert r.status_code == 404
 
     def test_delete_wrong_sender_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        r = client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "ghost"})
+        r = _as("ghost").delete(f"/api/v3/collab-msg/messages/{m['id']}")
         assert r.status_code == 400
 
 
@@ -600,21 +605,21 @@ class TestReactions:
     def test_add_reaction_new_emoji(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            json={"user_id": "bob", "emoji": "🎉"},
+            json={"emoji": "🎉"},
         )
         assert r.status_code == 200
 
     def test_add_reaction_duplicate_user_idempotent(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
+        bob = _as("bob")
         for _ in range(2):
-            client.post(
+            bob.post(
                 f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-                json={"user_id": "bob", "emoji": "🎉"},
+                json={"emoji": "🎉"},
             )
-        # Inspect state directly
         msg = cm_module._messages[m["id"]]
         assert msg["reactions"]["🎉"] == ["bob"]
 
@@ -622,40 +627,41 @@ class TestReactions:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
         for user in ("bob", "carol"):
-            client.post(
+            _as(user).post(
                 f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-                json={"user_id": user, "emoji": "🎉"},
+                json={"emoji": "🎉"},
             )
         msg = cm_module._messages[m["id"]]
         assert set(msg["reactions"]["🎉"]) == {"bob", "carol"}
 
     def test_add_reaction_missing_message_404(self, client: TestClient) -> None:
-        r = client.post(
+        r = _as("bob").post(
             "/api/v3/collab-msg/messages/msg_missing/reactions",
-            json={"user_id": "bob", "emoji": "🎉"},
+            json={"emoji": "🎉"},
         )
         assert r.status_code == 404
 
     def test_add_reaction_deleted_404(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
-        r = client.post(
+        client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
+        r = _as("bob").post(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            json={"user_id": "bob", "emoji": "🎉"},
+            json={"emoji": "🎉"},
         )
         assert r.status_code == 404
 
     def test_remove_reaction_clears_bucket_when_last(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.post(
+        bob = _as("bob")
+        bob.post(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            json={"user_id": "bob", "emoji": "🎉"},
+            json={"emoji": "🎉"},
         )
-        r = client.delete(
+        r = bob.delete(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            params={"user_id": "bob", "emoji": "🎉"},
+            params={"emoji": "🎉"},
         )
         assert r.status_code == 200
         msg = cm_module._messages[m["id"]]
@@ -665,13 +671,13 @@ class TestReactions:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
         for user in ("bob", "carol"):
-            client.post(
+            _as(user).post(
                 f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-                json={"user_id": user, "emoji": "🎉"},
+                json={"emoji": "🎉"},
             )
-        client.delete(
+        _as("bob").delete(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            params={"user_id": "bob", "emoji": "🎉"},
+            params={"emoji": "🎉"},
         )
         msg = cm_module._messages[m["id"]]
         assert msg["reactions"]["🎉"] == ["carol"]
@@ -679,29 +685,29 @@ class TestReactions:
     def test_remove_reaction_unknown_emoji_404(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        r = client.delete(
+        r = _as("bob").delete(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            params={"user_id": "bob", "emoji": "🎉"},
+            params={"emoji": "🎉"},
         )
         assert r.status_code == 404
 
     def test_remove_reaction_user_not_in_bucket_404(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.post(
+        _as("bob").post(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            json={"user_id": "bob", "emoji": "🎉"},
+            json={"emoji": "🎉"},
         )
-        r = client.delete(
+        r = _as("carol").delete(
             f"/api/v3/collab-msg/messages/{m['id']}/reactions",
-            params={"user_id": "carol", "emoji": "🎉"},
+            params={"emoji": "🎉"},
         )
         assert r.status_code == 404
 
     def test_remove_reaction_missing_message_404(self, client: TestClient) -> None:
-        r = client.delete(
+        r = _as("bob").delete(
             "/api/v3/collab-msg/messages/msg_missing/reactions",
-            params={"user_id": "bob", "emoji": "🎉"},
+            params={"emoji": "🎉"},
         )
         assert r.status_code == 404
 
@@ -735,7 +741,7 @@ class TestPins:
     def test_pin_deleted_400(self, client: TestClient) -> None:
         ch = _create_channel(client)
         m = _send_message(client, ch["id"])
-        client.delete(f"/api/v3/collab-msg/messages/{m['id']}", params={"sender_id": "alice"})
+        client.delete(f"/api/v3/collab-msg/messages/{m['id']}")
         r = client.post(f"/api/v3/collab-msg/messages/{m['id']}/pin")
         assert r.status_code == 400
 
@@ -798,36 +804,36 @@ class TestPresence:
     def test_set_presence_new(self, client: TestClient) -> None:
         body = client.post(
             "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "online", "status_text": "coding"},
+            json={"status": "online", "status_text": "coding"},
         ).json()
         assert body["status"] == "online"
         assert body["status_text"] == "coding"
         assert body["user_id"] == "alice"
 
     def test_set_presence_updates_existing(self, client: TestClient) -> None:
-        client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "online"},
-        )
+        client.post("/api/v3/collab-msg/presence", json={"status": "online"})
         body = client.post(
             "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "away", "status_text": "afk"},
+            json={"status": "away", "status_text": "afk"},
         ).json()
         assert body["status"] == "away"
         assert body["status_text"] == "afk"
 
     def test_set_presence_invalid_status_400(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "BOGUS"},
-        )
+        r = client.post("/api/v3/collab-msg/presence", json={"status": "BOGUS"})
         assert r.status_code == 400
 
-    def test_get_presence_existing(self, client: TestClient) -> None:
-        client.post(
+    def test_set_presence_is_token_not_body(self, client: TestClient) -> None:
+        # A spoofed user_id is ignored; presence is recorded for the token user.
+        body = client.post(
             "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "busy"},
-        )
+            json={"status": "busy", "user_id": "victim"},
+        ).json()
+        assert body["user_id"] == "alice"
+        assert client.get("/api/v3/collab-msg/presence/victim").status_code == 404
+
+    def test_get_presence_existing(self, client: TestClient) -> None:
+        client.post("/api/v3/collab-msg/presence", json={"status": "busy"})
         body = client.get("/api/v3/collab-msg/presence/alice").json()
         assert body["status"] == "busy"
 
@@ -836,16 +842,11 @@ class TestPresence:
         assert r.status_code == 404
 
     def test_get_channel_presence(self, client: TestClient) -> None:
+        bob = _as("bob")
         ch = _create_channel(client)
-        client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join", params={"user_id": "bob"})
-        client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "online"},
-        )
-        client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "bob", "status": "away"},
-        )
+        bob.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
+        client.post("/api/v3/collab-msg/presence", json={"status": "online"})
+        bob.post("/api/v3/collab-msg/presence", json={"status": "away"})
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/presence").json()
         assert body["count"] == 2
         statuses = {p["user_id"]: p["status"] for p in body["presence"]}
@@ -856,13 +857,11 @@ class TestPresence:
         assert r.status_code == 404
 
     def test_get_channel_presence_skips_users_without_record(self, client: TestClient) -> None:
+        bob = _as("bob")
         ch = _create_channel(client)
-        client.post(f"/api/v3/collab-msg/channels/{ch['id']}/join", params={"user_id": "bob"})
+        bob.post(f"/api/v3/collab-msg/channels/{ch['id']}/join")
         # Only alice has a presence record.
-        client.post(
-            "/api/v3/collab-msg/presence",
-            json={"user_id": "alice", "status": "online"},
-        )
+        client.post("/api/v3/collab-msg/presence", json={"status": "online"})
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/presence").json()
         assert body["count"] == 1
         assert body["presence"][0]["user_id"] == "alice"
@@ -876,55 +875,34 @@ class TestPresence:
 class TestTyping:
     def test_set_and_get_typing(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        r = client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            json={"user_id": "alice"},
-        )
+        r = client.post(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
         assert r.status_code == 200
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/typing").json()
         assert "alice" in body["typing_users"]
 
     def test_set_typing_missing_channel_404(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/collab-msg/channels/ch_missing/typing",
-            json={"user_id": "alice"},
-        )
+        r = client.post("/api/v3/collab-msg/channels/ch_missing/typing")
         assert r.status_code == 404
 
     def test_clear_typing_existing(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            json={"user_id": "alice"},
-        )
-        r = client.delete(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            params={"user_id": "alice"},
-        )
+        client.post(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
+        r = client.delete(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
         assert r.status_code == 200
         body = client.get(f"/api/v3/collab-msg/channels/{ch['id']}/typing").json()
         assert "alice" not in body["typing_users"]
 
     def test_clear_typing_no_bucket_noop(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        r = client.delete(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            params={"user_id": "alice"},
-        )
+        r = client.delete(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
         # No bucket exists for this channel; clear is silent.
         assert r.status_code == 200
 
     def test_clear_typing_user_not_in_bucket_noop(self, client: TestClient) -> None:
         ch = _create_channel(client)
-        client.post(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            json={"user_id": "alice"},
-        )
-        r = client.delete(
-            f"/api/v3/collab-msg/channels/{ch['id']}/typing",
-            params={"user_id": "ghost"},
-        )
-        # User wasn't typing; clear is silent.
+        client.post(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
+        # ghost wasn't typing; clearing their own (absent) indicator is silent.
+        r = _as("ghost").delete(f"/api/v3/collab-msg/channels/{ch['id']}/typing")
         assert r.status_code == 200
 
     def test_get_typing_empty(self, client: TestClient) -> None:
@@ -942,16 +920,16 @@ class TestNotificationPrefs:
     def test_set_pref_default_level(self, client: TestClient) -> None:
         body = client.post(
             "/api/v3/collab-msg/notifications",
-            json={"user_id": "alice", "channel_id": "ch_x"},
+            json={"channel_id": "ch_x"},
         ).json()
         assert body["level"] == "all"
         assert body["muted_until"] is None
+        assert body["user_id"] == "alice"
 
     def test_set_pref_with_level_and_mute(self, client: TestClient) -> None:
         body = client.post(
             "/api/v3/collab-msg/notifications",
             json={
-                "user_id": "alice",
                 "channel_id": "ch_x",
                 "level": "mentions",
                 "muted_until": "2026-04-15T00:00:00Z",
@@ -964,11 +942,7 @@ class TestNotificationPrefs:
         for level in ("all", "none"):
             client.post(
                 "/api/v3/collab-msg/notifications",
-                json={
-                    "user_id": "alice",
-                    "channel_id": "ch_x",
-                    "level": level,
-                },
+                json={"channel_id": "ch_x", "level": level},
             )
         body = client.get("/api/v3/collab-msg/notifications/alice").json()
         assert body["count"] == 1
@@ -977,26 +951,24 @@ class TestNotificationPrefs:
     def test_set_pref_invalid_level_400(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/collab-msg/notifications",
-            json={
-                "user_id": "alice",
-                "channel_id": "ch_x",
-                "level": "BOGUS",
-            },
+            json={"channel_id": "ch_x", "level": "BOGUS"},
         )
         assert r.status_code == 400
 
-    def test_get_user_prefs_filters_by_user(self, client: TestClient) -> None:
-        for user in ("alice", "alice", "bob"):
+    def test_get_user_prefs_filters_by_token_user(self, client: TestClient) -> None:
+        # alice sets one pref (twice on the same key → deduped); bob sets another.
+        for _ in range(2):
             client.post(
                 "/api/v3/collab-msg/notifications",
-                json={
-                    "user_id": user,
-                    "channel_id": f"ch_{user}_1",
-                    "level": "all",
-                },
+                json={"channel_id": "ch_alice_1", "level": "all"},
             )
-        body = client.get("/api/v3/collab-msg/notifications/alice").json()
-        assert body["count"] == 1  # one unique (alice, ch_alice_1) key
+        _as("bob").post(
+            "/api/v3/collab-msg/notifications",
+            json={"channel_id": "ch_bob_1", "level": "all"},
+        )
+        # The path id is ignored; the route serves the token user's own prefs.
+        body = client.get("/api/v3/collab-msg/notifications/bob").json()
+        assert body["count"] == 1
         assert body["preferences"][0]["user_id"] == "alice"
 
     def test_get_user_prefs_empty(self, client: TestClient) -> None:
