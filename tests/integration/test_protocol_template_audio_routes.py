@@ -59,6 +59,7 @@ def test_protocol_templates_support_browsing_controls(client: TestClient) -> Non
 
 
 def test_protocol_template_session_start_returns_current_phase(client: TestClient) -> None:
+    # A query user_id is ignored; the session belongs to the token user.
     response = client.post(
         "/api/v1/protocols/templates/deep_focus/session/start",
         params={"user_id": "u1"},
@@ -67,7 +68,7 @@ def test_protocol_template_session_start_returns_current_phase(client: TestClien
     assert response.status_code == 200
     session = response.json()
     assert session["protocol_id"] == "deep_focus"
-    assert session["user_id"] == "u1"
+    assert session["user_id"] == "test_user"
     assert session["status"] == "active"
     assert session["current_phase_index"] == 0
     assert session["total_phases"] == 5

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.personalization.engine import PersonalizationEngine, UserProfile
+from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
 from fluctara.personalization.questionnaire import Timing
 from fluctara.personalization.research_params import (
@@ -44,7 +45,6 @@ def _questionnaire(db: Session = Depends(get_db)) -> ORMQuestionnaireManager:
 
 
 class PersonalizeRequest(BaseModel):
-    user_id: str | None = None
     intent: str = "relaxation"
     duration_min: float = Field(default=30.0, ge=5.0, le=120.0)
     current_hour: int | None = Field(default=None, ge=0, le=23)
@@ -74,7 +74,6 @@ class SubmitQuestionnaireRequest(BaseModel):
     template_id: str
     responses: dict[str, object]
     session_id: str | None = None
-    user_id: str | None = None
     timing: Timing | None = None
 
 
@@ -177,18 +176,10 @@ async def validate_user(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/personalize")
-async def personalize_for_user(
-    req: PersonalizeRequest, user_id: str = Depends(get_current_user_id)
-) -> Any:
-    """Personalize entrainment for specific user."""
-    req.user_id = user_id
-    return await personalize(req)
-
-
-@router.post("/personalize")
-async def personalize(req: PersonalizeRequest) -> Any:
+async def personalize(req: PersonalizeRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Personalise entrainment for the authenticated user."""
     user = UserProfile(
-        user_id=req.user_id,
+        user_id=user_id,
         age=req.age,
         iaf_hz=req.iaf_hz,
         chronotype=req.chronotype,
@@ -243,15 +234,14 @@ async def list_questionnaire_templates(
 @router.get("/questionnaires/responses")
 async def list_questionnaire_responses(
     session_id: str | None = None,
-    user_id: str | None = None,
     template_id: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
+    user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    target_user_id = user_id
     responses = mgr.list_responses(
         session_id=session_id,
-        user_id=target_user_id,
+        user_id=user_id,
         template_id=template_id,
         limit=limit,
     )
@@ -264,13 +254,16 @@ async def list_questionnaire_responses(
 @router.post("/questionnaires/responses")
 async def submit_questionnaire_response(
     req: SubmitQuestionnaireRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    ensure_orm_user(db, user_id)
     response = mgr.submit(
         template_id=req.template_id,
         responses=req.responses,
         session_id=req.session_id,
-        user_id=req.user_id,
+        user_id=user_id,
         timing=req.timing,
     )
     return _questionnaire_response_payload(response)
@@ -279,7 +272,7 @@ async def submit_questionnaire_response(
 @router.get("/questionnaires/recommended-battery")
 async def recommended_questionnaire_battery(
     session_id: str | None = None,
-    user_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
     return mgr.recommend_battery(user_id, session_id)
@@ -304,13 +297,16 @@ async def get_questionnaire(
 @router.post("/questionnaires/submit")
 async def submit_questionnaire(
     req: SubmitQuestionnaireRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
+    ensure_orm_user(db, user_id)
     qr = mgr.submit(
         template_id=req.template_id,
         responses=req.responses,
         session_id=req.session_id,
-        user_id=req.user_id,
+        user_id=user_id,
         timing=req.timing,
     )
     return _questionnaire_response_payload(qr)

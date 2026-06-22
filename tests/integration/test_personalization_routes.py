@@ -224,7 +224,8 @@ def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch: MonkeyPatc
         },
     )
     assert submit_resp.status_code == 200
-    assert submit_resp.json()["user_id"] is None
+    # The response is attributed to the bearer-token user, not a body user_id.
+    assert submit_resp.json()["user_id"] == "test"
 
     listed = client.get(
         "/api/v1/personalization/questionnaires/responses",

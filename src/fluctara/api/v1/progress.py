@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ def _analytics_engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
 
 @router.get("/summary")
 def get_summary(
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     gamification: ORMGamificationEngine = Depends(_gamification_engine),
     analytics: ORMAnalyticsEngine = Depends(_analytics_engine),
 ) -> Any:
@@ -59,7 +60,7 @@ def get_summary(
 
 @router.get("/achievements")
 def get_achievements(
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     gamification: ORMGamificationEngine = Depends(_gamification_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)
@@ -72,7 +73,7 @@ def get_achievements(
 
 @router.get("/level")
 def get_level(
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     gamification: ORMGamificationEngine = Depends(_gamification_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)

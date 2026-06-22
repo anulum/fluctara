@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -208,7 +209,10 @@ def get_template(protocol_id: str) -> Any:
 
 
 @router.post("/templates/{protocol_id}/session/start")
-def start_template_session(protocol_id: str, user_id: str = "default") -> Any:
+def start_template_session(
+    protocol_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from fluctara.protocols.templates import start_protocol_template_session
 
     try:
@@ -220,7 +224,7 @@ def start_template_session(protocol_id: str, user_id: str = "default") -> Any:
 @router.post("/session/start/{protocol_id}")
 def start_template_session_standalone_shape(
     protocol_id: str,
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
     return start_template_session(protocol_id, user_id)
 
@@ -405,7 +409,6 @@ def ans_protocols() -> Any:
 
 class BreathStartRequest(BaseModel):
     pattern: str = "coherence"
-    user_id: str = "anonymous"
 
 
 class BreathHRVRequest(BaseModel):
@@ -413,13 +416,16 @@ class BreathHRVRequest(BaseModel):
 
 
 @router.post("/breath/start")
-def breath_start(req: BreathStartRequest) -> Any:
+def breath_start(
+    req: BreathStartRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from dataclasses import asdict
 
     from fluctara.protocols.breath_pacer import BreathPacerEngine
 
     bp = BreathPacerEngine()
-    session = bp.create_session(req.pattern, user_id=req.user_id)
+    session = bp.create_session(req.pattern, user_id=user_id)
     return asdict(session)
 
 
