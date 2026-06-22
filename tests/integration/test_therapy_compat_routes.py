@@ -32,6 +32,13 @@ def client() -> TestClient:
     return c
 
 
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; therapy profiles/sessions are module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     th_module._sessions.clear()
@@ -463,12 +470,21 @@ class TestAssessments:
         assert body["score"] == 27
         assert body["severity"] == "severe"
 
-    def test_score_anonymous(self, client: TestClient) -> None:
+    def test_score_attributed_to_token_user(self, client: TestClient) -> None:
+        # A score with no body identity is attributed to the bearer-token user.
         body = client.post(
             "/api/v3/therapy/assessments/phq9/score",
             json={"responses": [1, 1, 1, 1, 1, 1, 1, 1, 1]},
         ).json()
-        assert body["user_id"] is None
+        assert body["user_id"] == "test_user"
+
+    def test_score_ignores_body_user_id(self, client: TestClient) -> None:
+        # A spoofed user_id in the body is ignored; the token owns the record.
+        body = client.post(
+            "/api/v3/therapy/assessments/phq9/score",
+            json={"user_id": "victim", "responses": [0] * 9},
+        ).json()
+        assert body["user_id"] == "test_user"
 
     def test_score_wrong_length_400(self, client: TestClient) -> None:
         r = client.post(
@@ -509,9 +525,17 @@ class TestAssessments:
 class TestProfile:
     def test_get_existing(self, client: TestClient) -> None:
         _start_session(client, user_id="alice")
+        # The path id is ignored; the route serves the token user's own profile.
         body = client.get("/api/v3/therapy/profile/alice").json()
-        assert body["user_id"] == "alice"
+        assert body["user_id"] == "test_user"
         assert body["session_count"] == 1
+
+    def test_profile_isolated_by_token(self, client: TestClient) -> None:
+        # test_user starts a session; an intruder reading the same path sees
+        # only their own (absent) profile — a 404, not test_user's data.
+        _start_session(client, user_id="alice")
+        r = _as("intruder").get("/api/v3/therapy/profile/test_user")
+        assert r.status_code == 404
 
     def test_get_404(self, client: TestClient) -> None:
         r = client.get("/api/v3/therapy/profile/ghost")
@@ -666,8 +690,8 @@ class TestMood:
     def test_summary_no_recent_entries(self, client: TestClient) -> None:
         # Inject an old entry then query a 1-day window so the recent list is empty.
         old_ts = (datetime.now(UTC) - timedelta(days=30)).isoformat()
-        th_module._profiles["alice"] = {
-            **th_module._ensure_profile("alice"),
+        th_module._profiles["test_user"] = {
+            **th_module._ensure_profile("test_user"),
             "mood_entries": [
                 {
                     "timestamp": old_ts,

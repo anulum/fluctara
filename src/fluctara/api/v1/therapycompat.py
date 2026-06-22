@@ -49,8 +49,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/therapy", tags=["therapy"])
 
@@ -388,7 +390,6 @@ def _new_message_id() -> str:
 
 
 class StartSessionRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     framework: str | None = "cognitive_behavioral_therapy"
 
 
@@ -406,7 +407,6 @@ class EmotionalAnalysisRequest(BaseModel):
 
 
 class InterventionRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     emotional_state: dict[str, Any]
     framework: str | None = "cognitive_behavioral_therapy"
     context: dict[str, Any] | None = None
@@ -434,12 +434,10 @@ class CognitiveReframeRequest(BaseModel):
 
 
 class AssessmentResponseRequest(BaseModel):
-    user_id: str | None = None
     responses: list[int] = Field(..., min_length=1)
 
 
 class MoodEntryRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     mood_rating: int = Field(..., ge=1, le=10)
     energy_rating: int | None = Field(None, ge=1, le=10)
     anxiety_rating: int | None = Field(None, ge=1, le=10)
@@ -615,13 +613,16 @@ def get_therapy_status() -> dict[str, Any]:
 
 
 @router.post("/session/start")
-def start_therapy_session(request: StartSessionRequest) -> dict[str, Any]:
+def start_therapy_session(
+    request: StartSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     framework = _parse_framework(request.framework)
     with _LOCK:
-        _ensure_profile(request.user_id)
-        session = _new_session(request.user_id, framework)
+        _ensure_profile(user_id)
+        session = _new_session(user_id, framework)
         _sessions[session["id"]] = session
-        _profiles[request.user_id]["session_history"].append(session["id"])
+        _profiles[user_id]["session_history"].append(session["id"])
     return {
         "session_id": session["id"],
         "user_id": session["user_id"],
@@ -756,13 +757,16 @@ def analyze_with_biometrics(request: EmotionalAnalysisRequest) -> dict[str, Any]
 
 
 @router.post("/interventions/recommend")
-def recommend_interventions(request: InterventionRequest) -> dict[str, Any]:
+def recommend_interventions(
+    request: InterventionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     framework = _parse_framework(request.framework)
     matches = [ex for ex in _EXERCISES if ex["framework"] == framework.value]
     if not matches:
         matches = list(_EXERCISES[:2])
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "framework": framework.value,
         "recommendations": matches[:3],
         "timestamp": _now_iso(),
@@ -952,7 +956,11 @@ def _interpret_score(measure: dict[str, Any], score: int) -> str:
 
 
 @router.post("/assessments/{measure_id}/score")
-def score_assessment(measure_id: str, request: AssessmentResponseRequest) -> dict[str, Any]:
+def score_assessment(
+    measure_id: str,
+    request: AssessmentResponseRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     measure = _ASSESSMENTS.get(measure_id)
     if measure is None:
         raise HTTPException(400, f"Assessment {measure_id} not found")
@@ -962,20 +970,25 @@ def score_assessment(measure_id: str, request: AssessmentResponseRequest) -> dic
     severity = _interpret_score(measure, score)
     record = {
         "measure_id": measure_id,
-        "user_id": request.user_id,
+        "user_id": user_id,
         "score": score,
         "severity": severity,
         "timestamp": _now_iso(),
     }
-    if request.user_id:
-        with _LOCK:
-            profile = _ensure_profile(request.user_id)
-            profile.setdefault("assessment_history", []).append(record)
+    with _LOCK:
+        profile = _ensure_profile(user_id)
+        profile.setdefault("assessment_history", []).append(record)
     return record
 
 
-@router.get("/assessments/{measure_id}/progress/{user_id}")
-def get_assessment_progress(measure_id: str, user_id: str) -> dict[str, Any]:
+@router.get("/assessments/{measure_id}/progress/{path_user_id}")
+def get_assessment_progress(
+    measure_id: str,
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # Assessment history is private clinical data; serve the token user's own.
+    del path_user_id
     with _LOCK:
         profile = _profiles.get(user_id)
     if profile is None:
@@ -1005,8 +1018,12 @@ def _serialise_profile_summary(profile: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@router.get("/profile/{user_id}")
-def get_user_therapy_profile(user_id: str) -> dict[str, Any]:
+@router.get("/profile/{path_user_id}")
+def get_user_therapy_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         profile = _require_profile(user_id)
         return _serialise_profile_summary(profile)
@@ -1027,16 +1044,26 @@ def _apply_profile_update(profile: dict[str, Any], request: UserProfileUpdate) -
             profile[field] = list(value)
 
 
-@router.put("/profile/{user_id}")
-def update_user_therapy_profile(user_id: str, request: UserProfileUpdate) -> dict[str, Any]:
+@router.put("/profile/{path_user_id}")
+def update_user_therapy_profile(
+    path_user_id: str,
+    request: UserProfileUpdate,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         profile = _require_profile(user_id)
         _apply_profile_update(profile, request)
     return {"user_id": user_id, "updated": True, "timestamp": _now_iso()}
 
 
-@router.get("/profile/{user_id}/sessions")
-def get_user_session_history(user_id: str, limit: int = Query(10, ge=1, le=100)) -> dict[str, Any]:
+@router.get("/profile/{path_user_id}/sessions")
+def get_user_session_history(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=100),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         profile = _require_profile(user_id)
         session_ids = profile["session_history"][-limit:]
@@ -1067,9 +1094,12 @@ def get_user_session_history(user_id: str, limit: int = Query(10, ge=1, le=100))
 
 
 @router.post("/mood/entry")
-def create_mood_entry(request: MoodEntryRequest) -> dict[str, Any]:
+def create_mood_entry(
+    request: MoodEntryRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        profile = _ensure_profile(request.user_id)
+        profile = _ensure_profile(user_id)
         entry = {
             "timestamp": _now_iso(),
             "mood_rating": request.mood_rating,
@@ -1081,18 +1111,20 @@ def create_mood_entry(request: MoodEntryRequest) -> dict[str, Any]:
         }
         profile["mood_entries"].append(entry)
     return {
-        "user_id": request.user_id,
+        "user_id": user_id,
         "entry": entry,
         "total_entries": len(profile["mood_entries"]),
     }
 
 
-@router.get("/mood/entries/{user_id}")
+@router.get("/mood/entries/{path_user_id}")
 def get_mood_entries(
-    user_id: str,
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
     limit: int = Query(30, ge=1, le=365),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         profile = _profiles.get(user_id)
     if profile is None:
@@ -1129,8 +1161,13 @@ def _mood_averages(entries: list[dict[str, Any]]) -> dict[str, float | None]:
     }
 
 
-@router.get("/mood/summary/{user_id}")
-def get_mood_summary(user_id: str, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+@router.get("/mood/summary/{path_user_id}")
+def get_mood_summary(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+    days: int = Query(7, ge=1, le=90),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         profile = _profiles.get(user_id)
     if profile is None or not profile["mood_entries"]:
