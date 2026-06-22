@@ -41,8 +41,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/community", tags=["community"])
 
@@ -241,7 +243,6 @@ def _parse_session_mode(value: str) -> SessionMode:
 
 
 class ProfileCreateRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     display_name: str = Field(..., min_length=1, max_length=50)
     bio: str | None = ""
     specialties: list[str] | None = None
@@ -255,7 +256,6 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class ShareProtocolRequest(BaseModel):
-    creator_id: str = Field(..., min_length=1)
     creator_name: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=10, max_length=500)
@@ -266,13 +266,11 @@ class ShareProtocolRequest(BaseModel):
 
 
 class RateProtocolRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     rating: float = Field(..., ge=1, le=5)
     review: str | None = None
 
 
 class CreateSessionRequest(BaseModel):
-    host_id: str = Field(..., min_length=1)
     host_name: str = Field(..., min_length=1)
     title: str = Field(..., min_length=1, max_length=100)
     description: str = Field("", max_length=500)
@@ -285,18 +283,15 @@ class CreateSessionRequest(BaseModel):
 
 
 class JoinSessionRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     user_name: str = Field(..., min_length=1)
 
 
 class ChatMessageRequest(BaseModel):
-    user_id: str = Field(..., min_length=1)
     user_name: str = Field(..., min_length=1)
     content: str = Field(..., min_length=1, max_length=500)
 
 
 class CreateChallengeRequest(BaseModel):
-    creator_id: str = Field(..., min_length=1)
     title: str = Field(..., min_length=1, max_length=100)
     description: str = Field("", max_length=500)
     challenge_type: str
@@ -311,12 +306,15 @@ class CreateChallengeRequest(BaseModel):
 
 
 @router.post("/profile")
-def create_profile(request: ProfileCreateRequest) -> dict[str, Any]:
+def create_profile(
+    request: ProfileCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if request.user_id in _profiles:
+        if user_id in _profiles:
             raise HTTPException(400, "Profile already exists")
         profile: dict[str, Any] = {
-            "user_id": request.user_id,
+            "user_id": user_id,
             "display_name": request.display_name,
             "role": CommunityRole.MEMBER.value,
             "joined_date": _now_iso(),
@@ -330,19 +328,26 @@ def create_profile(request: ProfileCreateRequest) -> dict[str, Any]:
             "badges": [],
             "verified": False,
         }
-        _profiles[request.user_id] = profile
+        _profiles[user_id] = profile
     return {"status": "created", "profile": _profile_view(profile)}
 
 
 @router.get("/profile/{user_id}")
 def get_profile(user_id: str) -> dict[str, Any]:
+    # Community profiles are public by design — any caller may view one.
     with _LOCK:
         profile = _require_profile(user_id)
         return _profile_view(profile)
 
 
-@router.put("/profile/{user_id}")
-def update_profile(user_id: str, request: ProfileUpdateRequest) -> dict[str, Any]:
+@router.put("/profile/{path_user_id}")
+def update_profile(
+    path_user_id: str,
+    request: ProfileUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A profile can only be edited by its owner (the token user).
+    del path_user_id
     with _LOCK:
         profile = _require_profile(user_id)
         if request.display_name is not None:
@@ -358,8 +363,14 @@ def update_profile(user_id: str, request: ProfileUpdateRequest) -> dict[str, Any
     return {"status": "updated", "profile": _profile_view(profile)}
 
 
-@router.post("/profile/{user_id}/follow/{target_id}")
-def follow_user(user_id: str, target_id: str) -> dict[str, Any]:
+@router.post("/profile/{path_user_id}/follow/{target_id}")
+def follow_user(
+    path_user_id: str,
+    target_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # The follower is the token user; target_id is the followed party (a reference).
+    del path_user_id
     with _LOCK:
         if target_id not in _profiles:
             raise HTTPException(404, "Target user not found")
@@ -390,8 +401,13 @@ def follow_user(user_id: str, target_id: str) -> dict[str, Any]:
     return {"status": "followed"}
 
 
-@router.delete("/profile/{user_id}/follow/{target_id}")
-def unfollow_user(user_id: str, target_id: str) -> dict[str, Any]:
+@router.delete("/profile/{path_user_id}/follow/{target_id}")
+def unfollow_user(
+    path_user_id: str,
+    target_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     with _LOCK:
         actor = _profiles.get(user_id)
         if actor is None or target_id not in actor.get("following", set()):
@@ -421,12 +437,15 @@ def list_experts(specialty: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.post("/marketplace/share")
-def share_protocol(request: ShareProtocolRequest) -> dict[str, Any]:
+def share_protocol(
+    request: ShareProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     visibility = _parse_visibility(request.visibility or "community")
     protocol_id = _new_protocol_id()
     protocol: dict[str, Any] = {
         "protocol_id": protocol_id,
-        "creator_id": request.creator_id,
+        "creator_id": user_id,
         "creator_name": request.creator_name,
         "name": request.name,
         "description": request.description,
@@ -444,8 +463,8 @@ def share_protocol(request: ShareProtocolRequest) -> dict[str, Any]:
     with _LOCK:
         _protocols[protocol_id] = protocol
         _protocol_likes[protocol_id] = set()
-        if request.creator_id in _profiles:
-            _profiles[request.creator_id]["protocols_shared"] += 1
+        if user_id in _profiles:
+            _profiles[user_id]["protocols_shared"] += 1
     return {"status": "shared", "protocol": _protocol_view(protocol)}
 
 
@@ -491,7 +510,10 @@ def get_protocol(protocol_id: str) -> dict[str, Any]:
 
 
 @router.post("/marketplace/protocol/{protocol_id}/download")
-def download_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+def download_protocol(
+    protocol_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         protocol = _require_protocol(protocol_id)
         protocol["downloads"] += 1
@@ -506,7 +528,10 @@ def download_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) ->
 
 
 @router.post("/marketplace/protocol/{protocol_id}/like")
-def like_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+def like_protocol(
+    protocol_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         protocol = _require_protocol(protocol_id)
         likes = _protocol_likes.setdefault(protocol_id, set())
@@ -517,7 +542,12 @@ def like_protocol(protocol_id: str, user_id: str = Body(..., embed=True)) -> dic
 
 
 @router.post("/marketplace/protocol/{protocol_id}/rate")
-def rate_protocol(protocol_id: str, request: RateProtocolRequest) -> dict[str, Any]:
+def rate_protocol(
+    protocol_id: str,
+    request: RateProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del user_id  # the rater is authenticated; ratings are aggregated anonymously
     with _LOCK:
         protocol = _require_protocol(protocol_id)
         protocol["rating_sum"] += request.rating
@@ -530,8 +560,13 @@ def rate_protocol(protocol_id: str, request: RateProtocolRequest) -> dict[str, A
     }
 
 
-@router.get("/marketplace/library/{user_id}")
-def get_user_library(user_id: str) -> dict[str, Any]:
+@router.get("/marketplace/library/{path_user_id}")
+def get_user_library(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A user's downloaded-protocol library is private to the token user.
+    del path_user_id
     with _LOCK:
         ids = list(_user_libraries.get(user_id, []))
         items = [_protocols[pid] for pid in ids if pid in _protocols]
@@ -548,7 +583,10 @@ def get_user_library(user_id: str) -> dict[str, Any]:
 
 
 @router.post("/sessions")
-def create_group_session(request: CreateSessionRequest) -> dict[str, Any]:
+def create_group_session(
+    request: CreateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     mode = _parse_session_mode(request.mode)
     scheduled_iso: str | None = None
     if request.scheduled_time:
@@ -560,14 +598,14 @@ def create_group_session(request: CreateSessionRequest) -> dict[str, Any]:
     session_id = _new_session_id()
     session = {
         "session_id": session_id,
-        "host_id": request.host_id,
+        "host_id": user_id,
         "host_name": request.host_name,
         "title": request.title,
         "description": request.description,
         "mode": mode.value,
         "protocol": request.protocol,
         "max_participants": request.max_participants,
-        "participants": {request.host_id: request.host_name},
+        "participants": {user_id: request.host_name},
         "status": "scheduled" if scheduled_iso else "active",
         "scheduled_time": scheduled_iso,
         "started_at": None,
@@ -606,22 +644,26 @@ def get_session(session_id: str) -> dict[str, Any]:
 
 
 @router.post("/sessions/{session_id}/join")
-def join_session(session_id: str, request: JoinSessionRequest) -> dict[str, Any]:
+def join_session(
+    session_id: str,
+    request: JoinSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         session = _require_session(session_id)
         if session["status"] not in ("active", "scheduled"):
             raise HTTPException(400, "Cannot join session (full or not available)")
         if len(session["participants"]) >= session["max_participants"]:
             raise HTTPException(400, "Cannot join session (full or not available)")
-        session["participants"][request.user_id] = request.user_name
+        session["participants"][user_id] = request.user_name
     return {"status": "joined", "session": _session_view(session)}
 
 
 @router.post("/sessions/{session_id}/leave")
 def leave_session(
     session_id: str,
-    user_id: str = Body(..., embed=True),
-    user_name: str = Body(..., embed=True),
+    user_id: str = Depends(get_current_user_id),
+    user_name: str = Body("", embed=True),
 ) -> dict[str, Any]:
     del user_name  # accepted for contract parity, not stored
     with _LOCK:
@@ -633,7 +675,10 @@ def leave_session(
 
 
 @router.post("/sessions/{session_id}/start")
-def start_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+def start_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         session = _require_session(session_id)
         if session["host_id"] != user_id or session["status"] == "active":
@@ -644,7 +689,10 @@ def start_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict
 
 
 @router.post("/sessions/{session_id}/end")
-def end_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+def end_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         session = _require_session(session_id)
         if session["host_id"] != user_id:
@@ -654,16 +702,20 @@ def end_session(session_id: str, user_id: str = Body(..., embed=True)) -> dict[s
 
 
 @router.post("/sessions/{session_id}/chat")
-def send_chat_message(session_id: str, request: ChatMessageRequest) -> dict[str, Any]:
+def send_chat_message(
+    session_id: str,
+    request: ChatMessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         session = _require_session(session_id)
         if not session["chat_enabled"] or session["status"] == "ended":
             raise HTTPException(400, "Cannot send message")
-        if request.user_id not in session["participants"]:
+        if user_id not in session["participants"]:
             raise HTTPException(400, "Cannot send message")
         message = {
             "message_id": _new_message_id(),
-            "user_id": request.user_id,
+            "user_id": user_id,
             "user_name": request.user_name,
             "content": request.content,
             "timestamp": _now_iso(),
@@ -708,7 +760,10 @@ def get_chat_messages(session_id: str, limit: int = Query(50, ge=1, le=500)) -> 
 
 
 @router.post("/challenges")
-def create_challenge(request: CreateChallengeRequest) -> dict[str, Any]:
+def create_challenge(
+    request: CreateChallengeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
         challenge_type = ChallengeType(request.challenge_type)
     except ValueError as exc:
@@ -718,7 +773,7 @@ def create_challenge(request: CreateChallengeRequest) -> dict[str, Any]:
     end = start + timedelta(days=request.duration_days)
     challenge: dict[str, Any] = {
         "challenge_id": challenge_id,
-        "creator_id": request.creator_id,
+        "creator_id": user_id,
         "title": request.title,
         "description": request.description,
         "challenge_type": challenge_type.value,
@@ -762,7 +817,10 @@ def get_challenge(challenge_id: str) -> dict[str, Any]:
 
 
 @router.post("/challenges/{challenge_id}/join")
-def join_challenge(challenge_id: str, user_id: str = Body(..., embed=True)) -> dict[str, Any]:
+def join_challenge(
+    challenge_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         challenge = _require_challenge(challenge_id)
         if challenge["status"] != "active":
@@ -776,8 +834,8 @@ def join_challenge(challenge_id: str, user_id: str = Body(..., embed=True)) -> d
 @router.post("/challenges/{challenge_id}/progress")
 def update_challenge_progress(
     challenge_id: str,
-    user_id: str = Body(...),
-    progress: int = Body(...),
+    progress: int = Body(..., embed=True),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     if progress < 0:
         raise HTTPException(400, "Cannot update progress")

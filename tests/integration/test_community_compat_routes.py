@@ -5,7 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Phase 22 Community Compat Routes Tests
-"""Integration tests for the 30 /api/v3/community/* compat routes."""
+"""Integration tests for the /api/v3/community/* compat routes.
+
+Identity is taken from the bearer token: the profile owner, protocol creator,
+session host, chat sender and challenge creator are the token user. The default
+``client`` fixture authenticates as ``alice``; ``_as("bob")`` mints a second
+authenticated caller sharing the same process-local state, so the follow graph,
+multi-participant sessions and challenge flows drive distinct token identities
+instead of a body field. Public community reads (a profile, a challenge's
+participants) stay open; a user's private library is bound to the token.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +31,14 @@ from fluctara.server import _AUTH_SECRET, create_app
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
+    return c
+
+
+def _as(user_id: str) -> TestClient:
+    # A distinct authenticated caller; community state is module-global.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
@@ -38,39 +54,32 @@ def reset_state() -> None:
 
 
 def _create_profile(
-    client: TestClient,
+    caller: TestClient,
     *,
-    user_id: str = "alice",
     display_name: str = "Alice",
     bio: str = "",
     specialties: list[str] | None = None,
 ) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "user_id": user_id,
-        "display_name": display_name,
-        "bio": bio,
-    }
+    payload: dict[str, Any] = {"display_name": display_name, "bio": bio}
     if specialties is not None:
         payload["specialties"] = specialties
-    r = client.post("/api/v3/community/profile", json=payload)
+    r = caller.post("/api/v3/community/profile", json=payload)
     assert r.status_code == 200, r.text
     body: dict[str, Any] = r.json()
     return body
 
 
 def _share_protocol(
-    client: TestClient,
+    caller: TestClient,
     *,
-    creator_id: str = "alice",
     creator_name: str = "Alice",
     name: str = "Focus 20",
     goal: str = "focus",
     tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    r = client.post(
+    r = caller.post(
         "/api/v3/community/marketplace/share",
         json={
-            "creator_id": creator_id,
             "creator_name": creator_name,
             "name": name,
             "description": "A protocol for sustained attention.",
@@ -85,14 +94,12 @@ def _share_protocol(
 
 
 def _create_session(
-    client: TestClient,
+    caller: TestClient,
     *,
-    host_id: str = "alice",
     chat_enabled: bool = True,
     scheduled_time: str | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "host_id": host_id,
         "host_name": "Alice",
         "title": "Focus Hour",
         "description": "Group focus session",
@@ -103,17 +110,16 @@ def _create_session(
     }
     if scheduled_time:
         payload["scheduled_time"] = scheduled_time
-    r = client.post("/api/v3/community/sessions", json=payload)
+    r = caller.post("/api/v3/community/sessions", json=payload)
     assert r.status_code == 200, r.text
     body: dict[str, Any] = r.json()
     return body
 
 
-def _create_challenge(client: TestClient, *, title: str = "30-day Focus") -> dict[str, Any]:
-    r = client.post(
+def _create_challenge(caller: TestClient, *, title: str = "30-day Focus") -> dict[str, Any]:
+    r = caller.post(
         "/api/v3/community/challenges",
         json={
-            "creator_id": "alice",
             "title": title,
             "description": "Hold focus for 30 days",
             "challenge_type": "individual",
@@ -149,12 +155,18 @@ class TestProfiles:
         assert body["status"] == "created"
         assert body["profile"]["user_id"] == "alice"
 
-    def test_create_duplicate_400(self, client: TestClient) -> None:
-        _create_profile(client)
+    def test_create_is_token_not_body(self, client: TestClient) -> None:
+        # A spoofed body user_id is ignored; the profile belongs to the token.
         r = client.post(
             "/api/v3/community/profile",
-            json={"user_id": "alice", "display_name": "Alice"},
+            json={"user_id": "victim", "display_name": "Alice"},
         )
+        assert r.status_code == 200
+        assert r.json()["profile"]["user_id"] == "alice"
+
+    def test_create_duplicate_400(self, client: TestClient) -> None:
+        _create_profile(client)
+        r = client.post("/api/v3/community/profile", json={"display_name": "Alice"})
         assert r.status_code == 400
 
     def test_get(self, client: TestClient) -> None:
@@ -186,10 +198,7 @@ class TestProfiles:
 
     def test_update_clears_specialties_keeps_member(self, client: TestClient) -> None:
         _create_profile(client)
-        r = client.put(
-            "/api/v3/community/profile/alice",
-            json={"specialties": []},
-        )
+        r = client.put("/api/v3/community/profile/alice", json={"specialties": []})
         assert r.status_code == 200
         body = client.get("/api/v3/community/profile/alice").json()
         # Empty specialties → no role promotion
@@ -199,18 +208,24 @@ class TestProfiles:
         # Update payload omits specialties → exercises the
         # `specialties is not None` False branch.
         _create_profile(client)
-        r = client.put(
-            "/api/v3/community/profile/alice",
-            json={"bio": "shorter"},
-        )
+        r = client.put("/api/v3/community/profile/alice", json={"bio": "shorter"})
         assert r.status_code == 200
         body = client.get("/api/v3/community/profile/alice").json()
         assert body["bio"] == "shorter"
         assert body["role"] == "member"
 
     def test_update_404(self, client: TestClient) -> None:
+        # The token user has no profile, so editing one 404s (the path is ignored).
         r = client.put("/api/v3/community/profile/ghost", json={"bio": "x"})
         assert r.status_code == 404
+
+    def test_update_is_owner_only(self, client: TestClient) -> None:
+        # bob cannot edit alice's profile by passing her id in the path; the
+        # route serves bob's own (absent) profile → 404.
+        _create_profile(client)
+        r = _as("bob").put("/api/v3/community/profile/alice", json={"bio": "hijacked"})
+        assert r.status_code == 404
+        assert client.get("/api/v3/community/profile/alice").json()["bio"] == ""
 
     def test_follow_target_missing_404(self, client: TestClient) -> None:
         r = client.post("/api/v3/community/profile/alice/follow/ghost")
@@ -223,7 +238,7 @@ class TestProfiles:
 
     def test_follow_success(self, client: TestClient) -> None:
         _create_profile(client)
-        _create_profile(client, user_id="bob", display_name="Bob")
+        _create_profile(_as("bob"), display_name="Bob")
         body = client.post("/api/v3/community/profile/alice/follow/bob").json()
         assert body["status"] == "followed"
         bob = client.get("/api/v3/community/profile/bob").json()
@@ -231,21 +246,21 @@ class TestProfiles:
 
     def test_follow_idempotent(self, client: TestClient) -> None:
         _create_profile(client)
-        _create_profile(client, user_id="bob", display_name="Bob")
+        _create_profile(_as("bob"), display_name="Bob")
         client.post("/api/v3/community/profile/alice/follow/bob")
         body = client.post("/api/v3/community/profile/alice/follow/bob").json()
         assert body["status"] == "already_following"
 
     def test_unfollow_success(self, client: TestClient) -> None:
         _create_profile(client)
-        _create_profile(client, user_id="bob", display_name="Bob")
+        _create_profile(_as("bob"), display_name="Bob")
         client.post("/api/v3/community/profile/alice/follow/bob")
         body = client.delete("/api/v3/community/profile/alice/follow/bob").json()
         assert body["status"] == "unfollowed"
 
     def test_unfollow_not_following(self, client: TestClient) -> None:
         _create_profile(client)
-        _create_profile(client, user_id="bob", display_name="Bob")
+        _create_profile(_as("bob"), display_name="Bob")
         body = client.delete("/api/v3/community/profile/alice/follow/bob").json()
         assert body["status"] == "not_following"
 
@@ -253,7 +268,7 @@ class TestProfiles:
         # Actor follows someone, then we delete the target profile to exercise
         # the `target is not None` branch on unfollow.
         _create_profile(client)
-        _create_profile(client, user_id="bob", display_name="Bob")
+        _create_profile(_as("bob"), display_name="Bob")
         client.post("/api/v3/community/profile/alice/follow/bob")
         del cm_module._profiles["bob"]
         body = client.delete("/api/v3/community/profile/alice/follow/bob").json()
@@ -261,16 +276,10 @@ class TestProfiles:
 
     def test_list_experts_filter(self, client: TestClient) -> None:
         _create_profile(client, specialties=["focus"])
-        _create_profile(client, user_id="bob", display_name="Bob", specialties=["calm"])
-        # Promote both to expert via update
-        client.put(
-            "/api/v3/community/profile/alice",
-            json={"specialties": ["focus"]},
-        )
-        client.put(
-            "/api/v3/community/profile/bob",
-            json={"specialties": ["calm"]},
-        )
+        _create_profile(_as("bob"), display_name="Bob", specialties=["calm"])
+        # Promote both to expert via update (each by their own token).
+        client.put("/api/v3/community/profile/alice", json={"specialties": ["focus"]})
+        _as("bob").put("/api/v3/community/profile/bob", json={"specialties": ["calm"]})
         body = client.get("/api/v3/community/experts").json()
         assert body["count"] == 2
         body = client.get("/api/v3/community/experts", params={"specialty": "focus"}).json()
@@ -286,6 +295,7 @@ class TestMarketplace:
     def test_share(self, client: TestClient) -> None:
         body = _share_protocol(client)
         assert body["protocol"]["protocol_id"].startswith("proto_")
+        assert body["protocol"]["creator_id"] == "alice"
 
     def test_share_increments_creator_count(self, client: TestClient) -> None:
         _create_profile(client)
@@ -297,7 +307,6 @@ class TestMarketplace:
         r = client.post(
             "/api/v3/community/marketplace/share",
             json={
-                "creator_id": "alice",
                 "creator_name": "Alice",
                 "name": "Focus 20",
                 "description": "Sustained attention protocol",
@@ -331,7 +340,7 @@ class TestMarketplace:
         _share_protocol(client, name="B")
         client.post(
             f"/api/v3/community/marketplace/protocol/{first['protocol']['protocol_id']}/rate",
-            json={"user_id": "alice", "rating": 5},
+            json={"rating": 5},
         )
         body = client.get(
             "/api/v3/community/marketplace/browse", params={"sort_by": "rating"}
@@ -344,7 +353,6 @@ class TestMarketplace:
         liked = _share_protocol(client, name="B")
         client.post(
             f"/api/v3/community/marketplace/protocol/{liked['protocol']['protocol_id']}/like",
-            json={"user_id": "alice"},
         )
         body = client.get(
             "/api/v3/community/marketplace/browse", params={"sort_by": "likes"}
@@ -376,43 +384,27 @@ class TestMarketplace:
         pid = s["protocol"]["protocol_id"]
         body = client.post(
             f"/api/v3/community/marketplace/protocol/{pid}/download",
-            json={"user_id": "bob"},
         ).json()
         assert body["downloads"] == 1
-        # Second download by same user does not duplicate library entry
-        client.post(
-            f"/api/v3/community/marketplace/protocol/{pid}/download",
-            json={"user_id": "bob"},
-        )
-        library = cm_module._user_libraries["bob"]
+        # A second download by the same token does not duplicate the library entry.
+        client.post(f"/api/v3/community/marketplace/protocol/{pid}/download")
+        library = cm_module._user_libraries["alice"]
         assert library.count(pid) == 1
 
     def test_download_404(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/community/marketplace/protocol/missing/download",
-            json={"user_id": "bob"},
-        )
+        r = client.post("/api/v3/community/marketplace/protocol/missing/download")
         assert r.status_code == 404
 
     def test_like_idempotent(self, client: TestClient) -> None:
         s = _share_protocol(client)
         pid = s["protocol"]["protocol_id"]
-        client.post(
-            f"/api/v3/community/marketplace/protocol/{pid}/like",
-            json={"user_id": "bob"},
-        )
-        client.post(
-            f"/api/v3/community/marketplace/protocol/{pid}/like",
-            json={"user_id": "bob"},
-        )
+        client.post(f"/api/v3/community/marketplace/protocol/{pid}/like")
+        client.post(f"/api/v3/community/marketplace/protocol/{pid}/like")
         body = client.get(f"/api/v3/community/marketplace/protocol/{pid}").json()
         assert body["likes"] == 1
 
     def test_like_404(self, client: TestClient) -> None:
-        r = client.post(
-            "/api/v3/community/marketplace/protocol/missing/like",
-            json={"user_id": "bob"},
-        )
+        r = client.post("/api/v3/community/marketplace/protocol/missing/like")
         assert r.status_code == 404
 
     def test_rate(self, client: TestClient) -> None:
@@ -421,7 +413,7 @@ class TestMarketplace:
         for rating in (4, 5):
             client.post(
                 f"/api/v3/community/marketplace/protocol/{pid}/rate",
-                json={"user_id": "bob", "rating": rating},
+                json={"rating": rating},
             )
         body = client.get(f"/api/v3/community/marketplace/protocol/{pid}").json()
         assert body["rating"] == 4.5
@@ -430,19 +422,20 @@ class TestMarketplace:
     def test_rate_404(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/community/marketplace/protocol/missing/rate",
-            json={"user_id": "bob", "rating": 4},
+            json={"rating": 4},
         )
         assert r.status_code == 404
 
-    def test_library(self, client: TestClient) -> None:
+    def test_library_is_token_bound(self, client: TestClient) -> None:
         s = _share_protocol(client)
         pid = s["protocol"]["protocol_id"]
-        client.post(
-            f"/api/v3/community/marketplace/protocol/{pid}/download",
-            json={"user_id": "bob"},
-        )
+        client.post(f"/api/v3/community/marketplace/protocol/{pid}/download")
+        # The path id is ignored; the route serves the token user's own library.
         body = client.get("/api/v3/community/marketplace/library/bob").json()
         assert body["count"] == 1
+        # A different caller's library is empty — no cross-user leak.
+        other = _as("bob").get("/api/v3/community/marketplace/library/alice").json()
+        assert other["count"] == 0
 
 
 # -----------------------------------------------------------------------------
@@ -455,6 +448,7 @@ class TestSessions:
         body = _create_session(client)
         assert body["session"]["status"] == "active"
         assert body["session"]["session_id"].startswith("sess_")
+        assert body["session"]["host_id"] == "alice"
 
     def test_create_scheduled(self, client: TestClient) -> None:
         body = _create_session(client, scheduled_time="2026-12-31T18:00:00+00:00")
@@ -466,13 +460,7 @@ class TestSessions:
         # the standalone contract.
         r = client.post(
             "/api/v3/community/sessions",
-            json={
-                "host_id": "alice",
-                "host_name": "Alice",
-                "title": "x",
-                "protocol": {},
-                "mode": "BOGUS",
-            },
+            json={"host_name": "Alice", "title": "x", "protocol": {}, "mode": "BOGUS"},
         ).json()
         assert r["session"]["mode"] == "synchronized"
 
@@ -480,7 +468,6 @@ class TestSessions:
         r = client.post(
             "/api/v3/community/sessions",
             json={
-                "host_id": "alice",
                 "host_name": "Alice",
                 "title": "x",
                 "protocol": {},
@@ -510,59 +497,58 @@ class TestSessions:
 
     def test_join(self, client: TestClient) -> None:
         s = _create_session(client)
-        body = client.post(
+        body = _as("bob").post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/join",
-            json={"user_id": "bob", "user_name": "Bob"},
+            json={"user_name": "Bob"},
         ).json()
         assert body["status"] == "joined"
+        assert body["session"]["participant_count"] == 2
 
     def test_join_full_400(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/community/sessions",
             json={
-                "host_id": "alice",
                 "host_name": "Alice",
                 "title": "x",
                 "protocol": {},
                 "max_participants": 2,
             },
         ).json()
-        client.post(
-            f"/api/v3/community/sessions/{r['session']['session_id']}/join",
-            json={"user_id": "bob", "user_name": "Bob"},
-        )
-        r2 = client.post(
-            f"/api/v3/community/sessions/{r['session']['session_id']}/join",
-            json={"user_id": "carol", "user_name": "Carol"},
+        sid = r["session"]["session_id"]
+        _as("bob").post(f"/api/v3/community/sessions/{sid}/join", json={"user_name": "Bob"})
+        r2 = _as("carol").post(
+            f"/api/v3/community/sessions/{sid}/join",
+            json={"user_name": "Carol"},
         )
         assert r2.status_code == 400
 
     def test_join_ended_400(self, client: TestClient) -> None:
         s = _create_session(client)
         cm_module._sessions[s["session"]["session_id"]]["status"] = "ended"
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/join",
-            json={"user_id": "bob", "user_name": "Bob"},
+            json={"user_name": "Bob"},
         )
         assert r.status_code == 400
 
     def test_leave_success(self, client: TestClient) -> None:
         s = _create_session(client)
-        client.post(
+        bob = _as("bob")
+        bob.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/join",
-            json={"user_id": "bob", "user_name": "Bob"},
+            json={"user_name": "Bob"},
         )
-        body = client.post(
+        body = bob.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/leave",
-            json={"user_id": "bob", "user_name": "Bob"},
+            json={"user_name": "Bob"},
         ).json()
         assert body["status"] == "left"
 
     def test_leave_not_in_session(self, client: TestClient) -> None:
         s = _create_session(client)
-        body = client.post(
+        body = _as("ghost").post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/leave",
-            json={"user_id": "ghost", "user_name": "Ghost"},
+            json={"user_name": "Ghost"},
         ).json()
         assert body["status"] == "not_in_session"
 
@@ -570,77 +556,64 @@ class TestSessions:
         s = _create_session(client, scheduled_time="2026-12-31T18:00:00+00:00")
         body = client.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/start",
-            json={"user_id": "alice"},
         ).json()
         assert body["status"] == "started"
 
     def test_start_not_host_403(self, client: TestClient) -> None:
         s = _create_session(client, scheduled_time="2026-12-31T18:00:00+00:00")
-        r = client.post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/start",
-            json={"user_id": "bob"},
-        )
+        r = _as("bob").post(f"/api/v3/community/sessions/{s['session']['session_id']}/start")
         assert r.status_code == 403
 
     def test_start_already_active_403(self, client: TestClient) -> None:
         s = _create_session(client)
-        r = client.post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/start",
-            json={"user_id": "alice"},
-        )
+        r = client.post(f"/api/v3/community/sessions/{s['session']['session_id']}/start")
         assert r.status_code == 403
 
     def test_end_success(self, client: TestClient) -> None:
         s = _create_session(client)
         body = client.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/end",
-            json={"user_id": "alice"},
         ).json()
         assert body["status"] == "ended"
 
     def test_end_not_host_403(self, client: TestClient) -> None:
         s = _create_session(client)
-        r = client.post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/end",
-            json={"user_id": "bob"},
-        )
+        r = _as("bob").post(f"/api/v3/community/sessions/{s['session']['session_id']}/end")
         assert r.status_code == 403
 
     def test_chat_send_and_get(self, client: TestClient) -> None:
         s = _create_session(client)
         client.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/chat",
-            json={"user_id": "alice", "user_name": "Alice", "content": "hi"},
+            json={"user_name": "Alice", "content": "hi"},
         )
         body = client.get(f"/api/v3/community/sessions/{s['session']['session_id']}/chat").json()
         assert len(body["messages"]) == 1
         assert body["messages"][0]["content"] == "hi"
+        assert body["messages"][0]["user_id"] == "alice"
 
     def test_chat_disabled_400(self, client: TestClient) -> None:
         s = _create_session(client, chat_enabled=False)
         r = client.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/chat",
-            json={"user_id": "alice", "user_name": "Alice", "content": "hi"},
+            json={"user_name": "Alice", "content": "hi"},
         )
         assert r.status_code == 400
 
     def test_chat_after_end_400(self, client: TestClient) -> None:
         s = _create_session(client)
-        client.post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/end",
-            json={"user_id": "alice"},
-        )
+        client.post(f"/api/v3/community/sessions/{s['session']['session_id']}/end")
         r = client.post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/chat",
-            json={"user_id": "alice", "user_name": "Alice", "content": "hi"},
+            json={"user_name": "Alice", "content": "hi"},
         )
         assert r.status_code == 400
 
     def test_chat_non_member_400(self, client: TestClient) -> None:
         s = _create_session(client)
-        r = client.post(
+        r = _as("ghost").post(
             f"/api/v3/community/sessions/{s['session']['session_id']}/chat",
-            json={"user_id": "ghost", "user_name": "Ghost", "content": "hi"},
+            json={"user_name": "Ghost", "content": "hi"},
         )
         assert r.status_code == 400
 
@@ -654,12 +627,12 @@ class TestChallenges:
     def test_create(self, client: TestClient) -> None:
         body = _create_challenge(client)
         assert body["challenge"]["challenge_id"].startswith("chal_")
+        assert body["challenge"]["creator_id"] == "alice"
 
     def test_create_invalid_type_400(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/community/challenges",
             json={
-                "creator_id": "alice",
                 "title": "x",
                 "challenge_type": "BOGUS",
                 "goal_value": 1,
@@ -684,64 +657,58 @@ class TestChallenges:
 
     def test_join(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        body = client.post(
+        body = _as("bob").post(
             f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-            json={"user_id": "bob"},
         ).json()
         assert body["status"] == "joined"
 
     def test_join_already_400(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        client.post(
-            f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-            json={"user_id": "bob"},
-        )
-        r = client.post(
-            f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-            json={"user_id": "bob"},
-        )
+        bob = _as("bob")
+        bob.post(f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join")
+        r = bob.post(f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join")
         assert r.status_code == 400
 
     def test_join_inactive_400(self, client: TestClient) -> None:
         c = _create_challenge(client)
         cm_module._challenges[c["challenge"]["challenge_id"]]["status"] = "ended"
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-            json={"user_id": "bob"},
         )
         assert r.status_code == 400
 
     def test_progress_success(self, client: TestClient) -> None:
         c = _create_challenge(client)
         cid = c["challenge"]["challenge_id"]
-        client.post(f"/api/v3/community/challenges/{cid}/join", json={"user_id": "bob"})
-        body = client.post(
+        bob = _as("bob")
+        bob.post(f"/api/v3/community/challenges/{cid}/join")
+        body = bob.post(
             f"/api/v3/community/challenges/{cid}/progress",
-            json={"user_id": "bob", "progress": 5},
+            json={"progress": 5},
         ).json()
         assert body["progress"] == 5
 
     def test_progress_negative_400(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        r = client.post(
+        r = _as("bob").post(
             f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/progress",
-            json={"user_id": "bob", "progress": -1},
+            json={"progress": -1},
         )
         assert r.status_code == 400
 
     def test_progress_not_joined_400(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        r = client.post(
+        r = _as("ghost").post(
             f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/progress",
-            json={"user_id": "ghost", "progress": 5},
+            json={"progress": 5},
         )
         assert r.status_code == 400
 
     def test_user_challenges(self, client: TestClient) -> None:
         c = _create_challenge(client)
-        client.post(
+        _as("bob").post(
             f"/api/v3/community/challenges/{c['challenge']['challenge_id']}/join",
-            json={"user_id": "bob"},
         )
+        # Challenge participation is public; bob is the joiner.
         body = client.get("/api/v3/community/challenges/user/bob").json()
         assert body["count"] == 1
