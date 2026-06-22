@@ -84,6 +84,8 @@ def test_phase14_adaptive_profile_record_and_optimize_flow(client):
 
 
 def test_phase14_adaptive_generate_export_and_import_flow(client):
+    # Identity comes from the bearer token; a body/path user_id cannot target
+    # another account, so the whole flow stays scoped to the token user.
     generated = client.post(
         "/api/v2/phase14/adaptive/generate",
         json={
@@ -95,28 +97,27 @@ def test_phase14_adaptive_generate_export_and_import_flow(client):
     )
     assert generated.status_code == 200
     generated_data = generated.json()
-    assert generated_data["user_id"] == "adaptive_user"
+    assert generated_data["user_id"] == "test_user"
     assert generated_data["phases"]
     assert generated_data["adaptation_strategy"] == "pid"
 
-    exported = client.get("/api/v2/phase14/adaptive/export/adaptive_user")
+    exported = client.get("/api/v2/phase14/adaptive/export/ignored")
     assert exported.status_code == 200
     export_data = exported.json()
-    assert export_data["profile"]["user_id"] == "adaptive_user"
+    assert export_data["profile"]["user_id"] == "test_user"
     assert export_data["session_count"] >= 0
 
-    cloned = export_data
-    cloned["profile"] = dict(export_data["profile"])
-    cloned["profile"]["user_id"] = "adaptive_clone"
-    cloned["profile"]["intensity_preference"] = 0.77
+    edited = export_data
+    edited["profile"] = dict(export_data["profile"])
+    edited["profile"]["intensity_preference"] = 0.77
 
-    imported = client.post("/api/v2/phase14/adaptive/import", json=cloned)
+    imported = client.post("/api/v2/phase14/adaptive/import", json=edited)
     assert imported.status_code == 200
     assert imported.json()["success"] is True
 
-    clone_profile = client.get("/api/v2/phase14/adaptive/profile/adaptive_clone")
-    assert clone_profile.status_code == 200
-    assert clone_profile.json()["profile"]["intensity_preference"] == 0.77
+    profile = client.get("/api/v2/phase14/adaptive/profile/ignored")
+    assert profile.status_code == 200
+    assert profile.json()["profile"]["intensity_preference"] == 0.77
 
 
 def test_space_weather_standalone_compat_routes(client):

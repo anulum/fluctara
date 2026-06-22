@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 
 def test_session_flow(client: TestClient) -> None:
+    # A query user_id is ignored; the session belongs to the token user.
     started = client.post(
         "/api/v1/analytics/session/start",
         params={"user_id": "u1", "preset_id": "chakra-a", "goal": "balance"},
@@ -22,7 +23,7 @@ def test_session_flow(client: TestClient) -> None:
     assert started_data["status"] == "ok"
     session = started_data["session"]
     session_id = session["session_id"]
-    assert session["user_id"] == "u1"
+    assert session["user_id"] == "test_user"
     assert session["preset_id"] == "chakra-a"
     assert session["goal"] == "balance"
 

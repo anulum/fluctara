@@ -51,13 +51,11 @@ GENUS_PROTOCOL = {
 
 
 class GenusSessionRequest(BaseModel):
-    user_id: str = "default"
     duration_min: int = Field(60, ge=10, le=120)
     include_visual: bool = True
 
 
 class CognitiveScoreRequest(BaseModel):
-    user_id: str = "default"
     correct: int | None = None
     total: int | None = None
     time_s: float | None = None
@@ -79,7 +77,6 @@ class CognitiveScoreRequest(BaseModel):
 
 
 class CognitiveTestRequest(BaseModel):
-    user_id: str = "default"
     test_type: str = "all"
 
 
@@ -94,17 +91,23 @@ def list_tests() -> Any:
 
 
 @router.post("/assess/pre")
-def pre_assessment(req: CognitiveTestRequest) -> Any:
+def pre_assessment(
+    req: CognitiveTestRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     battery = _get_battery()
-    result = battery.score_digit_span(req.user_id, max_span=7, direction="forward")
-    return {"phase": "pre", "user_id": req.user_id, "result": result}
+    result = battery.score_digit_span(user_id, max_span=7, direction="forward")
+    return {"phase": "pre", "user_id": user_id, "result": result}
 
 
 @router.post("/assess/post")
-def post_assessment(req: CognitiveTestRequest) -> Any:
+def post_assessment(
+    req: CognitiveTestRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     battery = _get_battery()
-    result = battery.score_digit_span(req.user_id, max_span=7, direction="forward")
-    return {"phase": "post", "user_id": req.user_id, "result": result}
+    result = battery.score_digit_span(user_id, max_span=7, direction="forward")
+    return {"phase": "post", "user_id": user_id, "result": result}
 
 
 @router.get("/results")
@@ -116,34 +119,49 @@ def get_results(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/score/face-name")
-def score_face_name(req: CognitiveScoreRequest) -> Any:
+def score_face_name(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
-    return b.score_face_name(req.user_id, req.correct or 0, req.total or 8)
+    return b.score_face_name(user_id, req.correct or 0, req.total or 8)
 
 
 @router.post("/score/trail-making")
-def score_trail_making(req: CognitiveScoreRequest) -> Any:
+def score_trail_making(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
-    return b.score_trail_making(req.user_id, req.time_s or 0.0, req.errors or 0, req.version or "A")
+    return b.score_trail_making(user_id, req.time_s or 0.0, req.errors or 0, req.version or "A")
 
 
 @router.post("/score/verbal-fluency")
-def score_verbal_fluency(req: CognitiveScoreRequest) -> Any:
+def score_verbal_fluency(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
-    return b.score_verbal_fluency(req.user_id, req.word_count or 0)
+    return b.score_verbal_fluency(user_id, req.word_count or 0)
 
 
 @router.post("/score/stroop")
-def score_stroop(req: CognitiveScoreRequest) -> Any:
+def score_stroop(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
-    return b.score_stroop(req.user_id, req.response_ms or 0.0, req.errors or 0)
+    return b.score_stroop(user_id, req.response_ms or 0.0, req.errors or 0)
 
 
 @router.post("/score/n-back")
-def score_n_back(req: CognitiveScoreRequest) -> Any:
+def score_n_back(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
     return b.score_n_back(
-        req.user_id,
+        user_id,
         req.hits or 0,
         req.misses or 0,
         req.false_alarms or 0,
@@ -152,10 +170,13 @@ def score_n_back(req: CognitiveScoreRequest) -> Any:
 
 
 @router.post("/score/clock-drawing")
-def score_clock_drawing(req: CognitiveScoreRequest) -> Any:
+def score_clock_drawing(
+    req: CognitiveScoreRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     b = _get_battery()
     return b.score_clock_drawing(
-        req.user_id,
+        user_id,
         req.contour_ok,
         req.numbers_present,
         req.numbers_order,

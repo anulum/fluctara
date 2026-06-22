@@ -37,7 +37,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMNotificationEngine:
 
 
 class SendRequest(BaseModel):
-    user_id: str
     template_id: str
     context: dict[str, Any] = {}
     channels: list[str] | None = None
@@ -47,7 +46,6 @@ class SendRequest(BaseModel):
 
 class RuleRequest(BaseModel):
     name: str
-    user_id: str
     conditions: list[dict[str, Any]]
     template_id: str
     channels: list[str] | None = None
@@ -56,7 +54,6 @@ class RuleRequest(BaseModel):
 
 
 class EvaluateRequest(BaseModel):
-    user_id: str
     metrics: dict[str, float]
 
 
@@ -87,9 +84,12 @@ def get_template(template_id: str) -> Any:
 
 
 @router.post("/send")
-def send_notification(req: SendRequest) -> Any:
+def send_notification(
+    req: SendRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     n = _get_inmem().send(
-        req.user_id, req.template_id, req.context, req.channels, req.priority, req.category
+        user_id, req.template_id, req.context, req.channels, req.priority, req.category
     )
     return asdict(n)
 
@@ -132,10 +132,13 @@ def mark_all_read(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/rules")
-def create_rule(req: RuleRequest) -> Any:
+def create_rule(
+    req: RuleRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     rule = _get_inmem().create_rule(
         req.name,
-        req.user_id,
+        user_id,
         req.conditions,
         req.template_id,
         req.channels,
@@ -158,8 +161,11 @@ def delete_rule(rule_id: str) -> Any:
 
 
 @router.post("/rules/evaluate")
-def evaluate_rules(req: EvaluateRequest) -> Any:
-    fired = _get_inmem().evaluate_rules(req.user_id, req.metrics)
+def evaluate_rules(
+    req: EvaluateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    fired = _get_inmem().evaluate_rules(user_id, req.metrics)
     return {"fired": [asdict(n) for n in fired]}
 
 

@@ -26,7 +26,6 @@ def _engine(db: Session = Depends(get_db)) -> ORMContentLibrary:
 
 
 class PlayRequest(BaseModel):
-    user_id: str = "default"
     content_id: str
     completed: bool = True
 
@@ -36,7 +35,6 @@ class RateRequest(BaseModel):
 
 
 class CreatePlaylistRequest(BaseModel):
-    user_id: str = "default"
     title: str
     description: str = ""
     content_ids: list[str] = Field(default_factory=list)
@@ -91,9 +89,10 @@ def rate_content(
 @router.post("/play")
 def record_play(
     req: PlayRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
-    return eng.record_play(req.user_id, req.content_id, req.completed)
+    return eng.record_play(user_id, req.content_id, req.completed)
 
 
 @router.get("/history")
@@ -135,10 +134,11 @@ def get_recommendations(
 @router.post("/playlists")
 def create_playlist(
     req: CreatePlaylistRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     return eng.create_playlist(
-        req.user_id,
+        user_id,
         req.title,
         req.description,
         req.content_ids,
@@ -148,8 +148,8 @@ def create_playlist(
 
 @router.get("/playlists")
 def list_playlists(
-    user_id: str | None = None,
     public: bool = False,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
     return {"playlists": eng.list_playlists(user_id, public)}

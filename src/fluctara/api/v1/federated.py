@@ -12,8 +12,10 @@ import random
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])
 
@@ -37,7 +39,6 @@ class GlobalSyncRequest(BaseModel):
 
 
 class ParticipantCreate(BaseModel):
-    user_id: str
     display_name: str
     data_samples: int = 0
 
@@ -93,11 +94,14 @@ async def get_federated_status() -> Any:
 
 
 @router.post("/participants")
-async def create_participant(req: ParticipantCreate) -> Any:
+async def create_participant(
+    req: ParticipantCreate,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     pid = uuid.uuid4().hex[:12]
     participant = {
         "participant_id": pid,
-        "user_id": req.user_id,
+        "user_id": user_id,
         "display_name": req.display_name,
         "data_samples": req.data_samples,
         "revoked": False,

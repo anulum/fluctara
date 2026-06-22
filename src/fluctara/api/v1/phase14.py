@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.adaptive import OptimizationGoal
 from fluctara.intelligence.adaptive_compat import get_adaptive_service
 
@@ -21,13 +22,11 @@ router = APIRouter(prefix="/api/v2/phase14", tags=["phase14"])
 
 
 class OptimizeRequest(BaseModel):
-    user_id: str
     protocol_name: str
     goal: str = OptimizationGoal.MAXIMIZE_ENTRAINMENT.value
 
 
 class GenerateProtocolRequest(BaseModel):
-    user_id: str
     target_state: str
     duration_minutes: float = Field(gt=0)
     goal: str = OptimizationGoal.MAXIMIZE_ENTRAINMENT.value
@@ -35,7 +34,6 @@ class GenerateProtocolRequest(BaseModel):
 
 class RecordSessionRequest(BaseModel):
     session_id: str
-    user_id: str
     protocol_name: str
     duration_seconds: float = Field(gt=0)
     phases_completed: int = Field(ge=0)
@@ -55,39 +53,57 @@ def _goal(name: str) -> OptimizationGoal:
     return OptimizationGoal(name)
 
 
-@router.get("/adaptive/profile/{user_id}")
-def get_user_profile(user_id: str) -> dict[str, Any]:
+@router.get("/adaptive/profile/{path_user_id}")
+def get_user_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return get_adaptive_service().get_profile_payload(user_id)
 
 
-@router.get("/adaptive/insights/{user_id}")
-def get_user_insights(user_id: str) -> dict[str, Any]:
+@router.get("/adaptive/insights/{path_user_id}")
+def get_user_insights(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return get_adaptive_service().get_user_insights(user_id)
 
 
 @router.post("/adaptive/optimize")
-def optimize_protocol(request: OptimizeRequest) -> dict[str, Any]:
+def optimize_protocol(
+    request: OptimizeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return get_adaptive_service().optimize_protocol(
-        user_id=request.user_id,
+        user_id=user_id,
         protocol_name=request.protocol_name,
         goal=_goal(request.goal),
     )
 
 
 @router.post("/adaptive/generate")
-def generate_custom_protocol(request: GenerateProtocolRequest) -> dict[str, Any]:
+def generate_custom_protocol(
+    request: GenerateProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return get_adaptive_service().generate_custom_protocol(
-        user_id=request.user_id,
+        user_id=user_id,
         target_state=request.target_state,
         duration_minutes=request.duration_minutes,
         goal=_goal(request.goal),
     )
 
 
-@router.get("/adaptive/recommend/{user_id}")
+@router.get("/adaptive/recommend/{path_user_id}")
 def recommend_modalities(
-    user_id: str, target_state: str = "alpha", max_modalities: int = 4
+    path_user_id: str,
+    target_state: str = "alpha",
+    max_modalities: int = 4,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    del path_user_id
     return {
         "recommendations": get_adaptive_service().recommend_modalities(
             user_id=user_id,
@@ -98,12 +114,19 @@ def recommend_modalities(
 
 
 @router.post("/adaptive/record-session")
-def record_session(request: RecordSessionRequest) -> dict[str, Any]:
-    return get_adaptive_service().record_session(**request.model_dump())
+def record_session(
+    request: RecordSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return get_adaptive_service().record_session(user_id=user_id, **request.model_dump())
 
 
-@router.get("/adaptive/export/{user_id}")
-def export_profile(user_id: str) -> dict[str, Any]:
+@router.get("/adaptive/export/{path_user_id}")
+def export_profile(
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    del path_user_id
     return get_adaptive_service().export_profile(user_id)
 
 

@@ -19,8 +19,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.intelligence.coach import BrainCoach
@@ -40,7 +42,6 @@ def _get_coach() -> BrainCoach:
 
 
 class CoachStartRequest(BaseModel):
-    user_id: str
     style: str = "supportive"
 
 
@@ -58,7 +59,10 @@ class DebriefRequest(BaseModel):
 
 
 @coach_router.post("/start")
-async def coach_start(req: CoachStartRequest) -> Any:
+async def coach_start(
+    req: CoachStartRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from fluctara.intelligence.coach import CoachingStyle
 
     try:
@@ -69,7 +73,7 @@ async def coach_start(req: CoachStartRequest) -> Any:
             status_code=422,
             detail=f"invalid style {req.style!r}; valid options: {valid}",
         ) from exc
-    session = _get_coach().start_session(req.user_id, style)
+    session = _get_coach().start_session(user_id, style)
     return {
         "session_id": session.session_id,
         "greeting": session.messages[0].text,

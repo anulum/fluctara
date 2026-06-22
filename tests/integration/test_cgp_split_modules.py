@@ -119,9 +119,11 @@ def test_group_create_room_rejects_high_participant_count() -> None:
     assert r.status_code == 422
 
 
-def test_group_create_room_requires_host() -> None:
+def test_group_create_room_hosts_as_token_user() -> None:
+    # The host is the bearer-token user; no body host_user_id is needed.
     r = _client().post("/api/v1/sessions/group/rooms", json={"max_participants": 5})
-    assert r.status_code == 422
+    assert r.status_code == 200
+    assert r.json()["host_user_id"] == "test"
 
 
 def test_group_join_unknown_room_reports_not_joined() -> None:

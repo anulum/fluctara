@@ -31,13 +31,11 @@ def _lazy() -> CloudSyncEngine:
 
 
 class BackupRequest(BaseModel):
-    user_id: str
     session_id: str
     data: dict[str, Any]
 
 
 class ShareRequest(BaseModel):
-    author_id: str
     name: str
     description: str = ""
     parameters: dict[str, Any] = {}
@@ -51,8 +49,11 @@ class RateRequest(BaseModel):
 
 
 @router.post("/backup")
-def backup_session(req: BackupRequest) -> Any:
-    result = _lazy().backup_session(req.user_id, req.session_id, req.data)
+def backup_session(
+    req: BackupRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    result = _lazy().backup_session(user_id, req.session_id, req.data)
     return asdict(result)
 
 
@@ -70,9 +71,12 @@ def restore_backup(backup_id: str) -> Any:
 
 
 @router.post("/share")
-def share_protocol(req: ShareRequest) -> Any:
+def share_protocol(
+    req: ShareRequest,
+    author_id: str = Depends(get_current_user_id),
+) -> Any:
     result = _lazy().share_protocol(
-        author_id=req.author_id,
+        author_id=author_id,
         name=req.name,
         description=req.description,
         parameters=req.parameters,

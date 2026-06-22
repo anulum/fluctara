@@ -45,25 +45,30 @@ def _get_group_mgr() -> GroupSessionManager:
 
 
 class CreateRoomRequest(BaseModel):
-    host_user_id: str
     protocol_id: str | None = None
     max_participants: int = Field(default=10, ge=2, le=100)
 
 
 class JoinRoomRequest(BaseModel):
-    user_id: str
     display_name: str
 
 
 @group_router.post("/rooms")
-async def create_room(req: CreateRoomRequest) -> Any:
-    room = _get_group_mgr().create_room(req.host_user_id, req.protocol_id, req.max_participants)
+async def create_room(
+    req: CreateRoomRequest,
+    host_user_id: str = Depends(get_current_user_id),
+) -> Any:
+    room = _get_group_mgr().create_room(host_user_id, req.protocol_id, req.max_participants)
     return asdict(room)
 
 
 @group_router.post("/rooms/{room_id}/join")
-async def join_room(room_id: str, req: JoinRoomRequest) -> Any:
-    ok = _get_group_mgr().join_room(room_id, req.user_id, req.display_name)
+async def join_room(
+    room_id: str,
+    req: JoinRoomRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    ok = _get_group_mgr().join_room(room_id, user_id, req.display_name)
     return {"joined": ok}
 
 

@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v1/analytics/session", tags=["analytics", "chakra"])
 
@@ -70,7 +72,7 @@ def _create_log(session_id: str, kind: str, payload: dict[str, Any]) -> dict[str
 
 @router.post("/start")
 def start_session(
-    user_id: str = "default",
+    user_id: str = Depends(get_current_user_id),
     preset_id: str | None = None,
     goal: str | None = None,
 ) -> dict[str, Any]:
