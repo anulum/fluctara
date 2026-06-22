@@ -52,7 +52,6 @@ router = APIRouter(
 
 
 class StartSessionRequest(BaseModel):
-    user_id: str = "default"
     framework: str = "cbt"
 
 
@@ -80,7 +79,6 @@ class AnalyzeTextRequest(BaseModel):
 
 
 class RecommendRequest(BaseModel):
-    user_id: str = "default"
     emotional_state: str = "neutral"
     framework: str = "cbt"
     context: str | None = None
@@ -106,7 +104,6 @@ class ReframeRequest(BaseModel):
 
 
 class ScoreAssessmentRequest(BaseModel):
-    user_id: str = "default"
     responses: list[int]
 
 
@@ -114,8 +111,11 @@ class ScoreAssessmentRequest(BaseModel):
 
 
 @router.post("/session/start")
-def start_session(req: StartSessionRequest) -> Any:
-    return _get_inmem().start_session(req.user_id, req.framework)
+def start_session(
+    req: StartSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return _get_inmem().start_session(user_id, req.framework)
 
 
 @router.post("/session/{session_id}/message")
@@ -154,10 +154,13 @@ def analyze_text(req: AnalyzeTextRequest) -> Any:
 
 
 @router.post("/interventions/recommend")
-def recommend_interventions(req: RecommendRequest) -> Any:
+def recommend_interventions(
+    req: RecommendRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     return {
         "exercises": _get_inmem().interventions.recommend(
-            req.user_id, req.emotional_state, req.framework, req.context
+            user_id, req.emotional_state, req.framework, req.context
         )
     }
 
@@ -233,9 +236,13 @@ def get_assessment(measure_id: str) -> Any:
 
 
 @router.post("/assessments/{measure_id}/score")
-def score_assessment(measure_id: str, req: ScoreAssessmentRequest) -> Any:
+def score_assessment(
+    measure_id: str,
+    req: ScoreAssessmentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().outcomes.score_assessment(measure_id, req.responses, req.user_id)
+        return _get_inmem().outcomes.score_assessment(measure_id, req.responses, user_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
 
