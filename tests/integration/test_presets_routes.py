@@ -101,3 +101,19 @@ class TestPresetCrud:
         resp = client.post("/api/v1/presets/", json={**PRESET, "name": "Sleep"})
         assert resp.status_code == 200, resp.text
         assert {p["name"] for p in _user_presets(client)} == {"Deep Work", "Sleep"}
+
+    def test_other_user_cannot_read_or_delete_a_preset(self, client: TestClient) -> None:
+        # The owner (test_user) creates a preset.
+        pid = client.post("/api/v1/presets/", json=PRESET).json()["preset_id"]
+
+        # A second authenticated user must not be able to read or delete it.
+        client.headers["Authorization"] = f"Bearer {create_token('intruder', _AUTH_SECRET)}"
+        assert client.get(f"/api/v1/presets/{pid}").status_code == 404
+        assert client.delete(f"/api/v1/presets/{pid}").status_code == 404
+        # Built-ins stay public for any user.
+        assert client.get("/api/v1/presets/deep_relaxation").status_code == 200
+
+        # The owner still has it intact.
+        client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+        assert client.get(f"/api/v1/presets/{pid}").status_code == 200
+        assert client.delete(f"/api/v1/presets/{pid}").status_code == 200

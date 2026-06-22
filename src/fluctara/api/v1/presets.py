@@ -28,7 +28,10 @@ def _mgr(db: Session = Depends(get_db)) -> ORMPresetManager:
 
 
 def _user_id(request: Request) -> str:
-    return getattr(request.state, "user_id", "anonymous")
+    uid: str | None = getattr(request.state, "user_id", None)
+    if not uid:
+        raise HTTPException(401, "Authentication required")
+    return uid
 
 
 class CreatePresetRequest(BaseModel):
@@ -58,8 +61,12 @@ def list_builtin(mgr: ORMPresetManager = Depends(_mgr)) -> Any:
 
 
 @router.get("/{preset_id}")
-def get_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)) -> Any:
-    p = mgr.get_preset(preset_id)
+def get_preset(
+    preset_id: str,
+    mgr: ORMPresetManager = Depends(_mgr),
+    uid: str = Depends(_user_id),
+) -> Any:
+    p = mgr.get_preset(preset_id, user_id=uid)
     if p is None:
         raise HTTPException(404, "Preset not found")
     return asdict(p)
@@ -90,8 +97,12 @@ def create_preset(
 
 
 @router.delete("/{preset_id}")
-def delete_preset(preset_id: str, mgr: ORMPresetManager = Depends(_mgr)) -> Any:
-    if not mgr.delete_user_preset(preset_id):
+def delete_preset(
+    preset_id: str,
+    mgr: ORMPresetManager = Depends(_mgr),
+    uid: str = Depends(_user_id),
+) -> Any:
+    if not mgr.delete_user_preset(preset_id, user_id=uid):
         raise HTTPException(404, "Preset not found or is built-in")
     return {"status": "deleted"}
 

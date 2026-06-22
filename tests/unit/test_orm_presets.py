@@ -60,6 +60,22 @@ class TestORMPresetManager:
     def test_get_preset_not_found(self):
         assert _manager().get_preset("bad") is None
 
+    def test_ownership_scoping(self):
+        mgr = _manager()
+        p = mgr.create_user_preset("Owned", 10.0, 200.0, 30, "owner", category="custom")
+        # The owner sees it; a non-owner is told not-found (no existence leak).
+        assert mgr.get_preset(p.preset_id, user_id="owner") is not None
+        assert mgr.get_preset(p.preset_id, user_id="intruder") is None
+        # A non-owner cannot delete; the row survives; the owner can.
+        assert mgr.delete_user_preset(p.preset_id, user_id="intruder") is False
+        assert mgr.get_preset(p.preset_id, user_id="owner") is not None
+        assert mgr.delete_user_preset(p.preset_id, user_id="owner") is True
+
+    def test_builtin_lookup_ignores_user_scope(self):
+        mgr = _manager()
+        first_id = next(iter(mgr.get_builtin()))
+        assert mgr.get_preset(first_id, user_id="anyone") is not None
+
     def test_list_all_with_filters(self):
         mgr = _manager()
         mgr.create_user_preset("Custom One", 10.0, 200.0, 30, "u1", category="custom")

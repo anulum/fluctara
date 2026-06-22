@@ -27,11 +27,21 @@ class ORMPresetManager:
     def get_builtin(self) -> dict[str, Preset]:
         return dict(BUILT_IN)
 
-    def get_preset(self, preset_id: str) -> Preset | None:
+    def get_preset(self, preset_id: str, user_id: str | None = None) -> Preset | None:
+        """Fetch a preset by id.
+
+        Built-ins are public. When ``user_id`` is given, a stored preset is
+        returned only to its owner — a non-owner gets ``None`` (treated as
+        not-found by callers, so the preset's existence is not leaked).
+        """
         if preset_id in BUILT_IN:
             return BUILT_IN[preset_id]
         row = self._db.get(PresetModel, preset_id)
-        return _row_to_preset(row) if row else None
+        if row is None:
+            return None
+        if user_id is not None and row.user_id != user_id:
+            return None
+        return _row_to_preset(row)
 
     def list_all(
         self, category: PresetCategory | None = None, user_id: str | None = None
@@ -89,11 +99,15 @@ class ORMPresetManager:
         self._db.refresh(row)
         return _row_to_preset(row)
 
-    def delete_user_preset(self, preset_id: str) -> bool:
+    def delete_user_preset(self, preset_id: str, user_id: str | None = None) -> bool:
+        """Delete a stored preset. Built-ins cannot be deleted. When ``user_id``
+        is given, only the owner may delete; a non-owner request is a no-op."""
         if preset_id in BUILT_IN:
             return False
         row = self._db.get(PresetModel, preset_id)
         if row is None:
+            return False
+        if user_id is not None and row.user_id != user_id:
             return False
         self._db.delete(row)
         self._db.commit()
