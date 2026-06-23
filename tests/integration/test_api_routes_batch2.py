@@ -121,6 +121,51 @@ class TestFederatedRoutes:
         )
         assert r.status_code == 200
 
+    def test_aggregate_ignores_zero_sample_participant(self, client):
+        # FedAvg must weight by sample count: a zero-sample participant
+        # contributes nothing, so the aggregate equals the one real update — not
+        # the old buggy [1.9, 1.9] from giving the zero-sample update weight 1.
+        a = client.post(
+            "/api/v1/federated/participants", json={"display_name": "A"}
+        ).json()["participant_id"]
+        b = client.post(
+            "/api/v1/federated/participants", json={"display_name": "B"}
+        ).json()["participant_id"]
+        eid = client.post(
+            "/api/v1/federated/experiments", json={"name": "agg"}
+        ).json()["experiment_id"]
+        rid = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start").json()["round_id"]
+        client.post(
+            f"/api/v1/federated/rounds/{rid}/submit",
+            json={"participant_id": a, "weights": [1.0, 1.0], "num_samples": 10},
+        )
+        client.post(
+            f"/api/v1/federated/rounds/{rid}/submit",
+            json={"participant_id": b, "weights": [9.0, 9.0], "num_samples": 0},
+        )
+        r = client.post(f"/api/v1/federated/rounds/{rid}/aggregate")
+        assert r.status_code == 200
+        assert r.json()["global_weights"] == [1.0, 1.0]
+
+    def test_aggregate_all_zero_samples_is_unweighted_mean(self, client):
+        a = client.post(
+            "/api/v1/federated/participants", json={"display_name": "A"}
+        ).json()["participant_id"]
+        b = client.post(
+            "/api/v1/federated/participants", json={"display_name": "B"}
+        ).json()["participant_id"]
+        eid = client.post(
+            "/api/v1/federated/experiments", json={"name": "agg2"}
+        ).json()["experiment_id"]
+        rid = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start").json()["round_id"]
+        for pid, w in ((a, 2.0), (b, 4.0)):
+            client.post(
+                f"/api/v1/federated/rounds/{rid}/submit",
+                json={"participant_id": pid, "weights": [w], "num_samples": 0},
+            )
+        r = client.post(f"/api/v1/federated/rounds/{rid}/aggregate")
+        assert r.json()["global_weights"] == [3.0]
+
 
 # ======================================================================
 # HUB — /api/v1/hub

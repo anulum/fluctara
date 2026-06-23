@@ -210,11 +210,18 @@ async def aggregate_round(rid: str) -> Any:
     subs = _rounds[rid]["submissions"]
     if not subs:
         raise HTTPException(400, "No submissions to aggregate")
-    total_samples = sum(s["num_samples"] for s in subs) or len(subs)
+    # FedAvg: global = Σ(n_k · w_k) / Σ(n_k). A zero-sample participant must
+    # contribute nothing, not weight 1 — otherwise the numerator's weights sum to
+    # more than the divisor and the weighted mean is mis-normalised. When no
+    # sample counts are reported at all, fall back to an unweighted mean.
+    sample_weights = [s["num_samples"] for s in subs]
+    total_samples = sum(sample_weights)
+    if total_samples <= 0:
+        sample_weights = [1] * len(subs)
+        total_samples = len(subs)
     dim = len(subs[0]["weights"])
     global_weights = [0.0] * dim
-    for sub in subs:
-        w = sub["num_samples"] if sub["num_samples"] else 1
+    for sub, w in zip(subs, sample_weights, strict=True):
         for i in range(min(dim, len(sub["weights"]))):
             global_weights[i] += sub["weights"][i] * w
     global_weights = [gw / total_samples for gw in global_weights]
