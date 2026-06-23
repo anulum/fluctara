@@ -45,9 +45,7 @@ def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
     import fluctara.audio.engine as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-    resp = client.post(
-        "/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1}
-    )
+    resp = client.post("/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1})
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/wav"
     assert resp.content[:4] == b"RIFF"
