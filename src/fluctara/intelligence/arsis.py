@@ -9,11 +9,15 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
+
+from fluctara.config import sibling_db_path
 
 try:
     from fluctara_engine import py_weighted_effectiveness_mean as _rust_weighted_mean
@@ -221,6 +225,77 @@ class ARSISUserProfile:
     last_session: datetime | None = None
     total_sessions: int = 0
 
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serialisable snapshot for durable storage."""
+        return {
+            "user_id": self.user_id,
+            "preferred_goals": list(self.preferred_goals),
+            "circadian_preferences": dict(self.circadian_preferences),
+            "sensitivity_profile": dict(self.sensitivity_profile),
+            "session_history": list(self.session_history),
+            "outcomes": [asdict(o) for o in self.outcomes],
+            "effectiveness_scores": {k: list(v) for k, v in self.effectiveness_scores.items()},
+            "created_at": self.created_at.isoformat(),
+            "last_session": self.last_session.isoformat() if self.last_session else None,
+            "total_sessions": self.total_sessions,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ARSISUserProfile:
+        """Reconstruct a profile from its :meth:`to_dict` snapshot."""
+        last = data.get("last_session")
+        created = data.get("created_at")
+        return cls(
+            user_id=data["user_id"],
+            preferred_goals=list(data.get("preferred_goals", [])),
+            circadian_preferences=dict(data.get("circadian_preferences", {})),
+            sensitivity_profile=dict(data.get("sensitivity_profile", {})),
+            session_history=list(data.get("session_history", [])),
+            outcomes=[SessionOutcome(**o) for o in data.get("outcomes", [])],
+            effectiveness_scores={
+                k: list(v) for k, v in data.get("effectiveness_scores", {}).items()
+            },
+            created_at=datetime.fromisoformat(created) if created else datetime.now(UTC),
+            last_session=datetime.fromisoformat(last) if last else None,
+            total_sessions=int(data.get("total_sessions", 0)),
+        )
+
+
+_CREATE_ARSIS_PROFILES = """
+CREATE TABLE IF NOT EXISTS arsis_profiles (
+    user_id TEXT PRIMARY KEY,
+    profile_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+
+
+class _ARSISProfileStore:
+    """SQLite persistence for ARSIS per-user profiles (in-memory in dev/test)."""
+
+    def __init__(self, db_path: str = ":memory:") -> None:
+        self._conn = sqlite3.connect(db_path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute(_CREATE_ARSIS_PROFILES)
+        self._conn.commit()
+
+    def save(self, profile: ARSISUserProfile) -> None:
+        self._conn.execute(
+            "INSERT INTO arsis_profiles (user_id, profile_json, updated_at) "
+            "VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET "
+            "profile_json = excluded.profile_json, updated_at = excluded.updated_at",
+            (profile.user_id, json.dumps(profile.to_dict()), datetime.now(UTC).isoformat()),
+        )
+        self._conn.commit()
+
+    def load(self, user_id: str) -> ARSISUserProfile | None:
+        row = self._conn.execute(
+            "SELECT profile_json FROM arsis_profiles WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return ARSISUserProfile.from_dict(json.loads(row["profile_json"]))
+
 
 class ARSISService:
     """Standalone-compatible session intelligence bridge for FLUCTARA."""
@@ -229,10 +304,14 @@ class ARSISService:
         self,
         tracker: OutcomeTracker | None = None,
         recommender: ProtocolRecommender | None = None,
+        profile_store: _ARSISProfileStore | None = None,
     ) -> None:
-        self._tracker = tracker or OutcomeTracker()
+        self._tracker = tracker or OutcomeTracker(sibling_db_path("outcomes.db"))
         self._recommender = recommender or ProtocolRecommender()
         self._profiles: dict[str, ARSISUserProfile] = {}
+        self._profile_store = profile_store or _ARSISProfileStore(
+            sibling_db_path("arsis_profiles.db")
+        )
         self._initialized = False
         self._lock = RLock()
 
@@ -386,6 +465,7 @@ class ARSISService:
             profile.outcomes = profile.outcomes[:50]
             profile.last_session = now
             profile.total_sessions += 1
+            self._persist(profile)
 
             return {
                 "status": "recorded",
@@ -417,6 +497,7 @@ class ARSISService:
                     break
 
             avg = sum(series) / len(series)
+            self._persist(profile)
             return {
                 "status": "recorded",
                 "user_id": user_id,
@@ -443,6 +524,7 @@ class ARSISService:
             if sensitivity_profile is not None:
                 profile.sensitivity_profile.update(sensitivity_profile)
 
+            self._persist(profile)
             return {
                 "status": "updated",
                 "user_id": user_id,
@@ -493,9 +575,14 @@ class ARSISService:
     def _get_profile(self, user_id: str) -> ARSISUserProfile:
         profile = self._profiles.get(user_id)
         if profile is None:
-            profile = ARSISUserProfile(user_id=user_id)
+            # Rehydrate a returning user's durable profile; new users start fresh.
+            profile = self._profile_store.load(user_id) or ARSISUserProfile(user_id=user_id)
             self._profiles[user_id] = profile
         return profile
+
+    def _persist(self, profile: ARSISUserProfile) -> None:
+        """Save a mutated profile so it survives a restart."""
+        self._profile_store.save(profile)
 
     @staticmethod
     def _normalise_goal(goal: str | None) -> str | None:

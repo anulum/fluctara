@@ -67,9 +67,12 @@ def test_bandit_retains_history_across_restart(client: TestClient) -> None:
     _restart()
 
     # The first optimise call after the restart must replay the four outcomes.
-    assert client.post(
-        "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
+        ).status_code
+        == 200
+    )
     profile = intel._lazy_optimizer().get_profile("alice")
     assert profile.session_count == 4
     assert profile.best_score == pytest.approx(0.9)
@@ -93,14 +96,18 @@ def test_history_is_isolated_per_user(client: TestClient) -> None:
     bob = TestClient(client.app)
     bob.headers["Authorization"] = f"Bearer {create_token('bob', _AUTH_SECRET)}"
     # bob has no history; optimising hydrates an empty set for him.
-    assert bob.post(
-        "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
-    ).status_code == 200
+    assert (
+        bob.post("/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}).status_code
+        == 200
+    )
     assert intel._lazy_optimizer().get_profile("bob").session_count == 0
     # alice still replays her two.
-    assert client.post(
-        "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
+        ).status_code
+        == 200
+    )
     assert intel._lazy_optimizer().get_profile("alice").session_count == 2
 
 
@@ -108,8 +115,11 @@ def test_persisted_history_distinguishes_goals(client: TestClient) -> None:
     _record(client, 0.5, goal="maximize_entrainment")
     _record(client, 0.6, goal="deep_state")
     _restart()
-    assert client.post(
-        "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"}
+        ).status_code
+        == 200
+    )
     # Only the matching-goal outcome is replayed into that goal's bandit.
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
