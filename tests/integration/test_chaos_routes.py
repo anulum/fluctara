@@ -38,15 +38,19 @@ def test_chaos_route_registered(client):
     assert "/api/v1/audio/chaos" in routes
 
 
-def test_chaos_returns_503_without_rust(client):
-    try:
-        from fluctara_engine import RustChaosEngine  # noqa: F401
+def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
+    # The chaos modulator now has a NumPy floor, so without the Rust extension
+    # the route returns real audio instead of 503. Force the no-Rust path so this
+    # is deterministic whether or not the extension is installed.
+    import fluctara.audio.engine as audio_engine_module
 
-        return
-    except ImportError:
-        pass
-    resp = client.post("/api/v1/audio/chaos", json={})
-    assert resp.status_code == 503
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+    resp = client.post(
+        "/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1}
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"
+    assert resp.content[:4] == b"RIFF"
 
 
 def test_chaos_returns_wav_with_rust(client):
