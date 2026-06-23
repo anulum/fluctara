@@ -161,12 +161,22 @@ class CognitiveBattery:
         misses: int,
         false_alarms: int,
         n_level: int = 2,
+        total_trials: int | None = None,
     ) -> TestResult:
-        """Score N-Back working memory task. d-prime sensitivity metric."""
+        """Score N-Back working memory task. d-prime sensitivity metric.
+
+        The false-alarm rate needs the number of non-target trials. When the
+        total trial count is supplied it is computed exactly (total − targets);
+        otherwise a balanced target/non-target design is assumed (the common
+        N-Back layout) rather than inventing a non-target count.
+        """
         total_targets = hits + misses
-        total_non = false_alarms + max(1, total_targets)  # approximate
+        if total_trials is not None and total_trials > total_targets:
+            total_non = total_trials - total_targets
+        else:
+            total_non = max(1, total_targets)  # balanced-design assumption
         hit_rate = min(0.99, max(0.01, hits / max(1, total_targets)))
-        fa_rate = min(0.99, max(0.01, false_alarms / max(1, total_non)))
+        fa_rate = min(0.99, max(0.01, false_alarms / total_non))
         # d' approximation via logit (avoids scipy.stats dependency)
         import math
 

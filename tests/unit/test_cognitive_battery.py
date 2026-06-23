@@ -38,6 +38,20 @@ def test_digit_span_backward():
     assert r.interpretation == "average"
 
 
+def test_n_back_uses_real_non_target_count_from_total():
+    # 20 targets, 5 false alarms; 50 total trials → 30 real non-target trials.
+    # The supplied total gives a lower false-alarm rate (5/30) than the
+    # balanced-design fallback (5/20), so a higher d-prime.
+    battery = _battery()
+    with_total = battery.score_n_back("u1", 18, 2, 5, n_level=2, total_trials=50)
+    balanced = battery.score_n_back("u1", 18, 2, 5, n_level=2)
+    assert with_total.test_type == TestType.N_BACK
+    assert with_total.raw_score > balanced.raw_score
+    # The old fabricated denominator (false_alarms + targets = 25) sat between
+    # the two; the real total must beat it.
+    assert with_total.raw_score > 3.5
+
+
 def test_trail_making_a_fast():
     r = _battery().score_trail_making("u1", 20.0, 0, "A")
     assert r.normalized_score > 60.0

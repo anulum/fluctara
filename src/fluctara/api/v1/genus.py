@@ -166,6 +166,7 @@ def score_n_back(
         req.misses or 0,
         req.false_alarms or 0,
         req.n_level,
+        total_trials=req.total,
     )
 
 
