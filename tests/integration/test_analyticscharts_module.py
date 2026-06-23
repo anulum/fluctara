@@ -12,6 +12,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET
+
 
 def _session_payload(user_id: str = "dash_user") -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
@@ -68,3 +73,41 @@ def test_user_aliases(client: Any) -> None:
     assert sessions.status_code == 200
     assert stats.status_code == 200
     assert freq.status_code == 200
+
+
+def _as(client: Any, user_id: str) -> TestClient:
+    c = TestClient(client.app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+def test_record_and_charts_use_token_not_body(client: Any) -> None:
+    # The session is recorded under the token user, not the body user_id, and
+    # the chart query reads the token user's history — a body user_id is ignored.
+    alice = _as(client, "alice_charts")
+    alice.post(
+        "/api/v1/analytics/sessions/record",
+        json={"protocol_type": "instant_calm", "duration_seconds": 600, "user_id": "victim"},
+    )
+    mine = alice.post(
+        "/api/v1/analytics/charts",
+        json={"metric": "session_count", "time_range": "all", "user_id": "victim"},
+    )
+    assert mine.status_code == 200
+    assert sum(mine.json()["datasets"][0]["data"]) >= 1
+
+
+def test_user_alias_path_id_is_ignored(client: Any) -> None:
+    # bob has no sessions; requesting alice's path must serve bob's own (empty)
+    # data, never alice's — the path id is a read-leak that is neutralised.
+    alice = _as(client, "alice_leak")
+    alice.post(
+        "/api/v1/analytics/sessions/record",
+        json={"protocol_type": "instant_calm", "duration_seconds": 600},
+    )
+    bob = _as(client, "bob_leak")
+    leaked = bob.get("/api/v1/analytics/users/alice_leak/sessions")
+    assert leaked.status_code == 200
+    body = leaked.json()
+    assert body["user_id"] == "bob_leak"
+    assert body["count"] == 0

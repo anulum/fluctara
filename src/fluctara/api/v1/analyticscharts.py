@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from fluctara.analytics.engine import SessionRecord
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
@@ -38,7 +39,6 @@ def _lazy_engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
 
 
 class ChartDataRequest(BaseModel):
-    user_id: str = "default"
     chart_type: str = Field("line", pattern="^(line|bar|area)$")
     metric: str = Field(
         "session_count",
@@ -48,7 +48,6 @@ class ChartDataRequest(BaseModel):
 
 
 class RecordSessionRequest(BaseModel):
-    user_id: str = "default"
     protocol_type: str = "instant_calm"
     protocol_id: str | None = None
     duration_seconds: int = Field(300, gt=0)
@@ -142,9 +141,10 @@ def _chart_from_sessions(
 @router.post("/charts")
 def generate_chart_data(
     request: ChartDataRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> Any:
-    sessions = eng.get_history(request.user_id, limit=500)
+    sessions = eng.get_history(user_id, limit=500)
     filtered = _filter_sessions(sessions, request.time_range)
     return _chart_from_sessions(filtered, request.metric, request.chart_type, request.time_range)
 
@@ -163,51 +163,65 @@ def get_available_charts() -> dict[str, Any]:
     }
 
 
-@router.get("/users/{user_id}/metrics")
+# The standalone client calls /analytics/users/{user_id}/... for its own
+# analytics. The path id is a read-leak — these expose private per-user history,
+# goals and insights — so it is ignored and the caller's own (token) identity is
+# served. The {path_user_id} segment is kept only for URL-shape compatibility.
+@router.get("/users/{path_user_id}/metrics")
 def user_metrics_alias(
-    user_id: str,
+    path_user_id: str,
     time_range: str = "month",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     return {"metrics": eng.get_metrics(user_id, time_range)}
 
 
-@router.get("/users/{user_id}/goals")
+@router.get("/users/{path_user_id}/goals")
 def user_goals_alias(
-    user_id: str,
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     goals = eng.get_goals(user_id)
     return {"user_id": user_id, "count": len(goals), "goals": goals}
 
 
-@router.get("/users/{user_id}/insights")
+@router.get("/users/{path_user_id}/insights")
 def user_insights_alias(
-    user_id: str,
+    path_user_id: str,
     limit: int = Query(10, ge=1, le=50),
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     insights = eng.get_insights(user_id, limit)
     return {"user_id": user_id, "count": len(insights), "insights": insights}
 
 
-@router.get("/users/{user_id}/sessions")
+@router.get("/users/{path_user_id}/sessions")
 def user_sessions_alias(
-    user_id: str,
+    path_user_id: str,
     limit: int = Query(50, ge=1, le=500),
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     sessions = eng.get_history(user_id, limit)
     return {"user_id": user_id, "count": len(sessions), "sessions": sessions}
 
 
-@router.get("/users/{user_id}/export")
+@router.get("/users/{path_user_id}/export")
 def user_export_alias(
-    user_id: str,
+    path_user_id: str,
     format: str = Query("json"),
     time_range: str = "month",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     sessions = eng.get_history(user_id, limit=500)
     return {
         "user_id": user_id,
@@ -220,22 +234,26 @@ def user_export_alias(
     }
 
 
-@router.get("/users/{user_id}/statistics")
+@router.get("/users/{path_user_id}/statistics")
 def user_statistics_alias(
-    user_id: str,
+    path_user_id: str,
     time_range: str = "month",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     metrics = eng.get_metrics(user_id, time_range)
     trends = eng.get_trends(user_id)
     return {"user_id": user_id, "metrics": metrics, "trends": trends}
 
 
-@router.get("/users/{user_id}/frequency-distribution")
+@router.get("/users/{path_user_id}/frequency-distribution")
 def user_frequency_distribution(
-    user_id: str,
+    path_user_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> dict[str, Any]:
+    del path_user_id
     sessions = eng.get_history(user_id, limit=500)
     total = len(sessions)
     return {
@@ -251,11 +269,12 @@ def user_frequency_distribution(
 @router.post("/sessions/record")
 def record_session(
     req: RecordSessionRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_lazy_engine),
 ) -> Any:
     record = SessionRecord(
         session_id=req.protocol_id or uuid.uuid4().hex[:16],
-        user_id=req.user_id,
+        user_id=user_id,
         protocol_type=req.protocol_type,
         started_at=datetime.now(UTC).isoformat(),
         duration_seconds=req.duration_seconds,

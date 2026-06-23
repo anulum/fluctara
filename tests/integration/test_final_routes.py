@@ -1319,8 +1319,9 @@ class TestAnalyticsChartsRoutes:
         routes = _registered_paths(client.app)
         assert "/api/v1/analytics/charts" in routes
         assert "/api/v1/analytics/charts/available" in routes
-        assert "/api/v1/analytics/users/{user_id}/metrics" in routes
-        assert "/api/v1/analytics/users/{user_id}/frequency-distribution" in routes
+        # Path id is token-neutralised — segment kept as {path_user_id}.
+        assert "/api/v1/analytics/users/{path_user_id}/metrics" in routes
+        assert "/api/v1/analytics/users/{path_user_id}/frequency-distribution" in routes
 
 
 # ---------------------------------------------------------------------------
