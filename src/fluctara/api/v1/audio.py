@@ -33,6 +33,16 @@ class BinauralRequest(BaseModel):
     bit_depth: Literal[16, 24, 32] = 16
 
 
+class MonauralRequest(BaseModel):
+    carrier_hz: float = Field(200.0, ge=20.0, le=20000.0)
+    beat_hz: float = Field(10.0, ge=0.1, le=100.0)
+    amplitude: float = Field(0.8, ge=0.0, le=1.0)
+    phase_offset: float = Field(0.0)
+    duration_s: float = Field(5.0, ge=0.1, le=3600.0)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
+    bit_depth: Literal[16, 24, 32] = 16
+
+
 class IsochronicRequest(BaseModel):
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
     pulse_hz: float = Field(40.0, ge=0.1, le=100.0)
@@ -140,6 +150,21 @@ async def generate_binaural(req: BinauralRequest) -> Response:
     )
     left, right = engine.binaural(params, req.duration_s)
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
+
+
+@router.post("/monaural")
+async def generate_monaural(req: MonauralRequest) -> Response:
+    from fluctara.audio.engine import MonauralParams, stereo_to_wav_bytes
+
+    engine = _lazy_engine(req.sample_rate)
+    params = MonauralParams(
+        carrier_hz=req.carrier_hz,
+        beat_hz=req.beat_hz,
+        amplitude=req.amplitude,
+        phase_offset=req.phase_offset,
+    )
+    mono = engine.monaural(params, req.duration_s)
+    return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
 @router.post("/isochronic")

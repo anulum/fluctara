@@ -64,6 +64,14 @@ class BinauralParams:
 
 
 @dataclass(frozen=True)
+class MonauralParams:
+    carrier_hz: float = 200.0
+    beat_hz: float = 10.0
+    amplitude: float = 0.8
+    phase_offset: float = 0.0
+
+
+@dataclass(frozen=True)
 class IsochronicParams:
     carrier_hz: float = 340.0
     pulse_hz: float = 40.0
@@ -235,6 +243,27 @@ class AudioEngine:
         left_np = amp * np.sin(2.0 * np.pi * params.carrier_hz * t + phase)
         right_np = amp * np.sin(2.0 * np.pi * (params.carrier_hz + params.beat_hz) * t + phase)
         return left_np.astype(np.float32), right_np.astype(np.float32)
+
+    def monaural(self, params: MonauralParams, duration_s: float) -> np.ndarray:
+        """Monaural beat: two carriers summed into a single physical channel.
+
+        Unlike a binaural beat (a separate carrier per ear, where the beat is
+        constructed in the brainstem), a monaural beat sums both carriers
+        acoustically so the beat envelope is physically present and audible to
+        either ear alone. The two carriers come from the binaural generator
+        (Rust fast path / NumPy floor), then are summed and normalised.
+        """
+        left, right = self.binaural(
+            BinauralParams(
+                carrier_hz=params.carrier_hz,
+                beat_hz=params.beat_hz,
+                amplitude=1.0,
+                phase_offset=params.phase_offset,
+            ),
+            duration_s,
+        )
+        summed = left.astype(np.float64, copy=False) + right.astype(np.float64, copy=False)
+        return _normalize_to_amplitude(summed, params.amplitude)
 
     def isochronic(self, params: IsochronicParams, duration_s: float) -> np.ndarray:
         n = self._num_samples(duration_s)

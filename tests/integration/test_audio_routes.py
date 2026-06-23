@@ -41,6 +41,7 @@ def _registered_paths(app) -> set[str]:
 def test_audio_routes_registered(client):
     routes = _registered_paths(client.app)
     assert "/api/v1/audio/binaural" in routes
+    assert "/api/v1/audio/monaural" in routes
     assert "/api/v1/audio/isochronic" in routes
     assert "/api/v1/audio/noise" in routes
     assert "/api/v1/audio/mix" in routes
@@ -56,6 +57,19 @@ def _assert_wav(resp):
 def test_binaural_returns_wav_without_rust(client):
     resp = client.post("/api/v1/audio/binaural", json={})
     _assert_wav(resp)
+
+
+def test_monaural_returns_wav(client):
+    resp = client.post(
+        "/api/v1/audio/monaural",
+        json={"carrier_hz": 200.0, "beat_hz": 8.0, "duration_s": 1.0},
+    )
+    _assert_wav(resp)
+
+
+def test_monaural_validates_beat_hz(client):
+    resp = client.post("/api/v1/audio/monaural", json={"beat_hz": 0.0})
+    assert resp.status_code == 422
 
 
 def test_isochronic_returns_wav_without_rust(client):

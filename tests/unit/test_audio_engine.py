@@ -23,6 +23,7 @@ from fluctara.audio.engine import (
     GenerativeParams,
     IsochronicParams,
     MixerParams,
+    MonauralParams,
     NoiseParams,
     SpatialParams,
     _carrier_value,
@@ -245,6 +246,48 @@ def test_audio_engine_python_binaural_backend_generates_true_beat(monkeypatch: p
     assert np.max(np.abs(right)) <= 0.5 + 1e-6
     assert _dominant_frequency(left, sample_rate) == pytest.approx(440.0, abs=1.0)
     assert _dominant_frequency(right, sample_rate) == pytest.approx(452.0, abs=1.0)
+
+
+def _envelope_beat_frequency(samples: np.ndarray, sample_rate: int) -> float:
+    # The amplitude envelope of a monaural beat oscillates at the beat frequency.
+    env = np.abs(samples).astype(np.float64)
+    env -= env.mean()
+    spectrum = np.abs(np.fft.rfft(env * np.hanning(len(env))))
+    bins = np.fft.rfftfreq(len(env), d=1.0 / sample_rate)
+    # Ignore the DC/near-DC bins; the beat is the lowest meaningful peak.
+    mask = bins > 1.0
+    return float(bins[mask][int(np.argmax(spectrum[mask]))])
+
+
+def test_audio_engine_monaural_is_physical_beat():
+    # A monaural beat sums both carriers into one channel, so the beat envelope
+    # is physically present: carrier ≈ carrier_hz + beat/2, envelope ≈ beat_hz.
+    sample_rate = 8000
+    engine = AudioEngine(sample_rate=sample_rate)
+    mono = engine.monaural(
+        MonauralParams(carrier_hz=200.0, beat_hz=8.0, amplitude=0.8), duration_s=2.0
+    )
+    assert mono.dtype == np.float32
+    assert len(mono) == sample_rate * 2
+    assert np.max(np.abs(mono)) == pytest.approx(0.8, abs=1e-2)
+    # Two summed carriers at 200 and 208 Hz: the dominant tone is one of them.
+    assert 198.0 <= _dominant_frequency(mono, sample_rate) <= 210.0
+    # The physically-present beat envelope oscillates at beat_hz — the monaural signature.
+    assert _envelope_beat_frequency(mono, sample_rate) == pytest.approx(8.0, abs=1.0)
+
+
+def test_audio_engine_python_monaural_backend(monkeypatch: pytest.MonkeyPatch):
+    from fluctara.audio import engine as audio_engine_module
+
+    monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+    sample_rate = 8000
+    engine = AudioEngine(sample_rate=sample_rate)
+    mono = engine.monaural(
+        MonauralParams(carrier_hz=180.0, beat_hz=6.0, amplitude=0.5), duration_s=2.0
+    )
+    assert len(mono) == sample_rate * 2
+    assert np.max(np.abs(mono)) == pytest.approx(0.5, abs=1e-2)
+    assert _envelope_beat_frequency(mono, sample_rate) == pytest.approx(6.0, abs=1.0)
 
 
 def test_audio_engine_python_isochronic_backend_has_duty_gaps(
