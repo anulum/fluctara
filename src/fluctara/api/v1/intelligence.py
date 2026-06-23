@@ -16,11 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.clinical.outcomes import OutcomeTracker
     from fluctara.intelligence.monitor import ContinuousMonitor
-    from fluctara.intelligence.optimizer import ProtocolOptimizer
+    from fluctara.intelligence.optimizer import OptimizationGoal, ProtocolOptimizer
     from fluctara.intelligence.recommender import ProtocolRecommender
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
@@ -29,6 +30,35 @@ _tracker: OutcomeTracker | None = None
 _recommender: ProtocolRecommender | None = None
 _optimizer: ProtocolOptimizer | None = None
 _monitor: ContinuousMonitor | None = None
+
+# (user_id, goal) pairs whose persisted outcome history has already been replayed
+# into the in-memory optimiser this process — guards against re-hydrating (which
+# would double-count) on every request.
+_hydrated: set[tuple[str, str]] = set()
+
+
+def _ensure_hydrated(
+    optimizer: ProtocolOptimizer,
+    goal: OptimizationGoal,
+    user_id: str,
+    db: Session,
+) -> None:
+    """Replay a user's persisted outcomes for this goal into the optimiser once.
+
+    Makes the bandit durable across restarts: the first time a (user, goal) is
+    touched in a process, its saved outcome history is fed back through
+    ``record_outcome`` so the learned arm statistics are restored.
+    """
+    key = (user_id, goal.value)
+    if key in _hydrated:
+        return
+    from fluctara.intelligence.persistence import OptimizerOutcomeStore
+
+    for outcome in OptimizerOutcomeStore(db).history(user_id, goal.value):
+        params = outcome.get("params") or {}
+        reward = float(outcome.get("reward", 0.0))
+        optimizer.record_outcome(user_id, goal, params, reward)
+    _hydrated.add(key)
 
 
 def _lazy_tracker() -> OutcomeTracker:
@@ -110,11 +140,14 @@ class AdaptRequest(BaseModel):
 def optimize(
     req: OptimizeRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
-    result = _lazy_optimizer().optimize(user_id, goal)
+    optimizer = _lazy_optimizer()
+    _ensure_hydrated(optimizer, goal, user_id, db)
+    result = optimizer.optimize(user_id, goal)
     return asdict(result)
 
 
@@ -130,14 +163,21 @@ def adapt_realtime(req: AdaptRequest) -> Any:
 def record_outcome(
     req: OutcomeRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
     import numpy as np
 
     from fluctara.intelligence.optimizer import OptimizationGoal
+    from fluctara.intelligence.persistence import OptimizerOutcomeStore
 
     goal = OptimizationGoal(req.goal)
+    optimizer = _lazy_optimizer()
+    # Replay history first so this live outcome is added exactly once, then record
+    # it both in memory and to durable storage for the next process.
+    _ensure_hydrated(optimizer, goal, user_id, db)
     state = np.array(req.biometric_state) if req.biometric_state else None
-    _lazy_optimizer().record_outcome(user_id, goal, req.params, req.reward, state)
+    optimizer.record_outcome(user_id, goal, req.params, req.reward, state)
+    OptimizerOutcomeStore(db).append(user_id, goal.value, req.params, req.reward)
     return {"status": "ok"}
 
 
