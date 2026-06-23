@@ -1217,17 +1217,17 @@ class TestFederatedRoutes:
         assert resp.status_code == 404
 
     def test_join_experiment_bad(self, client):
-        """Cover line 120."""
+        """Not-found experiment → 404 (matches the GET siblings)."""
         resp = client.post("/api/v1/federated/experiments/fake/join?participant_id=p1")
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_start_round_bad(self, client):
-        """Cover line 130."""
+        """Not-found experiment → 404."""
         resp = client.post("/api/v1/federated/experiments/fake/rounds/start")
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_submit_update_bad(self, client):
-        """Cover line 144."""
+        """Not-found round → 404."""
         resp = client.post(
             "/api/v1/federated/rounds/fake/submit",
             json={
@@ -1235,12 +1235,12 @@ class TestFederatedRoutes:
                 "weights": [1.0],
             },
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_aggregate_bad(self, client):
-        """Cover line 154."""
+        """Not-found round → 404."""
         resp = client.post("/api/v1/federated/rounds/fake/aggregate")
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_privacy_report_not_found(self, client):
         """Cover line 175."""
