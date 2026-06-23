@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Session completion → intelligence feed tests
+"""Completing a session flows its outcome into the Layer-2 intelligence engines.
+
+These exercise the closed loop end to end: an authenticated user creates a
+session, streams telemetry, and PATCHes a final score — which must feed the
+recommender's tracker, the optimiser bandit and the ARSIS predictor exactly once,
+attribute everything to the caller, and reject cross-user writes.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.intelligence as intel
+import fluctara.api.v1.sessions as sessions_module
+import fluctara.intelligence.arsis as arsis
+from fluctara.db.engine import init_db
+from fluctara.intelligence.session_feed import band_to_goal
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
+    init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    intel._optimizer = None
+    intel._tracker = None
+    intel._hydrated.clear()
+    arsis._service = None
+    sessions_module._store = None
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
+    try:
+        yield c
+    finally:
+        c.close()
+        intel._optimizer = None
+        intel._tracker = None
+        intel._hydrated.clear()
+        arsis._service = None
+        sessions_module._store = None
+
+
+def _complete_session(client: TestClient, *, target_hz: float = 10.0, evs: float = 82.0) -> str:
+    sid = client.post("/api/v1/sessions", json={"protocol_id": "alpha_10hz"}).json()["id"]
+    client.post(
+        f"/api/v1/sessions/{sid}/recording",
+        json={
+            "samples": [
+                {"t_s": 1.0, "target_hz": target_hz, "intensity": 0.6, "eeg_alpha": 0.5},
+                {"t_s": 2.0, "target_hz": target_hz, "intensity": 0.6, "eeg_alpha": 0.55},
+            ]
+        },
+    )
+    r = client.patch(
+        f"/api/v1/sessions/{sid}",
+        json={"duration_s": 600, "evs_avg": evs, "evs_grade": "B", "evs_peak": 90.0},
+    )
+    assert r.status_code == 200
+    return sid
+
+
+def test_completion_feeds_all_three_engines(client: TestClient) -> None:
+    sid = _complete_session(client)
+    assert client.get(f"/api/v1/sessions/{sid}").json()["state"]["intelligence_fed"] is True
+
+    # Recommender's tracker received the real outcome.
+    assert len(intel._lazy_tracker().list_recent(10)) == 1
+    # Optimiser bandit recorded a reward at the delivered parameters.
+    assert intel._lazy_optimizer().get_profile("alice").session_count == 1
+    # ARSIS got the real effectiveness under the 10 Hz (alpha) band goal.
+    eff = arsis.get_arsis_service()._get_profile("alice").effectiveness_scores
+    assert eff.get("relaxation") == [pytest.approx(0.82)]
+
+
+def test_completion_is_idempotent(client: TestClient) -> None:
+    sid = _complete_session(client)
+    # A second PATCH carrying a score must not feed the engines again.
+    client.patch(f"/api/v1/sessions/{sid}", json={"evs_avg": 82.0})
+    assert intel._lazy_optimizer().get_profile("alice").session_count == 1
+    assert len(intel._lazy_tracker().list_recent(10)) == 1
+
+
+def test_session_is_attributed_to_creator(client: TestClient) -> None:
+    sid = client.post("/api/v1/sessions", json={"protocol_id": "x"}).json()["id"]
+    assert sessions_module.get_store().get(sid).user_id == "alice"
+
+
+def test_other_user_cannot_update_session(client: TestClient) -> None:
+    sid = client.post("/api/v1/sessions", json={"protocol_id": "x"}).json()["id"]
+    bob = TestClient(client.app)
+    bob.headers["Authorization"] = f"Bearer {create_token('bob', _AUTH_SECRET)}"
+    assert bob.patch(f"/api/v1/sessions/{sid}", json={"evs_avg": 50.0}).status_code == 404
+
+
+def test_completion_without_recording_still_feeds_recommender(client: TestClient) -> None:
+    # No telemetry → no delivered frequency → optimiser/ARSIS skipped, but the
+    # recommender's outcome tracker still records the session.
+    sid = client.post("/api/v1/sessions", json={"protocol_id": "p"}).json()["id"]
+    client.patch(f"/api/v1/sessions/{sid}", json={"duration_s": 300, "evs_avg": 70.0})
+    assert len(intel._lazy_tracker().list_recent(10)) == 1
+    assert intel._lazy_optimizer().get_profile("alice").session_count == 0
+
+
+def test_fed_outcome_persists_across_restart(client: TestClient) -> None:
+    _complete_session(client)
+    # Restart: drop the in-memory engines; hydration replays the persisted reward.
+    intel._optimizer = None
+    intel._hydrated.clear()
+    client.post("/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"})
+    assert intel._lazy_optimizer().get_profile("alice").session_count == 1
+
+
+@pytest.mark.parametrize(
+    ("hz", "goal"),
+    [(2.0, "sleep"), (6.0, "meditation"), (10.0, "relaxation"), (20.0, "focus"), (40.0, "focus")],
+)
+def test_band_to_goal(hz: float, goal: str) -> None:
+    assert band_to_goal(hz) == goal

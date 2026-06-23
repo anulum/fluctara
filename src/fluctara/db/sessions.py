@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    user_id TEXT,
     protocol_id TEXT,
     duration_s REAL DEFAULT 0.0,
     evs_grade TEXT,
@@ -93,9 +94,11 @@ class Session:
     evs_avg: float | None = None
     evs_peak: float | None = None
     state: dict[str, Any] = field(default_factory=dict)
+    user_id: str | None = None
 
 
 def _row_to_session(row: sqlite3.Row) -> Session:
+    keys = row.keys()
     return Session(
         id=row["id"],
         created_at=row["created_at"],
@@ -106,6 +109,7 @@ def _row_to_session(row: sqlite3.Row) -> Session:
         evs_avg=row["evs_avg"],
         evs_peak=row["evs_peak"],
         state=json.loads(row["state_json"]) if row["state_json"] else {},
+        user_id=row["user_id"] if "user_id" in keys else None,
     )
 
 
@@ -119,24 +123,52 @@ class SessionStore:
         self._conn.execute(_CREATE_TABLE)
         self._conn.execute(_CREATE_RECORDING_TABLE)
         self._conn.execute(_CREATE_RECORDING_IDX)
+        self._migrate_user_id()
         self._conn.commit()
+
+    def _migrate_user_id(self) -> None:
+        """Add the user_id column to sessions tables created before attribution."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(sessions)")}
+        if "user_id" not in cols:
+            self._conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
 
     def create(
         self,
         protocol_id: str | None = None,
         state: dict[str, Any] | None = None,
+        user_id: str | None = None,
     ) -> Session:
         now = datetime.now(UTC).isoformat()
         sid = uuid.uuid4().hex[:16]
         self._conn.execute(
-            "INSERT INTO sessions (id, created_at, updated_at, protocol_id, state_json) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (sid, now, now, protocol_id, json.dumps(state or {})),
+            "INSERT INTO sessions (id, created_at, updated_at, user_id, protocol_id, state_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (sid, now, now, user_id, protocol_id, json.dumps(state or {})),
         )
         self._conn.commit()
         result = self.get(sid)
         assert result is not None  # just inserted
         return result
+
+    def recording_aggregates(self, session_id: str) -> dict[str, float]:
+        """Mean of each recorded telemetry channel, skipping nulls.
+
+        Grounds the delivered parameters (beat frequency, intensity) and
+        physiological summaries (HRV, EEG band powers) that feed the intelligence
+        engines from what was actually played and measured during the session.
+        """
+        row = self._conn.execute(
+            "SELECT AVG(target_hz) AS target_hz, AVG(intensity) AS intensity, "
+            "AVG(hrv_rmssd) AS hrv_rmssd, AVG(hrv_coherence) AS hrv_coherence, "
+            "AVG(eeg_delta) AS eeg_delta, AVG(eeg_theta) AS eeg_theta, "
+            "AVG(eeg_alpha) AS eeg_alpha, AVG(eeg_beta) AS eeg_beta, "
+            "AVG(eeg_gamma) AS eeg_gamma "
+            "FROM session_recordings WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return {}
+        return {k: v for k, v in dict(row).items() if v is not None}
 
     def get(self, session_id: str) -> Session | None:
         row = self._conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()

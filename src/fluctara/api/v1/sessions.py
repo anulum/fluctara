@@ -12,8 +12,12 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session as DBSession
+from fluctara.db.deps import get_db
 
 if TYPE_CHECKING:
     from fluctara.db.sessions import RecordingSample, SessionStore
@@ -82,9 +86,12 @@ class RecordingBatchRequest(BaseModel):
 
 
 @router.post("")
-async def create_session(body: CreateSessionRequest) -> Any:
+async def create_session(
+    body: CreateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     s = get_store()
-    session = s.create(protocol_id=body.protocol_id, state=body.state)
+    session = s.create(protocol_id=body.protocol_id, state=body.state, user_id=user_id)
     return s.to_dict(session)
 
 
@@ -104,8 +111,21 @@ async def get_session(session_id: str) -> Any:
 
 
 @router.patch("/{session_id}")
-async def update_session(session_id: str, body: UpdateSessionRequest) -> Any:
+async def update_session(
+    session_id: str,
+    body: UpdateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: DBSession = Depends(get_db),
+) -> Any:
     s = get_store()
+    existing = s.get(session_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    # A caller may only touch their own session; legacy unattributed sessions
+    # (user_id is None) are claimable. Hide others behind a 404.
+    if existing.user_id is not None and existing.user_id != user_id:
+        raise HTTPException(status_code=404, detail="session not found")
+
     session = s.update(
         session_id,
         duration_s=body.duration_s,
@@ -114,8 +134,19 @@ async def update_session(session_id: str, body: UpdateSessionRequest) -> Any:
         evs_peak=body.evs_peak,
         state=body.state,
     )
-    if session is None:
-        raise HTTPException(status_code=404, detail="session not found")
+    assert session is not None  # existence checked above
+
+    # On completion (a final score arrives) feed the intelligence engines once.
+    already_fed = existing.state.get("intelligence_fed") or session.state.get("intelligence_fed")
+    if body.evs_avg is not None and not already_fed:
+        from fluctara.intelligence.session_feed import feed_completed_session
+
+        session.user_id = session.user_id or user_id
+        feed_completed_session(db, s, session)
+        s.update(session_id, state={**session.state, "intelligence_fed": True})
+        session = s.get(session_id)
+        assert session is not None
+
     return s.to_dict(session)
 
 
