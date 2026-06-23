@@ -158,7 +158,8 @@ def _classify_risk(user_id: str) -> dict[str, Any]:
                     risk_factors.append(factor)
                     weights.append(weight)
                     features.append(1.0)
-        score = min(100.0, float(_rust_predict_linear(weights, features))) if weights else 0.0
+        # py_predict_linear(features, weights, intercept); no separate intercept.
+        score = min(100.0, float(_rust_predict_linear(features, weights, 0.0))) if weights else 0.0
     else:
         score = 0.0
         for category, factor, threshold, below, weight in _RISK_RULES:
@@ -197,7 +198,8 @@ def _linear_trend(values: list[float]) -> tuple[float, str]:
     n = len(values)
     xs = [float(i) for i in range(n)]
     if _HAS_RUST:
-        slope = float(_rust_linear_slope(xs, values))
+        # py_linear_slope(values) — x is the implicit 0..n-1 index.
+        slope = float(_rust_linear_slope(values))
     else:
         mean_x = sum(xs) / n
         mean_y = sum(values) / n

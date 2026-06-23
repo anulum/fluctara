@@ -366,6 +366,7 @@ class TemporalEngine:
         self,
         signal_name: str,
         segment_len: int = 256,
+        overlap: float = 0.5,
     ) -> list[tuple[float, float]] | None:
         """Welch's periodogram (frequencies, power density). Rust path: py_welch_psd."""
         buf = self._buffers.get(signal_name)
@@ -376,7 +377,8 @@ class TemporalEngine:
         values = list(buf.values)
         ts = list(buf.timestamps)
         sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
-        freqs, powers = _rust_welch_psd(values, sr, segment_len)
+        # py_welch_psd(signal, sample_rate, segment_len, overlap) — 50% overlap.
+        freqs, powers = _rust_welch_psd(values, sr, segment_len, overlap)
         return list(zip(freqs, powers, strict=True))
 
     def buffer_size(self, signal_name: str) -> int:

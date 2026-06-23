@@ -121,7 +121,8 @@ class BayesianOptimizer:
     def _ucb(self, candidate: dict[str, float], exploration: float) -> float:
         mean, var = self._predict(candidate)
         if _HAS_RUST:
-            return float(_rust_ucb(mean, exploration, var))
+            # py_ucb_score(mean, exploration, variance, eps); eps matches the floor.
+            return float(_rust_ucb(mean, exploration, var, 0.01))
         return mean + exploration * math.sqrt(var + 0.01)
 
     def _distance(self, a: dict[str, float], b: dict[str, float]) -> float:

@@ -113,10 +113,10 @@ class BiometricsEngine:
         return float(_rust_permutation_entropy(signal, order, delay))
 
     @staticmethod
-    def classify_artifact(signal: list[float]) -> str:
-        """EEG artifact classification. Rust path: py_classify_artifact."""
+    def classify_artifact(signal: list[float], sample_rate: float = 256.0) -> str:
+        """EEG artifact classification. Rust path: py_classify_artifact(signal, sr)."""
         _require_rust("classify_artifact")
-        return str(_rust_classify_artifact(signal))
+        return str(_rust_classify_artifact(signal, sample_rate))
 
     @staticmethod
     def heart_brain_coherence(hrv: list[float], eeg_alpha: list[float]) -> float:

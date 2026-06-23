@@ -52,7 +52,9 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
     if _HAS_RUST:
         w_vec = list(weights_map.values())
         f_vec = [features.get(k, 5.0) for k in weights_map]
-        score = 5.0 + float(_rust_predict_linear(w_vec, f_vec))
+        # py_predict_linear(features, weights, intercept); the 5.0 baseline is
+        # applied below, so the intercept passed to Rust is 0.0.
+        score = 5.0 + float(_rust_predict_linear(f_vec, w_vec, 0.0))
     else:
         score = 5.0  # neutral baseline
         for feature_name, weight in weights_map.items():
@@ -73,7 +75,7 @@ def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]
     if _HAS_RUST:
         w_vec = list(weights_map.values())
         f_vec = [indicators.get(k, 5.0) for k in weights_map]
-        raw = float(_rust_predict_linear(w_vec, f_vec))
+        raw = float(_rust_predict_linear(f_vec, w_vec, 0.0))
     else:
         raw = 0.0
         for name, weight in weights_map.items():

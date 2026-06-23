@@ -218,7 +218,7 @@ class TestRustDelegation:
         monkeypatch.setattr(adaptive_module, "_rust_dist", lambda a, b, spans: 0.5, raising=False)
         monkeypatch.setattr(adaptive_module, "_rust_idp", lambda obs: (0.7, 0.2), raising=False)
         monkeypatch.setattr(
-            adaptive_module, "_rust_ucb", lambda mean, expl, var: 9.9, raising=False
+            adaptive_module, "_rust_ucb", lambda mean, expl, var, eps: 9.9, raising=False
         )
         opt = self._seed()
         assert opt._ucb({"x": 4.0, "y": 40.0}, 0.2) == 9.9
