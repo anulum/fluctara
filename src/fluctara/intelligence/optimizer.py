@@ -91,17 +91,24 @@ class UCBOptimizer:
         self._counts: dict[int, int] = defaultdict(int)
         self._rewards: dict[int, float] = defaultdict(float)
         self._total = 0
+        # Honest phase of the last suggestion: "exploration" while still
+        # gathering outcomes (random / unvisited arms) vs "ucb" once every arm
+        # has data and the upper-confidence-bound acquisition drives the choice.
+        self.last_phase = "exploration"
 
     def suggest(self) -> dict[str, float]:
         self._total += 1
         if self._total <= self._n:
+            self.last_phase = "exploration"
             return _random_params()
 
         # Check for unvisited arms first
         for i in range(self._n):
             if self._counts[i] == 0:
+                self.last_phase = "exploration"
                 return _indexed_params(i, self._n)
 
+        self.last_phase = "ucb"
         if _HAS_RUST:
             arms = [(self._rewards[i] / self._counts[i], self._counts[i]) for i in range(self._n)]
             best_idx = _rust_ucb1(arms, self._total)
@@ -168,13 +175,23 @@ class ProtocolOptimizer:
         if key not in self._ucb:
             self._ucb[key] = UCBOptimizer()
         profile = self.get_profile(user_id)
-        params = self._ucb[key].suggest()
+        optimizer = self._ucb[key]
+        params = optimizer.suggest()
         params["modulation_depth"] *= profile.preferred_intensity
         confidence = min(0.95, 0.3 + 0.05 * profile.session_count)
+        if optimizer.last_phase == "ucb":
+            rationale = (
+                f"UCB1-optimised for {goal.value} over {profile.session_count} prior sessions"
+            )
+        else:
+            rationale = (
+                f"Exploring {goal.value} (cold-start): randomised proposal while gathering "
+                f"outcomes, {profile.session_count} prior sessions so far"
+            )
         return OptimizationResult(
             params={k: round(v, 3) for k, v in params.items()},
             confidence=round(confidence, 3),
-            rationale=f"UCB-optimized for {goal.value}, {profile.session_count} prior sessions",
+            rationale=rationale,
         )
 
     def adapt_realtime(self, biometric_state: np.ndarray) -> dict[str, float]:

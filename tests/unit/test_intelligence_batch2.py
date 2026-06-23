@@ -180,7 +180,27 @@ def test_protocol_optimizer_optimize():
     result = opt.optimize("u1", OptimizationGoal.MAXIMIZE_ENTRAINMENT)
     assert result.params
     assert 0 < result.confidence < 1.0
-    assert "UCB-optimized" in result.rationale
+    # A fresh optimiser is in the cold-start exploration phase: the rationale
+    # must say so honestly, not claim "UCB-optimised" before any outcome exists.
+    assert "Exploring" in result.rationale
+    assert "cold-start" in result.rationale
+
+
+def test_ucb_optimizer_transitions_from_exploration_to_ucb():
+    # The bandit explores (random / unvisited arms) until every arm has an
+    # outcome, then the UCB1 acquisition drives the choice. last_phase reports
+    # the real phase honestly.
+    from fluctara.intelligence.optimizer import UCBOptimizer
+
+    opt = UCBOptimizer(n_candidates=5)
+    assert opt.last_phase == "exploration"
+    # Feed each suggestion straight back so every arm accrues a count.
+    for _ in range(40):
+        params = opt.suggest()
+        opt.update(params, reward=0.7)
+    # After exhausting the random + unvisited-arm phases, suggestions are UCB1.
+    opt.suggest()
+    assert opt.last_phase == "ucb"
 
 
 def test_protocol_optimizer_record_outcome():
