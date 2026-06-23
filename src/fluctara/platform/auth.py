@@ -59,8 +59,17 @@ def verify_token(token: str, secret: str) -> dict[str, Any] | None:
         payload_b64 += "=" * padding
     try:
         payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-    except (json.JSONDecodeError, Exception):
+    except (ValueError, TypeError):
+        # ValueError covers json.JSONDecodeError and base64 binascii.Error.
         return None
-    if payload.get("exp", 0) < time.time():
+    if not isinstance(payload, dict):
         return None
-    return {"user_id": payload["sub"], "exp": payload["exp"]}
+    sub = payload.get("sub")
+    exp = payload.get("exp")
+    # A signed-but-malformed payload (missing/wrong-typed claims) is rejected as
+    # invalid (→ 401), never raised as a KeyError (→ 500).
+    if not isinstance(sub, str) or not isinstance(exp, int | float):
+        return None
+    if exp < time.time():
+        return None
+    return {"user_id": sub, "exp": exp}

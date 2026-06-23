@@ -67,7 +67,7 @@ async def complete_checkout(session_id: str) -> Any:
     engine = _get_engine()
     sub = engine.complete_checkout(session_id)
     if not sub:
-        return {"error": "Invalid or already completed session"}
+        raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     return {
         "subscription_id": sub.subscription_id,
         "tier": sub.tier,

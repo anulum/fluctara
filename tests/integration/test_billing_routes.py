@@ -340,8 +340,8 @@ def test_invalid_interval_rejected():
 def test_complete_invalid_session():
     c = _fresh_client()
     r = _complete(c, "nonexistent_session_id")
-    assert r.status_code == 200
-    assert "error" in r.json()
+    assert r.status_code == 404
+    assert "detail" in r.json()
 
 
 def test_complete_already_completed():
@@ -350,5 +350,5 @@ def test_complete_already_completed():
     _complete(c, sid)
 
     r = _complete(c, sid)
-    assert r.status_code == 200
-    assert "error" in r.json()
+    assert r.status_code == 404
+    assert "detail" in r.json()

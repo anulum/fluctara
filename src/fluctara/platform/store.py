@@ -155,6 +155,11 @@ class UserStore:
         return [_row_to_user(r) for r in rows]
 
     def close(self) -> None:
+        if self._in_memory:
+            self._shared_conn.close()
+            return
+        # File store: only this thread's connection is reachable via the
+        # thread-local; other threads close their own on teardown.
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()

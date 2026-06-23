@@ -59,6 +59,23 @@ def test_malformed_payload_passing_hmac_returns_none():
     assert verify_token(f"{bad_payload}.{sig}", secret) is None
 
 
+def _signed(payload: object, secret: str = "secret") -> str:
+    raw = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    sig = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
+    return f"{raw}.{sig}"
+
+
+def test_signed_payload_missing_or_wrong_claims_returns_none():
+    # Valid base64/JSON with a correct signature but malformed claims must be
+    # rejected (401), never raise a KeyError (500).
+    now = int(time.time()) + 3600
+    assert verify_token(_signed({"exp": now}), "secret") is None  # no sub
+    assert verify_token(_signed({"sub": "u"}), "secret") is None  # no exp
+    assert verify_token(_signed({"sub": 123, "exp": now}), "secret") is None  # sub not str
+    assert verify_token(_signed({"sub": "u", "exp": "soon"}), "secret") is None  # exp not num
+    assert verify_token(_signed(["not", "a", "dict"]), "secret") is None  # not an object
+
+
 def test_payload_needing_no_base64_padding():
     # Exercise the no-padding branch: build a token whose base64 payload length
     # is already a multiple of four, so verify_token skips padding restoration.

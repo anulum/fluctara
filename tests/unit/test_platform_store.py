@@ -94,6 +94,12 @@ class TestFileBackedStore:
         assert store.get_by_email("a@b.com").id == u.id
         store.close()
 
+    def test_close_in_memory_store_does_not_raise(self):
+        # In-memory stores have no thread-local; close() used to AttributeError.
+        store = UserStore()  # :memory:
+        store.create_user("a@b.com", "Alice", "pass")
+        store.close()
+
 
 class TestPlatformStorePerformance:
     """User lookup runs on every request (create is PBKDF2-bound)."""
