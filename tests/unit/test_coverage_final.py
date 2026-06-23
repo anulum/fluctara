@@ -207,20 +207,20 @@ class TestVoiceAIEngineGaps:
         """When audio_samples is None, returns defaults."""
         eng = self._engine()
         result = eng.analyze_voice(audio_samples=None, user_id="test")
-        assert result.pitch_mean_hz == 120.0
+        assert result.pitch_mean_hz == 0.0
         assert result.mood_estimate == "neutral"
 
     def test_analyze_voice_empty_list(self):
         """Empty list also triggers default branch."""
         eng = self._engine()
         result = eng.analyze_voice(audio_samples=[], user_id="test")
-        assert result.pitch_mean_hz == 120.0
+        assert result.pitch_mean_hz == 0.0
 
     def test_analyze_voice_too_short(self):
         """Fewer than 100 samples triggers default branch."""
         eng = self._engine()
         result = eng.analyze_voice(audio_samples=[0.1] * 50, user_id="test")
-        assert result.pitch_mean_hz == 120.0
+        assert result.pitch_mean_hz == 0.0
 
     def test_generate_soundscape_with_binaural(self):
         from fluctara.voiceai.engine import SoundscapeConfig

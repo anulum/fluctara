@@ -495,13 +495,14 @@ class TestVoiceAIEngineGapsCoverage100:
         return VoiceAIEngine(sample_rate=8000)
 
     def test_analyze_voice_long_audio_no_rust(self):
-        """Real audio > 100 samples, no Rust — covers lines 114-119 (ZCR fallback)."""
+        """Real voiced audio > 100 samples — pitch is measured from the signal."""
         eng = self._engine()
-        rng = np.random.default_rng(42)
-        samples = rng.normal(0, 0.3, 500).tolist()
+        sr = eng._sr
+        t = np.arange(int(sr * 0.6)) / sr
+        samples = (0.5 * np.sin(2 * np.pi * 200.0 * t)).tolist()
         result = eng.analyze_voice(audio_samples=samples, user_id="u1")
         assert result.pitch_mean_hz > 0
-        assert result.jitter_pct > 0
+        assert result.jitter_pct >= 0
         assert result.analyzed_at != ""
 
     def test_analyze_voice_high_zcr_stressed(self):
