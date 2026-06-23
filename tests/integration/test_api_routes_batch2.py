@@ -125,15 +125,15 @@ class TestFederatedRoutes:
         # FedAvg must weight by sample count: a zero-sample participant
         # contributes nothing, so the aggregate equals the one real update — not
         # the old buggy [1.9, 1.9] from giving the zero-sample update weight 1.
-        a = client.post(
-            "/api/v1/federated/participants", json={"display_name": "A"}
-        ).json()["participant_id"]
-        b = client.post(
-            "/api/v1/federated/participants", json={"display_name": "B"}
-        ).json()["participant_id"]
-        eid = client.post(
-            "/api/v1/federated/experiments", json={"name": "agg"}
-        ).json()["experiment_id"]
+        a = client.post("/api/v1/federated/participants", json={"display_name": "A"}).json()[
+            "participant_id"
+        ]
+        b = client.post("/api/v1/federated/participants", json={"display_name": "B"}).json()[
+            "participant_id"
+        ]
+        eid = client.post("/api/v1/federated/experiments", json={"name": "agg"}).json()[
+            "experiment_id"
+        ]
         rid = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start").json()["round_id"]
         client.post(
             f"/api/v1/federated/rounds/{rid}/submit",
@@ -149,9 +149,7 @@ class TestFederatedRoutes:
 
     def test_not_found_returns_404(self, client):
         # Not-found cases match the GET siblings (404), not a 400.
-        assert (
-            client.post("/api/v1/federated/experiments/nope/rounds/start").status_code == 404
-        )
+        assert client.post("/api/v1/federated/experiments/nope/rounds/start").status_code == 404
         assert client.post("/api/v1/federated/rounds/nope/aggregate").status_code == 404
         assert (
             client.post(
@@ -162,15 +160,15 @@ class TestFederatedRoutes:
         )
 
     def test_aggregate_all_zero_samples_is_unweighted_mean(self, client):
-        a = client.post(
-            "/api/v1/federated/participants", json={"display_name": "A"}
-        ).json()["participant_id"]
-        b = client.post(
-            "/api/v1/federated/participants", json={"display_name": "B"}
-        ).json()["participant_id"]
-        eid = client.post(
-            "/api/v1/federated/experiments", json={"name": "agg2"}
-        ).json()["experiment_id"]
+        a = client.post("/api/v1/federated/participants", json={"display_name": "A"}).json()[
+            "participant_id"
+        ]
+        b = client.post("/api/v1/federated/participants", json={"display_name": "B"}).json()[
+            "participant_id"
+        ]
+        eid = client.post("/api/v1/federated/experiments", json={"name": "agg2"}).json()[
+            "experiment_id"
+        ]
         rid = client.post(f"/api/v1/federated/experiments/{eid}/rounds/start").json()["round_id"]
         for pid, w in ((a, 2.0), (b, 4.0)):
             client.post(
