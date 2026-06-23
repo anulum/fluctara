@@ -78,11 +78,14 @@ jobs:
         run: |
           . .venv/bin/activate
           maturin develop --release -m fluctara-rs/crates/fluctara-python/Cargo.toml
-      - name: Run Rust-path tests
+      - name: Run full suite against the Rust extension
+        # The whole suite runs with the compiled extension present (the
+        # production config), not a keyword subset — a narrow -k filter let
+        # wrong-arity Rust call sites (predict/risk/welch/artifact) ship green.
         run: |
           . .venv/bin/activate
-          pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/ -k "rust or scpn or evs or entrainment or ssgf or biometrics or audio"
-        timeout-minutes: 15
+          pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/
+        timeout-minutes: 25
 
   security-rust:
     runs-on: ubuntu-latest
