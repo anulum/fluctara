@@ -47,6 +47,15 @@ class PersistentEngineMixin:
         self._db: Session | None = db
         self._mem: dict[str, dict[str, Any]] = {}
 
+    def _commit(self) -> None:
+        """Commit, rolling back on failure so the session stays usable mid-request."""
+        assert self._db is not None
+        try:
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
+
     def _store(
         self,
         entity_type: str,
@@ -77,7 +86,7 @@ class PersistentEngineMixin:
                     data_json=json.dumps(data, default=str),
                 )
                 self._db.add(row)
-            self._db.commit()
+            self._commit()
         else:
             key = f"{entity_type}:{entity_id}"
             self._mem[key] = data
@@ -113,7 +122,7 @@ class PersistentEngineMixin:
             if row is None:
                 return False
             self._db.delete(row)
-            self._db.commit()
+            self._commit()
             return True
         key = f"{entity_type}:{entity_id}"
         return self._mem.pop(key, None) is not None

@@ -59,6 +59,19 @@ def test_delete(db: Session):
     assert repo.get(user.id) is None
 
 
+def test_failed_commit_rolls_back_and_keeps_session_usable(db: Session):
+    from sqlalchemy.exc import IntegrityError
+
+    repo = UserRepository(db)
+    repo.create(User(email="dup@t.com", display_name="First", password_hash="h"))
+    # A duplicate email violates the unique constraint → IntegrityError on commit.
+    with pytest.raises(IntegrityError):
+        repo.create(User(email="dup@t.com", display_name="Second", password_hash="h"))
+    # Without the rollback the session would be poisoned; a fresh create must work.
+    later = repo.create(User(email="fresh@t.com", display_name="Third", password_hash="h"))
+    assert repo.get(later.id) is not None
+
+
 def test_delete_nonexistent(db: Session):
     repo = UserRepository(db)
     assert repo.delete("nope") is False

@@ -41,14 +41,22 @@ class BaseRepository(Generic[T]):
         )
         return results
 
+    def _commit(self) -> None:
+        """Commit, rolling back on failure so the session is reusable."""
+        try:
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
     def create(self, entity: T) -> T:
         self.db.add(entity)
-        self.db.commit()
+        self._commit()
         self.db.refresh(entity)
         return entity
 
     def update(self, entity: T) -> T:
-        self.db.commit()
+        self._commit()
         self.db.refresh(entity)
         return entity
 
@@ -57,5 +65,5 @@ class BaseRepository(Generic[T]):
         if entity is None:
             return False
         self.db.delete(entity)
-        self.db.commit()
+        self._commit()
         return True
