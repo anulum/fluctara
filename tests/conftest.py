@@ -21,10 +21,40 @@ if str(SRC_PATH) not in sys.path:
     # Keep tests importable even if the repo was moved after the venv was created.
     sys.path.insert(0, str(SRC_PATH))
 
+import fluctara.audio.engine as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token  # noqa: E402
 from fluctara.server import _AUTH_SECRET, create_app  # noqa: E402
 
 _TEST_TOKEN = create_token("test_user", _AUTH_SECRET)
+
+# Some legacy coverage tests swap fluctara.audio.engine's module-level Rust
+# generator classes with fakes and restore only _HAS_RUST — leaving the fakes in
+# place leaks into later tests (e.g. the chaos routes, whose Rust path then hits a
+# fake lacking generate_chaos_modulated). Snapshot the import-time hooks once and
+# restore them after every test so this whole class of leak cannot occur.
+_AUDIO_ENGINE_HOOKS = (
+    "_HAS_RUST",
+    "RustBinauralGenerator",
+    "RustIsochronicGenerator",
+    "RustSpatialProcessor",
+    "RustNoiseGenerator",
+    "RustMultiCarrierMixer",
+    "RustChaosEngine",
+    "RustGenerativeEngine",
+)
+_AUDIO_ENGINE_ORIGINALS = {
+    name: getattr(_audio_engine, name)
+    for name in _AUDIO_ENGINE_HOOKS
+    if hasattr(_audio_engine, name)
+}
+
+
+@pytest.fixture(autouse=True)
+def _restore_audio_engine_hooks():
+    yield
+    for name, value in _AUDIO_ENGINE_ORIGINALS.items():
+        if getattr(_audio_engine, name, None) is not value:
+            setattr(_audio_engine, name, value)
 
 
 def make_authed_client(app=None):
