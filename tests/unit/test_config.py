@@ -8,7 +8,12 @@
 
 from __future__ import annotations
 
-from fluctara.config import DEFAULT_CORS_ORIGINS, FluctaraConfig, load_config
+from fluctara.config import (
+    DEFAULT_CORS_ORIGINS,
+    FluctaraConfig,
+    load_config,
+    sibling_db_path,
+)
 
 
 def test_defaults():
@@ -51,3 +56,19 @@ def test_cors_origins_default_when_empty(monkeypatch):
     monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
     cfg = load_config()
     assert cfg.cors_origins == DEFAULT_CORS_ORIGINS
+
+
+def test_sibling_db_path_in_memory_when_unset(monkeypatch):
+    monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
+    assert sibling_db_path("outcomes.db") == ":memory:"
+
+
+def test_sibling_db_path_explicit_in_memory(monkeypatch):
+    monkeypatch.setenv("FLUCTARA_DB_PATH", ":memory:")
+    assert sibling_db_path("auth.db") == ":memory:"
+
+
+def test_sibling_db_path_beside_orm_database(monkeypatch):
+    monkeypatch.setenv("FLUCTARA_DB_PATH", "/opt/fluctara/data/fluctara.db")
+    assert sibling_db_path("outcomes.db") == "/opt/fluctara/data/outcomes.db"
+    assert sibling_db_path("auth.db") == "/opt/fluctara/data/auth.db"

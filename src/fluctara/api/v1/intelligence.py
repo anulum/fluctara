@@ -65,8 +65,11 @@ def _lazy_tracker() -> OutcomeTracker:
     global _tracker
     if _tracker is None:
         from fluctara.clinical.outcomes import OutcomeTracker
+        from fluctara.config import sibling_db_path
 
-        _tracker = OutcomeTracker()
+        # Persist outcomes beside the ORM database so /recommend and /insights
+        # retain history across restarts (in-memory only in dev/test).
+        _tracker = OutcomeTracker(sibling_db_path("outcomes.db"))
     return _tracker
 
 

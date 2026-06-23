@@ -11,6 +11,21 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def sibling_db_path(filename: str) -> str:
+    """A SQLite file beside the ORM database, or ``:memory:`` in dev/test.
+
+    Auxiliary stores (auth credentials, outcome history, …) live next to the
+    main ORM database identified by ``FLUCTARA_DB_PATH``. With no path set —
+    the dev/test default — they stay in-memory so each process is isolated.
+    """
+    base_db = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
+    if base_db == ":memory:":
+        return ":memory:"
+    return str(Path(base_db).parent / filename)
+
 
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
