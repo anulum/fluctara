@@ -147,6 +147,20 @@ class TestFederatedRoutes:
         assert r.status_code == 200
         assert r.json()["global_weights"] == [1.0, 1.0]
 
+    def test_not_found_returns_404(self, client):
+        # Not-found cases match the GET siblings (404), not a 400.
+        assert (
+            client.post("/api/v1/federated/experiments/nope/rounds/start").status_code == 404
+        )
+        assert client.post("/api/v1/federated/rounds/nope/aggregate").status_code == 404
+        assert (
+            client.post(
+                "/api/v1/federated/rounds/nope/submit",
+                json={"participant_id": "x", "weights": [1.0]},
+            ).status_code
+            == 404
+        )
+
     def test_aggregate_all_zero_samples_is_unweighted_mean(self, client):
         a = client.post(
             "/api/v1/federated/participants", json={"display_name": "A"}

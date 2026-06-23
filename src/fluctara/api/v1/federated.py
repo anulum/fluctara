@@ -163,9 +163,9 @@ async def get_experiment(eid: str) -> Any:
 @router.post("/experiments/{eid}/join")
 async def join_experiment(eid: str, participant_id: str = Query(...)) -> Any:
     if eid not in _experiments:
-        raise HTTPException(400, "Experiment not found")
+        raise HTTPException(404, "Experiment not found")
     if participant_id not in _participants:
-        raise HTTPException(400, "Participant not found")
+        raise HTTPException(404, "Participant not found")
     _experiments[eid]["participants"].append(participant_id)
     return {"joined": True, "experiment_id": eid}
 
@@ -173,7 +173,7 @@ async def join_experiment(eid: str, participant_id: str = Query(...)) -> Any:
 @router.post("/experiments/{eid}/rounds/start")
 async def start_round(eid: str) -> Any:
     if eid not in _experiments:
-        raise HTTPException(400, "Experiment not found")
+        raise HTTPException(404, "Experiment not found")
     rid = uuid.uuid4().hex[:12]
     rnd: dict[str, Any] = {
         "round_id": rid,
@@ -190,9 +190,9 @@ async def start_round(eid: str) -> Any:
 @router.post("/rounds/{rid}/submit")
 async def submit_update(rid: str, req: RoundSubmit) -> Any:
     if rid not in _rounds:
-        raise HTTPException(400, "Round not found")
+        raise HTTPException(404, "Round not found")
     if req.participant_id not in _participants:
-        raise HTTPException(400, "Participant not found")
+        raise HTTPException(404, "Participant not found")
     _rounds[rid]["submissions"].append(
         {
             "participant_id": req.participant_id,
@@ -206,7 +206,7 @@ async def submit_update(rid: str, req: RoundSubmit) -> Any:
 @router.post("/rounds/{rid}/aggregate")
 async def aggregate_round(rid: str) -> Any:
     if rid not in _rounds:
-        raise HTTPException(400, "Round not found")
+        raise HTTPException(404, "Round not found")
     subs = _rounds[rid]["submissions"]
     if not subs:
         raise HTTPException(400, "No submissions to aggregate")
