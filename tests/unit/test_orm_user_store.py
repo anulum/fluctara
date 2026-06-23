@@ -56,6 +56,17 @@ class TestORMUserStore:
         u = store.create_user("a@b.com", "Alice", "pass")
         assert store.update_preferences(u.id, {"theme": "dark"}) is not None
 
+    def test_update_preferences_persists_and_merges(self):
+        store = _store()
+        u = store.create_user("p@b.com", "Pat", "pass")
+        assert store.get_user(u.id).preferences == {}
+        store.update_preferences(u.id, {"theme": "dark", "volume": 0.8})
+        # A fresh read returns the saved prefs (the old code discarded them).
+        assert store.get_user(u.id).preferences == {"theme": "dark", "volume": 0.8}
+        # A second update merges rather than replacing.
+        store.update_preferences(u.id, {"volume": 0.5})
+        assert store.get_user(u.id).preferences == {"theme": "dark", "volume": 0.5}
+
     def test_delete_user(self):
         store = _store()
         u = store.create_user("a@b.com", "Alice", "pass")

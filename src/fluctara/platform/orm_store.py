@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from fluctara.db.models import Profile as ProfileORM
 from fluctara.db.models import User as UserORM
 from fluctara.platform.models import User
 from fluctara.platform.store import _verify_hash, hash_password
@@ -24,7 +25,7 @@ def _orm_to_user(row: UserORM) -> User:
         email=row.email,
         display_name=row.display_name,
         created_at=row.created_at.isoformat() if row.created_at else "",
-        preferences={},
+        preferences=dict(row.profile.preferences or {}) if row.profile else {},
     )
 
 
@@ -66,8 +67,17 @@ class ORMUserStore:
         row = self._db.get(UserORM, user_id)
         if row is None:
             return None
-        # Store prefs in profile if exists, otherwise no-op for now
+        profile = row.profile
+        if profile is None:
+            profile = ProfileORM(user_id=row.id)
+            self._db.add(profile)
+        # Merge into existing prefs; reassign a new dict so SQLAlchemy marks the
+        # JSON column dirty (in-place mutation is not tracked).
+        merged = dict(profile.preferences or {})
+        merged.update(prefs)
+        profile.preferences = merged
         self._db.commit()
+        self._db.refresh(row)
         return _orm_to_user(row)
 
     def delete_user(self, user_id: str) -> bool:
