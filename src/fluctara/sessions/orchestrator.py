@@ -491,7 +491,9 @@ class SessionOrchestrator:
             if self._recommender is not None:
                 outcomes = self._outcome_tracker.list_recent(5)
                 recs = self._recommender.recommend(outcomes)
-                insights = self._recommender.session_insights(outcome)
+                # Merge — reassigning here dropped the evs_trend / chakra / lazarus
+                # / circadian / wellness / spaceweather / xp insights built above.
+                insights.update(self._recommender.session_insights(outcome))
 
         self._state = SessionState.COMPLETE
         return {

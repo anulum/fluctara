@@ -562,6 +562,26 @@ def test_finalize_temporal_evs_trend():
     assert "evs_trend" in summary["insights"]
 
 
+def test_finalize_merges_internal_and_recommender_insights():
+    # With a recommender present, finalize used to *reassign* the insights dict,
+    # discarding subsystem keys built earlier (here evs_trend). Both the internal
+    # key and the recommender's keys must survive the merge.
+    orch = SessionOrchestrator()
+    temporal = MagicMock()
+    temporal.ingest = MagicMock()
+    temporal.detect_trend = MagicMock(return_value={"slope": 0.3, "direction": "up"})
+    summary = _run_full_session(
+        orch,
+        temporal=temporal,
+        outcome_tracker=_mock_outcome_tracker(),
+        recommender=_mock_recommender(),
+    )
+    assert summary["state"] == "complete"
+    assert "evs_trend" in summary["insights"]  # built before the recommender step
+    assert "strengths" in summary["insights"]  # merged in from the recommender
+    assert len(summary["recommendations"]) > 0
+
+
 def test_finalize_atlas_chakra_insights():
     orch = SessionOrchestrator()
     atlas = MagicMock()
