@@ -375,16 +375,18 @@ def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
     assert max(float(np.max(np.abs(buf))) for buf in channels.values()) <= 0.8 + 1e-6
 
 
-def test_audio_engine_requires_rust_only_for_rust_exclusive_generators(
+def test_audio_engine_generate_chaos_has_numpy_floor(
     monkeypatch: pytest.MonkeyPatch,
 ):
     from fluctara.audio import engine as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-    engine = AudioEngine()
+    engine = AudioEngine(8000)
 
-    with pytest.raises(RuntimeError, match="fluctara_engine not available"):
-        engine.generate_chaos(ChaosParams(), 0.1)
+    # generate_chaos used to require Rust; it now has a NumPy floor.
+    signal = engine.generate_chaos(ChaosParams(), 0.1)
+    assert len(signal) == 800
+    assert np.all(np.isfinite(signal))
 
 
 class TestPythonHelpers:
@@ -617,17 +619,21 @@ class TestAudioEngineGuards:
         with pytest.raises(RuntimeError, match="maturin"):
             _require_rust()
 
-    def test_rust_exclusive_methods_raise_without_rust(self, monkeypatch):
+    def test_chaos_generators_have_numpy_floor_without_rust(self, monkeypatch):
+        # binaural/isochronic chaos now run on the NumPy floor; only the ONNX
+        # generative soundscape remains Rust-exclusive.
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        engine = AudioEngine(8000)
+        left, right = engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.1)
+        assert len(left) == 800 and len(right) == 800
+        mono = engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.1)
+        assert len(mono) == 800
+
+    def test_ai_soundscape_still_requires_rust(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
         engine = AudioEngine()
-        calls = (
-            lambda: engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.1),
-            lambda: engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.1),
-            lambda: engine.ai_soundscape(GenerativeParams(model_path="x"), 400.0, 10.0, 0.1),
-        )
-        for call in calls:
-            with pytest.raises(RuntimeError, match="fluctara_engine not available"):
-                call()
+        with pytest.raises(RuntimeError, match="fluctara_engine not available"):
+            engine.ai_soundscape(GenerativeParams(model_path="x"), 400.0, 10.0, 0.1)
 
 
 class TestWavMonoAndPerformance:

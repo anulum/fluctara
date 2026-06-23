@@ -303,20 +303,33 @@ class AudioEngine:
         return _python_spatialize(np.asarray(mono, dtype=np.float32), params, self.sample_rate)
 
     def generate_chaos(self, params: ChaosParams, duration_s: float) -> np.ndarray:
+        n = self._num_samples(duration_s)
         if not _HAS_RUST:
-            raise RuntimeError("fluctara_engine not available")
+            from fluctara.audio import chaos as chaos_floor
+
+            return chaos_floor.chaos_modulation(
+                params.attractor_type, params.dt, params.initial_state, n
+            )
         engine = RustChaosEngine(params.attractor_type, params.dt)
         if params.initial_state:
             engine.set_state(*params.initial_state)
-        return np.array(
-            engine.generate_modulation(int(self.sample_rate * duration_s)), dtype=np.float32
-        )
+        return np.array(engine.generate_modulation(n), dtype=np.float32)
 
     def binaural_chaos(
         self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> tuple[np.ndarray, np.ndarray]:
         if not _HAS_RUST:
-            raise RuntimeError("fluctara_engine not available")
+            from fluctara.audio import chaos as chaos_floor
+
+            n = self._num_samples(duration_s)
+            mod_amp = chaos_floor.chaos_amplitude(
+                chaos.attractor_type, chaos.dt, chaos.initial_state, params.amplitude, intensity, n
+            )
+            t = np.arange(n, dtype=np.float64) / float(self.sample_rate)
+            phase = float(params.phase_offset)
+            left = mod_amp * np.sin(2.0 * np.pi * params.carrier_hz * t + phase)
+            right = mod_amp * np.sin(2.0 * np.pi * (params.carrier_hz + params.beat_hz) * t + phase)
+            return left.astype(np.float32), right.astype(np.float32)
         engine = RustBinauralGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
         if chaos.initial_state:
@@ -336,7 +349,25 @@ class AudioEngine:
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> np.ndarray:
         if not _HAS_RUST:
-            raise RuntimeError("fluctara_engine not available")
+            from fluctara.audio import chaos as chaos_floor
+
+            n = self._num_samples(duration_s)
+            mod_amp = chaos_floor.chaos_amplitude(
+                chaos.attractor_type, chaos.dt, chaos.initial_state, params.amplitude, intensity, n
+            )
+            # carrier × pulse envelope at unit amplitude, then per-sample chaos gain.
+            base = _python_isochronic(
+                IsochronicParams(
+                    carrier_hz=params.carrier_hz,
+                    pulse_hz=params.pulse_hz,
+                    amplitude=1.0,
+                    duty_cycle=params.duty_cycle,
+                    edge_samples=params.edge_samples,
+                ),
+                n,
+                self.sample_rate,
+            )
+            return (mod_amp * base.astype(np.float64)).astype(np.float32)
         engine = RustIsochronicGenerator(self.sample_rate)
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
         if chaos.initial_state:
