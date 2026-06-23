@@ -39,21 +39,36 @@ class TestVoiceAIEngine:
         self.engine = VoiceAIEngine(sample_rate=4410)
 
     def test_analyze_voice_no_samples(self):
+        # No audio → honest "no measurement" zeros, never an invented pitch.
         result = self.engine.analyze_voice()
         assert isinstance(result, VoiceBiomarkerResult)
-        assert result.pitch_mean_hz == 120.0
+        assert result.pitch_mean_hz == 0.0
+        assert result.jitter_pct == 0.0
+        assert result.shimmer_pct == 0.0
+        assert result.speaking_rate_sps == 0.0
+        assert result.pause_ratio == 0.0
         assert result.mood_estimate == "neutral"
 
     def test_analyze_voice_short_samples(self):
+        # Too short to contain a pitch period → zeros, not a fabricated default.
         result = self.engine.analyze_voice(audio_samples=[0.1, 0.2, 0.3])
-        assert result.pitch_mean_hz == 120.0
+        assert result.pitch_mean_hz == 0.0
 
-    def test_analyze_voice_with_samples(self):
-        rng = np.random.default_rng(42)
-        samples = rng.normal(0, 0.3, 500).tolist()
+    def test_analyze_voice_voiced_tone_measures_pitch(self):
+        # A real 200 Hz tone is measured as ~200 Hz (within autocorrelation res).
+        sr = self.engine._sr
+        t = np.arange(int(sr * 0.6)) / sr
+        samples = (0.5 * np.sin(2 * np.pi * 200.0 * t)).tolist()
         result = self.engine.analyze_voice(audio_samples=samples, user_id="u1")
-        assert result.pitch_mean_hz > 0
+        assert 180.0 <= result.pitch_mean_hz <= 220.0
         assert result.analyzed_at != ""
+
+    def test_analyze_voice_noise_is_unvoiced(self):
+        # White noise has no fundamental → measured pitch is zero, not invented.
+        rng = np.random.default_rng(42)
+        samples = rng.normal(0, 0.3, 2000).tolist()
+        result = self.engine.analyze_voice(audio_samples=samples, user_id="u_noise")
+        assert result.pitch_mean_hz == 0.0
 
     def test_analyze_voice_high_zcr(self):
         samples = [(-1) ** i * 0.5 for i in range(500)]

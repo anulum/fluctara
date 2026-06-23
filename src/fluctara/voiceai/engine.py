@@ -17,6 +17,8 @@ from typing import Any
 
 import numpy as np
 
+from fluctara.voiceai import acoustics
+
 try:
     from fluctara_engine import (
         py_analyze_voice as _rust_analyze_voice,
@@ -98,62 +100,69 @@ class VoiceAIEngine:
     def analyze_voice(
         self, audio_samples: list[float] | None = None, user_id: str = "anon"
     ) -> VoiceBiomarkerResult:
-        """Analyze voice biomarkers from raw audio.
+        """Analyze real voice biomarkers from a raw audio buffer.
 
-        Delegates pitch/jitter/shimmer/HNR to Rust autocorrelation-based
-        analysis when the compiled extension is available, falling back to
-        ZCR heuristic otherwise.
+        Pitch/jitter/shimmer/HNR are measured by the compiled Rust extension
+        (autocorrelation) when available, else by the NumPy/SciPy floor in
+        ``acoustics`` — both are genuine measurements, neither fabricates.
+        Pitch variability, pause ratio and speaking rate are always measured
+        from the envelope via ``acoustics``. Input too short to contain a pitch
+        period yields zeros (an honest "no measurement"), never invented values.
         """
         aid = uuid.uuid4().hex[:12]
-        if audio_samples and len(audio_samples) > 100:
-            arr = np.array(audio_samples)
-            rms = float(np.sqrt(np.mean(arr**2)))
-
-            if _HAS_RUST:
-                pitch_hz, jitter_rel, shimmer_rel, hnr_val = _rust_analyze_voice(
-                    audio_samples, float(self._sr)
-                )
-                pitch_est = pitch_hz if pitch_hz is not None else 120.0
-                jitter_pct = round(jitter_rel * 100, 2)
-                shimmer_pct = round(shimmer_rel * 100, 2)
-                hnr_db = round(hnr_val, 1)
-            else:
-                zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
-                pitch_est = 100 + zcr * 300
-                jitter_pct = round(float(np.random.uniform(0.5, 3.0)), 2)
-                shimmer_pct = round(float(np.random.uniform(1.0, 5.0)), 2)
-                hnr_db = round(10 + rms * 20, 1)
-
-            zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
+        if not audio_samples or len(audio_samples) <= 100:
             result = VoiceBiomarkerResult(
                 analysis_id=aid,
-                pitch_mean_hz=round(pitch_est, 1),
-                pitch_std_hz=round(pitch_est * 0.1, 1),
-                jitter_pct=jitter_pct,
-                shimmer_pct=shimmer_pct,
-                hnr_db=hnr_db,
-                speaking_rate_sps=round(3.0 + float(np.random.uniform(-0.5, 0.5)), 1),
-                pause_ratio=round(float(np.random.uniform(0.1, 0.3)), 2),
-                stress_indicator=round(min(1.0, zcr * 2), 2),
-                fatigue_indicator=round(min(1.0, max(0, 1 - rms * 5)), 2),
-                mood_estimate="stressed" if zcr > 0.3 else "relaxed" if zcr < 0.15 else "neutral",
-                analyzed_at=datetime.now(UTC).isoformat(),
-            )
-        else:
-            result = VoiceBiomarkerResult(
-                analysis_id=aid,
-                pitch_mean_hz=120.0,
-                pitch_std_hz=12.0,
-                jitter_pct=1.5,
-                shimmer_pct=3.0,
-                hnr_db=18.0,
-                speaking_rate_sps=3.2,
-                pause_ratio=0.2,
-                stress_indicator=0.4,
-                fatigue_indicator=0.3,
                 mood_estimate="neutral",
                 analyzed_at=datetime.now(UTC).isoformat(),
             )
+            self._biomarkers.setdefault(user_id, []).append(result)
+            return result
+
+        arr = np.asarray(audio_samples, dtype=np.float64)
+        rms = float(np.sqrt(np.mean(arr**2)))
+        zcr = float(np.mean(np.abs(np.diff(np.sign(arr)))) / 2)
+
+        # Envelope-derived measures (no Rust equivalent) — always measured.
+        ac = acoustics.analyze(arr, float(self._sr))
+        pause = acoustics.pause_ratio(arr, float(self._sr))
+        rate = acoustics.speaking_rate_sps(arr, float(self._sr))
+
+        if _HAS_RUST:
+            # Fast path: Rust autocorrelation for pitch/jitter/shimmer/HNR.
+            pitch_hz, jitter_rel, shimmer_rel, hnr_val = _rust_analyze_voice(
+                audio_samples, float(self._sr)
+            )
+            pitch_mean = float(pitch_hz) if pitch_hz is not None else ac.pitch_hz
+            jitter_pct = round(jitter_rel * 100, 2)
+            shimmer_pct = round(shimmer_rel * 100, 2)
+            hnr_db = round(hnr_val, 1)
+        else:
+            pitch_mean = ac.pitch_hz
+            jitter_pct = round(ac.jitter_rel * 100, 2)
+            shimmer_pct = round(ac.shimmer_rel * 100, 2)
+            hnr_db = round(ac.hnr_db, 1)
+
+        # Perturbation of a non-existent fundamental is undefined: when no voiced
+        # pitch is found (silence / noise / non-speech), report zero voice
+        # biomarkers rather than a meaningless large jitter/shimmer.
+        if pitch_mean <= 0.0:
+            pitch_mean = jitter_pct = shimmer_pct = hnr_db = 0.0
+
+        result = VoiceBiomarkerResult(
+            analysis_id=aid,
+            pitch_mean_hz=round(pitch_mean, 1),
+            pitch_std_hz=round(ac.pitch_std_hz, 1),
+            jitter_pct=jitter_pct,
+            shimmer_pct=shimmer_pct,
+            hnr_db=hnr_db,
+            speaking_rate_sps=rate,
+            pause_ratio=pause,
+            stress_indicator=round(min(1.0, zcr * 2), 2),
+            fatigue_indicator=round(min(1.0, max(0, 1 - rms * 5)), 2),
+            mood_estimate="stressed" if zcr > 0.3 else "relaxed" if zcr < 0.15 else "neutral",
+            analyzed_at=datetime.now(UTC).isoformat(),
+        )
         self._biomarkers.setdefault(user_id, []).append(result)
         return result
 
