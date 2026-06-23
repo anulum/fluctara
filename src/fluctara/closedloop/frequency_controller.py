@@ -41,6 +41,13 @@ class FrequencyController:
     When coherence is high, allow current frequency or drift toward intent.
     """
 
+    #: Safe entrainment beat band the adapted frequency is clamped to (Hz) —
+    #: matches ClosedLoopCoordinator. The per-step delta is bounded by
+    #: ``max_delta_hz``, but the *cumulative* ``base + delta`` must never leave
+    #: this band on biometric-driven audio.
+    MIN_BEAT_HZ = 0.5
+    MAX_BEAT_HZ = 40.0
+
     def __init__(
         self,
         base_beat_hz: float = 10.0,
@@ -67,7 +74,8 @@ class FrequencyController:
 
     @property
     def current_beat_hz(self) -> float:
-        return self.base_beat_hz + self._current_delta
+        raw = self.base_beat_hz + self._current_delta
+        return max(self.MIN_BEAT_HZ, min(self.MAX_BEAT_HZ, raw))
 
     @property
     def history(self) -> list[FrequencyAdjustment]:

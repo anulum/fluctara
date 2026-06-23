@@ -60,6 +60,26 @@ class TestFrequencyController:
         assert adj1 is not None
         assert adj2 is None
 
+    def test_beat_clamped_to_safe_band_low(self):
+        # base + max negative delta would fall below the safe floor; the
+        # cumulative beat (and the recorded adjustment) must stay >= MIN_BEAT_HZ.
+        from fluctara.closedloop.frequency_controller import FrequencyController
+
+        fc = FrequencyController(base_beat_hz=1.0, max_delta_hz=5.0, min_interval_s=0.0)
+        for _ in range(10):
+            fc.update(0.0)  # drive the frequency down hard
+        assert fc.current_beat_hz >= FrequencyController.MIN_BEAT_HZ
+        assert fc.history[-1].new_beat_hz >= FrequencyController.MIN_BEAT_HZ
+
+    def test_beat_clamped_to_safe_band_high(self):
+        from fluctara.closedloop.frequency_controller import FrequencyController
+
+        fc = FrequencyController(base_beat_hz=39.0, max_delta_hz=5.0, min_interval_s=0.0)
+        for _ in range(10):
+            fc.update(1.0)  # drive the frequency up
+        assert fc.current_beat_hz <= FrequencyController.MAX_BEAT_HZ
+        assert fc.history[-1].new_beat_hz <= FrequencyController.MAX_BEAT_HZ
+
     def test_history_tracked(self):
         from fluctara.closedloop.frequency_controller import FrequencyController
 
