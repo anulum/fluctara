@@ -269,10 +269,31 @@ class TestRecommendPredict:
         r = client.get("/api/v3/scip/recommend/nonexistent")
         assert r.status_code == 404
 
-    def test_predict(self, client: TestClient) -> None:
+    def test_predict_insufficient_data(self, client: TestClient) -> None:
+        # No recorded sessions → honest null, not an invented response.
         pid = _create_patient(client)
-        r = client.get(f"/api/v3/scip/predict/{pid}/alpha_relax")
-        assert r.json()["predicted_response"] == 0.72
+        body = client.get(f"/api/v3/scip/predict/{pid}/alpha_relax").json()
+        assert body["predicted_response"] is None
+        assert body["basis"] == "insufficient_data"
+
+    def test_predict_real_from_sessions(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for pre, post in ((0.4, 0.6), (0.45, 0.62), (0.5, 0.7)):
+            client.post(
+                f"/api/v3/scip/sessions/s_{int(post * 100)}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": "alpha_relax",
+                    "pre_session_r_global": pre,
+                    "post_session_r_global": post,
+                    "duration_minutes": 20.0,
+                },
+            )
+        body = client.get(f"/api/v3/scip/predict/{pid}/alpha_relax").json()
+        # Mean within-session gain of (0.2, 0.17, 0.2) ≈ 0.19.
+        assert body["predicted_response"] == pytest.approx(0.19, abs=0.02)
+        assert body["sample_size"] == 3
+        assert body["basis"] == "protocol_pre_post_mean"
 
     def test_predict_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/scip/predict/nonexistent/x")
@@ -348,8 +369,36 @@ class TestAnalytics:
         r = client.post(
             "/api/v3/scip/analytics/compare",
             json={"cohort_a": a, "cohort_b": b, "outcome_measure": "PHQ9"},
-        )
-        assert r.json()["significant"] is True
+        ).json()
+        # No outcomes recorded → honest insufficient result, not a fake p-value.
+        assert r["significant"] is False
+        assert r["p_value"] is None
+        assert "insufficient" in r["note"]
+
+    def test_compare_real_with_recorded_outcomes(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for score in (8.0, 9.0, 7.0):
+            client.post(
+                "/api/v3/scip/outcomes/record",
+                json={"patient_id": pid, "instrument": "PHQ9", "total_score": score},
+            )
+        a = client.post(
+            "/api/v3/scip/cohorts", json={"name": "A", "inclusion_criteria": {}}
+        ).json()["cohort_id"]
+        b = client.post(
+            "/api/v3/scip/cohorts", json={"name": "B", "inclusion_criteria": {}}
+        ).json()["cohort_id"]
+        r = client.post(
+            "/api/v3/scip/analytics/compare",
+            json={"cohort_a": a, "cohort_b": b, "outcome_measure": "PHQ9"},
+        ).json()
+        # A real Welch t-test runs over the recorded scores (both stub cohorts
+        # hold every patient, so the groups match → zero difference).
+        assert r["n_a"] == 3
+        assert r["n_b"] == 3
+        assert r["mean_difference"] == 0.0
+        assert isinstance(r["p_value"], float)
+        assert r["test"] == "welch_t"
 
     def test_compare_unknown_cohort(self, client: TestClient) -> None:
         r = client.post(
@@ -358,13 +407,51 @@ class TestAnalytics:
         )
         assert r.status_code == 404
 
-    def test_causal(self, client: TestClient) -> None:
-        r = client.get("/api/v3/scip/analytics/causal/alpha_relax")
-        assert r.json()["average_treatment_effect"] == 0.55
+    def test_causal_insufficient_data(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/causal/alpha_relax").json()
+        assert r["average_treatment_effect"] is None
+        assert r["method"] == "within_subject_pre_post"
 
-    def test_effectiveness(self, client: TestClient) -> None:
-        r = client.get("/api/v3/scip/analytics/effectiveness/alpha_relax")
-        assert r.status_code == 200
+    def test_causal_real_from_sessions(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for i, (pre, post) in enumerate(((0.4, 0.6), (0.45, 0.62), (0.5, 0.69))):
+            client.post(
+                f"/api/v3/scip/sessions/c_{i}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": "gamma_40hz",
+                    "pre_session_r_global": pre,
+                    "post_session_r_global": post,
+                    "duration_minutes": 20.0,
+                },
+            )
+        r = client.get("/api/v3/scip/analytics/causal/gamma_40hz").json()
+        assert r["sample_size"] == 3
+        assert r["average_treatment_effect"] == pytest.approx(0.187, abs=0.02)
+        assert r["confidence_interval"][0] < r["average_treatment_effect"]
+
+    def test_effectiveness_insufficient_data(self, client: TestClient) -> None:
+        r = client.get("/api/v3/scip/analytics/effectiveness/never_run").json()
+        assert r["effectiveness_score"] is None
+        assert r["significant"] is False
+
+    def test_effectiveness_real_from_sessions(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for i, (pre, post) in enumerate(((0.4, 0.65), (0.42, 0.66), (0.4, 0.64))):
+            client.post(
+                f"/api/v3/scip/sessions/e_{i}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": "theta_meditation",
+                    "pre_session_r_global": pre,
+                    "post_session_r_global": post,
+                    "duration_minutes": 20.0,
+                },
+            )
+        r = client.get("/api/v3/scip/analytics/effectiveness/theta_meditation").json()
+        assert r["sample_size"] == 3
+        assert r["effectiveness_score"] > 0.2  # consistent ~0.24 gain
+        assert r["significant"] is True  # tight, positive, p < 0.05
 
     def test_rwe_report(self, client: TestClient) -> None:
         r = client.get("/api/v3/scip/analytics/rwe/report/R1")

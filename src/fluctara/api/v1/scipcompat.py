@@ -30,14 +30,17 @@ and error catalogue.
 from __future__ import annotations
 
 import hashlib
+import math
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from statistics import fmean, stdev
 from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from scipy import stats as _scipy_stats
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -553,11 +556,32 @@ def predict_outcome(patient_id: str, protocol: str) -> dict[str, Any]:
     with _LOCK:
         if patient_id not in _patients:
             raise HTTPException(404, "Patient not found")
+        deltas = _protocol_deltas(protocol)
+        basis = "protocol_pre_post_mean"
+        if len(deltas) < 2:
+            # Fall back to the patient's own pre/post history across protocols.
+            deltas = [
+                float(s["post_session_r_global"]) - float(s["pre_session_r_global"])
+                for s in _sessions.values()
+                if s["patient_id"] == patient_id
+                and s.get("pre_session_r_global") is not None
+                and s.get("post_session_r_global") is not None
+            ]
+            basis = "patient_history_mean"
+    base = {"patient_id": patient_id, "protocol": protocol, "sample_size": len(deltas)}
+    if len(deltas) < 2:
+        return {
+            **base,
+            "predicted_response": None,
+            "confidence_interval": None,
+            "basis": "insufficient_data",
+        }
+    mean, ci = _mean_ci(deltas)
     return {
-        "patient_id": patient_id,
-        "protocol": protocol,
-        "predicted_response": 0.72,
-        "confidence_interval": [0.55, 0.85],
+        **base,
+        "predicted_response": round(mean, 4),
+        "confidence_interval": [round(ci[0], 4), round(ci[1], 4)],
+        "basis": basis,
     }
 
 
@@ -651,6 +675,48 @@ def get_cohort_outcomes(cohort_id: str) -> dict[str, Any]:
 
 
 # -----------------------------------------------------------------------------
+# Analytics helpers — real statistics computed from recorded sessions/outcomes,
+# not invented constants. Caller holds _LOCK while reading the shared stores.
+# -----------------------------------------------------------------------------
+
+
+def _protocol_deltas(protocol: str) -> list[float]:
+    """Within-session pre→post global-coherence change for a protocol's sessions."""
+    deltas: list[float] = []
+    for s in _sessions.values():
+        if s.get("protocol_type") != protocol:
+            continue
+        pre = s.get("pre_session_r_global")
+        post = s.get("post_session_r_global")
+        if pre is not None and post is not None:
+            deltas.append(float(post) - float(pre))
+    return deltas
+
+
+def _cohort_measure_scores(cohort: dict[str, Any], measure: str) -> list[float]:
+    """Recorded outcome scores for a cohort's members on a given instrument."""
+    members = set(cohort.get("member_ids", ()))
+    return [
+        float(o["total_score"])
+        for o in _outcomes.values()
+        if o["patient_id"] in members
+        and o.get("instrument") == measure
+        and o.get("total_score") is not None
+    ]
+
+
+def _mean_ci(values: list[float]) -> tuple[float, list[float]]:
+    """Sample mean and 95% t-confidence interval (interval collapses if n < 2)."""
+    n = len(values)
+    mean = fmean(values)
+    if n < 2:
+        return mean, [mean, mean]
+    se = stdev(values) / math.sqrt(n)
+    half = float(_scipy_stats.t.ppf(0.975, n - 1)) * se
+    return mean, [mean - half, mean + half]
+
+
+# -----------------------------------------------------------------------------
 # Routes — Analytics
 # -----------------------------------------------------------------------------
 
@@ -660,35 +726,79 @@ def compare_cohorts(request: CompareCohortsRequest) -> dict[str, Any]:
     with _LOCK:
         a = _cohorts.get(request.cohort_a)
         b = _cohorts.get(request.cohort_b)
-    if a is None or b is None:
-        raise HTTPException(404, "Cohort not found")
-    return {
+        if a is None or b is None:
+            raise HTTPException(404, "Cohort not found")
+        a_scores = _cohort_measure_scores(a, request.outcome_measure)
+        b_scores = _cohort_measure_scores(b, request.outcome_measure)
+    base = {
         "cohort_a": request.cohort_a,
         "cohort_b": request.cohort_b,
         "outcome_measure": request.outcome_measure,
-        "mean_difference": 0.32,
-        "p_value": 0.045,
-        "significant": True,
+        "n_a": len(a_scores),
+        "n_b": len(b_scores),
+    }
+    if len(a_scores) < 2 or len(b_scores) < 2:
+        return {
+            **base,
+            "mean_difference": None,
+            "p_value": None,
+            "significant": False,
+            "note": "insufficient recorded outcomes for this measure",
+        }
+    _t, p = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
+    return {
+        **base,
+        "mean_difference": round(fmean(a_scores) - fmean(b_scores), 4),
+        "p_value": round(float(p), 4),
+        "significant": bool(p < 0.05),
+        "test": "welch_t",
     }
 
 
 @router.get("/analytics/causal/{protocol}")
 def causal_analysis(protocol: str) -> dict[str, Any]:
+    with _LOCK:
+        deltas = _protocol_deltas(protocol)
+    if len(deltas) < 2:
+        return {
+            "protocol": protocol,
+            "average_treatment_effect": None,
+            "confidence_interval": None,
+            "sample_size": len(deltas),
+            "method": "within_subject_pre_post",
+            "note": "insufficient recorded sessions",
+        }
+    ate, ci = _mean_ci(deltas)
     return {
         "protocol": protocol,
-        "average_treatment_effect": 0.55,
-        "confidence_interval": [0.41, 0.69],
-        "method": "propensity_score_matching",
+        "average_treatment_effect": round(ate, 4),
+        "confidence_interval": [round(ci[0], 4), round(ci[1], 4)],
+        "sample_size": len(deltas),
+        "method": "within_subject_pre_post",
     }
 
 
 @router.get("/analytics/effectiveness/{protocol}")
 def effectiveness_analysis(protocol: str) -> dict[str, Any]:
+    with _LOCK:
+        deltas = _protocol_deltas(protocol)
+    if len(deltas) < 2:
+        return {
+            "protocol": protocol,
+            "effectiveness_score": None,
+            "sample_size": len(deltas),
+            "significant": False,
+            "note": "insufficient recorded sessions",
+        }
+    mean, ci = _mean_ci(deltas)
+    _t, p = _scipy_stats.ttest_1samp(deltas, 0.0)
     return {
         "protocol": protocol,
-        "effectiveness_score": 0.78,
-        "sample_size": 120,
-        "significant": True,
+        "effectiveness_score": round(mean, 4),
+        "sample_size": len(deltas),
+        "confidence_interval": [round(ci[0], 4), round(ci[1], 4)],
+        "p_value": round(float(p), 4),
+        "significant": bool(p < 0.05 and mean > 0),
     }
 
 
