@@ -169,6 +169,9 @@ class EnterpriseEngine:
         self._sessions[session.session_id] = session
         return session
 
+    def get_session(self, session_id: str) -> TelehealthSession | None:
+        return self._sessions.get(session_id)
+
     def start_telehealth(self, session_id: str) -> TelehealthSession:
         s = self._sessions.get(session_id)
         if s is None:

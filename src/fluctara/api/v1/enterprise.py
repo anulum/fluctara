@@ -146,7 +146,7 @@ def create_telehealth_session(req: TelehealthSessionRequest) -> Any:
 def get_telehealth_session(session_id: str) -> Any:
     from dataclasses import asdict
 
-    s = _get_inmem()._sessions.get(session_id)
+    s = _get_inmem().get_session(session_id)
     if s is None:
         raise HTTPException(404, "Session not found")
     return asdict(s)
