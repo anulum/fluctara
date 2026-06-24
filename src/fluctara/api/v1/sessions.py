@@ -85,24 +85,27 @@ class RecordingBatchRequest(BaseModel):
     samples: list[RecordingSampleRequest]
 
 
-@router.post("")
+@router.post("", summary="Create a session")
 async def create_session(
     body: CreateSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Open a new session attributed to the caller, optionally tied to a protocol."""
     s = get_store()
     session = s.create(protocol_id=body.protocol_id, state=body.state, user_id=user_id)
     return s.to_dict(session)
 
 
-@router.get("")
+@router.get("", summary="List recent sessions")
 async def list_sessions(limit: int = 20) -> Any:
+    """The caller's most recent sessions, newest first."""
     s = get_store()
     return [s.to_dict(sess) for sess in s.list_recent(limit)]
 
 
-@router.get("/{session_id}")
+@router.get("/{session_id}", summary="Get a session")
 async def get_session(session_id: str) -> Any:
+    """Fetch one session by id (404 if it does not exist)."""
     s = get_store()
     session = s.get(session_id)
     if session is None:
@@ -110,13 +113,16 @@ async def get_session(session_id: str) -> Any:
     return s.to_dict(session)
 
 
-@router.patch("/{session_id}")
+@router.patch("/{session_id}", summary="Update a session")
 async def update_session(
     session_id: str,
     body: UpdateSessionRequest,
     user_id: str = Depends(get_current_user_id),
     db: DBSession = Depends(get_db),
 ) -> Any:
+    """Update a session's progress/score. When a final ``evs_avg`` arrives, the
+    outcome is fed once into the recommender, optimiser and predictor. Only the
+    owner may update a session."""
     s = get_store()
     existing = s.get(session_id)
     if existing is None:
@@ -150,8 +156,9 @@ async def update_session(
     return s.to_dict(session)
 
 
-@router.delete("/{session_id}")
+@router.delete("/{session_id}", summary="Delete a session")
 async def delete_session(session_id: str) -> Any:
+    """Delete a session and its recording."""
     s = get_store()
     deleted = s.delete(session_id)
     if not deleted:
@@ -185,7 +192,7 @@ def _to_recording_sample(r: RecordingSampleRequest) -> RecordingSample:
     )
 
 
-@router.post("/{session_id}/recording")
+@router.post("/{session_id}/recording", summary="Append recording telemetry")
 async def add_recording_batch(
     session_id: str,
     body: RecordingBatchRequest,
@@ -200,7 +207,7 @@ async def add_recording_batch(
     return {"session_id": session_id, "samples_added": count}
 
 
-@router.get("/{session_id}/recording")
+@router.get("/{session_id}/recording", summary="Get the recording timeline")
 async def get_recording(session_id: str) -> Any:
     """Retrieve the full recording timeline for replay."""
     s = get_store()
@@ -216,7 +223,7 @@ async def get_recording(session_id: str) -> Any:
     }
 
 
-@router.get("/{session_id}/recording/summary")
+@router.get("/{session_id}/recording/summary", summary="Get recording metadata")
 async def recording_summary(session_id: str) -> Any:
     """Get recording metadata without the full sample data."""
     s = get_store()
@@ -233,7 +240,7 @@ async def recording_summary(session_id: str) -> Any:
     }
 
 
-@router.delete("/{session_id}/recording")
+@router.delete("/{session_id}/recording", summary="Delete the recording")
 async def delete_recording(session_id: str) -> Any:
     """Delete all recording samples for a session."""
     s = get_store()
