@@ -12,18 +12,15 @@ from __future__ import annotations
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.provider import get_coordinator
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_coordinator: ClosedLoopCoordinator | None = None
-
 
 def _lazy_coordinator() -> ClosedLoopCoordinator:
-    global _coordinator
-    if _coordinator is None:
-        _coordinator = ClosedLoopCoordinator()
-    return _coordinator
+    # Shared across REST / WS / orchestrator via the provider.
+    return get_coordinator()
 
 
 @router.websocket("/ws/closedloop")

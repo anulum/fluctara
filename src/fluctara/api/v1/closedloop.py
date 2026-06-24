@@ -14,17 +14,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.provider import get_coordinator
 
 router = APIRouter(prefix="/api/v1/closedloop", tags=["closedloop"])
 
-_coordinator: ClosedLoopCoordinator | None = None
-
 
 def _lazy_coordinator() -> ClosedLoopCoordinator:
-    global _coordinator
-    if _coordinator is None:
-        _coordinator = ClosedLoopCoordinator()
-    return _coordinator
+    # Shared across REST / WS / orchestrator via the provider, so /closedloop/
+    # status reflects adaptations made over the WebSocket or by the orchestrator.
+    return get_coordinator()
 
 
 @router.post("/start")

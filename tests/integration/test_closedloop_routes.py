@@ -10,18 +10,30 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.closedloop as closedloop_mod
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.provider import set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 def _fresh_client():
-    closedloop_mod._coordinator = ClosedLoopCoordinator()
+    set_coordinator(ClosedLoopCoordinator())
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
     return c
+
+
+def test_rest_and_ws_share_one_coordinator():
+    # The provider gives REST, WS and the orchestrator a single coordinator, so
+    # /closedloop/status reflects adaptations made on any surface.
+    import fluctara.api.v1.closedloop as rest_closedloop
+    import fluctara.ws.closedloop as ws_closedloop
+    from fluctara.closedloop.provider import get_coordinator
+
+    set_coordinator(None)
+    assert rest_closedloop._lazy_coordinator() is ws_closedloop._lazy_coordinator()
+    assert rest_closedloop._lazy_coordinator() is get_coordinator()
 
 
 def test_post_start_without_rust_returns_503():

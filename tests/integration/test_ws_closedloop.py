@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.ws.closedloop as ws_closedloop_mod
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.closedloop.provider import get_coordinator, set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -35,7 +35,7 @@ def _ws_url(path: str) -> str:
 
 def _fresh_client():
     global _token
-    ws_closedloop_mod._coordinator = ClosedLoopCoordinator()
+    set_coordinator(ClosedLoopCoordinator())
     c = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
@@ -140,8 +140,7 @@ def test_ws_ingest_emits_frequency_update_on_adjust(monkeypatch):
     typed `frequency_update` message in addition to the raw adaptation
     event."""
     client = _fresh_client()
-    coord = ws_closedloop_mod._coordinator or ClosedLoopCoordinator()
-    ws_closedloop_mod._coordinator = coord
+    coord = get_coordinator()
 
     def fake_on_data(_data):
         return {

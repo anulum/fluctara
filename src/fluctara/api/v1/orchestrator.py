@@ -50,9 +50,11 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+        from fluctara.closedloop.provider import get_coordinator
 
-        kwargs["coordinator"] = ClosedLoopCoordinator()
+        # Share the process-wide coordinator so REST /closedloop/status reflects
+        # the orchestrated session's adaptations.
+        kwargs["coordinator"] = get_coordinator()
     except Exception:
         pass
 
