@@ -45,40 +45,44 @@ class CreatePresetRequest(BaseModel):
     tags: list[str] = []
 
 
-@router.get("/")
+@router.get("/", summary="List the caller's presets")
 def list_presets(
     category: str | None = None,
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
+    """Return every preset owned by the caller."""
     cat = PresetCategory(category) if category else None
     return {"presets": [asdict(p) for p in mgr.list_all(cat, user_id=uid)]}
 
 
-@router.get("/builtin")
+@router.get("/builtin", summary="List built-in presets")
 def list_builtin(mgr: ORMPresetManager = Depends(_mgr)) -> Any:
+    """Return the curated built-in presets shipped with Fluctara."""
     return {"presets": {k: asdict(v) for k, v in mgr.get_builtin().items()}}
 
 
-@router.get("/{preset_id}")
+@router.get("/{preset_id}", summary="Get a preset")
 def get_preset(
     preset_id: str,
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
+    """Fetch one preset by id (404 if missing or not owned)."""
     p = mgr.get_preset(preset_id, user_id=uid)
     if p is None:
         raise HTTPException(404, "Preset not found")
     return asdict(p)
 
 
-@router.post("/")
+@router.post("/", summary="Create a preset")
 def create_preset(
     req: CreatePresetRequest,
     db: Session = Depends(get_db),
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
+    """Save a new preset for the caller."""
     # Anchor the auth-store user in the ORM database so the preset's foreign
     # key resolves (credentials stay in the separate auth store).
     ensure_orm_user(db, uid)
@@ -96,19 +100,21 @@ def create_preset(
     return asdict(p)
 
 
-@router.delete("/{preset_id}")
+@router.delete("/{preset_id}", summary="Delete a preset")
 def delete_preset(
     preset_id: str,
     mgr: ORMPresetManager = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
+    """Delete one of the caller's presets."""
     if not mgr.delete_user_preset(preset_id, user_id=uid):
         raise HTTPException(404, "Preset not found or is built-in")
     return {"status": "deleted"}
 
 
-@router.get("/search/{query}")
+@router.get("/search/{query}", summary="Search presets")
 def search_presets(
     query: str, mgr: ORMPresetManager = Depends(_mgr), uid: str = Depends(_user_id)
 ) -> Any:
+    """Full-text search across the caller's presets."""
     return {"results": [asdict(p) for p in mgr.search(query, user_id=uid)]}
