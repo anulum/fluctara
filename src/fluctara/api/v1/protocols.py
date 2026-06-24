@@ -82,8 +82,9 @@ class TemplateAudioRequest(BaseModel):
 # --- Audio generation (delegates to original numpy engine) ---
 
 
-@router.post("/gamma/generate")
+@router.post("/gamma/generate", summary="Generate a 40 Hz gamma protocol")
 def generate_gamma(req: GammaRequest) -> Any:
+    """Generate a 40 Hz gamma-entrainment protocol."""
     from fluctara.protocols.engine import GammaConfig
 
     cfg = GammaConfig(
@@ -94,24 +95,27 @@ def generate_gamma(req: GammaRequest) -> Any:
     return _lazy_audio().generate_gamma(req.duration_s, cfg)
 
 
-@router.post("/vagus/generate")
+@router.post("/vagus/generate", summary="Generate a vagus-nerve protocol")
 def generate_vagus(req: VagusRequest) -> Any:
+    """Generate a vagal / parasympathetic stimulation protocol."""
     from fluctara.protocols.engine import VagusConfig, VagusMode
 
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
     return _lazy_audio().generate_vagus(req.duration_s, cfg)
 
 
-@router.post("/hrv/generate")
+@router.post("/hrv/generate", summary="Generate an HRV-coherence protocol")
 def generate_hrv(req: HRVRequest) -> Any:
+    """Generate a heart-rate-variability coherence breathing protocol."""
     from fluctara.protocols.engine import HRVConfig
 
     cfg = HRVConfig(breathing_rate=req.breathing_rate)
     return _lazy_audio().generate_hrv_guide(req.duration_s, cfg)
 
 
-@router.post("/tinnitus/generate")
+@router.post("/tinnitus/generate", summary="Generate a tinnitus protocol")
 def generate_tinnitus(req: TinnitusRequest) -> Any:
+    """Generate a notched-audio tinnitus-relief protocol."""
     from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
 
     cfg = TinnitusConfig(
@@ -125,16 +129,18 @@ def generate_tinnitus(req: TinnitusRequest) -> Any:
 # --- Protocol info & types (ORM engine has the same data) ---
 
 
-@router.get("/info/{protocol_type}")
+@router.get("/info/{protocol_type}", summary="Get protocol info")
 def protocol_info(
     protocol_type: str,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
+    """Return metadata for one built-in protocol type."""
     return eng.get_protocol_info(protocol_type)
 
 
-@router.get("/types")
+@router.get("/types", summary="List protocol types")
 def list_protocol_types() -> Any:
+    """List the built-in protocol types."""
     return {
         "types": [
             "gamma",
@@ -152,23 +158,26 @@ def list_protocol_types() -> Any:
 # --- Pre-built phase-scheduled audio templates ---
 
 
-@router.get("/templates")
+@router.get("/templates", summary="List templates")
 def list_templates() -> Any:
+    """List the available protocol templates."""
     from fluctara.protocols.templates import list_protocol_templates
 
     protocols = list_protocol_templates()
     return {"protocols": protocols, "total": len(protocols)}
 
 
-@router.get("/templates/categories")
+@router.get("/templates/categories", summary="List template categories")
 def list_template_categories() -> Any:
+    """List the protocol-template categories."""
     from fluctara.protocols.templates import list_protocol_categories
 
     return {"categories": list_protocol_categories()}
 
 
-@router.get("/templates/popular")
+@router.get("/templates/popular", summary="List popular templates")
 def list_popular_templates(limit: int = 10) -> Any:
+    """List the most-used protocol templates."""
     from fluctara.protocols.templates import list_popular_protocol_templates
 
     bounded_limit = min(max(limit, 1), 50)
@@ -176,16 +185,18 @@ def list_popular_templates(limit: int = 10) -> Any:
     return {"protocols": protocols, "total": len(protocols)}
 
 
-@router.get("/templates/search")
+@router.get("/templates/search", summary="Search templates")
 def search_templates(q: str) -> Any:
+    """Full-text search across protocol templates."""
     from fluctara.protocols.templates import search_protocol_templates
 
     results = search_protocol_templates(q)
     return {"query": q, "results": results, "total": len(results)}
 
 
-@router.get("/templates/category/{category}")
+@router.get("/templates/category/{category}", summary="List templates in a category")
 def list_templates_by_category(category: str) -> Any:
+    """List protocol templates within one category."""
     from fluctara.protocols.templates import (
         list_protocol_categories,
         list_protocol_templates_by_category,
@@ -198,8 +209,9 @@ def list_templates_by_category(category: str) -> Any:
     return {"category": category, "protocols": protocols, "total": len(protocols)}
 
 
-@router.get("/templates/{protocol_id}")
+@router.get("/templates/{protocol_id}", summary="Get a template")
 def get_template(protocol_id: str) -> Any:
+    """Fetch one protocol template by id."""
     from fluctara.protocols.templates import get_protocol_template
 
     protocol = get_protocol_template(protocol_id)
@@ -208,11 +220,12 @@ def get_template(protocol_id: str) -> Any:
     return protocol
 
 
-@router.post("/templates/{protocol_id}/session/start")
+@router.post("/templates/{protocol_id}/session/start", summary="Start a template session")
 def start_template_session(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Begin a guided session from a protocol template."""
     from fluctara.protocols.templates import start_protocol_template_session
 
     try:
@@ -221,17 +234,19 @@ def start_template_session(
         raise HTTPException(404, "Protocol template not found") from exc
 
 
-@router.post("/session/start/{protocol_id}")
+@router.post("/session/start/{protocol_id}", summary="Start a session by protocol id")
 def start_template_session_standalone_shape(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Begin a session directly from a protocol id."""
     return start_template_session(protocol_id, user_id)
 
 
-@router.get("/templates/session/{session_id}")
-@router.get("/session/{session_id}")
+@router.get("/templates/session/{session_id}", summary="Get a session")
+@router.get("/session/{session_id}", summary="Get a session")
 def get_template_session(session_id: str) -> Any:
+    """Return the state of a running protocol session."""
     from fluctara.protocols.templates import get_protocol_template_session
 
     try:
@@ -240,9 +255,10 @@ def get_template_session(session_id: str) -> Any:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
-@router.post("/templates/session/{session_id}/next")
-@router.post("/session/{session_id}/next")
+@router.post("/templates/session/{session_id}/next", summary="Advance a session")
+@router.post("/session/{session_id}/next", summary="Advance a session")
 def advance_template_session(session_id: str) -> Any:
+    """Move a protocol session to its next phase."""
     from fluctara.protocols.templates import advance_protocol_template_session
 
     try:
@@ -251,9 +267,10 @@ def advance_template_session(session_id: str) -> Any:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
-@router.post("/templates/session/{session_id}/stop")
-@router.post("/session/{session_id}/stop")
+@router.post("/templates/session/{session_id}/stop", summary="Stop a session")
+@router.post("/session/{session_id}/stop", summary="Stop a session")
 def stop_template_session(session_id: str) -> Any:
+    """Stop a running protocol session."""
     from fluctara.protocols.templates import stop_protocol_template_session
 
     try:
@@ -262,8 +279,9 @@ def stop_template_session(session_id: str) -> Any:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
-@router.post("/templates/{protocol_id}/audio")
+@router.post("/templates/{protocol_id}/audio", summary="Generate template audio")
 def generate_template_audio(protocol_id: str, req: TemplateAudioRequest) -> Response:
+    """Render the audio for a protocol template."""
     from fluctara.protocols.templates import render_protocol_template_wav
 
     if req.bit_depth not in (16, 24, 32):
@@ -295,8 +313,9 @@ class IAFFromEEGRequest(BaseModel):
     sample_rate: float = 256.0
 
 
-@router.post("/iaf/estimate")
+@router.post("/iaf/estimate", summary="Estimate individual alpha frequency")
 def iaf_estimate(req: IAFEstimateRequest) -> Any:
+    """Estimate a user's individual alpha frequency from inputs."""
     from dataclasses import asdict
 
     from fluctara.protocols.iaf import (
@@ -319,8 +338,9 @@ def iaf_estimate(req: IAFEstimateRequest) -> Any:
     }
 
 
-@router.post("/iaf/from-eeg")
+@router.post("/iaf/from-eeg", summary="IAF from EEG")
 def iaf_from_eeg(req: IAFFromEEGRequest) -> Any:
+    """Estimate the individual alpha frequency from an EEG signal."""
     import numpy as np
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg
@@ -344,8 +364,9 @@ class PACRequest(BaseModel):
     bandwidth: float = 2.0
 
 
-@router.post("/theta-gamma/pac")
+@router.post("/theta-gamma/pac", summary="Measure theta-gamma PAC")
 def measure_pac(req: PACRequest) -> Any:
+    """Measure theta-gamma phase-amplitude coupling."""
     from dataclasses import asdict
 
     import numpy as np
@@ -361,8 +382,9 @@ def measure_pac(req: PACRequest) -> Any:
     return asdict(result)
 
 
-@router.get("/theta-gamma/modes")
+@router.get("/theta-gamma/modes", summary="List theta-gamma modes")
 def theta_gamma_modes() -> Any:
+    """List the theta-gamma coupling modes."""
     from fluctara.protocols.theta_gamma import CONFIGS, CouplingMode
 
     return {"modes": {m.value: CONFIGS[m] for m in CouplingMode}}
@@ -379,8 +401,9 @@ class ANSSelectRequest(BaseModel):
     goal: str = "balance"
 
 
-@router.post("/ans/select")
+@router.post("/ans/select", summary="Select an ANS protocol")
 def ans_select(req: ANSSelectRequest) -> Any:
+    """Select an autonomic-nervous-system protocol for a target state."""
     from dataclasses import asdict
 
     from fluctara.protocols.ans import HRVMetrics, select_protocol
@@ -395,8 +418,9 @@ def ans_select(req: ANSSelectRequest) -> Any:
     return asdict(result)
 
 
-@router.get("/ans/protocols")
+@router.get("/ans/protocols", summary="List ANS protocols")
 def ans_protocols() -> Any:
+    """List the autonomic-nervous-system protocols."""
     from dataclasses import asdict
 
     from fluctara.protocols.ans import PROTOCOLS
@@ -415,11 +439,12 @@ class BreathHRVRequest(BaseModel):
     ibi_ms: float
 
 
-@router.post("/breath/start")
+@router.post("/breath/start", summary="Start a breath protocol")
 def breath_start(
     req: BreathStartRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Begin a guided breathing protocol."""
     from dataclasses import asdict
 
     from fluctara.protocols.breath_pacer import BreathPacerEngine
@@ -429,8 +454,9 @@ def breath_start(
     return asdict(session)
 
 
-@router.get("/breath/patterns")
+@router.get("/breath/patterns", summary="List breath patterns")
 def breath_patterns() -> Any:
+    """List the available breathing patterns."""
     from fluctara.protocols.breath_pacer import PATTERNS
 
     return {"patterns": PATTERNS}
@@ -439,28 +465,31 @@ def breath_patterns() -> Any:
 # --- Session management (ORM-backed) ---
 
 
-@router.post("/sessions/start")
+@router.post("/sessions/start", summary="Start a protocol session")
 def start_session(
     req: SessionStartRequest,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
+    """Start a generic protocol session."""
     return eng.start_session(req.protocol_type, req.config)
 
 
-@router.post("/sessions/{session_id}/stop")
+@router.post("/sessions/{session_id}/stop", summary="Stop a protocol session")
 def stop_session(
     session_id: str,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
+    """Stop a protocol session."""
     s = eng.stop_session(session_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
 
 
-@router.get("/sessions")
+@router.get("/sessions", summary="List protocol sessions")
 def list_sessions(
     limit: int = 20,
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
+    """List the caller's protocol sessions."""
     return {"sessions": eng.list_sessions(limit)}
