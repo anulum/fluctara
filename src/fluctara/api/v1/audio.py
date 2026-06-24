@@ -137,8 +137,10 @@ def _wav_response(wav_bytes: bytes) -> Response:
     return Response(content=wav_bytes, media_type="audio/wav")
 
 
-@router.post("/binaural")
+@router.post("/binaural", summary="Generate a binaural beat")
 async def generate_binaural(req: BinauralRequest) -> Response:
+    """Render a binaural beat as a stereo WAV: each ear gets a pure carrier offset
+    by ``beat_hz``, so the beat is perceived in the brainstem (needs headphones)."""
     from fluctara.audio.engine import BinauralParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -152,8 +154,10 @@ async def generate_binaural(req: BinauralRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
-@router.post("/monaural")
+@router.post("/monaural", summary="Generate a monaural beat")
 async def generate_monaural(req: MonauralRequest) -> Response:
+    """Render a monaural beat as a WAV: both carriers are summed into one channel,
+    so the beat envelope is physically present and audible without headphones."""
     from fluctara.audio.engine import MonauralParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -167,8 +171,10 @@ async def generate_monaural(req: MonauralRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
-@router.post("/isochronic")
+@router.post("/isochronic", summary="Generate an isochronic tone")
 async def generate_isochronic(req: IsochronicRequest) -> Response:
+    """Render an isochronic tone as a WAV: a single carrier pulsed on/off at
+    ``pulse_hz`` with raised-cosine edges (no headphones required)."""
     from fluctara.audio.engine import IsochronicParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -183,8 +189,9 @@ async def generate_isochronic(req: IsochronicRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
-@router.post("/noise")
+@router.post("/noise", summary="Generate shaped noise")
 async def generate_noise(req: NoiseRequest) -> Response:
+    """Render a coloured-noise bed as a WAV (white, pink, brown, blue or violet)."""
     from fluctara.audio.engine import NoiseParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -193,8 +200,10 @@ async def generate_noise(req: NoiseRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
-@router.post("/mix")
+@router.post("/mix", summary="Mix carriers into one stereo track")
 async def generate_mix(req: MixRequest) -> Response:
+    """Sum several carriers into a single stereo WAV with a raised-cosine session
+    envelope (fade in/out over ``ramp_seconds``)."""
     from fluctara.audio.engine import MixerParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -207,8 +216,10 @@ async def generate_mix(req: MixRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
-@router.post("/chaos")
+@router.post("/chaos", summary="Generate a strange-attractor modulation")
 async def generate_chaos(req: ChaosRequest) -> Response:
+    """Render the normalised modulation signal of a chaotic attractor (Lorenz,
+    Rössler, Chen, …) as a WAV — the driver for the chaos-modulated beats."""
     from fluctara.audio.engine import ChaosParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -222,8 +233,10 @@ async def generate_chaos(req: ChaosRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
-@router.post("/binaural/chaos")
+@router.post("/binaural/chaos", summary="Generate a chaos-modulated binaural beat")
 async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
+    """A binaural beat whose amplitude is modulated by a chaotic attractor
+    (``chaos_intensity`` controls depth)."""
     from fluctara.audio.engine import BinauralParams, ChaosParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -241,8 +254,9 @@ async def generate_binaural_chaos(req: BinauralChaosRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(left, right, req.sample_rate, req.bit_depth))
 
 
-@router.post("/isochronic/chaos")
+@router.post("/isochronic/chaos", summary="Generate a chaos-modulated isochronic tone")
 async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
+    """An isochronic tone whose amplitude is modulated by a chaotic attractor."""
     from fluctara.audio.engine import ChaosParams, IsochronicParams, stereo_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -261,8 +275,10 @@ async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> Response:
     return _wav_response(stereo_to_wav_bytes(mono, mono, req.sample_rate, req.bit_depth))
 
 
-@router.post("/multichannel")
+@router.post("/multichannel", summary="Generate per-carrier stems as a WAV zip")
 async def generate_multichannel(req: MixRequest) -> Response:
+    """Render each carrier to its own WAV stem and return them as a zip archive
+    (for independent panning/mixing in a DAW)."""
     from fluctara.audio.engine import MixerParams, mono_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
@@ -284,8 +300,11 @@ async def generate_multichannel(req: MixRequest) -> Response:
     )
 
 
-@router.post("/generative")
+@router.post("/generative", summary="Generate an AI soundscape")
 async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
+    """Render an ONNX-model-driven generative soundscape conditioned on a carrier
+    and beat. Requires the Rust extension and a model file; returns silence if no
+    model is provided."""
     from fluctara.audio.engine import GenerativeParams, mono_to_wav_bytes
 
     engine = _lazy_engine(req.sample_rate)
