@@ -10,9 +10,11 @@ CSRF double-submit, refresh rotation, reuse detection and logout revocation."""
 
 from __future__ import annotations
 
+import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.auth import MFA_COOKIE
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
 from fluctara.platform.user_store_provider import reset_user_store
 from fluctara.server import create_app
@@ -106,6 +108,78 @@ def test_logout_revokes_refresh(client: TestClient) -> None:
     assert client.post("/api/v1/auth/logout").status_code == 200
     # After logout the (now revoked) refresh token can no longer be rotated.
     assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
+    """Register, enroll + enable TOTP; returns (secret, recovery_codes)."""
+    _register(client, email="mfa@test.io")
+    secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
+    code = pyotp.TOTP(secret).now()
+    body = client.post("/api/v1/auth/mfa/enable", json={"code": code}).json()
+    assert body["enabled"]
+    return secret, body["recovery_codes"]
+
+
+def test_enable_mfa_then_login_needs_the_second_factor(client: TestClient) -> None:
+    secret, _ = _enable_mfa(client)
+    assert client.get("/api/v1/auth/mfa/status").json()["enabled"] is True
+    client.post("/api/v1/auth/logout")
+
+    # Password alone now yields a challenge, not a session.
+    r = client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert r.json() == {"mfa_required": True}
+    assert MFA_COOKIE in client.cookies
+    assert client.get("/api/v1/auth/me").status_code == 401  # no real session yet
+
+    # The TOTP code completes the login and issues the session.
+    v = client.post("/api/v1/auth/mfa/verify", json={"code": pyotp.TOTP(secret).now()})
+    assert v.status_code == 200
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_a_recovery_code_completes_login_and_is_single_use(client: TestClient) -> None:
+    _secret, recovery = _enable_mfa(client)
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": recovery[0]}).status_code == 200
+    # The same recovery code cannot be reused.
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": recovery[0]}).status_code == 401
+
+
+def test_wrong_totp_is_rejected(client: TestClient) -> None:
+    _enable_mfa(client)
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": "000000"}).status_code == 401
+
+
+def test_disable_mfa_restores_single_factor_login(client: TestClient) -> None:
+    secret, _ = _enable_mfa(client)
+    assert client.post(
+        "/api/v1/auth/mfa/disable", json={"code": pyotp.TOTP(secret).now()}
+    ).json() == {"enabled": False}
+    client.post("/api/v1/auth/logout")
+    # Password alone logs in again (no challenge).
+    r = client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    assert "mfa_required" not in r.json()
+    assert ACCESS_COOKIE in client.cookies
 
 
 def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:

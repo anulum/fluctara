@@ -17,8 +17,10 @@ the response body for them.
 
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
+import pyotp
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
@@ -35,10 +37,12 @@ from fluctara.platform.auth import (
     verify_token,
 )
 from fluctara.platform.login_guard import LoginGuard
+from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
     get_login_guard,
+    get_mfa_store,
     get_refresh_store,
     get_user_store,
 )
@@ -48,6 +52,16 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 # The refresh cookie is scoped to the auth routes so it is never sent to (and so
 # never leaks to) any other endpoint.
 _REFRESH_PATH = "/api/v1/auth"
+
+# Short-lived cookie proving the password step passed, pending the second factor.
+MFA_COOKIE = "fl_mfa"
+MFA_TTL_S = 300  # 5 minutes to enter the code
+_TOTP_ISSUER = "Fluctara"
+
+
+def _new_recovery_codes(n: int = 10) -> list[str]:
+    """Human-typable one-time recovery codes (e.g. 'a1b2-c3d4')."""
+    return [f"{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(n)]
 
 
 def _lazy_store() -> UserStore:
@@ -60,6 +74,35 @@ def _refresh_store() -> RefreshTokenStore:
 
 def _guard() -> LoginGuard:
     return get_login_guard()
+
+
+def _mfa() -> MFAStore:
+    return get_mfa_store()
+
+
+def _set_mfa_cookie(response: Response, user_id: str) -> None:
+    """Set the short-lived challenge cookie proving the password step passed."""
+    token = create_token(user_id, _secret(), ttl_s=MFA_TTL_S, token_type="mfa")
+    response.set_cookie(
+        MFA_COOKIE,
+        token,
+        max_age=MFA_TTL_S,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path=_REFRESH_PATH,
+    )
+
+
+def _mfa_challenge_user(request: Request) -> str | None:
+    """The user id carried by a valid, type-correct MFA challenge cookie."""
+    raw = request.cookies.get(MFA_COOKIE)
+    if not raw:
+        return None
+    result = verify_token(raw, _secret())
+    if result is None or result.get("typ") != "mfa":
+        return None
+    return str(result["user_id"])
 
 
 def _secret() -> str:
@@ -171,6 +214,11 @@ def login(req: LoginRequest, response: Response) -> Any:
             ) from None
         raise HTTPException(401, "Invalid credentials") from None
     guard.record_success(req.email)
+    # If the account has a second factor, the password alone does not grant a
+    # session — issue a short-lived challenge and require the TOTP step.
+    if _mfa().is_enabled(user.id):
+        _set_mfa_cookie(response, user.id)
+        return {"mfa_required": True}
     return {**_issue_session(response, user.id), "user": _user_dict(user)}
 
 
@@ -246,3 +294,80 @@ def update_preferences(req: PreferencesRequest, request: Request) -> Any:
     if user is None:
         raise HTTPException(404, "User not found") from None
     return {"preferences": user.preferences}
+
+
+# ── TOTP multi-factor authentication ─────────────────────────────
+
+
+class MFACodeRequest(BaseModel):
+    code: str = Field(..., min_length=4, max_length=20)
+
+
+@router.get("/mfa/status")
+def mfa_status(request: Request) -> Any:
+    """Whether the caller has TOTP enabled."""
+    return {"enabled": _mfa().is_enabled(_extract_user_id(request))}
+
+
+@router.post("/mfa/enroll")
+def mfa_enroll(request: Request) -> Any:
+    """Begin TOTP enrollment: generate a secret and the otpauth provisioning URI
+    (the client renders the QR). Not active until confirmed with a valid code."""
+    user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    secret = pyotp.random_base32()
+    _mfa().start_enrollment(user_id, secret)
+    uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
+    return {"secret": secret, "provisioning_uri": uri}
+
+
+@router.post("/mfa/enable")
+def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
+    """Confirm enrollment with a TOTP code; returns one-time recovery codes (shown
+    once). After this, login requires the second factor."""
+    user_id = _extract_user_id(request)
+    pending = _mfa().pending_secret(user_id)
+    if pending is None:
+        raise HTTPException(400, "No enrollment in progress") from None
+    if not pyotp.TOTP(pending).verify(req.code, valid_window=1):
+        raise HTTPException(401, "Invalid code") from None
+    recovery = _new_recovery_codes()
+    _mfa().confirm_enrollment(user_id, recovery)
+    return {"enabled": True, "recovery_codes": recovery}
+
+
+@router.post("/mfa/verify")
+def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any:
+    """Second login step: exchange the MFA challenge cookie + a TOTP (or recovery)
+    code for a real session."""
+    user_id = _mfa_challenge_user(request)
+    if user_id is None:
+        raise HTTPException(401, "No or expired MFA challenge") from None
+    secret = _mfa().active_secret(user_id)
+    ok = secret is not None and pyotp.TOTP(secret).verify(req.code, valid_window=1)
+    if not ok:
+        ok = _mfa().consume_recovery(user_id, req.code)
+    if not ok:
+        raise HTTPException(401, "Invalid code") from None
+    response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
+    return {**_issue_session(response, user_id), "user": _user_dict(user)}
+
+
+@router.post("/mfa/disable")
+def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
+    """Turn TOTP off (requires a current code to prove possession)."""
+    user_id = _extract_user_id(request)
+    secret = _mfa().active_secret(user_id)
+    if secret is None:
+        raise HTTPException(400, "MFA is not enabled") from None
+    if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
+        raise HTTPException(401, "Invalid code") from None
+    _mfa().disable(user_id)
+    return {"enabled": False}
