@@ -105,6 +105,7 @@ def _lazy_monitor() -> ContinuousMonitor:
 
 @router.get("/recommend")
 def get_recommendations(limit: int = 5) -> Any:
+    """Ranked protocol recommendations from the caller's recent recorded outcomes."""
     tracker = _lazy_tracker()
     recommender = _lazy_recommender()
     outcomes = tracker.list_recent(limit)
@@ -113,6 +114,7 @@ def get_recommendations(limit: int = 5) -> Any:
 
 @router.get("/insights/{session_id}")
 def get_insights(session_id: str) -> Any:
+    """Strengths, improvements and next steps derived from one session's outcome."""
     tracker = _lazy_tracker()
     outcome = tracker.get(session_id)
     if outcome is None:
@@ -145,6 +147,8 @@ def optimize(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """Suggest the next protocol parameters via the UCB1 bandit, hydrated from the
+    user's durable outcome history (cold-start exploration until enough data)."""
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
@@ -156,6 +160,7 @@ def optimize(
 
 @router.post("/optimize/adapt")
 def adapt_realtime(req: AdaptRequest) -> Any:
+    """Real-time parameter nudge from a biometric state vector (Q-learning policy)."""
     import numpy as np
 
     action = _lazy_optimizer().adapt_realtime(np.array(req.biometric_state))
@@ -168,6 +173,8 @@ def record_outcome(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """Report a session reward to the optimiser. The outcome is persisted per user
+    so the bandit retains its learning across restarts."""
     import numpy as np
 
     from fluctara.intelligence.optimizer import OptimizationGoal
@@ -195,6 +202,7 @@ class EffectivenessRequest(BaseModel):
 
 @router.post("/effectiveness")
 def effectiveness(req: EffectivenessRequest) -> Any:
+    """Estimate a protocol's effectiveness for the caller from recorded outcomes."""
     from fluctara.intelligence.effectiveness import (
         BiometricBaseline,
         SessionMeasurements,
@@ -226,12 +234,14 @@ class MonitorSampleRequest(BaseModel):
 
 @router.post("/monitor/start")
 def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Begin a continuous-monitoring session for live biometric sampling."""
     session = _lazy_monitor().start_session(user_id)
     return {"status": "started", "session_id": session.session_id}
 
 
 @router.post("/monitor/sample")
 def monitor_sample(req: MonitorSampleRequest) -> Any:
+    """Ingest one biometric sample into an active monitoring session."""
     import time
 
     from fluctara.intelligence.monitor import BiometricSample
@@ -251,15 +261,18 @@ def monitor_sample(req: MonitorSampleRequest) -> Any:
 
 @router.get("/monitor/trends/{session_id}")
 def monitor_trends(session_id: str) -> Any:
+    """Return the trend summary for a monitoring session."""
     trends = _lazy_monitor().get_trends(session_id)
     return {"trends": [asdict(t) for t in trends]}
 
 
 @router.get("/monitor/state/{session_id}")
 def monitor_state(session_id: str) -> Any:
+    """Return the current state of a monitoring session."""
     return _lazy_monitor().get_state(session_id)
 
 
 @router.post("/monitor/stop/{session_id}")
 def monitor_stop(session_id: str) -> Any:
+    """Stop a monitoring session and return its final summary."""
     return _lazy_monitor().stop_session(session_id)
