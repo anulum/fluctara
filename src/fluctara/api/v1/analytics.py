@@ -47,12 +47,13 @@ class CreateGoalRequest(BaseModel):
     target_days: int = 30
 
 
-@router.post("/sessions/record")
+@router.post("/sessions/record", summary="Record a session for analytics")
 def record_session(
     req: RecordSessionRequest,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Persist a completed session's metrics into the caller's analytics store."""
     protocol_type = req.protocol_id or req.protocol_type
     duration_seconds = req.duration_s or req.duration_seconds
     rec = SessionRecord(
@@ -70,69 +71,76 @@ def record_session(
     return eng.record_session(rec)
 
 
-@router.get("/metrics")
+@router.get("/metrics", summary="Get aggregate metrics")
 def get_metrics(
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Return the caller's aggregate practice metrics (totals, averages, streak)."""
     return eng.get_metrics(user_id, time_range)
 
 
-@router.get("/history")
+@router.get("/history", summary="Get session history")
 def get_history(
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Return the caller's recent session history."""
     return {"sessions": eng.get_history(user_id, limit)}
 
 
-@router.get("/trends")
+@router.get("/trends", summary="Get metric trends")
 def get_trends(
     metric: str = "duration",
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Return time-series trends across the caller's sessions."""
     return eng.get_trends(user_id, metric)
 
 
-@router.post("/goals")
+@router.post("/goals", summary="Create a goal")
 def create_goal(
     req: CreateGoalRequest,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Create a practice goal for the caller."""
     return eng.create_goal(user_id, req.goal_type, req.target_value, req.unit)
 
 
-@router.get("/goals")
+@router.get("/goals", summary="List goals")
 def get_goals(
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Return the caller's practice goals."""
     return {"goals": eng.get_goals(user_id)}
 
 
-@router.patch("/goals/{goal_id}")
+@router.patch("/goals/{goal_id}", summary="Update a goal")
 def update_goal(
     goal_id: str,
     current: float = 0.0,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Update one of the caller's goals (progress or target)."""
     g = eng.update_goal(user_id, goal_id, current)
     if not g:
         raise HTTPException(404, "Goal not found")
     return g
 
 
-@router.get("/insights")
+@router.get("/insights", summary="Get insights")
 def get_insights(
     limit: int = 10,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Return generated insights from the caller's analytics."""
     return {"insights": eng.get_insights(user_id, limit)}
 
 
@@ -144,55 +152,60 @@ def get_insights(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/metrics/{path_user_id}")
+@router.get("/metrics/{path_user_id}", summary="Get aggregate metrics (legacy path)")
 def get_metrics_by_path(
     path_user_id: str,
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Legacy path-scoped alias for /metrics; serves the authenticated caller (the path id is ignored)."""
     del path_user_id
     return eng.get_metrics(user_id, time_range)
 
 
-@router.get("/trends/{path_user_id}")
+@router.get("/trends/{path_user_id}", summary="Get trends (legacy path)")
 def get_trends_by_path(
     path_user_id: str,
     metric: str = "duration",
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Legacy path-scoped alias for /trends; serves the authenticated caller."""
     del path_user_id
     return eng.get_trends(user_id, metric)
 
 
-@router.get("/goals/{path_user_id}")
+@router.get("/goals/{path_user_id}", summary="List goals (legacy path)")
 def get_goals_by_path(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Legacy path-scoped alias for /goals; serves the authenticated caller."""
     del path_user_id
     return {"goals": eng.get_goals(user_id)}
 
 
-@router.get("/insights/{path_user_id}")
+@router.get("/insights/{path_user_id}", summary="Get insights (legacy path)")
 def get_insights_by_path(
     path_user_id: str,
     limit: int = 10,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Legacy path-scoped alias for /insights; serves the authenticated caller."""
     del path_user_id
     return {"insights": eng.get_insights(user_id, limit)}
 
 
-@router.post("/insights/{insight_id}/dismiss")
+@router.post("/insights/{insight_id}/dismiss", summary="Dismiss an insight")
 def dismiss_insight(
     insight_id: str,
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
+    """Mark one of the caller's insights as dismissed."""
     ok = eng.dismiss_insight(user_id, insight_id)
     if not ok:
         raise HTTPException(404, "Insight not found")
