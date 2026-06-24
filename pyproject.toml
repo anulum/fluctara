@@ -95,6 +95,9 @@ ignore = ["B008"]  # Depends() in FastAPI defaults is standard pattern
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = [
+    "perf: wall-clock performance budget (flaky under machine load; run a quiet box or `-m \"not perf\"`)",
+]
 
 [tool.mypy]
 # 3.12 so mypy accepts the PEP 695 `type` statements in modern numpy stubs; the

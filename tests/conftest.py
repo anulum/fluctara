@@ -49,6 +49,16 @@ _AUDIO_ENGINE_ORIGINALS = {
 }
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    # Wall-clock performance budgets live in Test*Performance / *Budgets classes
+    # and flake under machine load. Auto-mark them `perf` so a loaded local box can
+    # run `-m "not perf"` deterministically; CI still runs them (they pass there).
+    for item in items:
+        cls = item.cls.__name__ if item.cls else ""
+        if cls.endswith(("Performance", "Budgets")):
+            item.add_marker(pytest.mark.perf)
+
+
 @pytest.fixture(autouse=True)
 def _restore_audio_engine_hooks():
     yield
