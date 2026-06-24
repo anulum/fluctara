@@ -159,7 +159,7 @@ def get_metrics_by_path(
     user_id: str = Depends(get_current_user_id),
     eng: ORMAnalyticsEngine = Depends(_engine),
 ) -> Any:
-    """Legacy path-scoped alias for /metrics; serves the authenticated caller (the path id is ignored)."""
+    """Legacy path-scoped alias for /metrics; serves the authenticated caller."""
     del path_user_id
     return eng.get_metrics(user_id, time_range)
 
