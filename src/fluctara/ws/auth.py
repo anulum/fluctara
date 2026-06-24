@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Auth
-"""WebSocket authentication — validates token from query parameter."""
+"""WebSocket authentication.
+
+Prefers the httpOnly access cookie (sent automatically on the same-origin upgrade
+handshake — no token in the URL, which can leak via logs/referrers); falls back to
+the ``?token=`` query parameter for non-browser clients.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +18,7 @@ from typing import cast
 
 from fastapi import WebSocket, status
 
-from fluctara.platform.auth import verify_token
+from fluctara.platform.auth import ACCESS_COOKIE, verify_token
 
 
 def _ws_secret() -> str:
@@ -23,11 +28,11 @@ def _ws_secret() -> str:
 
 
 async def authenticate_ws(ws: WebSocket) -> str | None:
-    """Validate token from ?token= query param. Returns user_id or None.
+    """Authenticate a WebSocket via the access cookie or ``?token=``.
 
-    Accepts the connection if valid, closes with 4401 if not.
+    Accepts the connection if valid, closes with a policy violation if not.
     """
-    token = ws.query_params.get("token", "").strip()
+    token = ws.cookies.get(ACCESS_COOKIE) or ws.query_params.get("token", "").strip()
     secret = _ws_secret()
 
     if not token or not secret:
