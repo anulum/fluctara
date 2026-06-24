@@ -39,11 +39,46 @@ def get_auth_secret() -> str:
     return _EPHEMERAL_SECRET
 
 
-def create_token(user_id: str, secret: str, ttl_s: int = 86400) -> str:
-    payload = {"sub": user_id, "exp": int(time.time()) + ttl_s}
+# Short-lived access tokens (minutes) paired with long-lived, rotating refresh
+# tokens are the SOTA browser-auth pattern: a stolen access token expires fast,
+# and refresh tokens live server-side so they can be revoked.
+ACCESS_TTL_S = 900  # 15 minutes
+REFRESH_TTL_S = 30 * 86400  # 30 days
+
+# httpOnly cookie names. The access/refresh cookies are httpOnly (JS cannot read
+# them → not exposed to XSS); the CSRF cookie is deliberately readable so the SPA
+# can echo it back in a header (double-submit CSRF defence for cookie auth).
+ACCESS_COOKIE = "fl_access"
+REFRESH_COOKIE = "fl_refresh"
+CSRF_COOKIE = "fl_csrf"
+
+
+def create_token(
+    user_id: str,
+    secret: str,
+    ttl_s: int = 86400,
+    token_type: str = "access",
+) -> str:
+    payload = {"sub": user_id, "exp": int(time.time()) + ttl_s, "typ": token_type}
     payload_b64 = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     sig = hmac.new(secret.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
+
+
+def new_refresh_token() -> str:
+    """A high-entropy opaque refresh token (stored server-side, hashed)."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_refresh(raw: str) -> str:
+    """SHA-256 of a refresh token. The token is already 256-bit random, so a fast
+    hash is sufficient — the DB only ever stores the hash, never the raw token."""
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def new_csrf_token() -> str:
+    """A random CSRF token for the double-submit cookie pattern."""
+    return secrets.token_urlsafe(24)
 
 
 def verify_token(token: str, secret: str) -> dict[str, Any] | None:
@@ -72,4 +107,5 @@ def verify_token(token: str, secret: str) -> dict[str, Any] | None:
         return None
     if exp < time.time():
         return None
-    return {"user_id": sub, "exp": exp}
+    typ = payload.get("typ")
+    return {"user_id": sub, "exp": exp, "typ": typ if isinstance(typ, str) else "access"}

@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Refresh-token store tests
+"""Rotation, reuse detection and revocation for the refresh-token store."""
+
+from __future__ import annotations
+
+from fluctara.platform.auth import hash_refresh, new_refresh_token
+from fluctara.platform.refresh_store import RefreshTokenStore
+
+
+def _store() -> RefreshTokenStore:
+    return RefreshTokenStore(db_path=":memory:")
+
+
+def test_issue_then_active() -> None:
+    s = _store()
+    tok = new_refresh_token()
+    s.issue("u1", tok)
+    assert s.is_active(tok)
+    assert not s.is_active(new_refresh_token())  # an unknown token
+
+
+def test_only_the_hash_is_stored() -> None:
+    s = _store()
+    tok = new_refresh_token()
+    s.issue("u1", tok)
+    row = s._conn().execute("SELECT token_hash FROM refresh_tokens").fetchone()
+    assert row["token_hash"] == hash_refresh(tok)
+    assert tok not in row["token_hash"]  # raw token never persisted
+
+
+def test_rotate_invalidates_the_old_and_activates_the_new() -> None:
+    s = _store()
+    old = new_refresh_token()
+    s.issue("u1", old)
+    new = new_refresh_token()
+    assert s.rotate(old, new) == "u1"
+    assert not s.is_active(old)  # the rotated token is dead
+    assert s.is_active(new)  # the replacement is live
+
+
+def test_reuse_of_a_rotated_token_revokes_the_whole_family() -> None:
+    s = _store()
+    t0 = new_refresh_token()
+    s.issue("u1", t0)
+    t1 = new_refresh_token()
+    s.rotate(t0, t1)  # t0 → t1 (same family)
+    t2 = new_refresh_token()
+    s.rotate(t1, t2)  # t1 → t2 (same family); t2 is the live token
+
+    # An attacker replays the already-rotated t0: theft is detected and the
+    # entire family — including the currently-live t2 — is burned.
+    assert s.rotate(t0, new_refresh_token()) is None
+    assert not s.is_active(t2)
+
+
+def test_rotate_unknown_token_returns_none() -> None:
+    assert _store().rotate(new_refresh_token(), new_refresh_token()) is None
+
+
+def test_revoke_single_session() -> None:
+    s = _store()
+    tok = new_refresh_token()
+    s.issue("u1", tok)
+    s.revoke(tok)
+    assert not s.is_active(tok)
+    assert s.rotate(tok, new_refresh_token()) is None  # revoked cannot rotate
+
+
+def test_revoke_user_logs_out_all_sessions() -> None:
+    s = _store()
+    a, b = new_refresh_token(), new_refresh_token()
+    s.issue("u1", a)
+    s.issue("u1", b)
+    other = new_refresh_token()
+    s.issue("u2", other)
+    s.revoke_user("u1")
+    assert not s.is_active(a)
+    assert not s.is_active(b)
+    assert s.is_active(other)  # a different user is unaffected
+
+
+def test_purge_expired_removes_dead_rows() -> None:
+    s = _store()
+    tok = new_refresh_token()
+    s.issue("u1", tok)
+    # Force the row to be expired.
+    s._conn().execute("UPDATE refresh_tokens SET expires_at = 0")
+    s._conn().commit()
+    assert not s.is_active(tok)
+    assert s.purge_expired() == 1
+    assert s._conn().execute("SELECT COUNT(*) c FROM refresh_tokens").fetchone()["c"] == 0

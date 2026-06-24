@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 from typing import Any
 
@@ -16,7 +17,10 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from fluctara.platform.auth import verify_token
+from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, verify_token
+
+# State-changing methods need CSRF protection when authenticated via cookie.
+_MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 # User IDs with enterprise tier (no quota restrictions).
 # Comma-separated in FLUCTARA_ENTERPRISE_USERS env var.
@@ -59,16 +63,33 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if any(path.startswith(p) for p in EXEMPT_PREFIXES) or path in EXEMPT_EXACT:
             return await call_next(request)
 
+        # Prefer the Bearer header (API clients); fall back to the httpOnly access
+        # cookie (browsers). The cookie path additionally requires a CSRF token.
         auth = request.headers.get("Authorization", "")
-        if not auth.startswith("Bearer "):
+        cookie_tok = request.cookies.get(ACCESS_COOKIE)
+        if auth.startswith("Bearer "):
+            token, via = auth[7:], "header"
+        elif cookie_tok:
+            token, via = cookie_tok, "cookie"
+        else:
             return JSONResponse({"detail": "Not authenticated"}, status_code=401)
 
-        token = auth[7:]
         result = verify_token(token, self._secret)
         if result is None:
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 
+        # CSRF (double-submit): a cookie-authenticated mutating request must echo the
+        # readable CSRF cookie in the X-CSRF-Token header. SameSite=Strict already
+        # blocks cross-site cookie sending; this is defence in depth. Bearer/header
+        # auth is not cookie-driven, so it is not CSRF-vulnerable.
+        if via == "cookie" and request.method in _MUTATING:
+            header_csrf = request.headers.get("X-CSRF-Token", "")
+            cookie_csrf = request.cookies.get(CSRF_COOKIE, "")
+            if not cookie_csrf or not hmac.compare_digest(header_csrf, cookie_csrf):
+                return JSONResponse({"detail": "CSRF check failed"}, status_code=403)
+
         uid = result["user_id"]
         request.state.user_id = uid
+        request.state.auth_via = via
         request.state.tier = "enterprise" if uid in _ENTERPRISE_IDS else "free"
         return await call_next(request)

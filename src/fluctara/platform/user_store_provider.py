@@ -17,9 +17,11 @@ module owns that single instance and the env-derived path resolution.
 from __future__ import annotations
 
 from fluctara.config import sibling_db_path
+from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 
 _store: UserStore | None = None
+_refresh_store: RefreshTokenStore | None = None
 
 
 def _resolve_db_path() -> str:
@@ -35,10 +37,19 @@ def get_user_store() -> UserStore:
     return _store
 
 
-def reset_user_store() -> None:
-    """Drop the cached store so the next :func:`get_user_store` rebuilds it.
+def get_refresh_store() -> RefreshTokenStore:
+    """Return the process-wide refresh-token store (shares the auth database)."""
+    global _refresh_store
+    if _refresh_store is None:
+        _refresh_store = RefreshTokenStore(db_path=_resolve_db_path())
+    return _refresh_store
 
-    Test hook only — lets a test isolate its own in-memory user store.
+
+def reset_user_store() -> None:
+    """Drop the cached stores so the next getter rebuilds them.
+
+    Test hook only — lets a test isolate its own in-memory auth stores.
     """
-    global _store
+    global _store, _refresh_store
     _store = None
+    _refresh_store = None
