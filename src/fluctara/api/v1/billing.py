@@ -40,11 +40,12 @@ class CheckoutRequest(BaseModel):
 # --- Checkout ---
 
 
-@router.post("/checkout/session")
+@router.post("/checkout/session", summary="Start a checkout session")
 async def create_checkout(
     req: CheckoutRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Create a payment checkout session for a subscription tier."""
     engine = _get_engine()
     session = engine.create_checkout_session(
         user_id=user_id,
@@ -62,8 +63,9 @@ async def create_checkout(
     }
 
 
-@router.post("/checkout/complete/{session_id}")
+@router.post("/checkout/complete/{session_id}", summary="Complete a checkout")
 async def complete_checkout(session_id: str) -> Any:
+    """Finalise a checkout session and activate the subscription."""
     engine = _get_engine()
     sub = engine.complete_checkout(session_id)
     if not sub:
@@ -79,8 +81,9 @@ async def complete_checkout(session_id: str) -> Any:
 # --- Subscriptions ---
 
 
-@router.get("/subscription")
+@router.get("/subscription", summary="Get the caller's subscription")
 async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's current subscription record."""
     engine = _get_engine()
     sub = engine.get_subscription(user_id)
     if not sub:
@@ -88,15 +91,17 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     return sub
 
 
-@router.post("/subscription/cancel")
+@router.post("/subscription/cancel", summary="Cancel the subscription")
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Cancel the caller's active subscription."""
     engine = _get_engine()
     ok = engine.cancel_subscription(user_id)
     return {"ok": ok}
 
 
-@router.get("/tier")
+@router.get("/tier", summary="Get the caller's tier")
 async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's current entitlement tier."""
     engine = _get_engine()
     return {"tier": engine.user_tier(user_id)}
 
@@ -104,11 +109,12 @@ async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
 # --- Invoices ---
 
 
-@router.get("/invoices")
+@router.get("/invoices", summary="List invoices")
 async def get_invoices(
     limit: int = Query(20, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Return the caller's billing invoices."""
     engine = _get_engine()
     return {"invoices": engine.get_invoices(user_id, limit)}
 
@@ -116,7 +122,7 @@ async def get_invoices(
 # --- Webhooks ---
 
 
-@router.post("/webhook")
+@router.post("/webhook", summary="Stripe webhook")
 async def stripe_webhook(request: Request) -> Any:
     """Process a Stripe webhook event.
 
@@ -149,7 +155,8 @@ async def stripe_webhook(request: Request) -> Any:
 # --- Mode ---
 
 
-@router.get("/mode")
+@router.get("/mode", summary="Billing mode")
 async def billing_mode() -> Any:
+    """Report whether billing runs in live or test/disabled mode."""
     engine = _get_engine()
     return {"live": engine.is_live, "mode": "live" if engine.is_live else "demo"}
