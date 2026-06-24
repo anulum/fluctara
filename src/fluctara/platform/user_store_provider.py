@@ -17,11 +17,13 @@ module owns that single instance and the env-derived path resolution.
 from __future__ import annotations
 
 from fluctara.config import sibling_db_path
+from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 
 _store: UserStore | None = None
 _refresh_store: RefreshTokenStore | None = None
+_login_guard: LoginGuard | None = None
 
 
 def _resolve_db_path() -> str:
@@ -45,11 +47,20 @@ def get_refresh_store() -> RefreshTokenStore:
     return _refresh_store
 
 
+def get_login_guard() -> LoginGuard:
+    """Return the process-wide login guard (shares the auth database)."""
+    global _login_guard
+    if _login_guard is None:
+        _login_guard = LoginGuard(db_path=_resolve_db_path())
+    return _login_guard
+
+
 def reset_user_store() -> None:
     """Drop the cached stores so the next getter rebuilds them.
 
     Test hook only — lets a test isolate its own in-memory auth stores.
     """
-    global _store, _refresh_store
+    global _store, _refresh_store, _login_guard
     _store = None
     _refresh_store = None
+    _login_guard = None

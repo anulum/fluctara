@@ -34,9 +34,14 @@ from fluctara.platform.auth import (
     new_refresh_token,
     verify_token,
 )
+from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
-from fluctara.platform.user_store_provider import get_refresh_store, get_user_store
+from fluctara.platform.user_store_provider import (
+    get_login_guard,
+    get_refresh_store,
+    get_user_store,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -51,6 +56,10 @@ def _lazy_store() -> UserStore:
 
 def _refresh_store() -> RefreshTokenStore:
     return get_refresh_store()
+
+
+def _guard() -> LoginGuard:
+    return get_login_guard()
 
 
 def _secret() -> str:
@@ -142,10 +151,26 @@ def register(req: RegisterRequest, response: Response) -> Any:
 
 @router.post("/login")
 def login(req: LoginRequest, response: Response) -> Any:
+    guard = _guard()
+    retry = guard.retry_after(req.email)
+    if retry > 0:
+        raise HTTPException(
+            429,
+            "Too many failed attempts; the account is temporarily locked.",
+            headers={"Retry-After": str(retry)},
+        ) from None
     store = _lazy_store()
     user = store.verify_password(req.email, req.password)
     if user is None:
+        locked_for = guard.record_failure(req.email)
+        if locked_for:
+            raise HTTPException(
+                429,
+                "Too many failed attempts; the account is temporarily locked.",
+                headers={"Retry-After": str(locked_for)},
+            ) from None
         raise HTTPException(401, "Invalid credentials") from None
+    guard.record_success(req.email)
     return {**_issue_session(response, user.id), "user": _user_dict(user)}
 
 

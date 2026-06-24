@@ -106,3 +106,18 @@ def test_logout_revokes_refresh(client: TestClient) -> None:
     assert client.post("/api/v1/auth/logout").status_code == 200
     # After logout the (now revoked) refresh token can no longer be rotated.
     assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:
+    _register(client, email="lockme@test.io")
+    bad = {"email": "lockme@test.io", "password": "wrong-password"}
+    # Four wrong guesses are rejected as bad credentials...
+    for _ in range(4):
+        assert client.post("/api/v1/auth/login", json=bad).status_code == 401
+    # ...the fifth crosses the threshold and locks the account.
+    locked = client.post("/api/v1/auth/login", json=bad)
+    assert locked.status_code == 429
+    assert int(locked.headers["Retry-After"]) > 0
+    # Even the CORRECT password is refused while the lock holds.
+    good = {"email": "lockme@test.io", "password": "supersecret1"}
+    assert client.post("/api/v1/auth/login", json=good).status_code == 429
