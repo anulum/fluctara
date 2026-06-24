@@ -92,8 +92,15 @@ def sample_factory():
 def client(store: SessionStore):
     from fastapi import FastAPI
 
+    from fluctara.api.v1.deps import get_current_user_id
+
     app = FastAPI()
     app.include_router(router)
+    # The router is mounted without the AuthMiddleware that normally populates
+    # request.state.user_id, so the ownership dependency is overridden to a fixed
+    # caller. The fixture's sessions are unattributed (claimable), so this caller
+    # reaches them — the cross-user 404 path is proven in the integration suite.
+    app.dependency_overrides[get_current_user_id] = lambda: "test-user"
     set_store(store)
     return TestClient(app)
 

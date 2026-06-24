@@ -41,6 +41,28 @@ def test_list_recent():
     assert len(sessions) == 3
 
 
+def test_list_recent_for_user_scopes_to_owner():
+    store = SessionStore()
+    store.create(protocol_id="a", user_id="alice")
+    store.create(protocol_id="b", user_id="alice")
+    store.create(protocol_id="c", user_id="bob")
+    store.create(protocol_id="legacy")  # unattributed (user_id is None)
+
+    alice = store.list_recent_for_user("alice")
+    assert {s.protocol_id for s in alice} == {"a", "b"}
+    assert all(s.user_id == "alice" for s in alice)
+    # Bob sees only his own; the unattributed/legacy session is excluded for all.
+    assert {s.protocol_id for s in store.list_recent_for_user("bob")} == {"c"}
+    assert store.list_recent_for_user("nobody") == []
+
+
+def test_list_recent_for_user_honours_limit():
+    store = SessionStore()
+    for i in range(5):
+        store.create(protocol_id=f"p{i}", user_id="alice")
+    assert len(store.list_recent_for_user("alice", limit=2)) == 2
+
+
 def test_update_session():
     store = SessionStore()
     s = store.create(protocol_id="zen_meditation")

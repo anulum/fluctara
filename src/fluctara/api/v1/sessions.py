@@ -45,6 +45,23 @@ def set_store(store: SessionStore) -> None:
     _store = store
 
 
+def _owned_session_or_404(s: SessionStore, session_id: str, user_id: str) -> Any:
+    """Return a session the caller may access, else raise 404.
+
+    A caller reaches their own sessions and legacy unattributed ones
+    (``user_id is None``, which are claimable); another account's session is
+    hidden behind a 404 so the endpoint never confirms it exists. Recording
+    telemetry carries biometrics (HRV, heart rate, EEG), so this gate guards
+    every read, delete and append — not just updates.
+    """
+    session = s.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="session not found")
+    if session.user_id is not None and session.user_id != user_id:
+        raise HTTPException(status_code=404, detail="session not found")
+    return session
+
+
 class CreateSessionRequest(BaseModel):
     protocol_id: str | None = None
     state: dict[str, Any] | None = None
@@ -97,20 +114,23 @@ async def create_session(
 
 
 @router.get("", summary="List recent sessions")
-async def list_sessions(limit: int = 20) -> Any:
-    """The caller's most recent sessions, newest first."""
+async def list_sessions(
+    limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """The caller's own most recent sessions, newest first."""
     s = get_store()
-    return [s.to_dict(sess) for sess in s.list_recent(limit)]
+    return [s.to_dict(sess) for sess in s.list_recent_for_user(user_id, limit)]
 
 
 @router.get("/{session_id}", summary="Get a session")
-async def get_session(session_id: str) -> Any:
-    """Fetch one session by id (404 if it does not exist)."""
+async def get_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Fetch one of the caller's sessions by id (404 if missing or not theirs)."""
     s = get_store()
-    session = s.get(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="session not found")
-    return s.to_dict(session)
+    return s.to_dict(_owned_session_or_404(s, session_id, user_id))
 
 
 @router.patch("/{session_id}", summary="Update a session")
@@ -124,13 +144,7 @@ async def update_session(
     outcome is fed once into the recommender, optimiser and predictor. Only the
     owner may update a session."""
     s = get_store()
-    existing = s.get(session_id)
-    if existing is None:
-        raise HTTPException(status_code=404, detail="session not found")
-    # A caller may only touch their own session; legacy unattributed sessions
-    # (user_id is None) are claimable. Hide others behind a 404.
-    if existing.user_id is not None and existing.user_id != user_id:
-        raise HTTPException(status_code=404, detail="session not found")
+    existing = _owned_session_or_404(s, session_id, user_id)
 
     session = s.update(
         session_id,
@@ -157,12 +171,14 @@ async def update_session(
 
 
 @router.delete("/{session_id}", summary="Delete a session")
-async def delete_session(session_id: str) -> Any:
-    """Delete a session and its recording."""
+async def delete_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Delete one of the caller's sessions and its recording."""
     s = get_store()
-    deleted = s.delete(session_id)
-    if not deleted:
-        raise HTTPException(status_code=404, detail="session not found")
+    _owned_session_or_404(s, session_id, user_id)
+    s.delete(session_id)
     return {"status": "deleted"}
 
 
@@ -196,24 +212,24 @@ def _to_recording_sample(r: RecordingSampleRequest) -> RecordingSample:
 async def add_recording_batch(
     session_id: str,
     body: RecordingBatchRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Append a batch of telemetry samples to a session recording."""
+    """Append a batch of telemetry samples to the caller's session recording."""
     s = get_store()
-    session = s.get(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="session not found")
+    _owned_session_or_404(s, session_id, user_id)
     samples = [_to_recording_sample(r) for r in body.samples]
     count = s.add_recording_batch(session_id, samples)
     return {"session_id": session_id, "samples_added": count}
 
 
 @router.get("/{session_id}/recording", summary="Get the recording timeline")
-async def get_recording(session_id: str) -> Any:
-    """Retrieve the full recording timeline for replay."""
+async def get_recording(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Retrieve the full recording timeline for replay (caller's session only)."""
     s = get_store()
-    session = s.get(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="session not found")
+    _owned_session_or_404(s, session_id, user_id)
     samples = s.get_recording(session_id)
     return {
         "session_id": session_id,
@@ -224,12 +240,13 @@ async def get_recording(session_id: str) -> Any:
 
 
 @router.get("/{session_id}/recording/summary", summary="Get recording metadata")
-async def recording_summary(session_id: str) -> Any:
-    """Get recording metadata without the full sample data."""
+async def recording_summary(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Get recording metadata (no sample data) for the caller's session."""
     s = get_store()
-    session = s.get(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="session not found")
+    _owned_session_or_404(s, session_id, user_id)
     count = s.recording_sample_count(session_id)
     recording = s.get_recording(session_id) if count > 0 else []
     return {
@@ -241,8 +258,12 @@ async def recording_summary(session_id: str) -> Any:
 
 
 @router.delete("/{session_id}/recording", summary="Delete the recording")
-async def delete_recording(session_id: str) -> Any:
-    """Delete all recording samples for a session."""
+async def delete_recording(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Delete all recording samples for the caller's session."""
     s = get_store()
+    _owned_session_or_404(s, session_id, user_id)
     deleted = s.delete_recording(session_id)
     return {"session_id": session_id, "samples_deleted": deleted}

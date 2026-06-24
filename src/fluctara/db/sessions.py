@@ -180,6 +180,18 @@ class SessionStore:
         ).fetchall()
         return [_row_to_session(r) for r in rows]
 
+    def list_recent_for_user(self, user_id: str, limit: int = 20) -> list[Session]:
+        """The most recent sessions attributed to one user, newest first.
+
+        Legacy unattributed sessions (``user_id IS NULL``) are excluded — a
+        history list must never surface another account's, or orphaned, sessions.
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+        return [_row_to_session(r) for r in rows]
+
     def update(
         self,
         session_id: str,

@@ -99,3 +99,74 @@ def test_create_with_state(client):
     assert resp.status_code == 200
     data = resp.json()
     assert data["state"]["phase"] == "baseline"
+
+
+# ── Cross-user isolation (IDOR regression) ───────────────────────────
+# A session and its recording carry biometrics (HRV, heart rate, EEG); one
+# account must never list, read, mutate or delete another account's.
+
+_intruder = {"Authorization": f"Bearer {create_token('intruder', _AUTH_SECRET)}"}
+
+
+def test_list_returns_only_own_sessions(client):
+    own = client.post("/api/v1/sessions", json={}).json()
+    client.post("/api/v1/sessions", json={}, headers=_intruder)
+    listed = client.get("/api/v1/sessions").json()
+    ids = {s["id"] for s in listed}
+    assert ids == {own["id"]}
+
+
+def test_cannot_read_another_users_session(client):
+    created = client.post("/api/v1/sessions", json={}).json()
+    resp = client.get(f"/api/v1/sessions/{created['id']}", headers=_intruder)
+    assert resp.status_code == 404
+
+
+def test_cannot_delete_another_users_session(client):
+    created = client.post("/api/v1/sessions", json={}).json()
+    resp = client.delete(f"/api/v1/sessions/{created['id']}", headers=_intruder)
+    assert resp.status_code == 404
+    # The owner still has it.
+    assert client.get(f"/api/v1/sessions/{created['id']}").status_code == 200
+
+
+def test_cannot_update_another_users_session(client):
+    created = client.post("/api/v1/sessions", json={}).json()
+    resp = client.patch(
+        f"/api/v1/sessions/{created['id']}",
+        json={"duration_s": 1.0},
+        headers=_intruder,
+    )
+    assert resp.status_code == 404
+
+
+def test_cannot_touch_another_users_recording(client):
+    created = client.post("/api/v1/sessions", json={}).json()
+    sid = created["id"]
+    client.post(
+        f"/api/v1/sessions/{sid}/recording",
+        json={"samples": [{"t_s": 0.0, "evs_score": 70.0, "heart_rate": 64.0}]},
+    )
+    # Every recording route is blocked for a non-owner.
+    assert client.get(f"/api/v1/sessions/{sid}/recording", headers=_intruder).status_code == 404
+    assert (
+        client.get(f"/api/v1/sessions/{sid}/recording/summary", headers=_intruder).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/sessions/{sid}/recording",
+            json={"samples": [{"t_s": 1.0}]},
+            headers=_intruder,
+        ).status_code
+        == 404
+    )
+    assert client.delete(f"/api/v1/sessions/{sid}/recording", headers=_intruder).status_code == 404
+    # The owner's biometric telemetry is untouched.
+    own = client.get(f"/api/v1/sessions/{sid}/recording").json()
+    assert own["sample_count"] == 1
+
+
+def test_unauthenticated_list_is_rejected():
+    anon = TestClient(create_app())
+    assert anon.get("/api/v1/sessions").status_code == 401
