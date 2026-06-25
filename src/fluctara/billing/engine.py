@@ -351,11 +351,11 @@ class BillingEngine:
         sid = self._user_subs.get(user_id)
         if not sid:
             return False
-        sub = self._subscriptions.get(sid)
-        if not sub or sub.status == "canceled":
+        local_sub = self._subscriptions.get(sid)
+        if not local_sub or local_sub.status == "canceled":
             return False
-        sub.status = "canceled"
-        sub.canceled_at = datetime.now(UTC).isoformat()
+        local_sub.status = "canceled"
+        local_sub.canceled_at = datetime.now(UTC).isoformat()
         return True
 
     def get_invoices(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
@@ -489,7 +489,10 @@ class BillingEngine:
         for raw_sub in subscriptions:
             if not isinstance(raw_sub, dict):
                 continue
-            mapping = product_tiers.get(raw_sub.get("product_id"))
+            product_id = raw_sub.get("product_id")
+            if not isinstance(product_id, str):
+                continue
+            mapping = product_tiers.get(product_id)
             if mapping is None:
                 continue
             tier, interval = mapping
