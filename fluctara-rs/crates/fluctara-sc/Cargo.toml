@@ -5,7 +5,7 @@ edition = "2021"
 description = "Stochastic Computing engine for ultra-dense SCPN simulations"
 
 [dependencies]
-rand = "0.9"
+rand = { workspace = true }
 serde = { version = "1.0", features = ["derive"] }
 fluctara-types = { path = "../fluctara-types" }
 

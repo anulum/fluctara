@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bipolar Stochastic Encoding and Logic
 
-use rand::Rng;
+use rand::RngExt;
 
 /// Represents a stochastic bitstream using packed 64-bit blocks for efficiency.
 #[derive(Debug, Clone, PartialEq, Eq)]
