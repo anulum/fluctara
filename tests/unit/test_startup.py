@@ -84,6 +84,23 @@ def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
     assert "PUT" in response.headers.get("access-control-allow-methods", "")
 
 
+def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+    from fluctara.server import create_app
+
+    monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
+    monkeypatch.delenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", raising=False)
+    app = create_app()
+
+    auth_limiter = next(
+        middleware
+        for middleware in app.user_middleware
+        if middleware.cls is RateLimiterMiddleware
+        and middleware.kwargs.get("path_prefix") == "/api/v1/auth"
+    )
+    assert auth_limiter.kwargs["requests_per_window"] == 1000
+
+
 def test_server_import_does_not_load_route_modules() -> None:
     """Subprocess isolation: importing server.py must not pull in route modules."""
     script = (

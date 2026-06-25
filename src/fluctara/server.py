@@ -45,6 +45,14 @@ if not os.environ.get("FLUCTARA_AUTH_SECRET"):
     )
 
 
+def _int_env(name: str, default: int) -> int:
+    try:
+        value = int(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     from fluctara.logging import configure_logging
 
@@ -60,6 +68,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Falls back to the Bearer secret when a dedicated one is not configured.
     app.state.stream_secret = cfg.stream_token_secret or _AUTH_SECRET
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
+    dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
+    auth_rate_limit_default = 1000 if dev_mode else 10
+    auth_rate_window_default = 300
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
@@ -68,8 +79,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)
     app.add_middleware(
         RateLimiterMiddleware,
-        requests_per_window=10,
-        window_seconds=300,
+        requests_per_window=_int_env("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", auth_rate_limit_default),
+        window_seconds=_int_env(
+            "FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS", auth_rate_window_default
+        ),
         path_prefix="/api/v1/auth",
         trusted_proxies=cfg.trusted_proxies,
     )
