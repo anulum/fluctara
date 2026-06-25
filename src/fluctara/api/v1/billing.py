@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.billing.engine import BillingEngine
+from fluctara.billing.engine import BillingEngine, BillingProviderError
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -47,17 +47,21 @@ async def create_checkout(
 ) -> Any:
     """Create a payment checkout session for a subscription tier."""
     engine = _get_engine()
-    session = engine.create_checkout_session(
-        user_id=user_id,
-        tier=req.tier,
-        interval=req.interval,
-        success_url=req.success_url,
-        cancel_url=req.cancel_url,
-    )
+    try:
+        session = engine.create_checkout_session(
+            user_id=user_id,
+            tier=req.tier,
+            interval=req.interval,
+            success_url=req.success_url,
+            cancel_url=req.cancel_url,
+        )
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
         "session_id": session.session_id,
         "url": session.url,
         "amount_cents": session.amount_cents,
+        "currency": session.currency,
         "tier": session.tier,
         "interval": session.interval,
     }
@@ -85,7 +89,10 @@ async def complete_checkout(session_id: str) -> Any:
 async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's current subscription record."""
     engine = _get_engine()
-    sub = engine.get_subscription(user_id)
+    try:
+        sub = engine.get_subscription(user_id)
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not sub:
         return {"tier": "FREE", "status": "none"}
     return sub
@@ -95,7 +102,10 @@ async def get_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
 async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> Any:
     """Cancel the caller's active subscription."""
     engine = _get_engine()
-    ok = engine.cancel_subscription(user_id)
+    try:
+        ok = engine.cancel_subscription(user_id)
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"ok": ok}
 
 
@@ -103,7 +113,10 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
 async def get_user_tier(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's current entitlement tier."""
     engine = _get_engine()
-    return {"tier": engine.user_tier(user_id)}
+    try:
+        return {"tier": engine.user_tier(user_id)}
+    except BillingProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 # --- Invoices ---
@@ -159,4 +172,9 @@ async def stripe_webhook(request: Request) -> Any:
 async def billing_mode() -> Any:
     """Report whether billing runs in live or test/disabled mode."""
     engine = _get_engine()
-    return {"live": engine.is_live, "mode": "live" if engine.is_live else "demo"}
+    return {
+        "live": engine.is_live,
+        "mode": "live" if engine.is_live else "demo",
+        "provider": engine.provider,
+        "granted_access_enabled": bool(engine.granted_access_count),
+    }
