@@ -158,6 +158,27 @@ can persist arbitrary JSON documents without requiring table migrations.
 The ``PersistentEngineMixin`` (``src/fluctara/db/persistent.py``)
 provides the CRUD interface that all ORM engines inherit.
 
+Dedicated Billing Store
+-----------------------
+
+Billing state is isolated from the main application database through
+``FLUCTARA_BILLING_DB_PATH`` and ``src/fluctara/billing/sqlite_store.py``.
+The store creates its own schema-version row and persists:
+
+- checkout sessions
+- subscription records
+- invoice metadata
+- granted-access entitlements
+- provider webhook event ledger rows
+
+This separation keeps auth and billing records out of deploy/code paths when
+production points ``FLUCTARA_BILLING_DB_PATH`` at
+``/var/lib/fluctara/billing.db`` or an equivalent protected data directory.
+Provider webhooks are recorded idempotently by provider, event type, and
+provider event ID when present. Local granted-access configuration is seeded
+into the billing database at startup so existing grants remain auditable even
+if the original environment allowlist is later removed.
+
 Migrations
 -----------
 

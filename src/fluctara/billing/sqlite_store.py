@@ -1,0 +1,352 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SQLite Billing Store
+"""SQLite persistence for billing sessions, subscriptions, grants, and webhooks."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+BILLING_SCHEMA_VERSION = 1
+
+
+class SQLiteBillingStore:
+    """Persist billing state in a dedicated SQLite database file."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._lock = threading.RLock()
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._ensure_schema()
+
+    @property
+    def path(self) -> str:
+        """Return the SQLite database path backing this store."""
+        return self._path
+
+    def close(self) -> None:
+        """Close the SQLite connection."""
+        with self._lock:
+            self._conn.close()
+
+    def upsert_checkout_session(self, session: Mapping[str, object]) -> None:
+        """Insert or replace a checkout session."""
+        self._execute(
+            """
+            INSERT INTO checkout_sessions (
+                session_id, user_id, tier, interval, amount_cents, currency, url, status, created_at
+            )
+            VALUES (
+                :session_id, :user_id, :tier, :interval, :amount_cents, :currency, :url,
+                :status, :created_at
+            )
+            ON CONFLICT(session_id) DO UPDATE SET
+                user_id = excluded.user_id,
+                tier = excluded.tier,
+                interval = excluded.interval,
+                amount_cents = excluded.amount_cents,
+                currency = excluded.currency,
+                url = excluded.url,
+                status = excluded.status,
+                created_at = excluded.created_at
+            """,
+            session,
+        )
+
+    def complete_checkout(
+        self,
+        session_id: str,
+        subscription: Mapping[str, object],
+        invoice: Mapping[str, object],
+    ) -> bool:
+        """Atomically complete a checkout and persist its subscription invoice."""
+        with self._lock:
+            try:
+                cursor = self._conn.execute(
+                    """
+                    UPDATE checkout_sessions
+                    SET status = 'completed'
+                    WHERE session_id = ? AND status = 'pending'
+                    """,
+                    (session_id,),
+                )
+                if cursor.rowcount != 1:
+                    self._conn.rollback()
+                    return False
+                self._conn.execute(
+                    """
+                    INSERT INTO subscriptions (
+                        subscription_id, user_id, tier, status, interval, current_period_start,
+                        current_period_end, stripe_subscription_id, stripe_customer_id, created_at,
+                        canceled_at
+                    )
+                    VALUES (
+                        :subscription_id, :user_id, :tier, :status, :interval,
+                        :current_period_start, :current_period_end, :stripe_subscription_id,
+                        :stripe_customer_id, :created_at, :canceled_at
+                    )
+                    """,
+                    subscription,
+                )
+                self._conn.execute(
+                    """
+                    INSERT INTO invoices (
+                        invoice_id, user_id, subscription_id, amount_cents, currency, status,
+                        period_start, period_end, created_at
+                    )
+                    VALUES (
+                        :invoice_id, :user_id, :subscription_id, :amount_cents, :currency,
+                        :status, :period_start, :period_end, :created_at
+                    )
+                    """,
+                    invoice,
+                )
+                self._conn.commit()
+            except sqlite3.Error:
+                self._conn.rollback()
+                raise
+        return True
+
+    def get_checkout_session(self, session_id: str) -> dict[str, Any] | None:
+        """Return a checkout session by ID."""
+        return self._fetch_one(
+            "SELECT * FROM checkout_sessions WHERE session_id = ?",
+            (session_id,),
+        )
+
+    def get_latest_subscription_for_user(self, user_id: str) -> dict[str, Any] | None:
+        """Return the newest subscription record for a user."""
+        return self._fetch_one(
+            """
+            SELECT * FROM subscriptions
+            WHERE user_id = ?
+            ORDER BY created_at DESC, subscription_id DESC
+            LIMIT 1
+            """,
+            (user_id,),
+        )
+
+    def cancel_latest_subscription_for_user(self, user_id: str, canceled_at: str) -> bool:
+        """Cancel the newest non-canceled subscription for a user."""
+        with self._lock:
+            cursor = self._conn.execute(
+                """
+                UPDATE subscriptions
+                SET status = 'canceled', canceled_at = ?
+                WHERE subscription_id = (
+                    SELECT subscription_id
+                    FROM subscriptions
+                    WHERE user_id = ? AND status != 'canceled'
+                    ORDER BY created_at DESC, subscription_id DESC
+                    LIMIT 1
+                )
+                """,
+                (canceled_at, user_id),
+            )
+            self._conn.commit()
+        return cursor.rowcount == 1
+
+    def list_invoices(self, user_id: str, limit: int) -> list[dict[str, Any]]:
+        """Return invoices for a user, newest first."""
+        return self._fetch_all(
+            """
+            SELECT * FROM invoices
+            WHERE user_id = ?
+            ORDER BY created_at DESC, invoice_id DESC
+            LIMIT ?
+            """,
+            (user_id, limit),
+        )
+
+    def upsert_grants(self, grants: Iterable[Mapping[str, object]]) -> None:
+        """Persist configured granted-access entitlements."""
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT INTO grants (email, tier, reason, expires_at, created_at)
+                VALUES (:email, :tier, :reason, :expires_at, :created_at)
+                ON CONFLICT(email) DO UPDATE SET
+                    tier = excluded.tier,
+                    reason = excluded.reason,
+                    expires_at = excluded.expires_at
+                """,
+                list(grants),
+            )
+            self._conn.commit()
+
+    def list_grants(self) -> dict[str, dict[str, Any]]:
+        """Return persisted grants keyed by normalized email."""
+        rows = self._fetch_all("SELECT * FROM grants", ())
+        return {str(row["email"]): row for row in rows}
+
+    def record_webhook_event(
+        self,
+        *,
+        provider: str,
+        event_type: str,
+        payload: Mapping[str, object],
+        action: str,
+        ok: bool,
+    ) -> bool:
+        """Append a provider webhook event unless it was already recorded."""
+        event_key = _webhook_event_key(provider, event_type, payload)
+        payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        with self._lock:
+            cursor = self._conn.execute(
+                """
+                INSERT OR IGNORE INTO webhook_events (
+                    event_key, provider, event_type, payload_json, received_at,
+                    processed_action, ok
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event_key,
+                    provider,
+                    event_type,
+                    payload_json,
+                    datetime.now(UTC).isoformat(),
+                    action,
+                    1 if ok else 0,
+                ),
+            )
+            self._conn.commit()
+        return cursor.rowcount == 1
+
+    def _ensure_schema(self) -> None:
+        with self._lock:
+            self._conn.executescript(
+                """
+                PRAGMA journal_mode=WAL;
+                PRAGMA foreign_keys=ON;
+
+                CREATE TABLE IF NOT EXISTS schema_version (
+                    component TEXT PRIMARY KEY,
+                    version INTEGER NOT NULL,
+                    applied_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS checkout_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    tier TEXT NOT NULL,
+                    interval TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS subscriptions (
+                    subscription_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    tier TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    interval TEXT NOT NULL,
+                    current_period_start TEXT NOT NULL,
+                    current_period_end TEXT NOT NULL,
+                    stripe_subscription_id TEXT,
+                    stripe_customer_id TEXT,
+                    created_at TEXT NOT NULL,
+                    canceled_at TEXT
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_subscriptions_user_created
+                    ON subscriptions(user_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS invoices (
+                    invoice_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL,
+                    subscription_id TEXT NOT NULL,
+                    amount_cents INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    period_start TEXT NOT NULL,
+                    period_end TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_invoices_user_created
+                    ON invoices(user_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS grants (
+                    email TEXT PRIMARY KEY,
+                    tier TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    expires_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS webhook_events (
+                    event_key TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    received_at TEXT NOT NULL,
+                    processed_action TEXT NOT NULL,
+                    ok INTEGER NOT NULL
+                );
+                """
+            )
+            self._conn.execute(
+                """
+                INSERT INTO schema_version (component, version, applied_at)
+                VALUES ('billing', ?, ?)
+                ON CONFLICT(component) DO UPDATE SET
+                    version = excluded.version,
+                    applied_at = excluded.applied_at
+                """,
+                (BILLING_SCHEMA_VERSION, datetime.now(UTC).isoformat()),
+            )
+            self._conn.commit()
+
+    def _execute(self, query: str, parameters: Mapping[str, object]) -> None:
+        with self._lock:
+            self._conn.execute(query, parameters)
+            self._conn.commit()
+
+    def _fetch_one(
+        self,
+        query: str,
+        parameters: tuple[object, ...],
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(query, parameters).fetchone()
+        return _row_to_dict(row) if row is not None else None
+
+    def _fetch_all(
+        self,
+        query: str,
+        parameters: tuple[object, ...],
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(query, parameters).fetchall()
+        return [_row_to_dict(row) for row in rows]
+
+
+def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return dict(zip(row.keys(), row, strict=True))
+
+
+def _webhook_event_key(provider: str, event_type: str, payload: Mapping[str, object]) -> str:
+    raw_id = payload.get("id")
+    if isinstance(raw_id, str) and raw_id:
+        return f"{provider}:{event_type}:{raw_id}"
+    body = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    return f"{provider}:{event_type}:{digest}"

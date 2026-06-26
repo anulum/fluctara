@@ -5,15 +5,22 @@ Billing & Subscriptions
 **Engine:** ``src/fluctara/billing/engine.py``
 **Prefix:** ``/api/v1/billing``
 
-The billing API manages subscription checkout, lifecycle, invoices, and
-Stripe webhook integration. Operates in two modes:
+The billing API manages subscription checkout, lifecycle, invoices, durable
+granted-access entitlements, and provider webhook integration. Checkout
+sessions, local subscriptions, invoices, grants, and webhook event ledgers are
+stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
+
+It operates in three modes:
 
 - **Demo mode** (default): no Stripe SDK required. Checkout sessions
   return local URLs and can be completed via the ``complete`` endpoint.
   Suitable for development and testing.
-- **Live mode**: activated when ``STRIPE_SECRET_KEY`` environment
-  variable is set. Checkout sessions redirect to Stripe-hosted payment
-  pages.
+- **Polar mode**: activated when ``POLAR_ACCESS_TOKEN`` and product IDs are
+  configured. Checkout sessions are created by Polar and subscription reads are
+  reconciled from Polar customer state.
+- **Stripe mode**: legacy fallback when ``STRIPE_SECRET_KEY`` is configured
+  without Polar product settings. Checkout sessions redirect to Stripe-hosted
+  payment pages and webhooks require a verified ``Stripe-Signature`` header.
 
 Tiers & Pricing
 ---------------
@@ -60,13 +67,13 @@ Checkout
      - ``/checkout/session``
      - ``CheckoutRequest``
      - Create a checkout session. In demo mode, returns a local URL.
-       In live mode, returns a Stripe checkout URL for redirect.
+       In Polar or Stripe mode, returns a provider checkout URL for redirect.
    * - POST
      - ``/checkout/complete/{session_id}``
      - ---
-     - Complete a demo checkout session. Creates the subscription and
-       first invoice. Returns 400 if the session is invalid or already
-       completed. Not used in live mode (Stripe webhooks handle this).
+     - Complete a local checkout session. Creates the subscription and first
+       invoice. Returns 404 if the session is invalid or already completed.
+       Provider live mode should complete through verified webhooks.
 
 **CheckoutRequest:**
 
@@ -95,7 +102,7 @@ Checkout
      "interval": "monthly"
    }
 
-In live mode, ``url`` is a ``https://checkout.stripe.com/...`` URL.
+In live mode, ``url`` is the provider checkout URL.
 
 Subscriptions
 -------------
@@ -109,28 +116,20 @@ Subscriptions
      - Request Model
      - Description
    * - GET
-     - ``/subscription/{user_id}``
+     - ``/subscription``
      - ---
-     - Retrieve the active subscription for a user. Returns
-       ``{"tier": "FREE", "status": "none"}`` if no subscription.
+     - Retrieve the caller's active subscription from the bearer token.
+       Returns ``{"tier": "FREE", "status": "none"}`` if no subscription.
    * - POST
      - ``/subscription/cancel``
-     - ``CancelRequest``
+     - ---
      - Cancel an active subscription. Returns ``{"ok": true}`` on
        success, ``{"ok": false}`` if no active subscription found.
    * - GET
-     - ``/tier/{user_id}``
+     - ``/tier``
      - ---
      - Quick tier check. Returns ``{"tier": "PREMIUM"}`` for the
-       user's effective tier (``FREE`` if no active subscription).
-
-**CancelRequest:**
-
-.. code-block:: json
-
-   {
-     "user_id": "usr_abc123"
-   }
+       caller's effective tier (``FREE`` if no active subscription).
 
 Invoices
 --------
@@ -144,9 +143,9 @@ Invoices
      - Request Model
      - Description
    * - GET
-     - ``/invoices/{user_id}``
+     - ``/invoices``
      - ---
-     - List invoices for a user. Accepts optional ``limit`` query
+     - List invoices for the caller. Accepts optional ``limit`` query
        parameter (default 20). Returns most recent first.
 
 **Response:**
@@ -199,6 +198,9 @@ Handled events:
 - ``invoice.paid`` — Acknowledged (no-op in current implementation).
 - All other events — Ignored with ``{"action": "ignored"}``.
 
+Every processed provider webhook is recorded idempotently in the billing
+database. Duplicate provider event IDs are kept as one ledger row.
+
 Mode Detection
 --------------
 
@@ -213,9 +215,8 @@ Mode Detection
    * - GET
      - ``/mode``
      - ---
-     - Returns ``{"live": true, "mode": "live"}`` or
-       ``{"live": false, "mode": "demo"}``. Determined by whether
-       ``STRIPE_SECRET_KEY`` is set.
+     - Returns live/demo status, provider name, and whether granted access is
+       enabled. Live mode is true when Polar or Stripe credentials are active.
 
 Environment Variables
 ---------------------
@@ -228,5 +229,21 @@ Environment Variables
      - Description
    * - ``STRIPE_SECRET_KEY``
      - Stripe secret key (``sk_live_...`` or ``sk_test_...``). When set,
-       enables live mode with real Stripe checkout. When unset, billing
-       operates in demo mode.
+       enables Stripe checkout when Polar is not configured.
+   * - ``STRIPE_WEBHOOK_SECRET``
+     - Required for the unauthenticated Stripe webhook endpoint. Requests
+       without a valid ``Stripe-Signature`` fail closed.
+   * - ``POLAR_ACCESS_TOKEN``
+     - Enables Polar checkout when matching product IDs are configured.
+   * - ``POLAR_PRODUCT_PREMIUM_MONTHLY`` / ``POLAR_PRODUCT_PREMIUM_YEARLY``
+     - Polar product IDs for Premium monthly and yearly checkout.
+   * - ``POLAR_PRODUCT_PRO_MONTHLY`` / ``POLAR_PRODUCT_PRO_YEARLY``
+     - Polar product IDs for Pro monthly and yearly checkout.
+   * - ``FLUCTARA_BILLING_DB_PATH``
+     - Dedicated SQLite path for checkout sessions, subscriptions, invoices,
+       granted-access entitlements, and webhook ledgers.
+   * - ``FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS``
+     - Comma-, semicolon-, or newline-separated email grants. On startup these
+       grants are persisted into the billing database.
+   * - ``FLUCTARA_BILLING_GRANTED_ACCESS``
+     - JSON grants with optional per-email tier, reason, and expiry metadata.

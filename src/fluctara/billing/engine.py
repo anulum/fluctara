@@ -30,6 +30,8 @@ from urllib.parse import quote
 
 import httpx
 
+from fluctara.billing.sqlite_store import SQLiteBillingStore
+from fluctara.config import billing_db_path
 from fluctara.platform.membership import PRICING, Tier, parse_tier
 
 # Reject webhook events whose signature timestamp is older than this (replay
@@ -125,17 +127,22 @@ class BillingEngine:
     """Manages subscriptions, checkout sessions, and invoice history."""
 
     def __init__(self) -> None:
-        self._subscriptions: dict[str, Subscription] = {}
-        self._user_subs: dict[str, str] = {}  # user_id -> subscription_id
-        self._sessions: dict[str, CheckoutSession] = {}
-        self._invoices: dict[str, Invoice] = {}
+        self._store = SQLiteBillingStore(billing_db_path())
         self._stripe_key: str | None = os.environ.get("STRIPE_SECRET_KEY")
         self._webhook_secret: str | None = os.environ.get("STRIPE_WEBHOOK_SECRET")
         self._polar_token: str | None = os.environ.get("POLAR_ACCESS_TOKEN")
         self._polar_webhook_secret: str | None = os.environ.get("POLAR_WEBHOOK_SECRET")
         self._polar_api_base = os.environ.get("POLAR_API_BASE", DEFAULT_POLAR_API_BASE).rstrip("/")
         self._polar_products = self._load_polar_products()
-        self._granted_access = self._load_granted_access()
+        configured_grants = self._load_granted_access()
+        if configured_grants:
+            now = datetime.now(UTC).isoformat()
+            self._store.upsert_grants(
+                {**asdict(grant), "created_at": now} for grant in configured_grants.values()
+            )
+        self._granted_access = {
+            email: _grant_from_record(record) for email, record in self._store.list_grants().items()
+        }
 
     @property
     def is_live(self) -> bool:
@@ -293,14 +300,16 @@ class BillingEngine:
             status="pending",
             created_at=now,
         )
-        self._sessions[sid] = session
+        self._store.upsert_checkout_session(asdict(session))
         return session
 
     def complete_checkout(self, session_id: str) -> Subscription | None:
-        cs = self._sessions.get(session_id)
-        if not cs or cs.status != "pending":
+        session_record = self._store.get_checkout_session(session_id)
+        if session_record is None:
             return None
-        cs.status = "completed"
+        cs = _checkout_session_from_record(session_record)
+        if cs.status != "pending":
+            return None
 
         now = datetime.now(UTC)
         delta = timedelta(days=30) if cs.interval == "monthly" else timedelta(days=365)
@@ -315,8 +324,6 @@ class BillingEngine:
             current_period_end=(now + delta).isoformat(),
             created_at=now.isoformat(),
         )
-        self._subscriptions[sub.subscription_id] = sub
-        self._user_subs[cs.user_id] = sub.subscription_id
 
         inv = Invoice(
             invoice_id=uuid.uuid4().hex[:16],
@@ -327,7 +334,8 @@ class BillingEngine:
             period_end=sub.current_period_end,
             created_at=now.isoformat(),
         )
-        self._invoices[inv.invoice_id] = inv
+        if not self._store.complete_checkout(session_id, asdict(sub), asdict(inv)):
+            return None
 
         return sub
 
@@ -336,11 +344,10 @@ class BillingEngine:
             polar_subscription = self._polar_subscription(user_id)
             if polar_subscription is not None:
                 return polar_subscription
-        sid = self._user_subs.get(user_id)
-        if not sid:
+        sub = self._store.get_latest_subscription_for_user(user_id)
+        if sub is None:
             return self._granted_access_subscription(user_id)
-        sub = self._subscriptions.get(sid)
-        return asdict(sub) if sub else None
+        return sub
 
     def cancel_subscription(self, user_id: str) -> bool:
         if self.provider == "polar":
@@ -348,24 +355,16 @@ class BillingEngine:
             if not sub or not sub.get("subscription_id"):
                 return False
             return self._polar_revoke_subscription(cast(str, sub["subscription_id"]))
-        sid = self._user_subs.get(user_id)
-        if not sid:
-            return False
-        local_sub = self._subscriptions.get(sid)
-        if not local_sub or local_sub.status == "canceled":
-            return False
-        local_sub.status = "canceled"
-        local_sub.canceled_at = datetime.now(UTC).isoformat()
-        return True
+        return self._store.cancel_latest_subscription_for_user(
+            user_id,
+            datetime.now(UTC).isoformat(),
+        )
 
     def get_invoices(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        user_invs = [i for i in self._invoices.values() if i.user_id == user_id]
-        user_invs.sort(key=lambda i: i.created_at, reverse=True)
-        return [asdict(i) for i in user_invs[:limit]]
+        return self._store.list_invoices(user_id, limit)
 
     def get_checkout_session(self, session_id: str) -> dict[str, Any] | None:
-        cs = self._sessions.get(session_id)
-        return asdict(cs) if cs else None
+        return self._store.get_checkout_session(session_id)
 
     def user_tier(self, user_id: str) -> str:
         sub = self.get_subscription(user_id)
@@ -537,17 +536,39 @@ class BillingEngine:
         if event_type == "checkout.session.completed":
             session_id = data.get("metadata", {}).get("fluctara_session_id", "")
             sub = self.complete_checkout(session_id)
-            return {"action": "subscription_created", "ok": sub is not None}
+            result = {"action": "subscription_created", "ok": sub is not None}
+            self._record_webhook(event_type, data, result)
+            return result
 
         if event_type == "customer.subscription.deleted":
             user_id = data.get("metadata", {}).get("user_id", "")
             ok = self.cancel_subscription(user_id)
-            return {"action": "subscription_canceled", "ok": ok}
+            result = {"action": "subscription_canceled", "ok": ok}
+            self._record_webhook(event_type, data, result)
+            return result
 
         if event_type == "invoice.paid":
-            return {"action": "invoice_recorded", "ok": True}
+            result = {"action": "invoice_recorded", "ok": True}
+            self._record_webhook(event_type, data, result)
+            return result
 
-        return {"action": "ignored", "event_type": event_type}
+        result = {"action": "ignored", "event_type": event_type}
+        self._record_webhook(event_type, data, result)
+        return result
+
+    def _record_webhook(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        result: dict[str, Any],
+    ) -> None:
+        self._store.record_webhook_event(
+            provider=self.provider,
+            event_type=event_type,
+            payload=data,
+            action=str(result["action"]),
+            ok=bool(result.get("ok", True)),
+        )
 
     def _stripe_checkout(
         self,
@@ -560,7 +581,7 @@ class BillingEngine:
     ) -> str:
         """Create a real Stripe checkout session. Requires stripe-python."""
         try:
-            import stripe
+            import stripe  # type: ignore[import-not-found] # optional provider SDK
 
             stripe.api_key = self._stripe_key
             session = stripe.checkout.Session.create(
@@ -600,6 +621,30 @@ def _split_email_list(raw: str) -> list[str]:
         if email is not None:
             emails.append(email)
     return emails
+
+
+def _checkout_session_from_record(record: dict[str, Any]) -> CheckoutSession:
+    return CheckoutSession(
+        session_id=str(record["session_id"]),
+        user_id=str(record["user_id"]),
+        tier=str(record["tier"]),
+        interval=str(record["interval"]),
+        amount_cents=int(record["amount_cents"]),
+        currency=str(record["currency"]),
+        url=str(record["url"]),
+        status=str(record["status"]),
+        created_at=str(record["created_at"]),
+    )
+
+
+def _grant_from_record(record: dict[str, Any]) -> GrantedAccess:
+    expires_at = record.get("expires_at")
+    return GrantedAccess(
+        email=str(record["email"]),
+        tier=str(record["tier"]),
+        reason=str(record["reason"]),
+        expires_at=expires_at if isinstance(expires_at, str) else None,
+    )
 
 
 def _grant_is_expired(expires_at: str | None) -> bool:

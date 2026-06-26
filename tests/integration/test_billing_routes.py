@@ -9,7 +9,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import cast
+
+import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
@@ -17,10 +23,10 @@ from fluctara.billing.engine import BillingEngine
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
-_app = None
+_app: FastAPI | None = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -30,7 +36,7 @@ def _fresh_client():
 
 
 @pytest.fixture(autouse=True)
-def _reset_billing_engine():
+def _reset_billing_engine() -> Iterator[None]:
     """Give each test a clean BillingEngine so state doesn't leak."""
     billing_mod._engine = BillingEngine()
     yield
@@ -40,18 +46,30 @@ def _reset_billing_engine():
 # ── helpers ──────────────────────────────────────────────────────────
 
 
-def _create_checkout(client, *, tier="PREMIUM", interval="monthly"):
-    return client.post(
-        "/api/v1/billing/checkout/session",
-        json={"tier": tier, "interval": interval},
+def _create_checkout(
+    client: TestClient,
+    *,
+    tier: str = "PREMIUM",
+    interval: str = "monthly",
+) -> httpx.Response:
+    return cast(
+        httpx.Response,
+        client.post(
+            "/api/v1/billing/checkout/session",
+            json={"tier": tier, "interval": interval},
+        ),
     )
 
 
-def _complete(client, session_id):
-    return client.post(f"/api/v1/billing/checkout/complete/{session_id}")
+def _complete(client: TestClient, session_id: str) -> httpx.Response:
+    return cast(httpx.Response, client.post(f"/api/v1/billing/checkout/complete/{session_id}"))
 
 
-def _signed_webhook_post(client, secret, event):
+def _signed_webhook_post(
+    client: TestClient,
+    secret: str,
+    event: Mapping[str, object],
+) -> httpx.Response:
     """POST a webhook event with a valid Stripe-Signature for `secret`."""
     import hashlib
     import hmac
@@ -61,20 +79,23 @@ def _signed_webhook_post(client, secret, event):
     body = json.dumps(event).encode()
     ts = int(time.time())
     digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
-    return client.post(
-        "/api/v1/billing/webhook",
-        content=body,
-        headers={
-            "Stripe-Signature": f"t={ts},v1={digest}",
-            "Content-Type": "application/json",
-        },
+    return cast(
+        httpx.Response,
+        client.post(
+            "/api/v1/billing/webhook",
+            content=body,
+            headers={
+                "Stripe-Signature": f"t={ts},v1={digest}",
+                "Content-Type": "application/json",
+            },
+        ),
     )
 
 
 # ── 1. Create checkout session (PREMIUM monthly) ────────────────────
 
 
-def test_checkout_premium_monthly():
+def test_checkout_premium_monthly() -> None:
     c = _fresh_client()
     r = _create_checkout(c, tier="PREMIUM", interval="monthly")
     assert r.status_code == 200
@@ -89,7 +110,7 @@ def test_checkout_premium_monthly():
 # ── 2. Create checkout session (PRO yearly) ─────────────────────────
 
 
-def test_checkout_pro_yearly():
+def test_checkout_pro_yearly() -> None:
     c = _fresh_client()
     r = _create_checkout(c, tier="PRO", interval="yearly")
     assert r.status_code == 200
@@ -102,7 +123,7 @@ def test_checkout_pro_yearly():
 # ── 3. Complete checkout and get subscription ────────────────────────
 
 
-def test_complete_checkout_creates_subscription():
+def test_complete_checkout_creates_subscription() -> None:
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
 
@@ -118,7 +139,7 @@ def test_complete_checkout_creates_subscription():
 # ── 4. Subscription before and after checkout ────────────────────────
 
 
-def test_subscription_before_checkout():
+def test_subscription_before_checkout() -> None:
     c = _fresh_client()
     r = c.get("/api/v1/billing/subscription")
     assert r.status_code == 200
@@ -127,7 +148,7 @@ def test_subscription_before_checkout():
     assert d["status"] == "none"
 
 
-def test_subscription_after_checkout():
+def test_subscription_after_checkout() -> None:
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
@@ -141,17 +162,39 @@ def test_subscription_after_checkout():
     assert d["user_id"] == "test"
 
 
+def test_subscription_survives_billing_engine_restart(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    billing_mod._engine = BillingEngine()
+    c = _fresh_client()
+    sid = _create_checkout(c, tier="PRO").json()["session_id"]
+    completed = _complete(c, sid)
+    assert completed.status_code == 200
+
+    billing_mod._engine = BillingEngine()
+    subscription = c.get("/api/v1/billing/subscription")
+    invoices = c.get("/api/v1/billing/invoices")
+
+    assert subscription.status_code == 200
+    assert subscription.json()["tier"] == "PRO"
+    assert subscription.json()["status"] == "active"
+    assert invoices.status_code == 200
+    assert len(invoices.json()["invoices"]) == 1
+
+
 # ── 5. User tier (default FREE, after upgrade) ──────────────────────
 
 
-def test_tier_default_free():
+def test_tier_default_free() -> None:
     c = _fresh_client()
     r = c.get("/api/v1/billing/tier")
     assert r.status_code == 200
     assert r.json()["tier"] == "FREE"
 
 
-def test_tier_after_upgrade():
+def test_tier_after_upgrade() -> None:
     c = _fresh_client()
     sid = _create_checkout(c, tier="PRO").json()["session_id"]
     _complete(c, sid)
@@ -164,7 +207,7 @@ def test_tier_after_upgrade():
 # ── 6. Cancel subscription ──────────────────────────────────────────
 
 
-def test_cancel_subscription():
+def test_cancel_subscription() -> None:
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
@@ -178,7 +221,7 @@ def test_cancel_subscription():
     assert r2.json()["tier"] == "FREE"
 
 
-def test_cancel_nonexistent_subscription():
+def test_cancel_nonexistent_subscription() -> None:
     c = _fresh_client()
     r = c.post("/api/v1/billing/subscription/cancel")
     assert r.status_code == 200
@@ -188,14 +231,14 @@ def test_cancel_nonexistent_subscription():
 # ── 7. Invoices (empty, after checkout) ──────────────────────────────
 
 
-def test_invoices_empty():
+def test_invoices_empty() -> None:
     c = _fresh_client()
     r = c.get("/api/v1/billing/invoices")
     assert r.status_code == 200
     assert r.json()["invoices"] == []
 
 
-def test_invoices_after_checkout():
+def test_invoices_after_checkout() -> None:
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)
@@ -212,7 +255,7 @@ def test_invoices_after_checkout():
 # ── 8. Webhook checkout.session.completed ────────────────────────────
 
 
-def test_webhook_checkout_completed(monkeypatch):
+def test_webhook_checkout_completed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
     billing_mod._engine = BillingEngine()
     c = _fresh_client()
@@ -239,7 +282,7 @@ def test_webhook_checkout_completed(monkeypatch):
 # ── 9. Webhook unknown event ────────────────────────────────────────
 
 
-def test_webhook_unknown_event(monkeypatch):
+def test_webhook_unknown_event(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
     billing_mod._engine = BillingEngine()
     c = _fresh_client()
@@ -252,7 +295,7 @@ def test_webhook_unknown_event(monkeypatch):
     assert d["event_type"] == "some.unknown.event"
 
 
-def test_webhook_refused_without_signing_secret():
+def test_webhook_refused_without_signing_secret() -> None:
     """With no secret configured the webhook cannot be authenticated → 503,
     so a forged event can never reach the handler in a demo deployment."""
     c = _fresh_client()
@@ -263,7 +306,9 @@ def test_webhook_refused_without_signing_secret():
     assert r.status_code == 503
 
 
-def test_webhook_rejects_unsigned_when_secret_configured(monkeypatch):
+def test_webhook_rejects_unsigned_when_secret_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """With a signing secret set, an unsigned (forged) event is rejected 400."""
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
     billing_mod._engine = BillingEngine()
@@ -275,7 +320,7 @@ def test_webhook_rejects_unsigned_when_secret_configured(monkeypatch):
     assert r.status_code == 400
 
 
-def test_webhook_accepts_valid_signature(monkeypatch):
+def test_webhook_accepts_valid_signature(monkeypatch: pytest.MonkeyPatch) -> None:
     """A correctly signed event is accepted and processed."""
     import hashlib
     import hmac
@@ -304,7 +349,7 @@ def test_webhook_accepts_valid_signature(monkeypatch):
 # ── 10. Billing mode (demo) ─────────────────────────────────────────
 
 
-def test_billing_mode_demo():
+def test_billing_mode_demo() -> None:
     c = _fresh_client()
     r = c.get("/api/v1/billing/mode")
     assert r.status_code == 200
@@ -316,7 +361,7 @@ def test_billing_mode_demo():
 # ── 11. Invalid tier rejection ───────────────────────────────────────
 
 
-def test_invalid_tier_rejected():
+def test_invalid_tier_rejected() -> None:
     c = _fresh_client()
     r = c.post(
         "/api/v1/billing/checkout/session",
@@ -325,7 +370,7 @@ def test_invalid_tier_rejected():
     assert r.status_code == 422  # Pydantic validation
 
 
-def test_invalid_interval_rejected():
+def test_invalid_interval_rejected() -> None:
     c = _fresh_client()
     r = c.post(
         "/api/v1/billing/checkout/session",
@@ -337,14 +382,14 @@ def test_invalid_interval_rejected():
 # ── edge cases ───────────────────────────────────────────────────────
 
 
-def test_complete_invalid_session():
+def test_complete_invalid_session() -> None:
     c = _fresh_client()
     r = _complete(c, "nonexistent_session_id")
     assert r.status_code == 404
     assert "detail" in r.json()
 
 
-def test_complete_already_completed():
+def test_complete_already_completed() -> None:
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
     _complete(c, sid)

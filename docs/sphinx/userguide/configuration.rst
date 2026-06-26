@@ -25,8 +25,8 @@ Environment Variables
        MFA state, refresh tokens, and login guard rows are stored here.
    * - ``FLUCTARA_BILLING_DB_PATH``
      - ``billing.db`` beside ``FLUCTARA_DB_PATH``
-     - Reserved billing SQLite database path for subscriptions, checkout
-       sessions, invoices, grants, and webhook ledgers.
+     - Dedicated billing SQLite database path for subscriptions, checkout
+       sessions, invoices, granted-access entitlements, and webhook ledgers.
    * - ``FLUCTARA_CORS_ORIGINS``
      - Fluctara production origins
      - Comma-separated list of allowed CORS origins.
@@ -65,6 +65,12 @@ Production must set explicit file paths.
 Auth state follows ``FLUCTARA_AUTH_DB_PATH`` when it is set. When it is not set,
 the auth store falls back to ``auth.db`` beside ``FLUCTARA_DB_PATH`` for
 backward-compatible local deployments.
+
+Billing state follows ``FLUCTARA_BILLING_DB_PATH`` when it is set. When it is
+not set, checkout sessions, local subscriptions, invoices, granted-access
+entitlements, and webhook ledgers fall back to ``billing.db`` beside
+``FLUCTARA_DB_PATH``. With no application DB path configured, auxiliary stores
+use ``:memory:`` for local test isolation.
 
 After setting the application database path, run migrations explicitly:
 

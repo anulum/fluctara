@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -20,7 +23,7 @@ from fluctara.platform.store import UserStore
 
 
 @pytest.fixture
-def isolated_user_store(monkeypatch: pytest.MonkeyPatch) -> UserStore:
+def isolated_user_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[UserStore]:
     monkeypatch.setenv("FLUCTARA_DB_PATH", ":memory:")
     user_store_provider.reset_user_store()
     store = user_store_provider.get_user_store()
@@ -42,47 +45,50 @@ class TestWebhookSignature:
         monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", self.SECRET)
         return BillingEngine()
 
-    def test_valid_signature_accepted(self, monkeypatch):
+    def test_valid_signature_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
         header = _sign(self.SECRET, self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is True
 
-    def test_tampered_body_rejected(self, monkeypatch):
+    def test_tampered_body_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
         header = _sign(self.SECRET, self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(b'{"type":"forged"}', header, now=self.NOW) is False
 
-    def test_wrong_secret_rejected(self, monkeypatch):
+    def test_wrong_secret_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
         header = _sign("whsec_attacker", self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
-    def test_expired_timestamp_rejected(self, monkeypatch):
+    def test_expired_timestamp_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
         old = int(self.NOW - WEBHOOK_TOLERANCE_S - 1)
         header = _sign(self.SECRET, self.BODY, old)
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
-    def test_missing_or_malformed_header_rejected(self, monkeypatch):
+    def test_missing_or_malformed_header_rejected(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         eng = self._engine(monkeypatch)
         assert eng.verify_webhook_signature(self.BODY, None, now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "", now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "v1=deadbeef", now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "t=notanint,v1=x", now=self.NOW) is False
 
-    def test_unconfigured_secret_rejects_everything(self):
+    def test_unconfigured_secret_rejects_everything(self) -> None:
         eng = BillingEngine()  # no STRIPE_WEBHOOK_SECRET
         assert eng.webhook_secret is None
         header = _sign(self.SECRET, self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
 
-def test_demo_mode_by_default():
+def test_demo_mode_by_default() -> None:
     engine = BillingEngine()
     assert not engine.is_live
 
 
-def test_create_checkout_session():
+def test_create_checkout_session() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM", "monthly")
     assert session.user_id == "u1"
@@ -93,19 +99,19 @@ def test_create_checkout_session():
     assert "demo=true" in session.url
 
 
-def test_create_checkout_yearly():
+def test_create_checkout_yearly() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM", "yearly")
     assert session.amount_cents == 9999  # $99.99
 
 
-def test_create_checkout_pro():
+def test_create_checkout_pro() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PRO", "monthly")
     assert session.amount_cents == 1999  # $19.99
 
 
-def test_complete_checkout():
+def test_complete_checkout() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM")
     sub = engine.complete_checkout(session.session_id)
@@ -117,19 +123,19 @@ def test_complete_checkout():
     assert sub.current_period_end != ""
 
 
-def test_complete_checkout_invalid_session():
+def test_complete_checkout_invalid_session() -> None:
     engine = BillingEngine()
     assert engine.complete_checkout("nonexistent") is None
 
 
-def test_complete_checkout_already_completed():
+def test_complete_checkout_already_completed() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
     assert engine.complete_checkout(session.session_id) is None
 
 
-def test_get_subscription():
+def test_get_subscription() -> None:
     engine = BillingEngine()
     assert engine.get_subscription("u1") is None
 
@@ -142,23 +148,24 @@ def test_get_subscription():
     assert sub["status"] == "active"
 
 
-def test_cancel_subscription():
+def test_cancel_subscription() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
 
     assert engine.cancel_subscription("u1") is True
     sub = engine.get_subscription("u1")
+    assert sub is not None
     assert sub["status"] == "canceled"
     assert sub["canceled_at"] is not None
 
 
-def test_cancel_nonexistent():
+def test_cancel_nonexistent() -> None:
     engine = BillingEngine()
     assert engine.cancel_subscription("nobody") is False
 
 
-def test_cancel_already_canceled():
+def test_cancel_already_canceled() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM")
     engine.complete_checkout(session.session_id)
@@ -166,7 +173,7 @@ def test_cancel_already_canceled():
     assert engine.cancel_subscription("u1") is False
 
 
-def test_get_invoices():
+def test_get_invoices() -> None:
     engine = BillingEngine()
     assert engine.get_invoices("u1") == []
 
@@ -179,7 +186,36 @@ def test_get_invoices():
     assert invoices[0]["status"] == "paid"
 
 
-def test_user_tier_default():
+def test_checkout_subscription_invoice_survive_engine_restart(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
+
+    session = BillingEngine().create_checkout_session("u1", "PREMIUM", "monthly")
+    subscription = BillingEngine().complete_checkout(session.session_id)
+
+    assert subscription is not None
+
+    restarted = BillingEngine()
+    persisted_session = restarted.get_checkout_session(session.session_id)
+    assert persisted_session is not None
+    assert persisted_session["status"] == "completed"
+
+    persisted_subscription = restarted.get_subscription("u1")
+    assert persisted_subscription is not None
+    assert persisted_subscription["tier"] == "PREMIUM"
+    assert persisted_subscription["status"] == "active"
+
+    invoices = restarted.get_invoices("u1")
+    assert len(invoices) == 1
+    assert invoices[0]["subscription_id"] == subscription.subscription_id
+    assert invoices[0]["amount_cents"] == 999
+
+
+def test_user_tier_default() -> None:
     engine = BillingEngine()
     assert engine.user_tier("u1") == "FREE"
 
@@ -187,7 +223,7 @@ def test_user_tier_default():
 def test_granted_access_email_gets_enterprise_without_paid_subscription(
     monkeypatch: pytest.MonkeyPatch,
     isolated_user_store: UserStore,
-):
+) -> None:
     user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "founder@example.test")
 
@@ -203,10 +239,32 @@ def test_granted_access_email_gets_enterprise_without_paid_subscription(
     assert engine.user_tier(user.id) == "ENTERPRISE"
 
 
+def test_granted_access_survives_env_removal_through_billing_database(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    isolated_user_store: UserStore,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
+    monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "founder@example.test")
+
+    seeded = BillingEngine()
+    assert seeded.user_tier(user.id) == "ENTERPRISE"
+
+    monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", raising=False)
+    restarted = BillingEngine()
+    sub = restarted.get_subscription(user.id)
+
+    assert sub is not None
+    assert sub["tier"] == "ENTERPRISE"
+    assert sub["source"] == "granted_access"
+    assert restarted.granted_access_count == 1
+
+
 def test_pending_granted_access_email_does_not_grant_other_registered_users(
     monkeypatch: pytest.MonkeyPatch,
     isolated_user_store: UserStore,
-):
+) -> None:
     user = isolated_user_store.create_user("other@example.test", "Other", "password")
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "future@example.test")
 
@@ -219,7 +277,7 @@ def test_pending_granted_access_email_does_not_grant_other_registered_users(
 def test_json_granted_access_can_set_a_lower_tier(
     monkeypatch: pytest.MonkeyPatch,
     isolated_user_store: UserStore,
-):
+) -> None:
     user = isolated_user_store.create_user("advisor@example.test", "Advisor", "password")
     monkeypatch.setenv(
         "FLUCTARA_BILLING_GRANTED_ACCESS",
@@ -234,14 +292,14 @@ def test_json_granted_access_can_set_a_lower_tier(
     assert sub["metadata"]["reason"] == "advisor"
 
 
-def test_user_tier_after_subscription():
+def test_user_tier_after_subscription() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
     assert engine.user_tier("u1") == "PRO"
 
 
-def test_user_tier_after_cancel():
+def test_user_tier_after_cancel() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM")
     engine.complete_checkout(session.session_id)
@@ -249,7 +307,7 @@ def test_user_tier_after_cancel():
     assert engine.user_tier("u1") == "FREE"
 
 
-def test_handle_webhook_checkout_completed():
+def test_handle_webhook_checkout_completed() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM")
     result = engine.handle_webhook(
@@ -260,7 +318,7 @@ def test_handle_webhook_checkout_completed():
     assert result["ok"] is True
 
 
-def test_handle_webhook_subscription_deleted():
+def test_handle_webhook_subscription_deleted() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
@@ -272,13 +330,37 @@ def test_handle_webhook_subscription_deleted():
     assert result["ok"] is True
 
 
-def test_handle_webhook_unknown_event():
+def test_handle_webhook_unknown_event() -> None:
     engine = BillingEngine()
     result = engine.handle_webhook("charge.refunded", {})
     assert result["action"] == "ignored"
 
 
-def test_get_checkout_session():
+def test_webhook_events_are_persisted_idempotently(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    billing_db = tmp_path / "billing.db"
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    engine = BillingEngine()
+    event = {"id": "evt_invoice_1", "metadata": {"user_id": "u1"}}
+
+    first = engine.handle_webhook("invoice.paid", event)
+    second = BillingEngine().handle_webhook("invoice.paid", event)
+
+    assert first["action"] == "invoice_recorded"
+    assert first["ok"] is True
+    assert second["action"] == "invoice_recorded"
+    assert second["ok"] is True
+
+    with sqlite3.connect(billing_db) as conn:
+        row = conn.execute("SELECT COUNT(*) FROM webhook_events").fetchone()
+    assert row is not None
+    count = row[0]
+    assert count == 1
+
+
+def test_get_checkout_session() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "PREMIUM")
     retrieved = engine.get_checkout_session(session.session_id)
@@ -286,18 +368,18 @@ def test_get_checkout_session():
     assert retrieved["tier"] == "PREMIUM"
 
 
-def test_get_checkout_session_not_found():
+def test_get_checkout_session_not_found() -> None:
     engine = BillingEngine()
     assert engine.get_checkout_session("fake") is None
 
 
-def test_free_tier_zero_amount():
+def test_free_tier_zero_amount() -> None:
     engine = BillingEngine()
     session = engine.create_checkout_session("u1", "FREE")
     assert session.amount_cents == 0
 
 
-def test_polar_checkout_session_posts_user_metadata(monkeypatch):
+def test_polar_checkout_session_posts_user_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
     monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
     monkeypatch.setenv("POLAR_API_BASE", "https://polar.test")
@@ -342,7 +424,9 @@ def test_polar_checkout_session_posts_user_metadata(monkeypatch):
     assert metadata["fluctara_session_id"] == session.session_id
 
 
-def test_polar_customer_state_maps_active_subscription_to_tier(monkeypatch):
+def test_polar_customer_state_maps_active_subscription_to_tier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
     monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
     monkeypatch.setenv("POLAR_PRODUCT_PRO_YEARLY", "prod_pro_yearly")
@@ -399,7 +483,7 @@ def test_polar_customer_state_maps_active_subscription_to_tier(monkeypatch):
 def test_polar_without_paid_subscription_falls_back_to_granted_access(
     monkeypatch: pytest.MonkeyPatch,
     isolated_user_store: UserStore,
-):
+) -> None:
     user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
     monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
@@ -430,7 +514,7 @@ def test_polar_without_paid_subscription_falls_back_to_granted_access(
     assert sub["source"] == "granted_access"
 
 
-def test_polar_cancel_revokes_active_subscription(monkeypatch):
+def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
     monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "prod_premium_monthly")
     monkeypatch.setenv("POLAR_API_BASE", "https://polar.test")
