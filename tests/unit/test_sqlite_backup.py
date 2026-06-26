@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SQLite backup safety tests
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from fluctara.ops.sqlite_backup import (
+    BackupError,
+    DatabaseSpec,
+    create_sqlite_backups,
+    parse_database_spec,
+    restore_sqlite_backups,
+    sqlite_integrity_check,
+    verify_backup_manifest,
+)
+
+
+def _make_db(path: Path, *, label: str = "original") -> None:
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE records (id TEXT PRIMARY KEY, label TEXT NOT NULL)")
+        conn.execute("INSERT INTO records (id, label) VALUES ('r1', ?)", (label,))
+        conn.commit()
+
+
+def _label(path: Path) -> str:
+    with sqlite3.connect(path) as conn:
+        row = conn.execute("SELECT label FROM records WHERE id = 'r1'").fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+@pytest.mark.parametrize("value", ["", "auth", "=auth.db", "auth=", "9auth=/tmp/a.db"])
+def test_parse_database_spec_rejects_unsafe_cli_values(value: str) -> None:
+    """Database role/path parsing fails closed for malformed operator input."""
+    with pytest.raises(BackupError):
+        parse_database_spec(value)
+
+
+def test_create_sqlite_backups_requires_at_least_one_database(tmp_path: Path) -> None:
+    """A backup run without databases is rejected instead of writing an empty manifest."""
+    with pytest.raises(BackupError, match="at least one"):
+        create_sqlite_backups([], tmp_path)
+
+
+def test_create_sqlite_backups_rejects_duplicate_roles(tmp_path: Path) -> None:
+    """Duplicate roles would make restore ambiguous, so they are rejected."""
+    db = tmp_path / "auth.db"
+    _make_db(db)
+    spec = DatabaseSpec("auth", db)
+    with pytest.raises(BackupError, match="duplicate"):
+        create_sqlite_backups([spec, spec], tmp_path / "backup")
+
+
+def test_create_sqlite_backups_rejects_missing_or_invalid_sources(tmp_path: Path) -> None:
+    """Missing and non-SQLite source files never produce a manifest."""
+    with pytest.raises(BackupError, match="does not exist"):
+        create_sqlite_backups([DatabaseSpec("auth", tmp_path / "missing.db")], tmp_path / "b1")
+
+    text_file = tmp_path / "not-sqlite.db"
+    text_file.write_text("not a sqlite database")
+    with pytest.raises(BackupError, match="integrity check"):
+        create_sqlite_backups([DatabaseSpec("auth", text_file)], tmp_path / "b2")
+
+
+def test_create_sqlite_backups_refuses_source_as_backup_target(tmp_path: Path) -> None:
+    """The backup file cannot resolve to the source database path."""
+    source = tmp_path / "auth.sqlite3"
+    _make_db(source)
+    with pytest.raises(BackupError, match="cannot be the source"):
+        create_sqlite_backups([DatabaseSpec("auth", source)], tmp_path)
+
+
+def test_create_sqlite_backups_removes_stale_temporary_file(tmp_path: Path) -> None:
+    """A stale temp file from an interrupted run is removed before backup."""
+    source = tmp_path / "auth.db"
+    backup_root = tmp_path / "backup"
+    backup_root.mkdir()
+    stale = backup_root / ".auth.sqlite3.tmp"
+    stale.write_text("stale")
+    _make_db(source)
+
+    manifest = create_sqlite_backups([DatabaseSpec("auth", source)], backup_root)
+
+    assert manifest.exists()
+    assert not stale.exists()
+
+
+def test_create_sqlite_backups_refuses_to_overwrite_existing_backup_root(
+    tmp_path: Path,
+) -> None:
+    """A backup run is append-only; operators must use a fresh timestamped root."""
+    source = tmp_path / "auth.db"
+    backup_root = tmp_path / "backup"
+    _make_db(source)
+    create_sqlite_backups([DatabaseSpec("auth", source)], backup_root)
+
+    with pytest.raises(BackupError, match="already exists"):
+        create_sqlite_backups([DatabaseSpec("auth", source)], backup_root)
+
+
+def test_create_sqlite_backups_refuses_orphaned_existing_backup_file(
+    tmp_path: Path,
+) -> None:
+    """A leftover role backup file without a manifest is not overwritten."""
+    source = tmp_path / "auth.db"
+    backup_root = tmp_path / "backup"
+    backup_root.mkdir()
+    _make_db(source)
+    (backup_root / "auth.sqlite3").write_text("orphaned previous backup")
+
+    with pytest.raises(BackupError, match="backup file already exists"):
+        create_sqlite_backups([DatabaseSpec("auth", source)], backup_root)
+
+
+def test_verify_backup_manifest_rejects_schema_empty_missing_size_and_integrity(
+    tmp_path: Path,
+) -> None:
+    """Manifest verification fails closed for schema, file, size, and SQLite errors."""
+    db = tmp_path / "auth.db"
+    backup_root = tmp_path / "backup"
+    _make_db(db)
+    manifest = create_sqlite_backups([DatabaseSpec("auth", db)], backup_root)
+    body = json.loads(manifest.read_text())
+    entry = body["entries"][0]
+
+    bad_schema = tmp_path / "bad_schema.json"
+    bad_schema.write_text(json.dumps({**body, "schema_version": 999}))
+    with pytest.raises(BackupError, match="unsupported"):
+        verify_backup_manifest(bad_schema)
+
+    empty = tmp_path / "empty.json"
+    empty.write_text(json.dumps({**body, "entries": []}))
+    with pytest.raises(BackupError, match="no entries"):
+        verify_backup_manifest(empty)
+
+    missing = tmp_path / "missing.json"
+    missing_entry = {**entry, "backup_path": str(tmp_path / "gone.db")}
+    missing.write_text(json.dumps({**body, "entries": [missing_entry]}))
+    with pytest.raises(BackupError, match="missing"):
+        verify_backup_manifest(missing)
+
+    wrong_size = tmp_path / "wrong_size.json"
+    wrong_size.write_text(json.dumps({**body, "entries": [{**entry, "size_bytes": 1}]}))
+    with pytest.raises(BackupError, match="size mismatch"):
+        verify_backup_manifest(wrong_size)
+
+    bad_sqlite = tmp_path / "bad_sqlite.db"
+    bad_sqlite.write_text("not sqlite")
+    bad_sqlite_entry = {
+        **entry,
+        "backup_path": str(bad_sqlite),
+        "size_bytes": bad_sqlite.stat().st_size,
+        "sha256": entry["sha256"],
+    }
+    bad_integrity = tmp_path / "bad_integrity.json"
+    bad_integrity.write_text(json.dumps({**body, "entries": [bad_sqlite_entry]}))
+    with pytest.raises(BackupError, match="checksum mismatch"):
+        verify_backup_manifest(bad_integrity)
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ([], "JSON object"),
+        ({}, "schema_version"),
+        ({"schema_version": 1, "created_at": 1}, "created_at"),
+        ({"schema_version": 1, "created_at": "now", "host": 1}, "host"),
+        ({"schema_version": 1, "created_at": "now", "host": "h", "reason": 1}, "reason"),
+        (
+            {"schema_version": 1, "created_at": "now", "host": "h", "reason": "r"},
+            "entries",
+        ),
+        (
+            {"schema_version": 1, "created_at": "now", "host": "h", "reason": "r", "entries": [1]},
+            "entry",
+        ),
+        (
+            {
+                "schema_version": 1,
+                "created_at": "now",
+                "host": "h",
+                "reason": "r",
+                "entries": [{"role": 1}],
+            },
+            "role",
+        ),
+        (
+            {
+                "schema_version": 1,
+                "created_at": "now",
+                "host": "h",
+                "reason": "r",
+                "entries": [
+                    {
+                        "role": "auth",
+                        "source_path": "s",
+                        "backup_path": "b",
+                        "sha256": "x",
+                        "integrity_check": "ok",
+                    }
+                ],
+            },
+            "size_bytes",
+        ),
+    ],
+)
+def test_verify_backup_manifest_rejects_malformed_manifest_shapes(
+    tmp_path: Path,
+    body: object,
+    message: str,
+) -> None:
+    """Malformed manifests never pass verification."""
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(body))
+    with pytest.raises(BackupError, match=message):
+        verify_backup_manifest(manifest)
+
+
+def test_verify_backup_manifest_rejects_unreadable_json(tmp_path: Path) -> None:
+    """The manifest must be readable JSON."""
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{")
+    with pytest.raises(BackupError, match="readable JSON"):
+        verify_backup_manifest(manifest)
+
+
+def test_restore_requires_all_roles_and_rejects_duplicate_targets(tmp_path: Path) -> None:
+    """Restore drills must map every role exactly once."""
+    auth = tmp_path / "auth.db"
+    app = tmp_path / "app.db"
+    _make_db(auth)
+    _make_db(app)
+    manifest = create_sqlite_backups(
+        [DatabaseSpec("auth", auth), DatabaseSpec("app", app)],
+        tmp_path / "backup",
+    )
+
+    with pytest.raises(BackupError, match="missing"):
+        restore_sqlite_backups(manifest, [DatabaseSpec("auth", tmp_path / "restored-auth.db")])
+
+    with pytest.raises(BackupError, match="duplicate"):
+        restore_sqlite_backups(
+            manifest,
+            [
+                DatabaseSpec("auth", tmp_path / "one.db"),
+                DatabaseSpec("auth", tmp_path / "two.db"),
+            ],
+        )
+
+
+def test_restore_replace_atomically_overwrites_existing_target(tmp_path: Path) -> None:
+    """The explicit replace flag allows a verified backup to replace a target."""
+    source = tmp_path / "source.db"
+    target = tmp_path / "target.db"
+    _make_db(source, label="source")
+    _make_db(target, label="target")
+    manifest = create_sqlite_backups([DatabaseSpec("auth", source)], tmp_path / "backup")
+
+    restore_sqlite_backups(manifest, [DatabaseSpec("auth", target)], replace=True)
+
+    assert _label(target) == "source"
+
+
+def test_sqlite_integrity_check_rejects_non_sqlite_file(tmp_path: Path) -> None:
+    """SQLite integrity checks fail closed for non-database files."""
+    not_sqlite = tmp_path / "plain.txt"
+    not_sqlite.write_text("plain text")
+    with pytest.raises(BackupError, match="could not open"):
+        sqlite_integrity_check(not_sqlite)

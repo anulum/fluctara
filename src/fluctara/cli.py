@@ -25,6 +25,37 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("serve", help="Start the API server")
 
+    ops = sub.add_parser("ops", help="Production operations safeguards")
+    ops_sub = ops.add_subparsers(dest="ops_command")
+    backup = ops_sub.add_parser("sqlite-backup", help="Create verified SQLite backups")
+    backup.add_argument(
+        "--database",
+        action="append",
+        default=[],
+        metavar="ROLE=PATH",
+        help="SQLite database to back up; repeat for auth, billing, app",
+    )
+    backup.add_argument("--backup-root", required=True, help="Backup directory")
+    backup.add_argument("--reason", default="manual", help="Operational backup reason")
+
+    verify = ops_sub.add_parser("sqlite-verify-backup", help="Verify a backup manifest")
+    verify.add_argument("--manifest", required=True, help="Path to manifest.json")
+
+    restore = ops_sub.add_parser("sqlite-restore", help="Restore SQLite backups")
+    restore.add_argument("--manifest", required=True, help="Path to manifest.json")
+    restore.add_argument(
+        "--target",
+        action="append",
+        default=[],
+        metavar="ROLE=PATH",
+        help="Restore target; repeat once for every manifest role",
+    )
+    restore.add_argument(
+        "--replace",
+        action="store_true",
+        help="Atomically replace existing restore targets",
+    )
+
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
@@ -50,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         return _serve()
+    elif args.command == "ops":
+        return _ops(args)
     elif args.command == "generate":
         return _generate(args)
     elif args.command == "calibrate":
@@ -69,6 +102,44 @@ def _serve() -> int:
     app = create_app(cors_origins=cfg.cors_origins)
     uvicorn.run(app, host=cfg.server_host, port=cfg.server_port)
     return 0
+
+
+def _ops(args: argparse.Namespace) -> int:
+    from fluctara.ops.sqlite_backup import (
+        BackupError,
+        create_sqlite_backups,
+        parse_database_spec,
+        restore_sqlite_backups,
+        verify_backup_manifest,
+    )
+
+    try:
+        if args.ops_command == "sqlite-backup":
+            manifest = create_sqlite_backups(
+                [parse_database_spec(value) for value in args.database],
+                Path(args.backup_root),
+                reason=args.reason,
+            )
+            print(f"Backup manifest: {manifest}")
+            return 0
+        if args.ops_command == "sqlite-verify-backup":
+            verify_backup_manifest(Path(args.manifest))
+            print(f"Backup verified: {args.manifest}")
+            return 0
+        if args.ops_command == "sqlite-restore":
+            restore_sqlite_backups(
+                Path(args.manifest),
+                [parse_database_spec(value) for value in args.target],
+                replace=args.replace,
+            )
+            print("Backup restored")
+            return 0
+    except BackupError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    print("Error: missing ops subcommand", file=sys.stderr)
+    return 1
 
 
 def _generate(args: argparse.Namespace) -> int:

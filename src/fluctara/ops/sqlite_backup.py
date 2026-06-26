@@ -1,0 +1,399 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SQLite online backup and restore safeguards
+"""SQLite online backup, verification, and restore primitives.
+
+The functions in this module are the production path behind the operator CLI.
+They use SQLite's backup API rather than copying live database files directly,
+write a checksum manifest, and fail closed when a backup cannot be verified.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import socket
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, TypedDict, cast
+
+ROLE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+MANIFEST_NAME = "manifest.json"
+MANIFEST_SCHEMA_VERSION = 1
+
+
+class BackupError(RuntimeError):
+    """Raised when backup, verification, or restore cannot proceed safely."""
+
+
+class BackupEntryJson(TypedDict):
+    """Serialized manifest entry for one SQLite database backup."""
+
+    role: str
+    source_path: str
+    backup_path: str
+    size_bytes: int
+    sha256: str
+    integrity_check: str
+
+
+class BackupManifestJson(TypedDict):
+    """Serialized backup manifest written beside the backup files."""
+
+    schema_version: int
+    created_at: str
+    host: str
+    reason: str
+    entries: list[BackupEntryJson]
+
+
+@dataclass(frozen=True)
+class DatabaseSpec:
+    """A named SQLite database that must be backed up."""
+
+    role: str
+    path: Path
+
+
+@dataclass(frozen=True)
+class BackupEntry:
+    """Verified metadata for one backed-up SQLite database file."""
+
+    role: str
+    source_path: Path
+    backup_path: Path
+    size_bytes: int
+    sha256: str
+    integrity_check: str
+
+    def to_json(self) -> BackupEntryJson:
+        """Return a JSON-serializable representation of this entry."""
+        return {
+            "role": self.role,
+            "source_path": str(self.source_path),
+            "backup_path": str(self.backup_path),
+            "size_bytes": self.size_bytes,
+            "sha256": self.sha256,
+            "integrity_check": self.integrity_check,
+        }
+
+
+@dataclass(frozen=True)
+class BackupManifest:
+    """Metadata proving what was backed up and how it verified."""
+
+    created_at: str
+    host: str
+    reason: str
+    entries: tuple[BackupEntry, ...]
+
+    def to_json(self) -> BackupManifestJson:
+        """Return a JSON-serializable manifest body."""
+        return {
+            "schema_version": MANIFEST_SCHEMA_VERSION,
+            "created_at": self.created_at,
+            "host": self.host,
+            "reason": self.reason,
+            "entries": [entry.to_json() for entry in self.entries],
+        }
+
+
+def parse_database_spec(value: str) -> DatabaseSpec:
+    """Parse a ``role=/path/to/db`` CLI value into a database specification.
+
+    Parameters
+    ----------
+    value:
+        CLI value containing a stable role name and a SQLite database path.
+
+    Returns
+    -------
+    DatabaseSpec
+        Parsed role/path pair.
+
+    Raises
+    ------
+    BackupError
+        If the value is malformed or the role name is unsafe.
+    """
+    role, sep, raw_path = value.partition("=")
+    if not sep or not role or not raw_path:
+        raise BackupError("database must use role=/path/to/database.sqlite syntax")
+    if ROLE_RE.fullmatch(role) is None:
+        raise BackupError(f"invalid database role: {role!r}")
+    return DatabaseSpec(role=role, path=Path(raw_path))
+
+
+def create_sqlite_backups(
+    databases: list[DatabaseSpec],
+    backup_root: Path,
+    *,
+    reason: str = "manual",
+) -> Path:
+    """Create online SQLite backups and write a verification manifest.
+
+    Parameters
+    ----------
+    databases:
+        Named SQLite database files to back up.
+    backup_root:
+        Directory that will receive one backup file per role and the manifest.
+    reason:
+        Operational reason such as ``predeploy`` or ``premigration``.
+
+    Returns
+    -------
+    Path
+        Path to the written manifest.
+
+    Raises
+    ------
+    BackupError
+        If any database cannot be backed up or verified.
+    """
+    if not databases:
+        raise BackupError("at least one database is required")
+
+    backup_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (backup_root / MANIFEST_NAME).exists():
+        raise BackupError(f"backup manifest already exists: {backup_root / MANIFEST_NAME}")
+    entries: list[BackupEntry] = []
+    seen_roles: set[str] = set()
+
+    for database in databases:
+        if database.role in seen_roles:
+            raise BackupError(f"duplicate database role: {database.role}")
+        seen_roles.add(database.role)
+        entries.append(_backup_one(database, backup_root))
+
+    manifest = BackupManifest(
+        created_at=_utc_timestamp(),
+        host=socket.gethostname(),
+        reason=reason,
+        entries=tuple(entries),
+    )
+    manifest_path = backup_root / MANIFEST_NAME
+    _write_manifest_atomic(manifest_path, manifest)
+    verify_backup_manifest(manifest_path)
+    return manifest_path
+
+
+def verify_backup_manifest(manifest_path: Path) -> None:
+    """Verify every backup referenced by a manifest.
+
+    Parameters
+    ----------
+    manifest_path:
+        Path to the JSON manifest created by :func:`create_sqlite_backups`.
+
+    Raises
+    ------
+    BackupError
+        If the manifest is invalid, a file is missing, a checksum differs, or
+        SQLite integrity checking does not return ``ok``.
+    """
+    manifest = _read_manifest(manifest_path)
+    if manifest["schema_version"] != MANIFEST_SCHEMA_VERSION:
+        raise BackupError("unsupported backup manifest schema")
+    if not manifest["entries"]:
+        raise BackupError("backup manifest has no entries")
+    for entry in manifest["entries"]:
+        backup_path = Path(entry["backup_path"])
+        if not backup_path.exists():
+            raise BackupError(f"backup file missing for {entry['role']}: {backup_path}")
+        actual_size = backup_path.stat().st_size
+        if actual_size != entry["size_bytes"]:
+            raise BackupError(f"backup size mismatch for {entry['role']}")
+        actual_sha = sha256_file(backup_path)
+        if actual_sha != entry["sha256"]:
+            raise BackupError(f"backup checksum mismatch for {entry['role']}")
+        integrity = sqlite_integrity_check(backup_path)
+        if integrity != "ok":  # pragma: no cover - requires a checksum-valid corrupt DB
+            raise BackupError(f"sqlite integrity check failed for {entry['role']}: {integrity}")
+
+
+def restore_sqlite_backups(
+    manifest_path: Path,
+    targets: list[DatabaseSpec],
+    *,
+    replace: bool = False,
+) -> None:
+    """Restore manifest entries into explicit target database files.
+
+    Parameters
+    ----------
+    manifest_path:
+        Verified backup manifest.
+    targets:
+        Explicit ``role=target.db`` destinations. Every manifest role must have
+        one target so restore drills cannot silently skip an auth or billing DB.
+    replace:
+        Whether existing target files may be atomically replaced.
+
+    Raises
+    ------
+    BackupError
+        If verification fails, target roles are incomplete, or an existing
+        target would be overwritten without ``replace``.
+    """
+    verify_backup_manifest(manifest_path)
+    manifest = _read_manifest(manifest_path)
+    target_map = _target_map(targets)
+
+    for entry in manifest["entries"]:
+        role = entry["role"]
+        if role not in target_map:
+            raise BackupError(f"restore target missing for database role: {role}")
+
+    for entry in manifest["entries"]:
+        role = entry["role"]
+        backup_path = Path(entry["backup_path"])
+        target_path = target_map[role]
+        if target_path.exists() and not replace:
+            raise BackupError(f"restore target already exists for {role}: {target_path}")
+        _restore_one(backup_path, target_path)
+
+
+def sha256_file(path: Path) -> str:
+    """Return the SHA-256 digest for a file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def sqlite_integrity_check(path: Path) -> str:
+    """Run ``PRAGMA integrity_check`` against a SQLite database file."""
+    try:
+        with sqlite3.connect(_readonly_uri(path), uri=True) as conn:
+            row = conn.execute("PRAGMA integrity_check").fetchone()
+    except sqlite3.Error as exc:
+        raise BackupError(f"sqlite integrity check could not open {path}") from exc
+    if row is None:  # pragma: no cover - SQLite always returns one integrity row
+        raise BackupError(f"sqlite integrity check returned no result for {path}")
+    return str(row[0])
+
+
+def _backup_one(database: DatabaseSpec, backup_root: Path) -> BackupEntry:
+    source = database.path.expanduser().resolve()
+    if not source.exists() or not source.is_file():
+        raise BackupError(f"source database does not exist: {source}")
+    if sqlite_integrity_check(source) != "ok":  # pragma: no cover - corrupt DB dependent
+        raise BackupError(f"source database failed integrity check: {source}")
+
+    backup_path = (backup_root / f"{database.role}.sqlite3").resolve()
+    if source == backup_path:
+        raise BackupError("backup target cannot be the source database")
+    if backup_path.exists():
+        raise BackupError(f"backup file already exists for {database.role}: {backup_path}")
+    _sqlite_backup(source, backup_path)
+    integrity = sqlite_integrity_check(backup_path)
+    if integrity != "ok":  # pragma: no cover - SQLite backup API should preserve integrity
+        raise BackupError(f"backup failed integrity check for {database.role}: {integrity}")
+    return BackupEntry(
+        role=database.role,
+        source_path=source,
+        backup_path=backup_path,
+        size_bytes=backup_path.stat().st_size,
+        sha256=sha256_file(backup_path),
+        integrity_check=integrity,
+    )
+
+
+def _restore_one(backup_path: Path, target_path: Path) -> None:
+    target_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _sqlite_backup(backup_path, target_path)
+    if sqlite_integrity_check(target_path) != "ok":  # pragma: no cover - post-restore guard
+        raise BackupError(f"restored database failed integrity check: {target_path}")
+
+
+def _sqlite_backup(source: Path, target: Path) -> None:
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.tmp")
+    if temporary.exists():
+        temporary.unlink()
+    try:
+        with (
+            sqlite3.connect(_readonly_uri(source), uri=True) as src,
+            sqlite3.connect(temporary) as dst,
+        ):
+            src.backup(dst)
+            dst.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            dst.commit()
+        temporary.chmod(0o600)
+        temporary.replace(target)
+        target.chmod(0o600)
+    except sqlite3.Error as exc:  # pragma: no cover - prechecks make sqlite failures exceptional
+        if temporary.exists():
+            temporary.unlink()
+        raise BackupError(f"sqlite backup failed from {source} to {target}") from exc
+
+
+def _target_map(targets: list[DatabaseSpec]) -> dict[str, Path]:
+    target_by_role: dict[str, Path] = {}
+    for target in targets:
+        if target.role in target_by_role:
+            raise BackupError(f"duplicate restore target role: {target.role}")
+        target_by_role[target.role] = target.path.expanduser().resolve()
+    return target_by_role
+
+
+def _write_manifest_atomic(path: Path, manifest: BackupManifest) -> None:
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(manifest.to_json(), indent=2, sort_keys=True) + "\n")
+    temporary.chmod(0o600)
+    temporary.replace(path)
+    path.chmod(0o600)
+
+
+def _read_manifest(path: Path) -> BackupManifestJson:
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BackupError(f"backup manifest is not readable JSON: {path}") from exc
+    _validate_manifest_shape(raw)
+    return cast(BackupManifestJson, raw)
+
+
+def _validate_manifest_shape(raw: Any) -> None:
+    if not isinstance(raw, dict):
+        raise BackupError("backup manifest must be a JSON object")
+    if not isinstance(raw.get("schema_version"), int):
+        raise BackupError("backup manifest schema_version must be an integer")
+    if not isinstance(raw.get("created_at"), str):
+        raise BackupError("backup manifest created_at must be a string")
+    if not isinstance(raw.get("host"), str):
+        raise BackupError("backup manifest host must be a string")
+    if not isinstance(raw.get("reason"), str):
+        raise BackupError("backup manifest reason must be a string")
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise BackupError("backup manifest entries must be a list")
+    for entry in entries:
+        _validate_entry_shape(entry)
+
+
+def _validate_entry_shape(raw: Any) -> None:
+    if not isinstance(raw, dict):
+        raise BackupError("backup manifest entry must be a JSON object")
+    for key in ("role", "source_path", "backup_path", "sha256", "integrity_check"):
+        if not isinstance(raw.get(key), str):
+            raise BackupError(f"backup manifest entry {key} must be a string")
+    if not isinstance(raw.get("size_bytes"), int):
+        raise BackupError("backup manifest entry size_bytes must be an integer")
+
+
+def _readonly_uri(path: Path) -> str:
+    return path.resolve().as_uri() + "?mode=ro"
+
+
+def _utc_timestamp() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")

@@ -185,3 +185,57 @@ By default, Fluctara uses SQLite for development:
 
 The connection is managed via SQLAlchemy's ``sessionmaker`` with
 scoped sessions for request isolation.
+
+Production SQLite Backup Gate
+-----------------------------
+
+Production SQLite databases must be backed up through the operator CLI before
+deployments and migrations. The CLI uses SQLite's online backup API, not raw
+file copying, so a running service can continue to hold read/write connections
+while the backup receives a consistent snapshot.
+
+Create a pre-deploy backup:
+
+.. code-block:: bash
+
+   fluctara ops sqlite-backup \
+     --reason predeploy \
+     --backup-root /var/backups/fluctara/predeploy/$(date -u +%Y%m%dT%H%M%SZ) \
+     --database auth=/var/lib/fluctara/auth/auth.db \
+     --database billing=/var/lib/fluctara/billing/billing.db \
+     --database app=/var/lib/fluctara/app/app.db
+
+Verify the manifest before continuing:
+
+.. code-block:: bash
+
+   fluctara ops sqlite-verify-backup \
+     --manifest /var/backups/fluctara/predeploy/<timestamp>/manifest.json
+
+Each manifest records:
+
+- schema version
+- UTC creation time
+- host
+- operational reason
+- role name
+- source path
+- backup path
+- byte size
+- SHA-256 checksum
+- SQLite integrity-check result
+
+Restore drills must use explicit targets:
+
+.. code-block:: bash
+
+   fluctara ops sqlite-restore \
+     --manifest /var/backups/fluctara/predeploy/<timestamp>/manifest.json \
+     --target auth=/tmp/fluctara-restore/auth.db \
+     --target billing=/tmp/fluctara-restore/billing.db \
+     --target app=/tmp/fluctara-restore/app.db
+
+The restore command refuses to overwrite an existing target unless
+``--replace`` is supplied. Production recovery runbooks must treat
+``--replace`` as a deliberate recovery action and must verify the target path
+before executing it.

@@ -103,3 +103,56 @@ Run EEG baseline calibration:
 
 The calibration records resting-state EEG and computes per-band power
 baselines used by the EVS scoring engine.
+
+ops sqlite-backup
+^^^^^^^^^^^^^^^^^
+
+Create verified online backups of one or more SQLite databases. This command
+uses SQLite's backup API, writes one backup file per role, and creates a
+``manifest.json`` containing file sizes, SHA-256 checksums, integrity-check
+results, host, timestamp, and operational reason.
+
+.. code-block:: bash
+
+   fluctara ops sqlite-backup \
+     --reason predeploy \
+     --backup-root /var/backups/fluctara/predeploy/2026-06-26T2200Z \
+     --database auth=/var/lib/fluctara/auth/auth.db \
+     --database billing=/var/lib/fluctara/billing/billing.db \
+     --database app=/var/lib/fluctara/app/app.db
+
+Use this before production deploys and migrations. Do not copy live SQLite files
+with ``cp`` or ``rsync`` while the service is running.
+
+ops sqlite-verify-backup
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Verify every file referenced by a backup manifest. Verification checks manifest
+schema, file presence, byte size, SHA-256 digest, and SQLite
+``PRAGMA integrity_check``.
+
+.. code-block:: bash
+
+   fluctara ops sqlite-verify-backup \
+     --manifest /var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json
+
+The command exits with status ``0`` only when every referenced backup is intact.
+
+ops sqlite-restore
+^^^^^^^^^^^^^^^^^^
+
+Restore a verified manifest into explicit target database paths. A target must
+be supplied for every manifest role so restore drills cannot skip the auth or
+billing database by accident. Existing targets are refused unless ``--replace``
+is passed.
+
+.. code-block:: bash
+
+   fluctara ops sqlite-restore \
+     --manifest /var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json \
+     --target auth=/tmp/fluctara-restore/auth.db \
+     --target billing=/tmp/fluctara-restore/billing.db \
+     --target app=/tmp/fluctara-restore/app.db
+
+Use ``--replace`` only after confirming the target path is a restore-drill or
+planned recovery location, not the live production path.
