@@ -51,6 +51,18 @@ def billing_db_path() -> str:
     return explicit if explicit else sibling_db_path("billing.db")
 
 
+def mail_db_path() -> str:
+    """Return the configured SQLite path for durable mail state.
+
+    ``FLUCTARA_MAIL_DB_PATH`` isolates the outbox, delivery events, sender
+    identities, template approvals, consent, and suppression state from app,
+    auth, and billing databases. When unset, it falls back beside the app DB so
+    existing development workflows keep the same path contract as other stores.
+    """
+    explicit = os.environ.get("FLUCTARA_MAIL_DB_PATH")
+    return explicit if explicit else sibling_db_path("mail.db")
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -73,6 +85,7 @@ class FluctaraConfig:
     db_path: str = "fluctara.db"
     auth_db_path: str = "auth.db"
     billing_db_path: str = "billing.db"
+    mail_db_path: str = "mail.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -104,6 +117,7 @@ def load_config() -> FluctaraConfig:
         db_path=os.environ.get("FLUCTARA_DB_PATH", "fluctara.db"),
         auth_db_path=auth_db_path(),
         billing_db_path=billing_db_path(),
+        mail_db_path=mail_db_path(),
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
         cors_origins=origins or _default_origins(),
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
