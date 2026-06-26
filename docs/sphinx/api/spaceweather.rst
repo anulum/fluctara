@@ -165,7 +165,7 @@ Calling ``analyze(user_id)`` performs:
    - ``sdnn_vs_cosmic_rays`` — overall HRV vs. cosmic ray flux
 
 3. **Interpretation** — each correlation is classified by strength
-   (``negligible`` |r| < 0.2, ``weak`` 0.2–0.4, ``moderate`` 0.4–0.7,
+   (``negligible`` ``|r|`` < 0.2, ``weak`` 0.2–0.4, ``moderate`` 0.4–0.7,
    ``strong`` ≥ 0.7) and direction (positive/negative).
 
 4. **Confidence** — based on sample count: ``low`` (< 10), ``moderate``

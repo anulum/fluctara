@@ -1,5 +1,5 @@
 Unprecedented Features
-=====================
+======================
 
 Features present in Fluctara that exist in no competing consumer audio
 entrainment product. Each is either absent from the commercial landscape

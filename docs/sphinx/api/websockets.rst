@@ -108,7 +108,7 @@ Actions
      - Client sends
      - Server responds
    * - ``connect``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "action": "connect",
@@ -172,7 +172,7 @@ Actions
      - Server responds
    * - ``start``
      - ``{"action": "start", "protocol_id": "instant_calm"}``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "type": "started",
@@ -183,7 +183,7 @@ Actions
           }
    * - ``tick``
      - ``{"action": "tick", "dt_s": 0.5}``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "type": "phase_update",
@@ -274,7 +274,7 @@ EVS snapshot data
 Each ``evs_snapshot`` contains the metrics computed over the most recent
 analysis window:
 
-.. code-block:: json
+.. code-block:: text
 
    {
      "type": "evs_snapshot",
@@ -408,7 +408,7 @@ been called.
 UPDE snapshot data
 ~~~~~~~~~~~~~~~~~~
 
-.. code-block:: json
+.. code-block:: text
 
    {
      "type": "upde_snapshot",
@@ -442,7 +442,7 @@ Actions
      - Client sends
      - Server responds
    * - ``init``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "action": "init",
@@ -481,7 +481,7 @@ been called.
 SSGF step log data
 ~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: json
+.. code-block:: text
 
    {
      "type": "ssgf_step_log",
@@ -528,7 +528,7 @@ Actions
        Returns up to ``limit`` notifications, optionally filtered by
        status (``delivered``, ``read``, ``dismissed``).
    * - ``send``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "action": "send",
@@ -675,7 +675,7 @@ Actions
        Sets the grid resolution for pattern generation. Default 128.
    * - ``chladni``
      - ``{"action": "chladni", "m": 3, "n": 5, "frequency": 440.0}``
-     - .. code-block:: json
+     - .. code-block:: text
 
           {
             "type": "chladni",

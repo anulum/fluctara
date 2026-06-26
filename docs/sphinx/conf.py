@@ -19,6 +19,7 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.mathjax",
     "sphinx.ext.todo",
+    "sphinxcontrib.httpdomain",
 ]
 
 templates_path = ["_templates"]

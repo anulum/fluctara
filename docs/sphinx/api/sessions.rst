@@ -199,7 +199,7 @@ Actions
 Example Session
 ^^^^^^^^^^^^^^^
 
-.. code-block:: json
+.. code-block:: text
 
    >>> {"action": "start", "goal": "relax", "device_type": "synthetic_eeg"}
    <<< {"type": "session_started", "session_id": "...", "phase": "baseline"}

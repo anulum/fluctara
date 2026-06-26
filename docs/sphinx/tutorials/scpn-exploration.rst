@@ -71,7 +71,7 @@ Step 3 — Read the State
 
 Response:
 
-.. code-block:: json
+.. code-block:: text
 
    {
      "phases": [0.42, 3.14, 1.57, ...],

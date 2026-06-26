@@ -68,13 +68,13 @@ Request Examples
 
 **Initialise with custom parameters:**
 
-.. code-block:: json
+.. code-block:: text
 
    POST /api/v1/scpn/init?dt=0.005&field_pressure=0.2&noise_amplitude=0.03
 
 **Advance 100 steps:**
 
-.. code-block:: json
+.. code-block:: text
 
    POST /api/v1/scpn/step?n_steps=100
 
@@ -131,7 +131,7 @@ sent when the bridge has not been initialised or the action is unknown.
 Example Session
 ^^^^^^^^^^^^^^^
 
-.. code-block:: json
+.. code-block:: text
 
    >>> {"action": "init", "dt": 0.01}
    <<< {"type": "initialized"}

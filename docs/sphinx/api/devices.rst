@@ -229,7 +229,7 @@ Data Stream
 After a successful ``connect``, the server pushes data frames at the
 device's native sample rate:
 
-.. code-block:: json
+.. code-block:: text
 
    {"type": "eeg_data", "channels": [0.12, -0.34, ...], "timestamp": 1711234567.89}
 
