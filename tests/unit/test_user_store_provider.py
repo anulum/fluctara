@@ -48,10 +48,30 @@ def test_security_stores_are_singletons_on_the_auth_database(
     refresh = provider.get_refresh_store()
     login_guard = provider.get_login_guard()
     mfa = provider.get_mfa_store()
+    email_verification = provider.get_email_verification_store()
 
     assert provider.get_refresh_store() is refresh
     assert provider.get_login_guard() is login_guard
     assert provider.get_mfa_store() is mfa
+    assert provider.get_email_verification_store() is email_verification
+    assert (tmp_path / "security" / "auth.db").exists()
+
+
+def test_email_verification_store_uses_the_auth_database(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "security" / "auth.db"))
+
+    store = provider.get_email_verification_store()
+    issued = store.issue(
+        user_id="user-1",
+        email="User@Example.Test",
+        purpose="registration",
+    )
+
+    assert issued.email == "user@example.test"
+    assert provider.get_email_verification_store() is store
     assert (tmp_path / "security" / "auth.db").exists()
 
 

@@ -18,7 +18,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fluctara.platform.models import User
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    email_verified_at TEXT,
     preferences_json TEXT DEFAULT '{}'
 )
 """
@@ -41,6 +42,7 @@ def _row_to_user(row: sqlite3.Row) -> User:
         email=row["email"],
         display_name=row["display_name"],
         created_at=row["created_at"],
+        email_verified_at=row["email_verified_at"],
         preferences=json.loads(row["preferences_json"]) if row["preferences_json"] else {},
     )
 
@@ -66,7 +68,28 @@ def _verify_hash(password: str, stored: str) -> bool:
     return hmac.compare_digest(dk.hex(), dk_hex)
 
 
+def _ensure_users_schema(conn: sqlite3.Connection) -> None:
+    """Create or migrate the users table without locking out legacy users."""
+    conn.execute(_CREATE_USERS)
+    columns = {
+        str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
+        for row in conn.execute("PRAGMA table_info(users)").fetchall()
+    }
+    if "email_verified_at" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+        conn.execute(
+            """
+            UPDATE users
+            SET email_verified_at = created_at
+            WHERE email_verified_at IS NULL
+            """
+        )
+    conn.commit()
+
+
 class UserStore:
+    """SQLite-backed auth user store."""
+
     def __init__(self, db_path: str | Path = ":memory:"):
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
@@ -74,14 +97,11 @@ class UserStore:
             # Single shared connection for in-memory DBs (test/dev).
             self._shared_conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._shared_conn.row_factory = sqlite3.Row
-            self._shared_conn.execute(_CREATE_USERS)
-            self._shared_conn.commit()
+            _ensure_users_schema(self._shared_conn)
         else:
             self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
-            conn = self._get_conn()
-            conn.execute(_CREATE_USERS)
-            conn.commit()
+            self._get_conn()
 
     def _get_conn(self) -> sqlite3.Connection:
         if self._in_memory:
@@ -90,28 +110,36 @@ class UserStore:
         if conn is None:
             conn = sqlite3.connect(self._db_path)
             conn.row_factory = sqlite3.Row
-            conn.execute(_CREATE_USERS)
-            conn.commit()
+            _ensure_users_schema(conn)
             self._local.conn = conn
         return conn
 
-    def create_user(self, email: str, display_name: str, password: str) -> User:
+    def create_user(
+        self,
+        email: str,
+        display_name: str,
+        password: str,
+        *,
+        email_verified: bool = True,
+    ) -> User:
+        """Create a user, defaulting to verified for migration-safe compatibility."""
         now = datetime.now(UTC).isoformat()
         uid = uuid.uuid4().hex[:16]
         pw_hash = hash_password(password)
+        email_verified_at = now if email_verified else None
         conn = self._get_conn()
         try:
             conn.execute(
-                "INSERT INTO users (id, email, display_name, password_hash, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (uid, email, display_name, pw_hash, now),
+                "INSERT INTO users ("
+                "id, email, display_name, password_hash, created_at, email_verified_at"
+                ") VALUES (?, ?, ?, ?, ?, ?)",
+                (uid, email, display_name, pw_hash, now, email_verified_at),
             )
             conn.commit()
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"Email already exists: {email}") from exc
-        user = self.get_user(uid)
-        assert user is not None
-        return user
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return _row_to_user(cast(sqlite3.Row, row))
 
     def get_user(self, user_id: str) -> User | None:
         conn = self._get_conn()
@@ -133,6 +161,29 @@ class UserStore:
         if cur.rowcount == 0:
             return None
         return self.get_user(user_id)
+
+    def mark_email_verified(
+        self, user_id: str, verified_at: str | None = None
+    ) -> User | None:
+        """Mark a user email as verified and return the updated account."""
+        timestamp = verified_at or datetime.now(UTC).isoformat()
+        conn = self._get_conn()
+        cur = conn.execute(
+            "UPDATE users SET email_verified_at = ? WHERE id = ?",
+            (timestamp, user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        return self.get_user(user_id)
+
+    def is_email_verified(self, user_id: str) -> bool:
+        """Return whether the user has a verified email timestamp."""
+        conn = self._get_conn()
+        row = conn.execute(
+            "SELECT email_verified_at FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        return bool(row and row["email_verified_at"])
 
     def verify_password(self, email: str, password: str) -> User | None:
         conn = self._get_conn()
@@ -165,3 +216,4 @@ class UserStore:
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()
+            self._local.conn = None

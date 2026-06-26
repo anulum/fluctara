@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fluctara.platform.email_verification_store import EmailVerificationStore
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
@@ -37,5 +38,13 @@ def test_file_backed_auth_stores_create_their_configured_parent(tmp_path: Path) 
     mfa = MFAStore(db_path=db_path)
     mfa.start_enrollment(user.id, "JBSWY3DPEHPK3PXP")
     assert mfa.pending_secret(user.id) == "JBSWY3DPEHPK3PXP"
+
+    email_verification = EmailVerificationStore(db_path=db_path)
+    issued = email_verification.issue(
+        user_id=user.id,
+        email=user.email,
+        purpose="registration",
+    )
+    assert issued.raw_token
 
     assert db_path.exists()

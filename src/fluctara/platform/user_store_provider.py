@@ -17,6 +17,7 @@ module owns that single instance and the env-derived path resolution.
 from __future__ import annotations
 
 from fluctara.config import auth_db_path
+from fluctara.platform.email_verification_store import EmailVerificationStore
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
@@ -26,6 +27,7 @@ _store: UserStore | None = None
 _refresh_store: RefreshTokenStore | None = None
 _login_guard: LoginGuard | None = None
 _mfa_store: MFAStore | None = None
+_email_verification_store: EmailVerificationStore | None = None
 
 
 def _resolve_db_path() -> str:
@@ -65,13 +67,22 @@ def get_mfa_store() -> MFAStore:
     return _mfa_store
 
 
+def get_email_verification_store() -> EmailVerificationStore:
+    """Return the process-wide email verification store on the auth database."""
+    global _email_verification_store
+    if _email_verification_store is None:
+        _email_verification_store = EmailVerificationStore(db_path=_resolve_db_path())
+    return _email_verification_store
+
+
 def reset_user_store() -> None:
     """Drop the cached stores so the next getter rebuilds them.
 
     Test hook only — lets a test isolate its own in-memory auth stores.
     """
-    global _store, _refresh_store, _login_guard, _mfa_store
+    global _store, _refresh_store, _login_guard, _mfa_store, _email_verification_store
     _store = None
     _refresh_store = None
     _login_guard = None
     _mfa_store = None
+    _email_verification_store = None

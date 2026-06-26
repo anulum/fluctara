@@ -15,15 +15,20 @@ from typing import Any
 
 @dataclass(frozen=True)
 class User:
+    """Application account identity stored in the auth database."""
+
     id: str
     email: str
     display_name: str
     created_at: str
+    email_verified_at: str | None = None
     preferences: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class UserSession:
+    """Issued access-token session for an authenticated user."""
+
     token: str
     user_id: str
     created_at: str
