@@ -22,6 +22,8 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+
 # After this many consecutive failures the account locks.
 MAX_FAILURES = 5
 # Base cooldown, doubled on each subsequent lock-out (capped).
@@ -55,6 +57,7 @@ class LoginGuard:
             self._shared.commit()
         else:
             self._local = threading.local()
+            ensure_sqlite_parent(self._db_path)
             conn = self._conn()
             conn.execute(_CREATE_ATTEMPTS)
             conn.commit()

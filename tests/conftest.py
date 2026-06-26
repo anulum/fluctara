@@ -10,10 +10,13 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.types import ASGIApp
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_PATH = PROJECT_ROOT / "src"
@@ -22,10 +25,13 @@ if str(SRC_PATH) not in sys.path:
     sys.path.insert(0, str(SRC_PATH))
 
 import fluctara.audio.engine as _audio_engine  # noqa: E402
-from fluctara.platform.auth import create_token  # noqa: E402
-from fluctara.server import _AUTH_SECRET, create_app  # noqa: E402
+from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
+from fluctara.server import create_app  # noqa: E402
 
-_TEST_TOKEN = create_token("test_user", _AUTH_SECRET)
+
+def _test_token() -> str:
+    return create_token("test_user", get_auth_secret())
+
 
 # Some legacy coverage tests swap fluctara.audio.engine's module-level Rust
 # generator classes with fakes and restore only _HAS_RUST — leaving the fakes in
@@ -54,33 +60,34 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     # and flake under machine load. Auto-mark them `perf` so a loaded local box can
     # run `-m "not perf"` deterministically; CI still runs them (they pass there).
     for item in items:
-        cls = item.cls.__name__ if item.cls else ""
+        cls_obj = getattr(item, "cls", None)
+        cls = cls_obj.__name__ if cls_obj is not None else ""
         if cls.endswith(("Performance", "Budgets")):
             item.add_marker(pytest.mark.perf)
 
 
 @pytest.fixture(autouse=True)
-def _restore_audio_engine_hooks():
+def _restore_audio_engine_hooks() -> Iterator[None]:
     yield
     for name, value in _AUDIO_ENGINE_ORIGINALS.items():
         if getattr(_audio_engine, name, None) is not value:
             setattr(_audio_engine, name, value)
 
 
-def make_authed_client(app=None):
+def make_authed_client(app: ASGIApp | None = None) -> TestClient:
     """Create a TestClient with auth headers for module-level use."""
     c = TestClient(app or create_app())
-    c.headers["Authorization"] = f"Bearer {_TEST_TOKEN}"
+    c.headers["Authorization"] = f"Bearer {_test_token()}"
     return c
 
 
 @pytest.fixture(scope="session")
-def app():
+def app() -> FastAPI:
     return create_app()
 
 
 @pytest.fixture
-def client(app):
+def client(app: FastAPI) -> TestClient:
     c = TestClient(app)
-    c.headers["Authorization"] = f"Bearer {_TEST_TOKEN}"
+    c.headers["Authorization"] = f"Bearer {_test_token()}"
     return c

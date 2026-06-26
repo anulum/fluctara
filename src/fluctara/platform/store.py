@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.platform.models import User
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 _CREATE_USERS = """
 CREATE TABLE IF NOT EXISTS users (
@@ -77,6 +78,7 @@ class UserStore:
             self._shared_conn.commit()
         else:
             self._local = threading.local()
+            ensure_sqlite_parent(self._db_path)
             conn = self._get_conn()
             conn.execute(_CREATE_USERS)
             conn.commit()

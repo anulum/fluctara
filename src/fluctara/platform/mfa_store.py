@@ -24,6 +24,7 @@ import threading
 from pathlib import Path
 
 from fluctara.platform.auth import get_auth_secret
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 _CREATE_MFA = """
 CREATE TABLE IF NOT EXISTS mfa (
@@ -87,6 +88,7 @@ class MFAStore:
             self._shared.commit()
         else:
             self._local = threading.local()
+            ensure_sqlite_parent(self._db_path)
             conn = self._conn()
             conn.execute(_CREATE_MFA)
             conn.commit()

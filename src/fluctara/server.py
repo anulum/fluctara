@@ -32,9 +32,6 @@ from fluctara.platform.auth import get_auth_secret
 _STATIC_DIR = Path(__file__).parent / "static"
 
 
-# Single source shared with the login/register routes (fluctara.platform.auth)
-# so minted tokens always verify against the middleware's key.
-_AUTH_SECRET = get_auth_secret()
 if not os.environ.get("FLUCTARA_AUTH_SECRET"):
     import warnings
 
@@ -58,6 +55,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     configure_logging()
     cfg = load_config()
+    # Single source shared with the login/register routes
+    # (fluctara.platform.auth) so minted tokens verify against middleware.
+    auth_secret = get_auth_secret()
     app = FastAPI(
         title="Fluctara",
         version=__version__,
@@ -66,7 +66,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
     # Falls back to the Bearer secret when a dedicated one is not configured.
-    app.state.stream_secret = cfg.stream_token_secret or _AUTH_SECRET
+    app.state.stream_secret = cfg.stream_token_secret or auth_secret
     app.state.stream_token_ttl = cfg.stream_token_ttl_seconds
     dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
     auth_rate_limit_default = 1000 if dev_mode else 10
@@ -76,7 +76,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
-    app.add_middleware(AuthMiddleware, secret=_AUTH_SECRET)
+    app.add_middleware(AuthMiddleware, secret=auth_secret)
     app.add_middleware(
         RateLimiterMiddleware,
         requests_per_window=_int_env("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", auth_rate_limit_default),

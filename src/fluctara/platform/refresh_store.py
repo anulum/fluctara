@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fluctara.platform.auth import REFRESH_TTL_S, hash_refresh
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 _CREATE_REFRESH = """
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -55,6 +56,7 @@ class RefreshTokenStore:
             self._shared.commit()
         else:
             self._local = threading.local()
+            ensure_sqlite_parent(self._db_path)
             conn = self._conn()
             conn.execute(_CREATE_REFRESH)
             conn.commit()
