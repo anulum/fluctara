@@ -117,9 +117,9 @@ results, host, timestamp, and operational reason.
    fluctara ops sqlite-backup \
      --reason predeploy \
      --backup-root /var/backups/fluctara/predeploy/2026-06-26T2200Z \
-     --database auth=/var/lib/fluctara/auth/auth.db \
-     --database billing=/var/lib/fluctara/billing/billing.db \
-     --database app=/var/lib/fluctara/app/app.db
+     --database auth=/var/lib/fluctara/auth.db \
+     --database billing=/var/lib/fluctara/billing.db \
+     --database app=/var/lib/fluctara/app.db
 
 Use this before production deploys and migrations. Do not copy live SQLite files
 with ``cp`` or ``rsync`` while the service is running.

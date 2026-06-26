@@ -16,7 +16,7 @@ module owns that single instance and the env-derived path resolution.
 
 from __future__ import annotations
 
-from fluctara.config import sibling_db_path
+from fluctara.config import auth_db_path
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
@@ -29,8 +29,8 @@ _mfa_store: MFAStore | None = None
 
 
 def _resolve_db_path() -> str:
-    """``auth.db`` beside the ORM database, or ``:memory:`` in dev/test."""
-    return sibling_db_path("auth.db")
+    """Configured auth database path, or ``:memory:`` in dev/test."""
+    return auth_db_path()
 
 
 def get_user_store() -> UserStore:

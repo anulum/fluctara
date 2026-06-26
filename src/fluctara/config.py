@@ -27,6 +27,30 @@ def sibling_db_path(filename: str) -> str:
     return str(Path(base_db).parent / filename)
 
 
+def auth_db_path() -> str:
+    """Return the configured SQLite path for auth and account-security state.
+
+    ``FLUCTARA_AUTH_DB_PATH`` is the production override used to keep users,
+    password hashes, MFA, refresh tokens, and login guard rows out of the app
+    database. When it is unset, the legacy sibling path is preserved so existing
+    development and test environments keep working.
+    """
+    explicit = os.environ.get("FLUCTARA_AUTH_DB_PATH")
+    return explicit if explicit else sibling_db_path("auth.db")
+
+
+def billing_db_path() -> str:
+    """Return the configured SQLite path for durable billing state.
+
+    The billing database is not yet used by the in-memory billing engine, but the
+    path is part of the production contract and deploy environment. Exposing it
+    through config keeps the future durable billing store from re-reading raw
+    environment variables.
+    """
+    explicit = os.environ.get("FLUCTARA_BILLING_DB_PATH")
+    return explicit if explicit else sibling_db_path("billing.db")
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -47,6 +71,8 @@ class FluctaraConfig:
     server_host: str = "0.0.0.0"
     server_port: int = 8000
     db_path: str = "fluctara.db"
+    auth_db_path: str = "auth.db"
+    billing_db_path: str = "billing.db"
     log_level: str = "INFO"
     cors_origins: list[str] = field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
     auth_secret: str | None = None
@@ -76,6 +102,8 @@ def load_config() -> FluctaraConfig:
         server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
         db_path=os.environ.get("FLUCTARA_DB_PATH", "fluctara.db"),
+        auth_db_path=auth_db_path(),
+        billing_db_path=billing_db_path(),
         log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
         cors_origins=origins or _default_origins(),
         auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),

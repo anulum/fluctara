@@ -286,3 +286,24 @@ Production deployments use separate code, data, backup, log, and secret paths:
 
 The systemd service written by ``deploy/setup.sh`` mounts the application path
 read-only and grants write access only to data, log, and backup directories.
+
+Runtime Database Path Contract
+------------------------------
+
+The production environment file must define the separated SQLite paths:
+
+.. code-block:: bash
+
+   FLUCTARA_DB_PATH=/var/lib/fluctara/app.db
+   FLUCTARA_AUTH_DB_PATH=/var/lib/fluctara/auth.db
+   FLUCTARA_BILLING_DB_PATH=/var/lib/fluctara/billing.db
+
+The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
+set. That file owns users, password hashes, MFA state, refresh-token rotation
+rows, and login lockout rows. If the variable is unset, the code falls back to
+``auth.db`` beside ``FLUCTARA_DB_PATH`` for backward compatibility.
+
+``FLUCTARA_BILLING_DB_PATH`` is the configured billing store location reserved
+for durable billing records. Live billing remains blocked until the billing
+engine persists subscriptions, checkout sessions, invoices, grants, and webhook
+events there.

@@ -15,45 +15,61 @@ Environment Variables
    * - Variable
      - Default
      - Description
-   * - ``DATABASE_URL``
-     - ``sqlite:///fluctara.db``
-     - SQLAlchemy database connection string. Set to
-       ``postgresql://...`` for production. Leave unset for in-memory
-       operation.
-   * - ``CORS_ORIGINS``
-     - ``*``
-     - Comma-separated list of allowed CORS origins
-   * - ``HOST``
+   * - ``FLUCTARA_DB_PATH``
+     - ``fluctara.db``
+     - Primary application SQLite database path. In production this should point
+       outside the code tree, normally ``/var/lib/fluctara/app.db``.
+   * - ``FLUCTARA_AUTH_DB_PATH``
+     - ``auth.db`` beside ``FLUCTARA_DB_PATH``
+     - Auth and account-security SQLite database path. Users, password hashes,
+       MFA state, refresh tokens, and login guard rows are stored here.
+   * - ``FLUCTARA_BILLING_DB_PATH``
+     - ``billing.db`` beside ``FLUCTARA_DB_PATH``
+     - Reserved billing SQLite database path for subscriptions, checkout
+       sessions, invoices, grants, and webhook ledgers.
+   * - ``FLUCTARA_CORS_ORIGINS``
+     - Fluctara production origins
+     - Comma-separated list of allowed CORS origins.
+   * - ``FLUCTARA_HOST``
      - ``0.0.0.0``
-     - Server bind address
-   * - ``PORT``
+     - Server bind address.
+   * - ``FLUCTARA_PORT``
      - ``8000``
-     - Server bind port
+     - Server bind port.
+   * - ``FLUCTARA_AUTH_SECRET``
+     - ephemeral dev secret
+     - Required in production so access, refresh, and MFA challenge tokens
+       survive restarts.
 
 Database Configuration
 -----------------------
 
-**In-memory (default):** No configuration needed. ORM engines use
-the ``GenericStore`` table with a SQLite database file (or fully
-in-memory if no ``DATABASE_URL`` is set).
+**In-memory auxiliary stores (default):** with no ``FLUCTARA_DB_PATH`` set,
+auth-related auxiliary stores use ``:memory:`` for local test isolation.
+Production must set explicit file paths.
 
 **SQLite (development):**
 
 .. code-block:: bash
 
-   export DATABASE_URL="sqlite:///fluctara.db"
+   export FLUCTARA_DB_PATH="./fluctara.db"
 
-**PostgreSQL (production):**
-
-.. code-block:: bash
-
-   export DATABASE_URL="postgresql://user:pass@host:5432/fluctara"
-
-After setting the database URL, run migrations:
+**SQLite (production):**
 
 .. code-block:: bash
 
-   cd src/fluctara/db
+   export FLUCTARA_DB_PATH="/var/lib/fluctara/app.db"
+   export FLUCTARA_AUTH_DB_PATH="/var/lib/fluctara/auth.db"
+   export FLUCTARA_BILLING_DB_PATH="/var/lib/fluctara/billing.db"
+
+Auth state follows ``FLUCTARA_AUTH_DB_PATH`` when it is set. When it is not set,
+the auth store falls back to ``auth.db`` beside ``FLUCTARA_DB_PATH`` for
+backward-compatible local deployments.
+
+After setting the application database path, run migrations explicitly:
+
+.. code-block:: bash
+
    alembic upgrade head
 
 Middleware Defaults
