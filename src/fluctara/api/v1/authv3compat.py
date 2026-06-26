@@ -46,7 +46,7 @@ from typing import Any
 from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from fluctara.platform.auth import create_token
+from fluctara.platform.auth import create_token, get_auth_secret
 
 router = APIRouter(prefix="/api/v3/auth", tags=["authentication-v3"])
 
@@ -134,9 +134,7 @@ def _build_user_dict(user: dict[str, Any]) -> dict[str, Any]:
 
 def _get_secret() -> str:
     """Read the shared auth secret lazily so test fixtures can swap it."""
-    from fluctara.server import _AUTH_SECRET
-
-    return _AUTH_SECRET
+    return get_auth_secret()
 
 
 def _issue_token_pair(user_id: str) -> tuple[str, str]:

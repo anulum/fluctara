@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import cast
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,31 @@ from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import get_auth_secret
 
 _STATIC_DIR = Path(__file__).parent / "static"
+
+
+class _AuthSecretProxy:
+    """Legacy dynamic auth-secret adapter for older import sites."""
+
+    def __str__(self) -> str:
+        return get_auth_secret()
+
+    def __repr__(self) -> str:
+        return repr(get_auth_secret())
+
+    def __bool__(self) -> bool:
+        return bool(get_auth_secret())
+
+    def __len__(self) -> int:
+        return len(get_auth_secret())
+
+    def __eq__(self, other: object) -> bool:
+        return str(self) == str(other)
+
+    def encode(self, encoding: str = "utf-8", errors: str = "strict") -> bytes:
+        return get_auth_secret().encode(encoding, errors)
+
+
+_AUTH_SECRET = cast(str, _AuthSecretProxy())
 
 
 if not os.environ.get("FLUCTARA_AUTH_SECRET"):

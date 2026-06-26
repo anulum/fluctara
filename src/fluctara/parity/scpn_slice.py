@@ -26,8 +26,8 @@ from fluctara.parity.harness import (
     run_endpoint_case,
     run_standalone_endpoint_cases,
 )
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.server import create_app
 
 
 def build_scpn_cases() -> tuple[EndpointCase, ...]:
@@ -195,7 +195,7 @@ def main() -> int:
 
 def _default_fluctara_client() -> TestClient:
     client = TestClient(create_app())
-    client.headers["Authorization"] = f"Bearer {create_token('parity_harness', _AUTH_SECRET)}"
+    client.headers["Authorization"] = f"Bearer {create_token('parity_harness', get_auth_secret())}"
     return client
 
 

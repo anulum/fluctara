@@ -18,13 +18,11 @@ from typing import cast
 
 from fastapi import WebSocket, status
 
-from fluctara.platform.auth import ACCESS_COOKIE, verify_token
+from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 
 
 def _ws_secret() -> str:
-    from fluctara.server import _AUTH_SECRET
-
-    return _AUTH_SECRET
+    return get_auth_secret()
 
 
 async def authenticate_ws(ws: WebSocket) -> str | None:
