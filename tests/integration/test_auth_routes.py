@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import os
-
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
@@ -23,7 +21,6 @@ def _fresh_client():
     # and seed a fresh in-memory store so each test starts with no users.
     provider.reset_user_store()
     provider._store = UserStore(":memory:")
-    os.environ["FLUCTARA_AUTH_SECRET"] = "test-secret"
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
@@ -84,6 +81,7 @@ def test_me_with_token():
 
 def test_me_without_token_returns_401():
     client = _fresh_client()
+    client.headers.pop("Authorization", None)
     r = client.get("/api/v1/auth/me")
     assert r.status_code == 401
 
