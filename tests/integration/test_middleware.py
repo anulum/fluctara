@@ -55,6 +55,21 @@ def test_cors_allowed_origin():
     assert resp.headers.get("access-control-allow-origin") == "https://fluctara.com"
 
 
+def test_cors_allows_csrf_header_for_cookie_auth_posts():
+    client = _fresh_client()
+    resp = client.options(
+        "/api/v1/audio/mix",
+        headers={
+            "Origin": "https://app.fluctara.com",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-csrf-token",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == "https://app.fluctara.com"
+    assert "x-csrf-token" in resp.headers["access-control-allow-headers"].lower()
+
+
 def test_cors_disallowed_origin():
     client = _fresh_client()
     resp = client.options(
