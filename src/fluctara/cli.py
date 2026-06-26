@@ -56,6 +56,31 @@ def main(argv: list[str] | None = None) -> int:
         help="Atomically replace existing restore targets",
     )
 
+    gate = ops_sub.add_parser(
+        "sqlite-safety-gate",
+        help="Back up SQLite DBs and rehearse migrations on staging copies",
+    )
+    gate.add_argument(
+        "--database",
+        action="append",
+        default=[],
+        metavar="ROLE=PATH",
+        help="SQLite database to protect; repeat for auth, billing, app",
+    )
+    gate.add_argument("--backup-root", required=True, help="Append-only backup directory")
+    gate.add_argument("--staging-root", required=True, help="Restore-drill staging directory")
+    gate.add_argument("--reason", default="predeploy", help="Operational backup reason")
+    gate.add_argument(
+        "--migration-command",
+        help="Command to run against restored staging DBs before deploy continues",
+    )
+    gate.add_argument(
+        "--smoke-command",
+        action="append",
+        default=[],
+        help="Command to run after migration rehearsal; may be repeated",
+    )
+
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
@@ -112,6 +137,11 @@ def _ops(args: argparse.Namespace) -> int:
         restore_sqlite_backups,
         verify_backup_manifest,
     )
+    from fluctara.ops.sqlite_safety_gate import (
+        SafetyGateError,
+        parse_command_spec,
+        run_sqlite_safety_gate,
+    )
 
     try:
         if args.ops_command == "sqlite-backup":
@@ -134,7 +164,22 @@ def _ops(args: argparse.Namespace) -> int:
             )
             print("Backup restored")
             return 0
-    except BackupError as exc:
+        if args.ops_command == "sqlite-safety-gate":
+            report = run_sqlite_safety_gate(
+                [parse_database_spec(value) for value in args.database],
+                Path(args.backup_root),
+                Path(args.staging_root),
+                reason=args.reason,
+                migration_command=(
+                    parse_command_spec(args.migration_command)
+                    if args.migration_command is not None
+                    else None
+                ),
+                smoke_commands=[parse_command_spec(value) for value in args.smoke_command],
+            )
+            print(f"Safety gate passed: {report.manifest_path}")
+            return 0
+    except (BackupError, SafetyGateError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

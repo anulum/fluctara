@@ -201,9 +201,9 @@ Create a pre-deploy backup:
    fluctara ops sqlite-backup \
      --reason predeploy \
      --backup-root /var/backups/fluctara/predeploy/$(date -u +%Y%m%dT%H%M%SZ) \
-     --database auth=/var/lib/fluctara/auth/auth.db \
-     --database billing=/var/lib/fluctara/billing/billing.db \
-     --database app=/var/lib/fluctara/app/app.db
+     --database auth=/var/lib/fluctara/auth.db \
+     --database billing=/var/lib/fluctara/billing.db \
+     --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
 
@@ -239,3 +239,50 @@ The restore command refuses to overwrite an existing target unless
 ``--replace`` is supplied. Production recovery runbooks must treat
 ``--replace`` as a deliberate recovery action and must verify the target path
 before executing it.
+
+Production Migration Safety Gate
+--------------------------------
+
+Live schema migrations must not run directly after a pull. Production deploys
+must run the safety gate first:
+
+.. code-block:: bash
+
+   fluctara ops sqlite-safety-gate \
+     --reason premigration \
+     --backup-root /var/backups/fluctara/premigration/<timestamp> \
+     --staging-root /var/backups/fluctara/staging/<timestamp> \
+     --database auth=/var/lib/fluctara/auth.db \
+     --database billing=/var/lib/fluctara/billing.db \
+     --database app=/var/lib/fluctara/app.db \
+     --migration-command "alembic upgrade head" \
+     --smoke-command "python validation/scripts/smoke_test.py"
+
+The gate restores the latest backup into staging files, sets ``FLUCTARA_DB_PATH``
+and ``FLUCTARA_DB_URL`` to the restored ``app`` database, and runs migration
+rehearsal there. A failed rehearsal blocks the live migration and leaves the
+source databases untouched.
+
+Production Path Separation
+--------------------------
+
+Production deployments use separate code, data, backup, log, and secret paths:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Concern
+     - Path
+   * - Code
+     - ``/opt/fluctara/app``
+   * - Persistent SQLite data
+     - ``/var/lib/fluctara``
+   * - Backups
+     - ``/var/backups/fluctara``
+   * - Logs
+     - ``/var/log/fluctara``
+   * - Secrets
+     - ``/etc/fluctara/fluctara.env``
+
+The systemd service written by ``deploy/setup.sh`` mounts the application path
+read-only and grants write access only to data, log, and backup directories.

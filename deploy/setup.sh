@@ -5,6 +5,12 @@ set -euo pipefail
 
 echo "=== Fluctara Production Setup ==="
 RUST_PATH='export PATH="/home/fluctara/.cargo/bin:/root/.cargo/bin:$PATH";'
+APP_DIR="${FLUCTARA_APP_DIR:-/opt/fluctara/app}"
+DATA_DIR="${FLUCTARA_DATA_DIR:-/var/lib/fluctara}"
+BACKUP_DIR="${FLUCTARA_BACKUP_DIR:-/var/backups/fluctara}"
+LOG_DIR="${FLUCTARA_LOG_DIR:-/var/log/fluctara}"
+CONFIG_DIR="${FLUCTARA_CONFIG_DIR:-/etc/fluctara}"
+ENV_FILE="${CONFIG_DIR}/fluctara.env"
 
 # 1. System packages
 apt-get update
@@ -26,12 +32,13 @@ if ! id -u fluctara &>/dev/null; then
 fi
 
 # 4. Clone repo
-if [ ! -d /opt/fluctara ]; then
-    git clone https://github.com/anulum/fluctara.git /opt/fluctara
-    chown -R fluctara:fluctara /opt/fluctara
+mkdir -p "$(dirname "${APP_DIR}")"
+if [ ! -d "${APP_DIR}" ]; then
+    git clone https://github.com/anulum/fluctara.git "${APP_DIR}"
+    chown -R fluctara:fluctara "${APP_DIR}"
 fi
 
-cd /opt/fluctara
+cd "${APP_DIR}"
 
 # 5. Python venv + deps
 sudo -u fluctara python3.12 -m venv .venv
@@ -41,32 +48,36 @@ sudo -u fluctara .venv/bin/pip install maturin
 
 # 6. Build Rust extension
 cd fluctara-rs
-sudo -u fluctara bash -c "${RUST_PATH} source /opt/fluctara/.venv/bin/activate && maturin develop --release -m crates/fluctara-python/Cargo.toml"
-cd /opt/fluctara
+sudo -u fluctara bash -c "${RUST_PATH} source '${APP_DIR}/.venv/bin/activate' && maturin develop --release -m crates/fluctara-python/Cargo.toml"
+cd "${APP_DIR}"
 
-# 7. Data directory
-mkdir -p /opt/fluctara/data
-chown fluctara:fluctara /opt/fluctara/data
+# 7. Persistent directories outside the code path
+mkdir -p "${DATA_DIR}" "${BACKUP_DIR}" "${LOG_DIR}" "${CONFIG_DIR}"
+chown fluctara:fluctara "${DATA_DIR}" "${BACKUP_DIR}" "${LOG_DIR}"
+chmod 700 "${DATA_DIR}" "${BACKUP_DIR}" "${CONFIG_DIR}"
+chmod 750 "${LOG_DIR}"
 
 # 8. Environment file
-if [ ! -f /opt/fluctara/.env ]; then
-    cat > /opt/fluctara/.env <<'ENVEOF'
+if [ ! -f "${ENV_FILE}" ]; then
+    cat > "${ENV_FILE}" <<ENVEOF
 FLUCTARA_AUTH_SECRET=CHANGE_ME_GENERATE_WITH_openssl_rand_hex_32
-FLUCTARA_DB_PATH=/opt/fluctara/data/fluctara.db
+FLUCTARA_DB_PATH=${DATA_DIR}/app.db
+FLUCTARA_AUTH_DB_PATH=${DATA_DIR}/auth.db
+FLUCTARA_BILLING_DB_PATH=${DATA_DIR}/billing.db
 FLUCTARA_LOG_LEVEL=INFO
 FLUCTARA_HOST=127.0.0.1
 FLUCTARA_PORT=8000
 ENVEOF
-    chown fluctara:fluctara /opt/fluctara/.env
-    chmod 600 /opt/fluctara/.env
-    echo "!!! IMPORTANT: Edit /opt/fluctara/.env and set FLUCTARA_AUTH_SECRET !!!"
+    chown root:fluctara "${ENV_FILE}"
+    chmod 640 "${ENV_FILE}"
+    echo "!!! IMPORTANT: Edit ${ENV_FILE} and set FLUCTARA_AUTH_SECRET !!!"
 fi
 
 # 9. Database migrations
-sudo -u fluctara bash -c "source /opt/fluctara/.venv/bin/activate && cd /opt/fluctara && set -a && source .env && set +a && alembic upgrade head"
+sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && cd '${APP_DIR}' && set -a && source '${ENV_FILE}' && set +a && alembic upgrade head"
 
 # 10. Systemd service
-cat > /etc/systemd/system/fluctara.service <<'SVCEOF'
+cat > /etc/systemd/system/fluctara.service <<SVCEOF
 [Unit]
 Description=Fluctara Engine
 After=network.target
@@ -75,11 +86,17 @@ After=network.target
 Type=exec
 User=fluctara
 Group=fluctara
-WorkingDirectory=/opt/fluctara
-EnvironmentFile=/opt/fluctara/.env
-ExecStart=/opt/fluctara/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000
+WorkingDirectory=${APP_DIR}
+EnvironmentFile=${ENV_FILE}
+ExecStart=${APP_DIR}/.venv/bin/uvicorn fluctara.server:create_app --factory --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=${APP_DIR}
+ReadWritePaths=${DATA_DIR} ${LOG_DIR} ${BACKUP_DIR}
 
 [Install]
 WantedBy=multi-user.target
@@ -129,7 +146,7 @@ echo ""
 echo "=== Setup Complete ==="
 echo ""
 echo "Next steps:"
-echo "  1. Edit /opt/fluctara/.env — set FLUCTARA_AUTH_SECRET"
+echo "  1. Edit ${ENV_FILE} — set FLUCTARA_AUTH_SECRET"
 echo "  2. Run: systemctl restart fluctara"
 echo "  3. Point DNS: api.fluctara.com → $(curl -s ifconfig.me)"
 echo "  4. Run: certbot --nginx -d api.fluctara.com"

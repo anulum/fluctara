@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SQLite deployment safety gate
+"""Fail-closed SQLite safety gate for deploy and migration operations.
+
+The gate backs up live SQLite databases, verifies the backup manifest, restores
+those backups into a staging directory, and runs migration or smoke commands
+only against the restored staging databases.
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+import subprocess
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from fluctara.ops.sqlite_backup import (
+    BackupError,
+    DatabaseSpec,
+    create_sqlite_backups,
+    restore_sqlite_backups,
+    sqlite_integrity_check,
+    verify_backup_manifest,
+)
+
+
+class SafetyGateError(RuntimeError):
+    """Raised when a deploy or migration safety gate cannot proceed."""
+
+
+@dataclass(frozen=True)
+class CommandSpec:
+    """A subprocess command that belongs to the safety gate."""
+
+    argv: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """Captured result from one safety-gate subprocess command."""
+
+    command: tuple[str, ...]
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+@dataclass(frozen=True)
+class SafetyGateReport:
+    """Evidence produced by a successful SQLite safety gate run."""
+
+    manifest_path: Path
+    staging_targets: dict[str, Path]
+    command_results: tuple[CommandResult, ...]
+
+
+def parse_command_spec(value: str) -> CommandSpec:
+    """Parse a CLI command string into an argv-only command specification.
+
+    The parser uses shell-like quoting rules but the command is later executed
+    with ``shell=False``. Empty commands are rejected so deploy scripts fail
+    closed instead of silently skipping a required rehearsal step.
+    """
+    argv = tuple(shlex.split(value))
+    if not argv:
+        raise SafetyGateError("command cannot be empty")
+    return CommandSpec(argv=argv)
+
+
+def run_sqlite_safety_gate(
+    databases: Sequence[DatabaseSpec],
+    backup_root: Path,
+    staging_root: Path,
+    *,
+    migration_command: CommandSpec | None = None,
+    smoke_commands: Sequence[CommandSpec] = (),
+    reason: str = "predeploy",
+) -> SafetyGateReport:
+    """Run the full backup, restore-drill, and command-rehearsal gate.
+
+    Parameters
+    ----------
+    databases:
+        Live SQLite databases that must be protected.
+    backup_root:
+        Append-only directory for verified backups and ``manifest.json``.
+    staging_root:
+        Directory for restored rehearsal databases. This must not be inside the
+        backup directory.
+    migration_command:
+        Optional migration rehearsal command. It receives environment variables
+        pointing to staging databases, not live databases.
+    smoke_commands:
+        Optional smoke commands to run after the migration rehearsal.
+    reason:
+        Backup manifest reason, normally ``predeploy`` or ``premigration``.
+
+    Returns
+    -------
+    SafetyGateReport
+        Manifest path, restored staging targets, and command evidence.
+
+    Raises
+    ------
+    SafetyGateError
+        If backup, verification, restore, or any command fails.
+    """
+    database_list = list(databases)
+    _validate_roots(backup_root, staging_root)
+    staging_targets = _staging_targets(database_list, staging_root)
+
+    try:
+        manifest_path = create_sqlite_backups(database_list, backup_root, reason=reason)
+        verify_backup_manifest(manifest_path)
+        restore_sqlite_backups(
+            manifest_path,
+            [DatabaseSpec(role, path) for role, path in staging_targets.items()],
+        )
+    except BackupError as exc:
+        raise SafetyGateError(str(exc)) from exc
+
+    _verify_staging_targets(staging_targets)
+    env = _staging_environment(staging_targets, manifest_path, staging_root)
+    commands = _ordered_commands(migration_command, smoke_commands)
+    results = tuple(_run_command(command, env) for command in commands)
+    return SafetyGateReport(
+        manifest_path=manifest_path,
+        staging_targets=staging_targets,
+        command_results=results,
+    )
+
+
+def _validate_roots(backup_root: Path, staging_root: Path) -> None:
+    backup = backup_root.expanduser().resolve()
+    staging = staging_root.expanduser().resolve()
+    if backup == staging:
+        raise SafetyGateError("staging root cannot be the backup root")
+    if staging.is_relative_to(backup):
+        raise SafetyGateError("staging root cannot be inside backup root")
+    if backup.is_relative_to(staging):
+        raise SafetyGateError("backup root cannot be inside staging root")
+
+
+def _staging_targets(databases: Sequence[DatabaseSpec], staging_root: Path) -> dict[str, Path]:
+    if not databases:
+        raise SafetyGateError("at least one database is required")
+    target_root = staging_root.expanduser().resolve()
+    target_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    targets: dict[str, Path] = {}
+    for database in databases:
+        if database.role in targets:
+            raise SafetyGateError(f"duplicate database role: {database.role}")
+        target = target_root / f"{database.role}.sqlite3"
+        if database.path.expanduser().resolve() == target:
+            raise SafetyGateError(f"staging target cannot be live database for {database.role}")
+        if target.exists():
+            raise SafetyGateError(f"staging target already exists for {database.role}: {target}")
+        targets[database.role] = target
+    return targets
+
+
+def _verify_staging_targets(targets: Mapping[str, Path]) -> None:
+    for role, target in targets.items():
+        try:
+            integrity = sqlite_integrity_check(target)
+        except BackupError as exc:
+            raise SafetyGateError(f"staging database integrity check failed for {role}") from exc
+        if integrity != "ok":  # pragma: no cover - requires a checksum-valid corrupt DB
+            raise SafetyGateError(
+                f"staging database integrity check failed for {role}: {integrity}"
+            )
+
+
+def _staging_environment(
+    targets: Mapping[str, Path],
+    manifest_path: Path,
+    staging_root: Path,
+) -> dict[str, str]:
+    env = os.environ.copy()
+    env["FLUCTARA_GATE_MANIFEST"] = str(manifest_path)
+    env["FLUCTARA_GATE_STAGING_ROOT"] = str(staging_root.expanduser().resolve())
+    for role, target in targets.items():
+        env[f"FLUCTARA_GATE_DB_{role.upper().replace('-', '_')}"] = str(target)
+
+    app_target = targets.get("app")
+    if app_target is not None:
+        env["FLUCTARA_DB_PATH"] = str(app_target)
+        env["FLUCTARA_DB_URL"] = f"sqlite:///{app_target}"
+    return env
+
+
+def _ordered_commands(
+    migration_command: CommandSpec | None,
+    smoke_commands: Sequence[CommandSpec],
+) -> tuple[CommandSpec, ...]:
+    if migration_command is None:
+        return tuple(smoke_commands)
+    return (migration_command, *tuple(smoke_commands))
+
+
+def _run_command(command: CommandSpec, env: Mapping[str, str]) -> CommandResult:
+    completed = subprocess.run(
+        command.argv,
+        check=False,
+        capture_output=True,
+        env=dict(env),
+        text=True,
+    )
+    result = CommandResult(
+        command=command.argv,
+        returncode=completed.returncode,
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+    )
+    if completed.returncode != 0:
+        rendered = " ".join(shlex.quote(part) for part in command.argv)
+        raise SafetyGateError(f"safety gate command failed ({completed.returncode}): {rendered}")
+    return result

@@ -34,7 +34,8 @@ Or manually copy `deploy/setup.sh` and run it.
 ```bash
 ssh root@<server-ip>
 # Generate and set auth secret
-echo "FLUCTARA_AUTH_SECRET=$(openssl rand -hex 32)" >> /opt/fluctara/.env
+sed -i "s/CHANGE_ME_GENERATE_WITH_openssl_rand_hex_32/$(openssl rand -hex 32)/" \
+  /etc/fluctara/fluctara.env
 systemctl restart fluctara
 ```
 
@@ -58,10 +59,21 @@ npm run build
 
 ```bash
 ssh root@<server-ip>
-cd /opt/fluctara
-git pull
-source .venv/bin/activate
-pip install -e ".[all]"
-alembic upgrade head
-systemctl restart fluctara
+bash /opt/fluctara/app/deploy/update.sh
 ```
+
+The update script creates a pre-deploy SQLite backup under
+`/var/backups/fluctara/predeploy/`, pulls and rebuilds the app, restores a
+second backup into `/var/backups/fluctara/staging/`, rehearses Alembic migration
+against the staging `app` database, runs the smoke script, and only then runs
+the live migration and restart.
+
+## Production Paths
+
+| Concern | Path |
+| --- | --- |
+| Code | `/opt/fluctara/app` |
+| Persistent data | `/var/lib/fluctara` |
+| Backups | `/var/backups/fluctara` |
+| Logs | `/var/log/fluctara` |
+| Secrets | `/etc/fluctara/fluctara.env` |

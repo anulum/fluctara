@@ -1,4 +1,4 @@
-.PHONY: lint format test test-rust test-all build clean preflight
+.PHONY: lint format test test-rust test-all build clean preflight safety-gate
 
 lint:
 	ruff check src/ tests/
@@ -35,3 +35,11 @@ serve:
 
 migrate:
 	alembic upgrade head
+
+safety-gate:
+	fluctara ops sqlite-safety-gate \
+		--reason premigration \
+		--backup-root "$${FLUCTARA_BACKUP_ROOT:?set FLUCTARA_BACKUP_ROOT}" \
+		--staging-root "$${FLUCTARA_STAGING_ROOT:?set FLUCTARA_STAGING_ROOT}" \
+		--database app="$${FLUCTARA_DB_PATH:?set FLUCTARA_DB_PATH}" \
+		--migration-command "alembic upgrade head"

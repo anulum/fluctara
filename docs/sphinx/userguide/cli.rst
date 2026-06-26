@@ -156,3 +156,33 @@ is passed.
 
 Use ``--replace`` only after confirming the target path is a restore-drill or
 planned recovery location, not the live production path.
+
+ops sqlite-safety-gate
+^^^^^^^^^^^^^^^^^^^^^^
+
+Run the production migration safety gate. The command creates a verified backup,
+restores every database into a staging directory, runs an optional migration
+rehearsal command against the restored ``app`` database, and then runs optional
+smoke commands. The live database paths are not used as migration targets.
+
+.. code-block:: bash
+
+   fluctara ops sqlite-safety-gate \
+     --reason premigration \
+     --backup-root /var/backups/fluctara/premigration/2026-06-26T2200Z \
+     --staging-root /var/backups/fluctara/staging/2026-06-26T2200Z \
+     --database auth=/var/lib/fluctara/auth.db \
+     --database billing=/var/lib/fluctara/billing.db \
+     --database app=/var/lib/fluctara/app.db \
+     --migration-command "alembic upgrade head" \
+     --smoke-command "python validation/scripts/smoke_test.py"
+
+During command execution the gate sets:
+
+- ``FLUCTARA_GATE_MANIFEST``
+- ``FLUCTARA_GATE_STAGING_ROOT``
+- ``FLUCTARA_GATE_DB_<ROLE>``
+- ``FLUCTARA_DB_PATH`` and ``FLUCTARA_DB_URL`` for the restored ``app`` DB
+
+The command exits non-zero if backup, manifest verification, restore, migration
+rehearsal, or any smoke command fails.
