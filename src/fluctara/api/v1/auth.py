@@ -24,6 +24,7 @@ import pyotp
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.auth import (
     ACCESS_COOKIE,
     ACCESS_TTL_S,
@@ -36,11 +37,13 @@ from fluctara.platform.auth import (
     new_refresh_token,
     verify_token,
 )
+from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
+    get_email_verification_store,
     get_login_guard,
     get_mfa_store,
     get_refresh_store,
@@ -82,7 +85,13 @@ def _mfa() -> MFAStore:
 
 def _set_mfa_cookie(response: Response, user_id: str) -> None:
     """Set the short-lived challenge cookie proving the password step passed."""
-    token = create_token(user_id, _secret(), ttl_s=MFA_TTL_S, token_type="mfa")
+    # "mfa" is a signed-token type label, not a credential.
+    token = create_token(
+        user_id,
+        _secret(),
+        ttl_s=MFA_TTL_S,
+        token_type="mfa",  # nosec B106
+    )
     response.set_cookie(
         MFA_COOKIE,
         token,
@@ -120,6 +129,19 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class EmailVerificationRequest(BaseModel):
+    """Request body for completing registration email verification."""
+
+    email: str = Field(..., min_length=3)
+    token: str = Field(..., min_length=16)
+
+
+class ResendEmailVerificationRequest(BaseModel):
+    """Request body for non-enumerating verification mail resend."""
+
+    email: str = Field(..., min_length=3)
+
+
 class PreferencesRequest(BaseModel):
     preferences: dict[str, Any]
 
@@ -130,6 +152,7 @@ def _user_dict(user: Any) -> dict[str, Any]:
         "email": user.email,
         "display_name": user.display_name,
         "created_at": user.created_at,
+        "email_verified_at": user.email_verified_at,
         "preferences": user.preferences,
     }
 
@@ -174,7 +197,13 @@ def _clear_session_cookies(response: Response) -> None:
 def _issue_session(response: Response, user_id: str) -> dict[str, Any]:
     """Mint an access + rotating refresh token for a user, set the cookies, and
     return the body (access token + csrf) for non-cookie clients."""
-    access = create_token(user_id, _secret(), ttl_s=ACCESS_TTL_S, token_type="access")
+    # "access" is a signed-token type label, not a credential.
+    access = create_token(
+        user_id,
+        _secret(),
+        ttl_s=ACCESS_TTL_S,
+        token_type="access",  # nosec B106
+    )
     refresh = new_refresh_token()
     csrf = new_csrf_token()
     _refresh_store().issue(user_id, refresh)
@@ -182,18 +211,34 @@ def _issue_session(response: Response, user_id: str) -> dict[str, Any]:
     return {"token": access, "csrf": csrf}
 
 
+def _verification_flow() -> EmailVerificationFlow:
+    """Build the process-wide email verification flow from provider stores."""
+    return EmailVerificationFlow(
+        user_store=_lazy_store(),
+        token_store=get_email_verification_store(),
+        mail_store=get_mail_store(),
+        mail_service=get_mail_service(),
+    )
+
+
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest, response: Response) -> Any:
-    store = _lazy_store()
+    """Create an unverified account and queue registration confirmation mail."""
     try:
-        user = store.create_user(req.email, req.display_name, req.password)
+        result = _verification_flow().register_user(
+            email=req.email,
+            display_name=req.display_name,
+            password=req.password,
+        )
     except ValueError:
         raise HTTPException(409, "Email already registered") from None
-    return {**_issue_session(response, user.id), "user": _user_dict(user)}
+    _clear_session_cookies(response)
+    return {"verification_required": True, "user": _user_dict(result.user)}
 
 
 @router.post("/login")
 def login(req: LoginRequest, response: Response) -> Any:
+    """Authenticate a verified account and issue a session."""
     guard = _guard()
     retry = guard.retry_after(req.email)
     if retry > 0:
@@ -214,12 +259,36 @@ def login(req: LoginRequest, response: Response) -> Any:
             ) from None
         raise HTTPException(401, "Invalid credentials") from None
     guard.record_success(req.email)
+    if user.email_verified_at is None:
+        _clear_session_cookies(response)
+        raise HTTPException(
+            403,
+            {
+                "code": "email_verification_required",
+                "message": "Email verification required",
+            },
+        ) from None
     # If the account has a second factor, the password alone does not grant a
     # session — issue a short-lived challenge and require the TOTP step.
     if _mfa().is_enabled(user.id):
         _set_mfa_cookie(response, user.id)
         return {"mfa_required": True}
     return {**_issue_session(response, user.id), "user": _user_dict(user)}
+
+
+@router.post("/email/verify")
+def verify_email(req: EmailVerificationRequest) -> Any:
+    """Consume a registration verification token and unlock normal login."""
+    if not _verification_flow().verify(email=req.email, raw_token=req.token):
+        raise HTTPException(400, "Invalid or expired verification token") from None
+    return {"email_verified": True}
+
+
+@router.post("/email/resend-verification", status_code=202)
+def resend_verification_email(req: ResendEmailVerificationRequest) -> Any:
+    """Queue verification mail when needed without revealing account existence."""
+    _verification_flow().resend(email=req.email)
+    return {"status": "verification_if_needed"}
 
 
 @router.post("/refresh")
@@ -234,7 +303,13 @@ def refresh(request: Request, response: Response) -> Any:
     if user_id is None:
         _clear_session_cookies(response)
         raise HTTPException(401, "Invalid or reused refresh token") from None
-    access = create_token(user_id, _secret(), ttl_s=ACCESS_TTL_S, token_type="access")
+    # "access" is a signed-token type label, not a credential.
+    access = create_token(
+        user_id,
+        _secret(),
+        ttl_s=ACCESS_TTL_S,
+        token_type="access",  # nosec B106
+    )
     csrf = new_csrf_token()
     _set_session_cookies(response, access, rotated, csrf)
     return {"token": access, "csrf": csrf}

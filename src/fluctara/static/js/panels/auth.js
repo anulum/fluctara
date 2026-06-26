@@ -15,9 +15,9 @@ window.authPanel = {
         const name = document.getElementById('auth-name').value.trim();
         if (!email || !password) { toast('Email and password required', 'warn'); return; }
         try {
-            const d = await api.post('/api/v1/auth/register', { email, password, display_name: name || email.split('@')[0] });
-            localStorage.setItem('fluctara_token', d.token);
-            toast('Registered', 'success');
+            await api.post('/api/v1/auth/register', { email, password, display_name: name || email.split('@')[0] });
+            localStorage.removeItem('fluctara_token');
+            toast('Check your email to verify this account, then sign in.', 'success');
             this._renderState();
         } catch (e) { toast(e.message, 'error'); }
     },

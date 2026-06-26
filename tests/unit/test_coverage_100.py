@@ -905,14 +905,62 @@ def _reset_rate_limiters(app) -> None:
         middleware = getattr(middleware, "app", None)
 
 
+def _reset_auth_test_state() -> None:
+    """Reset provider-owned auth and mail stores for legacy route coverage tests."""
+    from fluctara.mail.provider import reset_mail_provider
+    from fluctara.platform.user_store_provider import reset_user_store
+
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    if _app is not None:
+        _reset_rate_limiters(_app)
+
+
+def _register_verify_and_login(
+    client,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    email: str,
+    password: str = "secret123",
+    display_name: str = "Test User",
+) -> str:
+    """Register through the API, verify through the API, then return a login token."""
+    token = f"coverage-verification-token-{email}"
+    monkeypatch.setattr(
+        "fluctara.platform.email_verification_store.secrets.token_urlsafe",
+        lambda _size: token,
+    )
+    register_resp = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": password, "display_name": display_name},
+    )
+    assert register_resp.status_code == 201
+    assert register_resp.json()["verification_required"] is True
+    verify_resp = client.post(
+        "/api/v1/auth/email/verify",
+        json={"email": email, "token": token},
+    )
+    assert verify_resp.status_code == 200
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login_resp.status_code == 200
+    body = login_resp.json()
+    assert "token" in body
+    return body["token"]
+
+
 class TestAuthAPIRoutes:
     """Cover register duplicate, login invalid, /me, /preferences error paths."""
 
-    def test_register_success(self):
-        import fluctara.api.v1.auth as auth_mod
-
-        # Reset the module-level store to get fresh state
-        auth_mod._store = None
+    def test_register_success(self, monkeypatch: pytest.MonkeyPatch):
+        _reset_auth_test_state()
+        token = "coverage-register-token"
+        monkeypatch.setattr(
+            "fluctara.platform.email_verification_store.secrets.token_urlsafe",
+            lambda _size: token,
+        )
         c = _fresh_client()
         resp = c.post(
             "/api/v1/auth/register",
@@ -920,14 +968,13 @@ class TestAuthAPIRoutes:
         )
         assert resp.status_code == 201
         data = resp.json()
-        assert "token" in data
+        assert data["verification_required"] is True
+        assert "token" not in data
         assert data["user"]["email"] == "new@test.com"
 
     def test_register_duplicate(self):
         """Duplicate email → 409 — covers line 76-77."""
-        import fluctara.api.v1.auth as auth_mod
-
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
         c.post(
             "/api/v1/auth/register",
@@ -939,28 +986,21 @@ class TestAuthAPIRoutes:
         )
         assert resp.status_code == 409
 
-    def test_login_success(self):
+    def test_login_success(self, monkeypatch: pytest.MonkeyPatch):
         """Valid credentials → 200 with token — covers lines 92-107."""
-        import fluctara.api.v1.auth as auth_mod
-
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
-        c.post(
-            "/api/v1/auth/register",
-            json={"email": "login@test.com", "password": "secret123", "display_name": "Login"},
+        token = _register_verify_and_login(
+            c,
+            monkeypatch=monkeypatch,
+            email="login@test.com",
+            display_name="Login",
         )
-        resp = c.post(
-            "/api/v1/auth/login",
-            json={"email": "login@test.com", "password": "secret123"},
-        )
-        assert resp.status_code == 200
-        assert "token" in resp.json()
+        assert token
 
     def test_login_invalid_credentials(self):
         """Bad password → 401 — covers line 95-96."""
-        import fluctara.api.v1.auth as auth_mod
-
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
         c.post(
             "/api/v1/auth/register",
@@ -974,9 +1014,7 @@ class TestAuthAPIRoutes:
 
     def test_login_nonexistent_user(self):
         """Unknown email → 401."""
-        import fluctara.api.v1.auth as auth_mod
-
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
         resp = c.post(
             "/api/v1/auth/login",
@@ -984,17 +1022,16 @@ class TestAuthAPIRoutes:
         )
         assert resp.status_code == 401
 
-    def test_get_me(self):
+    def test_get_me(self, monkeypatch: pytest.MonkeyPatch):
         """GET /me with valid token — covers lines 124-137."""
-        import fluctara.api.v1.auth as auth_mod
-
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
-        reg = c.post(
-            "/api/v1/auth/register",
-            json={"email": "me@test.com", "password": "secret123", "display_name": "Me"},
+        token = _register_verify_and_login(
+            c,
+            monkeypatch=monkeypatch,
+            email="me@test.com",
+            display_name="Me",
         )
-        token = reg.json()["token"]
         from fastapi.testclient import TestClient
 
         c2 = TestClient(_app)
@@ -1025,18 +1062,17 @@ class TestAuthAPIRoutes:
         resp = c.get("/api/v1/auth/me")
         assert resp.status_code == 401
 
-    def test_update_preferences(self):
+    def test_update_preferences(self, monkeypatch: pytest.MonkeyPatch):
         """PATCH /preferences — covers lines 140-147."""
-        import fluctara.api.v1.auth as auth_mod
-
         _reset_rate_limiters(_app)
-        auth_mod._store = None
+        _reset_auth_test_state()
         c = _fresh_client()
-        reg = c.post(
-            "/api/v1/auth/register",
-            json={"email": "prefs@test.com", "password": "secret123", "display_name": "Prefs"},
+        token = _register_verify_and_login(
+            c,
+            monkeypatch=monkeypatch,
+            email="prefs@test.com",
+            display_name="Prefs",
         )
-        token = reg.json()["token"]
         from fastapi.testclient import TestClient
 
         c2 = TestClient(_app)

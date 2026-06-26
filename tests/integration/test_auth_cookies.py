@@ -10,48 +10,95 @@ CSRF double-submit, refresh rotation, reuse detection and logout revocation."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import cast
+
 import pyotp
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from fluctara.api.v1.auth import MFA_COOKIE
+from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
-from fluctara.platform.user_store_provider import reset_user_store
+from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
 
 
 @pytest.fixture
-def client():
+def client() -> Iterator[TestClient]:
     reset_user_store()
+    reset_mail_provider(close_store=True)
     c = TestClient(create_app(), base_url="https://testserver")
     yield c
     reset_user_store()
+    reset_mail_provider(close_store=True)
 
 
-def _register(c: TestClient, email: str = "cookie@test.io") -> dict:
-    return c.post(
-        "/api/v1/auth/register",
-        json={"email": email, "password": "supersecret1", "display_name": "Cookie"},
+def _register(c: TestClient, email: str = "cookie@test.io") -> Response:
+    return cast(
+        Response,
+        c.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": "supersecret1", "display_name": "Cookie"},
+        ),
     )
 
 
-def test_register_sets_httponly_session_cookies(client: TestClient) -> None:
+def _create_verified_user(email: str = "cookie@test.io") -> None:
+    get_user_store().create_user(email, "Cookie", "supersecret1")
+
+
+def _login_response(c: TestClient, email: str = "cookie@test.io") -> Response:
+    response = cast(
+        Response,
+        c.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "supersecret1"},
+        ),
+    )
+    assert response.status_code == 200
+    return response
+
+
+def _login(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
+    response = _login_response(c, email)
+    return cast(dict[str, object], response.json())
+
+
+def _login_verified(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
+    _create_verified_user(email)
+    return _login(c, email)
+
+
+def test_register_requires_verification_without_session_cookies(client: TestClient) -> None:
     r = _register(client)
     assert r.status_code == 201
     set_cookie = r.headers.get("set-cookie", "")
-    # All three cookies are set; access + refresh are httpOnly, csrf is readable.
+    body = r.json()
+    assert body["verification_required"] is True
+    assert "token" not in body
+    assert ACCESS_COOKIE not in client.cookies
+    assert REFRESH_COOKIE not in client.cookies
+    assert CSRF_COOKIE not in client.cookies
+    assert "max-age=0" in set_cookie.lower()
+
+
+def test_login_sets_httponly_session_cookies_for_verified_user(client: TestClient) -> None:
+    _create_verified_user()
+    response = _login_response(client)
+    body = response.json()
+    set_cookie = response.headers.get("set-cookie", "")
     assert ACCESS_COOKIE in client.cookies
     assert REFRESH_COOKIE in client.cookies
     assert CSRF_COOKIE in client.cookies
     assert "httponly" in set_cookie.lower()
     assert "samesite=strict" in set_cookie.lower()
-    # The body also returns the access token + csrf for non-cookie clients.
-    body = r.json()
     assert body["token"] and body["csrf"]
 
 
 def test_cookie_authenticates_a_get(client: TestClient) -> None:
-    _register(client)
+    _login_verified(client)
     # The persisted access cookie alone (no Authorization header) authenticates.
     r = client.get("/api/v1/auth/me")
     assert r.status_code == 200
@@ -59,7 +106,7 @@ def test_cookie_authenticates_a_get(client: TestClient) -> None:
 
 
 def test_cookie_mutation_without_csrf_is_blocked(client: TestClient) -> None:
-    _register(client)
+    _login_verified(client)
     # A cookie-authenticated POST to a protected route without the CSRF header is
     # rejected (403), even though the session cookie is valid.
     r = client.post("/api/v1/sessions", json={})
@@ -67,13 +114,13 @@ def test_cookie_mutation_without_csrf_is_blocked(client: TestClient) -> None:
 
 
 def test_cookie_mutation_with_matching_csrf_passes(client: TestClient) -> None:
-    body = _register(client).json()
+    body = _login_verified(client)
     r = client.post("/api/v1/sessions", json={}, headers={"X-CSRF-Token": body["csrf"]})
     assert r.status_code == 200
 
 
 def test_bearer_mutation_needs_no_csrf(client: TestClient) -> None:
-    token = _register(client).json()["token"]
+    token = _login_verified(client)["token"]
     # A fresh client with only the Bearer header (no cookies) is an API client and
     # is not subject to CSRF.
     api = TestClient(create_app(), base_url="https://testserver")
@@ -83,7 +130,7 @@ def test_bearer_mutation_needs_no_csrf(client: TestClient) -> None:
 
 
 def test_refresh_rotates_and_old_token_dies(client: TestClient) -> None:
-    _register(client)
+    _login_verified(client)
     first_refresh = client.cookies.get(REFRESH_COOKIE)
     r = client.post("/api/v1/auth/refresh")
     assert r.status_code == 200
@@ -93,7 +140,7 @@ def test_refresh_rotates_and_old_token_dies(client: TestClient) -> None:
 
 
 def test_reused_refresh_token_is_rejected(client: TestClient) -> None:
-    _register(client)
+    _login_verified(client)
     stolen = client.cookies.get(REFRESH_COOKIE)
     client.post("/api/v1/auth/refresh")  # rotates `stolen` away
     # Replaying the old refresh token is detected → 401 + cookies cleared.
@@ -104,7 +151,7 @@ def test_reused_refresh_token_is_rejected(client: TestClient) -> None:
 
 
 def test_logout_revokes_refresh(client: TestClient) -> None:
-    _register(client)
+    _login_verified(client)
     assert client.post("/api/v1/auth/logout").status_code == 200
     # After logout the (now revoked) refresh token can no longer be rotated.
     assert client.post("/api/v1/auth/refresh").status_code == 401
@@ -112,7 +159,7 @@ def test_logout_revokes_refresh(client: TestClient) -> None:
 
 def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
     """Register, enroll + enable TOTP; returns (secret, recovery_codes)."""
-    _register(client, email="mfa@test.io")
+    _login_verified(client, email="mfa@test.io")
     secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
     code = pyotp.TOTP(secret).now()
     body = client.post("/api/v1/auth/mfa/enable", json={"code": code}).json()
@@ -183,7 +230,7 @@ def test_disable_mfa_restores_single_factor_login(client: TestClient) -> None:
 
 
 def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:
-    _register(client, email="lockme@test.io")
+    _create_verified_user(email="lockme@test.io")
     bad = {"email": "lockme@test.io", "password": "wrong-password"}
     # Four wrong guesses are rejected as bad credentials...
     for _ in range(4):

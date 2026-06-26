@@ -322,6 +322,54 @@ class EmailVerificationStore:
             for row in rows
         ]
 
+    def has_recent_issue(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        purpose: str,
+        since: datetime,
+    ) -> bool:
+        """Return whether a matching unconsumed token was issued after ``since``."""
+        normalised_since = _normalise_datetime(since).isoformat()
+        row = self._conn().execute(
+            """
+            SELECT id
+            FROM email_verification_tokens
+            WHERE user_id = ?
+              AND email = ?
+              AND purpose = ?
+              AND consumed_at IS NULL
+              AND created_at >= ?
+            LIMIT 1
+            """,
+            (user_id, _normalise_email(email), purpose, normalised_since),
+        ).fetchone()
+        return row is not None
+
+    def issue_count_since(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        purpose: str,
+        since: datetime,
+    ) -> int:
+        """Count matching tokens issued after ``since`` for resend throttling."""
+        normalised_since = _normalise_datetime(since).isoformat()
+        row = self._conn().execute(
+            """
+            SELECT COUNT(*)
+            FROM email_verification_tokens
+            WHERE user_id = ?
+              AND email = ?
+              AND purpose = ?
+              AND created_at >= ?
+            """,
+            (user_id, _normalise_email(email), purpose, normalised_since),
+        ).fetchone()
+        return int(row[0])
+
     def close(self) -> None:
         """Close the current SQLite connection owned by this store."""
         if self._in_memory:

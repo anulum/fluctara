@@ -164,6 +164,33 @@ def test_in_memory_store_and_naive_expiry_are_supported() -> None:
     store.close()
 
 
+def test_recent_issue_and_issue_count_support_resend_throttling(tmp_path: Path) -> None:
+    store = EmailVerificationStore(db_path=tmp_path / "auth.db")
+    issued = store.issue(user_id="user-1", email="USER@example.test", purpose="registration")
+    since_before = datetime.fromisoformat(issued.created_at) - timedelta(seconds=1)
+    since_after = datetime.fromisoformat(issued.created_at) + timedelta(seconds=1)
+
+    assert store.has_recent_issue(
+        user_id="user-1",
+        email="user@example.test",
+        purpose="registration",
+        since=since_before,
+    ) is True
+    assert store.has_recent_issue(
+        user_id="user-1",
+        email="user@example.test",
+        purpose="registration",
+        since=since_after,
+    ) is False
+    assert store.issue_count_since(
+        user_id="user-1",
+        email="user@example.test",
+        purpose="registration",
+        since=since_before,
+    ) == 1
+    store.close()
+
+
 def test_file_backed_store_creates_parent_and_exposes_schema_version(tmp_path: Path) -> None:
     db_path = tmp_path / "missing" / "auth.db"
     store = EmailVerificationStore(db_path=db_path)

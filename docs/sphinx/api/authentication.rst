@@ -19,12 +19,24 @@ Endpoints
      - ``/register``
      - ``RegisterRequest``
      - Create a new user account. Accepts email, display name, and
-       password. Returns user object with generated UUID.
+       password. Queues account verification mail and returns
+       ``verification_required`` without issuing an application session.
    * - POST
      - ``/login``
      - ``LoginRequest``
-     - Authenticate with email and password. Returns JWT access token
-       and refresh token.
+     - Authenticate a verified account with email and password. Returns
+       JWT access token and refresh token, or ``email_verification_required``
+       when the password is correct but the account email is unverified.
+   * - POST
+     - ``/email/verify``
+     - ``EmailVerificationRequest``
+     - Consume a registration verification token and mark the account
+       email as verified.
+   * - POST
+     - ``/email/resend-verification``
+     - ``ResendEmailVerificationRequest``
+     - Request another verification email if the account exists and still
+       needs verification. The response is intentionally non-enumerating.
    * - GET
      - ``/me``
      - —
@@ -56,6 +68,23 @@ Request Models
    {
      "email": "user@example.com",
      "password": "secure_password"
+   }
+
+**EmailVerificationRequest:**
+
+.. code-block:: json
+
+   {
+     "email": "user@example.com",
+     "token": "verification-token-from-email"
+   }
+
+**ResendEmailVerificationRequest:**
+
+.. code-block:: json
+
+   {
+     "email": "user@example.com"
    }
 
 **PreferencesRequest:**

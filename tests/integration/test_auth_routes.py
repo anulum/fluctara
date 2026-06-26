@@ -8,18 +8,22 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
+from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.store import UserStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     # The auth routes resolve their store through the shared provider; reset it
     # and seed a fresh in-memory store so each test starts with no users.
     provider.reset_user_store()
+    reset_mail_provider(close_store=True)
     provider._store = UserStore(":memory:")
     c = TestClient(create_app())
     _tok = create_token("test", _AUTH_SECRET)
@@ -27,19 +31,33 @@ def _fresh_client():
     return c
 
 
-def test_register_returns_201():
+def _create_verified_user(email: str = "a@b.com") -> None:
+    provider.get_user_store().create_user(email, "Alice", "secret123")
+
+
+def _login(client: TestClient, email: str = "a@b.com") -> dict[str, object]:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "secret123"},
+    )
+    assert response.status_code == 200
+    return cast(dict[str, object], response.json())
+
+
+def test_register_returns_verification_required_without_token() -> None:
     client = _fresh_client()
     r = client.post(
         "/api/v1/auth/register",
         json={"email": "a@b.com", "password": "secret123", "display_name": "Alice"},
     )
     assert r.status_code == 201
-    assert "token" in r.json()
+    assert r.json()["verification_required"] is True
+    assert "token" not in r.json()
     assert "user" in r.json()
     assert "id" in r.json()["user"]
 
 
-def test_register_duplicate_returns_409():
+def test_register_duplicate_returns_409() -> None:
     client = _fresh_client()
     body = {"email": "a@b.com", "password": "secret123", "display_name": "Alice"}
     client.post("/api/v1/auth/register", json=body)
@@ -47,61 +65,60 @@ def test_register_duplicate_returns_409():
     assert r.status_code == 409
 
 
-def test_login_returns_token():
+def test_login_returns_token() -> None:
+    client = _fresh_client()
+    _create_verified_user()
+    assert "token" in _login(client)
+
+
+def test_unverified_login_requires_email_verification() -> None:
     client = _fresh_client()
     client.post(
         "/api/v1/auth/register",
         json={"email": "a@b.com", "password": "secret123", "display_name": "Alice"},
     )
     r = client.post("/api/v1/auth/login", json={"email": "a@b.com", "password": "secret123"})
-    assert r.status_code == 200
-    assert "token" in r.json()
+    assert r.status_code == 403
+    assert r.json()["detail"]["code"] == "email_verification_required"
 
 
-def test_login_wrong_password_returns_401():
+def test_login_wrong_password_returns_401() -> None:
     client = _fresh_client()
-    client.post(
-        "/api/v1/auth/register",
-        json={"email": "a@b.com", "password": "secret123", "display_name": "Alice"},
-    )
+    _create_verified_user()
     r = client.post("/api/v1/auth/login", json={"email": "a@b.com", "password": "wrong"})
     assert r.status_code == 401
 
 
-def test_me_with_token():
+def test_me_with_token() -> None:
     client = _fresh_client()
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={"email": "a@b.com", "password": "secret123", "display_name": "Alice"},
-    ).json()
-    r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {reg['token']}"})
+    _create_verified_user()
+    login = _login(client)
+    r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login['token']}"})
     assert r.status_code == 200
     assert r.json()["email"] == "a@b.com"
 
 
-def test_me_without_token_returns_401():
+def test_me_without_token_returns_401() -> None:
     client = _fresh_client()
     client.headers.pop("Authorization", None)
     r = client.get("/api/v1/auth/me")
     assert r.status_code == 401
 
 
-def test_update_preferences():
+def test_update_preferences() -> None:
     client = _fresh_client()
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={"email": "a@b.com", "password": "secret123", "display_name": "Alice"},
-    ).json()
+    _create_verified_user()
+    login = _login(client)
     r = client.patch(
         "/api/v1/auth/preferences",
         json={"preferences": {"theme": "dark"}},
-        headers={"Authorization": f"Bearer {reg['token']}"},
+        headers={"Authorization": f"Bearer {login['token']}"},
     )
     assert r.status_code == 200
     assert r.json()["preferences"]["theme"] == "dark"
 
 
-def test_health_not_blocked():
+def test_health_not_blocked() -> None:
     client = _fresh_client()
     r = client.get("/health")
     assert r.status_code == 200
