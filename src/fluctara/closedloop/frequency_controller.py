@@ -5,15 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Frequency Controller
-"""Real-time closed-loop frequency controller.
+"""Closed-loop entrainment frequency controller.
 
-Adjusts entrainment beat frequency based on measured HRV coherence
-using a discrete PID controller. Unprecedented in consumer
-entrainment products — no platform dynamically adapts frequency
-mid-session from biometric feedback.
-
-Architecture:
-  HRV coherence (0–1) → PID error → frequency delta (±max_delta_hz) → audio
+The controller keeps biometric and rule-driven frequency adaptation inside the
+same safe beat band. HRV coherence updates use a discrete PID controller, while
+external closed-loop rule outputs can apply explicit deltas through the same
+clamping and history path.
 """
 
 from __future__ import annotations
@@ -24,21 +21,50 @@ from dataclasses import dataclass
 
 @dataclass
 class FrequencyAdjustment:
-    """Single adjustment record."""
+    """Single frequency adjustment emitted by the controller.
+
+    Parameters
+    ----------
+    timestamp:
+        Monotonic timestamp at which the controller accepted the adjustment.
+    coherence:
+        HRV coherence sample that drove a PID update, or ``None`` when the
+        adjustment came from an external closed-loop rule.
+    error:
+        PID target error for biometric updates, or ``None`` for external rule
+        deltas.
+    delta_hz:
+        Effective beat-frequency change applied by this adjustment in hertz.
+    new_beat_hz:
+        Clamped entrainment beat frequency after the adjustment.
+    """
 
     timestamp: float
-    coherence: float
-    error: float
+    coherence: float | None
+    error: float | None
     delta_hz: float
     new_beat_hz: float
 
 
 class FrequencyController:
-    """PID-based frequency adaptation from HRV coherence.
+    """Clamp and record closed-loop entrainment frequency adaptation.
 
-    Target: maintain coherence above `target_coherence` (default 0.6).
-    When coherence drops, nudge beat_hz toward lower-alpha (calming).
-    When coherence is high, allow current frequency or drift toward intent.
+    Parameters
+    ----------
+    base_beat_hz:
+        Baseline entrainment beat frequency in hertz.
+    target_coherence:
+        HRV coherence target used by PID updates.
+    kp:
+        Proportional gain for PID updates.
+    ki:
+        Integral gain for PID updates.
+    kd:
+        Derivative gain for PID updates.
+    max_delta_hz:
+        Maximum single PID output magnitude in hertz.
+    min_interval_s:
+        Minimum seconds between PID updates.
     """
 
     #: Safe entrainment beat band the adapted frequency is clamped to (Hz) —
@@ -74,15 +100,30 @@ class FrequencyController:
 
     @property
     def current_beat_hz(self) -> float:
+        """Return the current beat frequency clamped to the safe band."""
         raw = self.base_beat_hz + self._current_delta
-        return max(self.MIN_BEAT_HZ, min(self.MAX_BEAT_HZ, raw))
+        return self._clamp_beat(raw)
 
     @property
     def history(self) -> list[FrequencyAdjustment]:
+        """Return a copy of accepted biometric and rule-driven adjustments."""
         return list(self._history)
 
     def update(self, coherence: float) -> FrequencyAdjustment | None:
-        """Feed measured coherence. Returns adjustment if enough time elapsed."""
+        """Apply one HRV coherence sample through the PID controller.
+
+        Parameters
+        ----------
+        coherence:
+            Normalised HRV coherence sample in the range expected by the
+            biometric engine.
+
+        Returns
+        -------
+        FrequencyAdjustment | None
+            Adjustment record when the minimum update interval has elapsed,
+            otherwise ``None``.
+        """
         now = time.monotonic()
         dt = now - self._last_update if self._last_update > 0 else self.min_interval_s
         if dt < self.min_interval_s:
@@ -110,22 +151,71 @@ class FrequencyController:
         self._prev_error = error
         self._last_update = now
 
-        adj = FrequencyAdjustment(
+        return self._record_adjustment(
             timestamp=now,
             coherence=coherence,
             error=error,
             delta_hz=delta,
-            new_beat_hz=self.current_beat_hz,
         )
-        self._history.append(adj)
-        if len(self._history) > 200:
-            self._history = self._history[-200:]
 
-        return adj
+    def apply_delta(self, delta_hz: float) -> FrequencyAdjustment:
+        """Apply an external rule-driven frequency delta.
+
+        Parameters
+        ----------
+        delta_hz:
+            Requested change in beat frequency in hertz. The effective change is
+            clamped so the resulting beat stays inside ``MIN_BEAT_HZ`` and
+            ``MAX_BEAT_HZ``.
+
+        Returns
+        -------
+        FrequencyAdjustment
+            Adjustment record containing the effective applied delta and the
+            clamped beat frequency.
+        """
+        now = time.monotonic()
+        previous = self.current_beat_hz
+        target = self._clamp_beat(previous + delta_hz)
+        effective_delta = target - previous
+        self._current_delta = target - self.base_beat_hz
+        return self._record_adjustment(
+            timestamp=now,
+            coherence=None,
+            error=None,
+            delta_hz=effective_delta,
+        )
 
     def reset(self) -> None:
+        """Reset PID state, external deltas, and adjustment history."""
         self._integral = 0.0
         self._prev_error = 0.0
         self._last_update = 0.0
         self._current_delta = 0.0
         self._history.clear()
+
+    @classmethod
+    def _clamp_beat(cls, beat_hz: float) -> float:
+        """Clamp a beat frequency to the supported entrainment band."""
+        return max(cls.MIN_BEAT_HZ, min(cls.MAX_BEAT_HZ, beat_hz))
+
+    def _record_adjustment(
+        self,
+        *,
+        timestamp: float,
+        coherence: float | None,
+        error: float | None,
+        delta_hz: float,
+    ) -> FrequencyAdjustment:
+        """Append one adjustment record and enforce the history cap."""
+        adjustment = FrequencyAdjustment(
+            timestamp=timestamp,
+            coherence=coherence,
+            error=error,
+            delta_hz=delta_hz,
+            new_beat_hz=self.current_beat_hz,
+        )
+        self._history.append(adjustment)
+        if len(self._history) > 200:
+            self._history = self._history[-200:]
+        return adjustment

@@ -204,8 +204,14 @@ measured biometrics. ``FrequencyController`` implements:
 1. Measure HRV coherence (0–1) every 5 seconds
 2. Compute error: ``target_coherence − measured``
 3. PID controller with anti-windup → frequency delta
-4. Clamp to ±2 Hz max adjustment
+4. Clamp each PID step to ±2 Hz and the resulting beat to 0.5–40 Hz
 5. Apply to beat frequency in real time
+
+The same controller is also used by ``ClosedLoopCoordinator`` when the
+Rust-backed rule engine emits an explicit frequency outcome
+(``param_index = 0``). That keeps biometric PID adaptation and rule-driven
+adaptation on one clamped, recorded path instead of maintaining a separate
+inline coordinator clamp.
 
 **PID parameters:** Kp=1.5, Ki=0.1, Kd=0.3 (tuned for 5s update
 interval on 8–14 Hz carriers).

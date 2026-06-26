@@ -61,3 +61,32 @@ def test_post_stop():
     r = client.post("/api/v1/closedloop/stop")
     assert r.status_code == 200
     assert r.json()["status"] == "stopped"
+
+
+def test_status_reports_frequency_adjustments_from_shared_coordinator():
+    coordinator = ClosedLoopCoordinator(base_frequency=10.0)
+    set_coordinator(coordinator)
+    client = TestClient(create_app())
+    token = create_token("test", _AUTH_SECRET)
+    client.headers["Authorization"] = f"Bearer {token}"
+
+    class LoopEngine:
+        def evaluate_rules(self, metrics, elapsed):
+            return [
+                {
+                    "rule_name": "increase-frequency",
+                    "param_index": 0,
+                    "adjustment": 2.75,
+                    "confidence": 0.91,
+                }
+            ]
+
+    coordinator.configure(loop_engine=LoopEngine())
+    coordinator.start()
+    coordinator.on_data({"eeg_channels": [[0.1]]})
+
+    response = client.get("/api/v1/closedloop/status")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["target_frequency"] == 12.75
+    assert payload["frequency_adjustment_count"] == 1

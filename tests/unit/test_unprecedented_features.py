@@ -98,6 +98,24 @@ class TestFrequencyController:
         assert fc.current_beat_hz == 10.0
         assert len(fc.history) == 0
 
+    def test_apply_delta_records_external_rule_adjustment(self):
+        from fluctara.closedloop.frequency_controller import FrequencyController
+
+        fc = FrequencyController(base_beat_hz=10.0, min_interval_s=0.0)
+        adjustment = fc.apply_delta(3.25)
+        assert adjustment.delta_hz == 3.25
+        assert adjustment.new_beat_hz == 13.25
+        assert fc.current_beat_hz == 13.25
+        assert fc.history[-1] == adjustment
+
+    def test_apply_delta_history_is_capped(self):
+        from fluctara.closedloop.frequency_controller import FrequencyController
+
+        fc = FrequencyController(base_beat_hz=10.0, min_interval_s=0.0)
+        for _ in range(201):
+            fc.apply_delta(0.01)
+        assert len(fc.history) == 200
+
 
 # --- IAF-relative targeting tests ---
 

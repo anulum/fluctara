@@ -14,9 +14,27 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from fluctara.closedloop.frequency_controller import FrequencyController
+
 
 @dataclass
 class AdaptationEvent:
+    """Closed-loop adaptation event stored for session history.
+
+    Parameters
+    ----------
+    timestamp:
+        Unix timestamp for the emitted adaptation event.
+    evs_score:
+        Latest EVS score if EEG processing emitted one.
+    metrics:
+        Numeric rule-engine input vector derived from EVS, EEG bands, and HRV.
+    outcomes:
+        Rule-engine outcomes returned by the configured closed-loop engine.
+    action:
+        Coordinator action string derived from the highest-priority outcome.
+    """
+
     timestamp: float
     evs_score: float | None
     metrics: list[float]
@@ -30,8 +48,8 @@ class ClosedLoopCoordinator:
     MAX_HISTORY = 200
 
     #: Entrainment beat band the adapted frequency is clamped to (Hz).
-    MIN_HZ = 0.5
-    MAX_HZ = 40.0
+    MIN_HZ = FrequencyController.MIN_BEAT_HZ
+    MAX_HZ = FrequencyController.MAX_BEAT_HZ
 
     def __init__(self, base_frequency: float = 10.0) -> None:
         self._evs: Any = None
@@ -41,8 +59,7 @@ class ClosedLoopCoordinator:
         self._running = False
         self._start_time: float | None = None
         self._history: list[dict[str, Any]] = []
-        self._base_frequency = base_frequency
-        self._target_frequency = base_frequency
+        self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
         self._lock = threading.Lock()
 
     def configure(
@@ -53,6 +70,7 @@ class ClosedLoopCoordinator:
         entrainment: Any = None,
         base_frequency: float | None = None,
     ) -> None:
+        """Attach engines and optional base frequency to the coordinator."""
         with self._lock:
             if evs is not None:
                 self._evs = evs
@@ -63,26 +81,29 @@ class ClosedLoopCoordinator:
             if entrainment is not None:
                 self._entrainment = entrainment
             if base_frequency is not None:
-                self._base_frequency = base_frequency
-                self._target_frequency = base_frequency
+                self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
 
     def start(self) -> None:
+        """Start the closed-loop session and reset frequency adaptation state."""
         with self._lock:
             self._running = True
             self._start_time = time.monotonic()
             # Each session adapts outward from the configured base frequency.
-            self._target_frequency = self._base_frequency
+            self._frequency_controller.reset()
 
     def stop(self) -> None:
+        """Stop the closed-loop session without clearing recorded events."""
         with self._lock:
             self._running = False
             self._start_time = None
 
     @property
     def is_running(self) -> bool:
+        """Return whether the coordinator is accepting device data."""
         return self._running
 
     def on_data(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Process one device-data packet through EVS, biometrics, and rules."""
         with self._lock:
             if not self._running:
                 return None
@@ -141,6 +162,7 @@ class ClosedLoopCoordinator:
         return event
 
     def status(self) -> dict[str, Any]:
+        """Return the current coordinator and frequency-controller status."""
         with self._lock:
             return {
                 "running": self._running,
@@ -149,10 +171,12 @@ class ClosedLoopCoordinator:
                 "has_loop": self._loop is not None,
                 "has_entrainment": self._entrainment is not None,
                 "adaptation_count": len(self._history),
-                "target_frequency": self._target_frequency,
+                "target_frequency": round(self._frequency_controller.current_beat_hz, 3),
+                "frequency_adjustment_count": len(self._frequency_controller.history),
             }
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:
+        """Return up to ``n`` most recent adaptation events."""
         with self._lock:
             return list(self._history[-n:])
 
@@ -174,10 +198,8 @@ class ClosedLoopCoordinator:
     def _apply_frequency_delta(self, delta: float) -> float:
         """Apply an adjustment delta to the running target, clamped to the band."""
         with self._lock:
-            self._target_frequency = max(
-                self.MIN_HZ, min(self.MAX_HZ, self._target_frequency + delta)
-            )
-            return round(self._target_frequency, 3)
+            adjustment = self._frequency_controller.apply_delta(delta)
+            return round(adjustment.new_beat_hz, 3)
 
     def _interpret_outcomes(self, outcomes: list[dict[str, Any]]) -> str:
         # Explicit outcome schema (e.g. orchestration rules that name an action).

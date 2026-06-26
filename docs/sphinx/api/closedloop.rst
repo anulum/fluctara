@@ -37,9 +37,9 @@ REST Endpoints
    * - GET
      - ``/status``
      - —
-     - Return the coordinator's current status: running state, loop
-       iteration count, last adaptation timestamp, and active
-       configuration.
+     - Return the coordinator's current status: running state, attached
+       engine flags, adaptation count, current target beat frequency, and
+       frequency adjustment count.
    * - GET
      - ``/history``
      - —
@@ -55,6 +55,17 @@ The WebSocket interface mirrors the REST endpoints but enables
 persistent, bidirectional communication for continuous closed-loop
 operation. The client sends JSON messages with an ``action`` field and
 receives JSON responses with a ``type`` field.
+
+Frequency Adaptation
+--------------------
+
+Rule-engine outcomes that target ``param_index = 0`` are applied through
+``FrequencyController`` rather than an inline clamp in the coordinator. The
+shared controller clamps every requested delta to the supported 0.5–40 Hz beat
+band, records the accepted adjustment, and resets to the configured base
+frequency when a new closed-loop session starts. REST status exposes both
+``target_frequency`` and ``frequency_adjustment_count`` so API and WebSocket
+clients can confirm that closed-loop frequency adaptation is active.
 
 **Client messages:**
 
