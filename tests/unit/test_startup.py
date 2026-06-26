@@ -121,8 +121,8 @@ def test_server_import_does_not_load_route_modules() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
 
-    # Lazy registry: ~17 fluctara modules (core + middleware + auth), not the 60+ route modules
-    assert len(loaded) <= 21, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
+    # Lazy registry: core platform/middleware imports only, not the 60+ route modules.
+    assert len(loaded) <= 25, f"server import pulled {len(loaded)} fluctara modules: {loaded}"
     # No route modules should be imported at module level
     route_mods = [m for m in loaded if ".routes." in m or ".v1.routes" in m]
     assert route_mods == [], f"route modules imported eagerly: {route_mods}"

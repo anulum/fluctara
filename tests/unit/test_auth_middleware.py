@@ -104,7 +104,7 @@ def test_auth_secret_is_a_single_source(monkeypatch):
     from fluctara.api.v1.auth import _secret
 
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
-    platform_auth._EPHEMERAL_SECRET = None
+    monkeypatch.setattr(platform_auth, "_EPHEMERAL_SECRET", None)
     assert _secret() == platform_auth.get_auth_secret()
     assert platform_auth.get_auth_secret() == platform_auth.get_auth_secret()
 
