@@ -242,6 +242,24 @@ class Notification(Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class NotificationPreference(Base):
+    """Durable legacy notification preferences for one authenticated user."""
+
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled_channels_json: Mapped[str] = mapped_column(Text, default='["in_app"]')
+    digest_frequency: Mapped[str] = mapped_column(String(32), default="realtime")
+    quiet_hours_start: Mapped[int | None] = mapped_column(Integer)
+    quiet_hours_end: Mapped[int | None] = mapped_column(Integer)
+    muted_categories_json: Mapped[str] = mapped_column(Text, default="[]")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
 

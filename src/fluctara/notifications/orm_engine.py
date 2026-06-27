@@ -41,7 +41,7 @@ class ORMNotificationEngine:
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Persist one delivered notification and return the public API shape."""
-        channel_list = channels or [channel]
+        channel_list = channels if channels is not None else [channel]
         primary_channel = channel_list[0] if channel_list else channel
         notif = NotifORM(
             user_id=user_id,

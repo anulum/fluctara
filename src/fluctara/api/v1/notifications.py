@@ -24,6 +24,10 @@ from fluctara.notifications.channel_policy import (
 )
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_preferences import (
+    ORMNotificationPreferenceStore,
+    apply_preferences,
+)
 from fluctara.platform.orm_identity import ensure_orm_user
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
@@ -107,6 +111,13 @@ def send_notification(
         req.priority,
         req.category,
     )
+    preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
+    if preferences is not None:
+        rendered.channels = apply_preferences(
+            channels=rendered.channels,
+            category=rendered.category,
+            preferences=preferences,
+        )
     ensure_orm_user(db, user_id)
     return ORMNotificationEngine(db).send(
         user_id,
@@ -230,21 +241,29 @@ def list_escalation() -> Any:
 
 
 @router.get("/preferences")
-def get_preferences(user_id: str = Depends(get_current_user_id)) -> Any:
-    return asdict(_get_inmem().get_preferences(user_id))
+def get_preferences(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
+    return asdict(ORMNotificationPreferenceStore(db).get_preferences(user_id))
 
 
 @router.put("/preferences")
-def update_preferences(req: PreferencesRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+def update_preferences(
+    req: PreferencesRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
     """Update legacy notification preferences while rejecting fake email delivery."""
     channels = _validated_channels(req.enabled_channels)
-    prefs = _get_inmem().update_preferences(
+    ensure_orm_user(db, user_id)
+    prefs = ORMNotificationPreferenceStore(db).update_preferences(
         user_id,
-        channels,
-        req.digest_frequency,
-        req.quiet_hours_start,
-        req.quiet_hours_end,
-        req.muted_categories,
+        enabled_channels=channels,
+        digest_frequency=req.digest_frequency,
+        quiet_hours_start=req.quiet_hours_start,
+        quiet_hours_end=req.quiet_hours_end,
+        muted_categories=req.muted_categories,
     )
     return asdict(prefs)
 

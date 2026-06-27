@@ -191,3 +191,59 @@ def test_dismiss_and_stats_are_durable(durable_client: TestClient) -> None:
     assert stats == {"total": 2, "unread": 0, "read": 1, "dismissed": 1}
     dismissed = durable_client.get("/api/v1/notifications", params={"status": "dismissed"})
     assert dismissed.json()["notifications"][0]["notification_id"] == first["notification_id"]
+
+
+def test_notification_preferences_are_durable_and_user_scoped(
+    durable_client: TestClient,
+) -> None:
+    """Legacy notification preferences persist outside the in-memory engine."""
+    updated = durable_client.put(
+        "/api/v1/notifications/preferences",
+        json={
+            "enabled_channels": ["in_app", "push"],
+            "digest_frequency": "daily",
+            "quiet_hours_start": 22,
+            "quiet_hours_end": 6,
+            "muted_categories": ["marketing", "digest"],
+        },
+    )
+
+    assert updated.status_code == 200, updated.text
+    assert updated.json() == {
+        "user_id": "durable_user",
+        "enabled_channels": ["in_app", "push"],
+        "digest_frequency": "daily",
+        "quiet_hours_start": 22,
+        "quiet_hours_end": 6,
+        "muted_categories": ["marketing", "digest"],
+    }
+
+    notifications._inmem = None
+    stored = durable_client.get("/api/v1/notifications/preferences")
+    assert stored.status_code == 200, stored.text
+    assert stored.json()["digest_frequency"] == "daily"
+    assert stored.json()["muted_categories"] == ["marketing", "digest"]
+
+    muted = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Muted", "alert_body": "Do not show"},
+            "channels": ["in_app", "push"],
+            "category": "marketing",
+        },
+    )
+    assert muted.status_code == 200, muted.text
+    assert muted.json()["channels"] == []
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+    other_defaults = durable_client.get("/api/v1/notifications/preferences")
+    assert other_defaults.status_code == 200, other_defaults.text
+    assert other_defaults.json() == {
+        "user_id": "other_user",
+        "enabled_channels": ["in_app"],
+        "digest_frequency": "realtime",
+        "quiet_hours_start": None,
+        "quiet_hours_end": None,
+        "muted_categories": [],
+    }
