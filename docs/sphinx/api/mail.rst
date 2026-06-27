@@ -47,6 +47,11 @@ disable the selected optional purpose, append a withdrawal row with source
 future optional sends are blocked by the policy layer even if an old consent row
 exists.
 
+Public unsubscribe links use single-use, expiring, hash-only tokens stored in
+the mail database. The raw token is returned only when a link is issued for an
+email footer; it is never persisted. Confirming a valid token records source
+``public_unsubscribe_link`` and returns no recipient email address.
+
 Endpoints
 ---------
 
@@ -73,6 +78,16 @@ Endpoints
      - ``MailUnsubscribeRequest``
      - Withdraw consent for one optional purpose and suppress that purpose for
        the authenticated account email.
+   * - GET
+     - ``/unsubscribe/confirm?token=...``
+     - ---
+     - Public one-click optional-mail unsubscribe confirmation. No bearer token
+       is required.
+   * - POST
+     - ``/unsubscribe/confirm``
+     - ``MailUnsubscribeConfirmRequest``
+     - Public JSON-body optional-mail unsubscribe confirmation. No bearer token
+       is required.
 
 ``MailPreferencesPatch`` only accepts optional fields:
 
@@ -101,6 +116,26 @@ them in the PATCH body is rejected.
 Mandatory purposes such as ``security``, ``account``, and ``billing`` are
 rejected before business logic runs.
 
+``MailUnsubscribeConfirmRequest`` accepts only the raw public token:
+
+.. code-block:: json
+
+   {
+     "token": "opaque-token-from-email-footer"
+   }
+
+Valid public confirmation responses contain no recipient PII:
+
+.. code-block:: json
+
+   {
+     "unsubscribed": true,
+     "purpose": "marketing"
+   }
+
+Optional templates marked ``requires_unsubscribe`` must receive an
+``unsubscribe_url`` render variable before they can be queued.
+
 Response
 --------
 
@@ -128,6 +163,7 @@ Configuration
 -------------
 
 ``FLUCTARA_MAIL_DB_PATH`` selects the SQLite database that stores preferences,
-consent decisions, templates, sender identities, outbox rows, suppressions, and
-delivery events. The API uses the same process-wide mail provider as the
-outbox, so tests and staging keep the sink-safe default transport.
+consent decisions, templates, sender identities, hash-only unsubscribe tokens,
+outbox rows, suppressions, and delivery events. The API uses the same
+process-wide mail provider as the outbox, so tests and staging keep the
+sink-safe default transport.

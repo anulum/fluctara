@@ -49,7 +49,7 @@ EXEMPT_PREFIXES = (
     "/static/",
 )
 # Exact paths that bypass auth (not prefixes).
-EXEMPT_EXACT = ("/", "/favicon.ico")
+EXEMPT_EXACT = ("/", "/favicon.ico", "/api/v1/mail/unsubscribe/confirm")
 # WebSocket auth is handled per-endpoint via ws.auth.authenticate_ws (query param token)
 
 

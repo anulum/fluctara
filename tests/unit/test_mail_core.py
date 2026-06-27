@@ -159,7 +159,10 @@ def test_policy_blocks_marketing_without_consent_or_when_suppressed(tmp_path: Pa
         to_email="user@example.test",
         user_id="user-2",
         locale="en",
-        variables={"feature": "weekly summary controls"},
+        variables={
+            "feature": "weekly summary controls",
+            "unsubscribe_url": "https://app.fluctara.com/unsubscribe?token=tok",
+        },
         idempotency_key="marketing:user-2:feature",
         metadata={"campaign": "feature-update"},
     )
@@ -192,7 +195,10 @@ def test_policy_blocks_marketing_without_consent_or_when_suppressed(tmp_path: Pa
                 to_email="user@example.test",
                 user_id="user-2",
                 locale="en",
-                variables={"feature": "another feature"},
+                variables={
+                    "feature": "another feature",
+                    "unsubscribe_url": "https://app.fluctara.com/unsubscribe?token=tok",
+                },
                 idempotency_key="marketing:user-2:another",
                 metadata={"campaign": "feature-update"},
             )
@@ -233,6 +239,36 @@ def test_policy_rejects_class_mismatch_and_required_mail_from_updates_identity(
                 variables={"verification_url": "https://app.fluctara.com/verify/token"},
                 idempotency_key="verify:user-1:updates",
                 metadata={},
+            )
+        )
+    store.close()
+
+
+def test_policy_blocks_optional_mail_that_requires_unsubscribe_without_link(
+    tmp_path: Path,
+) -> None:
+    """Optional templates marked for unsubscribe must receive an unsubscribe URL."""
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    store.record_consent(
+        user_id="user-2",
+        email="user@example.test",
+        purpose="marketing",
+        granted=True,
+        source="settings",
+    )
+
+    with pytest.raises(MailPolicyViolation, match="unsubscribe"):
+        MailService(store).queue_template(
+            MailQueueRequest(
+                template_key="marketing.product_update",
+                message_class="marketing",
+                sender_role="updates",
+                to_email="user@example.test",
+                user_id="user-2",
+                locale="en",
+                variables={"feature": "weekly summary controls"},
+                idempotency_key="marketing:user-2:missing-unsubscribe",
+                metadata={"campaign": "feature-update"},
             )
         )
     store.close()

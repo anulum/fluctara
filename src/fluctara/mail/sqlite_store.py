@@ -9,16 +9,47 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import secrets
 import sqlite3
 import threading
 import uuid
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 from fluctara.mail.schema import MAIL_SCHEMA_SQL, MAIL_SCHEMA_VERSION, UPSERT_SCHEMA_VERSION_SQL
+
+DEFAULT_MAIL_UNSUBSCRIBE_TOKEN_TTL_SECONDS = 180 * 24 * 60 * 60
+
+
+@dataclass(frozen=True)
+class IssuedMailUnsubscribeToken:
+    """Unsubscribe token returned only at issuance time for email rendering."""
+
+    id: str
+    user_id: str
+    email: str
+    purpose: str
+    raw_token: str
+    token_hash: str
+    lookup_hash: str
+    expires_at: str
+    created_at: str
+
+
+@dataclass(frozen=True)
+class ConsumedMailUnsubscribeToken:
+    """Consumed unsubscribe token context without raw token material."""
+
+    id: str
+    user_id: str
+    email: str
+    purpose: str
+    consumed_at: str
 
 
 class SQLiteMailStore:
@@ -292,6 +323,176 @@ class SQLiteMailStore:
         )
         return row is not None
 
+    def issue_unsubscribe_token(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        purpose: str,
+        ttl_seconds: int = DEFAULT_MAIL_UNSUBSCRIBE_TOKEN_TTL_SECONDS,
+        expires_at: datetime | None = None,
+        source_outbox_id: str | None = None,
+    ) -> IssuedMailUnsubscribeToken:
+        """Create a hash-only public unsubscribe token for one optional purpose."""
+        normalised_email = _normalise_email(email)
+        raw_token = secrets.token_urlsafe(48)
+        token_id = f"unsubscribe-{uuid.uuid4().hex}"
+        created_at = _now()
+        expires = expires_at or datetime.now(UTC) + timedelta(seconds=ttl_seconds)
+        expires_iso = _normalise_datetime(expires).isoformat()
+        token_hash = _hash_context_token(
+            raw_token,
+            user_id=user_id,
+            email=normalised_email,
+            purpose=purpose,
+        )
+        lookup_hash = _hash_raw_token(raw_token)
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO mail_unsubscribe_tokens (
+                    id, user_id, email, purpose, token_hash, lookup_hash,
+                    expires_at, consumed_at, created_at, source_outbox_id
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+                """,
+                (
+                    token_id,
+                    user_id,
+                    normalised_email,
+                    purpose,
+                    token_hash,
+                    lookup_hash,
+                    expires_iso,
+                    created_at,
+                    source_outbox_id,
+                ),
+            )
+            self._insert_unsubscribe_event_locked(
+                token_id=token_id,
+                user_id=user_id,
+                email=normalised_email,
+                purpose=purpose,
+                event_type="issued",
+                metadata={},
+            )
+            self._conn.commit()
+        return IssuedMailUnsubscribeToken(
+            id=token_id,
+            user_id=user_id,
+            email=normalised_email,
+            purpose=purpose,
+            raw_token=raw_token,
+            token_hash=token_hash,
+            lookup_hash=lookup_hash,
+            expires_at=expires_iso,
+            created_at=created_at,
+        )
+
+    def consume_unsubscribe_token(
+        self,
+        raw_token: str,
+        *,
+        now: datetime | None = None,
+    ) -> ConsumedMailUnsubscribeToken | None:
+        """Consume an unexpired public unsubscribe token once."""
+        checked_at = _normalise_datetime(now or datetime.now(UTC))
+        lookup_hash = _hash_raw_token(raw_token)
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT *
+                FROM mail_unsubscribe_tokens
+                WHERE lookup_hash = ?
+                """,
+                (lookup_hash,),
+            ).fetchone()
+            if row is None:
+                return None
+            token_hash = _hash_context_token(
+                raw_token,
+                user_id=str(row["user_id"]),
+                email=str(row["email"]),
+                purpose=str(row["purpose"]),
+            )
+            if row["token_hash"] != token_hash:
+                self._insert_unsubscribe_event_for_row(row, "context_mismatch")
+                self._conn.commit()
+                return None
+            if row["consumed_at"]:
+                return None
+            if datetime.fromisoformat(str(row["expires_at"])) < checked_at:
+                self._insert_unsubscribe_event_for_row(row, "expired")
+                self._conn.commit()
+                return None
+
+            consumed_at = checked_at.isoformat()
+            self._conn.execute(
+                """
+                UPDATE mail_unsubscribe_tokens
+                SET consumed_at = ?
+                WHERE id = ? AND consumed_at IS NULL
+                """,
+                (consumed_at, row["id"]),
+            )
+            self._insert_unsubscribe_event_for_row(row, "consumed")
+            siblings = self._conn.execute(
+                """
+                SELECT *
+                FROM mail_unsubscribe_tokens
+                WHERE user_id = ?
+                  AND email = ?
+                  AND purpose = ?
+                  AND id != ?
+                  AND consumed_at IS NULL
+                """,
+                (row["user_id"], row["email"], row["purpose"], row["id"]),
+            ).fetchall()
+            for sibling in siblings:
+                self._conn.execute(
+                    """
+                    UPDATE mail_unsubscribe_tokens
+                    SET consumed_at = ?
+                    WHERE id = ? AND consumed_at IS NULL
+                    """,
+                    (consumed_at, sibling["id"]),
+                )
+                self._insert_unsubscribe_event_for_row(sibling, "invalidated")
+            self._conn.commit()
+        return ConsumedMailUnsubscribeToken(
+            id=str(row["id"]),
+            user_id=str(row["user_id"]),
+            email=str(row["email"]),
+            purpose=str(row["purpose"]),
+            consumed_at=consumed_at,
+        )
+
+    def list_unsubscribe_token_events(self, token_id: str) -> list[dict[str, Any]]:
+        """Return unsubscribe-token audit events in insertion order."""
+        rows = self._fetch_all(
+            """
+            SELECT id, token_id, user_id, email, purpose, event_type, created_at,
+                   metadata_json
+            FROM mail_unsubscribe_events
+            WHERE token_id = ?
+            ORDER BY rowid
+            """,
+            (token_id,),
+        )
+        return [
+            {
+                "id": row["id"],
+                "token_id": row["token_id"],
+                "user_id": row["user_id"],
+                "email": row["email"],
+                "purpose": row["purpose"],
+                "event_type": row["event_type"],
+                "created_at": row["created_at"],
+                "metadata": json.loads(str(row["metadata_json"])),
+            }
+            for row in rows
+        ]
+
     def enqueue_message(self, message: Mapping[str, object]) -> dict[str, Any]:
         """Insert an outbox row idempotently and return the persisted row."""
         message_id = str(message["id"])
@@ -457,6 +658,50 @@ class SQLiteMailStore:
             ),
         )
 
+    def _insert_unsubscribe_event_locked(
+        self,
+        *,
+        token_id: str,
+        user_id: str,
+        email: str,
+        purpose: str,
+        event_type: str,
+        metadata: Mapping[str, object],
+    ) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO mail_unsubscribe_events (
+                id, token_id, user_id, email, purpose, event_type, created_at,
+                metadata_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"event-{uuid.uuid4().hex}",
+                token_id,
+                user_id,
+                email,
+                purpose,
+                event_type,
+                _now(),
+                json.dumps(dict(metadata), sort_keys=True),
+            ),
+        )
+
+    def _insert_unsubscribe_event_for_row(
+        self,
+        row: sqlite3.Row,
+        event_type: str,
+    ) -> None:
+        self._insert_unsubscribe_event_locked(
+            token_id=str(row["id"]),
+            user_id=str(row["user_id"]),
+            email=str(row["email"]),
+            purpose=str(row["purpose"]),
+            event_type=event_type,
+            metadata={},
+        )
+
     def _execute(self, query: str, parameters: Mapping[str, object] | tuple[object, ...]) -> None:
         with self._lock:
             self._conn.execute(query, parameters)
@@ -523,6 +768,27 @@ def _decode_preferences(row: dict[str, Any]) -> dict[str, Any]:
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _normalise_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _hash_raw_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _hash_context_token(
+    raw_token: str,
+    *,
+    user_id: str,
+    email: str,
+    purpose: str,
+) -> str:
+    payload = "\x1f".join((user_id, email, purpose, raw_token))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _bool_int(value: object) -> int:

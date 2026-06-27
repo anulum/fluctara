@@ -8,18 +8,20 @@
 
 from __future__ import annotations
 
+import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.middleware.core import REQUEST_ID_HEADER
-from fluctara.platform.auth import create_token
+from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
 
-_app = None
+_app: FastAPI | None = None
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app
     if _app is None:
         _app = create_app()
@@ -28,7 +30,7 @@ def _fresh_client():
     return c
 
 
-def test_request_id_generated():
+def test_request_id_generated() -> None:
     client = _fresh_client()
     resp = client.get("/health")
     assert resp.status_code == 200
@@ -37,13 +39,13 @@ def test_request_id_generated():
     assert len(rid) == 16
 
 
-def test_request_id_echo():
+def test_request_id_echo() -> None:
     client = _fresh_client()
     resp = client.get("/health", headers={REQUEST_ID_HEADER: "test-rid-12345"})
     assert resp.headers[REQUEST_ID_HEADER] == "test-rid-12345"
 
 
-def test_cors_allowed_origin():
+def test_cors_allowed_origin() -> None:
     client = _fresh_client()
     resp = client.options(
         "/health",
@@ -55,7 +57,7 @@ def test_cors_allowed_origin():
     assert resp.headers.get("access-control-allow-origin") == "https://fluctara.com"
 
 
-def test_cors_allows_csrf_header_for_cookie_auth_posts():
+def test_cors_allows_csrf_header_for_cookie_auth_posts() -> None:
     client = _fresh_client()
     resp = client.options(
         "/api/v1/audio/mix",
@@ -70,7 +72,7 @@ def test_cors_allows_csrf_header_for_cookie_auth_posts():
     assert "x-csrf-token" in resp.headers["access-control-allow-headers"].lower()
 
 
-def test_cors_disallowed_origin():
+def test_cors_disallowed_origin() -> None:
     client = _fresh_client()
     resp = client.options(
         "/health",
@@ -82,7 +84,7 @@ def test_cors_disallowed_origin():
     assert resp.headers.get("access-control-allow-origin") != "https://evil.com"
 
 
-def test_cors_custom_origins():
+def test_cors_custom_origins() -> None:
     custom_client = TestClient(create_app(cors_origins=["https://custom.dev"]))
     resp = custom_client.options(
         "/health",
@@ -94,7 +96,44 @@ def test_cors_custom_origins():
     assert resp.headers.get("access-control-allow-origin") == "https://custom.dev"
 
 
-def test_access_log_emitted(caplog, capsys):
+def test_auth_middleware_rejects_missing_and_invalid_bearer_tokens() -> None:
+    client = TestClient(create_app())
+
+    missing = client.get("/api/v1/mail/preferences")
+    invalid = client.get(
+        "/api/v1/mail/preferences",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert missing.status_code == 401
+    assert missing.json()["detail"] == "Not authenticated"
+    assert invalid.status_code == 401
+    assert invalid.json()["detail"] == "Invalid or expired token"
+
+
+def test_auth_middleware_enforces_cookie_csrf_for_mutating_requests() -> None:
+    client = TestClient(create_app())
+    token = create_token("cookie-user", _AUTH_SECRET)
+
+    client.cookies.set(ACCESS_COOKIE, token)
+    rejected = client.post("/api/v1/mail/unsubscribe", json={"purpose": "digest"})
+    client.cookies.set(CSRF_COOKIE, "csrf-token")
+    accepted_by_middleware = client.post(
+        "/api/v1/mail/unsubscribe",
+        json={"purpose": "digest"},
+        headers={"X-CSRF-Token": "csrf-token"},
+    )
+
+    assert rejected.status_code == 403
+    assert rejected.json()["detail"] == "CSRF check failed"
+    assert accepted_by_middleware.status_code == 404
+    assert accepted_by_middleware.json()["detail"] == "User not found"
+
+
+def test_access_log_emitted(
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     import logging
 
     with caplog.at_level(logging.INFO, logger="fluctara.access"):

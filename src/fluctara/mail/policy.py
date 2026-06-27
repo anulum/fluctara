@@ -82,6 +82,13 @@ class MailPolicy:
                 "required account/security mail cannot contain marketing content"
             )
 
+        if bool(template.get("requires_unsubscribe")) and not request.variables.get(
+            "unsubscribe_url"
+        ):
+            raise MailPolicyViolation(
+                "templates requiring unsubscribe must include an unsubscribe URL"
+            )
+
         requires_consent = bool(template.get("requires_consent"))
         if request.message_class in OPTIONAL_MESSAGE_CLASSES or requires_consent:
             if suppressed:

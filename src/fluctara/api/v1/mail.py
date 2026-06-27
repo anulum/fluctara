@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -21,6 +21,7 @@ from fluctara.mail.preferences import (
     OptionalMailPurpose,
 )
 from fluctara.mail.provider import get_mail_store
+from fluctara.mail.unsubscribe import MailUnsubscribeLinkService
 from fluctara.platform.models import User
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -87,9 +88,29 @@ class MailUnsubscribeResponse(BaseModel):
     preferences: MailPreferencesResponse
 
 
+class MailUnsubscribeConfirmRequest(BaseModel):
+    """Public unsubscribe token submitted from an email footer link."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=32, max_length=512)
+
+
+class PublicMailUnsubscribeResponse(BaseModel):
+    """Public unsubscribe confirmation response without recipient PII."""
+
+    unsubscribed: bool
+    purpose: OptionalMailPurpose
+
+
 def _mail_preference_service() -> MailPreferenceService:
     """Build the process-wide mail preference service from provider stores."""
     return MailPreferenceService(get_mail_store())
+
+
+def _mail_unsubscribe_link_service() -> MailUnsubscribeLinkService:
+    """Build the public unsubscribe-link service from provider stores."""
+    return MailUnsubscribeLinkService(get_mail_store())
 
 
 def _current_user(user_id: str) -> User:
@@ -133,6 +154,28 @@ def update_mail_preferences(
     )
 
 
+@router.get(
+    "/unsubscribe/confirm",
+    response_model=PublicMailUnsubscribeResponse,
+    summary="Confirm public optional-mail unsubscribe link",
+)
+def confirm_mail_unsubscribe_link(
+    token: str = Query(min_length=32, max_length=512),
+) -> Any:
+    """Consume a public one-click optional-mail unsubscribe token."""
+    return _confirm_public_unsubscribe_token(token)
+
+
+@router.post(
+    "/unsubscribe/confirm",
+    response_model=PublicMailUnsubscribeResponse,
+    summary="Confirm public optional-mail unsubscribe token",
+)
+def confirm_mail_unsubscribe_token(request: MailUnsubscribeConfirmRequest) -> Any:
+    """Consume a public optional-mail unsubscribe token from a JSON body."""
+    return _confirm_public_unsubscribe_token(request.token)
+
+
 @router.post(
     "/unsubscribe",
     response_model=MailUnsubscribeResponse,
@@ -155,3 +198,10 @@ def unsubscribe_mail_purpose(
         "purpose": request.purpose,
         "preferences": preferences,
     }
+
+
+def _confirm_public_unsubscribe_token(token: str) -> dict[str, object]:
+    result = _mail_unsubscribe_link_service().consume_token(token)
+    if result is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired unsubscribe link")
+    return {"unsubscribed": True, "purpose": result.purpose}

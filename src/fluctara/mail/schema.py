@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-MAIL_SCHEMA_VERSION = 1
+MAIL_SCHEMA_VERSION = 2
 
 MAIL_SCHEMA_SQL = """
 PRAGMA journal_mode=WAL;
@@ -92,6 +92,34 @@ CREATE TABLE IF NOT EXISTS mail_suppressions (
     created_at TEXT NOT NULL,
     expires_at TEXT,
     UNIQUE(email, scope)
+);
+
+CREATE TABLE IF NOT EXISTS mail_unsubscribe_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    lookup_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT,
+    created_at TEXT NOT NULL,
+    source_outbox_id TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_unsubscribe_context
+    ON mail_unsubscribe_tokens(user_id, email, purpose, consumed_at, expires_at);
+
+CREATE TABLE IF NOT EXISTS mail_unsubscribe_events (
+    id TEXT PRIMARY KEY,
+    token_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    FOREIGN KEY(token_id) REFERENCES mail_unsubscribe_tokens(id)
 );
 
 CREATE TABLE IF NOT EXISTS mail_outbox (
