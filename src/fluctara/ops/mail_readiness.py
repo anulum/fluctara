@@ -409,7 +409,12 @@ def _write_line(sock: socket.socket, line: str) -> None:
 
 
 def _read_smtp_response(sock: socket.socket) -> str:
-    line = sock.recv(4096).decode("ascii", errors="replace")
+    try:
+        line = sock.recv(4096).decode("ascii", errors="replace")
+    except TimeoutError as exc:
+        raise MailReadinessError("SMTP server timed out while responding") from exc
+    except OSError as exc:
+        raise MailReadinessError(f"SMTP socket read failed: {exc}") from exc
     if not line:
         raise MailReadinessError("SMTP server closed the connection")
     return line
@@ -417,9 +422,17 @@ def _read_smtp_response(sock: socket.socket) -> str:
 
 def _read_smtp_multiline(sock: socket.socket) -> str:
     chunks = [_read_smtp_response(sock)]
-    while chunks[-1][:4].endswith("-"):
+    while not _smtp_response_complete("".join(chunks)):
         chunks.append(_read_smtp_response(sock))
     return "".join(chunks)
+
+
+def _smtp_response_complete(response: str) -> bool:
+    lines = [line for line in response.splitlines() if line]
+    if not lines:
+        return False
+    last_line = lines[-1]
+    return len(last_line) >= 4 and last_line[:3].isdigit() and last_line[3] == " "
 
 
 def _cipher_name(tls: ssl.SSLSocket) -> str:

@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import json
+import socket
+import ssl
 from pathlib import Path
 
 import pytest
@@ -114,3 +116,80 @@ def test_mail_readiness_cli_accepts_seed_evidence_for_real_send(
     ret = main(["ops", "mail-readiness", "--seed-evidence", str(evidence)])
 
     assert ret == 0
+
+
+def test_socket_tls_probe_accepts_single_chunk_smtp_ehlo_multiline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WebHouse may return the complete multiline EHLO response in one recv."""
+    from fluctara.ops.mail_readiness import SocketTlsProbe
+
+    class FakeSocket:
+        def __init__(self) -> None:
+            self.responses = iter(
+                (
+                    b"220 mail.webhouse.sk ESMTP ready\r\n",
+                    (
+                        b"250-mail.webhouse.sk\r\n"
+                        b"250-PIPELINING\r\n"
+                        b"250-STARTTLS\r\n"
+                        b"250 AUTH PLAIN LOGIN\r\n"
+                    ),
+                    b"220 Ready to start TLS\r\n",
+                )
+            )
+            self.sent: list[bytes] = []
+
+        def __enter__(self) -> FakeSocket:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def recv(self, _size: int) -> bytes:
+            try:
+                return next(self.responses)
+            except StopIteration as exc:
+                raise TimeoutError("unexpected extra recv") from exc
+
+        def sendall(self, data: bytes) -> None:
+            self.sent.append(data)
+
+    class FakeTlsSocket:
+        def __enter__(self) -> FakeTlsSocket:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def version(self) -> str:
+            return "TLSv1.3"
+
+        def cipher(self) -> tuple[str, str, int]:
+            return ("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256)
+
+    class FakeContext:
+        def wrap_socket(self, raw: FakeSocket, *, server_hostname: str) -> FakeTlsSocket:
+            assert server_hostname == "mail.webhouse.sk"
+            assert raw.sent == [
+                b"EHLO " + socket.getfqdn().encode("ascii") + b"\r\n",
+                b"STARTTLS\r\n",
+            ]
+            return FakeTlsSocket()
+
+    fake_socket = FakeSocket()
+
+    def fake_connection(
+        address: tuple[str, int],
+        timeout: float,
+    ) -> FakeSocket:
+        assert address == ("mail.webhouse.sk", 587)
+        assert timeout == 10.0
+        return fake_socket
+
+    monkeypatch.setattr(socket, "create_connection", fake_connection)
+    monkeypatch.setattr(ssl, "create_default_context", lambda: FakeContext())
+
+    evidence = SocketTlsProbe().smtp_starttls("mail.webhouse.sk", 587)
+
+    assert evidence == "TLSv1.3 TLS_AES_256_GCM_SHA384"
