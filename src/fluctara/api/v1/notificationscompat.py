@@ -41,6 +41,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
+from fluctara.notifications.compat_v3_store import V3NotificationCompatStore
+from fluctara.platform.orm_identity import ensure_orm_user
 
 router = APIRouter(prefix="/api/v3/notifications", tags=["notifications"])
 
@@ -193,18 +196,22 @@ class SetPrefsRequest(BaseModel):
 
 
 @router.get("/status")
-def status() -> dict[str, Any]:
+def status(db: Session = Depends(get_db)) -> dict[str, Any]:
     with _LOCK:
-        return {
-            "status": "healthy",
-            "engine": "Notification & Alerting",
-            "version": "1.0.0",
-            "total_templates": len(_templates),
-            "total_notifications": len(_notifications),
-            "total_rules": len(_rules),
-            "total_escalations": len(_escalations),
-            "channels": [c.value for c in DeliveryChannel],
-        }
+        total_templates = len(_templates)
+        total_rules = len(_rules)
+        total_escalations = len(_escalations)
+    total_notifications = V3NotificationCompatStore(db).total_count()
+    return {
+        "status": "healthy",
+        "engine": "Notification & Alerting",
+        "version": "1.0.0",
+        "total_templates": total_templates,
+        "total_notifications": total_notifications,
+        "total_rules": total_rules,
+        "total_escalations": total_escalations,
+        "channels": [c.value for c in DeliveryChannel],
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -260,30 +267,25 @@ def _store_notification(
     priority: str,
     template_id: str | None,
     metadata: dict[str, Any],
+    db: Session,
 ) -> dict[str, Any]:
-    notif_id = f"ntf_{uuid.uuid4().hex[:12]}"
-    record = {
-        "id": notif_id,
-        "user_id": user_id,
-        "title": title,
-        "body": body,
-        "channel": channel,
-        "priority": priority,
-        "template_id": template_id,
-        "metadata": dict(metadata),
-        "status": NotifStatus.DELIVERED.value,
-        "created_at": _now_iso(),
-        "read_at": None,
-    }
-    with _LOCK:
-        _notifications[notif_id] = record
-    return record
+    ensure_orm_user(db, user_id)
+    return V3NotificationCompatStore(db).create(
+        user_id=user_id,
+        title=title,
+        body=body,
+        channel=channel,
+        priority=priority,
+        template_id=template_id,
+        metadata=metadata,
+    )
 
 
 @router.post("/send")
 def send_notification(
     request: SendNotifRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     channel = _parse_enum(request.channel, DeliveryChannel, "channel").value
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
@@ -295,6 +297,7 @@ def send_notification(
         priority,
         request.template_id,
         request.metadata,
+        db,
     )
     return dict(record)
 
@@ -310,6 +313,7 @@ def _render_template_body(body: str, variables: dict[str, str]) -> str:
 def send_from_template(
     request: SendFromTemplateRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     with _LOCK:
         tpl = _templates.get(request.template_id)
@@ -331,6 +335,7 @@ def send_from_template(
             tpl["priority"],
             request.template_id,
             {"variables": request.variables},
+            db,
         )
         for ch in target_channels
     ]
@@ -343,45 +348,38 @@ def get_user_notifications(
     status: str | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     # Notifications are private; serve the token user's own inbox.
     del path_user_id
     st = _parse_enum(status, NotifStatus, "status").value if status else None
-    with _LOCK:
-        items = [
-            dict(n)
-            for n in _notifications.values()
-            if n["user_id"] == user_id and (st is None or n["status"] == st)
-        ]
-    items.sort(key=lambda n: n["created_at"], reverse=True)
-    return {"notifications": items[:limit]}
+    return {
+        "notifications": V3NotificationCompatStore(db).list_for_user(
+            user_id,
+            status=st,
+            limit=limit,
+        )
+    }
 
 
 @router.get("/user/{path_user_id}/unread-count")
 def unread_count(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     del path_user_id
-    with _LOCK:
-        count = sum(
-            1
-            for n in _notifications.values()
-            if n["user_id"] == user_id
-            and n["status"] != NotifStatus.READ.value
-            and n["status"] != NotifStatus.DISMISSED.value
-        )
-    return {"unread": count}
+    return {"unread": V3NotificationCompatStore(db).unread_count(user_id)}
 
 
 @router.post("/{notif_id}/read")
-def mark_read(notif_id: str) -> dict[str, Any]:
-    with _LOCK:
-        notif = _notifications.get(notif_id)
-        if notif is None or notif["status"] == NotifStatus.DISMISSED.value:
-            raise HTTPException(400, "Cannot mark as read")
-        notif["status"] = NotifStatus.READ.value
-        notif["read_at"] = _now_iso()
+def mark_read(
+    notif_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not V3NotificationCompatStore(db).mark_read(notif_id, user_id=user_id):
+        raise HTTPException(400, "Cannot mark as read")
     return {"ok": True}
 
 
@@ -389,30 +387,20 @@ def mark_read(notif_id: str) -> dict[str, Any]:
 def mark_all_read(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     del path_user_id
-    marked = 0
-    now = _now_iso()
-    with _LOCK:
-        for n in _notifications.values():
-            if (
-                n["user_id"] == user_id
-                and n["status"] != NotifStatus.READ.value
-                and n["status"] != NotifStatus.DISMISSED.value
-            ):
-                n["status"] = NotifStatus.READ.value
-                n["read_at"] = now
-                marked += 1
-    return {"marked": marked}
+    return {"marked": V3NotificationCompatStore(db).mark_all_read(user_id)}
 
 
 @router.post("/{notif_id}/dismiss")
-def dismiss(notif_id: str) -> dict[str, Any]:
-    with _LOCK:
-        notif = _notifications.get(notif_id)
-        if notif is None:
-            raise HTTPException(404, "Notification not found")
-        notif["status"] = NotifStatus.DISMISSED.value
+def dismiss(
+    notif_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if not V3NotificationCompatStore(db).dismiss(notif_id, user_id=user_id):
+        raise HTTPException(404, "Notification not found")
     return {"ok": True}
 
 
@@ -420,37 +408,24 @@ def dismiss(notif_id: str) -> dict[str, Any]:
 def user_stats(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     del path_user_id
-    with _LOCK:
-        owned = [n for n in _notifications.values() if n["user_id"] == user_id]
-    total = len(owned)
-    by_status: dict[str, int] = {}
-    by_channel: dict[str, int] = {}
-    for n in owned:
-        by_status[n["status"]] = by_status.get(n["status"], 0) + 1
-        by_channel[n["channel"]] = by_channel.get(n["channel"], 0) + 1
-    return {
-        "user_id": user_id,
-        "total": total,
-        "by_status": by_status,
-        "by_channel": by_channel,
-    }
+    return V3NotificationCompatStore(db).stats(user_id)
 
 
 @router.get("/user/{path_user_id}/digest")
 def get_digest(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     del path_user_id
-    with _LOCK:
-        items = [
-            dict(n)
-            for n in _notifications.values()
-            if n["user_id"] == user_id and n["status"] != NotifStatus.DISMISSED.value
-        ]
-    items.sort(key=lambda n: n["created_at"], reverse=True)
+    items = V3NotificationCompatStore(db).list_for_user(
+        user_id,
+        limit=500,
+        include_dismissed=False,
+    )
     return {"notifications": items}
 
 
@@ -571,7 +546,11 @@ def _conditions_met(conditions: list[dict[str, Any]], metric_values: dict[str, f
 
 
 @router.post("/rules/{rule_id}/evaluate")
-def evaluate_alert(rule_id: str, request: EvaluateAlertRequest) -> dict[str, Any]:
+def evaluate_alert(
+    rule_id: str,
+    request: EvaluateAlertRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     with _LOCK:
         rule = _rules.get(rule_id)
         if rule is None:
@@ -596,6 +575,7 @@ def evaluate_alert(rule_id: str, request: EvaluateAlertRequest) -> dict[str, Any
             rule["priority"],
             rule["template_id"],
             {"rule_id": rule_id},
+            db,
         )
         for ch in rule["channels"]
     ]

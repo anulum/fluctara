@@ -9,17 +9,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.notificationscompat as notif_module
+from fluctara.db import engine as engine_mod
+from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
@@ -27,19 +31,38 @@ def client() -> TestClient:
 
 
 def _as(user_id: str) -> TestClient:
-    # A distinct authenticated caller; notification state is module-global.
+    # A distinct authenticated caller backed by the current isolated test DB.
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    app_db = tmp_path / "app.db"
+    auth_db = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    provider.reset_user_store()
+    engine_mod.init_db(f"sqlite:///{app_db}")
     notif_module._templates.clear()
     notif_module._notifications.clear()
     notif_module._rules.clear()
     notif_module._escalations.clear()
     notif_module._user_prefs.clear()
+    try:
+        yield
+    finally:
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+        provider.reset_user_store()
+        notif_module._templates.clear()
+        notif_module._notifications.clear()
+        notif_module._rules.clear()
+        notif_module._escalations.clear()
+        notif_module._user_prefs.clear()
 
 
 def _create_template(client: TestClient, name: str = "welcome") -> str:
@@ -250,6 +273,14 @@ class TestUserListing:
         body = client.get("/api/v3/notifications/user/alice").json()
         assert len(body["notifications"]) == 2
 
+    def test_get_user_notifications_survives_in_memory_reset(self, client: TestClient) -> None:
+        nid = _send(client)
+        notif_module._notifications.clear()
+
+        body = client.get("/api/v3/notifications/user/alice").json()
+
+        assert [item["id"] for item in body["notifications"]] == [nid]
+
     def test_get_user_notifications_filter_status(self, client: TestClient) -> None:
         nid = _send(client, "alice")
         client.post(f"/api/v3/notifications/{nid}/read")
@@ -290,7 +321,17 @@ class TestActions:
         nid = _send(client)
         r = client.post(f"/api/v3/notifications/{nid}/read")
         assert r.status_code == 200
-        assert notif_module._notifications[nid]["status"] == "read"
+        body = client.get("/api/v3/notifications/user/alice", params={"status": "read"}).json()
+        assert [item["id"] for item in body["notifications"]] == [nid]
+
+    def test_mark_read_rejects_other_authenticated_user(self, client: TestClient) -> None:
+        nid = _send(client)
+
+        r = _as("bob").post(f"/api/v3/notifications/{nid}/read")
+        stats = client.get("/api/v3/notifications/user/alice/stats").json()
+
+        assert r.status_code == 400
+        assert stats["by_status"] == {"delivered": 1}
 
     def test_mark_read_dismissed(self, client: TestClient) -> None:
         nid = _send(client)
