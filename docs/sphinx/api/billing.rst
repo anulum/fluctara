@@ -12,10 +12,10 @@ stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
 For real account rows, checkout creation, local subscription activation,
 successful cancellation, and verified payment-failure webhooks also queue
 mandatory ``billing.checkout_created``, ``billing.subscription_active``,
-``billing.subscription_cancelled``, and ``billing.payment_failed`` notices in
-the durable mail outbox selected by ``FLUCTARA_MAIL_DB_PATH``. Delivery remains
-sink-safe unless the separate mail transport readiness gates enable real
-sending.
+``billing.subscription_cancelled``, ``billing.invoice_available``, and
+``billing.payment_failed`` notices in the durable mail outbox selected by
+``FLUCTARA_MAIL_DB_PATH``. Delivery remains sink-safe unless the separate mail
+transport readiness gates enable real sending.
 
 It operates in three modes:
 
@@ -212,7 +212,10 @@ Handled events:
   session metadata (``fluctara_session_id``).
 - ``customer.subscription.deleted`` — Cancels the matching subscription
   using user ID from metadata.
-- ``invoice.paid`` — Acknowledged (no-op in current implementation).
+- ``invoice.paid`` — Records the provider event and, when the signed invoice
+  payload contains a stored ``metadata.user_id`` and usable invoice ID, queues
+  ``billing.invoice_available`` without storing hosted invoice URLs, payment
+  links, invoice PDFs, or provider customer email copies in mail metadata.
 - ``invoice.payment_failed`` — Records the provider event and, when the signed
   invoice payload contains a stored ``metadata.user_id`` and usable invoice ID,
   queues ``billing.payment_failed`` without storing hosted invoice URLs, payment

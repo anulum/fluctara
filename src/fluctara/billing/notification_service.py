@@ -15,6 +15,7 @@ from typing import Any
 from fluctara.billing.engine import CheckoutSession, Subscription
 from fluctara.mail.bootstrap import (
     ensure_billing_checkout_created_mail_contract,
+    ensure_billing_invoice_available_mail_contract,
     ensure_billing_payment_failed_mail_contract,
     ensure_billing_subscription_active_mail_contract,
     ensure_billing_subscription_cancelled_mail_contract,
@@ -239,6 +240,62 @@ class BillingNotificationFlow:
                     "invoice_id": invoice_id,
                     "subscription_id": subscription_id,
                     "amount_due_cents": amount_due_cents,
+                    "currency": currency,
+                    "provider": provider,
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+    def queue_invoice_available(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_paid_cents: int,
+        currency: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after a verified paid-invoice event.
+
+        Parameters
+        ----------
+        user:
+            Account owner resolved from trusted provider event metadata.
+        provider:
+            Verified billing provider that emitted the event.
+        invoice_id:
+            Provider invoice identifier used as the idempotency boundary.
+        subscription_id:
+            Provider subscription identifier when present.
+        amount_paid_cents:
+            Provider-reported paid amount in minor currency units.
+        currency:
+            Provider-reported ISO currency code.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_billing_invoice_available_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="billing.invoice_available",
+                message_class="billing",
+                sender_role="billing",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"billing_email": _billing_email()},
+                idempotency_key=f"billing.invoice_available:{provider}:{invoice_id}",
+                metadata={
+                    "flow": "billing",
+                    "event": "invoice_available",
+                    "invoice_id": invoice_id,
+                    "subscription_id": subscription_id,
+                    "amount_paid_cents": amount_paid_cents,
                     "currency": currency,
                     "provider": provider,
                     "contains_marketing": False,

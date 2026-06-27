@@ -225,6 +225,37 @@ def ensure_billing_payment_failed_mail_contract(store: SQLiteMailStore) -> None:
     )
 
 
+def ensure_billing_invoice_available_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the invoice-available billing sender and template idempotently.
+
+    The notice is contract/accounting billing mail. It intentionally avoids
+    hosted invoice URLs, invoice PDFs, provider payment links, or customer email
+    copies from provider payloads so durable outbox state remains bounded to the
+    reviewed invoice event metadata.
+    """
+    _ensure_billing_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-billing-invoice-available",
+            "key": "billing.invoice_available",
+            "message_class": "billing",
+            "locale": "en",
+            "subject_template": "Your Fluctara invoice is available",
+            "text_template": (
+                "A Fluctara invoice is available for your account. "
+                "For billing help, contact {billing_email}."
+            ),
+            "html_template": None,
+            "required_variables": ["billing_email"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_security_password_changed_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required password-changed sender and template idempotently.
 

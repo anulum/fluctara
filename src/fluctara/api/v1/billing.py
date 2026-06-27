@@ -38,6 +38,17 @@ class _PaymentFailedNoticeContext:
     currency: str
 
 
+@dataclass(frozen=True)
+class _InvoiceAvailableNoticeContext:
+    """Bounded data extracted from a verified paid-invoice webhook."""
+
+    user_id: str
+    invoice_id: str
+    subscription_id: str
+    amount_paid_cents: int
+    currency: str
+
+
 def _get_engine() -> BillingEngine:
     global _engine
     if _engine is None:
@@ -113,6 +124,24 @@ def _payment_failed_notice_context(data: dict[str, Any]) -> _PaymentFailedNotice
     )
 
 
+def _invoice_available_notice_context(
+    data: dict[str, Any],
+) -> _InvoiceAvailableNoticeContext | None:
+    """Extract bounded mail context from a verified paid-invoice webhook."""
+    metadata = _mapping_field(data, "metadata")
+    user_id = _string_field(metadata, "user_id")
+    invoice_id = _string_field(data, "id")
+    if not user_id or not invoice_id:
+        return None
+    return _InvoiceAvailableNoticeContext(
+        user_id=user_id,
+        invoice_id=invoice_id,
+        subscription_id=_string_field(data, "subscription"),
+        amount_paid_cents=_int_field(data, "amount_paid"),
+        currency=_string_field(data, "currency").lower(),
+    )
+
+
 def _queue_payment_failed_notice(data: dict[str, Any]) -> None:
     """Queue a payment-failure notice when verified webhook context is usable."""
     context = _payment_failed_notice_context(data)
@@ -127,6 +156,24 @@ def _queue_payment_failed_notice(data: dict[str, Any]) -> None:
         invoice_id=context.invoice_id,
         subscription_id=context.subscription_id,
         amount_due_cents=context.amount_due_cents,
+        currency=context.currency,
+    )
+
+
+def _queue_invoice_available_notice(data: dict[str, Any]) -> None:
+    """Queue an invoice-available notice when verified webhook context is usable."""
+    context = _invoice_available_notice_context(data)
+    if context is None:
+        return
+    user = get_user_store().get_user(context.user_id)
+    if user is None:
+        return
+    _billing_notification_flow().queue_invoice_available(
+        user=user,
+        provider="stripe",
+        invoice_id=context.invoice_id,
+        subscription_id=context.subscription_id,
+        amount_paid_cents=context.amount_paid_cents,
         currency=context.currency,
     )
 
@@ -286,6 +333,8 @@ async def stripe_webhook(request: Request) -> Any:
     result = engine.handle_webhook(event_type, data)
     if event_type == "invoice.payment_failed" and result.get("ok") is True:
         _queue_payment_failed_notice(data)
+    if event_type == "invoice.paid" and result.get("ok") is True:
+        _queue_invoice_available_notice(data)
     return result
 
 

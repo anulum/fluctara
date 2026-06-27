@@ -198,3 +198,53 @@ def test_payment_failed_notice_is_idempotent_and_metadata_safe(tmp_path: Path) -
     assert "link" not in first["metadata"]
     assert "customer_email" not in first["metadata"]
     assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]
+
+
+def test_invoice_available_notice_is_idempotent_and_metadata_safe(tmp_path: Path) -> None:
+    """Billing invoice notices persist through the real mail policy/outbox path."""
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    service = MailService(store)
+    flow = BillingNotificationFlow(mail_store=store, mail_service=service)
+    user = User(
+        id="user-billing-5",
+        email="invoice-available@test.io",
+        display_name="Billing User",
+        created_at="2026-06-27T00:00:00+00:00",
+        email_verified_at="2026-06-27T00:00:00+00:00",
+    )
+
+    first = flow.queue_invoice_available(
+        user=user,
+        provider="stripe",
+        invoice_id="in_paid_123",
+        subscription_id="sub_paid_123",
+        amount_paid_cents=1999,
+        currency="usd",
+    )
+    second = flow.queue_invoice_available(
+        user=user,
+        provider="stripe",
+        invoice_id="in_paid_123",
+        subscription_id="sub_paid_123",
+        amount_paid_cents=1999,
+        currency="usd",
+    )
+
+    assert first["id"] == second["id"]
+    assert first["template_key"] == "billing.invoice_available"
+    assert first["class"] == "billing"
+    assert first["sender_role"] == "billing"
+    assert first["status"] == "queued"
+    assert first["metadata"]["flow"] == "billing"
+    assert first["metadata"]["event"] == "invoice_available"
+    assert first["metadata"]["invoice_id"] == "in_paid_123"
+    assert first["metadata"]["subscription_id"] == "sub_paid_123"
+    assert first["metadata"]["amount_paid_cents"] == 1999
+    assert first["metadata"]["currency"] == "usd"
+    assert first["metadata"]["provider"] == "stripe"
+    assert first["metadata"]["contains_marketing"] is False
+    assert "url" not in first["metadata"]
+    assert "link" not in first["metadata"]
+    assert "customer_email" not in first["metadata"]
+    assert "invoice_pdf" not in first["metadata"]
+    assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]
