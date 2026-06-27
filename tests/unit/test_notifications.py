@@ -18,6 +18,9 @@ every field. The engine is pure in-memory state with no Rust path.
 
 from __future__ import annotations
 
+import pytest
+
+from fluctara.notifications.channel_policy import NotificationChannelPolicyViolation
 from fluctara.notifications.engine import NotificationEngine
 
 
@@ -166,11 +169,13 @@ def test_user_preferences():
     assert "in_app" in prefs.enabled_channels
     updated = eng.update_preferences(
         "u1",
-        enabled_channels=["in_app", "email"],
+        enabled_channels=["in_app"],
         digest_frequency="daily",
     )
     assert updated.digest_frequency == "daily"
-    assert "email" in updated.enabled_channels
+    assert updated.enabled_channels == ["in_app"]
+    with pytest.raises(NotificationChannelPolicyViolation, match="compliant mail outbox"):
+        eng.update_preferences("u1", enabled_channels=["email"])
 
 
 def test_muted_category_suppresses_delivery():

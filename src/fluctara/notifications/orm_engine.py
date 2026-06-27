@@ -184,6 +184,7 @@ def _row_to_dict(row: NotifORM) -> dict[str, Any]:
     status = row.status or ("read" if row.is_read else "delivered")
     channels = _json_load(row.channels_json, [row.channel or "in_app"])
     metadata = _json_load(row.metadata_json, {})
+    created_at = row.created_at or datetime.now(UTC)
     return {
         "id": row.id,
         "notification_id": row.id,
@@ -198,7 +199,7 @@ def _row_to_dict(row: NotifORM) -> dict[str, Any]:
         "category": row.category or "system",
         "metadata": metadata,
         "is_read": row.is_read,
-        "created_at": row.created_at.isoformat(),
+        "created_at": created_at.isoformat(),
         "read_at": _iso(row.read_at),
         "dismissed_at": _iso(row.dismissed_at),
     }

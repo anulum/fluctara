@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fluctara.mail.preferences import MailPreferenceService, MailPreferenceUpdate
+from fluctara.mail.schema import MAIL_SCHEMA_VERSION
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.mail.unsubscribe import MailUnsubscribeLinkService
 
@@ -60,7 +61,7 @@ def test_unsubscribe_token_creation_stores_hash_only_and_audit_event(
     assert issued.raw_token not in issued.lookup_hash
     assert issued.raw_token not in str(row)
     assert [event[0] for event in events] == ["issued"]
-    assert version == (2,)
+    assert version == (MAIL_SCHEMA_VERSION,)
     store.close()
 
 

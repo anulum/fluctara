@@ -25,11 +25,16 @@ refactored or removed.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1 import notifications
+from fluctara.db import engine as engine_mod
+from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -40,6 +45,27 @@ BOB = "bob_isolation"
 @pytest.fixture(scope="module")
 def app():
     return create_app()
+
+
+@pytest.fixture
+def isolated_notification_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """Create an isolated app for durable notification path-isolation checks."""
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    app_db = tmp_path / "app.db"
+    auth_db = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    provider.reset_user_store()
+    notifications._inmem = None
+    engine_mod.init_db(f"sqlite:///{app_db}")
+    try:
+        yield create_app()
+    finally:
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+        provider.reset_user_store()
+        notifications._inmem = None
 
 
 def _client(app: Any, subject: str) -> TestClient:
@@ -97,42 +123,47 @@ def test_predictive_risk_reads_token_user_not_path(alice: TestClient, bob: TestC
 
 
 def test_notifications_unread_count_reads_token_user_not_path(
-    alice: TestClient, bob: TestClient, monkeypatch: pytest.MonkeyPatch
+    isolated_notification_app: Any,
 ) -> None:
-    import fluctara.api.v1.notifications as notifications_module
+    alice = _client(isolated_notification_app, ALICE)
+    bob = _client(isolated_notification_app, BOB)
+    assert _send_notification(alice, "Alice").status_code == 200
+    assert _send_notification(bob, "Bob").status_code == 200
 
-    seen: list[str] = []
+    alice_count = alice.get(f"/api/v1/notifications/{BOB}/unread_count")
+    bob_count = bob.get(f"/api/v1/notifications/{ALICE}/unread_count")
 
-    class DummyEngine:
-        def unread_count(self, user_id: str) -> int:
-            seen.append(user_id)
-            return 1
-
-    monkeypatch.setattr(notifications_module, "_get_inmem", lambda: DummyEngine())
-
-    alice.get(f"/api/v1/notifications/{BOB}/unread_count")
-    bob.get(f"/api/v1/notifications/{ALICE}/unread_count")
-
-    assert seen == [ALICE, BOB]
+    assert alice_count.status_code == 200
+    assert bob_count.status_code == 200
+    assert alice_count.json() == {"unread": 1}
+    assert bob_count.json() == {"unread": 1}
 
 
 def test_notifications_mark_all_read_reads_token_user_not_path(
-    alice: TestClient, monkeypatch: pytest.MonkeyPatch
+    isolated_notification_app: Any,
 ) -> None:
-    import fluctara.api.v1.notifications as notifications_module
+    alice = _client(isolated_notification_app, ALICE)
+    bob = _client(isolated_notification_app, BOB)
+    assert _send_notification(alice, "Alice").status_code == 200
+    assert _send_notification(bob, "Bob").status_code == 200
 
-    seen: list[str] = []
+    marked = alice.post(f"/api/v1/notifications/{BOB}/read_all")
 
-    class DummyEngine:
-        def mark_all_read(self, user_id: str) -> int:
-            seen.append(user_id)
-            return 0
+    assert marked.status_code == 200
+    assert marked.json() == {"marked_read": 1}
+    assert alice.get(f"/api/v1/notifications/{ALICE}/unread_count").json() == {"unread": 0}
+    assert bob.get(f"/api/v1/notifications/{BOB}/unread_count").json() == {"unread": 1}
 
-    monkeypatch.setattr(notifications_module, "_get_inmem", lambda: DummyEngine())
 
-    alice.post(f"/api/v1/notifications/{BOB}/read_all")
-
-    assert seen == [ALICE]
+def _send_notification(client: TestClient, title: str):
+    return client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": title, "alert_body": "Body"},
+            "channels": ["in_app"],
+        },
+    )
 
 
 # ─── Personalisation ─────────────────────────────────────────────────

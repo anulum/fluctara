@@ -9,7 +9,43 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import notifications
+from fluctara.db import engine as engine_mod
+from fluctara.platform import user_store_provider as provider
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture
+def isolated_notification_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """Create an authenticated client backed by isolated notification storage."""
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    app_db = tmp_path / "app.db"
+    auth_db = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    provider.reset_user_store()
+    notifications._inmem = None
+    engine_mod.init_db(f"sqlite:///{app_db}")
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    try:
+        yield client
+    finally:
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+        provider.reset_user_store()
+        notifications._inmem = None
 
 
 def test_analytics_goals_are_token_scoped(client):
@@ -85,31 +121,27 @@ def test_billing_tier_supports_explicit_user_path(client):
     assert response.json()["tier"] == "FREE"
 
 
-def test_notifications_support_explicit_user_paths(client, monkeypatch):
-    import fluctara.api.v1.notifications as notifications_module
+def test_notifications_support_explicit_user_paths(
+    isolated_notification_client: TestClient,
+) -> None:
+    for title in ("One", "Two", "Three"):
+        created = isolated_notification_client.post(
+            "/api/v1/notifications/send",
+            json={
+                "template_id": "system_alert",
+                "context": {"alert_title": title, "alert_body": "Body"},
+                "channels": ["in_app"],
+            },
+        )
+        assert created.status_code == 200, created.text
 
-    captured: dict[str, tuple[str, ...]] = {}
-
-    class DummyEngine:
-        def unread_count(self, user_id: str) -> int:
-            captured["unread"] = (user_id,)
-            return 3
-
-        def mark_all_read(self, user_id: str) -> int:
-            captured["read_all"] = (user_id,)
-            return 3
-
-    monkeypatch.setattr(notifications_module, "_inmem", DummyEngine())
-
-    unread = client.get("/api/v1/notifications/compat_notify/unread_count")
+    unread = isolated_notification_client.get("/api/v1/notifications/compat_notify/unread_count")
     assert unread.status_code == 200
     assert unread.json()["unread"] == 3
-    assert captured["unread"] == ("test_user",)
 
-    read_all = client.post("/api/v1/notifications/compat_notify/read_all")
+    read_all = isolated_notification_client.post("/api/v1/notifications/compat_notify/read_all")
     assert read_all.status_code == 200
     assert read_all.json()["marked_read"] == 3
-    assert captured["read_all"] == ("test_user",)
 
 
 def test_community_profile_patch_supports_explicit_user_path(client):
