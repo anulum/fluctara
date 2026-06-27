@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.billing.engine import BillingEngine, BillingProviderError
+from fluctara.billing.engine import BillingEngine, BillingProviderError, Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
@@ -39,6 +39,38 @@ def _billing_notification_flow() -> BillingNotificationFlow:
         mail_store=get_mail_store(),
         mail_service=get_mail_service(),
     )
+
+
+def _subscription_snapshot(record: dict[str, Any]) -> Subscription | None:
+    """Normalize a billing subscription record to the bounded mail snapshot."""
+    subscription_id = _string_field(record, "subscription_id")
+    if not subscription_id:
+        return None
+    return Subscription(
+        subscription_id=subscription_id,
+        user_id=_string_field(record, "user_id"),
+        tier=_string_field(record, "tier"),
+        status=_string_field(record, "status", "active"),
+        interval=_string_field(record, "interval", "monthly"),
+        current_period_start=_string_field(record, "current_period_start"),
+        current_period_end=_string_field(record, "current_period_end"),
+        stripe_subscription_id=_optional_string_field(record, "stripe_subscription_id"),
+        stripe_customer_id=_optional_string_field(record, "stripe_customer_id"),
+        created_at=_string_field(record, "created_at"),
+        canceled_at=_optional_string_field(record, "canceled_at"),
+    )
+
+
+def _string_field(record: dict[str, Any], key: str, default: str = "") -> str:
+    """Return a string field from a provider/local record or a safe default."""
+    value = record.get(key, default)
+    return value if isinstance(value, str) else default
+
+
+def _optional_string_field(record: dict[str, Any], key: str) -> str | None:
+    """Return an optional string field from a provider/local record."""
+    value = record.get(key)
+    return value if isinstance(value, str) else None
 
 
 class CheckoutRequest(BaseModel):
@@ -124,9 +156,18 @@ async def cancel_subscription(user_id: str = Depends(get_current_user_id)) -> An
     """Cancel the caller's active subscription."""
     engine = _get_engine()
     try:
+        existing_subscription = engine.get_subscription(user_id)
         ok = engine.cancel_subscription(user_id)
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if ok and existing_subscription is not None:
+        user = get_user_store().get_user(user_id)
+        snapshot = _subscription_snapshot(existing_subscription)
+        if user is not None and snapshot is not None:
+            _billing_notification_flow().queue_subscription_cancelled(
+                user=user,
+                subscription=snapshot,
+            )
     return {"ok": ok}
 
 

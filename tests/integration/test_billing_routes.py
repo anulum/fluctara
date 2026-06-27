@@ -225,6 +225,115 @@ def test_checkout_completion_queues_subscription_active_notice(
     reset_mail_provider(close_store=True)
 
 
+def test_subscription_cancel_queues_subscription_cancelled_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Subscription cancellation queues billing mail through real routes."""
+    auth_db = tmp_path / "auth" / "auth.db"
+    billing_db = tmp_path / "billing" / "billing.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    mail_db.parent.mkdir(parents=True)
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+
+    user = get_user_store().create_user("cancel-billing@test.io", "Billing User", "supersecret1")
+    client = TestClient(create_app(), base_url="https://testserver")
+    client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+
+    session_id = _create_checkout(client, tier="PREMIUM", interval="monthly").json()["session_id"]
+    completed = _complete(client, session_id)
+    canceled = client.post("/api/v1/billing/subscription/cancel")
+
+    assert completed.status_code == 200
+    assert canceled.status_code == 200
+    assert canceled.json()["ok"] is True
+    with sqlite3.connect(mail_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT template_key, class, status, metadata_json
+            FROM mail_outbox
+            WHERE to_email = ?
+            ORDER BY rowid
+            """,
+            ("cancel-billing@test.io",),
+        ).fetchall()
+    assert [row[0] for row in rows] == [
+        "billing.checkout_created",
+        "billing.subscription_active",
+        "billing.subscription_cancelled",
+    ]
+    metadata = json.loads(cast(str, rows[2][3]))
+    assert rows[2][1] == "billing"
+    assert rows[2][2] == "queued"
+    assert metadata["flow"] == "billing"
+    assert metadata["event"] == "subscription_cancelled"
+    assert metadata["tier"] == "PREMIUM"
+    assert metadata["interval"] == "monthly"
+    assert metadata["contains_marketing"] is False
+    assert metadata["subscription_id"] == completed.json()["subscription_id"]
+    assert "url" not in metadata
+    assert "invoice" not in metadata
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+class _MalformedSubscriptionCancelBillingEngine:
+    """BillingEngine stand-in for malformed pre-cancel subscription context."""
+
+    def get_subscription(self, user_id: str) -> dict[str, object]:
+        """Return a subscription-like record without a usable subscription ID."""
+        return {
+            "user_id": user_id,
+            "tier": "PRO",
+            "status": "active",
+            "interval": "monthly",
+        }
+
+    def cancel_subscription(self, _: str) -> bool:
+        """Simulate a successful provider cancellation."""
+        return True
+
+
+def test_subscription_cancel_skips_notice_for_unusable_subscription_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Cancellation never queues mail when the pre-cancel snapshot is unusable."""
+    auth_db = tmp_path / "auth" / "auth.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+    user = get_user_store().create_user(
+        "malformed-cancel@test.io",
+        "Billing User",
+        "supersecret1",
+    )
+    billing_mod._engine = cast(BillingEngine, _MalformedSubscriptionCancelBillingEngine())
+    client = TestClient(create_app(), base_url="https://testserver")
+    client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+
+    canceled = client.post("/api/v1/billing/subscription/cancel")
+
+    assert canceled.status_code == 200
+    assert canceled.json()["ok"] is True
+    assert not mail_db.exists()
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
 class _ProviderFailureBillingEngine:
     """BillingEngine stand-in for route-level provider failure mapping."""
 

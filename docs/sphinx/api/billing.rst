@@ -9,11 +9,12 @@ The billing API manages subscription checkout, lifecycle, invoices, durable
 granted-access entitlements, and provider webhook integration. Checkout
 sessions, local subscriptions, invoices, grants, and webhook event ledgers are
 stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
-For real account rows, checkout creation and local subscription activation also
-queue mandatory ``billing.checkout_created`` and
-``billing.subscription_active`` notices in the durable mail outbox selected by
-``FLUCTARA_MAIL_DB_PATH``. Delivery remains sink-safe unless the separate mail
-transport readiness gates enable real sending.
+For real account rows, checkout creation, local subscription activation, and
+successful cancellation also queue mandatory ``billing.checkout_created``,
+``billing.subscription_active``, and ``billing.subscription_cancelled`` notices
+in the durable mail outbox selected by ``FLUCTARA_MAIL_DB_PATH``. Delivery
+remains sink-safe unless the separate mail transport readiness gates enable real
+sending.
 
 It operates in three modes:
 
@@ -135,7 +136,10 @@ Subscriptions
      - ``/subscription/cancel``
      - ---
      - Cancel an active subscription. Returns ``{"ok": true}`` on
-       success, ``{"ok": false}`` if no active subscription found.
+       success, ``{"ok": false}`` if no active subscription found. When a
+       stored account row exists, a successful cancellation queues
+       ``billing.subscription_cancelled`` using only bounded subscription
+       metadata captured before cancellation.
    * - GET
      - ``/tier``
      - ---
