@@ -24,7 +24,7 @@ def _ws_url(path: str) -> str:
     return f"{path}?token={_token}"
 
 
-def _fresh_client():
+def _fresh_client() -> TestClient:
     global _app, _token
     if _app is None:
         _app = create_app()
@@ -35,23 +35,23 @@ def _fresh_client():
     return c
 
 
-def test_ws_notifications_subscribe():
+def test_ws_notifications_subscribe() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u1"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         resp = ws.receive_json()
         assert resp["type"] == "subscribed"
-        assert resp["user_id"] == "u1"
+        assert resp["user_id"] == "test"
         assert "unread_count" in resp
 
 
-def test_ws_notifications_subscribe_requires_user_id():
+def test_ws_notifications_subscribe_requires_user_id() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "subscribe"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
 
 
-def test_ws_notifications_list_without_subscribe():
+def test_ws_notifications_list_without_subscribe() -> None:
     """Auth sets user_id, so list works without explicit subscribe."""
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "list"})
@@ -59,9 +59,9 @@ def test_ws_notifications_list_without_subscribe():
         assert resp["type"] == "notifications"
 
 
-def test_ws_notifications_send_and_list():
+def test_ws_notifications_send_and_list() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u2"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         ws.receive_json()
 
         ws.send_json(
@@ -86,9 +86,9 @@ def test_ws_notifications_send_and_list():
         assert len(resp["items"]) >= 1
 
 
-def test_ws_notifications_mark_read():
+def test_ws_notifications_mark_read() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u3"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         ws.receive_json()
 
         ws.send_json(
@@ -108,9 +108,9 @@ def test_ws_notifications_mark_read():
         assert resp["ok"] is True
 
 
-def test_ws_notifications_mark_all_read():
+def test_ws_notifications_mark_all_read() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u4"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         ws.receive_json()
 
         ws.send_json({"action": "mark_all_read"})
@@ -119,9 +119,9 @@ def test_ws_notifications_mark_all_read():
         assert isinstance(resp["count"], int)
 
 
-def test_ws_notifications_dismiss():
+def test_ws_notifications_dismiss() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u5"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         ws.receive_json()
 
         ws.send_json(
@@ -141,9 +141,9 @@ def test_ws_notifications_dismiss():
         assert resp["ok"] is True
 
 
-def test_ws_notifications_stats():
+def test_ws_notifications_stats() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
-        ws.send_json({"action": "subscribe", "user_id": "u6"})
+        ws.send_json({"action": "subscribe", "user_id": "test"})
         ws.receive_json()
 
         ws.send_json({"action": "stats"})
@@ -152,7 +152,7 @@ def test_ws_notifications_stats():
         assert "total" in resp
 
 
-def test_ws_notifications_unknown_action():
+def test_ws_notifications_unknown_action() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()

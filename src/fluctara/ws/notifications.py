@@ -9,12 +9,16 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.db.engine import get_session
 from fluctara.notifications.engine import NotificationEngine
+from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
+from fluctara.notifications.orm_rules import ORMNotificationRuleStore
+from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -51,8 +55,7 @@ async def notifications_stream(ws: WebSocket) -> None:
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
         return
-    engine = _lazy_engine()
-    user_id: str | None = auth_user_id
+    user_id = auth_user_id
 
     try:
         while True:
@@ -64,11 +67,14 @@ async def notifications_stream(ws: WebSocket) -> None:
                 if not uid:
                     await ws.send_json({"type": "error", "msg": "user_id required"})
                     continue
+                if uid != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
+                    continue
                 if user_id and user_id in _subscribers:
                     _subscribers[user_id].discard(ws)
                 user_id = uid
                 _subscribers.setdefault(user_id, set()).add(ws)
-                unread = engine.unread_count(user_id)
+                unread = _unread_count(user_id)
                 await ws.send_json(
                     {
                         "type": "subscribed",
@@ -78,39 +84,37 @@ async def notifications_stream(ws: WebSocket) -> None:
                 )
 
             elif action == "list":
-                if not user_id:
-                    await ws.send_json({"type": "error", "msg": "not subscribed"})
-                    continue
                 limit = msg.get("limit", 50)
                 status = msg.get("status")
-                items = engine.list_notifications(user_id, limit=limit, status=status)
+                items = _list_notifications(user_id, limit=int(limit), status=status)
                 await ws.send_json({"type": "notifications", "items": items})
 
             elif action == "send":
-                if not user_id:
-                    await ws.send_json({"type": "error", "msg": "not subscribed"})
-                    continue
                 target = msg.get("target_user_id", user_id)
+                if target != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden target_user_id"})
+                    continue
                 template_id = msg.get("template_id", "system_alert")
                 context = msg.get("context", {})
-                notif = engine.send(target, template_id, context)
-                payload = {"type": "notification", "data": asdict(notif)}
+                notif = _send_notification(
+                    target,
+                    str(template_id),
+                    context if isinstance(context, dict) else {},
+                )
+                payload = {"type": "notification", "data": notif}
                 await broadcast_to_user(target, payload)
-                await ws.send_json({"type": "sent", "notification_id": notif.notification_id})
+                await ws.send_json({"type": "sent", "notification_id": notif["notification_id"]})
 
             elif action == "mark_read":
                 nid = msg.get("notification_id")
                 if not nid:
                     await ws.send_json({"type": "error", "msg": "notification_id required"})
                     continue
-                ok = engine.mark_read(nid)
+                ok = _mark_read(str(nid), auth_user_id)
                 await ws.send_json({"type": "marked_read", "ok": ok})
 
             elif action == "mark_all_read":
-                if not user_id:
-                    await ws.send_json({"type": "error", "msg": "not subscribed"})
-                    continue
-                count = engine.mark_all_read(user_id)
+                count = _mark_all_read(user_id)
                 await ws.send_json({"type": "all_read", "count": count})
 
             elif action == "dismiss":
@@ -118,28 +122,22 @@ async def notifications_stream(ws: WebSocket) -> None:
                 if not nid:
                     await ws.send_json({"type": "error", "msg": "notification_id required"})
                     continue
-                ok = engine.dismiss(nid)
+                ok = _dismiss(str(nid), auth_user_id)
                 await ws.send_json({"type": "dismissed", "ok": ok})
 
             elif action == "stats":
-                if not user_id:
-                    await ws.send_json({"type": "error", "msg": "not subscribed"})
-                    continue
-                stats = engine.user_stats(user_id)
+                stats = _stats(user_id)
                 await ws.send_json({"type": "stats", **stats})
 
             elif action == "evaluate_rules":
-                if not user_id:
-                    await ws.send_json({"type": "error", "msg": "not subscribed"})
-                    continue
                 metrics = msg.get("metrics", {})
-                fired = engine.evaluate_rules(user_id, metrics)
+                fired = _evaluate_rules(user_id, metrics if isinstance(metrics, dict) else {})
                 for notif in fired:
                     await broadcast_to_user(
                         user_id,
                         {
                             "type": "notification",
-                            "data": asdict(notif),
+                            "data": notif,
                         },
                     )
                 await ws.send_json(
@@ -159,3 +157,111 @@ async def notifications_stream(ws: WebSocket) -> None:
             _subscribers[user_id].discard(ws)
             if not _subscribers[user_id]:
                 del _subscribers[user_id]
+
+
+def _send_notification(user_id: str, template_id: str, context: dict[str, Any]) -> dict[str, Any]:
+    """Render and persist a WebSocket notification for one authenticated user."""
+    rendered = _lazy_engine().send(user_id, template_id, context)
+    with get_session() as db:
+        ensure_orm_user(db, user_id)
+        preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
+        channels = rendered.channels
+        if preferences is not None:
+            channels = apply_preferences(
+                channels=channels,
+                category=rendered.category,
+                preferences=preferences,
+            )
+        return ORMNotificationEngine(db).send(
+            user_id,
+            rendered.title,
+            rendered.body,
+            channels[0] if channels else "in_app",
+            template_id=rendered.template_id,
+            channels=channels,
+            priority=rendered.priority,
+            category=rendered.category,
+            metadata=rendered.metadata,
+        )
+
+
+def _list_notifications(
+    user_id: str, *, limit: int = 50, status: str | None = None
+) -> list[dict[str, Any]]:
+    """Return durable WebSocket notification rows for one user."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).list_for_user(user_id, limit=limit, status=status)
+
+
+def _unread_count(user_id: str) -> int:
+    """Return the durable unread notification count for one user."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).unread_count(user_id)
+
+
+def _mark_read(notification_id: str, user_id: str) -> bool:
+    """Mark one durable notification read when it belongs to ``user_id``."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).mark_read(notification_id, user_id=user_id)
+
+
+def _mark_all_read(user_id: str) -> int:
+    """Mark all durable delivered notifications read for one user."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).mark_all_read(user_id)
+
+
+def _dismiss(notification_id: str, user_id: str) -> bool:
+    """Dismiss one durable notification when it belongs to ``user_id``."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).dismiss(notification_id, user_id=user_id)
+
+
+def _stats(user_id: str) -> dict[str, int]:
+    """Return durable notification lifecycle counts for one user."""
+    with get_session() as db:
+        return ORMNotificationEngine(db).user_stats(user_id)
+
+
+def _evaluate_rules(user_id: str, metrics: dict[str, Any]) -> list[dict[str, Any]]:
+    """Evaluate durable alert rules and persist fired WebSocket notifications."""
+    numeric_metrics = {
+        key: float(value)
+        for key, value in metrics.items()
+        if isinstance(key, str) and isinstance(value, int | float)
+    }
+    with get_session() as db:
+        ensure_orm_user(db, user_id)
+        rules = ORMNotificationRuleStore(db).evaluate_rules(user_id, numeric_metrics)
+        preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
+        fired: list[dict[str, Any]] = []
+        for rule in rules:
+            rendered = _lazy_engine().send(
+                user_id,
+                rule.template_id,
+                numeric_metrics,
+                rule.channels,
+                rule.priority,
+                "alert",
+            )
+            channels = rendered.channels
+            if preferences is not None:
+                channels = apply_preferences(
+                    channels=channels,
+                    category=rendered.category,
+                    preferences=preferences,
+                )
+            fired.append(
+                ORMNotificationEngine(db).send(
+                    user_id,
+                    rendered.title,
+                    rendered.body,
+                    channels[0] if channels else "in_app",
+                    template_id=rendered.template_id,
+                    channels=channels,
+                    priority=rendered.priority,
+                    category=rendered.category,
+                    metadata=rendered.metadata,
+                )
+            )
+        return fired
