@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Mail bootstrap
-"""Reviewed default mail identities and templates for account verification."""
+"""Reviewed default mail identities and templates for account lifecycle mail."""
 
 from __future__ import annotations
 
@@ -14,14 +14,8 @@ import os
 from fluctara.mail.sqlite_store import SQLiteMailStore
 
 
-def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
-    """Seed the required account-verification sender and template idempotently.
-
-    The seeded template is transactional account mail, approved by code review,
-    and intentionally contains no marketing variables or promotional blocks.
-    Deployment can override sender addresses through environment variables while
-    preserving the same policy-gated outbox contract.
-    """
+def _ensure_no_reply_identity(store: SQLiteMailStore) -> None:
+    """Seed the shared no-reply identity used by transactional account mail."""
     default_from = os.environ.get("FLUCTARA_MAIL_DEFAULT_FROM", "no-reply@fluctara.com")
     reply_to = os.environ.get("FLUCTARA_MAIL_REPLY_TO", "support@fluctara.com")
     store.upsert_identity(
@@ -35,6 +29,17 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
             "active": True,
         }
     )
+
+
+def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the required account-verification sender and template idempotently.
+
+    The seeded template is transactional account mail, approved by code review,
+    and intentionally contains no marketing variables or promotional blocks.
+    Deployment can override sender addresses through environment variables while
+    preserving the same policy-gated outbox contract.
+    """
+    _ensure_no_reply_identity(store)
     store.upsert_template(
         {
             "id": "template-account-email-verification",
@@ -45,6 +50,36 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
             "text_template": "Confirm your account at {verification_url}",
             "html_template": None,
             "required_variables": ["verification_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_account_recovery_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the required password-reset sender and template idempotently.
+
+    Password reset is transactional account mail. The template is intentionally
+    sparse, carries only the single reset URL variable, and remains policy-gated
+    by the durable outbox before any transport can deliver it.
+    """
+    _ensure_no_reply_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-account-password-reset",
+            "key": "account.password_reset",
+            "message_class": "account",
+            "locale": "en",
+            "subject_template": "Reset your Fluctara password",
+            "text_template": (
+                "Reset your Fluctara password at {reset_url}. "
+                "If you did not request this, ignore this message."
+            ),
+            "html_template": None,
+            "required_variables": ["reset_url"],
             "legal_basis": "contract",
             "requires_consent": False,
             "requires_unsubscribe": False,

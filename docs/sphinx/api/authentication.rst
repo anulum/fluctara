@@ -37,6 +37,16 @@ Endpoints
      - ``ResendEmailVerificationRequest``
      - Request another verification email if the account exists and still
        needs verification. The response is intentionally non-enumerating.
+   * - POST
+     - ``/password-reset/request``
+     - ``PasswordResetRequest``
+     - Request a password reset email if the account exists and is verified.
+       The response is intentionally non-enumerating.
+   * - POST
+     - ``/password-reset/confirm``
+     - ``PasswordResetConfirmRequest``
+     - Consume a single-use password reset token, update the password, revoke
+       stored refresh sessions, and clear browser session cookies.
    * - GET
      - ``/me``
      - —
@@ -85,6 +95,24 @@ Request Models
 
    {
      "email": "user@example.com"
+   }
+
+**PasswordResetRequest:**
+
+.. code-block:: json
+
+   {
+     "email": "user@example.com"
+   }
+
+**PasswordResetConfirmRequest:**
+
+.. code-block:: json
+
+   {
+     "email": "user@example.com",
+     "token": "password-reset-token-from-email",
+     "password": "new_secure_password"
    }
 
 **PreferencesRequest:**

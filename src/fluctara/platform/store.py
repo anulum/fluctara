@@ -162,6 +162,18 @@ class UserStore:
             return None
         return self.get_user(user_id)
 
+    def update_password(self, user_id: str, password: str) -> User | None:
+        """Replace a user's password hash and return the updated account."""
+        conn = self._get_conn()
+        cur = conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (hash_password(password), user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        return self.get_user(user_id)
+
     def mark_email_verified(
         self, user_id: str, verified_at: str | None = None
     ) -> User | None:

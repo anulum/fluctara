@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from fluctara.mail.provider import get_mail_service, get_mail_store
+from fluctara.platform.account_recovery_service import AccountRecoveryFlow
 from fluctara.platform.auth import (
     ACCESS_COOKIE,
     ACCESS_TTL_S,
@@ -142,6 +143,20 @@ class ResendEmailVerificationRequest(BaseModel):
     email: str = Field(..., min_length=3)
 
 
+class PasswordResetRequest(BaseModel):
+    """Request body for non-enumerating password reset mail."""
+
+    email: str = Field(..., min_length=3)
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    """Request body for consuming a password reset token."""
+
+    email: str = Field(..., min_length=3)
+    token: str = Field(..., min_length=16)
+    password: str = Field(..., min_length=8)
+
+
 class PreferencesRequest(BaseModel):
     preferences: dict[str, Any]
 
@@ -221,6 +236,16 @@ def _verification_flow() -> EmailVerificationFlow:
     )
 
 
+def _account_recovery_flow() -> AccountRecoveryFlow:
+    """Build the process-wide account recovery flow from provider stores."""
+    return AccountRecoveryFlow(
+        user_store=_lazy_store(),
+        token_store=get_email_verification_store(),
+        mail_store=get_mail_store(),
+        mail_service=get_mail_service(),
+    )
+
+
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest, response: Response) -> Any:
     """Create an unverified account and queue registration confirmation mail."""
@@ -289,6 +314,29 @@ def resend_verification_email(req: ResendEmailVerificationRequest) -> Any:
     """Queue verification mail when needed without revealing account existence."""
     _verification_flow().resend(email=req.email)
     return {"status": "verification_if_needed"}
+
+
+@router.post("/password-reset/request", status_code=202)
+def request_password_reset(req: PasswordResetRequest) -> Any:
+    """Queue password reset mail when safe without revealing account existence."""
+    _account_recovery_flow().request_password_reset(email=req.email)
+    return {"status": "reset_if_needed"}
+
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(req: PasswordResetConfirmRequest, response: Response) -> Any:
+    """Consume a password reset token, rotate the password, and clear sessions."""
+    result = _account_recovery_flow().confirm_password_reset(
+        email=req.email,
+        raw_token=req.token,
+        new_password=req.password,
+    )
+    if result is None:
+        raise HTTPException(400, "Invalid or expired password reset token") from None
+    _refresh_store().revoke_user(result.user.id)
+    _clear_session_cookies(response)
+    # Response field name, not a secret.
+    return {"password_reset": True}  # nosec B105
 
 
 @router.post("/refresh")
