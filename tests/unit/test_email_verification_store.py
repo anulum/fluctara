@@ -71,18 +71,24 @@ def test_consume_token_is_single_use_and_invalidates_siblings(tmp_path: Path) ->
 
     assert consumed is not None
     assert consumed.id == first.id
-    assert store.consume(
-        raw_token=first.raw_token,
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-    ) is None
-    assert store.consume(
-        raw_token=second.raw_token,
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-    ) is None
+    assert (
+        store.consume(
+            raw_token=first.raw_token,
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+        )
+        is None
+    )
+    assert (
+        store.consume(
+            raw_token=second.raw_token,
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+        )
+        is None
+    )
     events = store.list_events(first.id)
     assert [event["event_type"] for event in events] == ["issued", "consumed"]
     assert store.list_events(second.id)[-1]["event_type"] == "invalidated"
@@ -99,24 +105,33 @@ def test_wrong_context_and_expired_tokens_do_not_consume(tmp_path: Path) -> None
         expires_at=datetime.now(UTC) - timedelta(seconds=1),
     )
 
-    assert store.consume(
-        raw_token=issued.raw_token,
-        user_id="user-1",
-        email="other@example.test",
-        purpose="registration",
-    ) is None
-    assert store.consume(
-        raw_token=issued.raw_token,
-        user_id="user-1",
-        email="user@example.test",
-        purpose="password_reset",
-    ) is None
-    assert store.consume(
-        raw_token=expired.raw_token,
-        user_id="user-2",
-        email="expired@example.test",
-        purpose="registration",
-    ) is None
+    assert (
+        store.consume(
+            raw_token=issued.raw_token,
+            user_id="user-1",
+            email="other@example.test",
+            purpose="registration",
+        )
+        is None
+    )
+    assert (
+        store.consume(
+            raw_token=issued.raw_token,
+            user_id="user-1",
+            email="user@example.test",
+            purpose="password_reset",
+        )
+        is None
+    )
+    assert (
+        store.consume(
+            raw_token=expired.raw_token,
+            user_id="user-2",
+            email="expired@example.test",
+            purpose="registration",
+        )
+        is None
+    )
     assert store.list_events(issued.id)[-1]["event_type"] == "context_mismatch"
     assert store.list_events(expired.id)[-1]["event_type"] == "expired"
     store.close()
@@ -126,18 +141,24 @@ def test_unknown_token_and_wrong_user_do_not_consume(tmp_path: Path) -> None:
     store = EmailVerificationStore(db_path=tmp_path / "auth.db")
     issued = store.issue(user_id="user-1", email="user@example.test", purpose="registration")
 
-    assert store.consume(
-        raw_token="unknown-token",
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-    ) is None
-    assert store.consume(
-        raw_token=issued.raw_token,
-        user_id="user-2",
-        email="user@example.test",
-        purpose="registration",
-    ) is None
+    assert (
+        store.consume(
+            raw_token="unknown-token",
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+        )
+        is None
+    )
+    assert (
+        store.consume(
+            raw_token=issued.raw_token,
+            user_id="user-2",
+            email="user@example.test",
+            purpose="registration",
+        )
+        is None
+    )
     assert store.list_events(issued.id)[-1]["event_type"] == "context_mismatch"
     store.close()
 
@@ -170,24 +191,33 @@ def test_recent_issue_and_issue_count_support_resend_throttling(tmp_path: Path) 
     since_before = datetime.fromisoformat(issued.created_at) - timedelta(seconds=1)
     since_after = datetime.fromisoformat(issued.created_at) + timedelta(seconds=1)
 
-    assert store.has_recent_issue(
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-        since=since_before,
-    ) is True
-    assert store.has_recent_issue(
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-        since=since_after,
-    ) is False
-    assert store.issue_count_since(
-        user_id="user-1",
-        email="user@example.test",
-        purpose="registration",
-        since=since_before,
-    ) == 1
+    assert (
+        store.has_recent_issue(
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+            since=since_before,
+        )
+        is True
+    )
+    assert (
+        store.has_recent_issue(
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+            since=since_after,
+        )
+        is False
+    )
+    assert (
+        store.issue_count_since(
+            user_id="user-1",
+            email="user@example.test",
+            purpose="registration",
+            since=since_before,
+        )
+        == 1
+    )
     store.close()
 
 

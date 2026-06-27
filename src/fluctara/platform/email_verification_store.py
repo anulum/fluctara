@@ -332,8 +332,10 @@ class EmailVerificationStore:
     ) -> bool:
         """Return whether a matching unconsumed token was issued after ``since``."""
         normalised_since = _normalise_datetime(since).isoformat()
-        row = self._conn().execute(
-            """
+        row = (
+            self._conn()
+            .execute(
+                """
             SELECT id
             FROM email_verification_tokens
             WHERE user_id = ?
@@ -343,8 +345,10 @@ class EmailVerificationStore:
               AND created_at >= ?
             LIMIT 1
             """,
-            (user_id, _normalise_email(email), purpose, normalised_since),
-        ).fetchone()
+                (user_id, _normalise_email(email), purpose, normalised_since),
+            )
+            .fetchone()
+        )
         return row is not None
 
     def issue_count_since(
@@ -357,8 +361,10 @@ class EmailVerificationStore:
     ) -> int:
         """Count matching tokens issued after ``since`` for resend throttling."""
         normalised_since = _normalise_datetime(since).isoformat()
-        row = self._conn().execute(
-            """
+        row = (
+            self._conn()
+            .execute(
+                """
             SELECT COUNT(*)
             FROM email_verification_tokens
             WHERE user_id = ?
@@ -366,8 +372,10 @@ class EmailVerificationStore:
               AND purpose = ?
               AND created_at >= ?
             """,
-            (user_id, _normalise_email(email), purpose, normalised_since),
-        ).fetchone()
+                (user_id, _normalise_email(email), purpose, normalised_since),
+            )
+            .fetchone()
+        )
         return int(row[0])
 
     def close(self) -> None:

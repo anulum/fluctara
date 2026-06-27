@@ -74,9 +74,8 @@ class MailPolicy:
         if request.message_class in REQUIRED_MESSAGE_CLASSES and sender_role == "updates":
             raise MailPolicyViolation("required account/security mail cannot use marketing sender")
 
-        if (
-            request.message_class in REQUIRED_MESSAGE_CLASSES
-            and _contains_marketing_marker(request)
+        if request.message_class in REQUIRED_MESSAGE_CLASSES and _contains_marketing_marker(
+            request
         ):
             raise MailPolicyViolation(
                 "required account/security mail cannot contain marketing content"

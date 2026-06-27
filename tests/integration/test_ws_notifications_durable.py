@@ -73,9 +73,7 @@ def test_broadcast_to_user_removes_dead_subscribers() -> None:
     """Broadcast cleanup removes sockets that fail during send."""
     ws_notifications._subscribers["dead_user"] = {cast(WebSocket, _DeadSocket())}
 
-    sent = asyncio.run(
-        ws_notifications.broadcast_to_user("dead_user", {"type": "notification"})
-    )
+    sent = asyncio.run(ws_notifications.broadcast_to_user("dead_user", {"type": "notification"}))
 
     assert sent == 0
     assert ws_notifications._subscribers["dead_user"] == set()

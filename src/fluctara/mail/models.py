@@ -27,9 +27,7 @@ MessageClass: TypeAlias = Literal[
 REQUIRED_MESSAGE_CLASSES: frozenset[MessageClass] = frozenset(
     {"security", "account", "billing", "product_notice", "operational"}
 )
-OPTIONAL_MESSAGE_CLASSES: frozenset[MessageClass] = frozenset(
-    {"digest", "research", "marketing"}
-)
+OPTIONAL_MESSAGE_CLASSES: frozenset[MessageClass] = frozenset({"digest", "research", "marketing"})
 
 
 @dataclass(frozen=True)

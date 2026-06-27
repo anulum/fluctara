@@ -206,24 +206,20 @@ def _row_to_dict(row: NotifORM) -> dict[str, Any]:
 
 _ADDITIVE_NOTIFICATION_COLUMNS = {
     "template_id": (
-        "ALTER TABLE notifications ADD COLUMN "
-        "template_id VARCHAR(128) NOT NULL DEFAULT ''"
+        "ALTER TABLE notifications ADD COLUMN template_id VARCHAR(128) NOT NULL DEFAULT ''"
     ),
     "channels_json": (
         "ALTER TABLE notifications ADD COLUMN "
         """channels_json TEXT NOT NULL DEFAULT '["in_app"]'"""
     ),
     "priority": (
-        "ALTER TABLE notifications ADD COLUMN "
-        "priority VARCHAR(32) NOT NULL DEFAULT 'normal'"
+        "ALTER TABLE notifications ADD COLUMN priority VARCHAR(32) NOT NULL DEFAULT 'normal'"
     ),
     "status": (
-        "ALTER TABLE notifications ADD COLUMN "
-        "status VARCHAR(32) NOT NULL DEFAULT 'delivered'"
+        "ALTER TABLE notifications ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'delivered'"
     ),
     "category": (
-        "ALTER TABLE notifications ADD COLUMN "
-        "category VARCHAR(64) NOT NULL DEFAULT 'system'"
+        "ALTER TABLE notifications ADD COLUMN category VARCHAR(64) NOT NULL DEFAULT 'system'"
     ),
     "metadata_json": (
         "ALTER TABLE notifications ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"

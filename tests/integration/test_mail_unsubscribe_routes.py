@@ -101,9 +101,7 @@ def test_unsubscribe_route_withdraws_optional_mail_and_suppresses_scope(
             ("mail-unsubscribe@test.io",),
         ).fetchall()
 
-    assert [
-        (row[0], bool(row[1]), row[2], row[3] is not None) for row in consent_rows
-    ] == [
+    assert [(row[0], bool(row[1]), row[2], row[3] is not None) for row in consent_rows] == [
         ("marketing", True, "authenticated_preferences", False),
         ("marketing", False, "authenticated_unsubscribe", True),
     ]
@@ -178,9 +176,7 @@ def test_public_unsubscribe_link_requires_no_auth_and_suppresses_optional_mail(
             """,
             (issued.id,),
         ).fetchone()
-    assert [
-        (row[0], bool(row[1]), row[2], row[3] is not None) for row in consent_rows
-    ] == [
+    assert [(row[0], bool(row[1]), row[2], row[3] is not None) for row in consent_rows] == [
         ("digest", True, "authenticated_preferences", False),
         ("digest", False, "public_unsubscribe_link", True),
     ]

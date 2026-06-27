@@ -190,10 +190,13 @@ def test_password_reset_request_applies_hourly_cap(
     old_recent_cutoff = (datetime.now(UTC) - timedelta(minutes=30)).isoformat()
 
     for _ in range(3):
-        assert client.post(
-            "/api/v1/auth/password-reset/request",
-            json={"email": "cap-reset@example.test"},
-        ).status_code == 202
+        assert (
+            client.post(
+                "/api/v1/auth/password-reset/request",
+                json={"email": "cap-reset@example.test"},
+            ).status_code
+            == 202
+        )
         with sqlite3.connect(auth_db) as conn:
             conn.execute(
                 "UPDATE email_verification_tokens SET created_at = ?",
@@ -301,10 +304,13 @@ def test_password_reset_confirmation_rejects_context_mismatch(
         lambda _size: "owned-password-reset-token",
     )
 
-    assert client.post(
-        "/api/v1/auth/password-reset/request",
-        json={"email": "owner@example.test"},
-    ).status_code == 202
+    assert (
+        client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": "owner@example.test"},
+        ).status_code
+        == 202
+    )
     mismatch = client.post(
         "/api/v1/auth/password-reset/confirm",
         json={
@@ -315,10 +321,13 @@ def test_password_reset_confirmation_rejects_context_mismatch(
     )
 
     assert mismatch.status_code == 400
-    assert client.post(
-        "/api/v1/auth/login",
-        json={"email": "owner@example.test", "password": "oldsecret1"},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "owner@example.test", "password": "oldsecret1"},
+        ).status_code
+        == 200
+    )
     with sqlite3.connect(auth_db) as conn:
         event = conn.execute(
             """

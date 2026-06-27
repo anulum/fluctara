@@ -641,8 +641,7 @@ class SQLiteMailStore:
 
     def _ensure_mail_outbox_body_columns_locked(self) -> None:
         columns = {
-            str(row[1])
-            for row in self._conn.execute("PRAGMA table_info(mail_outbox)").fetchall()
+            str(row[1]) for row in self._conn.execute("PRAGMA table_info(mail_outbox)").fetchall()
         }
         if "text_body" not in columns:
             self._conn.execute("ALTER TABLE mail_outbox ADD COLUMN text_body TEXT")

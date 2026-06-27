@@ -174,9 +174,7 @@ class UserStore:
             return None
         return self.get_user(user_id)
 
-    def mark_email_verified(
-        self, user_id: str, verified_at: str | None = None
-    ) -> User | None:
+    def mark_email_verified(self, user_id: str, verified_at: str | None = None) -> User | None:
         """Mark a user email as verified and return the updated account."""
         timestamp = verified_at or datetime.now(UTC).isoformat()
         conn = self._get_conn()

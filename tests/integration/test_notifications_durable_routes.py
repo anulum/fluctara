@@ -90,9 +90,12 @@ def test_send_list_unread_and_mark_read_are_durable(durable_client: TestClient) 
     assert marked.status_code == 200
     assert marked.json() == {"read": True}
     assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 0}
-    assert durable_client.get("/api/v1/notifications", params={"status": "read"}).json()[
-        "notifications"
-    ][0]["status"] == "read"
+    assert (
+        durable_client.get("/api/v1/notifications", params={"status": "read"}).json()[
+            "notifications"
+        ][0]["status"]
+        == "read"
+    )
 
 
 def test_read_and_dismiss_are_scoped_to_current_user(durable_client: TestClient) -> None:

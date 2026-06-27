@@ -227,10 +227,13 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
                 (old_recent_cutoff,),
             )
             conn.commit()
-        assert client.post(
-            "/api/v1/auth/email/resend-verification",
-            json={"email": "cap@example.test"},
-        ).status_code == 202
+        assert (
+            client.post(
+                "/api/v1/auth/email/resend-verification",
+                json={"email": "cap@example.test"},
+            ).status_code
+            == 202
+        )
 
     with sqlite3.connect(auth_db) as conn:
         conn.execute(
@@ -256,10 +259,13 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
         json={"email": "cap@example.test", "token": "first-token-value-long"},
     )
     assert verified.status_code == 200
-    assert client.post(
-        "/api/v1/auth/email/resend-verification",
-        json={"email": "cap@example.test"},
-    ).status_code == 202
+    assert (
+        client.post(
+            "/api/v1/auth/email/resend-verification",
+            json={"email": "cap@example.test"},
+        ).status_code
+        == 202
+    )
     with sqlite3.connect(mail_db) as conn:
         verified_rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",

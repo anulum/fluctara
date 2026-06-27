@@ -88,9 +88,7 @@ def test_list_policies_is_user_scoped(db: Session) -> None:
         stages=[{"after_minutes": 10, "channels": ["push"]}],
     )
 
-    assert [policy["policy_id"] for policy in store.list_policies(owner.id)] == [
-        created.policy_id
-    ]
+    assert [policy["policy_id"] for policy in store.list_policies(owner.id)] == [created.policy_id]
     assert store.list_policies(other.id) == []
 
 
