@@ -13,6 +13,7 @@ import os
 from typing import Any
 
 from fluctara.mail.bootstrap import (
+    ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
     ensure_security_password_changed_mail_contract,
 )
@@ -129,6 +130,50 @@ class SecurityNotificationFlow:
             template_key="security.mfa_disabled",
             event_id=event_id,
             transition="disabled",
+        )
+
+    def queue_login_alert(
+        self,
+        *,
+        user: User,
+        event_id: str,
+        mfa_satisfied: bool,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after a real login session is issued.
+
+        Parameters
+        ----------
+        user:
+            Account that received a new authenticated session.
+        event_id:
+            Stable login event identifier used for outbox idempotency.
+        mfa_satisfied:
+            Whether the issued session followed successful MFA verification.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_security_login_alert_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="security.login_alert",
+                message_class="security",
+                sender_role="security",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"support_email": _support_email()},
+                idempotency_key=f"security.login_alert:{event_id}",
+                metadata={
+                    "flow": "account_security",
+                    "event": "login_session_issued",
+                    "event_id": event_id,
+                    "mfa_satisfied": mfa_satisfied,
+                    "contains_marketing": False,
+                },
+            )
         )
 
     def _queue_mfa_transition(

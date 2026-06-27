@@ -121,7 +121,11 @@ def test_register_requires_verification_without_session_cookies(client: TestClie
     assert "max-age=0" in set_cookie.lower()
 
 
-def test_login_sets_httponly_session_cookies_for_verified_user(client: TestClient) -> None:
+def test_login_sets_httponly_session_cookies_and_queues_login_alert(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    _auth_db, mail_db = auth_mail_db_paths
     _create_verified_user()
     response = _login_response(client)
     body = response.json()
@@ -132,6 +136,9 @@ def test_login_sets_httponly_session_cookies_for_verified_user(client: TestClien
     assert "httponly" in set_cookie.lower()
     assert "samesite=strict" in set_cookie.lower()
     assert body["token"] and body["csrf"]
+    assert [row[0] for row in _outbox_security_notices(mail_db, "cookie@test.io")] == [
+        "security.login_alert"
+    ]
 
 
 def test_cookie_authenticates_a_get(client: TestClient) -> None:
@@ -204,9 +211,20 @@ def _enable_mfa(client: TestClient) -> tuple[str, list[str]]:
     return secret, body["recovery_codes"]
 
 
-def test_enable_mfa_then_login_needs_the_second_factor(client: TestClient) -> None:
+def test_enable_mfa_then_login_needs_the_second_factor(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    _auth_db, mail_db = auth_mail_db_paths
     secret, _ = _enable_mfa(client)
     assert client.get("/api/v1/auth/mfa/status").json()["enabled"] is True
+    expected_before_challenge = [
+        "security.login_alert",
+        "security.mfa_enabled",
+    ]
+    assert [row[0] for row in _outbox_security_notices(mail_db, "mfa@test.io")] == (
+        expected_before_challenge
+    )
     client.post("/api/v1/auth/logout")
 
     # Password alone now yields a challenge, not a session.
@@ -217,11 +235,18 @@ def test_enable_mfa_then_login_needs_the_second_factor(client: TestClient) -> No
     assert r.json() == {"mfa_required": True}
     assert MFA_COOKIE in client.cookies
     assert client.get("/api/v1/auth/me").status_code == 401  # no real session yet
+    assert [row[0] for row in _outbox_security_notices(mail_db, "mfa@test.io")] == (
+        expected_before_challenge
+    )
 
     # The TOTP code completes the login and issues the session.
     v = client.post("/api/v1/auth/mfa/verify", json={"code": pyotp.TOTP(secret).now()})
     assert v.status_code == 200
     assert client.get("/api/v1/auth/me").status_code == 200
+    assert [row[0] for row in _outbox_security_notices(mail_db, "mfa@test.io")] == [
+        *expected_before_challenge,
+        "security.login_alert",
+    ]
 
 
 def test_a_recovery_code_completes_login_and_is_single_use(client: TestClient) -> None:
@@ -258,18 +283,22 @@ def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
     _auth_db, mail_db = auth_mail_db_paths
     secret, _ = _enable_mfa(client)
     enabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
-    assert [row[0] for row in enabled_notices] == ["security.mfa_enabled"]
-    assert enabled_notices[0][1:3] == ("security", "queued")
+    assert [row[0] for row in enabled_notices] == [
+        "security.login_alert",
+        "security.mfa_enabled",
+    ]
+    assert enabled_notices[1][1:3] == ("security", "queued")
 
     assert client.post(
         "/api/v1/auth/mfa/disable", json={"code": pyotp.TOTP(secret).now()}
     ).json() == {"enabled": False}
     disabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
     assert [row[0] for row in disabled_notices] == [
+        "security.login_alert",
         "security.mfa_enabled",
         "security.mfa_disabled",
     ]
-    assert disabled_notices[1][1:3] == ("security", "queued")
+    assert disabled_notices[2][1:3] == ("security", "queued")
     client.post("/api/v1/auth/logout")
     # Password alone logs in again (no challenge).
     r = client.post(
@@ -278,6 +307,12 @@ def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
     )
     assert "mfa_required" not in r.json()
     assert ACCESS_COOKIE in client.cookies
+    assert [row[0] for row in _outbox_security_notices(mail_db, "mfa@test.io")] == [
+        "security.login_alert",
+        "security.mfa_enabled",
+        "security.mfa_disabled",
+        "security.login_alert",
+    ]
 
 
 def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:

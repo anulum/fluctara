@@ -280,10 +280,12 @@ def test_password_reset_confirmation_changes_password_revokes_sessions_and_queue
             ("confirm@example.test",),
         ).fetchall()
     assert [row[0] for row in notices] == [
+        "security.login_alert",
         "account.password_reset",
         "security.password_changed",
+        "security.login_alert",
     ]
-    assert notices[1][1:3] == ("security", "queued")
+    assert notices[2][1:3] == ("security", "queued")
     assert "known-password-reset-token" not in str(notices)
 
 

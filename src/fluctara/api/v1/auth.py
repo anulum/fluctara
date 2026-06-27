@@ -18,6 +18,7 @@ the response body for them.
 from __future__ import annotations
 
 import secrets
+import uuid
 from typing import Any
 
 import pyotp
@@ -41,6 +42,7 @@ from fluctara.platform.auth import (
 from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
+from fluctara.platform.models import User
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.security_notification_service import SecurityNotificationFlow
 from fluctara.platform.store import UserStore
@@ -255,6 +257,25 @@ def _security_notification_flow() -> SecurityNotificationFlow:
     )
 
 
+def _security_event_id() -> str:
+    return uuid.uuid4().hex
+
+
+def _issue_session_with_login_alert(
+    response: Response,
+    user: User,
+    *,
+    mfa_satisfied: bool,
+) -> dict[str, Any]:
+    session = _issue_session(response, user.id)
+    _security_notification_flow().queue_login_alert(
+        user=user,
+        event_id=_security_event_id(),
+        mfa_satisfied=mfa_satisfied,
+    )
+    return session
+
+
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest, response: Response) -> Any:
     """Create an unverified account and queue registration confirmation mail."""
@@ -307,7 +328,10 @@ def login(req: LoginRequest, response: Response) -> Any:
     if _mfa().is_enabled(user.id):
         _set_mfa_cookie(response, user.id)
         return {"mfa_required": True}
-    return {**_issue_session(response, user.id), "user": _user_dict(user)}
+    return {
+        **_issue_session_with_login_alert(response, user, mfa_satisfied=False),
+        "user": _user_dict(user),
+    }
 
 
 @router.post("/email/verify")
@@ -479,7 +503,7 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
     _mfa().confirm_enrollment(user_id, recovery)
     _security_notification_flow().queue_mfa_enabled(
         user=user,
-        event_id=secrets.token_urlsafe(16),
+        event_id=_security_event_id(),
     )
     return {"enabled": True, "recovery_codes": recovery}
 
@@ -502,7 +526,10 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
     user = store.get_user(user_id)
     if user is None:
         raise HTTPException(404, "User not found") from None
-    return {**_issue_session(response, user_id), "user": _user_dict(user)}
+    return {
+        **_issue_session_with_login_alert(response, user, mfa_satisfied=True),
+        "user": _user_dict(user),
+    }
 
 
 @router.post("/mfa/disable")
@@ -521,6 +548,6 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
     _mfa().disable(user_id)
     _security_notification_flow().queue_mfa_disabled(
         user=user,
-        event_id=secrets.token_urlsafe(16),
+        event_id=_security_event_id(),
     )
     return {"enabled": False}

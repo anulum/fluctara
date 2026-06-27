@@ -155,6 +155,36 @@ def ensure_security_mfa_mail_contracts(store: SQLiteMailStore) -> None:
     )
 
 
+def ensure_security_login_alert_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the required successful-login alert sender and template.
+
+    Login alerts are mandatory security mail. They deliberately avoid embedding
+    IP addresses, user agents, device fingerprints, or location claims until a
+    reviewed privacy/risk policy defines those fields.
+    """
+    _ensure_security_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-security-login-alert",
+            "key": "security.login_alert",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "New Fluctara sign-in",
+            "text_template": (
+                "Your Fluctara account was signed in. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_account_recovery_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required password-reset sender and template idempotently.
 

@@ -26,7 +26,9 @@ Endpoints
      - ``LoginRequest``
      - Authenticate a verified account with email and password. Returns
        JWT access token and refresh token, or ``email_verification_required``
-       when the password is correct but the account email is unverified.
+       when the password is correct but the account email is unverified. A
+       successful session issuance queues a mandatory login-alert security
+       notice.
    * - POST
      - ``/email/verify``
      - ``EmailVerificationRequest``
@@ -71,7 +73,8 @@ Endpoints
      - ``/mfa/verify``
      - ``MFACodeRequest``
      - Complete the second login step with a TOTP or recovery code and issue
-       the normal browser/API session.
+       the normal browser/API session. The password-only MFA challenge does
+       not queue a login alert; this final session issuance does.
    * - POST
      - ``/mfa/disable``
      - ``MFACodeRequest``
