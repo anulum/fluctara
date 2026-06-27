@@ -586,7 +586,7 @@ class BillingEngine:
     ) -> str:
         """Create a real Stripe checkout session. Requires stripe-python."""
         try:
-            import stripe  # type: ignore[import-not-found] # optional provider SDK
+            import stripe
 
             stripe.api_key = self._stripe_key
             session = stripe.checkout.Session.create(
