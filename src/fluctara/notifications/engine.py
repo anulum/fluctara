@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.notifications.channel_policy import validate_legacy_notification_channels
+
 
 class DeliveryChannel(StrEnum):
     IN_APP = "in_app"
@@ -139,7 +141,7 @@ _BUILTIN_TEMPLATES = [
         "EVS Milestone",
         "EVS milestone reached",
         "Congratulations! Your EVS score hit {score}.",
-        ["in_app", "push", "email"],
+        ["in_app", "push"],
         "normal",
     ),
     NotificationTemplate(
@@ -222,7 +224,9 @@ class NotificationEngine:
         tpl = self._templates.get(template_id)
         title = _render(tpl.title_pattern, ctx) if tpl else ctx.get("title", "Notification")
         body = _render(tpl.body_pattern, ctx) if tpl else ctx.get("body", "")
-        ch = channels or (tpl.default_channels if tpl else ["in_app"])
+        ch = validate_legacy_notification_channels(channels) or (
+            tpl.default_channels if tpl else ["in_app"]
+        )
         pri = priority or (tpl.default_priority if tpl else "normal")
 
         prefs = self._prefs.get(user_id)
@@ -324,7 +328,7 @@ class NotificationEngine:
             user_id=user_id,
             conditions=conds,
             template_id=template_id,
-            channels=channels or ["in_app", "push"],
+            channels=validate_legacy_notification_channels(channels) or ["in_app", "push"],
             priority=priority,
             cooldown_seconds=cooldown_seconds,
             created_at=datetime.now(UTC).isoformat(),
@@ -393,7 +397,7 @@ class NotificationEngine:
     ) -> UserNotifPreferences:
         prefs = self.get_preferences(user_id)
         if enabled_channels is not None:
-            prefs.enabled_channels = enabled_channels
+            prefs.enabled_channels = validate_legacy_notification_channels(enabled_channels) or []
         if digest_frequency is not None:
             prefs.digest_frequency = digest_frequency
         if quiet_hours_start is not None:

@@ -176,7 +176,7 @@ Social & Platform
      - Developer registration, plugin publishing, installs, reviews,
        collections
    * - ``notifications``
-     - Multi-channel notifications (in-app, email, push)
+     - Legacy non-email notifications, rules, escalation, and preferences
    * - ``hub``
      - Hub/platform coordination
 

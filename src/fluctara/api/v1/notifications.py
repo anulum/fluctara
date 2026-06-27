@@ -17,6 +17,11 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
+from fluctara.notifications.channel_policy import (
+    NotificationChannelPolicyViolation,
+    scrub_legacy_template_channels,
+    validate_legacy_notification_channels,
+)
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
 
@@ -72,15 +77,17 @@ class EscalationRequest(BaseModel):
 
 @router.get("/templates")
 def list_templates() -> Any:
-    return {"templates": _get_inmem().list_templates()}
+    """List legacy notification templates without fake email channel defaults."""
+    return {"templates": scrub_legacy_template_channels(_get_inmem().list_templates())}
 
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str) -> Any:
+    """Return one legacy notification template without fake email channel defaults."""
     t = _get_inmem().get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
-    return t
+    return scrub_legacy_template_channels([t])[0]
 
 
 @router.post("/send")
@@ -88,8 +95,15 @@ def send_notification(
     req: SendRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Create a legacy non-email notification for the authenticated user."""
+    channels = _validated_channels(req.channels)
     n = _get_inmem().send(
-        user_id, req.template_id, req.context, req.channels, req.priority, req.category
+        user_id,
+        req.template_id,
+        req.context,
+        channels,
+        req.priority,
+        req.category,
     )
     return asdict(n)
 
@@ -136,12 +150,14 @@ def create_rule(
     req: RuleRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Create a legacy alert rule without fake email notification channels."""
+    channels = _validated_channels(req.channels)
     rule = _get_inmem().create_rule(
         req.name,
         user_id,
         req.conditions,
         req.template_id,
-        req.channels,
+        channels,
         req.priority,
         req.cooldown_seconds,
     )
@@ -187,12 +203,27 @@ def get_preferences(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.put("/preferences")
 def update_preferences(req: PreferencesRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Update legacy notification preferences while rejecting fake email delivery."""
+    channels = _validated_channels(req.enabled_channels)
     prefs = _get_inmem().update_preferences(
         user_id,
-        req.enabled_channels,
+        channels,
         req.digest_frequency,
         req.quiet_hours_start,
         req.quiet_hours_end,
         req.muted_categories,
     )
     return asdict(prefs)
+
+
+def _validated_channels(channels: list[str] | None) -> list[str] | None:
+    try:
+        return validate_legacy_notification_channels(channels)
+    except NotificationChannelPolicyViolation as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "legacy_notification_email_disabled",
+                "message": str(exc),
+            },
+        ) from exc

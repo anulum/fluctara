@@ -120,9 +120,12 @@ Notifications
 **Module:** ``src/fluctara/api/v1/notifications.py``
 **Prefix:** ``/api/v1/notifications``
 
-The notification API manages template-driven message delivery across
-channels (in-app, email, push, SMS), rule-based alerting, escalation
-policies, and per-user preferences.
+The notification API manages template-driven legacy in-app notifications,
+push/SMS-style channel metadata, rule-based alerting, escalation policies, and
+per-user preferences. It does not send email. Any request that explicitly asks
+for the legacy ``email`` channel is rejected with
+``legacy_notification_email_disabled`` because real email must go through the
+durable, consent-aware mail outbox documented under the mail API.
 
 Templates
 ~~~~~~~~~
@@ -139,7 +142,8 @@ Templates
      - ``/templates``
      - ---
      - List all notification templates. Templates define the message
-       structure, supported channels, and variable placeholders.
+       structure, supported non-email legacy channels, and variable
+       placeholders.
    * - GET
      - ``/templates/{template_id}``
      - ---
@@ -159,10 +163,10 @@ Sending & Managing Notifications
    * - POST
      - ``/send``
      - ``SendRequest``
-     - Send a notification to a user. Renders the specified template
-       with the provided context variables. Delivers to the
-       specified channels (or the user's default channels). Accepts
-       an optional priority and category.
+     - Send a non-email legacy notification to a user. Renders the specified
+       template with the provided context variables. Delivers to the specified
+       non-email channels or the template defaults. Accepts an optional
+       priority and category.
    * - GET
      - ``/{user_id}``
      - ---
@@ -267,7 +271,8 @@ User Preferences
      - ``/preferences/{user_id}``
      - ``PreferencesRequest``
      - Update notification preferences. All fields are optional; only
-       provided fields are changed.
+       provided fields are changed. ``email`` is rejected on this legacy
+       surface.
 
 Notification Request Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -284,7 +289,7 @@ Notification Request Models
        "evs_score": 0.87,
        "protocol": "gamma_40hz"
      },
-     "channels": ["in_app", "email"],
+     "channels": ["in_app", "push"],
      "priority": "normal",
      "category": "session"
    }
@@ -348,7 +353,7 @@ Each condition object contains:
        },
        {
          "delay_seconds": 300,
-         "channels": ["email", "sms"],
+         "channels": ["sms"],
          "recipients": ["user", "provider"]
        }
      ]
@@ -359,7 +364,7 @@ Each condition object contains:
 .. code-block:: json
 
    {
-     "enabled_channels": ["in_app", "email"],
+     "enabled_channels": ["in_app", "push"],
      "digest_frequency": "daily",
      "quiet_hours_start": 22,
      "quiet_hours_end": 7,
@@ -370,3 +375,7 @@ All fields are optional. ``quiet_hours_start`` and ``quiet_hours_end``
 are integers representing hours in 24-hour format. Supported
 ``digest_frequency`` values: ``realtime``, ``hourly``, ``daily``,
 ``weekly``.
+
+``email`` is intentionally not a supported legacy notification channel. Use
+``/api/v1/mail/preferences`` and the durable mail outbox for transactional,
+security, billing, product-notice, digest, research, or marketing email.
