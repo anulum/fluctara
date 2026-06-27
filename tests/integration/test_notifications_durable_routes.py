@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Notifications Durable Routes
+"""Real API/database tests for durable legacy notification lifecycle routes."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import notifications
+from fluctara.db import engine as engine_mod
+from fluctara.platform import user_store_provider as provider
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture
+def durable_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Create an authenticated client backed by isolated ORM and auth stores."""
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    app_db = tmp_path / "app.db"
+    auth_db = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    provider.reset_user_store()
+    notifications._inmem = None
+    engine_mod.init_db(f"sqlite:///{app_db}")
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
+    try:
+        yield client
+    finally:
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+        provider.reset_user_store()
+        notifications._inmem = None
+
+
+def test_send_list_unread_and_mark_read_are_durable(durable_client: TestClient) -> None:
+    """Core notification lifecycle persists through the ORM database."""
+    created = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Hydration", "alert_body": "Drink water"},
+            "channels": ["in_app"],
+            "category": "wellness",
+        },
+    )
+
+    assert created.status_code == 200, created.text
+    payload = created.json()
+    notification_id = payload["notification_id"]
+    assert payload["status"] == "delivered"
+    assert payload["channels"] == ["in_app"]
+    assert payload["title"] == "Hydration"
+
+    notifications._inmem = None
+    listed = durable_client.get("/api/v1/notifications")
+    assert listed.status_code == 200, listed.text
+    stored = listed.json()["notifications"][0]
+    assert stored["notification_id"] == notification_id
+    assert stored["user_id"] == "durable_user"
+    assert stored["template_id"] == "system_alert"
+    assert stored["title"] == "Hydration"
+    assert stored["body"] == "Drink water"
+    assert stored["channels"] == ["in_app"]
+    assert stored["priority"] == "urgent"
+    assert stored["status"] == "delivered"
+    assert stored["category"] == "wellness"
+    assert stored["metadata"] == {
+        "alert_title": "Hydration",
+        "alert_body": "Drink water",
+    }
+    assert stored["created_at"]
+    assert stored["read_at"] is None
+    assert stored["dismissed_at"] is None
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 1}
+
+    marked = durable_client.post(f"/api/v1/notifications/{notification_id}/read")
+    assert marked.status_code == 200
+    assert marked.json() == {"read": True}
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 0}
+    assert durable_client.get("/api/v1/notifications", params={"status": "read"}).json()[
+        "notifications"
+    ][0]["status"] == "read"
+
+
+def test_read_and_dismiss_are_scoped_to_current_user(durable_client: TestClient) -> None:
+    """Users cannot mutate another user's durable notification lifecycle state."""
+    created = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Private", "alert_body": "Only durable user"},
+            "channels": ["in_app"],
+        },
+    ).json()
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+
+    read = durable_client.post(f"/api/v1/notifications/{created['notification_id']}/read")
+    dismissed = durable_client.post(f"/api/v1/notifications/{created['notification_id']}/dismiss")
+
+    assert read.status_code == 404
+    assert dismissed.status_code == 404
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 0}
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 1}
+
+
+def test_mark_all_read_persists_for_current_user_only(durable_client: TestClient) -> None:
+    """Bulk read updates are scoped to the authenticated user in the database."""
+    for title in ("A", "B"):
+        response = durable_client.post(
+            "/api/v1/notifications/send",
+            json={
+                "template_id": "system_alert",
+                "context": {"alert_title": title, "alert_body": "Body"},
+                "channels": ["in_app"],
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+    other = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Other", "alert_body": "Body"},
+            "channels": ["in_app"],
+        },
+    )
+    assert other.status_code == 200, other.text
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
+    marked = durable_client.post("/api/v1/notifications/read_all")
+
+    assert marked.status_code == 200
+    assert marked.json() == {"marked_read": 2}
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 0}
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 1}
+
+
+def test_missing_notification_read_returns_404(durable_client: TestClient) -> None:
+    """The durable route preserves the existing not-found contract."""
+    response = durable_client.post("/api/v1/notifications/missing/read")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Notification not found"
+
+
+def test_dismiss_and_stats_are_durable(durable_client: TestClient) -> None:
+    """Dismissal and stats read the same durable notification state."""
+    first = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Dismiss me", "alert_body": "Body"},
+            "channels": ["in_app"],
+        },
+    ).json()
+    second = durable_client.post(
+        "/api/v1/notifications/send",
+        json={
+            "template_id": "system_alert",
+            "context": {"alert_title": "Read me", "alert_body": "Body"},
+            "channels": ["in_app"],
+        },
+    ).json()
+
+    dismiss = durable_client.post(f"/api/v1/notifications/{first['notification_id']}/dismiss")
+    read = durable_client.post(f"/api/v1/notifications/{second['notification_id']}/read")
+    assert dismiss.json() == {"dismissed": True}
+    assert read.json() == {"read": True}
+    notifications._inmem = None
+
+    stats = durable_client.get("/api/v1/notifications/stats").json()
+    assert stats == {"total": 2, "unread": 0, "read": 1, "dismissed": 1}
+    dismissed = durable_client.get("/api/v1/notifications", params={"status": "dismissed"})
+    assert dismissed.json()["notifications"][0]["notification_id"] == first["notification_id"]

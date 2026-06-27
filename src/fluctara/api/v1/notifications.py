@@ -24,6 +24,7 @@ from fluctara.notifications.channel_policy import (
 )
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.platform.orm_identity import ensure_orm_user
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
@@ -94,10 +95,11 @@ def get_template(template_id: str) -> Any:
 def send_notification(
     req: SendRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
     """Create a legacy non-email notification for the authenticated user."""
     channels = _validated_channels(req.channels)
-    n = _get_inmem().send(
+    rendered = _get_inmem().send(
         user_id,
         req.template_id,
         req.context,
@@ -105,43 +107,74 @@ def send_notification(
         req.priority,
         req.category,
     )
-    return asdict(n)
+    ensure_orm_user(db, user_id)
+    return ORMNotificationEngine(db).send(
+        user_id,
+        rendered.title,
+        rendered.body,
+        rendered.channels[0] if rendered.channels else "in_app",
+        template_id=rendered.template_id,
+        channels=rendered.channels,
+        priority=rendered.priority,
+        category=rendered.category,
+        metadata=rendered.metadata,
+    )
 
 
 @router.get("")
 def list_notifications(
-    user_id: str = Depends(get_current_user_id), limit: int = 50, status: str | None = None
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 50,
+    status: str | None = None,
+    engine: ORMNotificationEngine = Depends(_engine),
 ) -> Any:
-    return {"notifications": _get_inmem().list_notifications(user_id, limit, status)}
+    return {"notifications": engine.list_for_user(user_id, limit, status)}
 
 
 @router.get("/unread_count")
-def unread_count(user_id: str = Depends(get_current_user_id)) -> Any:
-    return {"unread": _get_inmem().unread_count(user_id)}
+def unread_count(
+    user_id: str = Depends(get_current_user_id),
+    engine: ORMNotificationEngine = Depends(_engine),
+) -> Any:
+    return {"unread": engine.unread_count(user_id)}
 
 
 @router.get("/stats")
-def user_stats(user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_inmem().user_stats(user_id)
+def user_stats(
+    user_id: str = Depends(get_current_user_id),
+    engine: ORMNotificationEngine = Depends(_engine),
+) -> Any:
+    return engine.user_stats(user_id)
 
 
 @router.post("/{notification_id}/read")
-def mark_read(notification_id: str) -> Any:
-    if not _get_inmem().mark_read(notification_id):
+def mark_read(
+    notification_id: str,
+    user_id: str = Depends(get_current_user_id),
+    engine: ORMNotificationEngine = Depends(_engine),
+) -> Any:
+    if not engine.mark_read(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
     return {"read": True}
 
 
 @router.post("/{notification_id}/dismiss")
-def dismiss(notification_id: str) -> Any:
-    if not _get_inmem().dismiss(notification_id):
+def dismiss(
+    notification_id: str,
+    user_id: str = Depends(get_current_user_id),
+    engine: ORMNotificationEngine = Depends(_engine),
+) -> Any:
+    if not engine.dismiss(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
     return {"dismissed": True}
 
 
 @router.post("/read_all")
-def mark_all_read(user_id: str = Depends(get_current_user_id)) -> Any:
-    count = _get_inmem().mark_all_read(user_id)
+def mark_all_read(
+    user_id: str = Depends(get_current_user_id),
+    engine: ORMNotificationEngine = Depends(_engine),
+) -> Any:
+    count = engine.mark_all_read(user_id)
     return {"marked_read": count}
 
 

@@ -228,11 +228,18 @@ class Notification(Base):
         String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     channel: Mapped[str] = mapped_column(String(32), default="in_app")
+    template_id: Mapped[str] = mapped_column(String(128), default="")
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     body: Mapped[str | None] = mapped_column(Text)
+    channels_json: Mapped[str] = mapped_column(Text, default='["in_app"]')
+    priority: Mapped[str] = mapped_column(String(32), default="normal")
+    status: Mapped[str] = mapped_column(String(32), default="delivered")
+    category: Mapped[str] = mapped_column(String(64), default="system")
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Tenant(Base):
