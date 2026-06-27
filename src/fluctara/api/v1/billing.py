@@ -17,6 +17,9 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.engine import BillingEngine, BillingProviderError
+from fluctara.billing.notification_service import BillingNotificationFlow
+from fluctara.mail.provider import get_mail_service, get_mail_store
+from fluctara.platform.user_store_provider import get_user_store
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -28,6 +31,14 @@ def _get_engine() -> BillingEngine:
     if _engine is None:
         _engine = BillingEngine()
     return _engine
+
+
+def _billing_notification_flow() -> BillingNotificationFlow:
+    """Build the process-wide billing notification flow from provider stores."""
+    return BillingNotificationFlow(
+        mail_store=get_mail_store(),
+        mail_service=get_mail_service(),
+    )
 
 
 class CheckoutRequest(BaseModel):
@@ -57,6 +68,9 @@ async def create_checkout(
         )
     except BillingProviderError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    user = get_user_store().get_user(user_id)
+    if user is not None:
+        _billing_notification_flow().queue_checkout_created(user=user, session=session)
     return {
         "session_id": session.session_id,
         "url": session.url,

@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test billing notification service
+"""Tests for durable billing notice queueing."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fluctara.billing.engine import CheckoutSession
+from fluctara.billing.notification_service import BillingNotificationFlow
+from fluctara.mail.service import MailService
+from fluctara.mail.sqlite_store import SQLiteMailStore
+from fluctara.platform.models import User
+
+
+def test_checkout_created_notice_is_idempotent_and_metadata_safe(tmp_path: Path) -> None:
+    """Billing checkout notices persist through the real mail policy/outbox path."""
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    service = MailService(store)
+    flow = BillingNotificationFlow(mail_store=store, mail_service=service)
+    user = User(
+        id="user-billing-1",
+        email="billing-user@test.io",
+        display_name="Billing User",
+        created_at="2026-06-27T00:00:00+00:00",
+        email_verified_at="2026-06-27T00:00:00+00:00",
+    )
+    session = CheckoutSession(
+        session_id="checkout_123",
+        user_id=user.id,
+        tier="PREMIUM",
+        interval="monthly",
+        amount_cents=999,
+        currency="usd",
+        url="https://provider.invalid/checkout/secret-link",
+        status="pending",
+        created_at="2026-06-27T00:00:00+00:00",
+    )
+
+    first = flow.queue_checkout_created(user=user, session=session)
+    second = flow.queue_checkout_created(user=user, session=session)
+
+    assert first["id"] == second["id"]
+    assert first["template_key"] == "billing.checkout_created"
+    assert first["class"] == "billing"
+    assert first["sender_role"] == "billing"
+    assert first["from_email"] == "billing@fluctara.com"
+    assert first["reply_to_email"] == "billing@fluctara.com"
+    assert first["status"] == "queued"
+    assert first["metadata"]["flow"] == "billing"
+    assert first["metadata"]["event"] == "checkout_created"
+    assert first["metadata"]["session_id"] == "checkout_123"
+    assert first["metadata"]["contains_marketing"] is False
+    assert "url" not in first["metadata"]
+    assert "secret-link" not in str(first["metadata"])
+    assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]

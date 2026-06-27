@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Billing notification service
+"""Billing notification orchestration through the durable mail outbox."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from fluctara.billing.engine import CheckoutSession
+from fluctara.mail.bootstrap import ensure_billing_checkout_created_mail_contract
+from fluctara.mail.models import MailQueueRequest
+from fluctara.mail.service import MailService
+from fluctara.mail.sqlite_store import SQLiteMailStore
+from fluctara.platform.models import User
+
+
+class BillingNotificationFlow:
+    """Queue mandatory billing notices without direct transport access."""
+
+    def __init__(
+        self,
+        *,
+        mail_store: SQLiteMailStore,
+        mail_service: MailService,
+    ) -> None:
+        self._mail_store = mail_store
+        self._mail_service = mail_service
+
+    def queue_checkout_created(
+        self,
+        *,
+        user: User,
+        session: CheckoutSession,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after checkout-session creation.
+
+        Parameters
+        ----------
+        user:
+            Account that started the checkout flow.
+        session:
+            Persisted checkout session returned by the billing engine.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_billing_checkout_created_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="billing.checkout_created",
+                message_class="billing",
+                sender_role="billing",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={
+                    "billing_email": _billing_email(),
+                    "interval": session.interval,
+                    "tier": session.tier,
+                },
+                idempotency_key=f"billing.checkout_created:{session.session_id}",
+                metadata={
+                    "flow": "billing",
+                    "event": "checkout_created",
+                    "session_id": session.session_id,
+                    "tier": session.tier,
+                    "interval": session.interval,
+                    "amount_cents": session.amount_cents,
+                    "currency": session.currency,
+                    "provider": "local_checkout_session",
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+
+def _billing_email() -> str:
+    return os.environ.get("FLUCTARA_MAIL_BILLING", "billing@fluctara.com")

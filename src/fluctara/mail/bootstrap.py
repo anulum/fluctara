@@ -48,6 +48,23 @@ def _ensure_security_identity(store: SQLiteMailStore) -> None:
     )
 
 
+def _ensure_billing_identity(store: SQLiteMailStore) -> None:
+    """Seed the shared billing identity used by mandatory billing notices."""
+    from_email = os.environ.get("FLUCTARA_MAIL_BILLING", "billing@fluctara.com")
+    reply_to = os.environ.get("FLUCTARA_MAIL_BILLING_REPLY_TO", from_email)
+    store.upsert_identity(
+        {
+            "id": "identity-billing",
+            "role": "billing",
+            "from_email": from_email,
+            "reply_to_email": reply_to,
+            "display_name": "Fluctara Billing",
+            "transport": "sink",
+            "active": True,
+        }
+    )
+
+
 def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required account-verification sender and template idempotently.
 
@@ -67,6 +84,36 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
             "text_template": "Confirm your account at {verification_url}",
             "html_template": None,
             "required_variables": ["verification_url"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_billing_checkout_created_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the checkout-created billing sender and template idempotently.
+
+    The notice is contract/accounting billing mail. It intentionally avoids
+    checkout URLs, provider tokens, or promotional blocks so the durable outbox
+    stores only bounded event metadata and a rendered-body hash.
+    """
+    _ensure_billing_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-billing-checkout-created",
+            "key": "billing.checkout_created",
+            "message_class": "billing",
+            "locale": "en",
+            "subject_template": "Your Fluctara checkout was started",
+            "text_template": (
+                "A Fluctara {tier} {interval} checkout was started for your account. "
+                "If this was not you, contact {billing_email}."
+            ),
+            "html_template": None,
+            "required_variables": ["billing_email", "interval", "tier"],
             "legal_basis": "contract",
             "requires_consent": False,
             "requires_unsubscribe": False,

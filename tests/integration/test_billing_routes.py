@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import cast
@@ -19,8 +21,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
-from fluctara.billing.engine import BillingEngine
+from fluctara.billing.engine import BillingEngine, BillingProviderError
+from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
+from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import _AUTH_SECRET, create_app
 
 _app: FastAPI | None = None
@@ -71,12 +75,19 @@ def _signed_webhook_post(
     event: Mapping[str, object],
 ) -> httpx.Response:
     """POST a webhook event with a valid Stripe-Signature for `secret`."""
+    return _signed_raw_webhook_post(client, secret, json.dumps(event).encode())
+
+
+def _signed_raw_webhook_post(
+    client: TestClient,
+    secret: str,
+    body: bytes,
+) -> httpx.Response:
+    """POST a raw webhook body with a valid Stripe-Signature for `secret`."""
     import hashlib
     import hmac
-    import json
     import time
 
-    body = json.dumps(event).encode()
     ts = int(time.time())
     digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
     return cast(
@@ -105,6 +116,109 @@ def test_checkout_premium_monthly() -> None:
     assert d["amount_cents"] == 999  # $9.99
     assert d["session_id"]
     assert "demo=true" in d["url"]
+
+
+def test_checkout_creation_queues_billing_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Checkout creation queues billing mail through real auth/API/mail stores."""
+    auth_db = tmp_path / "auth" / "auth.db"
+    billing_db = tmp_path / "billing" / "billing.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    mail_db.parent.mkdir(parents=True)
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+
+    user = get_user_store().create_user("billing-user@test.io", "Billing User", "supersecret1")
+    client = TestClient(create_app(), base_url="https://testserver")
+    client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+
+    response = _create_checkout(client, tier="PREMIUM", interval="monthly")
+
+    assert response.status_code == 200
+    with sqlite3.connect(mail_db) as conn:
+        row = conn.execute(
+            """
+            SELECT to_email, template_key, class, status, metadata_json
+            FROM mail_outbox
+            WHERE to_email = ?
+            """,
+            ("billing-user@test.io",),
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "billing-user@test.io"
+    assert row[1] == "billing.checkout_created"
+    assert row[2] == "billing"
+    assert row[3] == "queued"
+    metadata = json.loads(cast(str, row[4]))
+    assert metadata["flow"] == "billing"
+    assert metadata["event"] == "checkout_created"
+    assert metadata["tier"] == "PREMIUM"
+    assert metadata["interval"] == "monthly"
+    assert metadata["contains_marketing"] is False
+    assert "url" not in metadata
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+class _ProviderFailureBillingEngine:
+    """BillingEngine stand-in for route-level provider failure mapping."""
+
+    def create_checkout_session(self, **_: object) -> object:
+        """Raise the same domain error a live provider adapter raises."""
+        raise BillingProviderError("provider unavailable")
+
+    def get_subscription(self, _: str) -> object:
+        """Raise the same domain error a live provider adapter raises."""
+        raise BillingProviderError("provider unavailable")
+
+    def cancel_subscription(self, _: str) -> bool:
+        """Raise the same domain error a live provider adapter raises."""
+        raise BillingProviderError("provider unavailable")
+
+    def user_tier(self, _: str) -> str:
+        """Raise the same domain error a live provider adapter raises."""
+        raise BillingProviderError("provider unavailable")
+
+
+def test_provider_checkout_failure_returns_503() -> None:
+    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    c = _fresh_client()
+    r = _create_checkout(c)
+    assert r.status_code == 503
+    assert r.json()["detail"] == "provider unavailable"
+
+
+def test_provider_subscription_failure_returns_503() -> None:
+    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/subscription")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "provider unavailable"
+
+
+def test_provider_cancel_failure_returns_503() -> None:
+    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    c = _fresh_client()
+    r = c.post("/api/v1/billing/subscription/cancel")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "provider unavailable"
+
+
+def test_provider_tier_failure_returns_503() -> None:
+    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/tier")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "provider unavailable"
 
 
 # ── 2. Create checkout session (PRO yearly) ─────────────────────────
@@ -322,28 +436,37 @@ def test_webhook_rejects_unsigned_when_secret_configured(
 
 def test_webhook_accepts_valid_signature(monkeypatch: pytest.MonkeyPatch) -> None:
     """A correctly signed event is accepted and processed."""
-    import hashlib
-    import hmac
-    import json
-    import time
-
     secret = "whsec_route_test"
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
     billing_mod._engine = BillingEngine()
     c = _fresh_client()
-    body = json.dumps({"type": "invoice.paid", "data": {"object": {}}}).encode()
-    ts = int(time.time())
-    digest = hmac.new(secret.encode(), f"{ts}".encode() + b"." + body, hashlib.sha256).hexdigest()
-    r = c.post(
-        "/api/v1/billing/webhook",
-        content=body,
-        headers={
-            "Stripe-Signature": f"t={ts},v1={digest}",
-            "Content-Type": "application/json",
-        },
+    r = _signed_raw_webhook_post(
+        c,
+        secret,
+        json.dumps({"type": "invoice.paid", "data": {"object": {}}}).encode(),
     )
     assert r.status_code == 200
     assert r.json()["action"] == "invoice_recorded"
+
+
+def test_webhook_rejects_signed_invalid_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret = "whsec_route_test"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    billing_mod._engine = BillingEngine()
+    c = _fresh_client()
+    r = _signed_raw_webhook_post(c, secret, b"{")
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Invalid JSON body"
+
+
+def test_webhook_rejects_signed_non_object_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret = "whsec_route_test"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    billing_mod._engine = BillingEngine()
+    c = _fresh_client()
+    r = _signed_raw_webhook_post(c, secret, json.dumps(["not", "an", "object"]).encode())
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Invalid event payload"
 
 
 # ── 10. Billing mode (demo) ─────────────────────────────────────────
@@ -356,6 +479,14 @@ def test_billing_mode_demo() -> None:
     d = r.json()
     assert d["live"] is False
     assert d["mode"] == "demo"
+
+
+def test_billing_mode_builds_engine_lazily() -> None:
+    billing_mod._engine = None
+    c = _fresh_client()
+    r = c.get("/api/v1/billing/mode")
+    assert r.status_code == 200
+    assert r.json()["provider"] == "demo"
 
 
 # ── 11. Invalid tier rejection ───────────────────────────────────────

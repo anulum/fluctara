@@ -9,6 +9,10 @@ The billing API manages subscription checkout, lifecycle, invoices, durable
 granted-access entitlements, and provider webhook integration. Checkout
 sessions, local subscriptions, invoices, grants, and webhook event ledgers are
 stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
+For real account rows, checkout creation also queues a mandatory
+``billing.checkout_created`` notice in the durable mail outbox selected by
+``FLUCTARA_MAIL_DB_PATH``. Delivery remains sink-safe unless the separate mail
+transport readiness gates enable real sending.
 
 It operates in three modes:
 
@@ -68,6 +72,9 @@ Checkout
      - ``CheckoutRequest``
      - Create a checkout session. In demo mode, returns a local URL.
        In Polar or Stripe mode, returns a provider checkout URL for redirect.
+       When the bearer token belongs to a stored user, queues the
+       ``billing.checkout_created`` outbox notice without storing checkout URLs
+       or provider secrets in mail metadata.
    * - POST
      - ``/checkout/complete/{session_id}``
      - ---
@@ -247,3 +254,11 @@ Environment Variables
        grants are persisted into the billing database.
    * - ``FLUCTARA_BILLING_GRANTED_ACCESS``
      - JSON grants with optional per-email tier, reason, and expiry metadata.
+   * - ``FLUCTARA_MAIL_DB_PATH``
+     - Dedicated SQLite path for billing notice outbox rows, sender identities,
+       templates, delivery events, consent, and suppression state.
+   * - ``FLUCTARA_MAIL_BILLING``
+     - Billing sender and reply-to mailbox for mandatory billing notices.
+       Defaults to ``billing@fluctara.com``.
+   * - ``FLUCTARA_MAIL_BILLING_REPLY_TO``
+     - Optional reply-to override for billing notices.

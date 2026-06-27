@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test mail bootstrap contracts
+"""Tests for reviewed default mail identity and template seeding."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fluctara.mail.bootstrap import (
+    ensure_account_recovery_mail_contract,
+    ensure_account_verification_mail_contract,
+    ensure_billing_checkout_created_mail_contract,
+    ensure_security_login_alert_mail_contract,
+    ensure_security_mfa_mail_contracts,
+    ensure_security_password_changed_mail_contract,
+)
+from fluctara.mail.sqlite_store import SQLiteMailStore
+
+
+def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
+    """All reviewed default templates seed through the real SQLite mail store."""
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+
+    ensure_account_verification_mail_contract(store)
+    ensure_account_recovery_mail_contract(store)
+    ensure_security_password_changed_mail_contract(store)
+    ensure_security_mfa_mail_contracts(store)
+    ensure_security_login_alert_mail_contract(store)
+    ensure_billing_checkout_created_mail_contract(store)
+
+    identities = {
+        str(role): store.get_identity(str(role)) for role in ("no-reply", "security", "billing")
+    }
+    assert identities["no-reply"] is not None
+    assert identities["security"] is not None
+    assert identities["billing"] is not None
+    assert identities["billing"]["from_email"] == "billing@fluctara.com"
+
+    expected_templates = {
+        "account.email_verification": "account",
+        "account.password_reset": "account",
+        "security.password_changed": "security",
+        "security.mfa_enabled": "security",
+        "security.mfa_disabled": "security",
+        "security.login_alert": "security",
+        "billing.checkout_created": "billing",
+    }
+    for key, message_class in expected_templates.items():
+        template = store.get_template(key, "en")
+        assert template is not None
+        assert template["class"] == message_class
+        assert template["approved"] is True
+        assert template["requires_consent"] is False
+        assert template["requires_unsubscribe"] is False
