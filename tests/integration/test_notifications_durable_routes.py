@@ -247,3 +247,60 @@ def test_notification_preferences_are_durable_and_user_scoped(
         "quiet_hours_end": None,
         "muted_categories": [],
     }
+
+
+def test_notification_rules_are_durable_and_user_scoped(
+    durable_client: TestClient,
+) -> None:
+    """Legacy alert rules persist, evaluate once per cooldown, and remain owner-scoped."""
+    created = durable_client.post(
+        "/api/v1/notifications/rules",
+        json={
+            "name": "EVS high",
+            "conditions": [{"metric": "score", "operator": "gt", "threshold": 10}],
+            "template_id": "evs_milestone",
+            "channels": ["in_app"],
+            "priority": "high",
+            "cooldown_seconds": 300,
+        },
+    )
+
+    assert created.status_code == 200, created.text
+    rule = created.json()
+    rule_id = rule["rule_id"]
+    assert rule["name"] == "EVS high"
+    assert rule["conditions"] == [{"metric": "score", "operator": "gt", "threshold": 10.0}]
+    assert rule["channels"] == ["in_app"]
+    assert rule["last_fired_at"] is None
+
+    notifications._inmem = None
+    listed = durable_client.get("/api/v1/notifications/rules")
+    assert listed.status_code == 200, listed.text
+    assert [item["rule_id"] for item in listed.json()["rules"]] == [rule_id]
+
+    fired = durable_client.post(
+        "/api/v1/notifications/rules/evaluate",
+        json={"metrics": {"score": 11}},
+    )
+    assert fired.status_code == 200, fired.text
+    fired_payload = fired.json()["fired"]
+    assert len(fired_payload) == 1
+    assert fired_payload[0]["template_id"] == "evs_milestone"
+    assert fired_payload[0]["title"] == "EVS milestone reached"
+    assert fired_payload[0]["channels"] == ["in_app"]
+    assert fired_payload[0]["category"] == "alert"
+
+    assert durable_client.get("/api/v1/notifications/unread_count").json() == {"unread": 1}
+    assert durable_client.post(
+        "/api/v1/notifications/rules/evaluate",
+        json={"metrics": {"score": 12}},
+    ).json() == {"fired": []}
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+    assert durable_client.get("/api/v1/notifications/rules").json() == {"rules": []}
+    assert durable_client.delete(f"/api/v1/notifications/rules/{rule_id}").status_code == 404
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
+    deleted = durable_client.delete(f"/api/v1/notifications/rules/{rule_id}")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"deleted": True}

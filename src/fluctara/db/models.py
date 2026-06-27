@@ -260,6 +260,27 @@ class NotificationPreference(Base):
     )
 
 
+class NotificationRule(Base):
+    """Durable legacy alert rule owned by one authenticated user."""
+
+    __tablename__ = "notification_rules"
+    __table_args__ = (Index("ix_notification_rules_user_active", "user_id", "active"),)
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    conditions_json: Mapped[str] = mapped_column(Text, default="[]")
+    template_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    channels_json: Mapped[str] = mapped_column(Text, default='["in_app","push"]')
+    priority: Mapped[str] = mapped_column(String(32), default="high")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    cooldown_seconds: Mapped[int] = mapped_column(Integer, default=300)
+    last_fired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
 

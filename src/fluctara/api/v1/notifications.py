@@ -28,6 +28,7 @@ from fluctara.notifications.orm_preferences import (
     ORMNotificationPreferenceStore,
     apply_preferences,
 )
+from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.platform.orm_identity import ensure_orm_user
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
@@ -193,29 +194,38 @@ def mark_all_read(
 def create_rule(
     req: RuleRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
     """Create a legacy alert rule without fake email notification channels."""
     channels = _validated_channels(req.channels)
-    rule = _get_inmem().create_rule(
-        req.name,
-        user_id,
-        req.conditions,
-        req.template_id,
-        channels,
-        req.priority,
-        req.cooldown_seconds,
+    ensure_orm_user(db, user_id)
+    rule = ORMNotificationRuleStore(db).create_rule(
+        name=req.name,
+        user_id=user_id,
+        conditions=req.conditions,
+        template_id=req.template_id,
+        channels=channels,
+        priority=req.priority,
+        cooldown_seconds=req.cooldown_seconds,
     )
     return asdict(rule)
 
 
 @router.get("/rules")
-def list_rules(user_id: str = Depends(get_current_user_id)) -> Any:
-    return {"rules": _get_inmem().list_rules(user_id)}
+def list_rules(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
+    return {"rules": ORMNotificationRuleStore(db).list_rules(user_id)}
 
 
 @router.delete("/rules/{rule_id}")
-def delete_rule(rule_id: str) -> Any:
-    if not _get_inmem().delete_rule(rule_id):
+def delete_rule(
+    rule_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
+    if not ORMNotificationRuleStore(db).delete_rule(rule_id, user_id=user_id):
         raise HTTPException(404, "Rule not found")
     return {"deleted": True}
 
@@ -224,9 +234,41 @@ def delete_rule(rule_id: str) -> Any:
 def evaluate_rules(
     req: EvaluateRequest,
     user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> Any:
-    fired = _get_inmem().evaluate_rules(user_id, req.metrics)
-    return {"fired": [asdict(n) for n in fired]}
+    ensure_orm_user(db, user_id)
+    rules = ORMNotificationRuleStore(db).evaluate_rules(user_id, req.metrics)
+    preferences = ORMNotificationPreferenceStore(db).get_configured_preferences(user_id)
+    fired = []
+    for rule in rules:
+        rendered = _get_inmem().send(
+            user_id,
+            rule.template_id,
+            req.metrics,
+            rule.channels,
+            rule.priority,
+            "alert",
+        )
+        if preferences is not None:
+            rendered.channels = apply_preferences(
+                channels=rendered.channels,
+                category=rendered.category,
+                preferences=preferences,
+            )
+        fired.append(
+            ORMNotificationEngine(db).send(
+                user_id,
+                rendered.title,
+                rendered.body,
+                rendered.channels[0] if rendered.channels else "in_app",
+                template_id=rendered.template_id,
+                channels=rendered.channels,
+                priority=rendered.priority,
+                category=rendered.category,
+                metadata=rendered.metadata,
+            )
+        )
+    return {"fired": fired}
 
 
 @router.post("/escalation")
