@@ -61,7 +61,8 @@ def build_mail_transport(name: str, *, allow_real_send: bool) -> MailTransport:
     RuntimeError
         If SMTP is requested without the explicit real-send gate.
     NotImplementedError
-        If SMTP is requested before the provider readiness adapter exists.
+        If SMTP is requested before delivery is wired to the provider readiness
+        and controlled seed-message gates.
     """
     normalised = name.strip().lower()
     if normalised in {"", "sink"}:
@@ -70,6 +71,6 @@ def build_mail_transport(name: str, *, allow_real_send: bool) -> MailTransport:
         if not allow_real_send:
             raise RuntimeError("SMTP transport requires the real-send gate")
         raise NotImplementedError(
-            "SMTP transport requires provider readiness gate implementation"
+            "SMTP transport requires provider readiness and controlled seed-message gates"
         )
     raise ValueError(f"unknown mail transport: {name}")

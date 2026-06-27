@@ -186,3 +186,25 @@ During command execution the gate sets:
 
 The command exits non-zero if backup, manifest verification, restore, migration
 rehearsal, or any smoke command fails.
+
+ops mail-readiness
+^^^^^^^^^^^^^^^^^^
+
+Check the mail-provider readiness gates before enabling real SMTP delivery. The
+command verifies MX, SPF, DMARC, DKIM, SMTP STARTTLS, and IMAP TLS, and refuses
+``FLUCTARA_MAIL_ALLOW_REAL_SEND=true`` unless controlled seed-message evidence
+is supplied.
+
+.. code-block:: bash
+
+   fluctara ops mail-readiness \
+     --domain fluctara.com \
+     --smtp-host mail.webhouse.sk \
+     --imap-host mail.webhouse.sk \
+     --json
+
+Use ``--seed-evidence`` only with an internal evidence file captured from a
+controlled test message. That file must contain ``Authentication-Results``,
+``dmarc=pass``, at least one of ``dkim=pass`` or ``spf=pass``, and a message ID.
+Use ``--require-real-send-ready`` in production gates that must fail until the
+seed-message evidence is present. The command never sends email.

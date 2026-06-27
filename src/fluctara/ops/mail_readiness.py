@@ -1,0 +1,429 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Mail Provider Readiness
+"""Provider-readiness checks for safely enabling real mail delivery."""
+
+from __future__ import annotations
+
+# subprocess is used only for fixed `dig` DNS lookups; no shell, credentials, or send path.
+import json
+import re
+import socket
+import ssl
+import subprocess  # nosec B404
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+
+class MailReadinessError(RuntimeError):
+    """Raised when mail provider readiness cannot be evaluated safely."""
+
+
+class DnsResolver(Protocol):
+    """DNS resolver boundary used by provider-readiness checks."""
+
+    def mx_records(self, domain: str) -> tuple[str, ...]:
+        """Return MX hostnames for a domain."""
+
+    def txt_records(self, name: str) -> tuple[str, ...]:
+        """Return TXT record values for a DNS name."""
+
+
+class TlsProbe(Protocol):
+    """TLS probe boundary for provider-readiness checks."""
+
+    def smtp_starttls(self, host: str, port: int) -> str:
+        """Verify SMTP STARTTLS and return TLS evidence text."""
+
+    def imap_tls(self, host: str, port: int) -> str:
+        """Verify IMAP TLS and return TLS evidence text."""
+
+
+@dataclass(frozen=True)
+class MailReadinessConfig:
+    """Configuration for provider-readiness evaluation.
+
+    Parameters
+    ----------
+    domain:
+        Mail domain whose DNS alignment is checked.
+    provider_mx_suffix:
+        Required suffix for accepted MX hostnames.
+    spf_include:
+        Required SPF include token.
+    dkim_selector:
+        DKIM selector expected for the provider.
+    smtp_host:
+        SMTP submission hostname.
+    smtp_port:
+        SMTP STARTTLS submission port.
+    imap_host:
+        IMAP TLS hostname.
+    imap_port:
+        IMAP TLS port.
+    allow_real_send:
+        Current real-send flag state. If true, full seed evidence is required.
+    seed_evidence_path:
+        Optional captured controlled-send evidence file.
+    require_real_send_ready:
+        Whether absence of seed-send evidence should fail the command even when
+        ``allow_real_send`` is false.
+    """
+
+    domain: str = "fluctara.com"
+    provider_mx_suffix: str = ".webhouse.sk"
+    spf_include: str = "include:_spf.webhouse.sk"
+    dkim_selector: str = "webhouse"
+    smtp_host: str = "mail.webhouse.sk"
+    smtp_port: int = 587
+    imap_host: str = "mail.webhouse.sk"
+    imap_port: int = 993
+    allow_real_send: bool = False
+    seed_evidence_path: Path | None = None
+    require_real_send_ready: bool = False
+
+
+@dataclass(frozen=True)
+class MailReadinessCheck:
+    """One provider-readiness check with redacted evidence."""
+
+    name: str
+    passed: bool
+    summary: str
+    evidence: str
+
+
+@dataclass(frozen=True)
+class MailReadinessReport:
+    """Aggregated provider-readiness report for deployment gates."""
+
+    checks: tuple[MailReadinessCheck, ...]
+    dns_tls_ready: bool
+    real_send_ready: bool
+
+    @property
+    def deployment_safe(self) -> bool:
+        """Return whether the current configuration is safe to keep deployed."""
+        checks_passed = all(check.passed for check in self.checks)
+        return checks_passed and (self.real_send_ready or not self._real_send_flag_enabled())
+
+    def to_json(self) -> str:
+        """Serialise the report as deterministic JSON for deploy scripts."""
+        payload = {
+            "deployment_safe": self.deployment_safe,
+            "dns_tls_ready": self.dns_tls_ready,
+            "real_send_ready": self.real_send_ready,
+            "checks": [
+                {
+                    "name": check.name,
+                    "passed": check.passed,
+                    "summary": check.summary,
+                    "evidence": check.evidence,
+                }
+                for check in self.checks
+            ],
+        }
+        return json.dumps(payload, indent=2, sort_keys=True)
+
+    def render_text(self) -> str:
+        """Render the report for human operators without exposing secrets."""
+        lines = [
+            f"deployment_safe={str(self.deployment_safe).lower()}",
+            f"dns_tls_ready={str(self.dns_tls_ready).lower()}",
+            f"real_send_ready={str(self.real_send_ready).lower()}",
+        ]
+        for check in self.checks:
+            status = "PASS" if check.passed else "FAIL"
+            lines.append(f"[{status}] {check.name}: {check.summary} ({check.evidence})")
+        return "\n".join(lines)
+
+    def _real_send_flag_enabled(self) -> bool:
+        for check in self.checks:
+            if check.name == "real_send_flag":
+                return "enabled" in check.evidence
+        return False
+
+
+class DigDnsResolver:
+    """DNS resolver that shells out to ``dig`` without invoking a shell."""
+
+    def mx_records(self, domain: str) -> tuple[str, ...]:
+        """Return MX hostnames for ``domain`` using ``dig +short MX``."""
+        records = _run_dig("+short", "MX", domain)
+        hosts: list[str] = []
+        for record in records:
+            parts = record.split()
+            hosts.append(parts[-1].rstrip(".").lower())
+        return tuple(hosts)
+
+    def txt_records(self, name: str) -> tuple[str, ...]:
+        """Return TXT record strings for ``name`` using ``dig +short TXT``."""
+        return tuple(_unquote_txt_record(record) for record in _run_dig("+short", "TXT", name))
+
+
+class SocketTlsProbe:
+    """TLS probe that verifies SMTP STARTTLS and IMAP TLS certificates."""
+
+    def smtp_starttls(self, host: str, port: int) -> str:
+        """Verify SMTP STARTTLS with certificate validation."""
+        context = ssl.create_default_context()
+        with socket.create_connection((host, port), timeout=10.0) as raw:
+            _read_smtp_response(raw)
+            _write_line(raw, f"EHLO {socket.getfqdn()}")
+            _read_smtp_multiline(raw)
+            _write_line(raw, "STARTTLS")
+            response = _read_smtp_response(raw)
+            if not response.startswith("220"):
+                raise MailReadinessError(f"SMTP STARTTLS refused by {host}:{port}")
+            with context.wrap_socket(raw, server_hostname=host) as tls:
+                version = tls.version() or "unknown"
+                return f"{version} {_cipher_name(tls)}"
+
+    def imap_tls(self, host: str, port: int) -> str:
+        """Verify IMAP TLS with certificate validation."""
+        context = ssl.create_default_context()
+        with (
+            socket.create_connection((host, port), timeout=10.0) as raw,
+            context.wrap_socket(raw, server_hostname=host) as tls,
+        ):
+            version = tls.version() or "unknown"
+            return f"{version} {_cipher_name(tls)}"
+
+
+def run_webhouse_mail_readiness(
+    config: MailReadinessConfig,
+    *,
+    resolver: DnsResolver | None = None,
+    tls_probe: TlsProbe | None = None,
+) -> MailReadinessReport:
+    """Evaluate WebHouse mail readiness without sending any email.
+
+    Parameters
+    ----------
+    config:
+        Provider and gate configuration.
+    resolver:
+        Optional DNS resolver injection for tests or offline evidence adapters.
+    tls_probe:
+        Optional TLS probe injection for tests or offline evidence adapters.
+
+    Returns
+    -------
+    MailReadinessReport
+        DNS, TLS, seed-evidence, and real-send gate results.
+    """
+    dns = resolver or DigDnsResolver()
+    tls = tls_probe or SocketTlsProbe()
+    checks = (
+        _mx_check(config, dns),
+        _spf_check(config, dns),
+        _dmarc_check(config, dns),
+        _dkim_check(config, dns),
+        _smtp_tls_check(config, tls),
+        _imap_tls_check(config, tls),
+        _seed_evidence_check(config),
+        _real_send_flag_check(config),
+    )
+    dns_tls_ready = all(check.passed for check in checks[:6])
+    real_send_ready = (
+        dns_tls_ready
+        and config.seed_evidence_path is not None
+        and checks[6].passed
+        and checks[7].passed
+    )
+    return MailReadinessReport(
+        checks=checks,
+        dns_tls_ready=dns_tls_ready,
+        real_send_ready=real_send_ready,
+    )
+
+
+def _mx_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    try:
+        records = resolver.mx_records(config.domain)
+    except MailReadinessError as exc:
+        return _failed("mx", "MX lookup failed", str(exc))
+    wanted = config.provider_mx_suffix.strip(".").lower()
+    matched = [record for record in records if record.rstrip(".").lower().endswith(wanted)]
+    passed = bool(records) and len(matched) == len(records)
+    evidence = _join_evidence(records)
+    summary = "all MX records use the configured provider" if passed else "MX records drifted"
+    return MailReadinessCheck("mx", passed, summary, evidence)
+
+
+def _spf_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    try:
+        txt_records = resolver.txt_records(config.domain)
+    except MailReadinessError as exc:
+        return _failed("spf", "SPF lookup failed", str(exc))
+    spf_records = [record for record in txt_records if record.lower().startswith("v=spf1")]
+    joined = " ".join(spf_records)
+    passed = (
+        len(spf_records) == 1
+        and config.spf_include in joined
+        and "+all" not in joined.lower()
+        and not re.search(r"(?:^|\s)[?~]all(?:\s|$)", joined.lower())
+    )
+    summary = "SPF includes provider and is fail-closed" if passed else "SPF is missing or weak"
+    return MailReadinessCheck("spf", passed, summary, _join_evidence(spf_records))
+
+
+def _dmarc_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    try:
+        records = resolver.txt_records(f"_dmarc.{config.domain}")
+    except MailReadinessError as exc:
+        return _failed("dmarc", "DMARC lookup failed", str(exc))
+    dmarc_records = [record for record in records if record.lower().startswith("v=dmarc1")]
+    policy = _dmarc_policy(dmarc_records)
+    passed = policy in {"quarantine", "reject"}
+    summary = "DMARC policy is quarantine or reject" if passed else "DMARC policy is absent or weak"
+    return MailReadinessCheck("dmarc", passed, summary, _join_evidence(dmarc_records))
+
+
+def _dkim_check(config: MailReadinessConfig, resolver: DnsResolver) -> MailReadinessCheck:
+    name = f"{config.dkim_selector}._domainkey.{config.domain}"
+    try:
+        records = resolver.txt_records(name)
+    except MailReadinessError as exc:
+        return _failed("dkim", "DKIM lookup failed", str(exc))
+    dkim_records = [record for record in records if "v=DKIM1" in record or "v=dkim1" in record]
+    passed = bool(dkim_records) and any("p=" in record for record in dkim_records)
+    summary = "DKIM selector exists" if passed else "DKIM selector is missing"
+    return MailReadinessCheck("dkim", passed, summary, name)
+
+
+def _smtp_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailReadinessCheck:
+    try:
+        evidence = tls_probe.smtp_starttls(config.smtp_host, config.smtp_port)
+    except MailReadinessError as exc:
+        return _failed("smtp_starttls", "SMTP STARTTLS verification failed", str(exc))
+    return MailReadinessCheck("smtp_starttls", True, "SMTP STARTTLS verifies", evidence)
+
+
+def _imap_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailReadinessCheck:
+    try:
+        evidence = tls_probe.imap_tls(config.imap_host, config.imap_port)
+    except MailReadinessError as exc:
+        return _failed("imap_tls", "IMAP TLS verification failed", str(exc))
+    return MailReadinessCheck("imap_tls", True, "IMAP TLS verifies", evidence)
+
+
+def _seed_evidence_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    if config.seed_evidence_path is None:
+        passed = not config.require_real_send_ready and not config.allow_real_send
+        summary = (
+            "controlled seed evidence is deferred"
+            if passed
+            else "controlled seed evidence is required"
+        )
+        return MailReadinessCheck("seed_send", passed, summary, "not provided")
+
+    path = config.seed_evidence_path.expanduser()
+    try:
+        evidence = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return _failed("seed_send", "controlled seed evidence cannot be read", str(exc))
+
+    lower = evidence.lower()
+    has_auth_results = "authentication-results" in lower
+    has_dmarc_pass = "dmarc=pass" in lower
+    has_dkim_or_spf_pass = "dkim=pass" in lower or "spf=pass" in lower
+    has_message_id = "message-id:" in lower or "provider-message-id:" in lower
+    passed = has_auth_results and has_dmarc_pass and has_dkim_or_spf_pass and has_message_id
+    summary = "controlled seed send passed alignment" if passed else "seed evidence is incomplete"
+    return MailReadinessCheck("seed_send", passed, summary, _redacted_path(path))
+
+
+def _real_send_flag_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    if config.allow_real_send and config.seed_evidence_path is None:
+        return MailReadinessCheck(
+            "real_send_flag",
+            False,
+            "real-send flag cannot be enabled before seed evidence",
+            "enabled without seed evidence",
+        )
+    return MailReadinessCheck(
+        "real_send_flag",
+        True,
+        "real-send flag state is compatible with readiness evidence",
+        "enabled" if config.allow_real_send else "disabled",
+    )
+
+
+def _dmarc_policy(records: Iterable[str]) -> str | None:
+    for record in records:
+        for part in record.split(";"):
+            key, separator, value = part.strip().partition("=")
+            if separator and key.lower() == "p":
+                return value.strip().lower()
+    return None
+
+
+def _failed(name: str, summary: str, evidence: str) -> MailReadinessCheck:
+    return MailReadinessCheck(name, False, summary, evidence)
+
+
+def _join_evidence(values: Sequence[str]) -> str:
+    if not values:
+        return "none"
+    return ", ".join(values)
+
+
+def _redacted_path(path: Path) -> str:
+    return str(path.expanduser().resolve())
+
+
+def _run_dig(*args: str) -> tuple[str, ...]:
+    try:
+        # Fixed executable with shell=False; user values are dig arguments only.
+        completed = subprocess.run(  # nosec B603
+            ("dig", *args),
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise MailReadinessError(f"dig failed: {exc}") from exc
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or f"dig exited {completed.returncode}"
+        raise MailReadinessError(detail)
+    return tuple(line.strip() for line in completed.stdout.splitlines() if line.strip())
+
+
+def _unquote_txt_record(record: str) -> str:
+    parts = re.findall(r'"([^"]*)"', record)
+    if parts:
+        return "".join(parts)
+    return record.strip()
+
+
+def _write_line(sock: socket.socket, line: str) -> None:
+    sock.sendall(f"{line}\r\n".encode("ascii"))
+
+
+def _read_smtp_response(sock: socket.socket) -> str:
+    line = sock.recv(4096).decode("ascii", errors="replace")
+    if not line:
+        raise MailReadinessError("SMTP server closed the connection")
+    return line
+
+
+def _read_smtp_multiline(sock: socket.socket) -> str:
+    chunks = [_read_smtp_response(sock)]
+    while chunks[-1][:4].endswith("-"):
+        chunks.append(_read_smtp_response(sock))
+    return "".join(chunks)
+
+
+def _cipher_name(tls: ssl.SSLSocket) -> str:
+    cipher = tls.cipher()
+    if cipher is None:
+        return "unknown"
+    return cipher[0]

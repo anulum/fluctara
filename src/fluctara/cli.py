@@ -81,6 +81,37 @@ def main(argv: list[str] | None = None) -> int:
         help="Command to run after migration rehearsal; may be repeated",
     )
 
+    mail_gate = ops_sub.add_parser(
+        "mail-readiness",
+        help="Check DNS/TLS/seed-send gates before enabling real mail",
+    )
+    mail_gate.add_argument("--domain", default="fluctara.com", help="Mail domain to inspect")
+    mail_gate.add_argument(
+        "--provider-mx-suffix",
+        default=".webhouse.sk",
+        help="Required suffix for all accepted MX hosts",
+    )
+    mail_gate.add_argument(
+        "--spf-include",
+        default="include:_spf.webhouse.sk",
+        help="Required SPF include token",
+    )
+    mail_gate.add_argument("--dkim-selector", default="webhouse", help="DKIM selector to check")
+    mail_gate.add_argument("--smtp-host", default="mail.webhouse.sk", help="SMTP host")
+    mail_gate.add_argument("--smtp-port", type=int, default=587, help="SMTP STARTTLS port")
+    mail_gate.add_argument("--imap-host", default="mail.webhouse.sk", help="IMAP host")
+    mail_gate.add_argument("--imap-port", type=int, default=993, help="IMAP TLS port")
+    mail_gate.add_argument(
+        "--seed-evidence",
+        help="Internal controlled-send evidence file with Authentication-Results",
+    )
+    mail_gate.add_argument(
+        "--require-real-send-ready",
+        action="store_true",
+        help="Return failure unless seed-send evidence proves real-send readiness",
+    )
+    mail_gate.add_argument("--json", action="store_true", help="Render machine-readable JSON")
+
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
@@ -130,6 +161,10 @@ def _serve() -> int:
 
 
 def _ops(args: argparse.Namespace) -> int:
+    from fluctara.ops.mail_readiness import (
+        MailReadinessConfig,
+        run_webhouse_mail_readiness,
+    )
     from fluctara.ops.sqlite_backup import (
         BackupError,
         create_sqlite_backups,
@@ -179,12 +214,38 @@ def _ops(args: argparse.Namespace) -> int:
             )
             print(f"Safety gate passed: {report.manifest_path}")
             return 0
+        if args.ops_command == "mail-readiness":
+            mail_report = run_webhouse_mail_readiness(
+                MailReadinessConfig(
+                    domain=args.domain,
+                    provider_mx_suffix=args.provider_mx_suffix,
+                    spf_include=args.spf_include,
+                    dkim_selector=args.dkim_selector,
+                    smtp_host=args.smtp_host,
+                    smtp_port=args.smtp_port,
+                    imap_host=args.imap_host,
+                    imap_port=args.imap_port,
+                    allow_real_send=_real_send_allowed(),
+                    seed_evidence_path=(
+                        Path(args.seed_evidence) if args.seed_evidence is not None else None
+                    ),
+                    require_real_send_ready=args.require_real_send_ready,
+                )
+            )
+            print(mail_report.to_json() if args.json else mail_report.render_text())
+            return 0 if mail_report.deployment_safe else 1
     except (BackupError, SafetyGateError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
     print("Error: missing ops subcommand", file=sys.stderr)
     return 1
+
+
+def _real_send_allowed() -> bool:
+    import os
+
+    return os.environ.get("FLUCTARA_MAIL_ALLOW_REAL_SEND", "").strip().lower() == "true"
 
 
 def _generate(args: argparse.Namespace) -> int:
