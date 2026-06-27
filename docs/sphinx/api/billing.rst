@@ -9,11 +9,12 @@ The billing API manages subscription checkout, lifecycle, invoices, durable
 granted-access entitlements, and provider webhook integration. Checkout
 sessions, local subscriptions, invoices, grants, and webhook event ledgers are
 stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
-For real account rows, checkout creation, local subscription activation, and
-successful cancellation also queue mandatory ``billing.checkout_created``,
-``billing.subscription_active``, and ``billing.subscription_cancelled`` notices
-in the durable mail outbox selected by ``FLUCTARA_MAIL_DB_PATH``. Delivery
-remains sink-safe unless the separate mail transport readiness gates enable real
+For real account rows, checkout creation, local subscription activation,
+successful cancellation, and verified payment-failure webhooks also queue
+mandatory ``billing.checkout_created``, ``billing.subscription_active``,
+``billing.subscription_cancelled``, and ``billing.payment_failed`` notices in
+the durable mail outbox selected by ``FLUCTARA_MAIL_DB_PATH``. Delivery remains
+sink-safe unless the separate mail transport readiness gates enable real
 sending.
 
 It operates in three modes:
@@ -199,7 +200,8 @@ Webhooks
      - Stripe event JSON
      - Handle Stripe webhook events. Supports
        ``checkout.session.completed``,
-       ``customer.subscription.deleted``, and ``invoice.paid``.
+       ``customer.subscription.deleted``, ``invoice.paid``, and
+       ``invoice.payment_failed``.
 
 Configure this URL in the Stripe Dashboard under Webhooks:
 ``https://api.fluctara.com/api/v1/billing/webhook``
@@ -211,6 +213,10 @@ Handled events:
 - ``customer.subscription.deleted`` — Cancels the matching subscription
   using user ID from metadata.
 - ``invoice.paid`` — Acknowledged (no-op in current implementation).
+- ``invoice.payment_failed`` — Records the provider event and, when the signed
+  invoice payload contains a stored ``metadata.user_id`` and usable invoice ID,
+  queues ``billing.payment_failed`` without storing hosted invoice URLs, payment
+  links, invoice PDFs, or provider customer email copies in mail metadata.
 - All other events — Ignored with ``{"action": "ignored"}``.
 
 Every processed provider webhook is recorded idempotently in the billing

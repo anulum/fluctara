@@ -15,6 +15,7 @@ from typing import Any
 from fluctara.billing.engine import CheckoutSession, Subscription
 from fluctara.mail.bootstrap import (
     ensure_billing_checkout_created_mail_contract,
+    ensure_billing_payment_failed_mail_contract,
     ensure_billing_subscription_active_mail_contract,
     ensure_billing_subscription_cancelled_mail_contract,
 )
@@ -184,6 +185,62 @@ class BillingNotificationFlow:
                     "interval": subscription.interval,
                     "current_period_end": subscription.current_period_end,
                     "provider": "billing_subscription_snapshot",
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+    def queue_payment_failed(
+        self,
+        *,
+        user: User,
+        provider: str,
+        invoice_id: str,
+        subscription_id: str,
+        amount_due_cents: int,
+        currency: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after a verified payment-failure event.
+
+        Parameters
+        ----------
+        user:
+            Account owner resolved from trusted provider event metadata.
+        provider:
+            Verified billing provider that emitted the event.
+        invoice_id:
+            Provider invoice identifier used as the idempotency boundary.
+        subscription_id:
+            Provider subscription identifier when present.
+        amount_due_cents:
+            Provider-reported amount due in minor currency units.
+        currency:
+            Provider-reported ISO currency code.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_billing_payment_failed_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="billing.payment_failed",
+                message_class="billing",
+                sender_role="billing",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"billing_email": _billing_email()},
+                idempotency_key=f"billing.payment_failed:{provider}:{invoice_id}",
+                metadata={
+                    "flow": "billing",
+                    "event": "payment_failed",
+                    "invoice_id": invoice_id,
+                    "subscription_id": subscription_id,
+                    "amount_due_cents": amount_due_cents,
+                    "currency": currency,
+                    "provider": provider,
                     "contains_marketing": False,
                 },
             )

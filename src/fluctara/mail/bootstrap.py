@@ -194,6 +194,37 @@ def ensure_billing_subscription_cancelled_mail_contract(store: SQLiteMailStore) 
     )
 
 
+def ensure_billing_payment_failed_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the payment-failed billing sender and template idempotently.
+
+    The notice is contract/accounting billing mail. It intentionally avoids
+    provider payment links, hosted invoice URLs, invoice PDFs, or customer email
+    copies from provider payloads so the durable outbox stores only bounded
+    failure metadata.
+    """
+    _ensure_billing_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-billing-payment-failed",
+            "key": "billing.payment_failed",
+            "message_class": "billing",
+            "locale": "en",
+            "subject_template": "Your Fluctara payment failed",
+            "text_template": (
+                "A payment for your Fluctara subscription failed. "
+                "For billing help, contact {billing_email}."
+            ),
+            "html_template": None,
+            "required_variables": ["billing_email"],
+            "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_security_password_changed_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required password-changed sender and template idempotently.
 

@@ -336,6 +336,16 @@ def test_handle_webhook_unknown_event() -> None:
     assert result["action"] == "ignored"
 
 
+def test_handle_webhook_invoice_payment_failed() -> None:
+    engine = BillingEngine()
+    result = engine.handle_webhook(
+        "invoice.payment_failed",
+        {"id": "in_failed_123", "metadata": {"user_id": "u1"}},
+    )
+    assert result["action"] == "payment_failed_recorded"
+    assert result["ok"] is True
+
+
 def test_webhook_events_are_persisted_idempotently(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

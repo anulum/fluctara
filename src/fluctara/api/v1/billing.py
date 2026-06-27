@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -24,6 +25,17 @@ from fluctara.platform.user_store_provider import get_user_store
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 _engine: BillingEngine | None = None
+
+
+@dataclass(frozen=True)
+class _PaymentFailedNoticeContext:
+    """Bounded data extracted from a verified payment-failure webhook."""
+
+    user_id: str
+    invoice_id: str
+    subscription_id: str
+    amount_due_cents: int
+    currency: str
 
 
 def _get_engine() -> BillingEngine:
@@ -71,6 +83,52 @@ def _optional_string_field(record: dict[str, Any], key: str) -> str | None:
     """Return an optional string field from a provider/local record."""
     value = record.get(key)
     return value if isinstance(value, str) else None
+
+
+def _mapping_field(record: dict[str, Any], key: str) -> dict[str, Any]:
+    """Return a mapping field from a provider/local record or an empty mapping."""
+    value = record.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _int_field(record: dict[str, Any], key: str, default: int = 0) -> int:
+    """Return an integer field from a provider/local record or a safe default."""
+    value = record.get(key, default)
+    return value if isinstance(value, int) and not isinstance(value, bool) else default
+
+
+def _payment_failed_notice_context(data: dict[str, Any]) -> _PaymentFailedNoticeContext | None:
+    """Extract bounded mail context from a verified payment-failure webhook."""
+    metadata = _mapping_field(data, "metadata")
+    user_id = _string_field(metadata, "user_id")
+    invoice_id = _string_field(data, "id")
+    if not user_id or not invoice_id:
+        return None
+    return _PaymentFailedNoticeContext(
+        user_id=user_id,
+        invoice_id=invoice_id,
+        subscription_id=_string_field(data, "subscription"),
+        amount_due_cents=_int_field(data, "amount_due"),
+        currency=_string_field(data, "currency").lower(),
+    )
+
+
+def _queue_payment_failed_notice(data: dict[str, Any]) -> None:
+    """Queue a payment-failure notice when verified webhook context is usable."""
+    context = _payment_failed_notice_context(data)
+    if context is None:
+        return
+    user = get_user_store().get_user(context.user_id)
+    if user is None:
+        return
+    _billing_notification_flow().queue_payment_failed(
+        user=user,
+        provider="stripe",
+        invoice_id=context.invoice_id,
+        subscription_id=context.subscription_id,
+        amount_due_cents=context.amount_due_cents,
+        currency=context.currency,
+    )
 
 
 class CheckoutRequest(BaseModel):
@@ -222,9 +280,13 @@ async def stripe_webhook(request: Request) -> Any:
         raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="Invalid event payload")
-    event_type = body.get("type", "")
-    data = body.get("data", {}).get("object", {})
-    return engine.handle_webhook(event_type, data)
+    event_type = _string_field(body, "type")
+    event_data = _mapping_field(body, "data")
+    data = _mapping_field(event_data, "object")
+    result = engine.handle_webhook(event_type, data)
+    if event_type == "invoice.payment_failed" and result.get("ok") is True:
+        _queue_payment_failed_notice(data)
+    return result
 
 
 # --- Mode ---

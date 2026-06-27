@@ -552,6 +552,11 @@ class BillingEngine:
             self._record_webhook(event_type, data, result)
             return result
 
+        if event_type == "invoice.payment_failed":
+            result = {"action": "payment_failed_recorded", "ok": True}
+            self._record_webhook(event_type, data, result)
+            return result
+
         result = {"action": "ignored", "event_type": event_type}
         self._record_webhook(event_type, data, result)
         return result

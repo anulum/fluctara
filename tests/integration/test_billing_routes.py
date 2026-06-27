@@ -614,6 +614,154 @@ def test_webhook_accepts_valid_signature(monkeypatch: pytest.MonkeyPatch) -> Non
     assert r.json()["action"] == "invoice_recorded"
 
 
+def test_signed_payment_failed_webhook_queues_billing_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Signed invoice.payment_failed webhooks queue billing mail through real stores."""
+    secret = "whsec_route_test"
+    auth_db = tmp_path / "auth" / "auth.db"
+    billing_db = tmp_path / "billing" / "billing.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+
+    user = get_user_store().create_user(
+        "failed-payment@test.io",
+        "Billing User",
+        "supersecret1",
+    )
+    client = TestClient(create_app(), base_url="https://testserver")
+
+    response = _signed_webhook_post(
+        client,
+        secret,
+        {
+            "type": "invoice.payment_failed",
+            "data": {
+                "object": {
+                    "id": "in_failed_123",
+                    "subscription": "sub_failed_123",
+                    "amount_due": 1999,
+                    "currency": "usd",
+                    "hosted_invoice_url": "https://provider.invalid/invoices/secret",
+                    "invoice_pdf": "https://provider.invalid/invoices/secret.pdf",
+                    "customer_email": "provider-copy@test.io",
+                    "metadata": {"user_id": user.id},
+                }
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "payment_failed_recorded"
+    with sqlite3.connect(mail_db) as conn:
+        row = conn.execute(
+            """
+            SELECT to_email, template_key, class, status, metadata_json
+            FROM mail_outbox
+            WHERE to_email = ?
+            """,
+            ("failed-payment@test.io",),
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "failed-payment@test.io"
+    assert row[1] == "billing.payment_failed"
+    assert row[2] == "billing"
+    assert row[3] == "queued"
+    metadata = json.loads(cast(str, row[4]))
+    assert metadata["flow"] == "billing"
+    assert metadata["event"] == "payment_failed"
+    assert metadata["invoice_id"] == "in_failed_123"
+    assert metadata["subscription_id"] == "sub_failed_123"
+    assert metadata["amount_due_cents"] == 1999
+    assert metadata["currency"] == "usd"
+    assert metadata["provider"] == "stripe"
+    assert metadata["contains_marketing"] is False
+    assert "url" not in metadata
+    assert "link" not in metadata
+    assert "customer_email" not in metadata
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+def test_signed_payment_failed_webhook_skips_notice_without_invoice_id(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Payment-failure webhooks without invoice IDs never queue mail."""
+    secret = "whsec_route_test"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+    client = TestClient(create_app(), base_url="https://testserver")
+
+    response = _signed_webhook_post(
+        client,
+        secret,
+        {
+            "type": "invoice.payment_failed",
+            "data": {"object": {"metadata": {"user_id": "missing-invoice-user"}}},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "payment_failed_recorded"
+    assert not mail_db.exists()
+    reset_mail_provider(close_store=True)
+
+
+def test_signed_payment_failed_webhook_skips_notice_for_unknown_user(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Payment-failure webhooks for unknown users never queue mail."""
+    secret = "whsec_route_test"
+    auth_db = tmp_path / "auth" / "auth.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+    client = TestClient(create_app(), base_url="https://testserver")
+
+    response = _signed_webhook_post(
+        client,
+        secret,
+        {
+            "type": "invoice.payment_failed",
+            "data": {
+                "object": {
+                    "id": "in_failed_unknown",
+                    "metadata": {"user_id": "unknown-user"},
+                }
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["action"] == "payment_failed_recorded"
+    assert not mail_db.exists()
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
 def test_webhook_rejects_signed_invalid_json(monkeypatch: pytest.MonkeyPatch) -> None:
     secret = "whsec_route_test"
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
