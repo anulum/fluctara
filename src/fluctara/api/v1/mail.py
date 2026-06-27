@@ -15,7 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.mail.preferences import MailPreferenceService, MailPreferenceUpdate
+from fluctara.mail.preferences import (
+    MailPreferenceService,
+    MailPreferenceUpdate,
+    OptionalMailPurpose,
+)
 from fluctara.mail.provider import get_mail_store
 from fluctara.platform.models import User
 from fluctara.platform.user_store_provider import get_user_store
@@ -67,6 +71,22 @@ class MailPreferencesPatch(BaseModel):
         )
 
 
+class MailUnsubscribeRequest(BaseModel):
+    """Optional mail purpose the authenticated user wants to unsubscribe from."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    purpose: OptionalMailPurpose
+
+
+class MailUnsubscribeResponse(BaseModel):
+    """Result of an authenticated optional-mail unsubscribe request."""
+
+    unsubscribed: bool
+    purpose: OptionalMailPurpose
+    preferences: MailPreferencesResponse
+
+
 def _mail_preference_service() -> MailPreferenceService:
     """Build the process-wide mail preference service from provider stores."""
     return MailPreferenceService(get_mail_store())
@@ -111,3 +131,27 @@ def update_mail_preferences(
         email=user.email,
         update=request.to_update(),
     )
+
+
+@router.post(
+    "/unsubscribe",
+    response_model=MailUnsubscribeResponse,
+    summary="Unsubscribe from optional mail",
+)
+def unsubscribe_mail_purpose(
+    request: MailUnsubscribeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Withdraw optional-mail consent and suppress the selected purpose."""
+    user = _current_user(user_id)
+    preferences = _mail_preference_service().unsubscribe(
+        user_id=user.id,
+        email=user.email,
+        purpose=request.purpose,
+        source="authenticated_unsubscribe",
+    )
+    return {
+        "unsubscribed": True,
+        "purpose": request.purpose,
+        "preferences": preferences,
+    }

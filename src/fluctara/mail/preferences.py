@@ -11,14 +11,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, TypeAlias
 
 from fluctara.mail.sqlite_store import SQLiteMailStore
+
+OptionalMailPurpose: TypeAlias = Literal["digest", "research", "marketing"]
 
 OPTIONAL_CONSENT_FIELDS: Mapping[str, str] = {
     "digest_enabled": "digest",
     "research_enabled": "research",
     "marketing_enabled": "marketing",
+}
+OPTIONAL_PURPOSE_FIELDS: Mapping[OptionalMailPurpose, str] = {
+    "digest": "digest_enabled",
+    "research": "research_enabled",
+    "marketing": "marketing_enabled",
 }
 
 
@@ -85,6 +92,31 @@ class MailPreferenceService:
                 granted=granted,
                 source="authenticated_preferences",
             )
+        return self.get_preferences(user_id=user_id, email=email)
+
+    def unsubscribe(
+        self,
+        *,
+        user_id: str,
+        email: str,
+        purpose: OptionalMailPurpose,
+        source: str,
+    ) -> dict[str, Any]:
+        """Disable one optional mail purpose and persist withdrawal evidence."""
+        self._store.upsert_preferences(user_id, {OPTIONAL_PURPOSE_FIELDS[purpose]: False})
+        self._store.record_consent(
+            user_id=user_id,
+            email=email,
+            purpose=purpose,
+            granted=False,
+            source=source,
+        )
+        self._store.add_suppression(
+            email=email,
+            scope=purpose,
+            reason="unsubscribe",
+            source=source,
+        )
         return self.get_preferences(user_id=user_id, email=email)
 
     def _effective_consents(self, *, user_id: str, email: str) -> dict[str, bool]:

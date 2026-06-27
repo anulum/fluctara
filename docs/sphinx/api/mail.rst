@@ -41,6 +41,12 @@ Updating one of these optional fields appends a consent decision in
 optional purpose records a withdrawal decision. The mail policy reads the latest
 consent state before queueing optional mail.
 
+Authenticated unsubscribe requests are stricter than preference updates. They
+disable the selected optional purpose, append a withdrawal row with source
+``authenticated_unsubscribe``, and add a matching ``mail_suppressions`` row so
+future optional sends are blocked by the policy layer even if an old consent row
+exists.
+
 Endpoints
 ---------
 
@@ -62,6 +68,11 @@ Endpoints
      - ``MailPreferencesPatch``
      - Update optional mail preferences for the authenticated account and append
        consent audit rows for each optional purpose included in the request.
+   * - POST
+     - ``/unsubscribe``
+     - ``MailUnsubscribeRequest``
+     - Withdraw consent for one optional purpose and suppress that purpose for
+       the authenticated account email.
 
 ``MailPreferencesPatch`` only accepts optional fields:
 
@@ -77,6 +88,18 @@ Endpoints
 Required-mail fields such as ``security_enabled``, ``account_enabled``,
 ``billing_enabled``, and ``product_notice_enabled`` are response-only. Sending
 them in the PATCH body is rejected.
+
+``MailUnsubscribeRequest`` accepts only optional purposes:
+
+.. code-block:: json
+
+   {
+     "purpose": "marketing"
+   }
+
+``purpose`` must be one of ``digest``, ``research``, or ``marketing``.
+Mandatory purposes such as ``security``, ``account``, and ``billing`` are
+rejected before business logic runs.
 
 Response
 --------
