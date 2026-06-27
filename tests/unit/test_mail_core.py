@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import smtplib
+import ssl
 from collections.abc import Mapping
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +28,14 @@ from fluctara.mail.provider import (
 )
 from fluctara.mail.service import MailQueueRequest, MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
-from fluctara.mail.transport import MailTransportResult, SinkMailTransport, build_mail_transport
+from fluctara.mail.transport import (
+    MailTransportResult,
+    SinkMailTransport,
+    SMTPCredentials,
+    SMTPMailTransport,
+    SMTPMailTransportConfig,
+    build_mail_transport,
+)
 
 
 class FailingTransport:
@@ -34,6 +44,63 @@ class FailingTransport:
     def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
         """Raise a delivery error after receiving the real outbox row."""
         raise RuntimeError(f"provider unavailable for {message['id']}")
+
+
+class RecordingSMTPClient:
+    """Protocol-compatible SMTP client that records STARTTLS/send behaviour."""
+
+    instances: list[RecordingSMTPClient] = []
+
+    def __init__(self, host: str, port: int, *, timeout: float) -> None:
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.calls: list[str] = []
+        self.messages: list[EmailMessage] = []
+        self.starttls_context: ssl.SSLContext | None = None
+        RecordingSMTPClient.instances.append(self)
+
+    def __enter__(self) -> RecordingSMTPClient:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        self.calls.append("quit")
+
+    def ehlo(self) -> tuple[int, bytes]:
+        self.calls.append("ehlo")
+        return 250, b"mail.webhouse.sk"
+
+    def starttls(self, *, context: ssl.SSLContext) -> tuple[int, bytes]:
+        self.calls.append("starttls")
+        self.starttls_context = context
+        return 220, b"ready"
+
+    def login(self, username: str, password: str) -> tuple[int, bytes]:
+        self.calls.append(f"login:{username}:{password}")
+        return 235, b"authenticated"
+
+    def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
+        self.calls.append("send_message")
+        self.messages.append(message)
+        return {}
+
+
+class FailingSMTPClient(RecordingSMTPClient):
+    """SMTP client that raises an authentication error with sensitive detail."""
+
+    def login(self, username: str, password: str) -> tuple[int, bytes]:
+        self.calls.append(f"login:{username}:{password}")
+        detail = (f"bad credentials for {username} with {password} ".encode()) * 20
+        raise smtplib.SMTPAuthenticationError(535, detail)
+
+
+class RefusingSMTPClient(RecordingSMTPClient):
+    """SMTP client that refuses one recipient after authentication."""
+
+    def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
+        self.calls.append("send_message")
+        self.messages.append(message)
+        return {str(message["To"]): (550, b"mailbox unavailable")}
 
 
 def _store_with_seeded_identity_and_templates(tmp_path: Path) -> SQLiteMailStore:
@@ -97,7 +164,7 @@ def _store_with_seeded_identity_and_templates(tmp_path: Path) -> SQLiteMailStore
     return store
 
 
-def test_service_queues_account_mail_idempotently_and_stores_only_body_hash(
+def test_service_queues_account_mail_idempotently_with_sendable_body_snapshot(
     tmp_path: Path,
 ) -> None:
     store = _store_with_seeded_identity_and_templates(tmp_path)
@@ -120,7 +187,8 @@ def test_service_queues_account_mail_idempotently_and_stores_only_body_hash(
     assert first["id"] == second["id"]
     assert first["status"] == "queued"
     assert first["body_hash"] == second["body_hash"]
-    assert "https://app.fluctara.com/verify/token" not in str(first)
+    assert first["text_body"] == "Confirm your account at https://app.fluctara.com/verify/token"
+    assert first["html_body"] is None
     assert store.list_outbox(status="queued") == [first]
     store.close()
 
@@ -311,11 +379,321 @@ def test_transport_factory_defaults_to_sink_and_blocks_smtp_without_real_send_fl
     with pytest.raises(RuntimeError, match="real-send"):
         build_mail_transport("smtp", allow_real_send=False)
 
-    with pytest.raises(NotImplementedError, match="readiness"):
+    with pytest.raises(RuntimeError, match="readiness"):
         build_mail_transport("smtp", allow_real_send=True)
 
     with pytest.raises(ValueError, match="unknown"):
         build_mail_transport("webhouse", allow_real_send=False)
+
+
+def test_transport_factory_builds_smtp_only_with_readiness_report_and_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    report = tmp_path / "mail-readiness.json"
+    report.write_text(
+        '{"deployment_safe": true, "real_send_ready": true}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(report))
+    monkeypatch.setenv("FLUCTARA_SMTP_USERNAME", "no-reply@fluctara.com")
+    monkeypatch.setenv("FLUCTARA_SMTP_PASSWORD", "provider-password")
+    monkeypatch.setenv("FLUCTARA_SMTP_HOST", "mail.webhouse.sk")
+    monkeypatch.setenv("FLUCTARA_SMTP_PORT", "587")
+    monkeypatch.setenv("FLUCTARA_SMTP_TIMEOUT_SECONDS", "7.5")
+    monkeypatch.setenv("FLUCTARA_SMTP_STARTTLS", "true")
+
+    transport = build_mail_transport("smtp", allow_real_send=True)
+
+    assert isinstance(transport, SMTPMailTransport)
+
+
+def test_transport_factory_rejects_malformed_smtp_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    report = tmp_path / "mail-readiness.json"
+    report.write_text(
+        '{"deployment_safe": true, "real_send_ready": true}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(report))
+    monkeypatch.setenv("FLUCTARA_SMTP_USERNAME", "no-reply@fluctara.com")
+    monkeypatch.setenv("FLUCTARA_SMTP_PASSWORD", "provider-password")
+
+    broken_report = tmp_path / "broken-readiness.json"
+    broken_report.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(broken_report))
+    with pytest.raises(RuntimeError, match="malformed"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(tmp_path / "missing.json"))
+    with pytest.raises(RuntimeError, match="readable"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    report.write_text(
+        '{"deployment_safe": true, "real_send_ready": false}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("FLUCTARA_MAIL_READINESS_REPORT_PATH", str(report))
+    with pytest.raises(RuntimeError, match="readiness success"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    report.write_text(
+        '{"deployment_safe": true, "real_send_ready": true}',
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("FLUCTARA_SMTP_PASSWORD")
+    with pytest.raises(RuntimeError, match="FLUCTARA_SMTP_PASSWORD"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_PASSWORD", "provider-password")
+    monkeypatch.setenv("FLUCTARA_SMTP_STARTTLS", "false")
+    with pytest.raises(RuntimeError, match="STARTTLS"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_STARTTLS", "true")
+    monkeypatch.setenv("FLUCTARA_SMTP_PORT", "not-a-port")
+    with pytest.raises(RuntimeError, match="integer"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_PORT", "587")
+    monkeypatch.setenv("FLUCTARA_SMTP_TIMEOUT_SECONDS", "0")
+    with pytest.raises(RuntimeError, match="positive"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_TIMEOUT_SECONDS", "not-a-timeout")
+    with pytest.raises(RuntimeError, match="numeric"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_TIMEOUT_SECONDS", "10")
+    monkeypatch.setenv("FLUCTARA_SMTP_BILLING_USERNAME", "billing@fluctara.com")
+    monkeypatch.delenv("FLUCTARA_SMTP_BILLING_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError, match="complete billing credentials"):
+        build_mail_transport("smtp", allow_real_send=True)
+
+    monkeypatch.setenv("FLUCTARA_SMTP_BILLING_PASSWORD", "billing-password")
+    monkeypatch.delenv("FLUCTARA_SMTP_PORT", raising=False)
+    monkeypatch.delenv("FLUCTARA_SMTP_TIMEOUT_SECONDS", raising=False)
+    assert isinstance(build_mail_transport("smtp", allow_real_send=True), SMTPMailTransport)
+
+
+def test_smtp_worker_delivers_durable_outbox_with_starttls_and_identity_match(
+    tmp_path: Path,
+) -> None:
+    RecordingSMTPClient.instances.clear()
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = MailService(store).queue_template(
+        MailQueueRequest(
+            template_key="account.email_verification",
+            message_class="account",
+            sender_role="no-reply",
+            to_email="new-user@example.test",
+            user_id="user-1",
+            locale="en",
+            variables={"verification_url": "https://app.fluctara.com/verify/token"},
+            idempotency_key="verify:user-1:smtp",
+            metadata={"flow": "registration"},
+        )
+    )
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+            timeout_seconds=7.5,
+        ),
+        smtp_factory=RecordingSMTPClient,
+    )
+
+    delivered = MailDeliveryWorker(store, transport).deliver_next()
+
+    assert delivered is not None
+    assert delivered["id"] == queued["id"]
+    smtp = RecordingSMTPClient.instances[0]
+    assert smtp.host == "mail.webhouse.sk"
+    assert smtp.port == 587
+    assert smtp.timeout == 7.5
+    assert smtp.calls == [
+        "ehlo",
+        "starttls",
+        "ehlo",
+        "login:no-reply@fluctara.com:provider-password",
+        "send_message",
+        "quit",
+    ]
+    assert smtp.starttls_context is not None
+    assert smtp.starttls_context.verify_mode == ssl.CERT_REQUIRED
+    assert smtp.starttls_context.check_hostname
+    sent_message = smtp.messages[0]
+    assert sent_message["From"] == "no-reply@fluctara.com"
+    assert sent_message["To"] == "new-user@example.test"
+    assert sent_message["Message-ID"]
+    assert "https://app.fluctara.com/verify/token" in sent_message.get_content()
+    persisted = store.get_outbox(queued["id"])
+    assert persisted is not None
+    assert persisted["status"] == "sent"
+    assert str(persisted["provider_message_id"]).startswith("smtp:")
+    assert persisted["text_body"] is None
+    assert [event["event_type"] for event in store.list_events(queued["id"])] == [
+        "queued",
+        "smtp_delivered",
+    ]
+    store.close()
+
+
+def test_smtp_transport_rejects_missing_starttls_missing_body_and_refused_recipient() -> None:
+    RecordingSMTPClient.instances.clear()
+    insecure_transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+            starttls_required=False,
+        ),
+        smtp_factory=RecordingSMTPClient,
+    )
+    message = {
+        "id": "mail-guard",
+        "sender_role": "no-reply",
+        "from_email": "no-reply@fluctara.com",
+        "to_email": "user@example.test",
+        "subject": "Confirm",
+        "text_body": "Confirm",
+    }
+
+    with pytest.raises(RuntimeError, match="STARTTLS"):
+        insecure_transport.deliver(message)
+
+    bodyless_transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+        ),
+        smtp_factory=RecordingSMTPClient,
+    )
+    with pytest.raises(RuntimeError, match="rendered durable text body"):
+        bodyless_transport.deliver({**message, "text_body": ""})
+
+    refusing_transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+        ),
+        smtp_factory=RefusingSMTPClient,
+    )
+    with pytest.raises(RuntimeError, match="refused_recipients=1"):
+        refusing_transport.deliver(message)
+
+
+def test_smtp_transport_uses_role_specific_credentials_for_sender_role() -> None:
+    RecordingSMTPClient.instances.clear()
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="noreply-password",
+            role_credentials={
+                "billing": SMTPCredentials("billing@fluctara.com", "billing-password")
+            },
+        ),
+        smtp_factory=RecordingSMTPClient,
+    )
+
+    transport.deliver(
+        {
+            "id": "mail-billing",
+            "sender_role": "billing",
+            "from_email": "billing@fluctara.com",
+            "reply_to_email": "support@fluctara.com",
+            "to_email": "user@example.test",
+            "subject": "Invoice available",
+            "text_body": "Your invoice is available.",
+            "html_body": "<p>Your invoice is available.</p>",
+        }
+    )
+
+    assert RecordingSMTPClient.instances[0].calls == [
+        "ehlo",
+        "starttls",
+        "ehlo",
+        "login:billing@fluctara.com:billing-password",
+        "send_message",
+        "quit",
+    ]
+    message = RecordingSMTPClient.instances[0].messages[0]
+    assert "text/html" in str(message)
+
+
+def test_smtp_transport_rejects_sender_identity_mismatch_before_network() -> None:
+    RecordingSMTPClient.instances.clear()
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="support@fluctara.com",
+            password="provider-password",
+        ),
+        smtp_factory=RecordingSMTPClient,
+    )
+
+    with pytest.raises(RuntimeError, match="sender identity"):
+        transport.deliver(
+            {
+                "id": "mail-mismatch",
+                "from_email": "no-reply@fluctara.com",
+                "reply_to_email": "support@fluctara.com",
+                "to_email": "user@example.test",
+                "subject": "Confirm",
+                "text_body": "Confirm",
+            }
+        )
+
+    assert RecordingSMTPClient.instances == []
+
+
+def test_smtp_auth_failure_records_bounded_redacted_failure(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = MailService(store).queue_template(
+        MailQueueRequest(
+            template_key="account.email_verification",
+            message_class="account",
+            sender_role="no-reply",
+            to_email="new-user@example.test",
+            user_id="user-1",
+            locale="en",
+            variables={"verification_url": "https://app.fluctara.com/verify/token"},
+            idempotency_key="verify:user-1:smtp-auth-failure",
+            metadata={},
+        )
+    )
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="super-secret-password",
+        ),
+        smtp_factory=FailingSMTPClient,
+    )
+
+    with pytest.raises(RuntimeError, match="SMTP delivery failed"):
+        MailDeliveryWorker(store, transport).deliver_next()
+
+    failed = store.get_outbox(queued["id"])
+    assert failed is not None
+    assert failed["status"] == "failed"
+    assert failed["attempts"] == 1
+    assert len(str(failed["last_error"])) <= 260
+    assert "super-secret-password" not in str(failed["last_error"])
+    store.close()
 
 
 def test_provider_uses_configured_mail_db_and_sink_transport(

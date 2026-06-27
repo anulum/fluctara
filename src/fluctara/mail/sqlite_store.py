@@ -503,22 +503,25 @@ class SQLiteMailStore:
                 INSERT OR IGNORE INTO mail_outbox (
                     id, user_id, to_email, sender_role, from_email, reply_to_email,
                     template_key, template_version, class, locale, subject,
-                    body_hash, metadata_json, idempotency_key, status, priority,
-                    scheduled_at, attempts, next_attempt_at, last_error,
-                    provider_message_id, sent_at, delivered_at, bounced_at,
-                    complained_at, created_at, updated_at
+                    text_body, html_body, body_hash, metadata_json, idempotency_key,
+                    status, priority, scheduled_at, attempts, next_attempt_at,
+                    last_error, provider_message_id, sent_at, delivered_at,
+                    bounced_at, complained_at, created_at, updated_at
                 )
                 VALUES (
                     :id, :user_id, :to_email, :sender_role, :from_email, :reply_to_email,
                     :template_key, :template_version, :class, :locale, :subject,
-                    :body_hash, :metadata_json, :idempotency_key, 'queued', :priority,
-                    :scheduled_at, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                    :created_at, :updated_at
+                    :text_body, :html_body, :body_hash, :metadata_json,
+                    :idempotency_key, 'queued', :priority, :scheduled_at, 0,
+                    NULL, NULL, NULL, NULL, NULL, NULL, NULL, :created_at,
+                    :updated_at
                 )
                 """,
                 {
                     **message,
                     "to_email": _normalise_email(str(message["to_email"])),
+                    "text_body": message.get("text_body"),
+                    "html_body": message.get("html_body"),
                     "metadata_json": json.dumps(message.get("metadata", {}), sort_keys=True),
                     "priority": _int_value(message.get("priority", 100), fallback=100),
                     "scheduled_at": str(message.get("scheduled_at", now)),
@@ -588,6 +591,8 @@ class SQLiteMailStore:
                 UPDATE mail_outbox
                 SET status = 'sent',
                     provider_message_id = ?,
+                    text_body = NULL,
+                    html_body = NULL,
                     sent_at = ?,
                     updated_at = ?
                 WHERE id = ?
@@ -627,11 +632,22 @@ class SQLiteMailStore:
     def _ensure_schema(self) -> None:
         with self._lock:
             self._conn.executescript(MAIL_SCHEMA_SQL)
+            self._ensure_mail_outbox_body_columns_locked()
             self._conn.execute(
                 UPSERT_SCHEMA_VERSION_SQL,
                 (MAIL_SCHEMA_VERSION, _now()),
             )
             self._conn.commit()
+
+    def _ensure_mail_outbox_body_columns_locked(self) -> None:
+        columns = {
+            str(row[1])
+            for row in self._conn.execute("PRAGMA table_info(mail_outbox)").fetchall()
+        }
+        if "text_body" not in columns:
+            self._conn.execute("ALTER TABLE mail_outbox ADD COLUMN text_body TEXT")
+        if "html_body" not in columns:
+            self._conn.execute("ALTER TABLE mail_outbox ADD COLUMN html_body TEXT")
 
     def _insert_event_locked(
         self,

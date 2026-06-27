@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-MAIL_SCHEMA_VERSION = 2
+MAIL_SCHEMA_VERSION = 3
 
 MAIL_SCHEMA_SQL = """
 PRAGMA journal_mode=WAL;
@@ -134,6 +134,8 @@ CREATE TABLE IF NOT EXISTS mail_outbox (
     class TEXT NOT NULL,
     locale TEXT NOT NULL,
     subject TEXT NOT NULL,
+    text_body TEXT,
+    html_body TEXT,
     body_hash TEXT NOT NULL,
     metadata_json TEXT NOT NULL DEFAULT '{}',
     idempotency_key TEXT NOT NULL UNIQUE,

@@ -65,6 +65,12 @@ class MailService:
 
         subject = _render_template(str(template_row["subject_template"]), request.variables)
         text_body = _render_template(str(template_row["text_template"]), request.variables)
+        html_template = template_row.get("html_template")
+        html_body = (
+            _render_template(str(html_template), request.variables)
+            if html_template is not None
+            else None
+        )
         return self._store.enqueue_message(
             {
                 "id": f"mail-{uuid.uuid4().hex}",
@@ -78,6 +84,8 @@ class MailService:
                 "class": request.message_class,
                 "locale": str(template_row["locale"]),
                 "subject": subject,
+                "text_body": text_body,
+                "html_body": html_body,
                 "body_hash": hashlib.sha256(text_body.encode()).hexdigest(),
                 "metadata": dict(request.metadata),
                 "idempotency_key": request.idempotency_key,
