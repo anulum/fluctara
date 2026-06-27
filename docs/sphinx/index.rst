@@ -81,6 +81,7 @@ the API layer is Python/FastAPI.
    api/enterprise
    api/research
    api/privacy
+   api/mail
    api/billing
    api/spaceweather
    api/sdk

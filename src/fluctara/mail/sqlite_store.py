@@ -196,6 +196,60 @@ class SQLiteMailStore:
         )
         return row is not None and bool(row["granted"]) and row["withdrawn_at"] is None
 
+    def get_preferences(self, user_id: str) -> dict[str, Any]:
+        """Return persisted mail preferences or reviewed safe defaults."""
+        row = self._fetch_one(
+            """
+            SELECT * FROM mail_preferences
+            WHERE user_id = ?
+            """,
+            (user_id,),
+        )
+        if row is None:
+            return _default_preferences(user_id)
+        return _decode_preferences(row)
+
+    def upsert_preferences(self, user_id: str, updates: Mapping[str, object]) -> dict[str, Any]:
+        """Merge and persist a user's mail preferences."""
+        preferences = self.get_preferences(user_id)
+        for key, value in updates.items():
+            if key in preferences:
+                preferences[key] = value
+        now = _now()
+        self._execute(
+            """
+            INSERT INTO mail_preferences (
+                user_id, security_enabled, account_enabled, billing_enabled,
+                product_notice_enabled, digest_enabled, research_enabled,
+                marketing_enabled, preferred_locale, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                security_enabled = excluded.security_enabled,
+                account_enabled = excluded.account_enabled,
+                billing_enabled = excluded.billing_enabled,
+                product_notice_enabled = excluded.product_notice_enabled,
+                digest_enabled = excluded.digest_enabled,
+                research_enabled = excluded.research_enabled,
+                marketing_enabled = excluded.marketing_enabled,
+                preferred_locale = excluded.preferred_locale,
+                updated_at = excluded.updated_at
+            """,
+            (
+                user_id,
+                _bool_int(preferences["security_enabled"]),
+                _bool_int(preferences["account_enabled"]),
+                _bool_int(preferences["billing_enabled"]),
+                _bool_int(preferences["product_notice_enabled"]),
+                _bool_int(preferences["digest_enabled"]),
+                _bool_int(preferences["research_enabled"]),
+                _bool_int(preferences["marketing_enabled"]),
+                str(preferences["preferred_locale"]),
+                now,
+            ),
+        )
+        return self.get_preferences(user_id)
+
     def add_suppression(
         self,
         *,
@@ -435,6 +489,36 @@ class SQLiteMailStore:
 
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     return dict(zip(row.keys(), row, strict=True))
+
+
+def _default_preferences(user_id: str) -> dict[str, Any]:
+    return {
+        "user_id": user_id,
+        "security_enabled": True,
+        "account_enabled": True,
+        "billing_enabled": True,
+        "product_notice_enabled": True,
+        "digest_enabled": False,
+        "research_enabled": False,
+        "marketing_enabled": False,
+        "preferred_locale": "en",
+        "updated_at": None,
+    }
+
+
+def _decode_preferences(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "user_id": str(row["user_id"]),
+        "security_enabled": bool(row["security_enabled"]),
+        "account_enabled": bool(row["account_enabled"]),
+        "billing_enabled": bool(row["billing_enabled"]),
+        "product_notice_enabled": bool(row["product_notice_enabled"]),
+        "digest_enabled": bool(row["digest_enabled"]),
+        "research_enabled": bool(row["research_enabled"]),
+        "marketing_enabled": bool(row["marketing_enabled"]),
+        "preferred_locale": str(row["preferred_locale"]),
+        "updated_at": row["updated_at"],
+    }
 
 
 def _now() -> str:

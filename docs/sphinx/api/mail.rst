@@ -1,0 +1,110 @@
+Mail Preferences
+================
+
+**Module:** ``src/fluctara/api/v1/mail.py``
+**Store:** ``src/fluctara/mail/sqlite_store.py``
+**Prefix:** ``/api/v1/mail``
+
+The mail API exposes authenticated preference and consent state for the durable
+mail subsystem. It does not send email directly. Mail delivery remains
+outbox-first and sink-safe unless the separate SMTP/IMAP provider readiness
+gates are implemented and explicitly enabled.
+
+Preference Rules
+----------------
+
+Mandatory account, security, billing, and product-notice mail stays enabled.
+Those messages are required for account operation, security, legal notice, or
+contract/accounting purposes and cannot be disabled by the user preference API.
+
+Optional mail is controlled by explicit consent decisions:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 25 50
+
+   * - Field
+     - Purpose
+     - Meaning
+   * - ``digest_enabled``
+     - ``digest``
+     - User-selected summaries and digests.
+   * - ``research_enabled``
+     - ``research``
+     - Optional research invitations or follow-up messages.
+   * - ``marketing_enabled``
+     - ``marketing``
+     - Optional product updates, launch announcements, or offers.
+
+Updating one of these optional fields appends a consent decision in
+``mail_consents`` with source ``authenticated_preferences``. Disabling an
+optional purpose records a withdrawal decision. The mail policy reads the latest
+consent state before queueing optional mail.
+
+Endpoints
+---------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 30 25 35
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/preferences``
+     - ---
+     - Return required-mail flags, optional preference flags, preferred locale,
+       and effective optional consent state for the authenticated account.
+   * - PATCH
+     - ``/preferences``
+     - ``MailPreferencesPatch``
+     - Update optional mail preferences for the authenticated account and append
+       consent audit rows for each optional purpose included in the request.
+
+``MailPreferencesPatch`` only accepts optional fields:
+
+.. code-block:: json
+
+   {
+     "digest_enabled": true,
+     "research_enabled": false,
+     "marketing_enabled": false,
+     "preferred_locale": "en"
+   }
+
+Required-mail fields such as ``security_enabled``, ``account_enabled``,
+``billing_enabled``, and ``product_notice_enabled`` are response-only. Sending
+them in the PATCH body is rejected.
+
+Response
+--------
+
+.. code-block:: json
+
+   {
+     "user_id": "usr_abc123",
+     "security_enabled": true,
+     "account_enabled": true,
+     "billing_enabled": true,
+     "product_notice_enabled": true,
+     "digest_enabled": true,
+     "research_enabled": false,
+     "marketing_enabled": false,
+     "preferred_locale": "en",
+     "updated_at": "2026-06-27T09:30:00+00:00",
+     "consents": {
+       "digest": true,
+       "research": false,
+       "marketing": false
+     }
+   }
+
+Configuration
+-------------
+
+``FLUCTARA_MAIL_DB_PATH`` selects the SQLite database that stores preferences,
+consent decisions, templates, sender identities, outbox rows, suppressions, and
+delivery events. The API uses the same process-wide mail provider as the
+outbox, so tests and staging keep the sink-safe default transport.
