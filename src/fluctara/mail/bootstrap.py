@@ -105,6 +105,56 @@ def ensure_security_password_changed_mail_contract(store: SQLiteMailStore) -> No
     )
 
 
+def ensure_security_mfa_mail_contracts(store: SQLiteMailStore) -> None:
+    """Seed required MFA-change sender and templates idempotently.
+
+    MFA enable/disable notices are mandatory security mail. They contain no
+    promotional content and give the account holder a support contact for
+    unauthorized second-factor changes.
+    """
+    _ensure_security_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-security-mfa-enabled",
+            "key": "security.mfa_enabled",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "Multi-factor authentication was enabled",
+            "text_template": (
+                "Multi-factor authentication was enabled for your Fluctara account. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+    store.upsert_template(
+        {
+            "id": "template-security-mfa-disabled",
+            "key": "security.mfa_disabled",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "Multi-factor authentication was disabled",
+            "text_template": (
+                "Multi-factor authentication was disabled for your Fluctara account. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
 def ensure_account_recovery_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required password-reset sender and template idempotently.
 

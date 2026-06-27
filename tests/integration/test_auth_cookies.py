@@ -10,7 +10,9 @@ CSRF double-submit, refresh rotation, reuse detection and logout revocation."""
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 from typing import cast
 
 import pyotp
@@ -26,7 +28,23 @@ from fluctara.server import create_app
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def auth_mail_db_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[Path, Path]:
+    """Return real isolated auth/mail database paths for auth route tests."""
+    auth_db = tmp_path / "auth" / "auth.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    return auth_db, mail_db
+
+
+@pytest.fixture
+def client(auth_mail_db_paths: tuple[Path, Path]) -> Iterator[TestClient]:
     reset_user_store()
     reset_mail_provider(close_store=True)
     c = TestClient(create_app(), base_url="https://testserver")
@@ -69,6 +87,25 @@ def _login(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
 def _login_verified(c: TestClient, email: str = "cookie@test.io") -> dict[str, object]:
     _create_verified_user(email)
     return _login(c, email)
+
+
+def _outbox_security_notices(mail_db: Path, email: str) -> list[tuple[str, str, str, str]]:
+    """Return queued security notice rows for a recipient in insertion order."""
+    if not mail_db.exists():
+        return []
+    with sqlite3.connect(mail_db) as conn:
+        return cast(
+            list[tuple[str, str, str, str]],
+            conn.execute(
+                """
+                SELECT template_key, class, status, metadata_json
+                FROM mail_outbox
+                WHERE to_email = ? AND class = 'security'
+                ORDER BY rowid
+                """,
+                (email,),
+            ).fetchall(),
+        )
 
 
 def test_register_requires_verification_without_session_cookies(client: TestClient) -> None:
@@ -214,11 +251,25 @@ def test_wrong_totp_is_rejected(client: TestClient) -> None:
     assert client.post("/api/v1/auth/mfa/verify", json={"code": "000000"}).status_code == 401
 
 
-def test_disable_mfa_restores_single_factor_login(client: TestClient) -> None:
+def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    _auth_db, mail_db = auth_mail_db_paths
     secret, _ = _enable_mfa(client)
+    enabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
+    assert [row[0] for row in enabled_notices] == ["security.mfa_enabled"]
+    assert enabled_notices[0][1:3] == ("security", "queued")
+
     assert client.post(
         "/api/v1/auth/mfa/disable", json={"code": pyotp.TOTP(secret).now()}
     ).json() == {"enabled": False}
+    disabled_notices = _outbox_security_notices(mail_db, "mfa@test.io")
+    assert [row[0] for row in disabled_notices] == [
+        "security.mfa_enabled",
+        "security.mfa_disabled",
+    ]
+    assert disabled_notices[1][1:3] == ("security", "queued")
     client.post("/api/v1/auth/logout")
     # Password alone logs in again (no challenge).
     r = client.post(

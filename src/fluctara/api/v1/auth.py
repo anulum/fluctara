@@ -466,6 +466,10 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
     """Confirm enrollment with a TOTP code; returns one-time recovery codes (shown
     once). After this, login requires the second factor."""
     user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
     pending = _mfa().pending_secret(user_id)
     if pending is None:
         raise HTTPException(400, "No enrollment in progress") from None
@@ -473,6 +477,10 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
         raise HTTPException(401, "Invalid code") from None
     recovery = _new_recovery_codes()
     _mfa().confirm_enrollment(user_id, recovery)
+    _security_notification_flow().queue_mfa_enabled(
+        user=user,
+        event_id=secrets.token_urlsafe(16),
+    )
     return {"enabled": True, "recovery_codes": recovery}
 
 
@@ -501,10 +509,18 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
 def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
     """Turn TOTP off (requires a current code to prove possession)."""
     user_id = _extract_user_id(request)
+    store = _lazy_store()
+    user = store.get_user(user_id)
+    if user is None:
+        raise HTTPException(404, "User not found") from None
     secret = _mfa().active_secret(user_id)
     if secret is None:
         raise HTTPException(400, "MFA is not enabled") from None
     if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
         raise HTTPException(401, "Invalid code") from None
     _mfa().disable(user_id)
+    _security_notification_flow().queue_mfa_disabled(
+        user=user,
+        event_id=secrets.token_urlsafe(16),
+    )
     return {"enabled": False}

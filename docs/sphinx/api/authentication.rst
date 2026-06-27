@@ -58,6 +58,25 @@ Endpoints
      - ``PreferencesRequest``
      - Update user preferences (notification settings, default
        protocol, preferred carrier frequency, etc.).
+   * - POST
+     - ``/mfa/enroll``
+     - —
+     - Begin TOTP enrollment for the authenticated account.
+   * - POST
+     - ``/mfa/enable``
+     - ``MFACodeRequest``
+     - Confirm TOTP enrollment, return one-time recovery codes, and queue a
+       mandatory MFA-enabled security notice.
+   * - POST
+     - ``/mfa/verify``
+     - ``MFACodeRequest``
+     - Complete the second login step with a TOTP or recovery code and issue
+       the normal browser/API session.
+   * - POST
+     - ``/mfa/disable``
+     - ``MFACodeRequest``
+     - Disable TOTP after proving current-code possession and queue a
+       mandatory MFA-disabled security notice.
 
 Request Models
 --------------
@@ -125,4 +144,12 @@ Request Models
      "carrier_hz": 400,
      "notification_email": true,
      "notification_push": false
+   }
+
+**MFACodeRequest:**
+
+.. code-block:: json
+
+   {
+     "code": "123456"
    }

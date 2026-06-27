@@ -12,7 +12,10 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fluctara.mail.bootstrap import ensure_security_password_changed_mail_contract
+from fluctara.mail.bootstrap import (
+    ensure_security_mfa_mail_contracts,
+    ensure_security_password_changed_mail_contract,
+)
 from fluctara.mail.models import MailQueueRequest
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -68,6 +71,89 @@ class SecurityNotificationFlow:
                 metadata={
                     "flow": "account_security",
                     "reason": reason,
+                    "event_id": event_id,
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+    def queue_mfa_enabled(
+        self,
+        *,
+        user: User,
+        event_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after MFA is enabled for an account.
+
+        Parameters
+        ----------
+        user:
+            Account whose MFA requirement was enabled.
+        event_id:
+            Stable transition identifier used for outbox idempotency.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        return self._queue_mfa_transition(
+            user=user,
+            template_key="security.mfa_enabled",
+            event_id=event_id,
+            transition="enabled",
+        )
+
+    def queue_mfa_disabled(
+        self,
+        *,
+        user: User,
+        event_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after MFA is disabled for an account.
+
+        Parameters
+        ----------
+        user:
+            Account whose MFA requirement was disabled.
+        event_id:
+            Stable transition identifier used for outbox idempotency.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        return self._queue_mfa_transition(
+            user=user,
+            template_key="security.mfa_disabled",
+            event_id=event_id,
+            transition="disabled",
+        )
+
+    def _queue_mfa_transition(
+        self,
+        *,
+        user: User,
+        template_key: str,
+        event_id: str,
+        transition: str,
+    ) -> dict[str, Any]:
+        ensure_security_mfa_mail_contracts(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key=template_key,
+                message_class="security",
+                sender_role="security",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"support_email": _support_email()},
+                idempotency_key=f"{template_key}:{event_id}",
+                metadata={
+                    "flow": "account_security",
+                    "event": "mfa_transition",
+                    "transition": transition,
                     "event_id": event_id,
                     "contains_marketing": False,
                 },
