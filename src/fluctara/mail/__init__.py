@@ -10,8 +10,18 @@
 from __future__ import annotations
 
 from fluctara.mail.delivery import MailDeliveryWorker
+from fluctara.mail.inbound import (
+    IMAPIntakeConfig,
+    InboundMailIntakeResult,
+    InboundMailIntakeService,
+    InboundMailMessage,
+    build_imap_intake,
+)
+from fluctara.mail.inbound_store import SQLiteInboundMailStore
 from fluctara.mail.policy import MailPolicyViolation
 from fluctara.mail.provider import (
+    get_inbound_mail_service,
+    get_inbound_mail_store,
     get_mail_service,
     get_mail_store,
     get_mail_transport,
@@ -23,12 +33,20 @@ from fluctara.mail.transport import SinkMailTransport, build_mail_transport
 
 __all__ = [
     "MailDeliveryWorker",
+    "IMAPIntakeConfig",
+    "InboundMailIntakeResult",
+    "InboundMailIntakeService",
+    "InboundMailMessage",
     "MailPolicyViolation",
     "MailQueueRequest",
     "MailService",
+    "SQLiteInboundMailStore",
     "SQLiteMailStore",
     "SinkMailTransport",
     "build_mail_transport",
+    "build_imap_intake",
+    "get_inbound_mail_service",
+    "get_inbound_mail_store",
     "get_mail_service",
     "get_mail_store",
     "get_mail_transport",

@@ -3,6 +3,7 @@ Mail Preferences
 
 **Module:** ``src/fluctara/api/v1/mail.py``
 **Store:** ``src/fluctara/mail/sqlite_store.py``
+**Inbound store:** ``src/fluctara/mail/inbound_store.py``
 **Prefix:** ``/api/v1/mail``
 
 The mail API exposes authenticated preference and consent state for the durable
@@ -136,6 +137,51 @@ Valid public confirmation responses contain no recipient PII:
 Optional templates marked ``requires_unsubscribe`` must receive an
 ``unsubscribe_url`` render variable before they can be queued.
 
+Inbound Intake
+--------------
+
+``fluctara.mail.inbound`` provides the initial provider-neutral inbound mail
+boundary for WebHouse IMAP role mailboxes. The implementation is intentionally
+disabled for network polling until role mailboxes, credentials, readiness
+evidence, and controlled seed-send evidence are complete.
+
+The intake service can classify already-fetched metadata for these production
+paths:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 35 40
+
+   * - Classification
+     - Source
+     - Handling
+   * - ``bounce``
+     - Delivery-status reports or provider bounce notices
+     - Stores hashed metadata, records review-required event, and suppresses
+       optional ``digest``, ``research``, and ``marketing`` sends when a failed
+       recipient is present.
+   * - ``support`` / ``security`` / ``privacy`` / ``billing``
+     - Role mailbox messages
+     - Stores review-required metadata only. No account, billing, privacy, or
+       support action is executed from inbound mail.
+   * - ``blocked_attachment``
+     - Any inbound message with attachments
+     - Stores a blocked review event. Attachments remain disabled until malware
+       scanning, size limits, and retention rules are implemented.
+   * - ``unknown``
+     - Other inbound mail
+     - Stores hashed metadata for manual review.
+
+``SQLiteInboundMailStore`` stores provider message IDs, classifications,
+sender domains, payload hashes, subject hashes, recipient hashes, suppression
+decisions, and bounded metadata. It does not store raw message bodies, raw
+subjects, or raw bounce recipient addresses.
+
+``build_imap_intake(IMAPIntakeConfig())`` returns a disabled adapter by
+default. Enabling it requires configured runtime credential environment names;
+polling still raises until the provider-readiness gate is completed. This keeps
+IMAP behind the same safety model as real SMTP delivery.
+
 Response
 --------
 
@@ -164,6 +210,6 @@ Configuration
 
 ``FLUCTARA_MAIL_DB_PATH`` selects the SQLite database that stores preferences,
 consent decisions, templates, sender identities, hash-only unsubscribe tokens,
-outbox rows, suppressions, and delivery events. The API uses the same
-process-wide mail provider as the outbox, so tests and staging keep the
-sink-safe default transport.
+outbox rows, suppressions, delivery events, and inbound intake metadata. The
+API uses the same process-wide mail provider as the outbox, so tests and
+staging keep the sink-safe default transport.
