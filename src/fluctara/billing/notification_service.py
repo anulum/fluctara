@@ -12,8 +12,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fluctara.billing.engine import CheckoutSession
-from fluctara.mail.bootstrap import ensure_billing_checkout_created_mail_contract
+from fluctara.billing.engine import CheckoutSession, Subscription
+from fluctara.mail.bootstrap import (
+    ensure_billing_checkout_created_mail_contract,
+    ensure_billing_subscription_active_mail_contract,
+)
 from fluctara.mail.models import MailQueueRequest
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -75,6 +78,59 @@ class BillingNotificationFlow:
                     "interval": session.interval,
                     "amount_cents": session.amount_cents,
                     "currency": session.currency,
+                    "provider": "local_checkout_session",
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+    def queue_subscription_active(
+        self,
+        *,
+        user: User,
+        subscription: Subscription,
+        session_id: str,
+    ) -> dict[str, Any]:
+        """Queue a mandatory notice after subscription activation.
+
+        Parameters
+        ----------
+        user:
+            Account whose subscription became active.
+        subscription:
+            Persisted subscription returned by the billing engine.
+        session_id:
+            Checkout session that produced the subscription.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_billing_subscription_active_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="billing.subscription_active",
+                message_class="billing",
+                sender_role="billing",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={
+                    "billing_email": _billing_email(),
+                    "current_period_end": subscription.current_period_end,
+                    "interval": subscription.interval,
+                    "tier": subscription.tier,
+                },
+                idempotency_key=f"billing.subscription_active:{subscription.subscription_id}",
+                metadata={
+                    "flow": "billing",
+                    "event": "subscription_active",
+                    "session_id": session_id,
+                    "subscription_id": subscription.subscription_id,
+                    "tier": subscription.tier,
+                    "interval": subscription.interval,
+                    "current_period_end": subscription.current_period_end,
                     "provider": "local_checkout_session",
                     "contains_marketing": False,
                 },

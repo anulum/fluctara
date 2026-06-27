@@ -15,6 +15,7 @@ from fluctara.mail.bootstrap import (
     ensure_account_recovery_mail_contract,
     ensure_account_verification_mail_contract,
     ensure_billing_checkout_created_mail_contract,
+    ensure_billing_subscription_active_mail_contract,
     ensure_security_login_alert_mail_contract,
     ensure_security_mfa_mail_contracts,
     ensure_security_password_changed_mail_contract,
@@ -32,6 +33,7 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
     ensure_security_mfa_mail_contracts(store)
     ensure_security_login_alert_mail_contract(store)
     ensure_billing_checkout_created_mail_contract(store)
+    ensure_billing_subscription_active_mail_contract(store)
 
     identities = {
         str(role): store.get_identity(str(role)) for role in ("no-reply", "security", "billing")
@@ -49,6 +51,7 @@ def test_default_mail_contracts_seed_approved_templates(tmp_path: Path) -> None:
         "security.mfa_disabled": "security",
         "security.login_alert": "security",
         "billing.checkout_created": "billing",
+        "billing.subscription_active": "billing",
     }
     for key, message_class in expected_templates.items():
         template = store.get_template(key, "en")

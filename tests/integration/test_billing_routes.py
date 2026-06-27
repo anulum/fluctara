@@ -169,6 +169,62 @@ def test_checkout_creation_queues_billing_notice(
     reset_mail_provider(close_store=True)
 
 
+def test_checkout_completion_queues_subscription_active_notice(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Checkout completion queues billing subscription mail through real routes."""
+    auth_db = tmp_path / "auth" / "auth.db"
+    billing_db = tmp_path / "billing" / "billing.db"
+    mail_db = tmp_path / "mail" / "mail.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    mail_db.parent.mkdir(parents=True)
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+
+    user = get_user_store().create_user("active-billing@test.io", "Billing User", "supersecret1")
+    client = TestClient(create_app(), base_url="https://testserver")
+    client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
+
+    session_id = _create_checkout(client, tier="PRO", interval="yearly").json()["session_id"]
+    completed = _complete(client, session_id)
+
+    assert completed.status_code == 200
+    with sqlite3.connect(mail_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT template_key, class, status, metadata_json
+            FROM mail_outbox
+            WHERE to_email = ?
+            ORDER BY rowid
+            """,
+            ("active-billing@test.io",),
+        ).fetchall()
+    assert [row[0] for row in rows] == [
+        "billing.checkout_created",
+        "billing.subscription_active",
+    ]
+    metadata = json.loads(cast(str, rows[1][3]))
+    assert rows[1][1] == "billing"
+    assert rows[1][2] == "queued"
+    assert metadata["flow"] == "billing"
+    assert metadata["event"] == "subscription_active"
+    assert metadata["tier"] == "PRO"
+    assert metadata["interval"] == "yearly"
+    assert metadata["contains_marketing"] is False
+    assert metadata["session_id"] == session_id
+    assert metadata["subscription_id"] == completed.json()["subscription_id"]
+    assert "url" not in metadata
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
 class _ProviderFailureBillingEngine:
     """BillingEngine stand-in for route-level provider failure mapping."""
 

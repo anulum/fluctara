@@ -9,8 +9,9 @@ The billing API manages subscription checkout, lifecycle, invoices, durable
 granted-access entitlements, and provider webhook integration. Checkout
 sessions, local subscriptions, invoices, grants, and webhook event ledgers are
 stored in the SQLite database selected by ``FLUCTARA_BILLING_DB_PATH``.
-For real account rows, checkout creation also queues a mandatory
-``billing.checkout_created`` notice in the durable mail outbox selected by
+For real account rows, checkout creation and local subscription activation also
+queue mandatory ``billing.checkout_created`` and
+``billing.subscription_active`` notices in the durable mail outbox selected by
 ``FLUCTARA_MAIL_DB_PATH``. Delivery remains sink-safe unless the separate mail
 transport readiness gates enable real sending.
 
@@ -80,7 +81,10 @@ Checkout
      - ---
      - Complete a local checkout session. Creates the subscription and first
        invoice. Returns 404 if the session is invalid or already completed.
-       Provider live mode should complete through verified webhooks.
+       Provider live mode should complete through verified webhooks. When the
+       subscription owner resolves to a stored user, queues
+       ``billing.subscription_active`` without storing checkout URLs or provider
+       secrets in mail metadata.
 
 **CheckoutRequest:**
 

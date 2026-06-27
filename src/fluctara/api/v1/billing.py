@@ -88,6 +88,13 @@ async def complete_checkout(session_id: str) -> Any:
     sub = engine.complete_checkout(session_id)
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
+    user = get_user_store().get_user(sub.user_id)
+    if user is not None:
+        _billing_notification_flow().queue_subscription_active(
+            user=user,
+            subscription=sub,
+            session_id=session_id,
+        )
     return {
         "subscription_id": sub.subscription_id,
         "tier": sub.tier,

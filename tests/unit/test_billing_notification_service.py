@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fluctara.billing.engine import CheckoutSession
+from fluctara.billing.engine import CheckoutSession, Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -58,4 +58,52 @@ def test_checkout_created_notice_is_idempotent_and_metadata_safe(tmp_path: Path)
     assert first["metadata"]["contains_marketing"] is False
     assert "url" not in first["metadata"]
     assert "secret-link" not in str(first["metadata"])
+    assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]
+
+
+def test_subscription_active_notice_is_idempotent_and_metadata_safe(tmp_path: Path) -> None:
+    """Billing activation notices persist through the real mail policy/outbox path."""
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    service = MailService(store)
+    flow = BillingNotificationFlow(mail_store=store, mail_service=service)
+    user = User(
+        id="user-billing-2",
+        email="active-billing@test.io",
+        display_name="Billing User",
+        created_at="2026-06-27T00:00:00+00:00",
+        email_verified_at="2026-06-27T00:00:00+00:00",
+    )
+    subscription = Subscription(
+        subscription_id="sub_123",
+        user_id=user.id,
+        tier="PRO",
+        status="active",
+        interval="yearly",
+        current_period_start="2026-06-27T00:00:00+00:00",
+        current_period_end="2027-06-27T00:00:00+00:00",
+        created_at="2026-06-27T00:00:00+00:00",
+    )
+
+    first = flow.queue_subscription_active(
+        user=user,
+        subscription=subscription,
+        session_id="checkout_123",
+    )
+    second = flow.queue_subscription_active(
+        user=user,
+        subscription=subscription,
+        session_id="checkout_123",
+    )
+
+    assert first["id"] == second["id"]
+    assert first["template_key"] == "billing.subscription_active"
+    assert first["class"] == "billing"
+    assert first["sender_role"] == "billing"
+    assert first["status"] == "queued"
+    assert first["metadata"]["flow"] == "billing"
+    assert first["metadata"]["event"] == "subscription_active"
+    assert first["metadata"]["session_id"] == "checkout_123"
+    assert first["metadata"]["subscription_id"] == "sub_123"
+    assert first["metadata"]["contains_marketing"] is False
+    assert "url" not in first["metadata"]
     assert [event["event_type"] for event in store.list_events(str(first["id"]))] == ["queued"]
