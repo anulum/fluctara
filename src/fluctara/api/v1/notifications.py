@@ -24,6 +24,7 @@ from fluctara.notifications.channel_policy import (
 )
 from fluctara.notifications.engine import NotificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_escalation import ORMNotificationEscalationStore
 from fluctara.notifications.orm_preferences import (
     ORMNotificationPreferenceStore,
     apply_preferences,
@@ -272,14 +273,28 @@ def evaluate_rules(
 
 
 @router.post("/escalation")
-def create_escalation(req: EscalationRequest) -> Any:
-    p = _get_inmem().create_escalation_policy(req.name, req.stages)
-    return asdict(p)
+def create_escalation(
+    req: EscalationRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Create a legacy escalation policy for the authenticated user."""
+    ensure_orm_user(db, user_id)
+    policy = ORMNotificationEscalationStore(db).create_policy(
+        user_id=user_id,
+        name=req.name,
+        stages=req.stages,
+    )
+    return asdict(policy)
 
 
 @router.get("/escalation")
-def list_escalation() -> Any:
-    return {"policies": _get_inmem().list_escalation_policies()}
+def list_escalation(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Any:
+    """List escalation policies for the authenticated user only."""
+    return {"policies": ORMNotificationEscalationStore(db).list_policies(user_id)}
 
 
 @router.get("/preferences")

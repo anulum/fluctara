@@ -17,7 +17,8 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 
-def test_upgrade_creates_tables():
+def test_upgrade_creates_tables() -> None:
+    """Alembic head creates the expected production tables."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"
@@ -33,10 +34,12 @@ def test_upgrade_creates_tables():
     assert "users" in tables
     assert "ent_sessions" in tables
     assert "biometric_records" in tables
+    assert "notification_escalation_policies" in tables
     assert "alembic_version" in tables
 
 
-def test_downgrade_and_upgrade():
+def test_downgrade_and_upgrade() -> None:
+    """Alembic can return to base and re-apply head on a clean database."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
     db_url = f"sqlite:///{db_path}"

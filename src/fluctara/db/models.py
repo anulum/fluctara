@@ -281,6 +281,21 @@ class NotificationRule(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class NotificationEscalationPolicy(Base):
+    """Durable legacy escalation policy owned by one authenticated user."""
+
+    __tablename__ = "notification_escalation_policies"
+    __table_args__ = (Index("ix_notification_escalation_user_created", "user_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
+    user_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    stages_json: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
 

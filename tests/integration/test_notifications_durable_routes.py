@@ -304,3 +304,37 @@ def test_notification_rules_are_durable_and_user_scoped(
     deleted = durable_client.delete(f"/api/v1/notifications/rules/{rule_id}")
     assert deleted.status_code == 200
     assert deleted.json() == {"deleted": True}
+
+
+def test_notification_escalation_policies_are_durable_and_user_scoped(
+    durable_client: TestClient,
+) -> None:
+    """Legacy escalation policies persist and remain scoped to their owner."""
+    created = durable_client.post(
+        "/api/v1/notifications/escalation",
+        json={
+            "name": "Duty rotation",
+            "stages": [
+                {"after_minutes": 5, "channels": ["in_app"]},
+                {"after_minutes": 15, "channels": ["push"], "target": "on_call"},
+            ],
+        },
+    )
+
+    assert created.status_code == 200, created.text
+    policy = created.json()
+    policy_id = policy["policy_id"]
+    assert policy["name"] == "Duty rotation"
+    assert policy["stages"] == [
+        {"after_minutes": 5, "channels": ["in_app"]},
+        {"after_minutes": 15, "channels": ["push"], "target": "on_call"},
+    ]
+    assert policy["created_at"]
+
+    notifications._inmem = None
+    listed = durable_client.get("/api/v1/notifications/escalation")
+    assert listed.status_code == 200, listed.text
+    assert [item["policy_id"] for item in listed.json()["policies"]] == [policy_id]
+
+    durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
+    assert durable_client.get("/api/v1/notifications/escalation").json() == {"policies": []}
