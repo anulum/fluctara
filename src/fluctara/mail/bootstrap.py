@@ -31,6 +31,23 @@ def _ensure_no_reply_identity(store: SQLiteMailStore) -> None:
     )
 
 
+def _ensure_security_identity(store: SQLiteMailStore) -> None:
+    """Seed the shared security identity used by mandatory security notices."""
+    from_email = os.environ.get("FLUCTARA_MAIL_SECURITY_FROM", "security@fluctara.com")
+    reply_to = os.environ.get("FLUCTARA_MAIL_SUPPORT", "support@fluctara.com")
+    store.upsert_identity(
+        {
+            "id": "identity-security",
+            "role": "security",
+            "from_email": from_email,
+            "reply_to_email": reply_to,
+            "display_name": "Fluctara Security",
+            "transport": "sink",
+            "active": True,
+        }
+    )
+
+
 def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required account-verification sender and template idempotently.
 
@@ -51,6 +68,35 @@ def ensure_account_verification_mail_contract(store: SQLiteMailStore) -> None:
             "html_template": None,
             "required_variables": ["verification_url"],
             "legal_basis": "contract",
+            "requires_consent": False,
+            "requires_unsubscribe": False,
+            "approved": True,
+            "version": 1,
+        }
+    )
+
+
+def ensure_security_password_changed_mail_contract(store: SQLiteMailStore) -> None:
+    """Seed the required password-changed sender and template idempotently.
+
+    The notice is mandatory security mail. It contains no promotional content
+    and exists to alert the account holder after a sensitive credential change.
+    """
+    _ensure_security_identity(store)
+    store.upsert_template(
+        {
+            "id": "template-security-password-changed",
+            "key": "security.password_changed",
+            "message_class": "security",
+            "locale": "en",
+            "subject_template": "Your Fluctara password was changed",
+            "text_template": (
+                "Your Fluctara password was changed. "
+                "If this was not you, contact {support_email} immediately."
+            ),
+            "html_template": None,
+            "required_variables": ["support_email"],
+            "legal_basis": "account_security",
             "requires_consent": False,
             "requires_unsubscribe": False,
             "approved": True,

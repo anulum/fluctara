@@ -42,6 +42,7 @@ from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
+from fluctara.platform.security_notification_service import SecurityNotificationFlow
 from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
     get_email_verification_store,
@@ -246,6 +247,14 @@ def _account_recovery_flow() -> AccountRecoveryFlow:
     )
 
 
+def _security_notification_flow() -> SecurityNotificationFlow:
+    """Build the process-wide security notification flow from provider stores."""
+    return SecurityNotificationFlow(
+        mail_store=get_mail_store(),
+        mail_service=get_mail_service(),
+    )
+
+
 @router.post("/register", status_code=201)
 def register(req: RegisterRequest, response: Response) -> Any:
     """Create an unverified account and queue registration confirmation mail."""
@@ -334,6 +343,11 @@ def confirm_password_reset(req: PasswordResetConfirmRequest, response: Response)
     if result is None:
         raise HTTPException(400, "Invalid or expired password reset token") from None
     _refresh_store().revoke_user(result.user.id)
+    _security_notification_flow().queue_password_changed(
+        user=result.user,
+        event_id=result.token_id,
+        reason="password_reset",
+    )
     _clear_session_cookies(response)
     # Response field name, not a secret.
     return {"password_reset": True}  # nosec B105

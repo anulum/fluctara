@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Security notification service
+"""Security notification orchestration through the durable mail outbox."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from fluctara.mail.bootstrap import ensure_security_password_changed_mail_contract
+from fluctara.mail.models import MailQueueRequest
+from fluctara.mail.service import MailService
+from fluctara.mail.sqlite_store import SQLiteMailStore
+from fluctara.platform.models import User
+
+
+class SecurityNotificationFlow:
+    """Queue mandatory security notices without direct transport access."""
+
+    def __init__(
+        self,
+        *,
+        mail_store: SQLiteMailStore,
+        mail_service: MailService,
+    ) -> None:
+        self._mail_store = mail_store
+        self._mail_service = mail_service
+
+    def queue_password_changed(
+        self,
+        *,
+        user: User,
+        event_id: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Queue a password-changed notice for a completed credential change.
+
+        Parameters
+        ----------
+        user:
+            Account whose password was changed.
+        event_id:
+            Stable domain event identifier used for outbox idempotency.
+        reason:
+            Machine-readable reason, for example ``"password_reset"``.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted outbox row.
+        """
+        ensure_security_password_changed_mail_contract(self._mail_store)
+        return self._mail_service.queue_template(
+            MailQueueRequest(
+                template_key="security.password_changed",
+                message_class="security",
+                sender_role="security",
+                to_email=user.email,
+                user_id=user.id,
+                locale="en",
+                variables={"support_email": _support_email()},
+                idempotency_key=f"security.password_changed:{event_id}",
+                metadata={
+                    "flow": "account_security",
+                    "reason": reason,
+                    "event_id": event_id,
+                    "contains_marketing": False,
+                },
+            )
+        )
+
+
+def _support_email() -> str:
+    return os.environ.get("FLUCTARA_MAIL_SUPPORT", "support@fluctara.com")

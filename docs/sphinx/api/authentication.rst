@@ -46,7 +46,8 @@ Endpoints
      - ``/password-reset/confirm``
      - ``PasswordResetConfirmRequest``
      - Consume a single-use password reset token, update the password, revoke
-       stored refresh sessions, and clear browser session cookies.
+       stored refresh sessions, queue a password-changed security notice, and
+       clear browser session cookies.
    * - GET
      - ``/me``
      - —

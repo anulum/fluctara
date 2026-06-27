@@ -214,11 +214,11 @@ def test_password_reset_request_applies_hourly_cap(
     assert len(rows) == 3
 
 
-def test_password_reset_confirmation_changes_password_and_revokes_sessions(
+def test_password_reset_confirmation_changes_password_revokes_sessions_and_queues_security_notice(
     recovery_client: tuple[TestClient, Path, Path],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client, _auth_db, _mail_db = recovery_client
+    client, _auth_db, mail_db = recovery_client
     _create_verified_user("confirm@example.test")
     monkeypatch.setattr(
         "fluctara.platform.email_verification_store.secrets.token_urlsafe",
@@ -269,6 +269,22 @@ def test_password_reset_confirmation_changes_password_and_revokes_sessions(
     assert old_password.status_code == 401
     assert new_password.status_code == 200
     assert replay.status_code == 400
+    with sqlite3.connect(mail_db) as conn:
+        notices = conn.execute(
+            """
+            SELECT template_key, class, status, metadata_json
+            FROM mail_outbox
+            WHERE to_email = ?
+            ORDER BY rowid
+            """,
+            ("confirm@example.test",),
+        ).fetchall()
+    assert [row[0] for row in notices] == [
+        "account.password_reset",
+        "security.password_changed",
+    ]
+    assert notices[1][1:3] == ("security", "queued")
+    assert "known-password-reset-token" not in str(notices)
 
 
 def test_password_reset_confirmation_rejects_context_mismatch(
