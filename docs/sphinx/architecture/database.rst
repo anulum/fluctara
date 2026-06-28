@@ -224,6 +224,7 @@ Create a pre-deploy backup:
      --backup-root /var/backups/fluctara/predeploy/$(date -u +%Y%m%dT%H%M%SZ) \
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
+     --database mail=/var/lib/fluctara/mail.db \
      --database app=/var/lib/fluctara/app.db
 
 Verify the manifest before continuing:
@@ -254,6 +255,7 @@ Restore drills must use explicit targets:
      --manifest /var/backups/fluctara/predeploy/<timestamp>/manifest.json \
      --target auth=/tmp/fluctara-restore/auth.db \
      --target billing=/tmp/fluctara-restore/billing.db \
+     --target mail=/tmp/fluctara-restore/mail.db \
      --target app=/tmp/fluctara-restore/app.db
 
 The restore command refuses to overwrite an existing target unless
@@ -275,6 +277,7 @@ must run the safety gate first:
      --staging-root /var/backups/fluctara/staging/<timestamp> \
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
+     --database mail=/var/lib/fluctara/mail.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"
@@ -316,8 +319,10 @@ The production environment file must define the separated SQLite paths:
 .. code-block:: bash
 
    FLUCTARA_DB_PATH=/var/lib/fluctara/app.db
+   FLUCTARA_DB_URL=sqlite:////var/lib/fluctara/app.db
    FLUCTARA_AUTH_DB_PATH=/var/lib/fluctara/auth.db
    FLUCTARA_BILLING_DB_PATH=/var/lib/fluctara/billing.db
+   FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db
 
 The auth API and account-security stores use ``FLUCTARA_AUTH_DB_PATH`` when it is
 set. That file owns users, password hashes, MFA state, refresh-token rotation
@@ -328,3 +333,10 @@ rows, and login lockout rows. If the variable is unset, the code falls back to
 for durable billing records. Live billing remains blocked until the billing
 engine persists subscriptions, checkout sessions, invoices, grants, and webhook
 events there.
+
+``FLUCTARA_MAIL_DB_PATH`` is the configured mail store location reserved for
+sender identities, approved templates, preferences, consents, suppressions,
+outbox rows, inbound metadata, and delivery events. Production mail delivery
+must keep ``FLUCTARA_MAIL_TRANSPORT=sink`` and
+``FLUCTARA_MAIL_ALLOW_REAL_SEND=false`` until provider readiness, controlled
+seed-message evidence, and legal/compliance review are complete.

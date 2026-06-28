@@ -119,6 +119,7 @@ results, host, timestamp, and operational reason.
      --backup-root /var/backups/fluctara/predeploy/2026-06-26T2200Z \
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
+     --database mail=/var/lib/fluctara/mail.db \
      --database app=/var/lib/fluctara/app.db
 
 Use this before production deploys and migrations. Do not copy live SQLite files
@@ -152,6 +153,7 @@ is passed.
      --manifest /var/backups/fluctara/predeploy/2026-06-26T2200Z/manifest.json \
      --target auth=/tmp/fluctara-restore/auth.db \
      --target billing=/tmp/fluctara-restore/billing.db \
+     --target mail=/tmp/fluctara-restore/mail.db \
      --target app=/tmp/fluctara-restore/app.db
 
 Use ``--replace`` only after confirming the target path is a restore-drill or
@@ -173,6 +175,7 @@ smoke commands. The live database paths are not used as migration targets.
      --staging-root /var/backups/fluctara/staging/2026-06-26T2200Z \
      --database auth=/var/lib/fluctara/auth.db \
      --database billing=/var/lib/fluctara/billing.db \
+     --database mail=/var/lib/fluctara/mail.db \
      --database app=/var/lib/fluctara/app.db \
      --migration-command "alembic upgrade head" \
      --smoke-command "python validation/scripts/smoke_test.py"

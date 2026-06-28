@@ -19,6 +19,7 @@ set +a
 APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
 AUTH_DB="${FLUCTARA_AUTH_DB_PATH:-$(dirname "${APP_DB}")/auth.db}"
 BILLING_DB="${FLUCTARA_BILLING_DB_PATH:-$(dirname "${APP_DB}")/billing.db}"
+MAIL_DB="${FLUCTARA_MAIL_DB_PATH:-$(dirname "${APP_DB}")/mail.db}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
 GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"
@@ -30,6 +31,7 @@ sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && fluctara ops
   --backup-root '${PREDEPLOY_BACKUP}' \
   --database auth='${AUTH_DB}' \
   --database billing='${BILLING_DB}' \
+  --database mail='${MAIL_DB}' \
   --database app='${APP_DB}'"
 
 # Pull latest
@@ -50,6 +52,7 @@ sudo -u fluctara bash -c "source '${APP_DIR}/.venv/bin/activate' && set -a && so
   --staging-root '${GATE_STAGING}' \
   --database auth='${AUTH_DB}' \
   --database billing='${BILLING_DB}' \
+  --database mail='${MAIL_DB}' \
   --database app='${APP_DB}' \
   --migration-command 'alembic upgrade head' \
   --smoke-command 'python validation/scripts/smoke_test.py'"

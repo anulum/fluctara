@@ -59,8 +59,10 @@ Production must set explicit file paths.
 .. code-block:: bash
 
    export FLUCTARA_DB_PATH="/var/lib/fluctara/app.db"
+   export FLUCTARA_DB_URL="sqlite:////var/lib/fluctara/app.db"
    export FLUCTARA_AUTH_DB_PATH="/var/lib/fluctara/auth.db"
    export FLUCTARA_BILLING_DB_PATH="/var/lib/fluctara/billing.db"
+   export FLUCTARA_MAIL_DB_PATH="/var/lib/fluctara/mail.db"
 
 Auth state follows ``FLUCTARA_AUTH_DB_PATH`` when it is set. When it is not set,
 the auth store falls back to ``auth.db`` beside ``FLUCTARA_DB_PATH`` for

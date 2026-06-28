@@ -67,6 +67,51 @@ def test_run_sqlite_safety_gate_sets_staging_environment(tmp_path: Path) -> None
     assert "gate_seen" not in tables
 
 
+def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(
+    tmp_path: Path,
+) -> None:
+    """Auth, billing, and mail commands receive restored DB paths, not live paths."""
+    live_root = tmp_path / "live"
+    live_root.mkdir()
+    live = {
+        "app": live_root / "app.db",
+        "auth": live_root / "auth.db",
+        "billing": live_root / "billing.db",
+        "mail": live_root / "mail.db",
+    }
+    for path in live.values():
+        _create_db(path)
+    marker = tmp_path / "marker.txt"
+
+    run_sqlite_safety_gate(
+        databases=[DatabaseSpec(role, path) for role, path in live.items()],
+        backup_root=tmp_path / "backup",
+        staging_root=tmp_path / "staging",
+        smoke_commands=[
+            parse_command_spec(
+                f'{sys.executable} -c "import os, pathlib; '
+                "paths = ["
+                "os.environ['FLUCTARA_DB_PATH'], "
+                "os.environ['FLUCTARA_AUTH_DB_PATH'], "
+                "os.environ['FLUCTARA_BILLING_DB_PATH'], "
+                "os.environ['FLUCTARA_MAIL_DB_PATH']"
+                "]; "
+                "assert all(pathlib.Path(p).parent.name == 'staging' for p in paths); "
+                "assert [pathlib.Path(p).name for p in paths] == "
+                "['app.sqlite3', 'auth.sqlite3', 'billing.sqlite3', 'mail.sqlite3']; "
+                f"pathlib.Path({str(marker)!r}).write_text('\\n'.join(paths))\""
+            )
+        ],
+    )
+
+    assert marker.read_text().splitlines() == [
+        str(tmp_path / "staging" / "app.sqlite3"),
+        str(tmp_path / "staging" / "auth.sqlite3"),
+        str(tmp_path / "staging" / "billing.sqlite3"),
+        str(tmp_path / "staging" / "mail.sqlite3"),
+    ]
+
+
 def test_run_sqlite_safety_gate_rejects_staging_inside_backup_root(tmp_path: Path) -> None:
     """Backup and staging directories must be separate fail-closed surfaces."""
     live = tmp_path / "live.db"

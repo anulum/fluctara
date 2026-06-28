@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="ROLE=PATH",
-        help="SQLite database to back up; repeat for auth, billing, app",
+        help="SQLite database to back up; repeat for auth, billing, mail, app",
     )
     backup.add_argument("--backup-root", required=True, help="Backup directory")
     backup.add_argument("--reason", default="manual", help="Operational backup reason")
@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="ROLE=PATH",
-        help="SQLite database to protect; repeat for auth, billing, app",
+        help="SQLite database to protect; repeat for auth, billing, mail, app",
     )
     gate.add_argument("--backup-root", required=True, help="Append-only backup directory")
     gate.add_argument("--staging-root", required=True, help="Restore-drill staging directory")

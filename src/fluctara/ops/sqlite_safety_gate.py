@@ -193,6 +193,15 @@ def _staging_environment(
     if app_target is not None:
         env["FLUCTARA_DB_PATH"] = str(app_target)
         env["FLUCTARA_DB_URL"] = f"sqlite:///{app_target}"
+    auxiliary_env = {
+        "auth": "FLUCTARA_AUTH_DB_PATH",
+        "billing": "FLUCTARA_BILLING_DB_PATH",
+        "mail": "FLUCTARA_MAIL_DB_PATH",
+    }
+    for role, env_name in auxiliary_env.items():
+        auxiliary_target = targets.get(role)
+        if auxiliary_target is not None:
+            env[env_name] = str(auxiliary_target)
     return env
 
 
