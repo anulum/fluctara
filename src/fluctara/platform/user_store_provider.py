@@ -19,6 +19,7 @@ from __future__ import annotations
 from fluctara.config import auth_db_path
 from fluctara.platform.email_verification_store import EmailVerificationStore
 from fluctara.platform.login_guard import LoginGuard
+from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.refresh_store import RefreshTokenStore
 from fluctara.platform.store import UserStore
@@ -26,6 +27,7 @@ from fluctara.platform.store import UserStore
 _store: UserStore | None = None
 _refresh_store: RefreshTokenStore | None = None
 _login_guard: LoginGuard | None = None
+_mfa_attempt_guard: MFAAttemptGuard | None = None
 _mfa_store: MFAStore | None = None
 _email_verification_store: EmailVerificationStore | None = None
 
@@ -59,6 +61,14 @@ def get_login_guard() -> LoginGuard:
     return _login_guard
 
 
+def get_mfa_attempt_guard() -> MFAAttemptGuard:
+    """Return the process-wide MFA attempt guard (shares the auth database)."""
+    global _mfa_attempt_guard
+    if _mfa_attempt_guard is None:
+        _mfa_attempt_guard = MFAAttemptGuard(db_path=_resolve_db_path())
+    return _mfa_attempt_guard
+
+
 def get_mfa_store() -> MFAStore:
     """Return the process-wide MFA store (shares the auth database)."""
     global _mfa_store
@@ -80,9 +90,11 @@ def reset_user_store() -> None:
 
     Test hook only — lets a test isolate its own in-memory auth stores.
     """
-    global _store, _refresh_store, _login_guard, _mfa_store, _email_verification_store
+    global _store, _refresh_store, _login_guard, _mfa_attempt_guard, _mfa_store
+    global _email_verification_store
     _store = None
     _refresh_store = None
     _login_guard = None
+    _mfa_attempt_guard = None
     _mfa_store = None
     _email_verification_store = None

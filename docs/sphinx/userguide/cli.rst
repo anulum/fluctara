@@ -194,9 +194,10 @@ ops mail-readiness
 ^^^^^^^^^^^^^^^^^^
 
 Check the mail-provider readiness gates before enabling real SMTP delivery. The
-command verifies MX, SPF, DMARC, DKIM, SMTP STARTTLS, and IMAP TLS, and refuses
-``FLUCTARA_MAIL_ALLOW_REAL_SEND=true`` unless controlled seed-message evidence
-is supplied.
+command verifies MX, SPF, DMARC, DKIM, SMTP STARTTLS, IMAP TLS, role-mailbox
+inventory evidence, legal-review evidence, and controlled seed-message
+evidence. It refuses ``FLUCTARA_MAIL_ALLOW_REAL_SEND=true`` unless all
+activation evidence is supplied.
 
 .. code-block:: bash
 
@@ -204,10 +205,31 @@ is supplied.
      --domain fluctara.com \
      --smtp-host mail.webhouse.sk \
      --imap-host mail.webhouse.sk \
+     --output /var/backups/fluctara/evidence/mail-readiness.json \
      --json
 
 Use ``--seed-evidence`` only with an internal evidence file captured from a
 controlled test message. That file must contain ``Authentication-Results``,
 ``dmarc=pass``, at least one of ``dkim=pass`` or ``spf=pass``, and a message ID.
-Use ``--require-real-send-ready`` in production gates that must fail until the
-seed-message evidence is present. The command never sends email.
+Use ``--role-mailbox-inventory`` and ``--legal-review`` with internal evidence
+files for controlled activation gates. Use ``--require-real-send-ready`` in
+production gates that must fail until all activation evidence is present. The
+command never sends email.
+
+ops mail-intake-once
+^^^^^^^^^^^^^^^^^^^^
+
+Poll one bounded IMAP role-mailbox batch. The command fails closed unless
+``FLUCTARA_IMAP_ALLOW_REAL_POLL=true``, TLS is required, the role is allowlisted,
+role credentials are configured, and the mail-readiness JSON report has
+``deployment_safe`` and ``dns_tls_ready`` set.
+
+.. code-block:: bash
+
+   fluctara ops mail-intake-once \
+     --role support \
+     --limit 10 \
+     --readiness-report /var/backups/fluctara/evidence/mail-readiness.json
+
+Inbound mail creates review events, bounce suppressions, and hash-only metadata.
+It never auto-executes support, billing, privacy, or security actions.

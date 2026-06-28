@@ -63,16 +63,22 @@ Production must set explicit file paths.
    export FLUCTARA_AUTH_DB_PATH="/var/lib/fluctara/auth.db"
    export FLUCTARA_BILLING_DB_PATH="/var/lib/fluctara/billing.db"
    export FLUCTARA_MAIL_DB_PATH="/var/lib/fluctara/mail.db"
+   export FLUCTARA_PRODUCTION="true"
+   export FLUCTARA_MAIL_TRANSPORT="sink"
+   export FLUCTARA_MAIL_ALLOW_REAL_SEND="false"
+   export FLUCTARA_IMAP_ALLOW_REAL_POLL="false"
+   export FLUCTARA_MAIL_READINESS_REPORT_PATH="/var/backups/fluctara/evidence/mail-readiness.json"
 
-Auth state follows ``FLUCTARA_AUTH_DB_PATH`` when it is set. When it is not set,
-the auth store falls back to ``auth.db`` beside ``FLUCTARA_DB_PATH`` for
-backward-compatible local deployments.
+Auth state follows ``FLUCTARA_AUTH_DB_PATH``. When ``FLUCTARA_PRODUCTION=true``,
+``FLUCTARA_AUTH_DB_PATH``, ``FLUCTARA_BILLING_DB_PATH``, and
+``FLUCTARA_MAIL_DB_PATH`` must all be explicit; the service refuses implicit
+sibling database paths.
 
 Billing state follows ``FLUCTARA_BILLING_DB_PATH`` when it is set. When it is
 not set, checkout sessions, local subscriptions, invoices, granted-access
 entitlements, and webhook ledgers fall back to ``billing.db`` beside
 ``FLUCTARA_DB_PATH``. With no application DB path configured, auxiliary stores
-use ``:memory:`` for local test isolation.
+use ``:memory:`` for local test isolation only.
 
 After setting the application database path, run migrations explicitly:
 

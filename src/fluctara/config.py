@@ -36,6 +36,8 @@ def auth_db_path() -> str:
     development and test environments keep working.
     """
     explicit = os.environ.get("FLUCTARA_AUTH_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError("FLUCTARA_AUTH_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true")
     return explicit if explicit else sibling_db_path("auth.db")
 
 
@@ -48,6 +50,10 @@ def billing_db_path() -> str:
     environment variables.
     """
     explicit = os.environ.get("FLUCTARA_BILLING_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError(
+            "FLUCTARA_BILLING_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true"
+        )
     return explicit if explicit else sibling_db_path("billing.db")
 
 
@@ -60,7 +66,13 @@ def mail_db_path() -> str:
     existing development workflows keep the same path contract as other stores.
     """
     explicit = os.environ.get("FLUCTARA_MAIL_DB_PATH")
+    if _production_mode() and not explicit:
+        raise RuntimeError("FLUCTARA_MAIL_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true")
     return explicit if explicit else sibling_db_path("mail.db")
+
+
+def _production_mode() -> bool:
+    return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
 
 DEFAULT_CORS_ORIGINS = [

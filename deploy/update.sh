@@ -17,9 +17,9 @@ source "${ENV_FILE}"
 set +a
 
 APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
-AUTH_DB="${FLUCTARA_AUTH_DB_PATH:-$(dirname "${APP_DB}")/auth.db}"
-BILLING_DB="${FLUCTARA_BILLING_DB_PATH:-$(dirname "${APP_DB}")/billing.db}"
-MAIL_DB="${FLUCTARA_MAIL_DB_PATH:-$(dirname "${APP_DB}")/mail.db}"
+AUTH_DB="${FLUCTARA_AUTH_DB_PATH:?FLUCTARA_AUTH_DB_PATH must be set}"
+BILLING_DB="${FLUCTARA_BILLING_DB_PATH:?FLUCTARA_BILLING_DB_PATH must be set}"
+MAIL_DB="${FLUCTARA_MAIL_DB_PATH:?FLUCTARA_MAIL_DB_PATH must be set}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 PREDEPLOY_BACKUP="${BACKUP_BASE}/predeploy/${STAMP}"
 GATE_BACKUP="${BACKUP_BASE}/premigration/${STAMP}"

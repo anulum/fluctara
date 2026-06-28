@@ -110,7 +110,9 @@ def test_webhouse_mail_readiness_passes_dns_tls_but_defers_real_send() -> None:
         "dkim",
         "smtp_starttls",
         "imap_tls",
-        "seed_send",
+        "role_mailboxes",
+        "legal_review",
+        "seed_evidence",
         "real_send_flag",
     }
 
@@ -187,6 +189,8 @@ def test_webhouse_mail_readiness_blocks_real_send_without_seed_evidence() -> Non
 def test_webhouse_mail_readiness_accepts_alignment_seed_evidence(tmp_path: Path) -> None:
     """Captured Authentication-Results evidence unlocks real-send readiness."""
     evidence = tmp_path / "seed-message.txt"
+    role_inventory = tmp_path / "role-mailboxes.json"
+    legal_review = tmp_path / "legal-review.md"
     evidence.write_text(
         "\n".join(
             [
@@ -199,16 +203,23 @@ def test_webhouse_mail_readiness_accepts_alignment_seed_evidence(tmp_path: Path)
         ),
         encoding="utf-8",
     )
+    role_inventory.write_text('{"support":"ready","bounces":"ready"}', encoding="utf-8")
+    legal_review.write_text("draft reviewed for controlled activation gate", encoding="utf-8")
 
     report = run_webhouse_mail_readiness(
-        MailReadinessConfig(allow_real_send=True, seed_evidence_path=evidence),
+        MailReadinessConfig(
+            allow_real_send=True,
+            seed_evidence_path=evidence,
+            role_mailbox_inventory_path=role_inventory,
+            legal_review_path=legal_review,
+        ),
         resolver=Resolver(),
         tls_probe=Probe(),
     )
 
     assert report.deployment_safe is True
     assert report.real_send_ready is True
-    assert _check(report, "seed_send").passed is True
+    assert _check(report, "seed_evidence").passed is True
 
 
 def test_webhouse_mail_readiness_requires_complete_seed_evidence(tmp_path: Path) -> None:
@@ -223,7 +234,7 @@ def test_webhouse_mail_readiness_requires_complete_seed_evidence(tmp_path: Path)
     )
 
     assert report.deployment_safe is False
-    assert _check(report, "seed_send").summary == "seed evidence is incomplete"
+    assert _check(report, "seed_evidence").summary == "seed evidence is incomplete"
 
 
 def test_webhouse_mail_readiness_reports_dns_lookup_failures() -> None:
@@ -262,7 +273,7 @@ def test_webhouse_mail_readiness_reports_unreadable_seed_evidence(tmp_path: Path
         tls_probe=Probe(),
     )
 
-    assert _check(report, "seed_send").summary == "controlled seed evidence cannot be read"
+    assert _check(report, "seed_evidence").summary == "controlled seed evidence cannot be read"
     assert report.deployment_safe is False
 
 

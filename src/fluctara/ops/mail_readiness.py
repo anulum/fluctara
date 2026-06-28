@@ -71,6 +71,10 @@ class MailReadinessConfig:
         Current real-send flag state. If true, full seed evidence is required.
     seed_evidence_path:
         Optional captured controlled-send evidence file.
+    role_mailbox_inventory_path:
+        Optional reviewed role-mailbox inventory evidence.
+    legal_review_path:
+        Optional legal/compliance review evidence.
     require_real_send_ready:
         Whether absence of seed-send evidence should fail the command even when
         ``allow_real_send`` is false.
@@ -86,6 +90,8 @@ class MailReadinessConfig:
     imap_port: int = 993
     allow_real_send: bool = False
     seed_evidence_path: Path | None = None
+    role_mailbox_inventory_path: Path | None = None
+    legal_review_path: Path | None = None
     require_real_send_ready: bool = False
 
 
@@ -227,15 +233,22 @@ def run_webhouse_mail_readiness(
         _dkim_check(config, dns),
         _smtp_tls_check(config, tls),
         _imap_tls_check(config, tls),
+        _role_mailbox_check(config),
+        _legal_review_check(config),
         _seed_evidence_check(config),
         _real_send_flag_check(config),
     )
     dns_tls_ready = all(check.passed for check in checks[:6])
+    by_name = {check.name: check for check in checks}
     real_send_ready = (
         dns_tls_ready
+        and config.role_mailbox_inventory_path is not None
+        and config.legal_review_path is not None
         and config.seed_evidence_path is not None
-        and checks[6].passed
-        and checks[7].passed
+        and by_name["role_mailboxes"].passed
+        and by_name["legal_review"].passed
+        and by_name["seed_evidence"].passed
+        and by_name["real_send_flag"].passed
     )
     return MailReadinessReport(
         checks=checks,
@@ -314,6 +327,28 @@ def _imap_tls_check(config: MailReadinessConfig, tls_probe: TlsProbe) -> MailRea
     return MailReadinessCheck("imap_tls", True, "IMAP TLS verifies", evidence)
 
 
+def _role_mailbox_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    return _evidence_file_check(
+        name="role_mailboxes",
+        path=config.role_mailbox_inventory_path,
+        deferred_summary="role mailbox inventory is deferred",
+        required_summary="role mailbox inventory is required",
+        ready_summary="role mailbox inventory evidence exists",
+        config=config,
+    )
+
+
+def _legal_review_check(config: MailReadinessConfig) -> MailReadinessCheck:
+    return _evidence_file_check(
+        name="legal_review",
+        path=config.legal_review_path,
+        deferred_summary="legal review is deferred",
+        required_summary="legal review evidence is required",
+        ready_summary="legal review evidence exists",
+        config=config,
+    )
+
+
 def _seed_evidence_check(config: MailReadinessConfig) -> MailReadinessCheck:
     if config.seed_evidence_path is None:
         passed = not config.require_real_send_ready and not config.allow_real_send
@@ -322,13 +357,13 @@ def _seed_evidence_check(config: MailReadinessConfig) -> MailReadinessCheck:
             if passed
             else "controlled seed evidence is required"
         )
-        return MailReadinessCheck("seed_send", passed, summary, "not provided")
+        return MailReadinessCheck("seed_evidence", passed, summary, "not provided")
 
     path = config.seed_evidence_path.expanduser()
     try:
         evidence = path.read_text(encoding="utf-8")
     except OSError as exc:
-        return _failed("seed_send", "controlled seed evidence cannot be read", str(exc))
+        return _failed("seed_evidence", "controlled seed evidence cannot be read", str(exc))
 
     lower = evidence.lower()
     has_auth_results = "authentication-results" in lower
@@ -337,7 +372,30 @@ def _seed_evidence_check(config: MailReadinessConfig) -> MailReadinessCheck:
     has_message_id = "message-id:" in lower or "provider-message-id:" in lower
     passed = has_auth_results and has_dmarc_pass and has_dkim_or_spf_pass and has_message_id
     summary = "controlled seed send passed alignment" if passed else "seed evidence is incomplete"
-    return MailReadinessCheck("seed_send", passed, summary, _redacted_path(path))
+    return MailReadinessCheck("seed_evidence", passed, summary, _redacted_path(path))
+
+
+def _evidence_file_check(
+    *,
+    name: str,
+    path: Path | None,
+    deferred_summary: str,
+    required_summary: str,
+    ready_summary: str,
+    config: MailReadinessConfig,
+) -> MailReadinessCheck:
+    if path is None:
+        passed = not config.require_real_send_ready and not config.allow_real_send
+        summary = deferred_summary if passed else required_summary
+        return MailReadinessCheck(name, passed, summary, "not provided")
+    resolved = path.expanduser()
+    try:
+        content = resolved.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        return _failed(name, f"{required_summary}; evidence cannot be read", str(exc))
+    passed = bool(content)
+    summary = ready_summary if passed else required_summary
+    return MailReadinessCheck(name, passed, summary, _redacted_path(resolved))
 
 
 def _real_send_flag_check(config: MailReadinessConfig) -> MailReadinessCheck:

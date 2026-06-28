@@ -106,11 +106,36 @@ def main(argv: list[str] | None = None) -> int:
         help="Internal controlled-send evidence file with Authentication-Results",
     )
     mail_gate.add_argument(
+        "--role-mailbox-inventory",
+        help="Internal evidence file listing reviewed role mailbox status",
+    )
+    mail_gate.add_argument(
+        "--legal-review",
+        help="Internal legal/compliance review evidence file",
+    )
+    mail_gate.add_argument(
         "--require-real-send-ready",
         action="store_true",
         help="Return failure unless seed-send evidence proves real-send readiness",
     )
+    mail_gate.add_argument("--output", help="Write the readiness JSON report to this path")
     mail_gate.add_argument("--json", action="store_true", help="Render machine-readable JSON")
+
+    mail_intake = ops_sub.add_parser(
+        "mail-intake-once",
+        help="Poll one gated IMAP role mailbox batch",
+    )
+    mail_intake.add_argument(
+        "--role",
+        required=True,
+        choices=["bounces", "support", "security", "privacy", "billing"],
+        help="Role mailbox to poll",
+    )
+    mail_intake.add_argument("--limit", type=int, default=10, help="Maximum messages to ingest")
+    mail_intake.add_argument(
+        "--readiness-report",
+        help="Mail-readiness JSON report path; defaults to FLUCTARA_MAIL_READINESS_REPORT_PATH",
+    )
 
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
@@ -229,12 +254,45 @@ def _ops(args: argparse.Namespace) -> int:
                     seed_evidence_path=(
                         Path(args.seed_evidence) if args.seed_evidence is not None else None
                     ),
+                    role_mailbox_inventory_path=(
+                        Path(args.role_mailbox_inventory)
+                        if args.role_mailbox_inventory is not None
+                        else None
+                    ),
+                    legal_review_path=(
+                        Path(args.legal_review) if args.legal_review is not None else None
+                    ),
                     require_real_send_ready=args.require_real_send_ready,
                 )
             )
-            print(mail_report.to_json() if args.json else mail_report.render_text())
+            if args.output is not None:
+                output = Path(args.output)
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(mail_report.to_json() + "\n", encoding="utf-8")
+                print(f"Mail readiness report: {output}")
+            else:
+                print(mail_report.to_json() if args.json else mail_report.render_text())
             return 0 if mail_report.deployment_safe else 1
-    except (BackupError, SafetyGateError) as exc:
+        if args.ops_command == "mail-intake-once":
+            from fluctara.mail.inbound import IMAPIntakeConfig, build_imap_intake
+
+            role_env = args.role.upper()
+            intake = build_imap_intake(
+                IMAPIntakeConfig(
+                    enabled=True,
+                    mailbox_role=args.role,
+                    username_env=f"FLUCTARA_IMAP_{role_env}_USERNAME",
+                    password_env=f"FLUCTARA_IMAP_{role_env}_PASSWORD",
+                    readiness_report_path=(
+                        Path(args.readiness_report) if args.readiness_report is not None else None
+                    ),
+                    max_messages=args.limit,
+                )
+            )
+            results = intake.poll()
+            print(f"Ingested inbound events: {len(results)}")
+            return 0
+    except (BackupError, SafetyGateError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

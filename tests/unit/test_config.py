@@ -128,3 +128,28 @@ def test_auth_and_billing_db_paths_fall_back_beside_app_db(
     assert auth_db_path() == "/var/lib/fluctara/auth.db"
     assert billing_db_path() == "/var/lib/fluctara/billing.db"
     assert mail_db_path() == "/var/lib/fluctara/mail.db"
+
+
+def test_production_mode_requires_explicit_auxiliary_db_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Production refuses implicit sibling auth, billing, and mail database paths."""
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
+    monkeypatch.delenv("FLUCTARA_AUTH_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_BILLING_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_MAIL_DB_PATH", raising=False)
+
+    with pytest.raises(RuntimeError, match="FLUCTARA_AUTH_DB_PATH"):
+        load_config()
+
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
+    with pytest.raises(RuntimeError, match="FLUCTARA_BILLING_DB_PATH"):
+        load_config()
+
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
+    with pytest.raises(RuntimeError, match="FLUCTARA_MAIL_DB_PATH"):
+        load_config()
+
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
+    assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"

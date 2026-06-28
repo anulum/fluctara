@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cookie-auth flow tests
-"""End-to-end cover for the SOTA cookie session: httpOnly access/refresh cookies,
-CSRF double-submit, refresh rotation, reuse detection and logout revocation."""
+"""End-to-end cover for cookie sessions, CSRF, refresh rotation, and logout."""
 
 from __future__ import annotations
 
@@ -23,6 +22,7 @@ from httpx import Response
 from fluctara.api.v1.auth import MFA_COOKIE
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE
+from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
 
@@ -106,6 +106,42 @@ def _outbox_security_notices(mail_db: Path, email: str) -> list[tuple[str, str, 
                 (email,),
             ).fetchall(),
         )
+
+
+def test_mfa_store_migrates_legacy_sealed_secret_to_versioned_aead_row(
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    """Existing MFA secrets stay readable and are resealed as versioned AEAD."""
+    auth_db, _mail_db = auth_mail_db_paths
+    secret = pyotp.random_base32()
+    store = MFAStore(auth_db)
+    store.start_enrollment("legacy-user", secret)
+    with sqlite3.connect(auth_db) as conn:
+        legacy = conn.execute(
+            "SELECT pending_sealed FROM mfa WHERE user_id = ?",
+            ("legacy-user",),
+        ).fetchone()[0]
+        conn.execute(
+            """
+            UPDATE mfa
+            SET secret_sealed = ?, pending_sealed = NULL, enabled = 1
+            WHERE user_id = ?
+            """,
+            (legacy, "legacy-user"),
+        )
+        conn.commit()
+
+    migrated = MFAStore(auth_db)
+
+    assert migrated.active_secret("legacy-user") == secret
+    with sqlite3.connect(auth_db) as conn:
+        row = conn.execute(
+            "SELECT secret_sealed, secret_version FROM mfa WHERE user_id = ?",
+            ("legacy-user",),
+        ).fetchone()
+    assert row[0] != legacy
+    assert row[0].startswith("v2:")
+    assert row[1] == 2
 
 
 def test_register_requires_verification_without_session_cookies(client: TestClient) -> None:
@@ -274,6 +310,66 @@ def test_wrong_totp_is_rejected(client: TestClient) -> None:
         json={"email": "mfa@test.io", "password": "supersecret1"},
     )
     assert client.post("/api/v1/auth/mfa/verify", json={"code": "000000"}).status_code == 401
+
+
+def test_repeated_bad_mfa_codes_are_throttled(
+    client: TestClient,
+    auth_mail_db_paths: tuple[Path, Path],
+) -> None:
+    """MFA verification failures lock the challenge before unlimited guesses."""
+    auth_db, _mail_db = auth_mail_db_paths
+    _enable_mfa(client)
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+
+    for _ in range(4):
+        assert client.post("/api/v1/auth/mfa/verify", json={"code": "000000"}).status_code == 401
+
+    locked = client.post("/api/v1/auth/mfa/verify", json={"code": "000000"})
+
+    assert locked.status_code == 429
+    assert int(locked.headers["Retry-After"]) > 0
+    with sqlite3.connect(auth_db) as conn:
+        row = conn.execute(
+            """
+            SELECT failures, locked_until
+            FROM mfa_attempts
+            WHERE user_id = ? AND action = ?
+            """,
+            (get_user_store().get_by_email("mfa@test.io").id, "verify"),
+        ).fetchone()
+    assert row is not None
+    assert row[1] > 0
+
+
+def test_bad_mfa_enable_and_disable_attempts_are_throttled(client: TestClient) -> None:
+    """MFA enrollment and disable endpoints use the same DB-backed throttle."""
+    _login_verified(client, email="mfa@test.io")
+    secret = client.post("/api/v1/auth/mfa/enroll").json()["secret"]
+    assert secret
+    for _ in range(4):
+        assert client.post("/api/v1/auth/mfa/enable", json={"code": "000000"}).status_code == 401
+    assert client.post("/api/v1/auth/mfa/enable", json={"code": "000000"}).status_code == 429
+
+    client.post("/api/v1/auth/logout")
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    c = TestClient(create_app(), base_url="https://testserver")
+    _login_verified(c, email="mfa-disable@test.io")
+    secret = c.post("/api/v1/auth/mfa/enroll").json()["secret"]
+    code = pyotp.TOTP(secret).now()
+    assert c.post("/api/v1/auth/mfa/enable", json={"code": code}).status_code == 200
+    for _ in range(4):
+        assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 401
+    assert c.post("/api/v1/auth/mfa/disable", json={"code": "000000"}).status_code == 429
+    locked_good_code = c.post(
+        "/api/v1/auth/mfa/disable",
+        json={"code": pyotp.TOTP(secret).now()},
+    )
+    assert locked_good_code.status_code == 429
 
 
 def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(

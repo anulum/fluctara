@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -27,6 +29,47 @@ from fluctara.mail.provider import (
     reset_mail_provider,
 )
 from fluctara.mail.sqlite_store import SQLiteMailStore
+
+
+class FakeMailboxAdapter:
+    """Protocol-compatible mailbox adapter for bounded IMAP intake tests."""
+
+    def __init__(self, messages: list[InboundMailMessage]) -> None:
+        self._messages = messages
+        self.calls: list[dict[str, Any]] = []
+
+    def fetch_messages(
+        self,
+        config: IMAPIntakeConfig,
+        *,
+        username: str,
+        password: str,
+        limit: int,
+    ) -> list[InboundMailMessage]:
+        """Return the bounded fake message batch."""
+        self.calls.append(
+            {
+                "role": config.mailbox_role,
+                "username": username,
+                "password_seen": bool(password),
+                "limit": limit,
+            }
+        )
+        return self._messages[:limit]
+
+
+def _write_readiness_report(path: Path, *, deployment_safe: bool = True) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "deployment_safe": deployment_safe,
+                "dns_tls_ready": True,
+                "real_send_ready": False,
+                "checks": [],
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_delivery_status_bounce_records_hash_metadata_and_suppresses_optional_mail(
@@ -292,6 +335,7 @@ def test_inbound_store_rejects_auto_executed_events_and_accepts_memory_store() -
 
 def test_imap_intake_gate_is_disabled_by_default_and_requires_credentials(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """IMAP polling remains unavailable until runtime readiness is explicit."""
     with pytest.raises(ValueError, match="at least 60 seconds"):
@@ -302,6 +346,9 @@ def test_imap_intake_gate_is_disabled_by_default_and_requires_credentials(
     with pytest.raises(RuntimeError, match="disabled"):
         disabled.poll()
 
+    readiness = tmp_path / "mail-readiness.json"
+    _write_readiness_report(readiness)
+    monkeypatch.setenv("FLUCTARA_IMAP_ALLOW_REAL_POLL", "true")
     monkeypatch.delenv("FLUCTARA_IMAP_BOUNCES_USERNAME", raising=False)
     monkeypatch.delenv("FLUCTARA_IMAP_BOUNCES_PASSWORD", raising=False)
     with pytest.raises(RuntimeError, match="credentials"):
@@ -310,20 +357,111 @@ def test_imap_intake_gate_is_disabled_by_default_and_requires_credentials(
                 enabled=True,
                 username_env="FLUCTARA_IMAP_BOUNCES_USERNAME",
                 password_env="FLUCTARA_IMAP_BOUNCES_PASSWORD",
+                readiness_report_path=readiness,
             )
         )
 
     monkeypatch.setenv("FLUCTARA_IMAP_BOUNCES_USERNAME", "bounces@fluctara.com")
     monkeypatch.setenv("FLUCTARA_IMAP_BOUNCES_PASSWORD", "secret")
+    monkeypatch.delenv("FLUCTARA_IMAP_ALLOW_REAL_POLL", raising=False)
+    with pytest.raises(RuntimeError, match="real polling flag"):
+        build_imap_intake(
+            IMAPIntakeConfig(
+                enabled=True,
+                username_env="FLUCTARA_IMAP_BOUNCES_USERNAME",
+                password_env="FLUCTARA_IMAP_BOUNCES_PASSWORD",
+                readiness_report_path=readiness,
+            )
+        )
+
+    monkeypatch.setenv("FLUCTARA_IMAP_ALLOW_REAL_POLL", "true")
     enabled = build_imap_intake(
         IMAPIntakeConfig(
             enabled=True,
             username_env="FLUCTARA_IMAP_BOUNCES_USERNAME",
             password_env="FLUCTARA_IMAP_BOUNCES_PASSWORD",
+            readiness_report_path=readiness,
         )
     )
-    with pytest.raises(NotImplementedError, match="readiness"):
-        enabled.poll()
+    assert enabled is not disabled
+
+
+def test_imap_intake_polls_bounded_adapter_and_records_review_events(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Enabled IMAP intake ingests only the configured max message count."""
+    mail_store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    inbound_store = SQLiteInboundMailStore(str(tmp_path / "mail.db"))
+    service = InboundMailIntakeService(inbound_store, mail_store)
+    readiness = tmp_path / "mail-readiness.json"
+    _write_readiness_report(readiness)
+    monkeypatch.setenv("FLUCTARA_IMAP_ALLOW_REAL_POLL", "true")
+    monkeypatch.setenv("FLUCTARA_IMAP_SUPPORT_USERNAME", "support@fluctara.com")
+    monkeypatch.setenv("FLUCTARA_IMAP_SUPPORT_PASSWORD", "secret")
+    adapter = FakeMailboxAdapter(
+        [
+            InboundMailMessage(
+                mailbox_role="support",
+                provider_message_id="<support-1@example.test>",
+                sender="customer@example.test",
+                recipients=("support@fluctara.com",),
+                subject="Support request",
+                headers={"Message-ID": "<support-1@example.test>"},
+                text_body="Please review.",
+            ),
+            InboundMailMessage(
+                mailbox_role="support",
+                provider_message_id="<support-2@example.test>",
+                sender="customer@example.test",
+                recipients=("support@fluctara.com",),
+                subject="Attached file",
+                headers={"Message-ID": "<support-2@example.test>"},
+                text_body="See attachment.",
+                attachment_count=1,
+            ),
+            InboundMailMessage(
+                mailbox_role="support",
+                provider_message_id="<support-3@example.test>",
+                sender="customer@example.test",
+                recipients=("support@fluctara.com",),
+                subject="Past cap",
+                headers={"Message-ID": "<support-3@example.test>"},
+                text_body="Do not ingest in this poll.",
+            ),
+        ]
+    )
+    intake = build_imap_intake(
+        IMAPIntakeConfig(
+            enabled=True,
+            mailbox_role="support",
+            username_env="FLUCTARA_IMAP_SUPPORT_USERNAME",
+            password_env="FLUCTARA_IMAP_SUPPORT_PASSWORD",
+            readiness_report_path=readiness,
+            max_messages=2,
+        ),
+        service=service,
+        mailbox_adapter=adapter,
+    )
+
+    results = intake.poll()
+
+    assert len(results) == 2
+    assert adapter.calls == [
+        {
+            "role": "support",
+            "username": "support@fluctara.com",
+            "password_seen": True,
+            "limit": 2,
+        }
+    ]
+    assert [event["classification"] for event in inbound_store.list_events()] == [
+        "support",
+        "blocked_attachment",
+    ]
+    assert all(result.event["auto_executed"] is False for result in results)
+    inbound_store.close()
+    mail_store.close()
 
 
 def test_provider_exposes_inbound_store_and_service(

@@ -7,30 +7,38 @@
 # Fluctara — TOTP MFA store
 """Per-user TOTP secrets and one-time recovery codes.
 
-The TOTP secret is *sealed* at rest with a key derived from the application secret
-(which lives in the environment, not the database) using an HMAC-SHA256 keystream in
-counter mode — the same PRF-in-CTR construction as HKDF-Expand. A database dump
-alone therefore does not yield working TOTP secrets; the app secret is also needed.
-Recovery codes are stored only as SHA-256 hashes and are consumed (deleted) on use.
+TOTP secrets are sealed at rest with an AES-GCM key derived from the application
+secret, which lives in the environment and not in the database. Existing
+pre-AEAD rows are migrated non-destructively the next time they are read.
+Recovery codes are stored only as SHA-256 hashes and are consumed on use.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
+import os
 import sqlite3
 import threading
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+
+MFA_SECRET_VERSION = 2
 
 _CREATE_MFA = """
 CREATE TABLE IF NOT EXISTS mfa (
     user_id TEXT PRIMARY KEY,
     secret_sealed TEXT,
+    secret_version INTEGER NOT NULL DEFAULT 1,
     pending_sealed TEXT,
+    pending_version INTEGER NOT NULL DEFAULT 1,
     enabled INTEGER NOT NULL DEFAULT 0,
     recovery_json TEXT NOT NULL DEFAULT '[]'
 )
@@ -48,7 +56,42 @@ def _keystream(key: bytes, salt: bytes, length: int) -> bytes:
 
 
 def _seal(plaintext: str) -> str:
-    """Encrypt `plaintext` with an app-secret-derived keystream (hex: salt||ct)."""
+    """Encrypt ``plaintext`` with authenticated encryption."""
+    key = _aead_key()
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext.encode(), b"fluctara-mfa-v2")
+    return "v2:" + base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+
+
+def _unseal(sealed: str) -> str | None:
+    if sealed.startswith("v2:"):
+        return _unseal_v2(sealed)
+    return _unseal_legacy(sealed)
+
+
+def _aead_key() -> bytes:
+    return hashlib.sha256(get_auth_secret().encode() + b"fluctara-mfa-aesgcm-v2").digest()
+
+
+def _unseal_v2(sealed: str) -> str | None:
+    payload = sealed.removeprefix("v2:")
+    try:
+        raw = base64.urlsafe_b64decode(payload.encode("ascii"))
+    except ValueError:
+        return None
+    if len(raw) < 13:
+        return None
+    nonce = raw[:12]
+    ciphertext = raw[12:]
+    try:
+        data = AESGCM(_aead_key()).decrypt(nonce, ciphertext, b"fluctara-mfa-v2")
+    except InvalidTag:
+        return None
+    return data.decode("utf-8")
+
+
+def _seal_legacy(plaintext: str) -> str:
+    """Legacy unauthenticated keystream seal retained only for row migration."""
     key = get_auth_secret().encode()
     salt = hashlib.sha256(key + b"mfa-seal").digest()[:8]
     data = plaintext.encode()
@@ -57,7 +100,7 @@ def _seal(plaintext: str) -> str:
     return salt.hex() + ":" + ct.hex()
 
 
-def _unseal(sealed: str) -> str | None:
+def _unseal_legacy(sealed: str) -> str | None:
     if ":" not in sealed:
         return None
     salt_hex, ct_hex = sealed.split(":", 1)
@@ -84,14 +127,12 @@ class MFAStore:
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
             self._shared.row_factory = sqlite3.Row
-            self._shared.execute(_CREATE_MFA)
-            self._shared.commit()
+            self._ensure_schema(self._shared)
         else:
             self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
             conn = self._conn()
-            conn.execute(_CREATE_MFA)
-            conn.commit()
+            self._ensure_schema(conn)
 
     def _conn(self) -> sqlite3.Connection:
         if self._in_memory:
@@ -100,10 +141,18 @@ class MFAStore:
         if conn is None:
             conn = sqlite3.connect(self._db_path)
             conn.row_factory = sqlite3.Row
-            conn.execute(_CREATE_MFA)
-            conn.commit()
+            self._ensure_schema(conn)
             self._local.conn = conn
         return conn
+
+    def _ensure_schema(self, conn: sqlite3.Connection) -> None:
+        conn.execute(_CREATE_MFA)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(mfa)").fetchall()}
+        if "secret_version" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN secret_version INTEGER NOT NULL DEFAULT 1")
+        if "pending_version" not in columns:
+            conn.execute("ALTER TABLE mfa ADD COLUMN pending_version INTEGER NOT NULL DEFAULT 1")
+        conn.commit()
 
     def is_enabled(self, user_id: str) -> bool:
         row = (
@@ -115,19 +164,32 @@ class MFAStore:
         """Stash a not-yet-confirmed TOTP secret for this user."""
         conn = self._conn()
         conn.execute(
-            "INSERT INTO mfa (user_id, pending_sealed, enabled) VALUES (?, ?, 0) "
-            "ON CONFLICT(user_id) DO UPDATE SET pending_sealed = excluded.pending_sealed",
-            (user_id, _seal(raw_secret)),
+            """
+            INSERT INTO mfa (user_id, pending_sealed, pending_version, enabled)
+            VALUES (?, ?, ?, 0)
+            ON CONFLICT(user_id) DO UPDATE SET
+                pending_sealed = excluded.pending_sealed,
+                pending_version = excluded.pending_version
+            """,
+            (user_id, _seal(raw_secret), MFA_SECRET_VERSION),
         )
         conn.commit()
 
     def pending_secret(self, user_id: str) -> str | None:
         row = (
             self._conn()
-            .execute("SELECT pending_sealed FROM mfa WHERE user_id = ?", (user_id,))
+            .execute(
+                "SELECT pending_sealed, pending_version FROM mfa WHERE user_id = ?",
+                (user_id,),
+            )
             .fetchone()
         )
-        return _unseal(row["pending_sealed"]) if row and row["pending_sealed"] else None
+        if not row or not row["pending_sealed"]:
+            return None
+        secret = _unseal(row["pending_sealed"])
+        if secret is not None and row["pending_version"] != MFA_SECRET_VERSION:
+            self._migrate_secret_column(user_id, "pending", secret)
+        return secret
 
     def confirm_enrollment(self, user_id: str, recovery_codes: list[str]) -> None:
         """Promote the pending secret to active, store hashed recovery codes."""
@@ -139,21 +201,28 @@ class MFAStore:
             raise ValueError("no pending enrollment")
         hashes = json.dumps([_hash_code(c) for c in recovery_codes])
         conn.execute(
-            "UPDATE mfa SET secret_sealed = pending_sealed, pending_sealed = NULL, "
+            "UPDATE mfa SET secret_sealed = pending_sealed, secret_version = pending_version, "
+            "pending_sealed = NULL, pending_version = ?, "
             "enabled = 1, recovery_json = ? WHERE user_id = ?",
-            (hashes, user_id),
+            (MFA_SECRET_VERSION, hashes, user_id),
         )
         conn.commit()
 
     def active_secret(self, user_id: str) -> str | None:
         row = (
             self._conn()
-            .execute("SELECT secret_sealed, enabled FROM mfa WHERE user_id = ?", (user_id,))
+            .execute(
+                "SELECT secret_sealed, secret_version, enabled FROM mfa WHERE user_id = ?",
+                (user_id,),
+            )
             .fetchone()
         )
         if not row or not row["enabled"] or not row["secret_sealed"]:
             return None
-        return _unseal(row["secret_sealed"])
+        secret = _unseal(row["secret_sealed"])
+        if secret is not None and row["secret_version"] != MFA_SECRET_VERSION:
+            self._migrate_secret_column(user_id, "secret", secret)
+        return secret
 
     def consume_recovery(self, user_id: str, code: str) -> bool:
         """Spend a one-time recovery code (removes it); True if it matched."""
@@ -177,4 +246,14 @@ class MFAStore:
         """Turn MFA off and wipe the stored secret + recovery codes."""
         conn = self._conn()
         conn.execute("DELETE FROM mfa WHERE user_id = ?", (user_id,))
+        conn.commit()
+
+    def _migrate_secret_column(self, user_id: str, column: str, raw_secret: str) -> None:
+        if column not in {"secret", "pending"}:
+            raise ValueError("unknown MFA secret column")
+        conn = self._conn()
+        conn.execute(
+            f"UPDATE mfa SET {column}_sealed = ?, {column}_version = ? WHERE user_id = ?",
+            (_seal(raw_secret), MFA_SECRET_VERSION, user_id),
+        )
         conn.commit()

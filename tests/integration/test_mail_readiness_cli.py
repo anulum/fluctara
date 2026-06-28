@@ -77,6 +77,39 @@ def test_mail_readiness_cli_renders_json_for_dns_tls_safe_state(
     }
 
 
+def test_mail_readiness_cli_writes_complete_gate_report(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The CLI writes the operator evidence JSON required by deploy gates."""
+    from fluctara.ops import mail_readiness
+
+    monkeypatch.setattr(mail_readiness, "DigDnsResolver", CliResolver)
+    monkeypatch.setattr(mail_readiness, "SocketTlsProbe", CliProbe)
+    monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
+    output = tmp_path / "evidence" / "mail-readiness.json"
+
+    ret = main(["ops", "mail-readiness", "--output", str(output), "--json"])
+
+    assert ret == 0
+    assert "mail-readiness.json" in capsys.readouterr().out
+    payload = json.loads(output.read_text(encoding="utf-8"))
+    assert payload["deployment_safe"] is True
+    assert {check["name"] for check in payload["checks"]} >= {
+        "mx",
+        "spf",
+        "dkim",
+        "dmarc",
+        "smtp_starttls",
+        "imap_tls",
+        "role_mailboxes",
+        "legal_review",
+        "seed_evidence",
+        "real_send_flag",
+    }
+
+
 def test_mail_readiness_cli_fails_real_send_until_seed_evidence(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -112,8 +145,23 @@ def test_mail_readiness_cli_accepts_seed_evidence_for_real_send(
         "Authentication-Results: mx.example; dkim=pass; spf=pass; dmarc=pass\n",
         encoding="utf-8",
     )
+    role_inventory = tmp_path / "role-mailboxes.json"
+    role_inventory.write_text('{"support":"ready","bounces":"ready"}', encoding="utf-8")
+    legal_review = tmp_path / "legal-review.md"
+    legal_review.write_text("draft reviewed for controlled activation gate", encoding="utf-8")
 
-    ret = main(["ops", "mail-readiness", "--seed-evidence", str(evidence)])
+    ret = main(
+        [
+            "ops",
+            "mail-readiness",
+            "--seed-evidence",
+            str(evidence),
+            "--role-mailbox-inventory",
+            str(role_inventory),
+            "--legal-review",
+            str(legal_review),
+        ]
+    )
 
     assert ret == 0
 

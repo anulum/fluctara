@@ -5,17 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Inbound Mail Intake
-"""Inbound mail classification, bounce handling, and disabled IMAP gates."""
+"""Inbound mail classification, bounce handling, and gated IMAP intake."""
 
 from __future__ import annotations
 
 import hashlib
+import imaplib
+import json
 import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
 from email.utils import parseaddr
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from fluctara.mail.inbound_store import SQLiteInboundMailStore
@@ -32,6 +38,7 @@ InboundClassification = Literal[
 ]
 
 ROLE_CLASSIFICATIONS: frozenset[str] = frozenset({"support", "security", "privacy", "billing"})
+ALLOWED_IMAP_ROLES: tuple[str, ...] = ("bounces", "support", "security", "privacy", "billing")
 OPTIONAL_SUPPRESSION_SCOPES: tuple[str, ...] = ("digest", "research", "marketing")
 FAILED_RECIPIENT_RE = re.compile(
     r"(?:Final-Recipient:\s*rfc822;|Original-Recipient:\s*rfc822;|X-Failed-Recipients:\s*)"
@@ -75,14 +82,20 @@ class IMAPIntakeConfig:
     port: int = 993
     tls: bool = True
     enabled: bool = False
+    mailbox_role: str = "bounces"
+    allowed_roles: tuple[str, ...] = ALLOWED_IMAP_ROLES
     username_env: str = "FLUCTARA_IMAP_BOUNCES_USERNAME"
     password_env: str = "FLUCTARA_IMAP_BOUNCES_PASSWORD"
+    readiness_report_path: Path | None = None
+    max_messages: int = 25
     poll_interval_seconds: int = 300
 
     def __post_init__(self) -> None:
         """Reject unsafe polling frequencies before any IMAP client is built."""
         if self.poll_interval_seconds < 60:
             raise ValueError("IMAP intake poll interval must be at least 60 seconds")
+        if self.max_messages < 1 or self.max_messages > 100:
+            raise ValueError("IMAP intake max_messages must be between 1 and 100")
 
 
 class IMAPIntake(Protocol):
@@ -92,21 +105,79 @@ class IMAPIntake(Protocol):
         """Poll the configured mailbox and ingest newly discovered messages."""
 
 
+class IMAPMailboxAdapter(Protocol):
+    """Adapter boundary for provider IMAP mailboxes."""
+
+    def fetch_messages(
+        self,
+        config: IMAPIntakeConfig,
+        *,
+        username: str,
+        password: str,
+        limit: int,
+    ) -> list[InboundMailMessage]:
+        """Fetch at most ``limit`` messages from the configured mailbox."""
+
+
 class ConfiguredIMAPIntake:
-    """Readiness-gated IMAP intake placeholder.
+    """Readiness-gated IMAP intake adapter."""
 
-    This class deliberately performs no network I/O. Real WebHouse polling stays
-    blocked until role mailboxes, credentials, and seed evidence are complete.
-    """
-
-    def __init__(self, config: IMAPIntakeConfig) -> None:
+    def __init__(
+        self,
+        config: IMAPIntakeConfig,
+        service: InboundMailIntakeService,
+        mailbox_adapter: IMAPMailboxAdapter,
+    ) -> None:
         self._config = config
+        self._service = service
+        self._mailbox_adapter = mailbox_adapter
 
     def poll(self) -> list[InboundMailIntakeResult]:
-        """Refuse polling until the provider-readiness gate is completed."""
+        """Fetch a bounded message batch and persist review events."""
         if not self._config.enabled:
             raise RuntimeError("IMAP intake is disabled until role mailboxes are ready")
-        raise NotImplementedError("IMAP polling remains blocked by the provider readiness gate")
+        username = os.environ[self._config.username_env]
+        password = os.environ[self._config.password_env]
+        messages = self._mailbox_adapter.fetch_messages(
+            self._config,
+            username=username,
+            password=password,
+            limit=self._config.max_messages,
+        )
+        return [self._service.ingest(message) for message in messages[: self._config.max_messages]]
+
+
+class RealIMAPMailboxAdapter:
+    """Bounded IMAP-over-TLS adapter for role mailboxes."""
+
+    def fetch_messages(
+        self,
+        config: IMAPIntakeConfig,
+        *,
+        username: str,
+        password: str,
+        limit: int,
+    ) -> list[InboundMailMessage]:
+        """Fetch message metadata and text through IMAP TLS."""
+        if not config.tls:
+            raise RuntimeError("IMAP TLS verification is required for real polling")
+        messages: list[InboundMailMessage] = []
+        with imaplib.IMAP4_SSL(config.host, config.port) as mailbox:
+            mailbox.login(username, password)
+            mailbox.select("INBOX", readonly=True)
+            status, search_data = mailbox.search(None, "UNSEEN")
+            if status != "OK" or not search_data:
+                return []
+            message_ids = search_data[0].split()[:limit]
+            for message_id in message_ids:
+                fetch_status, fetch_data = mailbox.fetch(message_id, "(RFC822)")
+                if fetch_status != "OK":
+                    continue
+                raw = _first_message_payload(fetch_data)
+                if raw is None:
+                    continue
+                messages.append(_parse_imap_message(raw, config.mailbox_role))
+        return messages
 
 
 class InboundMailIntakeService:
@@ -157,11 +228,47 @@ class InboundMailIntakeService:
         return InboundMailIntakeResult(event=event, suppression_id=suppression_id)
 
 
-def build_imap_intake(config: IMAPIntakeConfig) -> IMAPIntake:
+def build_imap_intake(
+    config: IMAPIntakeConfig,
+    *,
+    service: InboundMailIntakeService | None = None,
+    mailbox_adapter: IMAPMailboxAdapter | None = None,
+) -> IMAPIntake:
     """Build the readiness-gated IMAP intake adapter."""
-    if config.enabled and not _credentials_available(config):
+    if not config.enabled:
+        return _DisabledIMAPIntake(config)
+    _validate_imap_gate(config)
+    if service is None:
+        from fluctara.mail.provider import get_inbound_mail_service
+
+        service = get_inbound_mail_service()
+    adapter = mailbox_adapter or RealIMAPMailboxAdapter()
+    return ConfiguredIMAPIntake(config, service, adapter)
+
+
+class _DisabledIMAPIntake:
+    """Fail-closed intake object for the default disabled state."""
+
+    def __init__(self, config: IMAPIntakeConfig) -> None:
+        self._config = config
+
+    def poll(self) -> list[InboundMailIntakeResult]:
+        """Refuse polling while IMAP intake remains disabled."""
+        raise RuntimeError("IMAP intake is disabled until role mailboxes are ready")
+
+
+def _validate_imap_gate(config: IMAPIntakeConfig) -> None:
+    role = _normalise_role(config.mailbox_role)
+    allowed = {_normalise_role(value) for value in config.allowed_roles}
+    if role not in allowed:
+        raise RuntimeError("IMAP mailbox role is not allowlisted for polling")
+    if not config.tls:
+        raise RuntimeError("IMAP TLS verification is required before polling")
+    if not _real_poll_allowed():
+        raise RuntimeError("IMAP real polling flag must be enabled before polling")
+    if not _credentials_available(config):
         raise RuntimeError("IMAP intake credentials are required before polling can be enabled")
-    return ConfiguredIMAPIntake(config)
+    _require_readiness_report(config)
 
 
 def _classify_message(message: InboundMailMessage) -> InboundClassification:
@@ -217,6 +324,80 @@ def _event_metadata(
 
 def _credentials_available(config: IMAPIntakeConfig) -> bool:
     return bool(os.environ.get(config.username_env)) and bool(os.environ.get(config.password_env))
+
+
+def _real_poll_allowed() -> bool:
+    return os.environ.get("FLUCTARA_IMAP_ALLOW_REAL_POLL", "").strip().lower() == "true"
+
+
+def _require_readiness_report(config: IMAPIntakeConfig) -> None:
+    path = config.readiness_report_path
+    if path is None:
+        configured = os.environ.get("FLUCTARA_MAIL_READINESS_REPORT_PATH")
+        path = Path(configured) if configured else None
+    if path is None:
+        raise RuntimeError("mail readiness report is required before IMAP polling")
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError("mail readiness report is unreadable") from exc
+    if not bool(payload.get("deployment_safe")) or not bool(payload.get("dns_tls_ready")):
+        raise RuntimeError("mail readiness report does not permit IMAP polling")
+
+
+def _first_message_payload(fetch_data: Sequence[object]) -> bytes | None:
+    for item in fetch_data:
+        if isinstance(item, tuple) and len(item) >= 2 and isinstance(item[1], bytes):
+            return item[1]
+    return None
+
+
+def _parse_imap_message(raw: bytes, mailbox_role: str) -> InboundMailMessage:
+    parsed = BytesParser(policy=policy.default).parsebytes(raw)
+    assert isinstance(parsed, EmailMessage)
+    return InboundMailMessage(
+        mailbox_role=mailbox_role,
+        provider_message_id=str(parsed.get("Message-ID") or ""),
+        sender=str(parsed.get("From") or ""),
+        recipients=tuple(_message_recipients(parsed)),
+        subject=str(parsed.get("Subject") or ""),
+        headers={str(key): str(value) for key, value in parsed.items()},
+        text_body=_message_text(parsed),
+        received_at=datetime.now(UTC),
+        attachment_count=_attachment_count(parsed),
+    )
+
+
+def _message_recipients(message: EmailMessage) -> list[str]:
+    values: list[str] = []
+    for key in ("To", "Cc", "Delivered-To"):
+        raw = message.get(key)
+        if raw:
+            values.extend(part.strip() for part in str(raw).split(",") if part.strip())
+    return values
+
+
+def _message_text(message: EmailMessage) -> str:
+    if not message.is_multipart():
+        payload = message.get_payload(decode=True)
+        if isinstance(payload, bytes):
+            return payload.decode(message.get_content_charset() or "utf-8", errors="replace")
+        return str(message.get_payload())
+    for part in message.walk():
+        if part.get_content_type() == "text/plain" and part.get_filename() is None:
+            payload = part.get_payload(decode=True)
+            if isinstance(payload, bytes):
+                return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+    return ""
+
+
+def _attachment_count(message: EmailMessage) -> int:
+    count = 0
+    for part in message.walk():
+        disposition = part.get_content_disposition()
+        if disposition == "attachment" or part.get_filename():
+            count += 1
+    return count
 
 
 def _payload_hash(message: InboundMailMessage) -> str:

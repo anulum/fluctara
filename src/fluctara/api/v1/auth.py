@@ -7,12 +7,11 @@
 # Fluctara — Auth
 """Authentication REST endpoints.
 
-Browser clients use the SOTA cookie flow: a short-lived access token and a
-rotating refresh token are set as httpOnly+Secure+SameSite cookies (invisible to
-JS, so XSS cannot steal them), with a readable CSRF cookie echoed back in a header
-for state-changing requests. Non-browser API clients may still send the access
-token in an ``Authorization: Bearer`` header; the access token is also returned in
-the response body for them.
+Browser clients use httpOnly session cookies: a short-lived access token and a
+rotating refresh token are set as Secure+SameSite cookies, with a readable CSRF
+cookie echoed back in a header for state-changing requests. Non-browser API
+clients may still send the access token in an ``Authorization: Bearer`` header;
+the access token is also returned in the response body for them.
 """
 
 from __future__ import annotations
@@ -41,6 +40,7 @@ from fluctara.platform.auth import (
 )
 from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
+from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
 from fluctara.platform.mfa_store import MFAStore
 from fluctara.platform.models import User
 from fluctara.platform.refresh_store import RefreshTokenStore
@@ -49,6 +49,7 @@ from fluctara.platform.store import UserStore
 from fluctara.platform.user_store_provider import (
     get_email_verification_store,
     get_login_guard,
+    get_mfa_attempt_guard,
     get_mfa_store,
     get_refresh_store,
     get_user_store,
@@ -85,6 +86,10 @@ def _guard() -> LoginGuard:
 
 def _mfa() -> MFAStore:
     return get_mfa_store()
+
+
+def _mfa_attempts() -> MFAAttemptGuard:
+    return get_mfa_attempt_guard()
 
 
 def _set_mfa_cookie(response: Response, user_id: str) -> None:
@@ -259,6 +264,29 @@ def _security_notification_flow() -> SecurityNotificationFlow:
 
 def _security_event_id() -> str:
     return uuid.uuid4().hex
+
+
+def _raise_mfa_locked(retry_after: int) -> None:
+    raise HTTPException(
+        429,
+        "Too many failed MFA attempts; the action is temporarily locked.",
+        headers={"Retry-After": str(retry_after)},
+    ) from None
+
+
+def _check_mfa_attempt_gate(user_id: str, action: str) -> MFAAttemptGuard:
+    guard = _mfa_attempts()
+    retry = guard.retry_after(user_id, action)
+    if retry > 0:
+        _raise_mfa_locked(retry)
+    return guard
+
+
+def _record_bad_mfa_code(guard: MFAAttemptGuard, user_id: str, action: str) -> None:
+    retry = guard.record_failure(user_id, action)
+    if retry > 0:
+        _raise_mfa_locked(retry)
+    raise HTTPException(401, "Invalid code") from None
 
 
 def _issue_session_with_login_alert(
@@ -497,10 +525,12 @@ def mfa_enable(req: MFACodeRequest, request: Request) -> Any:
     pending = _mfa().pending_secret(user_id)
     if pending is None:
         raise HTTPException(400, "No enrollment in progress") from None
+    attempt_guard = _check_mfa_attempt_gate(user_id, "enable")
     if not pyotp.TOTP(pending).verify(req.code, valid_window=1):
-        raise HTTPException(401, "Invalid code") from None
+        _record_bad_mfa_code(attempt_guard, user_id, "enable")
     recovery = _new_recovery_codes()
     _mfa().confirm_enrollment(user_id, recovery)
+    attempt_guard.record_success(user_id, "enable")
     _security_notification_flow().queue_mfa_enabled(
         user=user,
         event_id=_security_event_id(),
@@ -515,12 +545,14 @@ def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any
     user_id = _mfa_challenge_user(request)
     if user_id is None:
         raise HTTPException(401, "No or expired MFA challenge") from None
+    attempt_guard = _check_mfa_attempt_gate(user_id, "verify")
     secret = _mfa().active_secret(user_id)
     ok = secret is not None and pyotp.TOTP(secret).verify(req.code, valid_window=1)
     if not ok:
         ok = _mfa().consume_recovery(user_id, req.code)
     if not ok:
-        raise HTTPException(401, "Invalid code") from None
+        _record_bad_mfa_code(attempt_guard, user_id, "verify")
+    attempt_guard.record_success(user_id, "verify")
     response.delete_cookie(MFA_COOKIE, path=_REFRESH_PATH)
     store = _lazy_store()
     user = store.get_user(user_id)
@@ -543,9 +575,11 @@ def mfa_disable(req: MFACodeRequest, request: Request) -> Any:
     secret = _mfa().active_secret(user_id)
     if secret is None:
         raise HTTPException(400, "MFA is not enabled") from None
+    attempt_guard = _check_mfa_attempt_gate(user_id, "disable")
     if not pyotp.TOTP(secret).verify(req.code, valid_window=1):
-        raise HTTPException(401, "Invalid code") from None
+        _record_bad_mfa_code(attempt_guard, user_id, "disable")
     _mfa().disable(user_id)
+    attempt_guard.record_success(user_id, "disable")
     _security_notification_flow().queue_mfa_disabled(
         user=user,
         event_id=_security_event_id(),

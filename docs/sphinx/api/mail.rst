@@ -178,9 +178,12 @@ decisions, and bounded metadata. It does not store raw message bodies, raw
 subjects, or raw bounce recipient addresses.
 
 ``build_imap_intake(IMAPIntakeConfig())`` returns a disabled adapter by
-default. Enabling it requires configured runtime credential environment names;
-polling still raises until the provider-readiness gate is completed. This keeps
-IMAP behind the same safety model as real SMTP delivery.
+default. Enabling it requires ``FLUCTARA_IMAP_ALLOW_REAL_POLL=true``, TLS,
+configured role credential environment names, an allowlisted mailbox role, a
+bounded message cap, and a mail-readiness JSON report with ``deployment_safe``
+and ``dns_tls_ready`` set. Polling stores only review-safe metadata, hashes,
+bounce suppressions, and review-required events; it does not auto-execute
+support, billing, privacy, or security actions.
 
 Response
 --------

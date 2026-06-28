@@ -40,8 +40,8 @@ def get_auth_secret() -> str:
 
 
 # Short-lived access tokens (minutes) paired with long-lived, rotating refresh
-# tokens are the SOTA browser-auth pattern: a stolen access token expires fast,
-# and refresh tokens live server-side so they can be revoked.
+# tokens limit session risk: a stolen access token expires fast, and refresh
+# tokens live server-side so they can be revoked.
 ACCESS_TTL_S = 900  # 15 minutes
 REFRESH_TTL_S = 30 * 86400  # 30 days
 
