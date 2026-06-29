@@ -62,12 +62,28 @@ class SQLiteMailStore:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._configure_connection()
         self._ensure_schema()
 
     @property
     def path(self) -> str:
         """Return the SQLite database path backing this store."""
         return self._path
+
+    def _configure_connection(self) -> None:
+        """Make the outbox safe for a separate enqueue process and drain process.
+
+        The API server appends outbox rows while a separate delivery process
+        drains them, so the database is reached by two operating-system writers.
+        ``busy_timeout`` makes a competing writer wait for the lock instead of
+        raising ``database is locked`` on first contention, and write-ahead
+        logging keeps readers non-blocking against the active writer for
+        file-backed databases. An in-memory database has a single owner and does
+        not support WAL, so only the busy timeout is applied there.
+        """
+        self._conn.execute("PRAGMA busy_timeout = 5000")
+        if self._path != ":memory:":
+            self._conn.execute("PRAGMA journal_mode = WAL")
 
     def close(self) -> None:
         """Close the SQLite connection."""
@@ -608,7 +624,13 @@ class SQLiteMailStore:
             self._conn.commit()
 
     def mark_failed(self, outbox_id: str, error: str) -> None:
-        """Mark a delivery attempt as failed with bounded error metadata."""
+        """Mark a delivery attempt as permanently failed with bounded metadata.
+
+        This is the terminal dead-letter state used for permanent provider
+        rejections and for transient failures that have exhausted the retry
+        budget. ``next_queued`` never returns a ``failed`` row, so an operator
+        must inspect and requeue it deliberately.
+        """
         now = _now()
         self._execute(
             """
@@ -620,6 +642,32 @@ class SQLiteMailStore:
             WHERE id = ?
             """,
             (error[:500], now, outbox_id),
+        )
+
+    def mark_for_retry(self, outbox_id: str, error: str, retry_at: str) -> None:
+        """Requeue a transiently failed row for a later delivery attempt.
+
+        The row returns to ``queued`` with ``scheduled_at`` advanced to
+        ``retry_at`` so ``next_queued`` skips it until the backoff window
+        elapses, while ``attempts`` and the bounded ``last_error`` are recorded
+        so the worker can enforce its maximum-attempts ceiling and operators can
+        see why earlier attempts failed. ``retry_at`` is a UTC ISO-8601 string
+        produced with the same clock as ``scheduled_at`` so the text comparison
+        in ``next_queued`` orders correctly.
+        """
+        now = _now()
+        self._execute(
+            """
+            UPDATE mail_outbox
+            SET status = 'queued',
+                attempts = attempts + 1,
+                last_error = ?,
+                scheduled_at = ?,
+                next_attempt_at = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (error[:500], retry_at, retry_at, now, outbox_id),
         )
 
     def list_events(self, outbox_id: str) -> list[dict[str, Any]]:

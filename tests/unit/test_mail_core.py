@@ -12,6 +12,7 @@ from __future__ import annotations
 import smtplib
 import ssl
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,12 @@ from fluctara.mail.provider import (
     get_mail_transport,
     reset_mail_provider,
 )
+from fluctara.mail.retry import MailRetryPolicy
 from fluctara.mail.service import MailQueueRequest, MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.mail.transport import (
     MailTransportResult,
+    PermanentMailDeliveryError,
     SinkMailTransport,
     SMTPCredentials,
     SMTPMailTransport,
@@ -39,11 +42,19 @@ from fluctara.mail.transport import (
 
 
 class FailingTransport:
-    """Transport used to exercise durable failed-attempt handling."""
+    """Transport that raises a transient failure to exercise retry scheduling."""
 
     def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
-        """Raise a delivery error after receiving the real outbox row."""
+        """Raise a transient delivery error after receiving the real outbox row."""
         raise RuntimeError(f"provider unavailable for {message['id']}")
+
+
+class PermanentlyFailingTransport:
+    """Transport that raises a permanent failure to exercise dead-lettering."""
+
+    def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
+        """Raise a permanent delivery error after receiving the real outbox row."""
+        raise PermanentMailDeliveryError(f"mailbox rejected {message['id']}")
 
 
 class RecordingSMTPClient:
@@ -101,6 +112,14 @@ class RefusingSMTPClient(RecordingSMTPClient):
         self.calls.append("send_message")
         self.messages.append(message)
         return {str(message["To"]): (550, b"mailbox unavailable")}
+
+
+class DisconnectingSMTPClient(RecordingSMTPClient):
+    """SMTP client that drops the connection — a transient, retryable failure."""
+
+    def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
+        self.calls.append("send_message")
+        raise smtplib.SMTPServerDisconnected("connection dropped mid-delivery")
 
 
 def _store_with_seeded_identity_and_templates(tmp_path: Path) -> SQLiteMailStore:
@@ -362,7 +381,8 @@ def test_sink_worker_delivers_queued_mail_without_real_network_send(tmp_path: Pa
     delivered = worker.deliver_next()
 
     assert delivered is not None
-    assert delivered["id"] == queued["id"]
+    assert delivered.outbox_id == queued["id"]
+    assert delivered.status == "delivered"
     persisted = store.get_outbox(queued["id"])
     assert persisted is not None
     assert persisted["status"] == "sent"
@@ -510,7 +530,8 @@ def test_smtp_worker_delivers_durable_outbox_with_starttls_and_identity_match(
     delivered = MailDeliveryWorker(store, transport).deliver_next()
 
     assert delivered is not None
-    assert delivered["id"] == queued["id"]
+    assert delivered.outbox_id == queued["id"]
+    assert delivered.status == "delivered"
     smtp = RecordingSMTPClient.instances[0]
     assert smtp.host == "mail.webhouse.sk"
     assert smtp.port == 587
@@ -684,9 +705,11 @@ def test_smtp_auth_failure_records_bounded_redacted_failure(tmp_path: Path) -> N
         smtp_factory=FailingSMTPClient,
     )
 
-    with pytest.raises(RuntimeError, match="SMTP delivery failed"):
-        MailDeliveryWorker(store, transport).deliver_next()
+    attempt = MailDeliveryWorker(store, transport).deliver_next()
 
+    assert attempt is not None
+    assert attempt.status == "dead_letter"
+    assert "SMTP delivery failed" in str(attempt.error)
     failed = store.get_outbox(queued["id"])
     assert failed is not None
     assert failed["status"] == "failed"
@@ -973,11 +996,15 @@ def test_store_accepts_single_variable_names_and_falls_back_on_invalid_priority(
     store.close()
 
 
-def test_worker_returns_none_for_empty_queue_and_marks_failed_attempt(tmp_path: Path) -> None:
+def test_worker_returns_none_for_empty_queue(tmp_path: Path) -> None:
     store = _store_with_seeded_identity_and_templates(tmp_path)
     worker = MailDeliveryWorker(store, SinkMailTransport())
     assert worker.deliver_next() is None
+    store.close()
 
+
+def test_worker_reschedules_transient_failure_with_backoff(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
     queued = MailService(store).queue_template(
         MailQueueRequest(
             template_key="account.email_verification",
@@ -993,12 +1020,196 @@ def test_worker_returns_none_for_empty_queue_and_marks_failed_attempt(tmp_path: 
     )
     failing_worker = MailDeliveryWorker(store, FailingTransport())
 
-    with pytest.raises(RuntimeError, match="provider unavailable"):
-        failing_worker.deliver_next()
+    attempt = failing_worker.deliver_next()
 
-    failed = store.get_outbox(queued["id"])
-    assert failed is not None
-    assert failed["status"] == "failed"
-    assert failed["attempts"] == 1
-    assert "provider unavailable" in str(failed["last_error"])
+    assert attempt is not None
+    assert attempt.status == "retry_scheduled"
+    assert attempt.attempts == 1
+    assert attempt.next_attempt_at is not None
+    assert "provider unavailable" in str(attempt.error)
+    rescheduled = store.get_outbox(queued["id"])
+    assert rescheduled is not None
+    assert rescheduled["status"] == "queued"
+    assert rescheduled["attempts"] == 1
+    assert rescheduled["next_attempt_at"] == attempt.next_attempt_at
+    assert str(rescheduled["scheduled_at"]) > str(queued["scheduled_at"])
+    assert "provider unavailable" in str(rescheduled["last_error"])
+    store.close()
+
+
+def _queue_verification(store: SQLiteMailStore, idempotency_key: str) -> dict[str, Any]:
+    return MailService(store).queue_template(
+        MailQueueRequest(
+            template_key="account.email_verification",
+            message_class="account",
+            sender_role="no-reply",
+            to_email="new-user@example.test",
+            user_id="user-1",
+            locale="en",
+            variables={"verification_url": "https://app.fluctara.com/verify/token"},
+            idempotency_key=idempotency_key,
+            metadata={},
+        )
+    )
+
+
+def test_worker_dead_letters_permanent_failure_without_retry(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = _queue_verification(store, "verify:user-1:permanent")
+    worker = MailDeliveryWorker(store, PermanentlyFailingTransport())
+
+    attempt = worker.deliver_next()
+
+    assert attempt is not None
+    assert attempt.status == "dead_letter"
+    assert attempt.attempts == 1
+    dead = store.get_outbox(queued["id"])
+    assert dead is not None
+    assert dead["status"] == "failed"
+    assert "mailbox rejected" in str(dead["last_error"])
+    store.close()
+
+
+def test_worker_dead_letters_after_retry_budget_exhausted(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = _queue_verification(store, "verify:user-1:exhaust")
+    worker = MailDeliveryWorker(
+        store,
+        FailingTransport(),
+        retry_policy=MailRetryPolicy(max_attempts=2, base_delay_seconds=1.0),
+        clock=lambda: datetime(2000, 1, 1, tzinfo=UTC),
+        jitter=lambda: 0.0,
+    )
+
+    first = worker.deliver_next()
+    second = worker.deliver_next()
+    third = worker.deliver_next()
+
+    assert first is not None and first.status == "retry_scheduled"
+    assert second is not None and second.status == "dead_letter"
+    assert second.attempts == 2
+    assert third is None
+    dead = store.get_outbox(queued["id"])
+    assert dead is not None
+    assert dead["status"] == "failed"
+    assert dead["attempts"] == 2
+    store.close()
+
+
+def test_drain_delivers_batch_and_stops_when_queue_empty(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    for index in range(3):
+        _queue_verification(store, f"verify:user-1:drain-{index}")
+    worker = MailDeliveryWorker(store, SinkMailTransport())
+
+    summary = worker.drain(10)
+
+    assert summary.delivered == 3
+    assert summary.retried == 0
+    assert summary.dead_lettered == 0
+    assert summary.attempted == 3
+    assert worker.deliver_next() is None
+    assert [row["status"] for row in store.list_outbox(status="sent")].count("sent") == 3
+    store.close()
+
+
+def test_drain_respects_limit_and_leaves_remaining_rows_queued(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    for index in range(3):
+        _queue_verification(store, f"verify:user-1:limit-{index}")
+    worker = MailDeliveryWorker(store, SinkMailTransport())
+
+    summary = worker.drain(2)
+
+    assert summary.delivered == 2
+    assert len(store.list_outbox(status="queued")) == 1
+    store.close()
+
+
+def test_drain_counts_dead_letters_for_permanent_failures(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    for index in range(2):
+        _queue_verification(store, f"verify:user-1:dead-{index}")
+    worker = MailDeliveryWorker(store, PermanentlyFailingTransport())
+
+    summary = worker.drain(10)
+
+    assert summary.delivered == 0
+    assert summary.dead_lettered == 2
+    store.close()
+
+
+def test_drain_reschedules_transient_smtp_failure(tmp_path: Path) -> None:
+    RecordingSMTPClient.instances.clear()
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = _queue_verification(store, "verify:user-1:transient-smtp")
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+        ),
+        smtp_factory=DisconnectingSMTPClient,
+    )
+
+    summary = MailDeliveryWorker(store, transport).drain(5)
+
+    assert summary.retried == 1
+    assert summary.delivered == 0
+    assert summary.dead_lettered == 0
+    rescheduled = store.get_outbox(queued["id"])
+    assert rescheduled is not None
+    assert rescheduled["status"] == "queued"
+    assert rescheduled["attempts"] == 1
+    store.close()
+
+
+def test_smtp_transport_default_factory_builds_smtplib_client(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    RecordingSMTPClient.instances.clear()
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    _queue_verification(store, "verify:user-1:default-factory")
+    captured: dict[str, RecordingSMTPClient] = {}
+
+    def fake_smtp(host: str, port: int, timeout: float) -> RecordingSMTPClient:
+        client = RecordingSMTPClient(host, port, timeout=timeout)
+        captured["client"] = client
+        return client
+
+    monkeypatch.setattr(smtplib, "SMTP", fake_smtp)
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+        )
+    )
+
+    attempt = MailDeliveryWorker(store, transport).deliver_next()
+
+    assert attempt is not None
+    assert attempt.status == "delivered"
+    assert captured["client"].host == "mail.webhouse.sk"
+    store.close()
+
+
+def test_store_enables_wal_and_busy_timeout_for_concurrent_processes(tmp_path: Path) -> None:
+    store = SQLiteMailStore(str(tmp_path / "mail.db"))
+    journal_mode = store._conn.execute("PRAGMA journal_mode").fetchone()[0]
+    busy_timeout = store._conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    assert str(journal_mode).lower() == "wal"
+    assert int(busy_timeout) == 5000
+    store.close()
+
+
+def test_memory_store_keeps_busy_timeout_without_wal() -> None:
+    store = SQLiteMailStore(":memory:")
+    journal_mode = store._conn.execute("PRAGMA journal_mode").fetchone()[0]
+    busy_timeout = store._conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    assert str(journal_mode).lower() == "memory"
+    assert int(busy_timeout) == 5000
     store.close()

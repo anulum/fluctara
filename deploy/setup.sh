@@ -113,6 +113,48 @@ systemctl daemon-reload
 systemctl enable fluctara
 systemctl start fluctara
 
+# 10b. Mail outbox drain (oneshot service + minute timer)
+# The API server only enqueues durable outbox rows; this drains them through the
+# gated transport. It stays sink-safe until the real-send gate is enabled, so it
+# can run in production before live mail is switched on.
+cat > /etc/systemd/system/fluctara-mail-deliver.service <<MAILSVCEOF
+[Unit]
+Description=Fluctara mail outbox drain
+After=network.target fluctara.service
+
+[Service]
+Type=oneshot
+User=fluctara
+Group=fluctara
+WorkingDirectory=${APP_DIR}
+EnvironmentFile=${ENV_FILE}
+ExecStart=${APP_DIR}/.venv/bin/fluctara ops mail-deliver --limit 100
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=${APP_DIR}
+ReadWritePaths=${DATA_DIR} ${LOG_DIR}
+MAILSVCEOF
+
+cat > /etc/systemd/system/fluctara-mail-deliver.timer <<MAILTIMEREOF
+[Unit]
+Description=Drain the Fluctara mail outbox every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+MAILTIMEREOF
+
+systemctl daemon-reload
+systemctl enable fluctara-mail-deliver.timer
+systemctl start fluctara-mail-deliver.timer
+
 # 11. Nginx reverse proxy
 cat > /etc/nginx/sites-available/fluctara <<'NGXEOF'
 server {

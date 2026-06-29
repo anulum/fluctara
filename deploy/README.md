@@ -68,6 +68,67 @@ second backup into `/var/backups/fluctara/staging/`, rehearses Alembic migration
 against the staging `app` database, runs the smoke script, and only then runs
 the live migration and restart.
 
+## Mail Outbox Delivery
+
+The API server never sends mail directly; it appends rows to the durable SQLite
+outbox. A separate oneshot service drains that outbox through the gated
+transport, scheduled by a systemd timer:
+
+| Unit | Role |
+| --- | --- |
+| `fluctara-mail-deliver.service` | Runs `fluctara ops mail-deliver --limit 100` once |
+| `fluctara-mail-deliver.timer` | Triggers the drain every minute |
+
+`setup.sh` installs and enables the timer. The drain is sink-safe: until the
+real-send gate is enabled it records deterministic `sink:` deliveries without
+touching the network, so the timer can run in production before live mail is
+switched on. Permanent provider rejections are dead-lettered (`status=failed`);
+transient failures are retried with exponential backoff until the retry budget
+is exhausted.
+
+Inspect or run it manually:
+
+```bash
+systemctl status fluctara-mail-deliver.timer
+sudo -u fluctara FLUCTARA_MAIL_DB_PATH=/var/lib/fluctara/mail.db \
+  /opt/fluctara/app/.venv/bin/fluctara ops mail-deliver --limit 100
+```
+
+## Enabling Real Mail Send (gated — requires explicit approval)
+
+Real WebHouse SMTP delivery stays disabled until every gate below is satisfied.
+Do **not** flip `FLUCTARA_MAIL_ALLOW_REAL_SEND=true` before the seed-send
+evidence exists; the transport refuses to build without a passing readiness
+report.
+
+1. **Credentials.** Copy the role-mailbox SMTP credentials from the vault into
+   the root-only env file `/etc/fluctara/fluctara.env` (never into the repo):
+   `FLUCTARA_SMTP_NO_REPLY_USERNAME`/`_PASSWORD`, and the same for `SECURITY`,
+   `SUPPORT`, `BILLING`, `PRIVACY`, `LEGAL`, `UPDATES`, `ALERTS`, `BOUNCES`,
+   plus the default `FLUCTARA_SMTP_USERNAME`/`FLUCTARA_SMTP_PASSWORD`.
+2. **Controlled seed send.** Send one message from `no-reply@fluctara.com` to a
+   monitored inbox and capture the received headers (`Authentication-Results`
+   with `dmarc=pass` and `dkim=pass` or `spf=pass`, plus the message ID) into an
+   internal evidence file (gitignored, e.g.
+   `docs/internal/seed_send_evidence_<date>.md`).
+3. **Readiness report.** Generate the deploy gate report:
+   ```bash
+   FLUCTARA_MAIL_ALLOW_REAL_SEND=true \
+   fluctara ops mail-readiness \
+     --seed-evidence docs/internal/seed_send_evidence_<date>.md \
+     --role-mailbox-inventory docs/internal/role_mailbox_inventory_<date>.json \
+     --legal-review docs/internal/legal_compliance_record_<date>.md \
+     --require-real-send-ready \
+     --output /var/backups/fluctara/evidence/mail-readiness.json --json
+   ```
+   It must print `real_send_ready=true` and exit 0.
+4. **Flip the gate.** Only then set in `/etc/fluctara/fluctara.env`:
+   `FLUCTARA_MAIL_TRANSPORT=smtp` and `FLUCTARA_MAIL_ALLOW_REAL_SEND=true`,
+   then `systemctl restart fluctara`. The next drain pass delivers through SMTP.
+
+`scripts/enable_real_mail_send.sh` automates steps 3–4 with the same gate checks
+but performs **no** live send and refuses to run until the evidence files exist.
+
 ## Production Paths
 
 | Concern | Path |

@@ -21,6 +21,31 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 
+class MailDeliveryError(RuntimeError):
+    """Base error raised when a transport cannot deliver a queued message.
+
+    It subclasses ``RuntimeError`` so existing call sites that catch
+    ``RuntimeError`` keep working, while the delivery worker can branch on the
+    permanent/transient subclasses to choose between dead-lettering and a
+    backed-off retry.
+    """
+
+
+class PermanentMailDeliveryError(MailDeliveryError):
+    """Delivery failure that retrying cannot fix (5xx, refused recipient, config).
+
+    The worker dead-letters the outbox row instead of scheduling a retry.
+    """
+
+
+class TransientMailDeliveryError(MailDeliveryError):
+    """Delivery failure that may succeed later (connection drop, 4xx, timeout).
+
+    The worker reschedules the outbox row with exponential backoff until the
+    retry budget is exhausted.
+    """
+
+
 @dataclass(frozen=True)
 class MailTransportResult:
     """Result returned by a mail transport delivery attempt."""
@@ -119,12 +144,14 @@ class SMTPMailTransport:
         credentials = self._credentials_for_message(message)
         from_email = _normalise_email(str(message.get("from_email", "")))
         if from_email != _normalise_email(credentials.username):
-            raise RuntimeError("SMTP sender identity mismatch")
+            raise PermanentMailDeliveryError("SMTP sender identity mismatch")
         if not self._config.starttls_required:
-            raise RuntimeError("SMTP STARTTLS is required")
+            raise PermanentMailDeliveryError("SMTP STARTTLS is required")
         text_body = message.get("text_body")
         if not isinstance(text_body, str) or not text_body:
-            raise RuntimeError("SMTP delivery requires a rendered durable text body")
+            raise PermanentMailDeliveryError(
+                "SMTP delivery requires a rendered durable text body"
+            )
 
         email_message = _build_email_message(message, text_body)
         context = ssl.create_default_context()
@@ -140,9 +167,14 @@ class SMTPMailTransport:
                 smtp.login(credentials.username, credentials.password)
                 refused = smtp.send_message(email_message)
         except (OSError, smtplib.SMTPException) as exc:
-            raise RuntimeError(_smtp_error_message(exc, secret=credentials.password)) from exc
+            detail = _smtp_error_message(exc, secret=credentials.password)
+            if _is_permanent_smtp_error(exc):
+                raise PermanentMailDeliveryError(detail) from exc
+            raise TransientMailDeliveryError(detail) from exc
         if refused:
-            raise RuntimeError(f"SMTP delivery failed: refused_recipients={len(refused)}")
+            raise PermanentMailDeliveryError(
+                f"SMTP delivery failed: refused_recipients={len(refused)}"
+            )
         return MailTransportResult(
             provider_message_id=f"smtp:{email_message['Message-ID']}",
             event_type="smtp_delivered",
@@ -294,6 +326,20 @@ def _float_env(name: str, default: float) -> float:
     if parsed <= 0:
         raise RuntimeError(f"SMTP transport requires positive {name}")
     return parsed
+
+
+def _is_permanent_smtp_error(exc: BaseException) -> bool:
+    """Classify an SMTP failure as permanent so the worker skips pointless retries.
+
+    A 5xx SMTP status (bad credentials, mailbox does not exist, message rejected)
+    will not change on retry, so it is permanent. A 4xx status, a connection
+    error, or an ``smtplib`` exception with no numeric status is treated as
+    transient and eligible for backed-off retry.
+    """
+    code = getattr(exc, "smtp_code", None)
+    if isinstance(code, int):
+        return 500 <= code < 600
+    return False
 
 
 def _smtp_error_message(exc: BaseException, *, secret: str) -> str:

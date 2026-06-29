@@ -137,6 +137,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Mail-readiness JSON report path; defaults to FLUCTARA_MAIL_READINESS_REPORT_PATH",
     )
 
+    mail_deliver = ops_sub.add_parser(
+        "mail-deliver",
+        help="Drain queued outbox rows through the gated mail transport",
+    )
+    mail_deliver.add_argument(
+        "--limit",
+        type=int,
+        default=50,
+        help="Maximum queued rows to attempt in this drain pass",
+    )
+
     gen = sub.add_parser("generate", help="Generate an audio session")
     gen.add_argument("-o", "--output", required=True, help="Output WAV file path")
     gen.add_argument("-d", "--duration", type=float, default=60.0, help="Duration in seconds")
@@ -292,6 +303,19 @@ def _ops(args: argparse.Namespace) -> int:
             results = intake.poll()
             print(f"Ingested inbound events: {len(results)}")
             return 0
+        if args.ops_command == "mail-deliver":
+            from fluctara.mail.delivery import MailDeliveryWorker
+            from fluctara.mail.provider import get_mail_store, get_mail_transport
+
+            worker = MailDeliveryWorker(get_mail_store(), get_mail_transport())
+            summary = worker.drain(args.limit)
+            print(
+                "Mail delivery: "
+                f"delivered={summary.delivered} "
+                f"retried={summary.retried} "
+                f"dead_lettered={summary.dead_lettered}"
+            )
+            return 0 if summary.dead_lettered == 0 else 1
     except (BackupError, SafetyGateError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
