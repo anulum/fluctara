@@ -163,6 +163,15 @@ class BillingEngine:
         return self._webhook_secret
 
     @property
+    def polar_webhook_secret(self) -> str | None:
+        """The Polar webhook signing secret, or None when not configured."""
+        return self._polar_webhook_secret
+
+    def record_webhook(self, event_type: str, data: dict[str, Any], result: dict[str, Any]) -> None:
+        """Persist a processed webhook event for auditing (public wrapper)."""
+        self._record_webhook(event_type, data, result)
+
+    @property
     def granted_access_count(self) -> int:
         """Number of configured email grants, without exposing the addresses."""
         return len(self._granted_access)

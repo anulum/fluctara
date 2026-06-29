@@ -19,6 +19,11 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.engine import BillingEngine, BillingProviderError, Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
+from fluctara.billing.polar_webhook import (
+    PolarWebhookError,
+    PolarWebhookProcessor,
+    verify_polar_event,
+)
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
 
@@ -226,7 +231,9 @@ async def complete_checkout(session_id: str) -> Any:
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     user = get_user_store().get_user(sub.user_id)
-    if user is not None:
+    # Polar drives the active notice from its webhook (verified, redelivery-safe);
+    # queueing here too would double-send the same confirmation, so skip it.
+    if user is not None and engine.provider != "polar":
         _billing_notification_flow().queue_subscription_active(
             user=user,
             subscription=sub,
@@ -302,20 +309,37 @@ async def get_invoices(
 # --- Webhooks ---
 
 
-@router.post("/webhook", summary="Stripe webhook")
-async def stripe_webhook(request: Request) -> Any:
-    """Process a Stripe webhook event.
+@router.post("/webhook", summary="Billing provider webhook")
+async def billing_webhook(request: Request) -> Any:
+    """Process a billing provider webhook, dispatched by the active provider.
 
-    The endpoint is reachable without a bearer token (Stripe sends none), so the
-    `Stripe-Signature` header is the only proof the event came from Stripe. The
-    signed body is verified before the event is trusted, so forged
-    `customer.subscription.*` events cannot grant or cancel tiers. With no
-    signing secret configured the request cannot be authenticated at all, so it
-    is refused rather than processed (a demo deployment activates plans through
-    the checkout-complete route, not webhooks).
+    The endpoint is reachable without a bearer token (providers send none), so
+    the signed body is the only proof of authenticity and is verified before any
+    event is trusted. Polar events are verified with the standard-webhooks
+    signature; Stripe events with the `Stripe-Signature` HMAC. With no signing
+    secret configured the request is refused rather than processed.
     """
     engine = _get_engine()
     raw = await request.body()
+    if engine.provider == "polar":
+        return _handle_polar_webhook(engine, raw, request)
+    return _handle_stripe_webhook(engine, raw, request)
+
+
+def _handle_polar_webhook(engine: BillingEngine, raw: bytes, request: Request) -> Any:
+    secret = engine.polar_webhook_secret
+    if not secret:
+        raise HTTPException(status_code=503, detail="Polar webhook secret not configured")
+    try:
+        event = verify_polar_event(raw, request.headers, secret)
+    except PolarWebhookError as exc:
+        raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
+    outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
+    engine.record_webhook(outcome.event_type, {}, {"action": outcome.action, "ok": outcome.ok})
+    return {"action": outcome.action, "ok": outcome.ok, "provider": "polar"}
+
+
+def _handle_stripe_webhook(engine: BillingEngine, raw: bytes, request: Request) -> Any:
     if engine.webhook_secret is None:
         raise HTTPException(status_code=503, detail="Webhook signing secret not configured")
     signature = request.headers.get("Stripe-Signature")
