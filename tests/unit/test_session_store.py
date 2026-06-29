@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import sqlite3
+from pathlib import Path
+
 from fluctara.db.sessions import SessionStore
 
 
@@ -106,3 +109,37 @@ def test_to_dict():
     assert d["protocol_id"] == "deep_focus"
     assert d["state"] == {"key": "val"}
     assert "id" in d
+
+
+def test_update_persists_evs_peak_and_avg() -> None:
+    """update() writes the optional evs_avg/evs_peak fields when supplied."""
+    store = SessionStore()
+    s = store.create()
+    updated = store.update(s.id, evs_avg=0.82, evs_peak=0.95)
+    assert updated is not None
+    assert updated.evs_avg == 0.82
+    assert updated.evs_peak == 0.95
+    store.close()
+
+
+def test_legacy_schema_without_user_id_is_migrated(tmp_path: Path) -> None:
+    """A pre-attribution sessions table (no user_id) gains the column on open."""
+    db = tmp_path / "legacy.db"
+    raw = sqlite3.connect(db)
+    raw.execute(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, "
+        "protocol_id TEXT, duration_s REAL, evs_grade TEXT, evs_avg REAL, evs_peak REAL, "
+        "state_json TEXT)"
+    )
+    raw.commit()
+    raw.close()
+
+    store = SessionStore(str(db))
+    cols = {r[1] for r in store._conn.execute("PRAGMA table_info(sessions)")}
+    assert "user_id" in cols
+    s = store.create(user_id="u1")
+    fetched = store.get(s.id)
+    assert fetched is not None
+    assert fetched.user_id == "u1"
+    assert [x.id for x in store.list_recent_for_user("u1")] == [s.id]
+    store.close()

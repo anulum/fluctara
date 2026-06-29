@@ -5,13 +5,24 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Sessions
-"""SQLite-backed session store for entrainment session persistence."""
+"""SQLite-backed session store for entrainment session persistence.
+
+The store holds a single SQLite connection that the API shares across its worker
+threads (``check_same_thread=False``). A bare shared connection is not
+thread-safe — concurrent ``execute``/``commit`` calls interleave transactions
+and raise ``sqlite3.ProgrammingError`` — so every database access here is
+serialised by a reentrant lock, and the connection additionally enables a busy
+timeout and write-ahead logging.
+"""
 
 from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,6 +71,20 @@ CREATE INDEX IF NOT EXISTS idx_recording_session_t
 ON session_recordings(session_id, t_s)
 """
 
+_INSERT_SESSION = (
+    "INSERT INTO sessions "
+    "(id, created_at, updated_at, user_id, protocol_id, state_json) "
+    "VALUES (?, ?, ?, ?, ?, ?)"
+)
+
+_INSERT_RECORDING = (
+    "INSERT INTO session_recordings "
+    "(session_id, t_s, evs_score, evs_verified, phase_name, target_hz, "
+    "carrier_hz, intensity, hrv_rmssd, hrv_coherence, heart_rate, "
+    "eeg_delta, eeg_theta, eeg_alpha, eeg_beta, eeg_gamma, extra_json) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
 
 @dataclass
 class RecordingSample:
@@ -85,6 +110,8 @@ class RecordingSample:
 
 @dataclass
 class Session:
+    """Persisted entrainment session header and its delivered/measured summary."""
+
     id: str
     created_at: str
     updated_at: str
@@ -113,18 +140,71 @@ def _row_to_session(row: sqlite3.Row) -> Session:
     )
 
 
-class SessionStore:
-    """Lightweight SQLite session store. Thread-safe via check_same_thread=False."""
+def _recording_row(session_id: str, sample: RecordingSample) -> tuple[Any, ...]:
+    return (
+        session_id,
+        sample.t_s,
+        sample.evs_score,
+        int(sample.evs_verified),
+        sample.phase_name,
+        sample.target_hz,
+        sample.carrier_hz,
+        sample.intensity,
+        sample.hrv_rmssd,
+        sample.hrv_coherence,
+        sample.heart_rate,
+        sample.eeg_delta,
+        sample.eeg_theta,
+        sample.eeg_alpha,
+        sample.eeg_beta,
+        sample.eeg_gamma,
+        json.dumps(sample.extra) if sample.extra else "{}",
+    )
 
-    def __init__(self, db_path: str | Path = ":memory:"):
-        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+
+class SessionStore:
+    """Thread-safe SQLite store for sessions and their telemetry recordings.
+
+    The single SQLite connection is shared across API worker threads, so every
+    public method serialises its database access through a reentrant lock; the
+    connection also enables a busy timeout and (for file-backed databases)
+    write-ahead logging. Methods keep their existing signatures — the locking is
+    internal and transparent to callers.
+    """
+
+    def __init__(self, db_path: str | Path = ":memory:") -> None:
+        """Open the store at ``db_path`` (default in-memory) and ensure the schema."""
+        self._db_path = str(db_path)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._configure_connection()
+        with self._lock:
+            self._conn.execute(_CREATE_TABLE)
+            self._conn.execute(_CREATE_RECORDING_TABLE)
+            self._conn.execute(_CREATE_RECORDING_IDX)
+            self._migrate_user_id()
+            self._conn.commit()
+
+    def _configure_connection(self) -> None:
+        """Enable foreign keys, a busy timeout, and WAL for file-backed stores.
+
+        Foreign keys enforce the recording → session cascade. The busy timeout
+        lets a contending writer wait for the lock rather than raising
+        ``database is locked`` on first contention; write-ahead logging keeps
+        readers non-blocking and survives a crash mid-transaction. WAL is skipped
+        for an in-memory database, which has a single owner and does not use it.
+        """
         self._conn.execute("PRAGMA foreign_keys = ON")
-        self._conn.execute(_CREATE_TABLE)
-        self._conn.execute(_CREATE_RECORDING_TABLE)
-        self._conn.execute(_CREATE_RECORDING_IDX)
-        self._migrate_user_id()
-        self._conn.commit()
+        self._conn.execute("PRAGMA busy_timeout = 5000")
+        if self._db_path != ":memory:":
+            self._conn.execute("PRAGMA journal_mode = WAL")
+
+    @contextmanager
+    def _locked(self) -> Iterator[sqlite3.Connection]:
+        """Yield the shared connection while holding the store's reentrant lock."""
+        with self._lock:
+            yield self._conn
 
     def _migrate_user_id(self) -> None:
         """Add the user_id column to sessions tables created before attribution."""
@@ -138,15 +218,32 @@ class SessionStore:
         state: dict[str, Any] | None = None,
         user_id: str | None = None,
     ) -> Session:
+        """Insert a new session and return the persisted row.
+
+        Parameters
+        ----------
+        protocol_id:
+            Identifier of the protocol/preset that produced the session.
+        state:
+            Opaque session state stored as JSON.
+        user_id:
+            Owning account, or ``None`` for an unattributed session.
+
+        Returns
+        -------
+        Session
+            The freshly inserted session, read back under the same lock.
+
+        """
         now = datetime.now(UTC).isoformat()
         sid = uuid.uuid4().hex[:16]
-        self._conn.execute(
-            "INSERT INTO sessions (id, created_at, updated_at, user_id, protocol_id, state_json) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (sid, now, now, user_id, protocol_id, json.dumps(state or {})),
-        )
-        self._conn.commit()
-        result = self.get(sid)
+        with self._locked() as conn:
+            conn.execute(
+                _INSERT_SESSION,
+                (sid, now, now, user_id, protocol_id, json.dumps(state or {})),
+            )
+            conn.commit()
+            result = self.get(sid)
         assert result is not None  # just inserted
         return result
 
@@ -156,40 +253,70 @@ class SessionStore:
         Grounds the delivered parameters (beat frequency, intensity) and
         physiological summaries (HRV, EEG band powers) that feed the intelligence
         engines from what was actually played and measured during the session.
+
+        Parameters
+        ----------
+        session_id:
+            Session whose recording samples are averaged.
+
+        Returns
+        -------
+        dict[str, float]
+            Channel name → mean over non-null samples; empty when no samples.
+
         """
-        row = self._conn.execute(
-            "SELECT AVG(target_hz) AS target_hz, AVG(intensity) AS intensity, "
-            "AVG(hrv_rmssd) AS hrv_rmssd, AVG(hrv_coherence) AS hrv_coherence, "
-            "AVG(eeg_delta) AS eeg_delta, AVG(eeg_theta) AS eeg_theta, "
-            "AVG(eeg_alpha) AS eeg_alpha, AVG(eeg_beta) AS eeg_beta, "
-            "AVG(eeg_gamma) AS eeg_gamma "
-            "FROM session_recordings WHERE session_id = ?",
-            (session_id,),
-        ).fetchone()
-        if row is None:
-            return {}
+        with self._locked() as conn:
+            row = conn.execute(
+                "SELECT AVG(target_hz) AS target_hz, AVG(intensity) AS intensity, "
+                "AVG(hrv_rmssd) AS hrv_rmssd, AVG(hrv_coherence) AS hrv_coherence, "
+                "AVG(eeg_delta) AS eeg_delta, AVG(eeg_theta) AS eeg_theta, "
+                "AVG(eeg_alpha) AS eeg_alpha, AVG(eeg_beta) AS eeg_beta, "
+                "AVG(eeg_gamma) AS eeg_gamma "
+                "FROM session_recordings WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        # An aggregate SELECT always returns one row (all-NULL when there are no
+        # samples), which the null filter collapses to an empty mapping.
         return {k: v for k, v in dict(row).items() if v is not None}
 
     def get(self, session_id: str) -> Session | None:
-        row = self._conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        """Return the session for ``session_id``, or ``None`` when absent."""
+        with self._locked() as conn:
+            row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
         return _row_to_session(row) if row else None
 
     def list_recent(self, limit: int = 20) -> list[Session]:
-        rows = self._conn.execute(
-            "SELECT * FROM sessions ORDER BY created_at DESC LIMIT ?", (limit,)
-        ).fetchall()
+        """Return the most recent sessions across all users, newest first."""
+        with self._locked() as conn:
+            rows = conn.execute(
+                "SELECT * FROM sessions ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
         return [_row_to_session(r) for r in rows]
 
     def list_recent_for_user(self, user_id: str, limit: int = 20) -> list[Session]:
-        """The most recent sessions attributed to one user, newest first.
+        """Return the most recent sessions attributed to one user, newest first.
 
         Legacy unattributed sessions (``user_id IS NULL``) are excluded — a
         history list must never surface another account's, or orphaned, sessions.
+
+        Parameters
+        ----------
+        user_id:
+            Owning account whose sessions are listed.
+        limit:
+            Maximum number of rows to return.
+
+        Returns
+        -------
+        list[Session]
+            Owner-scoped sessions, most recent first.
+
         """
-        rows = self._conn.execute(
-            "SELECT * FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
-            (user_id, limit),
-        ).fetchall()
+        with self._locked() as conn:
+            rows = conn.execute(
+                "SELECT * FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
         return [_row_to_session(r) for r in rows]
 
     def update(
@@ -201,10 +328,11 @@ class SessionStore:
         evs_peak: float | None = None,
         state: dict[str, Any] | None = None,
     ) -> Session | None:
-        existing = self.get(session_id)
-        if existing is None:
-            return None
+        """Patch the supplied fields of a session and return the updated row.
 
+        Only non-``None`` arguments are written; ``updated_at`` is always
+        refreshed. Returns ``None`` when the session does not exist.
+        """
         sets = ["updated_at = ?"]
         vals: list[Any] = [datetime.now(UTC).isoformat()]
 
@@ -225,19 +353,25 @@ class SessionStore:
             vals.append(json.dumps(state))
 
         vals.append(session_id)
-        self._conn.execute(
-            f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
-            vals,
-        )
-        self._conn.commit()
-        return self.get(session_id)
+        with self._locked() as conn:
+            if self.get(session_id) is None:
+                return None
+            conn.execute(
+                f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                vals,
+            )
+            conn.commit()
+            return self.get(session_id)
 
     def delete(self, session_id: str) -> bool:
-        cur = self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-        self._conn.commit()
-        return cur.rowcount > 0
+        """Delete a session (and, via cascade, its recordings). Return whether a row went."""
+        with self._locked() as conn:
+            cur = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            conn.commit()
+            return cur.rowcount > 0
 
     def to_dict(self, session: Session) -> dict[str, Any]:
+        """Serialise a :class:`Session` to a JSON-safe dict with parsed state."""
         d = asdict(session)
         d.pop("state", None)
         d["state"] = session.state
@@ -251,82 +385,39 @@ class SessionStore:
         sample: RecordingSample,
     ) -> None:
         """Append a single telemetry sample to a session recording."""
-        self._conn.execute(
-            "INSERT INTO session_recordings "
-            "(session_id, t_s, evs_score, evs_verified, phase_name, target_hz, "
-            "carrier_hz, intensity, hrv_rmssd, hrv_coherence, heart_rate, "
-            "eeg_delta, eeg_theta, eeg_alpha, eeg_beta, eeg_gamma, extra_json) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                session_id,
-                sample.t_s,
-                sample.evs_score,
-                int(sample.evs_verified),
-                sample.phase_name,
-                sample.target_hz,
-                sample.carrier_hz,
-                sample.intensity,
-                sample.hrv_rmssd,
-                sample.hrv_coherence,
-                sample.heart_rate,
-                sample.eeg_delta,
-                sample.eeg_theta,
-                sample.eeg_alpha,
-                sample.eeg_beta,
-                sample.eeg_gamma,
-                json.dumps(sample.extra) if sample.extra else "{}",
-            ),
-        )
-        self._conn.commit()
+        with self._locked() as conn:
+            conn.execute(_INSERT_RECORDING, _recording_row(session_id, sample))
+            conn.commit()
 
     def add_recording_batch(
         self,
         session_id: str,
         samples: list[RecordingSample],
     ) -> int:
-        """Append multiple telemetry samples in a single transaction."""
-        rows = [
-            (
-                session_id,
-                s.t_s,
-                s.evs_score,
-                int(s.evs_verified),
-                s.phase_name,
-                s.target_hz,
-                s.carrier_hz,
-                s.intensity,
-                s.hrv_rmssd,
-                s.hrv_coherence,
-                s.heart_rate,
-                s.eeg_delta,
-                s.eeg_theta,
-                s.eeg_alpha,
-                s.eeg_beta,
-                s.eeg_gamma,
-                json.dumps(s.extra) if s.extra else "{}",
-            )
-            for s in samples
-        ]
-        self._conn.executemany(
-            "INSERT INTO session_recordings "
-            "(session_id, t_s, evs_score, evs_verified, phase_name, target_hz, "
-            "carrier_hz, intensity, hrv_rmssd, hrv_coherence, heart_rate, "
-            "eeg_delta, eeg_theta, eeg_alpha, eeg_beta, eeg_gamma, extra_json) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            rows,
-        )
-        self._conn.commit()
+        """Append multiple telemetry samples in a single transaction.
+
+        Returns
+        -------
+        int
+            The number of samples inserted.
+
+        """
+        rows = [_recording_row(session_id, s) for s in samples]
+        with self._locked() as conn:
+            conn.executemany(_INSERT_RECORDING, rows)
+            conn.commit()
         return len(rows)
 
     def get_recording(
         self,
         session_id: str,
     ) -> list[RecordingSample]:
-        """Retrieve the full recording timeline for a session."""
-        rows = self._conn.execute(
-            "SELECT * FROM session_recordings WHERE session_id = ? ORDER BY t_s",
-            (session_id,),
-        ).fetchall()
+        """Retrieve the full recording timeline for a session, ordered by time."""
+        with self._locked() as conn:
+            rows = conn.execute(
+                "SELECT * FROM session_recordings WHERE session_id = ? ORDER BY t_s",
+                (session_id,),
+            ).fetchall()
         return [
             RecordingSample(
                 t_s=r["t_s"],
@@ -351,24 +442,28 @@ class SessionStore:
 
     def recording_sample_count(self, session_id: str) -> int:
         """Count telemetry samples for a session."""
-        row = self._conn.execute(
-            "SELECT COUNT(*) as cnt FROM session_recordings WHERE session_id = ?",
-            (session_id,),
-        ).fetchone()
+        with self._locked() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) as cnt FROM session_recordings WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
         return row["cnt"] if row else 0
 
     def delete_recording(self, session_id: str) -> int:
-        """Delete all recording samples for a session."""
-        cur = self._conn.execute(
-            "DELETE FROM session_recordings WHERE session_id = ?",
-            (session_id,),
-        )
-        self._conn.commit()
-        return cur.rowcount
+        """Delete all recording samples for a session and return how many went."""
+        with self._locked() as conn:
+            cur = conn.execute(
+                "DELETE FROM session_recordings WHERE session_id = ?",
+                (session_id,),
+            )
+            conn.commit()
+            return cur.rowcount
 
     def recording_sample_to_dict(self, sample: RecordingSample) -> dict[str, Any]:
         """Serialise a RecordingSample to a JSON-safe dict."""
         return asdict(sample)
 
     def close(self) -> None:
-        self._conn.close()
+        """Close the underlying SQLite connection."""
+        with self._lock:
+            self._conn.close()
