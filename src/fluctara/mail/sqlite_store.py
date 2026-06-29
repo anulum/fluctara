@@ -584,8 +584,14 @@ class SQLiteMailStore:
             )
         return [row for row in (self._decode_outbox(row) for row in rows) if row is not None]
 
-    def next_queued(self) -> dict[str, Any] | None:
-        """Return the next queued outbox row due for delivery."""
+    def next_queued(self, *, now: str | None = None) -> dict[str, Any] | None:
+        """Return the next queued outbox row due for delivery.
+
+        ``now`` overrides the due-gate timestamp so the delivery worker can drive
+        both the retry schedule and the due-gate from one injected clock, which
+        keeps backoff-window behaviour deterministic in tests. It defaults to the
+        wall clock and must use the same UTC ISO-8601 format as ``scheduled_at``.
+        """
         return self._decode_outbox(
             self._fetch_one(
                 """
@@ -594,7 +600,7 @@ class SQLiteMailStore:
                 ORDER BY priority ASC, scheduled_at ASC, created_at ASC
                 LIMIT 1
                 """,
-                (_now(),),
+                (now or _now(),),
             )
         )
 

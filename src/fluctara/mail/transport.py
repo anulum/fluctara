@@ -333,7 +333,15 @@ def _is_permanent_smtp_error(exc: BaseException) -> bool:
     will not change on retry, so it is permanent. A 4xx status, a connection
     error, or an ``smtplib`` exception with no numeric status is treated as
     transient and eligible for backed-off retry.
+
+    ``SMTPRecipientsRefused`` (raised when every recipient is rejected) carries no
+    ``smtp_code``; its per-recipient 5xx codes live in ``recipients``. These are
+    single-recipient messages, so a 5xx there is a hard, non-retryable rejection
+    and must be permanent — otherwise a bad mailbox burns the whole retry budget.
     """
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        codes = [code for code, _ in exc.recipients.values()]
+        return bool(codes) and all(500 <= code < 600 for code in codes)
     code = getattr(exc, "smtp_code", None)
     if isinstance(code, int):
         return 500 <= code < 600

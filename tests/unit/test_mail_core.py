@@ -12,7 +12,7 @@ from __future__ import annotations
 import smtplib
 import ssl
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,7 @@ from fluctara.mail.transport import (
     SMTPCredentials,
     SMTPMailTransport,
     SMTPMailTransportConfig,
+    TransientMailDeliveryError,
     build_mail_transport,
 )
 
@@ -46,7 +47,7 @@ class FailingTransport:
 
     def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
         """Raise a transient delivery error after receiving the real outbox row."""
-        raise RuntimeError(f"provider unavailable for {message['id']}")
+        raise TransientMailDeliveryError(f"provider unavailable for {message['id']}")
 
 
 class PermanentlyFailingTransport:
@@ -55,6 +56,14 @@ class PermanentlyFailingTransport:
     def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
         """Raise a permanent delivery error after receiving the real outbox row."""
         raise PermanentMailDeliveryError(f"mailbox rejected {message['id']}")
+
+
+class UnexpectedlyFailingTransport:
+    """Transport that raises a non-delivery error to exercise poison-row safety."""
+
+    def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
+        """Raise an unexpected, non-classified error (e.g. a malformed row)."""
+        raise ValueError(f"malformed outbox row {message['id']}")
 
 
 class RecordingSMTPClient:
@@ -120,6 +129,19 @@ class DisconnectingSMTPClient(RecordingSMTPClient):
     def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
         self.calls.append("send_message")
         raise smtplib.SMTPServerDisconnected("connection dropped mid-delivery")
+
+
+class AllRecipientsRefusedSMTPClient(RecordingSMTPClient):
+    """SMTP client that hard-rejects every recipient, as real smtplib does.
+
+    Unlike ``RefusingSMTPClient`` (which returns a refused dict), real smtplib
+    raises ``SMTPRecipientsRefused`` — which carries no ``smtp_code`` — when all
+    recipients are refused. This exercises the permanent-classification path.
+    """
+
+    def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
+        self.calls.append("send_message")
+        raise smtplib.SMTPRecipientsRefused({str(message["To"]): (550, b"mailbox unavailable")})
 
 
 def _store_with_seeded_identity_and_templates(tmp_path: Path) -> SQLiteMailStore:
@@ -1073,15 +1095,18 @@ def test_worker_dead_letters_permanent_failure_without_retry(tmp_path: Path) -> 
 def test_worker_dead_letters_after_retry_budget_exhausted(tmp_path: Path) -> None:
     store = _store_with_seeded_identity_and_templates(tmp_path)
     queued = _queue_verification(store, "verify:user-1:exhaust")
+    base = datetime.fromisoformat(str(queued["scheduled_at"]))
+    clock = [base]
     worker = MailDeliveryWorker(
         store,
         FailingTransport(),
         retry_policy=MailRetryPolicy(max_attempts=2, base_delay_seconds=1.0),
-        clock=lambda: datetime(2000, 1, 1, tzinfo=UTC),
+        clock=lambda: clock[0],
         jitter=lambda: 0.0,
     )
 
     first = worker.deliver_next()
+    clock[0] = base + timedelta(seconds=2)  # advance past the first retry window
     second = worker.deliver_next()
     third = worker.deliver_next()
 
@@ -1093,6 +1118,77 @@ def test_worker_dead_letters_after_retry_budget_exhausted(tmp_path: Path) -> Non
     assert dead is not None
     assert dead["status"] == "failed"
     assert dead["attempts"] == 2
+    store.close()
+
+
+def test_retry_row_not_redelivered_until_backoff_window_elapses(tmp_path: Path) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    _queue_verification(store, "verify:user-1:window")
+    queued = store.list_outbox(status="queued")[0]
+    base = datetime.fromisoformat(str(queued["scheduled_at"]))
+    clock = [base]
+    worker = MailDeliveryWorker(
+        store,
+        FailingTransport(),
+        retry_policy=MailRetryPolicy(base_delay_seconds=60.0),
+        clock=lambda: clock[0],
+        jitter=lambda: 0.0,
+    )
+
+    first = worker.deliver_next()
+    assert first is not None and first.status == "retry_scheduled"
+    # Still inside the 60s backoff window: the row must not be re-selected.
+    assert worker.deliver_next() is None
+    clock[0] = base + timedelta(seconds=61)
+    second = worker.deliver_next()
+    assert second is not None and second.status == "retry_scheduled"
+    assert second.attempts == 2
+    store.close()
+
+
+def test_worker_dead_letters_unexpected_exception_without_poisoning_queue(
+    tmp_path: Path,
+) -> None:
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = _queue_verification(store, "verify:user-1:unexpected")
+    worker = MailDeliveryWorker(store, UnexpectedlyFailingTransport())
+
+    attempt = worker.deliver_next()
+
+    assert attempt is not None
+    assert attempt.status == "dead_letter"
+    assert "unexpected delivery error" in str(attempt.error)
+    dead = store.get_outbox(queued["id"])
+    assert dead is not None
+    assert dead["status"] == "failed"
+    assert "malformed outbox row" in str(dead["last_error"])
+    # The poison row left the queue instead of blocking every later pass.
+    assert worker.deliver_next() is None
+    store.close()
+
+
+def test_smtp_all_recipients_refused_is_dead_lettered_not_retried(tmp_path: Path) -> None:
+    RecordingSMTPClient.instances.clear()
+    store = _store_with_seeded_identity_and_templates(tmp_path)
+    queued = _queue_verification(store, "verify:user-1:recipients-refused")
+    transport = SMTPMailTransport(
+        SMTPMailTransportConfig(
+            host="mail.webhouse.sk",
+            port=587,
+            username="no-reply@fluctara.com",
+            password="provider-password",
+        ),
+        smtp_factory=AllRecipientsRefusedSMTPClient,
+    )
+
+    attempt = MailDeliveryWorker(store, transport).deliver_next()
+
+    assert attempt is not None
+    assert attempt.status == "dead_letter"
+    dead = store.get_outbox(queued["id"])
+    assert dead is not None
+    assert dead["status"] == "failed"
+    assert dead["attempts"] == 1
     store.close()
 
 

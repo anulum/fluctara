@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -315,8 +316,12 @@ def _ops(args: argparse.Namespace) -> int:
                 f"retried={summary.retried} "
                 f"dead_lettered={summary.dead_lettered}"
             )
-            return 0 if summary.dead_lettered == 0 else 1
-    except (BackupError, SafetyGateError, RuntimeError) as exc:
+            # A successful drain returns 0 even when rows were dead-lettered:
+            # permanent bounces are a routine outcome, not an operational failure,
+            # so the minute timer must not report failed on every bounce. Real
+            # failures (gate refusal, database errors) raise and exit non-zero.
+            return 0
+    except (BackupError, SafetyGateError, RuntimeError, sqlite3.Error) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

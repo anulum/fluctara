@@ -16,7 +16,11 @@ from datetime import UTC, datetime, timedelta
 
 from fluctara.mail.retry import MailRetryPolicy
 from fluctara.mail.sqlite_store import SQLiteMailStore
-from fluctara.mail.transport import MailTransport, PermanentMailDeliveryError
+from fluctara.mail.transport import (
+    MailTransport,
+    PermanentMailDeliveryError,
+    TransientMailDeliveryError,
+)
 
 DELIVERED = "delivered"
 RETRY_SCHEDULED = "retry_scheduled"
@@ -86,7 +90,7 @@ class MailDeliveryWorker:
         MailDeliveryAttempt | None
             The attempt outcome, or ``None`` when no due row is queued.
         """
-        message = self._store.next_queued()
+        message = self._store.next_queued(now=self._clock().isoformat())
         if message is None:
             return None
         outbox_id = str(message["id"])
@@ -95,8 +99,15 @@ class MailDeliveryWorker:
             result = self._transport.deliver(message)
         except PermanentMailDeliveryError as exc:
             return self._dead_letter(outbox_id, str(exc), attempts)
-        except RuntimeError as exc:
+        except TransientMailDeliveryError as exc:
             return self._retry_or_dead_letter(outbox_id, str(exc), attempts)
+        except Exception as exc:
+            # Unexpected failure: a malformed row (e.g. invalid header characters
+            # raising ValueError while building the message), a transport defect,
+            # or any other non-delivery error. Never let one row crash the drain
+            # or re-select first on every pass — dead-letter it with the recorded
+            # cause so it leaves the queue and is visible to operators.
+            return self._dead_letter(outbox_id, f"unexpected delivery error: {exc}", attempts)
         self._store.mark_sent(outbox_id, result.provider_message_id, result.event_type)
         return MailDeliveryAttempt(
             outbox_id=outbox_id,
