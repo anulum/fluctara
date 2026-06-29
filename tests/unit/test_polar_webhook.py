@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
 
 import pytest
@@ -209,21 +210,41 @@ def test_unknown_user_is_ignored() -> None:
     assert flow.calls == []
 
 
-def test_verify_polar_event_returns_validated_event(monkeypatch: pytest.MonkeyPatch) -> None:
-    from polar_sdk import webhooks as w
+def _sign(secret: str, payload: bytes) -> dict[str, str]:
+    from datetime import UTC, datetime
 
-    sentinel = object()
-    monkeypatch.setattr(w, "validate_event", lambda *_args, **_kwargs: sentinel)
-    result = verify_polar_event(b"{}", {"webhook-signature": "v1,sig"}, "whsec_x")
-    assert result is sentinel
+    from standardwebhooks import Webhook
+
+    msg_id = "msg_test_1"
+    ts = datetime.now(UTC)
+    signature = Webhook(secret).sign(msg_id, ts, payload.decode())
+    return {
+        "webhook-id": msg_id,
+        "webhook-timestamp": str(int(ts.timestamp())),
+        "webhook-signature": signature,
+    }
 
 
-def test_verify_polar_event_raises_on_invalid_signature(monkeypatch: pytest.MonkeyPatch) -> None:
-    from polar_sdk import webhooks as w
+_TEST_SECRET = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
 
-    def _raise(*_args: Any, **_kwargs: Any) -> Any:
-        raise w.WebhookVerificationError("bad signature")
 
-    monkeypatch.setattr(w, "validate_event", _raise)
+def test_verify_polar_event_accepts_correctly_signed_payload() -> None:
+    payload = b'{"type":"subscription.active","data":{"id":"s1"}}'
+    result = verify_polar_event(payload, _sign(_TEST_SECRET, payload), _TEST_SECRET)
+    assert result["type"] == "subscription.active"
+    assert result["data"]["id"] == "s1"
+
+
+def test_verify_polar_event_rejects_tampered_payload() -> None:
+    headers = _sign(_TEST_SECRET, b'{"type":"subscription.active","data":{"id":"s1"}}')
+    tampered = b'{"type":"subscription.active","data":{"id":"HACKED"}}'
     with pytest.raises(PolarWebhookError, match="invalid polar webhook signature"):
-        verify_polar_event(b"{}", {"webhook-signature": "v1,bad"}, "whsec_x")
+        verify_polar_event(tampered, headers, _TEST_SECRET)
+
+
+def test_verify_polar_event_rejects_wrong_secret() -> None:
+    payload = b'{"type":"order.paid","data":{"id":"o1"}}'
+    headers = _sign(_TEST_SECRET, payload)
+    other = "whsec_" + base64.b64encode(b"ffffffffffffffffffffffffffffffff").decode()
+    with pytest.raises(PolarWebhookError):
+        verify_polar_event(payload, headers, other)

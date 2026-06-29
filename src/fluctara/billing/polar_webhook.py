@@ -9,10 +9,10 @@
 
 Polar is the active checkout provider, but the durable billing webhook route was
 Stripe-only (`POLAR_WEBHOOK_SECRET` was read yet never used). This module adds
-Polar support: it verifies the standard-webhooks signature with the official
-Polar SDK and maps Polar lifecycle events — subscription activation,
-cancellation, and paid orders — onto the existing billing notification flow,
-reusing the same templates and per-event idempotency keys.
+Polar support: it verifies the standard-webhooks signature and maps Polar
+lifecycle events — subscription activation, cancellation, past-due, and paid
+orders — onto the existing billing notification flow, reusing the same templates
+and per-event idempotency keys.
 
 Entitlement for Polar is reconciled by pulling the live subscription from Polar
 (`BillingEngine.get_subscription`); this handler only drives the durable mail
@@ -57,23 +57,25 @@ class PolarWebhookOutcome:
     ok: bool = True
 
 
-def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) -> Any:
-    """Verify and parse a Polar webhook with the official standard-webhooks validator.
+def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) -> dict[str, Any]:
+    """Verify the standard-webhooks signature and return the parsed event dict.
 
-    Using the Polar SDK keeps the security-critical signature check exact: it
-    validates the ``webhook-id``/``webhook-timestamp``/``webhook-signature``
-    headers against the base64 secret and returns the typed event. A failed
-    verification is surfaced as :class:`PolarWebhookError`.
+    Polar signs webhooks with the standard-webhooks scheme
+    (``webhook-id``/``webhook-timestamp``/``webhook-signature`` against the
+    base64 secret). Verifying with the reference implementation — which the Polar
+    SDK itself is built on — keeps the security-critical check exact while
+    staying decoupled from the SDK's versioned event models: a payment webhook
+    must not drop a legitimately signed event because the installed SDK schema
+    lags Polar's API. The handler reads fields defensively, so the plain parsed
+    dict is sufficient and resilient.
     """
-    from polar_sdk.webhooks import (  # imported lazily so tests need no network
-        WebhookVerificationError,
-        validate_event,
-    )
+    from standardwebhooks import Webhook, WebhookVerificationError
 
     try:
-        return validate_event(payload, dict(headers), secret)
+        verified = Webhook(secret).verify(payload, dict(headers))
     except WebhookVerificationError as exc:
         raise PolarWebhookError("invalid polar webhook signature") from exc
+    return verified if isinstance(verified, dict) else {}
 
 
 def _attr(obj: Any, name: str, default: Any = None) -> Any:
