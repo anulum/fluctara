@@ -149,9 +149,7 @@ class SMTPMailTransport:
             raise PermanentMailDeliveryError("SMTP STARTTLS is required")
         text_body = message.get("text_body")
         if not isinstance(text_body, str) or not text_body:
-            raise PermanentMailDeliveryError(
-                "SMTP delivery requires a rendered durable text body"
-            )
+            raise PermanentMailDeliveryError("SMTP delivery requires a rendered durable text body")
 
         email_message = _build_email_message(message, text_body)
         context = ssl.create_default_context()
