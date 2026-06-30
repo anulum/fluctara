@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import uuid
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -17,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from fluctara.analytics.engine import SessionRecord
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
@@ -45,17 +43,6 @@ class ChartDataRequest(BaseModel):
         pattern="^(session_count|total_duration|avg_duration|completion_rate)$",
     )
     time_range: str = Field("month", pattern="^(today|week|month|all)$")
-
-
-class RecordSessionRequest(BaseModel):
-    protocol_type: str = "instant_calm"
-    protocol_id: str | None = None
-    duration_seconds: int = Field(300, gt=0)
-    completed: bool = True
-    pre_rating: int | None = None
-    post_rating: int | None = None
-    biometrics: dict[str, Any] = Field(default_factory=dict)
-    tags: list[str] = Field(default_factory=list)
 
 
 def _range_start(time_range: str) -> datetime | None:
@@ -264,24 +251,3 @@ def user_frequency_distribution(
             "total_sessions": total,
         },
     }
-
-
-@router.post("/sessions/record")
-def record_session(
-    req: RecordSessionRequest,
-    user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
-) -> Any:
-    record = SessionRecord(
-        session_id=req.protocol_id or uuid.uuid4().hex[:16],
-        user_id=user_id,
-        protocol_type=req.protocol_type,
-        started_at=datetime.now(UTC).isoformat(),
-        duration_seconds=req.duration_seconds,
-        completed=req.completed,
-        pre_rating=req.pre_rating,
-        post_rating=req.post_rating,
-        biometrics=req.biometrics,
-        tags=req.tags,
-    )
-    return eng.record_session(record)

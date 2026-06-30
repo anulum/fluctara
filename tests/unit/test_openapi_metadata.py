@@ -16,9 +16,12 @@ the package version.
 
 from __future__ import annotations
 
+import warnings
+
 from fastapi import FastAPI
 
 from fluctara import __version__
+from fluctara.server import create_app
 
 
 def test_openapi_info_carries_contact(app: FastAPI) -> None:
@@ -52,3 +55,18 @@ def test_openapi_version_tracks_package(app: FastAPI) -> None:
 def test_openapi_document_is_version_3_1(app: FastAPI) -> None:
     # The SPDX licence identifier requires the OpenAPI 3.1 document model.
     assert app.openapi()["openapi"].startswith("3.1")
+
+
+def test_no_duplicate_operation_ids() -> None:
+    """Two routes must never share a path+method (it silently shadows a handler).
+
+    FastAPI emits a ``Duplicate Operation ID`` warning when two routes generate
+    the same operationId; the loser is dropped from the spec while the
+    first-registered route still answers at runtime, so the document and the live
+    behaviour diverge. Build a fresh app and assert the warning never fires.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        create_app().openapi()
+    duplicates = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
+    assert not duplicates, [str(w.message) for w in duplicates]
