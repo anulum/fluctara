@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Documentation counts (2026-06-30)
+- Reconciled stale and self-contradicting codebase counts in README, ARCHITECTURE and PIPELINE against the working tree and the live router registry (16 crates, 548 Python modules, 175 REST routers / 2,075 operations, 15 WebSocket routers / 25 endpoints, 8,929 Python + 545 Rust tests)
+- Corrected the web platform reference from SvelteKit to Next.js and the `cd fluctura-rs` quick-start typo
+- Added `tools/repo_metrics.py` as the single regenerable source of truth for these counts
+
 ### Security — IDOR hardening (2026-04-17)
 - Predictive `user_id` routes now require token-bound identity; unauthenticated or mismatched callers are rejected
 - Integration coverage at `tests/integration/test_user_path_isolation.py`

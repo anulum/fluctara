@@ -5,7 +5,7 @@
 Rust-first audio entrainment engine with Python orchestration layer.
 
 ```
-fluctara-rs/              Rust workspace (11 crates, 347 tests)
+fluctara-rs/              Rust workspace (16 crates, 545 tests)
   crates/
     fluctara-types          Shared types, config, error
     fluctara-physics        UPDE Kuramoto solver, L16 closure, SEC, CGP orbital
@@ -17,17 +17,22 @@ fluctara-rs/              Rust workspace (11 crates, 347 tests)
     fluctara-evs            Entrainment Verification Score (0-100)
     fluctara-ssgf           Spectral Sampling Gradient Field engine
     fluctara-closedloop     PID, state machine, adaptation, mapper
+    fluctara-protocols      PLL, IAF, PAC, HRV coherence protocols
+    fluctara-analytics      Correlation, time-lagged analysis, sensor fusion
+    fluctara-sc             Stochastic computing (bipolar encoding, chaos generators)
+    fluctara-wasm           Browser-side entrainment (wasm-bindgen)
+    fluctara-llm            ONNX local LLM, cognitive coach backend
     fluctara-python         PyO3 bridge (all above → Python FFI)
 
-src/fluctara/             Python package (60+ modules, ~1,000 tests)
-  api/v1/                   748 REST endpoints
+src/fluctara/             Python package (548 modules, 8,929 tests)
+  api/v1/                   2,075 REST operations across 175 routers
   audio/                    Audio synthesis (wraps Rust)
   biometrics/               Biometric ingestion
   clinical/                 Outcomes, FHIR, reports, cognitive battery, terminology
   closedloop/               Closed-loop coordinator
   content/                  Content library, educational
   cosmic/                   Astrology, geometry, CGP
-  db/                       SQLAlchemy ORM (16 models), Alembic migrations
+  db/                       SQLAlchemy ORM (20 models), Alembic migrations
   devices/                  30+ device adapters
   entrainment/              Protocol management
   evs/                      EVS orchestration
@@ -43,7 +48,7 @@ src/fluctara/             Python package (60+ modules, ~1,000 tests)
   therapy/                  6 frameworks (CBT/ACT/DBT/MI/MBCT/SF)
   vibrana/                  Sacred geometry entrainment
   visualization/            Visual entrainment, A/V sync
-  ws/                       7 WebSocket endpoints
+  ws/                       25 WebSocket endpoints across 15 routers
 
 docs/site/                Static landing page (GitHub Pages → fluctara.com)
 tests/                    Unit, integration, e2e, benchmarks
