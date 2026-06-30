@@ -7,6 +7,7 @@
 # Fluctara — Init
 
 from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.catalogue import CosmicCatalogue, get_catalogue
 from fluctara.cosmic.geometry import CosmicGeometry
 
-__all__ = ["AstrologyEngine", "CosmicGeometry"]
+__all__ = ["AstrologyEngine", "CosmicCatalogue", "CosmicGeometry", "get_catalogue"]

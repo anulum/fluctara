@@ -39,7 +39,9 @@ class CosmicScale(StrEnum):
     STELLAR = "stellar"
     CLUSTER = "cluster"
     GALACTIC = "galactic"
+    LOCAL_GROUP = "local_group"
     SUPERCLUSTER = "supercluster"
+    COSMIC = "cosmic"
 
 
 @dataclass
@@ -74,7 +76,9 @@ class EclipticCoord:
 
     @property
     def zodiac_sign(self) -> str:
-        return self.SIGNS[int(self.longitude / 30) % 12]
+        # Floor-divide a normalised longitude: int() truncates towards zero, so
+        # a negative (unwrapped) longitude would otherwise pick the wrong sign.
+        return self.SIGNS[int((self.longitude % 360) // 30) % 12]
 
     @property
     def degree_in_sign(self) -> float:
@@ -95,7 +99,9 @@ def equatorial_to_ecliptic(eq: EquatorialCoord) -> EclipticCoord:
     """Rust path: py_equatorial_to_ecliptic (Meeus Ch. 13)."""
     if _HAS_RUST:
         lon, lat = _rust_eq_to_ecl(eq.ra_degrees, eq.dec_degrees)
-        return EclipticCoord(lon, lat)
+        # The Rust kernel returns the longitude unwrapped; normalise to [0, 360)
+        # to match the NumPy fallback so the stored value is canonical.
+        return EclipticCoord(lon % 360.0, lat)
     ra = math.radians(eq.ra_degrees)
     dec = math.radians(eq.dec_degrees)
     obl = math.radians(OBLIQUITY)

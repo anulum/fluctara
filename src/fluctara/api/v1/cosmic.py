@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.cosmic.astrology import AstrologyEngine
-from fluctara.cosmic.geometry import CosmicGeometry
+from fluctara.cosmic.catalogue import CosmicBodyType, CosmicCatalogue, get_catalogue
+from fluctara.cosmic.geometry import CosmicGeometry, CosmicScale
 
 _DISCLAIMER = (
     "Experimental/entertainment. Astrological interpretations are cultural tradition, "
@@ -33,6 +34,10 @@ def _lazy_geo() -> CosmicGeometry:
     if _geo is None:
         _geo = CosmicGeometry()
     return _geo
+
+
+def _lazy_catalogue() -> CosmicCatalogue:
+    return get_catalogue()
 
 
 def _lazy_astro() -> AstrologyEngine:
@@ -205,3 +210,64 @@ def fixed_star_conjunctions(orb: float = 1.5) -> Any:
 
     positions = all_positions(datetime.utcnow())
     return {"conjunctions": _lazy_astro().fixed_star_conjunctions(positions, orb)}
+
+
+@router.get("/catalogue/bodies")
+def catalogue_bodies(body_type: str | None = None, scale: str | None = None) -> Any:
+    """Extended catalogue bodies, optionally filtered by type and/or scale.
+
+    Ecliptic longitudes are computed from each body's J2000 equatorial
+    coordinates, unlike the static ``/api/v3/cosmic`` compatibility surface.
+    """
+    cat = _lazy_catalogue()
+    bodies = list(cat.get_all_bodies().values())
+    if body_type is not None:
+        try:
+            wanted_type = CosmicBodyType(body_type)
+        except ValueError as exc:
+            raise HTTPException(400, f"Invalid body type: {body_type}") from exc
+        bodies = [b for b in bodies if b.body_type == wanted_type]
+    if scale is not None:
+        try:
+            wanted_scale = CosmicScale(scale)
+        except ValueError as exc:
+            raise HTTPException(400, f"Invalid scale: {scale}") from exc
+        bodies = [b for b in bodies if b.scale == wanted_scale]
+    return {
+        "count": len(bodies),
+        "bodies": [b.to_dict() for b in bodies],
+        "disclaimer": _DISCLAIMER,
+    }
+
+
+@router.get("/catalogue/body/{key}")
+def catalogue_body(key: str) -> Any:
+    """A single extended-catalogue body with its computed ecliptic position."""
+    body = _lazy_catalogue().get_body(key)
+    if body is None:
+        raise HTTPException(404, f"Unknown cosmic body: {key}")
+    return body.to_dict()
+
+
+@router.get("/catalogue/metronome")
+def catalogue_metronome() -> Any:
+    """Pulsar rotation frequencies and harmonics inside the brainwave band."""
+    return {"frequencies": _lazy_catalogue().get_cosmic_metronome_frequencies()}
+
+
+@router.get("/catalogue/zodiac")
+def catalogue_zodiac() -> Any:
+    """Catalogue bodies binned by zodiac sign from their computed ecliptic longitudes."""
+    return {"positions": _lazy_catalogue().get_zodiac_positions(), "disclaimer": _DISCLAIMER}
+
+
+@router.get("/catalogue/statistics")
+def catalogue_statistics() -> Any:
+    """Catalogue counts by body type and by structural scale."""
+    return _lazy_catalogue().get_statistics()
+
+
+@router.get("/catalogue/galactic-position")
+def catalogue_galactic_position() -> Any:
+    """The Sun's approximate position within the galaxy."""
+    return _lazy_catalogue().galactic_position()

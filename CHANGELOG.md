@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Cosmic catalogue (2026-06-30)
+- Extended cosmic-body catalogue (`fluctara.cosmic.catalogue`) porting the standalone cosmic map: galactic features, Local Group galaxies, open clusters and the Orion nebula, the seven principal Pleiades, supercluster reference points, timed pulsars and an extended fixed-star catalogue with the four Royal Watchers
+- Ecliptic longitudes (and zodiac binning) are computed from each body's J2000 equatorial coordinates through the Rust-accelerated transform, rather than tabulated as constants
+- Query surface: bodies by type and by scale, cosmic-metronome pulsar frequencies, zodiac positions, catalogue statistics and the Sun's galactic position
+- New routes under `/api/v1/cosmic/catalogue/{bodies,body/{key},metronome,zodiac,statistics,galactic-position}`
+
+### Fixed — Cosmic ecliptic normalisation (2026-06-30)
+- The Rust `equatorial_to_ecliptic` path returned the ecliptic longitude unwrapped; it is now normalised to `[0, 360)` to match the NumPy fallback
+- `EclipticCoord.zodiac_sign` now floor-divides a normalised longitude, so a negative longitude no longer selects the adjacent sign
+
 ### Changed — Documentation counts (2026-06-30)
 - Reconciled stale and self-contradicting codebase counts in README, ARCHITECTURE and PIPELINE against the working tree and the live router registry (16 crates, 548 Python modules, 175 REST routers / 2,075 operations, 15 WebSocket routers / 25 endpoints, 8,929 Python + 545 Rust tests)
 - Corrected the web platform reference from SvelteKit to Next.js and the `cd fluctura-rs` quick-start typo
