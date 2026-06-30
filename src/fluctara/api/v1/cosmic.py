@@ -51,6 +51,22 @@ class ChartRequest(BaseModel):
     longitude: float = 0.0
 
 
+class TransitRequest(BaseModel):
+    # Natal (birth) moment and place.
+    year: int
+    month: int = Field(ge=1, le=12)
+    day: int = Field(ge=1, le=31)
+    hour: float = 12.0
+    latitude: float = 0.0
+    longitude: float = 0.0
+    # The moment to evaluate transiting planets at.
+    transit_year: int
+    transit_month: int = Field(ge=1, le=12)
+    transit_day: int = Field(ge=1, le=31)
+    transit_hour: float = 12.0
+    orb_factor: float = Field(1.0, gt=0.0, le=3.0)
+
+
 @router.get("/bodies")
 def get_bodies() -> Any:
     bodies = _lazy_geo().get_all_bodies()
@@ -130,6 +146,43 @@ def arabic_parts(req: ChartRequest) -> Any:
                 "meaning": p.meaning,
             }
             for p in parts
+        ],
+        "disclaimer": _DISCLAIMER,
+    }
+
+
+@router.post("/transits")
+def transits(req: TransitRequest) -> Any:
+    """Active aspects from transiting planets to the natal chart on a given date."""
+    from datetime import datetime
+
+    from fluctara.cosmic.astrology import all_positions
+    from fluctara.cosmic.transits import compute_transits
+
+    natal_dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
+    transit_dt = datetime(
+        req.transit_year,
+        req.transit_month,
+        req.transit_day,
+        int(req.transit_hour),
+        int((req.transit_hour % 1) * 60),
+    )
+    natal = all_positions(natal_dt)
+    found = compute_transits(natal, transit_dt, req.orb_factor)
+    return {
+        "natal_datetime": natal_dt.isoformat(),
+        "transit_datetime": transit_dt.isoformat(),
+        "transits": [
+            {
+                "transiting": t.transiting_planet.value,
+                "natal": t.natal_planet.value,
+                "aspect": t.aspect_type,
+                "orb": t.orb,
+                "applying": t.applying,
+                "days_to_exact": t.days_to_exact,
+                "strength": t.strength,
+            }
+            for t in found
         ],
         "disclaimer": _DISCLAIMER,
     }
