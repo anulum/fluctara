@@ -49,6 +49,7 @@ class ChartRequest(BaseModel):
     hour: float = 12.0
     latitude: float = 0.0
     longitude: float = 0.0
+    house_system: str = Field("whole_sign", pattern="^(whole_sign|equal|placidus)$")
 
 
 class TransitRequest(BaseModel):
@@ -106,8 +107,11 @@ def calculate_chart(req: ChartRequest) -> Any:
     from datetime import datetime
 
     dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
-    chart = _lazy_astro().calculate_chart(dt, req.latitude, req.longitude)
+    chart = _lazy_astro().calculate_chart(
+        dt, req.latitude, req.longitude, house_system=req.house_system
+    )
     result = _lazy_astro().chart_to_dict(chart)
+    result["house_system"] = req.house_system
     result["disclaimer"] = _DISCLAIMER
     return result
 

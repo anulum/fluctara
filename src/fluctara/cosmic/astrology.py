@@ -356,6 +356,91 @@ def equal_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, li
     return asc, mc, houses
 
 
+_OBLIQUITY_RAD = math.radians(23.4393)
+# Placidus intermediate cusps as (semi-arc fraction, below-horizon flag).
+# Above-horizon (11, 12) sit on the diurnal semi-arc measured east of the MC;
+# below-horizon (2, 3) sit on the nocturnal semi-arc measured back from the IC.
+_PLACIDUS_SPEC: dict[int, tuple[float, bool]] = {
+    11: (1.0 / 3.0, False),
+    12: (2.0 / 3.0, False),
+    2: (2.0 / 3.0, True),
+    3: (1.0 / 3.0, True),
+}
+
+
+def _ra_to_ecliptic(ra_rad: float) -> float:
+    """Ecliptic longitude (radians) of the ecliptic point at right ascension ``ra_rad``."""
+    return math.atan2(math.sin(ra_rad), math.cos(ra_rad) * math.cos(_OBLIQUITY_RAD))
+
+
+def placidus_target_ra(
+    ramc_rad: float, longitude_rad: float, lat_rad: float, fraction: float, below: bool
+) -> float:
+    """Right ascension a Placidus cusp must have for an ecliptic point at ``longitude_rad``.
+
+    The defining semi-arc relation: an above-horizon cusp lies a ``fraction`` of
+    the diurnal semi-arc east of the meridian; a below-horizon cusp lies a
+    ``fraction`` of the nocturnal semi-arc back from the IC. The ascensional
+    difference is clamped so the function stays finite in the circumpolar zone
+    (|lat| ≳ 66°), where Placidus is formally undefined. Exposed (not
+    underscore-private) so tests can assert a converged cusp satisfies it.
+    """
+    decl = math.asin(math.sin(_OBLIQUITY_RAD) * math.sin(longitude_rad))
+    asc_diff = math.asin(max(-1.0, min(1.0, math.tan(lat_rad) * math.tan(decl))))
+    if below:
+        nocturnal_semi_arc = math.pi / 2.0 - asc_diff
+        return ramc_rad + math.pi - fraction * nocturnal_semi_arc
+    diurnal_semi_arc = math.pi / 2.0 + asc_diff
+    return ramc_rad + fraction * diurnal_semi_arc
+
+
+# The semi-arc fixed point converges in well under a dozen steps away from the
+# polar circle; 30 leaves a wide margin and keeps the result far below the
+# obliquity-model residual, so a fixed count beats an early-exit branch here.
+_PLACIDUS_ITERATIONS = 30
+
+
+def _placidus_cusp(ramc_rad: float, lat_rad: float, fraction: float, below: bool) -> float:
+    """Solve one Placidus intermediate cusp longitude (degrees) by fixed-point iteration.
+
+    Starts from the equator solution (ascensional difference zero) and iterates the
+    semi-arc relation; the longitude and its semi-arc depend on each other, so no
+    closed form exists.
+    """
+    longitude = _ra_to_ecliptic(placidus_target_ra(ramc_rad, 0.0, lat_rad, fraction, below))
+    for _ in range(_PLACIDUS_ITERATIONS):
+        target = placidus_target_ra(ramc_rad, longitude, lat_rad, fraction, below)
+        longitude = _ra_to_ecliptic(target)
+    return math.degrees(longitude) % 360.0
+
+
+def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float, list[House]]:
+    """House cusps in the Placidus system (time-trisected semi-arcs).
+
+    The angles (1/ASC, 10/MC, and their opposites 7/4) are exact; the four
+    intermediate cusps 11, 12, 2, 3 are solved iteratively from the semi-arc
+    relation and their opposites (5, 6, 8, 9) mirror them by 180°. Validated cusp
+    for cusp against Swiss Ephemeris. Placidus is undefined above the polar circle;
+    there the ascensional difference is clamped and cusps degrade rather than raise.
+    """
+    lst = _local_sidereal_time(dt, lon)
+    asc = _ascendant(lst, lat, _julian_day(dt), lon)
+    mc = _midheaven(lst)
+    ramc_rad = math.radians(lst * 15.0)
+    lat_rad = math.radians(lat)
+
+    cusps: dict[int, float] = {1: asc % 360.0, 10: mc % 360.0}
+    cusps[7] = (asc + 180.0) % 360.0
+    cusps[4] = (mc + 180.0) % 360.0
+    for number, (fraction, below) in _PLACIDUS_SPEC.items():
+        cusp = _placidus_cusp(ramc_rad, lat_rad, fraction, below)
+        cusps[number] = cusp
+        cusps[number - 6 if number > 6 else number + 6] = (cusp + 180.0) % 360.0
+
+    houses = [House(n, cusps[n], _sign(cusps[n])) for n in range(1, 13)]
+    return asc, mc, houses
+
+
 def detect_aspects(
     positions: dict[Planet, PlanetPosition],
     include_minor: bool = True,
@@ -471,7 +556,9 @@ class AstrologyEngine:
     ) -> NatalChart:
         """Rust path: py_all_positions + py_compute_aspects for chart data."""
         positions = all_positions(dt)
-        if house_system == "equal":
+        if house_system == "placidus":
+            asc, mc, houses = placidus_houses(dt, lat, lon)
+        elif house_system == "equal":
             asc, mc, houses = equal_houses(dt, lat, lon)
         else:
             asc, mc, houses = whole_sign_houses(dt, lat, lon)

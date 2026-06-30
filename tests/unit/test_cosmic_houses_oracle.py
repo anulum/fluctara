@@ -73,3 +73,62 @@ def test_ascendant_regression_not_flipped() -> None:
     assert abs((asc - 186.37 + 180) % 360 - 180) < 0.1
     # The old bug returned the Descendant (~6.4°); make sure that never returns.
     assert abs((asc - 6.36 + 180) % 360 - 180) > 90.0
+
+
+@pytest.mark.parametrize("chart", _CHARTS)
+def test_placidus_cusps_match_swisseph(
+    chart: tuple[int, int, int, float, float, float],
+) -> None:
+    year, month, day, hour, lat, lon = chart
+    dt = datetime(year, month, day, int(hour), int((hour % 1) * 60))
+    _asc, _mc, houses = A.placidus_houses(dt, lat, lon)
+    cusps, _ascmc = swe.houses(swe.julday(year, month, day, hour), lat, lon, b"P")
+    for house in houses:
+        reference = cusps[house.number - 1]  # swe cusps[0] is the 1st-house cusp
+        assert abs((house.cusp - reference + 180) % 360 - 180) < _TOL, house.number
+
+
+def test_placidus_structure_and_angles() -> None:
+    dt = datetime(1990, 5, 15, 14, 30)
+    asc, mc, houses = A.placidus_houses(dt, 47.0, 8.0)
+    cusp = {h.number: h.cusp for h in houses}
+    assert cusp[1] == pytest.approx(asc % 360.0)
+    assert cusp[10] == pytest.approx(mc % 360.0)
+    assert cusp[4] == pytest.approx((mc + 180.0) % 360.0)
+    assert cusp[7] == pytest.approx((asc + 180.0) % 360.0)
+    # Opposite cusps are exactly 180° apart.
+    for a, b in ((11, 5), (12, 6), (2, 8), (3, 9)):
+        assert abs((cusp[a] - cusp[b] + 180) % 360 - 180) == pytest.approx(180.0, abs=1e-6)
+    # Every cusp carries a sign and lies in [0, 360).
+    assert all(0.0 <= h.cusp < 360.0 for h in houses)
+    assert all(h.sign in set(A.ZodiacSign) for h in houses)
+
+
+def test_placidus_target_ra_above_and_below_branches() -> None:
+    # Above-horizon target sits east of the meridian; below-horizon sits past the IC.
+    above = A.placidus_target_ra(0.0, 0.0, 0.0, 1.0 / 3.0, below=False)
+    below = A.placidus_target_ra(0.0, 0.0, 0.0, 1.0 / 3.0, below=True)
+    import math
+
+    assert above == pytest.approx(math.radians(30.0))  # RAMC=0, DSA=90° at equator → 30°
+    assert below == pytest.approx(math.radians(150.0))  # RAMC+180 − 30° = 150°
+
+
+def test_placidus_high_latitude_clamps_without_raising() -> None:
+    # Above the comfortable Placidus range the ascensional difference is clamped;
+    # the call must still return 12 finite cusps rather than raising.
+    dt = datetime(2000, 6, 21, 12, 0)
+    _asc, _mc, houses = A.placidus_houses(dt, 70.0, 25.0)
+    assert len(houses) == 12
+    assert all(0.0 <= h.cusp < 360.0 for h in houses)
+
+
+def test_calculate_chart_placidus_differs_from_whole_sign() -> None:
+    engine = A.AstrologyEngine()
+    dt = datetime(1990, 5, 15, 14, 30)
+    placidus = engine.calculate_chart(dt, 47.0, 8.0, house_system="placidus")
+    whole = engine.calculate_chart(dt, 47.0, 8.0, house_system="whole_sign")
+    # Intermediate Placidus cusps are unequal-width, so house 11 must differ.
+    p11 = next(h.cusp for h in placidus.houses if h.number == 11)
+    w11 = next(h.cusp for h in whole.houses if h.number == 11)
+    assert abs((p11 - w11 + 180) % 360 - 180) > 0.5
