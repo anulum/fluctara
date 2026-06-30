@@ -388,6 +388,25 @@ def detect_aspects(
 
 
 def detect_patterns(aspects: list[Aspect]) -> list[str]:
+    """Identify the classical chart configurations among ``aspects``.
+
+    Detects Grand Trines (three planets mutually trine), T-Squares (an
+    opposition whose two ends both square a third apex planet) and Yods (a
+    "Finger of God": two planets in sextile that are both quincunx a common
+    apex). The aspect list must already include the minor aspects — quincunxes
+    and sextiles — for Yods to surface (see :func:`detect_aspects`).
+
+    Parameters
+    ----------
+    aspects
+        Pairwise aspects of a chart, as produced by :func:`detect_aspects`.
+
+    Returns
+    -------
+    list[str]
+        One human-readable label per configuration found, e.g.
+        ``"Yod: mars apex, venus-jupiter"``.
+    """
     patterns = []
     trines = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "trine"]
     for i, (a, b) in enumerate(trines):
@@ -406,7 +425,23 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
             has_sq2 = (apex, p2) in squares or (p2, apex) in squares
             if has_sq1 and has_sq2:
                 patterns.append(f"T-Square: {apex.value} apex, {p1.value}-{p2.value}")
+
+    patterns.extend(_detect_yods(aspects))
     return patterns
+
+
+def _detect_yods(aspects: list[Aspect]) -> list[str]:
+    """Find Yods: a sextile whose two planets are each quincunx a shared apex."""
+    sextiles = [(a.planet1, a.planet2) for a in aspects if a.aspect_type == "sextile"]
+    quincunxes = {frozenset((a.planet1, a.planet2)) for a in aspects if a.aspect_type == "quincunx"}
+    yods = []
+    for base1, base2 in sextiles:
+        for apex in Planet:
+            if apex in (base1, base2):
+                continue
+            if frozenset((apex, base1)) in quincunxes and frozenset((apex, base2)) in quincunxes:
+                yods.append(f"Yod: {apex.value} apex, {base1.value}-{base2.value}")
+    return yods
 
 
 def dignity(planet: Planet, sign: ZodiacSign) -> str:
@@ -504,6 +539,11 @@ class AstrologyEngine:
         return results
 
     def chart_to_dict(self, chart: NatalChart) -> dict[str, Any]:
+        # Local import avoids a circular dependency (arabic_parts imports from
+        # this module for its Planet/sign primitives).
+        from fluctara.cosmic.arabic_parts import compute_all_parts
+
+        parts = compute_all_parts(chart.ascendant, chart.positions, chart.houses)
         return {
             "datetime": chart.dt.isoformat(),
             "latitude": chart.latitude,
@@ -536,4 +576,16 @@ class AstrologyEngine:
                 for a in chart.aspects
             ],
             "patterns": chart.patterns,
+            "arabic_parts": [
+                {
+                    "key": part.key,
+                    "name": part.name,
+                    "formula": part.formula,
+                    "longitude": round(part.longitude, 2),
+                    "sign": part.sign.value,
+                    "degree": round(part.degree_in_sign, 2),
+                    "meaning": part.meaning,
+                }
+                for part in parts
+            ],
         }

@@ -107,6 +107,34 @@ def calculate_chart_for_frontend() -> Any:
     return result
 
 
+@router.post("/arabic-parts")
+def arabic_parts(req: ChartRequest) -> Any:
+    """Arabic Parts (Lots) for a birth chart, with day/night sect applied."""
+    from datetime import datetime
+
+    from fluctara.cosmic.arabic_parts import compute_all_parts
+
+    dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
+    chart = _lazy_astro().calculate_chart(dt, req.latitude, req.longitude)
+    parts = compute_all_parts(chart.ascendant, chart.positions, chart.houses)
+    return {
+        "ascendant": round(chart.ascendant, 2),
+        "parts": [
+            {
+                "key": p.key,
+                "name": p.name,
+                "formula": p.formula,
+                "longitude": round(p.longitude, 2),
+                "sign": p.sign.value,
+                "degree": round(p.degree_in_sign, 2),
+                "meaning": p.meaning,
+            }
+            for p in parts
+        ],
+        "disclaimer": _DISCLAIMER,
+    }
+
+
 @router.get("/positions")
 def current_positions() -> Any:
     return {"positions": _lazy_astro().current_positions()}
