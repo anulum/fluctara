@@ -14,9 +14,14 @@ from fluctara.config import (
     DEFAULT_CORS_ORIGINS,
     FluctaraConfig,
     auth_db_path,
+    auth_secret,
     billing_db_path,
+    db_path,
     load_config,
+    log_format_json,
+    log_level,
     mail_db_path,
+    privacy_hmac_key,
     sibling_db_path,
 )
 
@@ -153,3 +158,66 @@ def test_production_mode_requires_explicit_auxiliary_db_paths(
 
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
     assert load_config().mail_db_path == "/var/lib/fluctara/mail.db"
+
+
+# --- Single-read-site field helpers (the os.environ-bypass fix) ------------------
+#
+# Every leaf consumer of these four config-mirrored values now routes through one
+# read site in ``config``. The tests pin both the default (env unset) and the
+# explicit (env set) branch of each helper so the centralisation cannot silently
+# regress to a hard-coded value or a stale default.
+
+
+def test_db_path_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
+    assert db_path() == "fluctara.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
+    assert db_path() == "/var/lib/fluctara/app.db"
+
+
+def test_auth_secret_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_AUTH_SECRET", raising=False)
+    assert auth_secret() is None
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "s3cret")
+    assert auth_secret() == "s3cret"
+
+
+def test_privacy_hmac_key_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    assert privacy_hmac_key() is None
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "hmac-key")
+    assert privacy_hmac_key() == "hmac-key"
+
+
+def test_log_level_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_LOG_LEVEL", raising=False)
+    assert log_level() == "INFO"
+    monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "DEBUG")
+    assert log_level() == "DEBUG"
+
+
+def test_log_format_json_default_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_LOG_FORMAT", raising=False)
+    assert log_format_json() is False
+    monkeypatch.setenv("FLUCTARA_LOG_FORMAT", "console")
+    assert log_format_json() is False
+    monkeypatch.setenv("FLUCTARA_LOG_FORMAT", "json")
+    assert log_format_json() is True
+
+
+def test_load_config_threads_field_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dataclass is populated from the same helpers leaf modules read."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", "/var/lib/fluctara/app.db")
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", "/var/lib/fluctara/auth.db")
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", "/var/lib/fluctara/billing.db")
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", "/var/lib/fluctara/mail.db")
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "cfg-secret")
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "cfg-hmac")
+    monkeypatch.setenv("FLUCTARA_LOG_LEVEL", "WARNING")
+
+    cfg = load_config()
+
+    assert cfg.db_path == db_path()
+    assert cfg.auth_secret == auth_secret() == "cfg-secret"
+    assert cfg.privacy_hmac_key == privacy_hmac_key() == "cfg-hmac"
+    assert cfg.log_level == log_level() == "WARNING"

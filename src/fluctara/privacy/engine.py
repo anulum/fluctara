@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import os
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from fluctara.config import privacy_hmac_key
 
 
 class ConsentPurpose(StrEnum):
@@ -75,7 +76,7 @@ class AuditRecord:
 
 
 def _default_hmac_key() -> bytes:
-    key = os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY", "")
+    key = privacy_hmac_key()
     if key:
         return key.encode()
     return b"fluctara-privacy-default-key-change-in-production"

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from fluctara.logging import configure_logging, get_logger
 
 
@@ -44,3 +46,21 @@ def test_noisy_loggers_silenced():
     configure_logging()
     uv = logging.getLogger("uvicorn.access")
     assert uv.level >= logging.WARNING
+
+
+def test_format_autodetects_json_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With ``json_format=None`` the renderer is taken from FLUCTARA_LOG_FORMAT."""
+    monkeypatch.setenv("FLUCTARA_LOG_FORMAT", "json")
+    # No explicit json_format → config.log_format_json() decides; must not raise.
+    configure_logging(level="INFO")
+    log = get_logger("autodetect.json")
+    log.info("structured")
+    assert logging.getLogger().level == logging.INFO
+
+
+def test_format_autodetects_console_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_LOG_FORMAT", raising=False)
+    configure_logging(level="WARNING")
+    log = get_logger("autodetect.console")
+    log.warning("human readable")
+    assert logging.getLogger().level == logging.WARNING

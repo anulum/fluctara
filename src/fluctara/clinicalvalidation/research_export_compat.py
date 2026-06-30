@@ -13,7 +13,6 @@ import csv
 import hashlib
 import hmac
 import json
-import os
 import tempfile
 import uuid
 import zipfile
@@ -24,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.clinicalvalidation.export import BIDSMetadata
+from fluctara.config import privacy_hmac_key
 
 
 def _now() -> datetime:
@@ -61,7 +61,7 @@ def _stringify_cell(value: Any) -> str:
 
 
 def _default_hmac_key() -> bytes:
-    key = os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY", "")
+    key = privacy_hmac_key()
     if key:
         return key.encode()
     return b"fluctara-research-export-compat-key"

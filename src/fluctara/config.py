@@ -75,6 +75,77 @@ def _production_mode() -> bool:
     return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
 
+def db_path() -> str:
+    """Return the main ORM SQLite path (``FLUCTARA_DB_PATH``, default ``fluctara.db``).
+
+    This is the single read site for the literal application-database path. Auxiliary
+    stores derive their own paths from :func:`sibling_db_path` rather than re-reading
+    the environment, so the database location has one source of truth.
+
+    Returns
+    -------
+    str
+        The configured database path, or ``"fluctara.db"`` when unset.
+    """
+    return os.environ.get("FLUCTARA_DB_PATH", "fluctara.db")
+
+
+def auth_secret() -> str | None:
+    """Return the configured token-signing secret (``FLUCTARA_AUTH_SECRET``).
+
+    This is the single read site for the Bearer/token-signing secret. The
+    process-wide ephemeral fallback used when the variable is unset lives in
+    :func:`fluctara.platform.auth.get_auth_secret`, which delegates here; keeping the
+    environment read in one place stops the config object and the auth layer from
+    drifting onto two different sources.
+
+    Returns
+    -------
+    str or None
+        The configured secret, or ``None`` when unset (dev/test, where the auth
+        layer substitutes a per-process ephemeral secret).
+    """
+    return os.environ.get("FLUCTARA_AUTH_SECRET")
+
+
+def privacy_hmac_key() -> str | None:
+    """Return the configured pseudonymisation HMAC key (``FLUCTARA_PRIVACY_HMAC_KEY``).
+
+    Single read site for the privacy/research-export HMAC key. Each consumer supplies
+    its own non-secret development default when this is unset, so the return type is
+    deliberately ``None`` (key absent) rather than an empty string.
+
+    Returns
+    -------
+    str or None
+        The configured key, or ``None`` when unset.
+    """
+    return os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY")
+
+
+def log_level() -> str:
+    """Return the configured root log-level name (``FLUCTARA_LOG_LEVEL``, default ``INFO``).
+
+    Returns
+    -------
+    str
+        A level name such as ``"DEBUG"``, ``"INFO"``, ``"WARNING"`` or ``"ERROR"``.
+    """
+    return os.environ.get("FLUCTARA_LOG_LEVEL", "INFO")
+
+
+def log_format_json() -> bool:
+    """Return whether structured JSON logging is requested (``FLUCTARA_LOG_FORMAT=json``).
+
+    Returns
+    -------
+    bool
+        ``True`` for JSON output, ``False`` for the human-readable console renderer
+        (the default in development).
+    """
+    return os.environ.get("FLUCTARA_LOG_FORMAT", "console") == "json"
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -126,15 +197,15 @@ def load_config() -> FluctaraConfig:
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
         server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
-        db_path=os.environ.get("FLUCTARA_DB_PATH", "fluctara.db"),
+        db_path=db_path(),
         auth_db_path=auth_db_path(),
         billing_db_path=billing_db_path(),
         mail_db_path=mail_db_path(),
-        log_level=os.environ.get("FLUCTARA_LOG_LEVEL", "INFO"),
+        log_level=log_level(),
         cors_origins=origins or _default_origins(),
-        auth_secret=os.environ.get("FLUCTARA_AUTH_SECRET"),
+        auth_secret=auth_secret(),
         trusted_proxies=proxies,
-        privacy_hmac_key=os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY"),
+        privacy_hmac_key=privacy_hmac_key(),
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
     )

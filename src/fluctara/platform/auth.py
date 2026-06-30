@@ -13,10 +13,11 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import secrets
 import time
 from typing import Any
+
+from fluctara.config import auth_secret as _configured_auth_secret
 
 _EPHEMERAL_SECRET: str | None = None
 
@@ -31,7 +32,7 @@ def get_auth_secret() -> str:
     (where tokens simply do not survive a restart).
     """
     global _EPHEMERAL_SECRET
-    env = os.environ.get("FLUCTARA_AUTH_SECRET")
+    env = _configured_auth_secret()
     if env:
         return env
     if _EPHEMERAL_SECRET is None:

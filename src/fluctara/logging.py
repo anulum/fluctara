@@ -16,11 +16,12 @@ JSON format in production (FLUCTARA_LOG_FORMAT=json), console format in dev.
 from __future__ import annotations
 
 import logging
-import os
 import sys
 from typing import cast
 
 import structlog
+
+from fluctara.config import log_format_json
 
 
 def configure_logging(
@@ -35,7 +36,7 @@ def configure_logging(
             FLUCTARA_LOG_FORMAT env var (default: console for dev).
     """
     if json_format is None:
-        json_format = os.environ.get("FLUCTARA_LOG_FORMAT", "console") == "json"
+        json_format = log_format_json()
 
     log_level = getattr(logging, level.upper(), logging.INFO)
 

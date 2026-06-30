@@ -12,6 +12,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+from fluctara.clinicalvalidation.research_export_compat import _default_hmac_key
+
 
 def test_research_export_lists_and_consent_flow(client):
     formats = client.get("/api/v2/research-export/formats")
@@ -207,3 +211,13 @@ def test_research_export_json_bids_and_audit_flow(client):
     assert entries
     assert entries[-1]["action"] == "export_data"
     assert entries[-1]["export_format"] == "bids"
+
+
+def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "compat-privacy-key")
+    assert _default_hmac_key() == b"compat-privacy-key"
+
+
+def test_default_hmac_key_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    assert _default_hmac_key() == b"fluctara-research-export-compat-key"

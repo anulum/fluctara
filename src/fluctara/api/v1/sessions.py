@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,13 +29,10 @@ _store: SessionStore | None = None
 def get_store() -> SessionStore:
     global _store
     if _store is None:
-        from pathlib import Path
-
+        from fluctara.config import sibling_db_path
         from fluctara.db.sessions import SessionStore
 
-        base_db = os.environ.get("FLUCTARA_DB_PATH", ":memory:")
-        db_path = ":memory:" if base_db == ":memory:" else str(Path(base_db).parent / "sessions.db")
-        _store = SessionStore(db_path=db_path)
+        _store = SessionStore(db_path=sibling_db_path("sessions.db"))
     return _store
 
 

@@ -8,11 +8,28 @@
 
 from __future__ import annotations
 
-from fluctara.privacy.engine import AnonymizationLevel, PrivacyEngine, _hmac_pseudonymize
+import pytest
+
+from fluctara.privacy.engine import (
+    AnonymizationLevel,
+    PrivacyEngine,
+    _default_hmac_key,
+    _hmac_pseudonymize,
+)
 
 
 def _eng():
     return PrivacyEngine()
+
+
+def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "prod-privacy-key")
+    assert _default_hmac_key() == b"prod-privacy-key"
+
+
+def test_default_hmac_key_falls_back_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
+    assert _default_hmac_key() == b"fluctara-privacy-default-key-change-in-production"
 
 
 def test_record_consent():

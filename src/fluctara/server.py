@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
+from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
@@ -58,7 +59,7 @@ class _AuthSecretProxy:
 _AUTH_SECRET = cast(str, _AuthSecretProxy())
 
 
-if not os.environ.get("FLUCTARA_AUTH_SECRET"):
+if not _configured_auth_secret():
     import warnings
 
     warnings.warn(
@@ -79,8 +80,9 @@ def _int_env(name: str, default: int) -> int:
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     from fluctara.logging import configure_logging
 
-    configure_logging()
     cfg = load_config()
+    # Honour the configured level (FLUCTARA_LOG_LEVEL) instead of the hard default.
+    configure_logging(level=cfg.log_level)
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
