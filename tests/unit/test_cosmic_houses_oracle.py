@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Cosmic Houses Oracle
+"""Validate the Ascendant and Midheaven against Swiss Ephemeris.
+
+The analytical angles were silently 180° wrong — ``_ascendant`` returned the
+Descendant — which corrupted house cusp 1/7, the whole-sign/equal house rings,
+and every Arabic Part that uses the Ascendant. Swiss Ephemeris (``swe.houses``)
+is the reference implementation; these tests pin both the Rust and the pure-Python
+paths to it across diverse latitudes/epochs, and a dependency-free regression
+guard fixes a known-correct value so the 180° flip cannot return unnoticed.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from fluctara.cosmic import astrology as A
+
+swe = pytest.importorskip("swisseph")
+
+# (year, month, day, ut_hour, latitude, longitude) — N/S hemisphere, equator, poles-ish.
+_CHARTS = [
+    (1990, 5, 15, 14.5, 47.0, 8.0),
+    (2000, 1, 1, 0.0, 51.5, 0.0),
+    (1985, 7, 4, 18.25, -33.87, 151.21),
+    (2023, 12, 21, 6.0, 40.71, -74.01),
+    (1970, 3, 21, 12.0, 0.0, 0.0),
+    (2010, 9, 9, 23.0, 35.68, 139.69),
+]
+# Tolerance: Fluctara uses fixed mean obliquity (23.4393°); Swiss Ephemeris uses
+# true obliquity + nutation, a sub-0.01° difference in the angles.
+_TOL = 0.05
+
+
+@pytest.mark.parametrize("chart", _CHARTS)
+def test_ascendant_and_mc_match_swisseph_rust_path(
+    chart: tuple[int, int, int, float, float, float],
+) -> None:
+    year, month, day, hour, lat, lon = chart
+    dt = datetime(year, month, day, int(hour), int((hour % 1) * 60))
+    lst = A._local_sidereal_time(dt, lon)
+    asc = A._ascendant(lst, lat, A._julian_day(dt), lon)  # jd>0 → Rust path in prod
+    mc = A._midheaven(lst)
+    _cusps, ascmc = swe.houses(swe.julday(year, month, day, hour), lat, lon, b"P")
+    assert abs((asc - ascmc[0] + 180) % 360 - 180) < _TOL
+    assert abs((mc - ascmc[1] + 180) % 360 - 180) < _TOL
+
+
+@pytest.mark.parametrize("chart", _CHARTS)
+def test_ascendant_match_swisseph_python_fallback(
+    chart: tuple[int, int, int, float, float, float],
+) -> None:
+    year, month, day, hour, lat, lon = chart
+    dt = datetime(year, month, day, int(hour), int((hour % 1) * 60))
+    lst = A._local_sidereal_time(dt, lon)
+    asc = A._ascendant(lst, lat, 0.0, lon)  # jd=0 → pure-Python path
+    _cusps, ascmc = swe.houses(swe.julday(year, month, day, hour), lat, lon, b"P")
+    assert abs((asc - ascmc[0] + 180) % 360 - 180) < _TOL
+
+
+def test_ascendant_regression_not_flipped() -> None:
+    """Dependency-free guard: the 1990 reference Ascendant is ~186.4°, not ~6.4°."""
+    dt = datetime(1990, 5, 15, 14, 30)
+    lst = A._local_sidereal_time(dt, 8.0)
+    asc = A._ascendant(lst, 47.0, 0.0, 8.0)  # Python path
+    assert abs((asc - 186.37 + 180) % 360 - 180) < 0.1
+    # The old bug returned the Descendant (~6.4°); make sure that never returns.
+    assert abs((asc - 6.36 + 180) % 360 - 180) > 90.0

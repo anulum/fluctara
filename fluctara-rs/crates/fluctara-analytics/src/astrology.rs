@@ -180,8 +180,12 @@ pub fn ascendant(jd: f64, longitude_deg: f64, latitude_deg: f64) -> f64 {
     let lst_rad = (lst * 15.0).to_radians();
     let lat_rad = latitude_deg.to_radians();
     let obl_rad = OBLIQUITY.to_radians();
-    ((-lst_rad.cos())
-        .atan2(lst_rad.sin() * obl_rad.cos() + lat_rad.tan() * obl_rad.sin())
+    // atan2(cos, -(…)) places the ascendant on the eastern (rising) horizon; the
+    // earlier atan2(-cos, +(…)) returned the descendant (180° away), confirmed
+    // against Swiss Ephemeris `swe.houses`.
+    (lst_rad
+        .cos()
+        .atan2(-(lst_rad.sin() * obl_rad.cos() + lat_rad.tan() * obl_rad.sin()))
         .to_degrees()
         + 360.0)
         % 360.0

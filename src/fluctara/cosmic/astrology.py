@@ -311,11 +311,14 @@ def _ascendant(lst_h: float, lat: float, jd: float = 0.0, lon: float = 0.0) -> f
     lst = math.radians(lst_h * 15)
     la = math.radians(lat)
     obl = math.radians(23.4393)
+    # atan2(cos, -(…)) places the ascendant on the eastern (rising) horizon; the
+    # earlier atan2(-cos, +(…)) returned the point 180° away (the descendant),
+    # confirmed against Swiss Ephemeris `swe.houses`.
     return (
         math.degrees(
             math.atan2(
-                -math.cos(lst),
-                math.sin(lst) * math.cos(obl) + math.tan(la) * math.sin(obl),
+                math.cos(lst),
+                -(math.sin(lst) * math.cos(obl) + math.tan(la) * math.sin(obl)),
             )
         )
         % 360

@@ -65,6 +65,7 @@ dev = [
     "ruff>=0.15.10",
     "mypy>=1.13.0",
     "httpx>=0.28.0",
+    "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 docs = [
     "sphinx>=8.0",
