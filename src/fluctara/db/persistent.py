@@ -16,6 +16,8 @@ CLI usage work without a database.
 from __future__ import annotations
 
 import json
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -45,6 +47,17 @@ class PersistentEngineMixin:
     """
 
     _engine_name: str = "unknown"
+
+    # Bounded lock striping for atomic read-modify-write. The array is a class
+    # attribute so every engine instance (one is built per request) shares the
+    # same locks within the process; the key includes ``_engine_name`` so the
+    # gamification and community engines do not collide on identifiers. Distinct
+    # keys may share a stripe (harmless extra serialisation), but a given key
+    # always maps to one lock, which is what serialises its mutations.
+    _MUTATION_STRIPES: int = 64
+    _mutation_locks: tuple[threading.Lock, ...] = tuple(
+        threading.Lock() for _ in range(_MUTATION_STRIPES)
+    )
 
     def _init_persistent(self, db: Session | None = None) -> None:
         self._db: Session | None = db
@@ -106,6 +119,127 @@ class PersistentEngineMixin:
         else:
             key = f"{entity_type}:{entity_id}"
             self._mem[key] = data
+
+    def _key_lock(self, entity_type: str, entity_id: str) -> threading.Lock:
+        """Return the stripe lock guarding one entity key.
+
+        Parameters
+        ----------
+        entity_type, entity_id:
+            Together with ``_engine_name`` they identify the entity; the same
+            triple always maps to the same lock so its mutations serialise.
+
+        Returns
+        -------
+        threading.Lock
+            One of the fixed :data:`_MUTATION_STRIPES` process-wide locks.
+        """
+        name = f"{self._engine_name}:{entity_type}:{entity_id}"
+        return self._mutation_locks[hash(name) % self._MUTATION_STRIPES]
+
+    def _authoritative_load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
+        """Load an entity bypassing the session's identity-map cache.
+
+        Inside a read-modify-write the prior :meth:`_store` commits via a Core
+        upsert that does not refresh the ORM identity map, and the session keeps
+        objects unexpired after commit. Expiring first forces the query to read
+        the committed truth, so a reused session cannot mutate a stale copy and
+        lose a concurrent writer's increment.
+        """
+        if self._db is not None:
+            self._db.expire_all()
+        return self._load(entity_type, entity_id)
+
+    def _store_if_absent(
+        self,
+        entity_type: str,
+        entity_id: str,
+        data: dict[str, Any],
+        user_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Return the stored entity, inserting ``data`` only when none exists.
+
+        Get-or-create that never clobbers a concurrently created row: the
+        check-and-insert runs under the per-key lock, so a reader racing an
+        ``add_xp`` cannot overwrite the incremented record with a default.
+
+        Parameters
+        ----------
+        entity_type, entity_id:
+            Identify the entity within this engine.
+        data:
+            Initial state used only when the entity is absent.
+        user_id:
+            Owner forwarded to :meth:`_store` on insert.
+
+        Returns
+        -------
+        dict
+            The pre-existing entity, or ``data`` when it was just inserted.
+        """
+        with self._key_lock(entity_type, entity_id):
+            existing = self._authoritative_load(entity_type, entity_id)
+            if existing is not None:
+                return existing
+            self._store(entity_type, entity_id, data, user_id=user_id)
+            return data
+
+    def _mutate(
+        self,
+        entity_type: str,
+        entity_id: str,
+        mutate: Callable[[dict[str, Any]], dict[str, Any] | None],
+        *,
+        user_id: str | None = None,
+        create_default: Callable[[], dict[str, Any]] | None = None,
+    ) -> dict[str, Any] | None:
+        """Atomically read-modify-write one entity, serialised per key.
+
+        A separate :meth:`_load` then :meth:`_store` is lost-update prone: two
+        callers can both read the same state, mutate independently, and the
+        second write silently discards the first. ``_mutate`` closes that
+        window by loading, applying ``mutate`` and persisting the result while
+        holding the per-key lock, so concurrent callers on the same
+        ``(engine, entity_type, entity_id)`` are serialised and every increment
+        survives.
+
+        The ``mutate`` callback must not call back into ``_mutate`` (the stripe
+        lock is non-reentrant); all current callers are pure dict updates.
+
+        Parameters
+        ----------
+        entity_type, entity_id:
+            Identify the entity within this engine.
+        mutate:
+            Callback receiving the current entity (in-place mutation is fine).
+            It returns the mapping to persist, or ``None`` to abort without
+            writing — used to reject an operation based on live state, e.g. a
+            full group session or a wrong host.
+        user_id:
+            Owner forwarded to :meth:`_store`; ``None`` preserves the stored
+            owner via the upsert coalesce.
+        create_default:
+            Builds the initial entity when none exists. When omitted and the
+            entity is absent, ``_mutate`` returns ``None`` without calling
+            ``mutate`` (the not-found contract of the mutating lookups).
+
+        Returns
+        -------
+        dict or None
+            The persisted entity, or ``None`` when the entity was absent with
+            no default, or ``mutate`` aborted.
+        """
+        with self._key_lock(entity_type, entity_id):
+            current = self._authoritative_load(entity_type, entity_id)
+            if current is None:
+                if create_default is None:
+                    return None
+                current = create_default()
+            updated = mutate(current)
+            if updated is None:
+                return None
+            self._store(entity_type, entity_id, updated, user_id=user_id)
+            return updated
 
     def _load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         """Load an entity by type and ID."""

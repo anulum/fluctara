@@ -25,10 +25,21 @@ def init_db(db_url: str = "sqlite:///fluctara.db") -> None:
         connect_args["check_same_thread"] = False
     _engine = create_engine(db_url, connect_args=connect_args, echo=False)
     if db_url.startswith("sqlite"):
+        # WAL keeps readers from blocking the single writer; busy_timeout makes a
+        # writer wait rather than fail with SQLITE_BUSY when another connection
+        # holds the write lock — concurrent mutations on different entities run on
+        # separate connections, so without it they would error under load. WAL is
+        # a no-op for an in-memory database, so it is only requested for files.
+        use_wal = ":memory:" not in db_url
 
         @event.listens_for(_engine, "connect")
-        def _enable_fk(dbapi_conn: Any, _connection_record: Any) -> None:
-            dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        def _sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
+            cursor = dbapi_conn.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            if use_wal:
+                cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.close()
 
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
 

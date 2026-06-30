@@ -49,12 +49,13 @@ class ORMCommunityEngine(PersistentEngineMixin):
         return self._load("profile", user_id)
 
     def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
-        p = self._load("profile", user_id)
-        if not p:
-            return None
-        p.update(updates)
-        self._store("profile", user_id, p, user_id=user_id)
-        return p
+        """Atomically merge ``updates`` into the profile; ``None`` if absent."""
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            p.update(updates)
+            return p
+
+        return self._mutate("profile", user_id, _apply, user_id=user_id)
 
     def follow_user(self, follower_id: str, target_id: str) -> dict[str, Any]:
         key = f"{follower_id}_{target_id}"
@@ -72,12 +73,13 @@ class ORMCommunityEngine(PersistentEngineMixin):
         return {"status": "unfollowed"}
 
     def award_badge(self, user_id: str, badge: str) -> dict[str, Any] | None:
-        p = self._load("profile", user_id)
-        if not p:
-            return None
-        p.setdefault("badges", []).append(badge)
-        self._store("profile", user_id, p, user_id=user_id)
-        return p
+        """Atomically append ``badge`` to the profile; ``None`` if absent."""
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            p.setdefault("badges", []).append(badge)
+            return p
+
+        return self._mutate("profile", user_id, _apply, user_id=user_id)
 
     def get_experts(self) -> list[dict[str, Any]]:
         profiles = self._list_entities("profile", limit=100)
@@ -127,32 +129,39 @@ class ORMCommunityEngine(PersistentEngineMixin):
         return self._load("shared_protocol", protocol_id)
 
     def download_protocol(self, protocol_id: str, user_id: str) -> dict[str, Any] | None:
-        p = self._load("shared_protocol", protocol_id)
-        if not p:
-            return None
-        p["downloads"] = p.get("downloads", 0) + 1
-        self._store("shared_protocol", protocol_id, p)
-        return p
+        """Atomically bump the download counter; ``None`` if the protocol is absent."""
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            p["downloads"] = p.get("downloads", 0) + 1
+            return p
+
+        return self._mutate("shared_protocol", protocol_id, _apply)
 
     def like_protocol(self, protocol_id: str) -> dict[str, Any] | None:
-        p = self._load("shared_protocol", protocol_id)
-        if not p:
-            return None
-        p["likes"] = p.get("likes", 0) + 1
-        self._store("shared_protocol", protocol_id, p)
-        return p
+        """Atomically bump the like counter; ``None`` if the protocol is absent."""
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            p["likes"] = p.get("likes", 0) + 1
+            return p
+
+        return self._mutate("shared_protocol", protocol_id, _apply)
 
     def rate_protocol(self, protocol_id: str, rating: float) -> dict[str, Any] | None:
-        p = self._load("shared_protocol", protocol_id)
-        if not p:
-            return None
-        cnt = p.get("rating_count", 0)
-        avg = p.get("rating", 0.0)
-        new_cnt = cnt + 1
-        p["rating"] = (avg * cnt + rating) / new_cnt
-        p["rating_count"] = new_cnt
-        self._store("shared_protocol", protocol_id, p)
-        return p
+        """Atomically fold ``rating`` into the running average; ``None`` if absent.
+
+        Computing the new mean and count under the per-key lock keeps the
+        derived average consistent when ratings arrive concurrently.
+        """
+
+        def _apply(p: dict[str, Any]) -> dict[str, Any]:
+            cnt = p.get("rating_count", 0)
+            avg = p.get("rating", 0.0)
+            new_cnt = cnt + 1
+            p["rating"] = (avg * cnt + rating) / new_cnt
+            p["rating_count"] = new_cnt
+            return p
+
+        return self._mutate("shared_protocol", protocol_id, _apply)
 
     def get_user_library(self, user_id: str) -> list[dict[str, Any]]:
         return self._list_entities("shared_protocol", user_id=user_id, limit=100)
@@ -182,46 +191,69 @@ class ORMCommunityEngine(PersistentEngineMixin):
         return rec
 
     def join_group_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
-        s = self._load("group_session", session_id)
-        if not s or s.get("status") not in ("waiting", "scheduled"):
-            return None
-        if user_id not in s["participants"]:
-            s["participants"].append(user_id)
-        self._store("group_session", session_id, s)
-        return s
+        """Atomically add a participant, rejecting closed or full sessions.
+
+        Returns ``None`` when the session is absent, not accepting joins
+        (status outside waiting/scheduled), or already at ``max_participants``.
+        The capacity check and the append happen under one lock, so concurrent
+        joins cannot push the roster past its limit. Re-joining an existing
+        member is idempotent and never blocked by capacity.
+        """
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if s.get("status") not in ("waiting", "scheduled"):
+                return None
+            participants = s.setdefault("participants", [])
+            if user_id not in participants:
+                if len(participants) >= s.get("max_participants", 10):
+                    return None
+                participants.append(user_id)
+            return s
+
+        return self._mutate("group_session", session_id, _apply)
 
     def leave_group_session(self, session_id: str, user_id: str) -> dict[str, Any] | None:
-        s = self._load("group_session", session_id)
-        if not s:
-            return None
-        if user_id in s["participants"]:
-            s["participants"].remove(user_id)
-        self._store("group_session", session_id, s)
-        return s
+        """Atomically remove a participant; ``None`` if the session is absent."""
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any]:
+            participants = s.setdefault("participants", [])
+            if user_id in participants:
+                participants.remove(user_id)
+            return s
+
+        return self._mutate("group_session", session_id, _apply)
 
     def start_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
-        s = self._load("group_session", session_id)
-        if not s or s.get("host_id") != host_id:
-            return None
-        s["status"] = "active"
-        self._store("group_session", session_id, s)
-        return s
+        """Atomically mark the session active; ``None`` if absent or wrong host."""
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if s.get("host_id") != host_id:
+                return None
+            s["status"] = "active"
+            return s
+
+        return self._mutate("group_session", session_id, _apply)
 
     def end_group_session(self, session_id: str, host_id: str) -> dict[str, Any] | None:
-        s = self._load("group_session", session_id)
-        if not s or s.get("host_id") != host_id:
-            return None
-        s["status"] = "ended"
-        s["ended_at"] = datetime.now(UTC).isoformat()
-        self._store("group_session", session_id, s)
-        return s
+        """Atomically mark the session ended; ``None`` if absent or wrong host."""
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if s.get("host_id") != host_id:
+                return None
+            s["status"] = "ended"
+            s["ended_at"] = datetime.now(UTC).isoformat()
+            return s
+
+        return self._mutate("group_session", session_id, _apply)
 
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
     ) -> dict[str, Any] | None:
-        s = self._load("group_session", session_id)
-        if not s:
-            return None
+        """Atomically append a chat message; ``None`` if the session is absent.
+
+        Appending under the per-key lock guarantees concurrent messages all
+        land instead of overwriting one another's transcript.
+        """
         msg = {
             "message_id": uuid.uuid4().hex[:16],
             "user_id": user_id,
@@ -229,9 +261,13 @@ class ORMCommunityEngine(PersistentEngineMixin):
             "content": content,
             "sent_at": datetime.now(UTC).isoformat(),
         }
-        s.setdefault("messages", []).append(msg)
-        self._store("group_session", session_id, s)
-        return msg
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any]:
+            s.setdefault("messages", []).append(msg)
+            return s
+
+        result = self._mutate("group_session", session_id, _apply)
+        return msg if result is not None else None
 
     def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
         s = self._load("group_session", session_id)
@@ -269,24 +305,27 @@ class ORMCommunityEngine(PersistentEngineMixin):
         return rec
 
     def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any] | None:
-        c = self._load("challenge", challenge_id)
-        if not c:
-            return None
-        if user_id not in c["participants"]:
-            c["participants"].append(user_id)
-        self._store("challenge", challenge_id, c)
-        return c
+        """Atomically add ``user_id`` to the challenge participants (idempotent)."""
+
+        def _apply(c: dict[str, Any]) -> dict[str, Any]:
+            participants = c.setdefault("participants", [])
+            if user_id not in participants:
+                participants.append(user_id)
+            return c
+
+        return self._mutate("challenge", challenge_id, _apply)
 
     def update_progress(
         self, challenge_id: str, user_id: str, value: float
     ) -> dict[str, Any] | None:
-        c = self._load("challenge", challenge_id)
-        if not c:
-            return None
-        progress = c.setdefault("progress", {})
-        progress[user_id] = progress.get(user_id, 0) + value
-        self._store("challenge", challenge_id, c)
-        return c
+        """Atomically add ``value`` to the user's per-challenge progress counter."""
+
+        def _apply(c: dict[str, Any]) -> dict[str, Any]:
+            progress = c.setdefault("progress", {})
+            progress[user_id] = progress.get(user_id, 0) + value
+            return c
+
+        return self._mutate("challenge", challenge_id, _apply)
 
     def get_active_challenges(self) -> list[dict[str, Any]]:
         all_c = self._list_entities("challenge", limit=200)

@@ -17,11 +17,16 @@ PersistentEngineMixin.
 
 from __future__ import annotations
 
+import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
@@ -35,6 +40,45 @@ def _db() -> Session:
 
 def _engine() -> ORMGamificationEngine:
     return ORMGamificationEngine(db=_db())
+
+
+def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
+    """WAL file-backed session factory for multi-threaded engine instances."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'gam.db'}",
+        connect_args={"check_same_thread": False},
+        poolclass=NullPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _pragmas(dbapi_conn: Any, _record: Any) -> None:
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
+        cur.close()
+
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)
+
+
+def _run_concurrently(workers: int, work: Callable[[int], None]) -> None:
+    """Release ``workers`` threads from a shared barrier to maximise contention."""
+    barrier = threading.Barrier(workers)
+    errors: list[BaseException] = []
+
+    def runner(index: int) -> None:
+        barrier.wait()
+        try:
+            work(index)
+        except BaseException as exc:  # noqa: BLE001 — surfaced via assertion
+            errors.append(exc)
+
+    threads = [threading.Thread(target=runner, args=(i,)) for i in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors, errors
 
 
 class TestORMGamificationProgress:
@@ -157,6 +201,63 @@ class TestORMGamificationLeaderboard:
         result = eng.purchase("u1", "item1", 100)
         assert result["purchased"] is True
         assert result["unlock_id"] == "item1"
+
+
+class TestORMGamificationConcurrency:
+    """Concurrent awards on the persistent path must not lose increments."""
+
+    def test_concurrent_add_xp_keeps_every_increment(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        workers, awards, step = 16, 20, 10
+
+        def work(_i: int) -> None:
+            eng = ORMGamificationEngine(db=maker())
+            for _ in range(awards):
+                eng.add_xp("u1", step)
+
+        _run_concurrently(workers, work)
+        final = ORMGamificationEngine(db=maker()).get_progress("u1")
+        assert final["xp"] == workers * awards * step
+        assert final["level"] == 1 + final["xp"] // 1000
+
+    def test_concurrent_streak_tracks_exact_count(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        workers, bumps = 12, 15
+
+        def work(_i: int) -> None:
+            eng = ORMGamificationEngine(db=maker())
+            for _ in range(bumps):
+                eng.update_streak("u1")
+
+        _run_concurrently(workers, work)
+        final = ORMGamificationEngine(db=maker()).get_progress("u1")
+        assert final["streak_days"] == workers * bumps
+        assert final["streak_best"] == workers * bumps
+
+    def test_concurrent_join_collects_all_participants(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        cid = ORMGamificationEngine(db=maker()).create_challenge({"name": "C"})["challenge_id"]
+
+        def work(i: int) -> None:
+            ORMGamificationEngine(db=maker()).join_challenge(cid, f"u{i}")
+
+        _run_concurrently(20, work)
+        participants = ORMGamificationEngine(db=maker()).get_challenge(cid)["participants"]
+        assert sorted(participants) == sorted(f"u{i}" for i in range(20))
+
+    def test_concurrent_challenge_progress_sums_exactly(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        cid = ORMGamificationEngine(db=maker()).create_challenge({"name": "C"})["challenge_id"]
+        workers, steps = 10, 10
+
+        def work(_i: int) -> None:
+            eng = ORMGamificationEngine(db=maker())
+            for _ in range(steps):
+                eng.update_challenge_progress(cid, "u1", 1.0)
+
+        _run_concurrently(workers, work)
+        progress = ORMGamificationEngine(db=maker()).get_challenge(cid)["progress"]
+        assert progress["u1"] == float(workers * steps)
 
 
 class TestORMGamificationPerformance:

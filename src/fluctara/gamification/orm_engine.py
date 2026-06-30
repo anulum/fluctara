@@ -28,11 +28,9 @@ class ORMGamificationEngine(PersistentEngineMixin):
 
     # --- Progression ---
 
-    def get_progress(self, user_id: str) -> dict[str, Any]:
-        existing = self._load("progress", user_id)
-        if existing:
-            return existing
-        data = {
+    def _default_progress(self, user_id: str) -> dict[str, Any]:
+        """Build a fresh progression record for ``user_id`` (all counters zero)."""
+        return {
             "user_id": user_id,
             "xp": 0,
             "level": 1,
@@ -43,33 +41,77 @@ class ORMGamificationEngine(PersistentEngineMixin):
             "skill_nodes_unlocked": [],
             "updated_at": datetime.now(UTC).isoformat(),
         }
-        self._store("progress", user_id, data, user_id=user_id)
-        return data
+
+    def get_progress(self, user_id: str) -> dict[str, Any]:
+        """Return the user's progression, creating a zeroed record on first access.
+
+        The get-or-create runs through :meth:`_store_if_absent` so a read racing
+        a concurrent XP award cannot overwrite the awarded record with defaults.
+        """
+        return self._store_if_absent(
+            "progress", user_id, self._default_progress(user_id), user_id=user_id
+        )
 
     def add_xp(self, user_id: str, amount: int) -> dict[str, Any]:
-        progress = self.get_progress(user_id)
-        progress["xp"] = progress.get("xp", 0) + amount
-        progress["level"] = 1 + progress["xp"] // 1000
-        progress["updated_at"] = datetime.now(UTC).isoformat()
-        self._store("progress", user_id, progress, user_id=user_id)
-        return progress
+        """Atomically add ``amount`` XP and recompute the derived level.
+
+        Concurrent awards are serialised per user, so no increment is lost; the
+        level is recomputed from the post-increment total as ``1 + xp // 1000``.
+        """
+
+        def _apply(progress: dict[str, Any]) -> dict[str, Any]:
+            progress["xp"] = progress.get("xp", 0) + amount
+            progress["level"] = 1 + progress["xp"] // 1000
+            progress["updated_at"] = datetime.now(UTC).isoformat()
+            return progress
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        assert result is not None  # create_default guarantees a record
+        return result
 
     def add_coins(self, user_id: str, amount: int) -> dict[str, Any]:
-        progress = self.get_progress(user_id)
-        progress["coins"] = progress.get("coins", 0) + amount
-        progress["updated_at"] = datetime.now(UTC).isoformat()
-        self._store("progress", user_id, progress, user_id=user_id)
-        return progress
+        """Atomically add ``amount`` coins, serialised per user to avoid lost updates."""
+
+        def _apply(progress: dict[str, Any]) -> dict[str, Any]:
+            progress["coins"] = progress.get("coins", 0) + amount
+            progress["updated_at"] = datetime.now(UTC).isoformat()
+            return progress
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        assert result is not None
+        return result
 
     def update_streak(self, user_id: str) -> dict[str, Any]:
-        progress = self.get_progress(user_id)
-        progress["streak_days"] = progress.get("streak_days", 0) + 1
-        best = progress.get("streak_best", 0)
-        if progress["streak_days"] > best:
-            progress["streak_best"] = progress["streak_days"]
-        progress["updated_at"] = datetime.now(UTC).isoformat()
-        self._store("progress", user_id, progress, user_id=user_id)
-        return progress
+        """Atomically extend the daily streak by one and track the best ever reached."""
+
+        def _apply(progress: dict[str, Any]) -> dict[str, Any]:
+            progress["streak_days"] = progress.get("streak_days", 0) + 1
+            if progress["streak_days"] > progress.get("streak_best", 0):
+                progress["streak_best"] = progress["streak_days"]
+            progress["updated_at"] = datetime.now(UTC).isoformat()
+            return progress
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_progress(user_id),
+        )
+        assert result is not None
+        return result
 
     # --- Achievements ---
 
@@ -104,12 +146,28 @@ class ORMGamificationEngine(PersistentEngineMixin):
         return []
 
     def unlock_node(self, user_id: str, node_id: str, progress: dict[str, Any]) -> dict[str, Any]:
-        unlocked = progress.get("skill_nodes_unlocked", [])
-        if node_id not in unlocked:
-            unlocked.append(node_id)
-        progress["skill_nodes_unlocked"] = unlocked
-        self._store("progress", user_id, progress, user_id=user_id)
-        return {"unlocked": node_id, "progress": progress}
+        """Unlock ``node_id`` on the user's authoritative progression record.
+
+        The caller-supplied ``progress`` only seeds the record if none is stored
+        yet; the unlock itself reloads and mutates the live record atomically, so
+        a concurrent unlock cannot drop a node. Re-unlocking is idempotent.
+        """
+
+        def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            unlocked = record.setdefault("skill_nodes_unlocked", [])
+            if node_id not in unlocked:
+                unlocked.append(node_id)
+            return record
+
+        result = self._mutate(
+            "progress",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: progress or self._default_progress(user_id),
+        )
+        assert result is not None
+        return {"unlocked": node_id, "progress": result}
 
     # --- Challenges ---
 
@@ -132,24 +190,33 @@ class ORMGamificationEngine(PersistentEngineMixin):
         return rec
 
     def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any]:
-        c = self._load("challenge", challenge_id)
-        if not c:
+        """Atomically add ``user_id`` to a challenge's participants (idempotent)."""
+
+        def _apply(c: dict[str, Any]) -> dict[str, Any]:
+            participants = c.setdefault("participants", [])
+            if user_id not in participants:
+                participants.append(user_id)
+            return c
+
+        result = self._mutate("challenge", challenge_id, _apply)
+        if result is None:
             raise KeyError("Challenge not found")
-        if user_id not in c.get("participants", []):
-            c.setdefault("participants", []).append(user_id)
-        self._store("challenge", challenge_id, c)
-        return c
+        return result
 
     def update_challenge_progress(
         self, challenge_id: str, user_id: str, value: float
     ) -> dict[str, Any]:
-        c = self._load("challenge", challenge_id)
-        if not c:
+        """Atomically add ``value`` to the user's per-challenge progress counter."""
+
+        def _apply(c: dict[str, Any]) -> dict[str, Any]:
+            progress = c.setdefault("progress", {})
+            progress[user_id] = progress.get(user_id, 0) + value
+            return c
+
+        result = self._mutate("challenge", challenge_id, _apply)
+        if result is None:
             raise KeyError("Challenge not found")
-        progress = c.setdefault("progress", {})
-        progress[user_id] = progress.get(user_id, 0) + value
-        self._store("challenge", challenge_id, c)
-        return c
+        return result
 
     def list_active_challenges(self) -> list[dict[str, Any]]:
         all_c = self._list_entities("challenge", limit=200)

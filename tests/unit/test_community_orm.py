@@ -17,10 +17,15 @@ runs against a fresh in-memory SQLite database via the PersistentEngineMixin.
 
 from __future__ import annotations
 
+import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from fluctara.community.orm_engine import ORMCommunityEngine
 from fluctara.db.models import Base
@@ -34,6 +39,45 @@ def _db() -> Session:
 
 def _engine() -> ORMCommunityEngine:
     return ORMCommunityEngine(db=_db())
+
+
+def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
+    """WAL file-backed session factory for multi-threaded engine instances."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'comm.db'}",
+        connect_args={"check_same_thread": False},
+        poolclass=NullPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _pragmas(dbapi_conn: Any, _record: Any) -> None:
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
+        cur.close()
+
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)
+
+
+def _run_concurrently(workers: int, work: Callable[[int], None]) -> None:
+    """Release ``workers`` threads from a shared barrier to maximise contention."""
+    barrier = threading.Barrier(workers)
+    errors: list[BaseException] = []
+
+    def runner(index: int) -> None:
+        barrier.wait()
+        try:
+            work(index)
+        except BaseException as exc:  # noqa: BLE001 — surfaced via assertion
+            errors.append(exc)
+
+    threads = [threading.Thread(target=runner, args=(i,)) for i in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors, errors
 
 
 class TestORMCommunityProfiles:
@@ -161,6 +205,74 @@ class TestORMCommunityChallenges:
         eng = _engine()
         assert eng.join_challenge("bad", "u") is None
         assert eng.update_progress("bad", "u", 1) is None
+
+
+class TestORMCommunityCapacity:
+    """Group-session joins respect ``max_participants``."""
+
+    def test_join_rejected_when_full(self) -> None:
+        eng = _engine()
+        s = eng.create_group_session("host", "Host", {"title": "T", "max_participants": 2})
+        sid = s["session_id"]
+        # Host already occupies one of the two seats.
+        assert eng.join_group_session(sid, "u2")["participants"] == ["host", "u2"]
+        assert eng.join_group_session(sid, "u3") is None
+        assert "u3" not in eng._load("group_session", sid)["participants"]
+
+    def test_existing_member_rejoin_not_capacity_blocked(self) -> None:
+        eng = _engine()
+        s = eng.create_group_session("host", "Host", {"title": "T", "max_participants": 1})
+        # The single seat is the host's; a re-join by the host stays idempotent.
+        rejoined = eng.join_group_session(s["session_id"], "host")
+        assert rejoined["participants"] == ["host"]
+
+
+class TestORMCommunityConcurrency:
+    """Concurrent mutations on the persistent path lose neither state nor seats."""
+
+    def test_capacity_holds_under_concurrent_joins(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        cap = 5
+        sid = ORMCommunityEngine(db=maker()).create_group_session(
+            "host", "Host", {"title": "T", "max_participants": cap}
+        )["session_id"]
+
+        def work(i: int) -> None:
+            ORMCommunityEngine(db=maker()).join_group_session(sid, f"u{i}")
+
+        _run_concurrently(20, work)
+        participants = ORMCommunityEngine(db=maker())._load("group_session", sid)["participants"]
+        assert len(participants) == cap  # host + (cap - 1) joiners, never overfilled
+
+    def test_concurrent_messages_are_all_kept(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        sid = ORMCommunityEngine(db=maker()).create_group_session("host", "Host", {"title": "T"})[
+            "session_id"
+        ]
+        workers, msgs = 12, 8
+
+        def work(i: int) -> None:
+            eng = ORMCommunityEngine(db=maker())
+            for j in range(msgs):
+                eng.send_message(sid, f"u{i}", f"U{i}", f"m{i}-{j}")
+
+        _run_concurrently(workers, work)
+        stored = ORMCommunityEngine(db=maker())._load("group_session", sid)["messages"]
+        assert len(stored) == workers * msgs
+
+    def test_concurrent_downloads_count_exactly(self, tmp_path: Path) -> None:
+        maker = _file_sessionmaker(tmp_path)
+        pid = ORMCommunityEngine(db=maker()).share_protocol("u1", "A", {"name": "P"})["protocol_id"]
+        workers, hits = 16, 10
+
+        def work(_i: int) -> None:
+            eng = ORMCommunityEngine(db=maker())
+            for _ in range(hits):
+                eng.download_protocol(pid, "viewer")
+
+        _run_concurrently(workers, work)
+        final = ORMCommunityEngine(db=maker())._load("shared_protocol", pid)
+        assert final["downloads"] == workers * hits
 
 
 class TestORMCommunityPerformance:
