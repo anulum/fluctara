@@ -33,6 +33,31 @@ from fluctara.platform.auth import get_auth_secret
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
+# OpenAPI document metadata. The generated /openapi.json — and the Swagger/ReDoc
+# UIs and any SDK codegen built from it — carries the project's real contact and
+# the dual AGPL/commercial licence terms, instead of an unattributed one-line
+# spec. The description is the factual project summary (no marketing claims, no
+# endpoint counts that drift out of date).
+_API_DESCRIPTION = (
+    "Rust-first audio entrainment engine grounded in SCPN "
+    "(Self-Consistent Phenomenological Network) coupled-oscillator dynamics. "
+    "It generates personalised binaural and isochronic audio protocols from "
+    "biometric feedback, clinical parameters, and 16-layer phase dynamics — "
+    "computed in Rust, orchestrated in Python, and served over this versioned "
+    "REST and WebSocket API."
+)
+_API_CONTACT = {
+    "name": "ANULUM — Fortis Studio",
+    "url": "https://www.anulum.li",
+    "email": "protoscience@anulum.li",
+}
+# OpenAPI 3.1 licence object: an SPDX ``identifier`` (mutually exclusive with a
+# ``url``) plus a human-readable ``name`` that surfaces the commercial option.
+_API_LICENSE = {
+    "name": "AGPL-3.0-or-later (commercial licence available)",
+    "identifier": "AGPL-3.0-or-later",
+}
+
 
 class _AuthSecretProxy:
     """Legacy dynamic auth-secret adapter for older import sites."""
@@ -89,7 +114,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app = FastAPI(
         title="Fluctara",
         version=__version__,
-        description="Consciousness-grade audio entrainment engine",
+        description=_API_DESCRIPTION,
+        contact=_API_CONTACT,
+        license_info=_API_LICENSE,
     )
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
