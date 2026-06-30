@@ -14,7 +14,7 @@ import tempfile
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 
 def test_upgrade_creates_tables() -> None:
@@ -60,3 +60,41 @@ def test_downgrade_and_upgrade() -> None:
         os.unlink(db_path)
     assert "users" not in tables_after_down
     assert "users" in tables_after_up
+
+
+def test_generic_store_dedup_migration_keeps_newest_and_adds_unique_index() -> None:
+    """The generic_store migration collapses duplicates (newest wins) + locks uniqueness."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    # Stop one revision before the unique index so duplicates can be seeded.
+    command.upgrade(cfg, "e5f6a7b8c9d0")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        for marker in ("oldest", "middle", "newest"):
+            conn.execute(
+                text(
+                    "INSERT INTO generic_store (engine, entity_type, entity_id, data_json) "
+                    "VALUES ('eng', 'item', 'dup', :d)"
+                ),
+                {"d": f'{{"v": "{marker}"}}'},
+            )
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text("SELECT data_json FROM generic_store WHERE entity_id = 'dup'")
+        ).fetchall()
+        indexes = {r[1] for r in conn.execute(text("PRAGMA index_list('generic_store')"))}
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+
+    assert len(rows) == 1
+    assert "newest" in rows[0][0]
+    assert "uq_gs_entity" in indexes

@@ -392,6 +392,10 @@ class GenericStore(Base):
     __table_args__ = (
         Index("ix_gs_engine_type", "engine", "entity_type"),
         Index("ix_gs_user", "user_id"),
+        # One row per logical entity — the target of the upsert in
+        # PersistentEngineMixin._store and the guard against the
+        # check-then-insert race that previously duplicated rows.
+        Index("uq_gs_entity", "engine", "entity_type", "entity_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

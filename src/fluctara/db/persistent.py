@@ -16,8 +16,11 @@ CLI usage work without a database.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import func
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import GenericStore
@@ -63,29 +66,42 @@ class PersistentEngineMixin:
         data: dict[str, Any],
         user_id: str | None = None,
     ) -> None:
-        """Persist an entity. DB-first, in-memory fallback."""
+        """Persist an entity via an atomic upsert; in-memory fallback otherwise.
+
+        A single ``INSERT ... ON CONFLICT (engine, entity_type, entity_id) DO
+        UPDATE`` collapses concurrent writers to one row, replacing the prior
+        query-then-add that let two requests both miss the lookup and insert
+        duplicate rows. An omitted ``user_id`` keeps the stored owner.
+
+        Parameters
+        ----------
+        entity_type:
+            Logical kind of the entity within this engine.
+        entity_id:
+            Identifier unique per ``(engine, entity_type)``.
+        data:
+            JSON-serialisable payload stored as the entity state.
+        user_id:
+            Owning account; ``None`` preserves any existing owner on update.
+        """
         if self._db is not None:
-            row = (
-                self._db.query(GenericStore)
-                .filter(
-                    GenericStore.engine == self._engine_name,
-                    GenericStore.entity_type == entity_type,
-                    GenericStore.entity_id == entity_id,
-                )
-                .first()
+            payload = json.dumps(data, default=str)
+            stmt = sqlite_insert(GenericStore).values(
+                engine=self._engine_name,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                user_id=user_id,
+                data_json=payload,
             )
-            if row is not None:
-                row.data_json = json.dumps(data, default=str)
-                row.user_id = user_id or row.user_id
-            else:
-                row = GenericStore(
-                    engine=self._engine_name,
-                    entity_type=entity_type,
-                    entity_id=entity_id,
-                    user_id=user_id,
-                    data_json=json.dumps(data, default=str),
-                )
-                self._db.add(row)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["engine", "entity_type", "entity_id"],
+                set_={
+                    "data_json": payload,
+                    "user_id": func.coalesce(stmt.excluded.user_id, GenericStore.user_id),
+                    "updated_at": datetime.now(UTC),
+                },
+            )
+            self._db.execute(stmt)
             self._commit()
         else:
             key = f"{entity_type}:{entity_id}"

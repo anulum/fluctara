@@ -9,6 +9,11 @@
 
 from __future__ import annotations
 
+import threading
+from pathlib import Path
+from unittest import mock
+
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -196,4 +201,116 @@ def test_mixin_user_id_stored_in_db():
     eng._store("item", "x1", {"v": 1}, user_id="u42")
     row = db.query(GenericStore).first()
     assert row.user_id == "u42"
+    db.close()
+
+
+# --- Upsert semantics & concurrency (the duplicate-row race fix) ---
+
+
+def test_store_upsert_preserves_owner_when_user_id_omitted() -> None:
+    """A second write without a user_id keeps the originally stored owner."""
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    eng._store("item", "x1", {"v": 1}, user_id="owner")
+    eng._store("item", "x1", {"v": 2})  # no user_id
+    row = db.query(GenericStore).filter_by(entity_id="x1").one()
+    assert row.user_id == "owner"
+    assert eng._load("item", "x1") == {"v": 2}
+    db.close()
+
+
+def test_store_upsert_overrides_owner_when_user_id_provided() -> None:
+    """A second write with a new user_id reassigns the owner."""
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    eng._store("item", "x1", {"v": 1}, user_id="a")
+    eng._store("item", "x1", {"v": 2}, user_id="b")
+    row = db.query(GenericStore).filter_by(entity_id="x1").one()
+    assert row.user_id == "b"
+    db.close()
+
+
+def test_concurrent_store_same_key_yields_exactly_one_row(tmp_path: Path) -> None:
+    """Many threads writing the same key collapse to one row, not duplicates.
+
+    The pre-fix query-then-add let concurrent sessions both miss the lookup and
+    insert; the unique index plus upsert make every writer converge on one row.
+    """
+    engine = create_engine(f"sqlite:///{tmp_path / 'gs.db'}", connect_args={"timeout": 15})
+    Base.metadata.create_all(engine)
+    make_session = sessionmaker(bind=engine)
+
+    workers = 12
+    barrier = threading.Barrier(workers)
+    errors: list[BaseException] = []
+    err_lock = threading.Lock()
+
+    def work(index: int) -> None:
+        barrier.wait()
+        session = make_session()
+        try:
+            _TestEngine(db=session)._store("item", "shared", {"writer": index})
+        except BaseException as exc:  # noqa: BLE001 - record any thread failure
+            with err_lock:
+                errors.append(exc)
+        finally:
+            session.close()
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    verify = make_session()
+    rows = (
+        verify.query(GenericStore)
+        .filter_by(engine="test_engine", entity_type="item", entity_id="shared")
+        .all()
+    )
+    verify.close()
+    engine.dispose()
+    assert len(rows) == 1
+
+
+def test_count_entities_filtered_by_user_db() -> None:
+    """Counting in the DB honours the user_id filter."""
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    eng._store("item", "a", {"x": 1}, user_id="u1")
+    eng._store("item", "b", {"x": 2}, user_id="u2")
+    assert eng._count_entities("item", user_id="u1") == 1
+    db.close()
+
+
+def test_count_entities_filtered_by_user_mem() -> None:
+    """Counting in the in-memory fallback honours the user_id filter."""
+    eng = _TestEngine(db=None)
+    eng._store("item", "a", {"x": 1, "user_id": "u1"})
+    eng._store("item", "b", {"x": 2, "user_id": "u2"})
+    assert eng._count_entities("item", user_id="u1") == 1
+
+
+def test_mem_filters_ignore_other_entity_types() -> None:
+    """List/count over the in-memory fallback skip keys of other entity types."""
+    eng = _TestEngine(db=None)
+    eng._store("item", "a", {"x": 1, "user_id": "u1"})
+    eng._store("gadget", "g", {"x": 9, "user_id": "u1"})  # different type → skipped
+    assert eng._count_entities("item", user_id="u1") == 1
+    assert [r["x"] for r in eng._list_entities("item")] == [1]
+
+
+def test_commit_rolls_back_on_failure_and_session_stays_usable() -> None:
+    """A failing commit rolls back and re-raises, leaving the session usable."""
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    with (
+        mock.patch.object(db, "commit", side_effect=RuntimeError("boom")),
+        pytest.raises(RuntimeError, match="boom"),
+    ):
+        eng._store("item", "x1", {"v": 1})
+    eng._store("item", "x2", {"v": 2})
+    assert eng._load("item", "x1") is None
+    assert eng._load("item", "x2") == {"v": 2}
     db.close()
