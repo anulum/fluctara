@@ -75,6 +75,7 @@ class TransitRequest(BaseModel):
 
 @router.get("/bodies")
 def get_bodies() -> Any:
+    """Lean cosmic-body catalogue with each body's name, scale and frequency."""
     bodies = _lazy_geo().get_all_bodies()
     return {
         "bodies": {
@@ -86,6 +87,7 @@ def get_bodies() -> Any:
 
 @router.get("/bodies/{name}")
 def get_body(name: str) -> Any:
+    """A single lean-catalogue body by key; an ``error`` field if the key is unknown."""
     body = _lazy_geo().get_body(name)
     if body is None:
         return {"error": f"Unknown body: {name}"}
@@ -94,21 +96,29 @@ def get_body(name: str) -> Any:
 
 @router.get("/alignments")
 def get_alignments(ecliptic_lon: float = 0.0, orb: float = 5.0) -> Any:
+    """Catalogue bodies conjunct the given ecliptic longitude within ``orb`` degrees."""
     return {"alignments": _lazy_geo().get_alignments(ecliptic_lon, orb)}
 
 
 @router.get("/frequencies")
 def get_frequency_mappings() -> Any:
+    """The lean catalogue's ``body → frequency_hz`` entrainment table."""
     return {"mappings": _lazy_geo().get_frequency_mappings()}
 
 
 @router.get("/pulsars/brainwave")
 def pulsar_brainwave() -> Any:
+    """Pulsar subharmonic frequencies that fall inside the 0.5–100 Hz brainwave band."""
     return {"frequencies": _lazy_geo().get_pulsar_brainwave_frequencies()}
 
 
 @router.post("/chart")
 def calculate_chart(req: ChartRequest) -> Any:
+    """Full natal chart for a birth moment and place in the chosen house system.
+
+    Accepts ``whole_sign``, ``equal`` or ``placidus``; the response echoes the
+    house system used and carries the experimental-use disclaimer.
+    """
     from datetime import datetime
 
     dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
@@ -199,11 +209,13 @@ def transits(req: TransitRequest) -> Any:
 
 @router.get("/positions")
 def current_positions() -> Any:
+    """Current ecliptic longitudes of the planets at the present instant."""
     return {"positions": _lazy_astro().current_positions()}
 
 
 @router.get("/fixed-stars")
 def fixed_star_conjunctions(orb: float = 1.5) -> Any:
+    """Planets currently conjunct a fixed star within ``orb`` degrees."""
     from datetime import datetime
 
     from fluctara.cosmic.astrology import all_positions
