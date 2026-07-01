@@ -210,6 +210,38 @@ def test_unknown_user_is_ignored() -> None:
     assert flow.calls == []
 
 
+def test_outcome_carries_entity_id_for_audit_key_distinctness() -> None:
+    """Each processed event carries its Polar object id.
+
+    The billing webhook route derives its audit key from this id. Without it, two
+    distinct events of the same type would collapse onto a single webhook_events
+    row (INSERT OR IGNORE drops the rest), blinding the audit trail.
+    """
+    from fluctara.billing.sqlite_store import _webhook_event_key
+
+    proc, _ = _processor()
+    first = proc.process(_subscription_event("subscription.active"))
+    second_event = _subscription_event("subscription.active")
+    second_event["data"]["id"] = "polar-sub-999"
+    second = proc.process(second_event)
+
+    assert first.entity_id == "polar-sub-123"
+    assert second.entity_id == "polar-sub-999"
+    key_first = _webhook_event_key("polar", first.event_type, {"id": first.entity_id})
+    key_second = _webhook_event_key("polar", second.event_type, {"id": second.entity_id})
+    assert key_first != key_second
+
+
+def test_ignored_outcomes_still_carry_entity_id() -> None:
+    """Even events dispatched to no notice audit under their own object id."""
+    proc, _ = _processor()
+    outcome = proc.process(
+        {"type": "subscription.active", "data": {"id": "s-ghost", "metadata": {}}}
+    )
+    assert outcome.action == "ignored_no_user_reference"
+    assert outcome.entity_id == "s-ghost"
+
+
 def _sign(secret: str, payload: bytes) -> dict[str, str]:
     from datetime import UTC, datetime
 

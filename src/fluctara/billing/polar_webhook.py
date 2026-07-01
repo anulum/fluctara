@@ -50,11 +50,18 @@ class UserLookup(Protocol):
 
 @dataclass(frozen=True)
 class PolarWebhookOutcome:
-    """Result of dispatching one verified Polar event."""
+    """Result of dispatching one verified Polar event.
+
+    ``entity_id`` is the Polar object identifier (subscription or order id) the
+    event was about. It is carried out so the caller can record each event under
+    a distinct audit key: without it, every event of a given type would collapse
+    onto one webhook-audit row.
+    """
 
     event_type: str
     action: str
     ok: bool = True
+    entity_id: str = ""
 
 
 def verify_polar_event(payload: bytes, headers: Mapping[str, str], secret: str) -> dict[str, Any]:
@@ -134,44 +141,48 @@ class PolarWebhookProcessor:
         """Queue the notice for a supported event; unknown events are ignored."""
         event_type = str(_attr(event, "type", ""))
         data = _attr(event, "data", None)
+        entity_id = str(_attr(data, "id", ""))
+
+        def outcome(action: str) -> PolarWebhookOutcome:
+            return PolarWebhookOutcome(event_type, action, entity_id=entity_id)
+
         user_id = _resolve_user_id(data)
         if user_id is None:
-            return PolarWebhookOutcome(event_type, "ignored_no_user_reference")
+            return outcome("ignored_no_user_reference")
         user = self._users.get_user(user_id)
         if user is None:
-            return PolarWebhookOutcome(event_type, "ignored_unknown_user")
+            return outcome("ignored_unknown_user")
         if event_type in SUBSCRIPTION_ACTIVE_EVENTS:
             self._flow.queue_subscription_active(
                 user=user,
                 subscription=_subscription_from(data, user_id),
                 session_id=str(_metadata(data).get("fluctara_session_id", "")),
             )
-            return PolarWebhookOutcome(event_type, "subscription_active_notified")
+            return outcome("subscription_active_notified")
         if event_type in SUBSCRIPTION_CANCELLED_EVENTS:
             self._flow.queue_subscription_cancelled(
                 user=user,
                 subscription=_subscription_from(data, user_id),
             )
-            return PolarWebhookOutcome(event_type, "subscription_cancelled_notified")
+            return outcome("subscription_cancelled_notified")
         if event_type in SUBSCRIPTION_PAST_DUE_EVENTS:
-            subscription_id = str(_attr(data, "id", ""))
             self._flow.queue_payment_failed(
                 user=user,
                 provider=PROVIDER,
-                invoice_id=subscription_id,
-                subscription_id=subscription_id,
+                invoice_id=entity_id,
+                subscription_id=entity_id,
                 amount_due_cents=int(_attr(data, "amount", 0) or 0),
                 currency=str(_attr(data, "currency", "usd") or "usd"),
             )
-            return PolarWebhookOutcome(event_type, "payment_failed_notified")
+            return outcome("payment_failed_notified")
         if event_type in ORDER_PAID_EVENTS:
             self._flow.queue_invoice_available(
                 user=user,
                 provider=PROVIDER,
-                invoice_id=str(_attr(data, "id", "")),
+                invoice_id=entity_id,
                 subscription_id=str(_attr(data, "subscription_id", "") or ""),
                 amount_paid_cents=int(_attr(data, "total_amount", 0) or 0),
                 currency=str(_attr(data, "currency", "usd") or "usd"),
             )
-            return PolarWebhookOutcome(event_type, "invoice_available_notified")
-        return PolarWebhookOutcome(event_type, "ignored")
+            return outcome("invoice_available_notified")
+        return outcome("ignored")

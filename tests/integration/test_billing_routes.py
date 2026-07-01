@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 from collections.abc import Iterator, Mapping
@@ -929,6 +930,153 @@ def test_webhook_rejects_signed_non_object_json(monkeypatch: pytest.MonkeyPatch)
     r = _signed_raw_webhook_post(c, secret, json.dumps(["not", "an", "object"]).encode())
     assert r.status_code == 400
     assert r.json()["detail"] == "Invalid event payload"
+
+
+# ── 9b. Polar webhook audit trail ───────────────────────────────────
+
+
+def _polar_signed_post(
+    client: TestClient,
+    secret: str,
+    event: Mapping[str, object],
+) -> httpx.Response:
+    """POST a Polar event with a valid standard-webhooks signature for `secret`."""
+    from datetime import UTC, datetime
+
+    from standardwebhooks import Webhook
+
+    body = json.dumps(event).encode()
+    data = cast(Mapping[str, object], event["data"])
+    msg_id = f"msg_{data['id']}"
+    ts = datetime.now(UTC)
+    signature = Webhook(secret).sign(msg_id, ts, body.decode())
+    return cast(
+        httpx.Response,
+        client.post(
+            "/api/v1/billing/webhook",
+            content=body,
+            headers={
+                "webhook-id": msg_id,
+                "webhook-timestamp": str(int(ts.timestamp())),
+                "webhook-signature": signature,
+                "Content-Type": "application/json",
+            },
+        ),
+    )
+
+
+def test_polar_webhook_events_audit_distinctly(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Each verified Polar event is recorded under its own audit key.
+
+    Regression: the route passed an empty audit payload to ``record_webhook``, so
+    every Polar event of a given type hashed to one ``webhook_events`` key and all
+    but the first were dropped by ``INSERT OR IGNORE`` — blinding the audit trail
+    for the active provider. Two distinct ``subscription.active`` events must land
+    two distinct rows.
+    """
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    billing_db = tmp_path / "billing" / "billing.db"
+    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
+    monkeypatch.setenv("POLAR_PRODUCT_PRO_MONTHLY", "prod_pro_monthly")
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = BillingEngine()
+    assert billing_mod._engine.provider == "polar"
+
+    client = TestClient(create_app(), base_url="https://testserver")
+
+    # Unknown user → no notice is queued, but the event is still audited. This
+    # isolates the audit-key behaviour without depending on the mail contract.
+    for sub_id in ("polar-sub-A", "polar-sub-B"):
+        response = _polar_signed_post(
+            client,
+            secret,
+            {
+                "type": "subscription.active",
+                "data": {"id": sub_id, "metadata": {"user_id": "ghost-user"}},
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["provider"] == "polar"
+        assert body["action"] == "ignored_unknown_user"
+
+    with sqlite3.connect(billing_db) as conn:
+        rows = conn.execute(
+            "SELECT event_key FROM webhook_events WHERE provider = 'polar'"
+        ).fetchall()
+    assert {row[0] for row in rows} == {
+        "polar:subscription.active:polar-sub-A",
+        "polar:subscription.active:polar-sub-B",
+    }
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+def _enable_polar_mode(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Configure the engine into Polar mode with isolated databases."""
+    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
+    monkeypatch.setenv("POLAR_PRODUCT_PRO_MONTHLY", "prod_pro_monthly")
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+
+
+def test_polar_webhook_refused_without_signing_secret(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """In Polar mode with no signing secret the webhook is refused, not processed."""
+    monkeypatch.delenv("POLAR_WEBHOOK_SECRET", raising=False)
+    _enable_polar_mode(monkeypatch, tmp_path)
+    billing_mod._engine = BillingEngine()
+    assert billing_mod._engine.provider == "polar"
+
+    client = TestClient(create_app(), base_url="https://testserver")
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=b'{"type":"subscription.active","data":{"id":"s1"}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Polar webhook secret not configured"
+
+
+def test_polar_webhook_rejects_invalid_signature(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A Polar event with a forged/absent signature is rejected at the boundary."""
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    _enable_polar_mode(monkeypatch, tmp_path)
+    billing_mod._engine = BillingEngine()
+    assert billing_mod._engine.provider == "polar"
+
+    client = TestClient(create_app(), base_url="https://testserver")
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=b'{"type":"subscription.active","data":{"id":"s1"}}',
+        headers={
+            "webhook-id": "msg_forged",
+            "webhook-timestamp": "1700000000",
+            "webhook-signature": "v1,Zm9yZ2VkLXNpZ25hdHVyZQ==",
+            "Content-Type": "application/json",
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook signature"
 
 
 # ── 10. Billing mode (demo) ─────────────────────────────────────────

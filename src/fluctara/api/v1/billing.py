@@ -335,7 +335,14 @@ def _handle_polar_webhook(engine: BillingEngine, raw: bytes, request: Request) -
     except PolarWebhookError as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
-    engine.record_webhook(outcome.event_type, {}, {"action": outcome.action, "ok": outcome.ok})
+    # Record each event under its own audit key. The event's Polar object id is
+    # the bounded payload the webhook-audit key derives from; passing an empty
+    # payload would collapse every event of a type onto one row (all but the
+    # first dropped by INSERT OR IGNORE). No customer PII is persisted here.
+    audit_payload = {"id": outcome.entity_id} if outcome.entity_id else {}
+    engine.record_webhook(
+        outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
+    )
     return {"action": outcome.action, "ok": outcome.ok, "provider": "polar"}
 
 
