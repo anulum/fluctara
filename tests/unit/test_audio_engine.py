@@ -156,6 +156,34 @@ def test_stereo_to_wav_bytes_24bit():
     assert len(wav) == 44 + data_size
 
 
+def _decode_pcm24_le(raw: bytes) -> np.ndarray:
+    """Decode little-endian signed 24-bit PCM back to int32 sample values."""
+    b = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3).astype(np.int32)
+    value = b[:, 0] | (b[:, 1] << 8) | (b[:, 2] << 16)
+    return np.where(value >= 0x800000, value - 0x1000000, value)
+
+
+def test_stereo_to_wav_bytes_24bit_sample_values_and_clipping():
+    # Value-level check of the vectorised 24-bit packing: positive and negative
+    # magnitudes, exact rails, and out-of-range clipping must all decode to the
+    # same two's-complement little-endian integers the scalar quantiser produces.
+    left = np.array([0.0, 0.5, -0.5, 2.0, -2.0], dtype=np.float32)
+    right = np.array([1.0, -1.0, 0.25, -0.25, 1.0 / 8388607.0], dtype=np.float32)
+    wav = stereo_to_wav_bytes(left, right, 44100, bit_depth=24)
+
+    decoded = _decode_pcm24_le(wav[44:])
+    interleaved = np.empty(left.size * 2, dtype=np.float32)
+    interleaved[0::2] = left
+    interleaved[1::2] = right
+    expected = np.clip(interleaved * 8388607.0, -8388608.0, 8388607.0).astype(np.int32)
+
+    assert np.array_equal(decoded, expected)
+    # Spot-check the rails explicitly: +full, -full, and silence.
+    assert decoded[interleaved == 2.0][0] == 8388607
+    assert decoded[interleaved == -2.0][0] == -8388608
+    assert decoded[interleaved == 0.0][0] == 0
+
+
 def test_stereo_to_wav_bytes_32bit_float():
     sr = 96000
     n = 200

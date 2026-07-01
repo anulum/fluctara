@@ -482,16 +482,23 @@ class AudioEngine:
 
 
 def _pack_pcm24(samples: np.ndarray) -> bytes:
-    """Pack float32 samples into little-endian 24-bit signed PCM."""
+    """Pack float32 samples into little-endian 24-bit signed PCM.
+
+    The three little-endian bytes of each sample's two's-complement 24-bit value
+    are extracted with vectorised shifts rather than a per-sample Python loop: at
+    the audio routes' own limits (a 3600 s stereo render at 192 kHz is ~1.4e9
+    samples) a Python loop would spin for minutes and block the worker, while the
+    16- and 32-bit paths are already vectorised. ``astype(uint32) & 0xFFFFFF``
+    keeps the low 24 bits of the two's-complement pattern, identical to the scalar
+    ``int & 0xFFFFFF``.
+    """
     clipped = np.clip(samples * 8388607.0, -8388608.0, 8388607.0).astype(np.int32)
-    out = bytearray(len(clipped) * 3)
-    for i, v in enumerate(clipped):
-        raw = v & 0xFFFFFF
-        off = i * 3
-        out[off] = raw & 0xFF
-        out[off + 1] = (raw >> 8) & 0xFF
-        out[off + 2] = (raw >> 16) & 0xFF
-    return bytes(out)
+    raw = clipped.astype(np.uint32) & 0xFFFFFF
+    packed = np.empty((raw.size, 3), dtype=np.uint8)
+    packed[:, 0] = (raw & 0xFF).astype(np.uint8)
+    packed[:, 1] = ((raw >> 8) & 0xFF).astype(np.uint8)
+    packed[:, 2] = ((raw >> 16) & 0xFF).astype(np.uint8)
+    return packed.reshape(-1).tobytes()
 
 
 def stereo_to_wav_bytes(
