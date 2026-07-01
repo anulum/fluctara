@@ -62,6 +62,10 @@ class PersistentEngineMixin:
     def _init_persistent(self, db: Session | None = None) -> None:
         self._db: Session | None = db
         self._mem: dict[str, dict[str, Any]] = {}
+        # Owner per in-memory key, kept separate from the payload so the no-DB
+        # fallback scopes ``_list_entities``/``_count_entities`` by owner exactly
+        # like the GenericStore.user_id column — the payload need not carry it.
+        self._mem_owner: dict[str, str | None] = {}
 
     def _commit(self) -> None:
         """Commit, rolling back on failure so the session stays usable mid-request."""
@@ -119,6 +123,10 @@ class PersistentEngineMixin:
         else:
             key = f"{entity_type}:{entity_id}"
             self._mem[key] = data
+            # Mirror the upsert's COALESCE: an omitted user_id keeps the owner
+            # already recorded for this key rather than clearing it.
+            if user_id is not None or key not in self._mem_owner:
+                self._mem_owner[key] = user_id
 
     def _key_lock(self, entity_type: str, entity_id: str) -> threading.Lock:
         """Return the stripe lock guarding one entity key.
@@ -275,6 +283,7 @@ class PersistentEngineMixin:
             self._commit()
             return True
         key = f"{entity_type}:{entity_id}"
+        self._mem_owner.pop(key, None)
         return self._mem.pop(key, None) is not None
 
     def _list_entities(
@@ -297,7 +306,7 @@ class PersistentEngineMixin:
         results = []
         for k, v in self._mem.items():
             if k.startswith(prefix):
-                if user_id is not None and v.get("user_id") != user_id:
+                if user_id is not None and self._mem_owner.get(k) != user_id:
                     continue
                 results.append(v)
         return results[:limit]
@@ -314,9 +323,9 @@ class PersistentEngineMixin:
             return int(q.count())
         prefix = f"{entity_type}:"
         count = 0
-        for k, v in self._mem.items():
+        for k in self._mem:
             if k.startswith(prefix):
-                if user_id is not None and v.get("user_id") != user_id:
+                if user_id is not None and self._mem_owner.get(k) != user_id:
                     continue
                 count += 1
         return count

@@ -169,9 +169,11 @@ def test_mixin_delete_mem():
 
 
 def test_mixin_list_entities_mem():
+    # Owner scoping in the fallback uses the user_id *argument* (mirroring the
+    # GenericStore.user_id column), not a "user_id" key inside the payload.
     eng = _TestEngine(db=None)
-    eng._store("item", "a", {"id": "a", "user_id": "u1"})
-    eng._store("item", "b", {"id": "b", "user_id": "u2"})
+    eng._store("item", "a", {"id": "a"}, user_id="u1")
+    eng._store("item", "b", {"id": "b"}, user_id="u2")
     all_items = eng._list_entities("item")
     assert len(all_items) == 2
     u1_items = eng._list_entities("item", user_id="u1")
@@ -285,20 +287,57 @@ def test_count_entities_filtered_by_user_db() -> None:
 
 
 def test_count_entities_filtered_by_user_mem() -> None:
-    """Counting in the in-memory fallback honours the user_id filter."""
+    """Counting in the in-memory fallback honours the user_id argument."""
     eng = _TestEngine(db=None)
-    eng._store("item", "a", {"x": 1, "user_id": "u1"})
-    eng._store("item", "b", {"x": 2, "user_id": "u2"})
+    eng._store("item", "a", {"x": 1}, user_id="u1")
+    eng._store("item", "b", {"x": 2}, user_id="u2")
     assert eng._count_entities("item", user_id="u1") == 1
 
 
 def test_mem_filters_ignore_other_entity_types() -> None:
     """List/count over the in-memory fallback skip keys of other entity types."""
     eng = _TestEngine(db=None)
-    eng._store("item", "a", {"x": 1, "user_id": "u1"})
-    eng._store("gadget", "g", {"x": 9, "user_id": "u1"})  # different type → skipped
+    eng._store("item", "a", {"x": 1}, user_id="u1")
+    eng._store("gadget", "g", {"x": 9}, user_id="u1")  # different type → skipped
     assert eng._count_entities("item", user_id="u1") == 1
     assert [r["x"] for r in eng._list_entities("item")] == [1]
+
+
+def test_mem_owner_scoping_matches_db_argument_semantics() -> None:
+    """Regression: the fallback scopes by the user_id argument, not payload data.
+
+    Previously the in-memory path filtered on ``data["user_id"]`` while the DB
+    path filtered on the GenericStore.user_id column, so an owner passed only as
+    the argument (the normal call shape) was invisible to a fallback listing and
+    a stray ``user_id`` inside the payload could leak an entity to the wrong
+    owner. Both now key off the argument, exactly like the DB path.
+    """
+    eng = _TestEngine(db=None)
+    # Owner via the argument, with a *misleading* user_id inside the payload.
+    eng._store("item", "a", {"user_id": "impostor"}, user_id="real")
+    assert [r for r in eng._list_entities("item", user_id="real")] == [{"user_id": "impostor"}]
+    assert eng._list_entities("item", user_id="impostor") == []
+    assert eng._count_entities("item", user_id="real") == 1
+    assert eng._count_entities("item", user_id="impostor") == 0
+
+
+def test_mem_store_without_user_id_preserves_prior_owner() -> None:
+    """Fallback mirrors the upsert COALESCE: an omitted user_id keeps the owner."""
+    eng = _TestEngine(db=None)
+    eng._store("item", "a", {"v": 1}, user_id="owner")
+    eng._store("item", "a", {"v": 2})  # no user_id → owner preserved
+    assert eng._count_entities("item", user_id="owner") == 1
+    assert eng._load("item", "a") == {"v": 2}
+
+
+def test_mem_delete_clears_owner_index() -> None:
+    """Deleting in the fallback drops the owner entry so a reused key re-scopes."""
+    eng = _TestEngine(db=None)
+    eng._store("item", "a", {"v": 1}, user_id="u1")
+    assert eng._delete("item", "a") is True
+    eng._store("item", "a", {"v": 2}, user_id="u2")
+    assert eng._count_entities("item", user_id="u1") == 0
+    assert eng._count_entities("item", user_id="u2") == 1
 
 
 def test_commit_rolls_back_on_failure_and_session_stays_usable() -> None:
