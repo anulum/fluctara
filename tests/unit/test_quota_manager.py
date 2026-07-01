@@ -10,8 +10,14 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from fluctara.middleware import auth as auth_module
+from fluctara.middleware import quota_manager as qm
+from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def test_sweep_evicts_stale_users():
@@ -30,3 +36,86 @@ def test_sweep_evicts_stale_users():
     assert "stale" not in mw._counters
     assert "active" in mw._reset_times
     assert mw._counters["active"]["_total"] == 3
+
+
+# A non-exempt, unrouted path: AuthMiddleware still requires a valid token (so the
+# authenticated identity is populated), routing returns 404, but QuotaManager has
+# already metered the request. This lets the quota be exercised without depending
+# on any real endpoint's behaviour.
+_AUTHED_PATH = "/api/v1/zzz-nonexistent-for-quota-test"
+
+
+def _bearer(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
+
+
+class TestQuotaWiredAfterAuth:
+    """QuotaManager must run *after* AuthMiddleware in the assembled app.
+
+    If it runs before auth (as it did when registered outside AuthMiddleware),
+    request.state.user_id / .tier are unset, so every request is metered under a
+    single shared "anonymous" bucket at the default "free" tier — collapsing all
+    users into one quota and ignoring tier. These tests assert the request-phase
+    order through the real create_app() stack, not an isolated instance.
+    """
+
+    def test_quota_is_metered_per_authenticated_user(self, monkeypatch):
+        # Shrink the free global quota so the limit is reached in a few requests.
+        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 3)
+        client = TestClient(create_app())
+
+        alice = _bearer("alice")
+        # Three requests are allowed (404 from routing), the fourth trips the quota.
+        assert [client.get(_AUTHED_PATH, headers=alice).status_code for _ in range(3)] == [
+            404,
+            404,
+            404,
+        ]
+        assert client.get(_AUTHED_PATH, headers=alice).status_code == 429
+
+        # A different user is unaffected: with the bug both share the anonymous
+        # bucket and Bob would already be at 429. Per-user isolation ⇒ 404.
+        assert client.get(_AUTHED_PATH, headers=_bearer("bob")).status_code == 404
+
+    def test_resource_quota_is_metered_per_authenticated_user(self, monkeypatch):
+        # A path under a RESOURCE_PATHS prefix consumes a per-resource quota on top
+        # of the global one. Cap audio generations at 2 for the free tier; the third
+        # audio request trips the resource quota (routing 404s, but the resource is
+        # metered first). This also depends on the auth-before-quota order.
+        monkeypatch.setitem(qm.RESOURCE_QUOTAS["free"], "audio_generations", 2)
+        client = TestClient(create_app())
+
+        audio_path = "/api/v1/audio/zzz-nonexistent"  # matches the "/api/v1/audio/" prefix
+        alice = _bearer("alice")
+        assert client.get(audio_path, headers=alice).status_code == 404
+        assert client.get(audio_path, headers=alice).status_code == 404
+        trip = client.get(audio_path, headers=alice)
+        assert trip.status_code == 429
+        assert trip.json()["resource"] == "audio_generations"
+
+        # Bob's resource counter is independent.
+        assert client.get(audio_path, headers=_bearer("bob")).status_code == 404
+
+    def test_enterprise_tier_is_honoured(self, monkeypatch):
+        # Free tier is capped at 1, but the enterprise user must not be limited —
+        # proving request.state.tier (set by AuthMiddleware) reaches QuotaManager.
+        monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
+        monkeypatch.setattr(auth_module, "_ENTERPRISE_IDS", frozenset({"vip"}))
+        client = TestClient(create_app())
+
+        # A free user is limited after the first request.
+        assert client.get(_AUTHED_PATH, headers=_bearer("free-user")).status_code == 404
+        assert client.get(_AUTHED_PATH, headers=_bearer("free-user")).status_code == 429
+
+        # The enterprise user sails past the free cap on its own generous quota.
+        vip = _bearer("vip")
+        assert [client.get(_AUTHED_PATH, headers=vip).status_code for _ in range(5)] == [404] * 5
+
+
+def test_quota_middleware_is_inner_of_auth_in_app():
+    """Structural guard: in the assembled stack QuotaManager is registered inside
+    AuthMiddleware. add_middleware inserts outermost-last, so the inner layer has
+    the higher index in user_middleware."""
+    app = create_app()
+    classes = [m.cls for m in app.user_middleware]
+    assert classes.index(QuotaManagerMiddleware) > classes.index(AuthMiddleware)

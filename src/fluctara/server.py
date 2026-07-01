@@ -131,6 +131,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=True)
     app.add_middleware(InputValidatorMiddleware, max_body_bytes=1_048_576)
+    # QuotaManager must sit INSIDE AuthMiddleware so it runs *after* auth in the
+    # request phase and can read request.state.user_id / .tier. Registered before
+    # AuthMiddleware here because add_middleware inserts outermost-last, so an
+    # earlier registration is the more inner layer. If it were registered outside
+    # auth, every request would be metered under a single "anonymous" bucket at the
+    # "free" tier — collapsing all users into one shared quota and ignoring tier.
+    app.add_middleware(QuotaManagerMiddleware, default_tier="free")
     app.add_middleware(AuthMiddleware, secret=auth_secret)
     app.add_middleware(
         RateLimiterMiddleware,
@@ -155,7 +162,6 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
     )
-    app.add_middleware(QuotaManagerMiddleware, default_tier="free")
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
