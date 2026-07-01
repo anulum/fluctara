@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
@@ -68,6 +69,9 @@ def _verify_hash(password: str, stored: str) -> bool:
     return hmac.compare_digest(dk.hex(), dk_hex)
 
 
+_EMAIL_NORMALISATION_USER_VERSION = 1
+
+
 def _ensure_users_schema(conn: sqlite3.Connection) -> None:
     """Create or migrate the users table without locking out legacy users."""
     conn.execute(_CREATE_USERS)
@@ -84,7 +88,39 @@ def _ensure_users_schema(conn: sqlite3.Connection) -> None:
             WHERE email_verified_at IS NULL
             """
         )
+    _migrate_email_normalisation(conn)
     conn.commit()
+
+
+def _migrate_email_normalisation(conn: sqlite3.Connection) -> None:
+    """Fold pre-existing rows to the canonical email form, exactly once.
+
+    Rows written before email normalisation may hold mixed-case addresses that
+    the now-normalised lookups can no longer reach. This rewrites each such row
+    to its canonical form. A row whose canonical form already belongs to another
+    account (a duplicate that the old case-sensitive unique index allowed) is
+    left untouched rather than dropped, so the migration never destroys an
+    account; the collision is preserved for manual resolution. A
+    ``PRAGMA user_version`` stamp gates the pass so it runs once per database.
+    """
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if version >= _EMAIL_NORMALISATION_USER_VERSION:
+        return
+    rows = conn.execute("SELECT id, email FROM users").fetchall()
+    for row in rows:
+        canonical = normalise_email(row["email"])
+        if canonical == row["email"]:
+            continue
+        try:
+            conn.execute(
+                "UPDATE users SET email = ? WHERE id = ?",
+                (canonical, row["id"]),
+            )
+        except sqlite3.IntegrityError:
+            # Canonical form collides with another account; keep the raw row so
+            # no data is lost and the duplicate can be resolved deliberately.
+            continue
+    conn.execute(f"PRAGMA user_version = {_EMAIL_NORMALISATION_USER_VERSION}")
 
 
 class UserStore:
@@ -123,6 +159,7 @@ class UserStore:
         email_verified: bool = True,
     ) -> User:
         """Create a user, defaulting to verified for migration-safe compatibility."""
+        email = normalise_email(email)
         now = datetime.now(UTC).isoformat()
         uid = uuid.uuid4().hex[:16]
         pw_hash = hash_password(password)
@@ -148,7 +185,9 @@ class UserStore:
 
     def get_by_email(self, email: str) -> User | None:
         conn = self._get_conn()
-        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
+        ).fetchone()
         return _row_to_user(row) if row else None
 
     def update_preferences(self, user_id: str, prefs: dict[str, Any]) -> User | None:
@@ -197,7 +236,9 @@ class UserStore:
 
     def verify_password(self, email: str, password: str) -> User | None:
         conn = self._get_conn()
-        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ?", (normalise_email(email),)
+        ).fetchone()
         if row is None:
             return None
         if not _verify_hash(password, row["password_hash"]):

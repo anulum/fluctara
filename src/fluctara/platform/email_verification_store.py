@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from fluctara.platform.email_identity import normalise_email as _normalise_email
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 EMAIL_VERIFICATION_SCHEMA_VERSION = 1
@@ -96,10 +97,6 @@ class ConsumedEmailVerificationToken:
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
-
-
-def _normalise_email(email: str) -> str:
-    return email.strip().casefold()
 
 
 def _normalise_datetime(value: datetime) -> datetime:

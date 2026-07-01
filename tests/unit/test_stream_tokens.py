@@ -83,6 +83,18 @@ class TestRejection:
         token = _sign({"dur": 1.0, "sr": 44100, "bd": 16, "amp": 1.0, "exp": int(time.time()) + 60})
         assert verify_stream_token(token, _SECRET) is None
 
+    @pytest.mark.parametrize("body", [5, "a-string", [1, 2, 3], None])
+    def test_signed_non_object_payload_is_rejected(self, body: object) -> None:
+        """A validly signed payload that is not a JSON object returns None.
+
+        Without the isinstance guard, ``payload.get("exp")`` on a bare int, str,
+        list or null would raise AttributeError (a 500) instead of a clean
+        rejection — matching the defence in ``auth.verify_token``.
+        """
+        payload_b64 = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+        sig = hmac.new(_SECRET.encode(), payload_b64.encode(), hashlib.sha256).hexdigest()
+        assert verify_stream_token(f"{payload_b64}.{sig}", _SECRET) is None
+
     def test_non_numeric_field_is_rejected(self) -> None:
         token = _sign(
             {

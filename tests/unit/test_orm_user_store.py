@@ -87,6 +87,23 @@ class TestORMUserStore:
         assert store.delete_user("bad") is False
 
 
+class TestORMUserStoreEmailNormalisation:
+    """The ORM store folds email identity like the raw SQLite store."""
+
+    def test_lookup_and_verify_are_case_insensitive(self):
+        store = _store()
+        store.create_user("Bob@Example.com", "Bob", "secret-pw")
+        assert store.get_by_email("bob@example.com") is not None
+        assert store.verify_password("BOB@EXAMPLE.COM", "secret-pw") is not None
+        assert store.verify_password("bob@example.com", "wrong") is None
+
+    def test_case_variant_is_a_duplicate(self):
+        store = _store()
+        store.create_user("Bob@Example.com", "Bob", "pw")
+        with pytest.raises(ValueError, match="already exists"):
+            store.create_user("bob@example.com", "Bob2", "pw2")
+
+
 class TestORMUserStorePerformance:
     """User lookup runs on every authenticated request (create is bcrypt-bound)."""
 

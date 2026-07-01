@@ -998,6 +998,36 @@ class TestAuthAPIRoutes:
         )
         assert token
 
+    def test_login_is_case_insensitive_end_to_end(self, monkeypatch: pytest.MonkeyPatch):
+        """Register with mixed case, then log in with a different case → 200.
+
+        Regression for the store's case-sensitive email lookup: the account was
+        unreachable with a correct password typed in a different case.
+        """
+        _reset_auth_test_state()
+        c = _fresh_client()
+        token = "coverage-case-token"
+        monkeypatch.setattr(
+            "fluctara.platform.email_verification_store.secrets.token_urlsafe",
+            lambda _size: token,
+        )
+        reg = c.post(
+            "/api/v1/auth/register",
+            json={"email": "Mixed@Case.com", "password": "secret123", "display_name": "Mixed"},
+        )
+        assert reg.status_code == 201
+        verify = c.post(
+            "/api/v1/auth/email/verify",
+            json={"email": "mixed@case.com", "token": token},
+        )
+        assert verify.status_code == 200
+        login = c.post(
+            "/api/v1/auth/login",
+            json={"email": "MIXED@CASE.COM", "password": "secret123"},
+        )
+        assert login.status_code == 200
+        assert "token" in login.json()
+
     def test_login_invalid_credentials(self):
         """Bad password → 401 — covers line 95-96."""
         _reset_auth_test_state()

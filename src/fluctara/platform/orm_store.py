@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.models import Profile as ProfileORM
 from fluctara.db.models import User as UserORM
+from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
 from fluctara.platform.store import _verify_hash, hash_password
 
@@ -36,6 +37,7 @@ class ORMUserStore:
         self._db = db
 
     def create_user(self, email: str, display_name: str, password: str) -> User:
+        email = normalise_email(email)
         pw_hash = hash_password(password)
         user = UserORM(email=email, display_name=display_name, password_hash=pw_hash)
         self._db.add(user)
@@ -52,11 +54,11 @@ class ORMUserStore:
         return _orm_to_user(row) if row else None
 
     def get_by_email(self, email: str) -> User | None:
-        row = self._db.query(UserORM).filter(UserORM.email == email).first()
+        row = self._db.query(UserORM).filter(UserORM.email == normalise_email(email)).first()
         return _orm_to_user(row) if row else None
 
     def verify_password(self, email: str, password: str) -> User | None:
-        row = self._db.query(UserORM).filter(UserORM.email == email).first()
+        row = self._db.query(UserORM).filter(UserORM.email == normalise_email(email)).first()
         if row is None:
             return None
         if not _verify_hash(password, row.password_hash):

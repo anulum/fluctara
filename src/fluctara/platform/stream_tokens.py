@@ -63,7 +63,13 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
         payload_b64 += "=" * padding
     try:
         payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-    except ValueError:
+    except (ValueError, TypeError):
+        # ValueError covers json.JSONDecodeError and base64 binascii.Error.
+        return None
+    # A signed-but-non-object payload (a bare number, string, list or null) is
+    # rejected rather than raising AttributeError on ``.get`` — mirroring the
+    # defensive check in :func:`fluctara.platform.auth.verify_token`.
+    if not isinstance(payload, dict):
         return None
     if payload.get("exp", 0) < time.time():
         return None

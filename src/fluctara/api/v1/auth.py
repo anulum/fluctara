@@ -38,6 +38,7 @@ from fluctara.platform.auth import (
     new_refresh_token,
     verify_token,
 )
+from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.email_verification_service import EmailVerificationFlow
 from fluctara.platform.login_guard import LoginGuard
 from fluctara.platform.mfa_attempt_guard import MFAAttemptGuard
@@ -322,8 +323,11 @@ def register(req: RegisterRequest, response: Response) -> Any:
 @router.post("/login")
 def login(req: LoginRequest, response: Response) -> Any:
     """Authenticate a verified account and issue a session."""
+    # Key the lockout guard and the user lookup off the same canonical email so
+    # a case variant cannot open a separate lockout bucket or dodge the account.
+    email = normalise_email(req.email)
     guard = _guard()
-    retry = guard.retry_after(req.email)
+    retry = guard.retry_after(email)
     if retry > 0:
         raise HTTPException(
             429,
@@ -331,9 +335,9 @@ def login(req: LoginRequest, response: Response) -> Any:
             headers={"Retry-After": str(retry)},
         ) from None
     store = _lazy_store()
-    user = store.verify_password(req.email, req.password)
+    user = store.verify_password(email, req.password)
     if user is None:
-        locked_for = guard.record_failure(req.email)
+        locked_for = guard.record_failure(email)
         if locked_for:
             raise HTTPException(
                 429,
@@ -341,7 +345,7 @@ def login(req: LoginRequest, response: Response) -> Any:
                 headers={"Retry-After": str(locked_for)},
             ) from None
         raise HTTPException(401, "Invalid credentials") from None
-    guard.record_success(req.email)
+    guard.record_success(email)
     if user.email_verified_at is None:
         _clear_session_cookies(response)
         raise HTTPException(
