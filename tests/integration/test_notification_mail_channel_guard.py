@@ -9,18 +9,52 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import notifications
+from fluctara.db import engine as engine_mod
+from fluctara.platform import user_store_provider as provider
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
-@pytest.fixture(autouse=True)
-def _reset_notification_engine() -> None:
-    """Reset the route-level notification engine between API contract tests."""
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Authenticated client on an isolated ORM database.
+
+    These guards assert delivery defaults for an *unconfigured* subject (a
+    template's ``["in_app", "push"]`` defaults survive because the user has no
+    stored preference filtering them). The shared session client in ``conftest``
+    runs against a persistent repo-root ``fluctara.db`` that sibling suites
+    mutate — e.g. a durable-preferences test creates a preference row for the
+    same ``test_user``, whose default ``enabled_channels`` is ``["in_app"]``,
+    which then silently strips ``push`` here. Every other durable-notification
+    route suite already isolates its database for exactly this reason; this
+    fixture does the same so the assertions are deterministic regardless of
+    collection order or a stale on-disk database.
+    """
+    saved_engine = engine_mod._engine
+    saved_factory = engine_mod._SessionLocal
+    app_db = tmp_path / "app.db"
+    auth_db = tmp_path / "auth.db"
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
+    provider.reset_user_store()
     notifications._inmem = None
+    engine_mod.init_db(f"sqlite:///{app_db}")
+    authed = TestClient(create_app())
+    authed.headers["Authorization"] = f"Bearer {create_token('guard_user', _AUTH_SECRET)}"
+    try:
+        yield authed
+    finally:
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_factory
+        provider.reset_user_store()
+        notifications._inmem = None
 
 
 def test_templates_do_not_expose_legacy_email_default_channel(client: TestClient) -> None:
@@ -55,6 +89,32 @@ def test_send_uses_non_email_defaults_and_does_not_queue_mail_outbox(
     assert payload["channels"] == ["in_app", "push"]
     assert payload["status"] == "delivered"
     assert not mail_db.exists()
+
+
+def test_send_honours_configured_in_app_only_preference(client: TestClient) -> None:
+    """A stored in-app-only preference filters push — the mirror of the default case.
+
+    This pins the invariant whose leakage caused a cross-suite flake: the push
+    channel appears in ``evs_milestone`` delivery **iff** the subject has no
+    stored preference narrowing it. Once the subject configures
+    ``enabled_channels=["in_app"]`` (the store default the moment any preference
+    row exists), the compliant filter drops push. Asserting both halves against
+    an isolated database documents that dropping push is correct-when-configured,
+    not a delivery bug, and that the default case must be tested in isolation.
+    """
+    configured = client.put(
+        "/api/v1/notifications/preferences",
+        json={"enabled_channels": ["in_app"]},
+    )
+    assert configured.status_code == 200
+
+    response = client.post(
+        "/api/v1/notifications/send",
+        json={"template_id": "evs_milestone", "context": {"score": 91}},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["channels"] == ["in_app"]
 
 
 @pytest.mark.parametrize(
