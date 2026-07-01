@@ -253,7 +253,7 @@ class TestWsGroupSessionChatEmpty:
     def test_chat_empty_text_error(self) -> None:
         """Line 130: send chat with empty text => error."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "create", "user_id": "host_chat_empty"})
+            ws.send_json({"action": "create"})
             ws.receive_json()
 
             ws.send_json({"action": "chat", "text": ""})
@@ -264,7 +264,7 @@ class TestWsGroupSessionChatEmpty:
     def test_chat_missing_text_key(self) -> None:
         """Also triggers empty text path via default."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "create", "user_id": "host_no_text"})
+            ws.send_json({"action": "create"})
             ws.receive_json()
 
             ws.send_json({"action": "chat"})
@@ -277,7 +277,7 @@ class TestWsGroupSessionEvs:
     def test_evs_update_no_score(self) -> None:
         """Line 112-113: evs_update without evs_score."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "create", "user_id": "host_evs"})
+            ws.send_json({"action": "create"})
             ws.receive_json()
 
             ws.send_json({"action": "evs_update"})
@@ -321,25 +321,25 @@ class TestWsGroupSessionStartEnd:
 
 
 class TestWsGroupSessionJoin:
-    def test_join_requires_both_fields(self) -> None:
-        """Line 80: join without user_id or room_id."""
+    def test_join_spoofed_user_id_is_forbidden(self) -> None:
+        """A join naming a user other than the token subject is rejected."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "join", "user_id": "u1"})
+            ws.send_json({"action": "join", "user_id": "u1", "room_id": "r1"})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "user_id and room_id required" in resp["msg"]
+            assert resp == {"type": "error", "msg": "forbidden user_id"}
 
+    def test_join_requires_room_id(self) -> None:
+        """A join without a room_id (identity comes from the token) is rejected."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "join", "room_id": "r1"})
+            ws.send_json({"action": "join"})
             resp = ws.receive_json()
-            assert resp["type"] == "error"
-            assert "user_id and room_id required" in resp["msg"]
+            assert resp == {"type": "error", "msg": "room_id required"}
 
     def test_end_nonexistent_room(self) -> None:
         """Line 164-165: end with a room that doesn't exist in manager."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            # Create room first to set user_id/room_id, then end it twice
-            ws.send_json({"action": "create", "user_id": "host_end"})
+            # Identity comes from the token; create sets the connection's room_id.
+            ws.send_json({"action": "create"})
             resp = ws.receive_json()
             _ = resp["room_id"]
 
@@ -355,7 +355,7 @@ class TestWsGroupSessionJoin:
     def test_start_already_active(self) -> None:
         """Start a room that's already active => error."""
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "create", "user_id": "host_double_start"})
+            ws.send_json({"action": "create"})
             ws.receive_json()
 
             ws.send_json({"action": "start"})
@@ -370,7 +370,7 @@ class TestWsGroupSessionJoin:
         """Room removed from manager after the handler thinks it's in one."""
         # This is hard to trigger directly, but we can test the normal status path
         with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-            ws.send_json({"action": "create", "user_id": "host_status_test"})
+            ws.send_json({"action": "create"})
             resp = ws.receive_json()
             assert resp["type"] == "room_created"
 

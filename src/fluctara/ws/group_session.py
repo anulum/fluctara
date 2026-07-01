@@ -50,6 +50,16 @@ async def _broadcast_room(
 
 @router.websocket("/ws/group")
 async def group_session_stream(ws: WebSocket) -> None:
+    """Stream real-time group-session events for the authenticated subject.
+
+    The participant identity is always the token subject (``auth_user_id``), never
+    a client-supplied ``user_id``: create and join derive the room member from the
+    authenticated socket, and an explicit ``user_id`` that does not match the token
+    subject is rejected with ``forbidden user_id``. Otherwise a socket
+    authenticated as one user could host, join, chat, and post EVS scores under
+    another user's identity — the same authorisation boundary the notifications
+    socket enforces.
+    """
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
         return
@@ -63,11 +73,11 @@ async def group_session_stream(ws: WebSocket) -> None:
             action = msg.get("action")
 
             if action == "create":
-                uid = msg.get("user_id")
-                if not uid:
-                    await ws.send_json({"type": "error", "msg": "user_id required"})
+                requested = msg.get("user_id")
+                if requested is not None and requested != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
                     continue
-                user_id = uid
+                user_id = auth_user_id
                 protocol_id = msg.get("protocol_id")
                 max_p = msg.get("max_participants", 10)
                 room = mgr.create_room(user_id, protocol_id, max_p)
@@ -84,17 +94,20 @@ async def group_session_stream(ws: WebSocket) -> None:
                 )
 
             elif action == "join":
-                uid = msg.get("user_id")
+                requested = msg.get("user_id")
                 display_name = msg.get("display_name", "")
                 rid = msg.get("room_id")
-                if not uid or not rid:
-                    await ws.send_json({"type": "error", "msg": "user_id and room_id required"})
+                if requested is not None and requested != auth_user_id:
+                    await ws.send_json({"type": "error", "msg": "forbidden user_id"})
                     continue
-                ok = mgr.join_room(rid, uid, display_name)
+                if not rid:
+                    await ws.send_json({"type": "error", "msg": "room_id required"})
+                    continue
+                ok = mgr.join_room(rid, auth_user_id, display_name)
                 if not ok:
                     await ws.send_json({"type": "error", "msg": "cannot join room"})
                     continue
-                user_id = uid
+                user_id = auth_user_id
                 room_id = rid
                 _room_clients.setdefault(room_id, {})[user_id] = ws
                 await ws.send_json({"type": "joined", "room_id": room_id})

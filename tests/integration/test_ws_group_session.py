@@ -37,27 +37,83 @@ def _fresh_client():
 
 def test_ws_group_create_room():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-        ws.send_json({"action": "create", "user_id": "host1", "protocol_id": "alpha"})
+        # Identity comes from the token subject; no client user_id is needed.
+        ws.send_json({"action": "create", "protocol_id": "alpha"})
         resp = ws.receive_json()
         assert resp["type"] == "room_created"
         assert "room_id" in resp
         assert resp["protocol_id"] == "alpha"
 
 
-def test_ws_group_create_requires_user_id():
+def test_ws_group_create_binds_host_to_token_subject():
+    """The room host is the authenticated subject, not any client-supplied id."""
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-        ws.send_json({"action": "create"})
+        ws.send_json({"action": "create", "display_name": "Host"})
+        assert ws.receive_json()["type"] == "room_created"
+        ws.send_json({"action": "status"})
         resp = ws.receive_json()
-        assert resp["type"] == "error"
+        assert [p["user_id"] for p in resp["participants"]] == ["test"]
+
+
+def test_ws_group_create_rejects_spoofed_user_id():
+    """A create naming a different user than the token subject is forbidden."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "create", "user_id": "victim", "protocol_id": "alpha"})
+        resp = ws.receive_json()
+        assert resp == {"type": "error", "msg": "forbidden user_id"}
+
+
+def test_ws_group_join_rejects_spoofed_user_id():
+    """A join naming a different user than the token subject is forbidden."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json(
+            {"action": "join", "user_id": "victim", "room_id": "fake", "display_name": "Alice"},
+        )
+        resp = ws.receive_json()
+        assert resp == {"type": "error", "msg": "forbidden user_id"}
+
+
+def test_ws_group_join_requires_room_id():
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "join", "display_name": "Alice"})
+        resp = ws.receive_json()
+        assert resp == {"type": "error", "msg": "room_id required"}
 
 
 def test_ws_group_join_nonexistent_room():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         ws.send_json(
-            {"action": "join", "user_id": "u1", "room_id": "fake", "display_name": "Alice"},
+            {"action": "join", "room_id": "fake", "display_name": "Alice"},
         )
         resp = ws.receive_json()
-        assert resp["type"] == "error"
+        assert resp == {"type": "error", "msg": "cannot join room"}
+
+
+def _client_for(subject: str) -> tuple[TestClient, str]:
+    """Return an authenticated client and its query token for one subject."""
+    token = create_token(subject, _AUTH_SECRET)
+    client = TestClient(_app if _app is not None else create_app())
+    client.headers["Authorization"] = f"Bearer {token}"
+    return client, token
+
+
+def test_ws_group_guest_joins_room_under_own_identity():
+    """A second user joins a host's room; the participant id is the joiner's token."""
+    _fresh_client()  # ensure the shared app exists
+    host_client, host_token = _client_for("host")
+    guest_client, guest_token = _client_for("guest")
+    with host_client.websocket_connect(f"/ws/group?token={host_token}") as host:
+        host.send_json({"action": "create"})
+        room_id = host.receive_json()["room_id"]
+        with guest_client.websocket_connect(f"/ws/group?token={guest_token}") as guest:
+            guest.send_json({"action": "join", "room_id": room_id, "display_name": "Guest"})
+            assert guest.receive_json() == {"type": "joined", "room_id": room_id}
+            # The host is told the joiner is "guest" — the joiner's own token subject.
+            assert host.receive_json() == {
+                "type": "participant_joined",
+                "user_id": "guest",
+                "display_name": "Guest",
+            }
 
 
 def test_ws_group_status_before_join():
@@ -70,7 +126,7 @@ def test_ws_group_status_before_join():
 def test_ws_group_evs_update():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
         # Create and start
-        ws.send_json({"action": "create", "user_id": "host2"})
+        ws.send_json({"action": "create"})
         resp = ws.receive_json()
         _ = resp["room_id"]
 
@@ -87,7 +143,7 @@ def test_ws_group_evs_update():
 
 def test_ws_group_chat():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-        ws.send_json({"action": "create", "user_id": "host3"})
+        ws.send_json({"action": "create"})
         ws.receive_json()
 
         ws.send_json({"action": "chat", "text": "Hello group!"})
@@ -98,7 +154,7 @@ def test_ws_group_chat():
 
 def test_ws_group_end_session():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-        ws.send_json({"action": "create", "user_id": "host4"})
+        ws.send_json({"action": "create"})
         ws.receive_json()
 
         ws.send_json({"action": "start"})
@@ -111,7 +167,7 @@ def test_ws_group_end_session():
 
 def test_ws_group_room_status():
     with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
-        ws.send_json({"action": "create", "user_id": "host5"})
+        ws.send_json({"action": "create"})
         ws.receive_json()
 
         ws.send_json({"action": "status"})

@@ -28,10 +28,23 @@ def _now() -> str:
 
 
 def _client_key(user_id: str, client_id: str | None) -> str:
-    return client_id or user_id
+    """Partition compat session state by the authenticated subject.
+
+    ``client_id`` is a client-chosen path segment (``/ws/biometrics/{client_id}``
+    and its siblings). It may namespace several sessions for the *same* user, but
+    it is always scoped under ``user_id`` so it can never address another
+    authenticated user's biometric, adaptation, or audio state. Without this a
+    shared ``client_id`` collapses two users onto one state bucket — cross-user
+    read and overwrite of health-adjacent data. The user id is length-prefixed so
+    the ``(user_id, client_id)`` split is unambiguous even if a client encodes the
+    delimiter inside ``client_id``.
+    """
+    if not client_id:
+        return user_id
+    return f"{len(user_id)}:{user_id}\x1f{client_id}"
 
 
-def _biometrics_payload(key: str) -> dict[str, Any]:
+def _biometrics_payload(key: str, display_id: str) -> dict[str, Any]:
     state = _BIOMETRICS.setdefault(
         key,
         {
@@ -43,10 +56,10 @@ def _biometrics_payload(key: str) -> dict[str, Any]:
             "adaptation_mode": "moderate",
         },
     )
-    return {"client_id": key, "biometrics": state}
+    return {"client_id": display_id, "biometrics": state}
 
 
-def _adaptation_payload(key: str) -> dict[str, Any]:
+def _adaptation_payload(key: str, display_id: str) -> dict[str, Any]:
     state = _ADAPTATION.setdefault(
         key,
         {
@@ -56,7 +69,7 @@ def _adaptation_payload(key: str) -> dict[str, Any]:
             "elapsed_seconds": 0.0,
         },
     )
-    biometrics = _biometrics_payload(key)["biometrics"]
+    biometrics = _biometrics_payload(key, display_id)["biometrics"]
     stress = float(biometrics.get("stress_index", 0.3))
     coherence = float(biometrics.get("coherence", 0.5))
     state["adaptation"] = {
@@ -66,10 +79,10 @@ def _adaptation_payload(key: str) -> dict[str, Any]:
         "recommended_beat_hz": round(max(1.0, 10.0 - stress * 3.0 + coherence * 2.0), 1),
         "quality": "good" if coherence >= 0.5 else "developing",
     }
-    return {"client_id": key, "session": state, "biometrics": biometrics}
+    return {"client_id": display_id, "session": state, "biometrics": biometrics}
 
 
-def _audio_payload(key: str) -> dict[str, Any]:
+def _audio_payload(key: str, display_id: str) -> dict[str, Any]:
     state = _AUDIO.setdefault(
         key,
         {
@@ -81,7 +94,17 @@ def _audio_payload(key: str) -> dict[str, Any]:
             "scpn_target": None,
         },
     )
-    return {"client_id": key, "session": state}
+    return {"client_id": display_id, "session": state}
+
+
+def _display_id(user_id: str, client_id: str | None) -> str:
+    """Echo the client's own ``client_id`` (or the subject when none was given).
+
+    The stored partition key is user-scoped (see :func:`_client_key`); the value
+    echoed back is the raw id the client supplied, so the legacy frontend keeps
+    seeing the identifier it sent rather than the internal composite key.
+    """
+    return client_id or user_id
 
 
 async def _ws_biometrics(ws: WebSocket, client_id: str | None = None) -> None:
@@ -89,18 +112,21 @@ async def _ws_biometrics(ws: WebSocket, client_id: str | None = None) -> None:
     if user_id is None:
         return
     key = _client_key(user_id, client_id)
-    await ws.send_json({"type": "connected", **_biometrics_payload(key)})
+    display = _display_id(user_id, client_id)
+    await ws.send_json({"type": "connected", **_biometrics_payload(key, display)})
     try:
         while True:
             msg = await ws.receive_json()
             action = msg.get("action") or msg.get("type")
             if action in {"status", "get_state"}:
-                await ws.send_json({"type": "status", **_biometrics_payload(key)})
+                await ws.send_json({"type": "status", **_biometrics_payload(key, display)})
             elif action in {"update", "biometric_update"}:
                 payload = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(payload, dict):
                     _BIOMETRICS.setdefault(key, {}).update(payload)
-                await ws.send_json({"type": "biometrics_update", **_biometrics_payload(key)})
+                await ws.send_json(
+                    {"type": "biometrics_update", **_biometrics_payload(key, display)}
+                )
             elif action == "ping":
                 await ws.send_json({"type": "pong", "timestamp": _now()})
             else:
@@ -114,7 +140,8 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
     if user_id is None:
         return
     key = _client_key(user_id, client_id)
-    await ws.send_json({"type": "connected", **_adaptation_payload(key)})
+    display = _display_id(user_id, client_id)
+    await ws.send_json({"type": "connected", **_adaptation_payload(key, display)})
     try:
         while True:
             msg = await ws.receive_json()
@@ -130,22 +157,24 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
                         "elapsed_seconds": 0.0,
                     }
                 )
-                await ws.send_json({"type": "session_started", **_adaptation_payload(key)})
+                await ws.send_json({"type": "session_started", **_adaptation_payload(key, display)})
             elif action in {"stop", "stop_session"}:
                 session = _ADAPTATION.setdefault(key, {})
                 session["active"] = False
-                await ws.send_json({"type": "session_stopped", **_adaptation_payload(key)})
+                await ws.send_json({"type": "session_stopped", **_adaptation_payload(key, display)})
             elif action in {"status", "get_state"}:
-                await ws.send_json({"type": "status", **_adaptation_payload(key)})
+                await ws.send_json({"type": "status", **_adaptation_payload(key, display)})
             elif action in {"biometric_update", "sample"}:
                 biometrics = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(biometrics, dict):
                     _BIOMETRICS.setdefault(key, {}).update(biometrics)
-                await ws.send_json({"type": "adaptation_update", **_adaptation_payload(key)})
+                await ws.send_json(
+                    {"type": "adaptation_update", **_adaptation_payload(key, display)}
+                )
             elif action == "tick":
                 session = _ADAPTATION.setdefault(key, {})
                 session["elapsed_seconds"] = float(session.get("elapsed_seconds", 0.0)) + 1.0
-                await ws.send_json({"type": "tick_result", **_adaptation_payload(key)})
+                await ws.send_json({"type": "tick_result", **_adaptation_payload(key, display)})
             elif action == "ping":
                 await ws.send_json({"type": "pong", "timestamp": _now()})
             else:
@@ -159,7 +188,8 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
     if user_id is None:
         return
     key = _client_key(user_id, client_id)
-    await ws.send_json({"type": "connected", **_audio_payload(key)})
+    display = _display_id(user_id, client_id)
+    await ws.send_json({"type": "connected", **_audio_payload(key, display)})
     try:
         while True:
             msg = await ws.receive_json()
@@ -173,13 +203,15 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
                     session["is_playing"] = bool(
                         params.get("playing", session.get("is_playing", False))
                     )
-                await ws.send_json({"type": "params_updated", **_audio_payload(key)})
+                await ws.send_json({"type": "params_updated", **_audio_payload(key, display)})
             elif action in {"set_multi_carrier", "multi_carrier"}:
                 session["mode"] = "multi"
                 session["multi_carriers"] = msg.get("carriers", [])
                 session["scpn_target"] = msg.get("scpn_preset")
                 session["is_playing"] = bool(msg.get("playing", True))
-                await ws.send_json({"type": "multi_carrier_updated", **_audio_payload(key)})
+                await ws.send_json(
+                    {"type": "multi_carrier_updated", **_audio_payload(key, display)}
+                )
             elif action == "play_chakra":
                 chakra_id = int(msg.get("chakra_id", 4))
                 chakra_map = {
@@ -201,12 +233,12 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
                 }
                 session["scpn_target"] = f"chakra_{chakra_id}"
                 session["is_playing"] = True
-                await ws.send_json({"type": "chakra_playing", **_audio_payload(key)})
+                await ws.send_json({"type": "chakra_playing", **_audio_payload(key, display)})
             elif action == "stop":
                 session["is_playing"] = False
-                await ws.send_json({"type": "stopped", **_audio_payload(key)})
+                await ws.send_json({"type": "stopped", **_audio_payload(key, display)})
             elif action in {"status", "get_state"}:
-                await ws.send_json({"type": "state", **_audio_payload(key)})
+                await ws.send_json({"type": "state", **_audio_payload(key, display)})
             elif action == "biofeedback_update":
                 biofeedback = msg.get("biofeedback", {})
                 session["last_biofeedback"] = biofeedback
