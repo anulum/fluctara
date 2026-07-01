@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — ORM privacy engine tests
+"""Behavioural tests for the ORM-backed privacy engine — the engine actually
+wired behind ``/api/v1/privacy``. The in-memory ``PrivacyEngine`` is covered by
+``test_privacy.py``; this file exercises the SQLAlchemy path end-to-end against a
+real in-memory database with foreign keys enforced, so consent-state ordering,
+per-subject scoping, erasure counts and the access-export profile section are
+verified against durable rows rather than a dict.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.db.models import Base, Profile, User
+from fluctara.privacy.engine import AnonymizationLevel
+from fluctara.privacy.orm_engine import ORMPrivacyEngine
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def _enable_fk(dbapi_conn, _):
+        # ConsentRecord/Profile carry FKs to users.id; enforce them so tests
+        # exercise the same integrity rules as production SQLite.
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield session
+    session.close()
+
+
+def _make_user(db: Session, user_id: str, email: str) -> User:
+    user = User(id=user_id, email=email, display_name=email.split("@")[0], password_hash="x")
+    db.add(user)
+    db.commit()
+    return user
+
+
+def _eng(db: Session) -> ORMPrivacyEngine:
+    return ORMPrivacyEngine(db=db)
+
+
+# ── consent state machine ────────────────────────────────────────────
+
+
+def test_record_consent_persists_and_hashes_text(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    status = _eng(db).record_consent("u1", "data_processing", True, "I agree to the terms")
+    assert status.granted is True
+    assert status.consent_hash is not None
+    assert status.timestamp  # ISO timestamp echoed from the persisted row
+
+
+def test_record_consent_without_text_leaves_hash_none(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    status = _eng(db).record_consent("u1", "marketing", True)
+    assert status.consent_hash is None
+
+
+def test_check_consent_reflects_latest_grant(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    assert eng.check_consent("u1", "marketing") is True
+
+
+def test_withdraw_flips_check_to_false(db: Session) -> None:
+    # Append-only history: withdrawal writes a fresh granted=False row and the
+    # later timestamp must win, so a subsequent check reports withdrawn.
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    assert eng.withdraw_consent("u1", "marketing") is True
+    assert eng.check_consent("u1", "marketing") is False
+
+
+def test_regrant_after_withdraw_reflects_latest(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    eng.withdraw_consent("u1", "marketing")
+    eng.record_consent("u1", "marketing", True)
+    assert eng.check_consent("u1", "marketing") is True
+
+
+def test_check_consent_unknown_purpose_is_false(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    assert _eng(db).check_consent("u1", "never_recorded") is False
+
+
+def test_withdraw_nonexistent_consent_returns_false(db: Session) -> None:
+    # Exercises the record-is-None branch: no row to supersede, no write.
+    _make_user(db, "u1", "u1@x.com")
+    assert _eng(db).withdraw_consent("u1", "nope") is False
+
+
+def test_get_consents_dedupes_to_latest_per_purpose(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    eng.withdraw_consent("u1", "marketing")
+    eng.record_consent("u1", "research_participation", True)
+    consents = {c.purpose: c.granted for c in eng.get_consents("u1")}
+    assert consents == {"marketing": False, "research_participation": True}
+
+
+# ── per-subject scoping (no cross-user leakage) ──────────────────────
+
+
+def test_get_consents_scoped_to_subject(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    eng = _eng(db)
+    eng.record_consent("alice", "marketing", True)
+    eng.record_consent("bob", "marketing", True)
+    alice_purposes = [c.user_id for c in eng.get_consents("alice")]
+    assert alice_purposes == ["alice"]
+
+
+def test_check_consent_does_not_read_another_subject(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    eng = _eng(db)
+    eng.record_consent("alice", "marketing", True)
+    assert eng.check_consent("bob", "marketing") is False
+
+
+# ── data-access export ───────────────────────────────────────────────
+
+
+def test_export_contains_only_own_consents(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    eng = _eng(db)
+    eng.record_consent("alice", "marketing", True)
+    eng.record_consent("bob", "marketing", True)
+    export = eng.export_user_data("alice")
+    assert export.user_id == "alice"
+    assert all(c["user_id"] == "alice" for c in export.sections["consents"])
+
+
+def test_export_includes_profile_pii_and_health_flags(db: Session) -> None:
+    # The fix: the access export must carry the subject's profile — the birth
+    # quadruple plus the special-category health flags — not just consents.
+    _make_user(db, "u1", "u1@x.com")
+    db.add(
+        Profile(
+            user_id="u1",
+            birth_date="1990-05-01",
+            birth_time="12:30:00",
+            birth_lat=48.2,
+            birth_lon=17.1,
+            has_epilepsy=True,
+            is_pregnant=True,
+        )
+    )
+    db.commit()
+    export = _eng(db).export_user_data("u1")
+    profile = export.sections["profile"]
+    assert profile["birth_date"] == "1990-05-01"
+    assert profile["birth_lat"] == 48.2
+    assert profile["has_epilepsy"] is True
+    assert profile["is_pregnant"] is True
+    assert profile["updated_at"]  # datetime rendered ISO-8601, JSON-serialisable
+    assert "id" not in profile and "user_id" not in profile  # internal keys withheld
+
+
+def test_export_omits_profile_section_when_absent(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    export = _eng(db).export_user_data("u1")
+    assert "profile" not in export.sections
+
+
+def test_export_profile_of_one_subject_never_leaks_another(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    db.add(Profile(user_id="alice", birth_date="1990-05-01"))
+    db.commit()
+    # Bob has no profile → his export must not borrow Alice's.
+    assert "profile" not in _eng(db).export_user_data("bob").sections
+
+
+def test_export_explicit_profile_argument_overrides_lookup(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    db.add(Profile(user_id="u1", birth_date="1990-05-01"))
+    db.commit()
+    export = _eng(db).export_user_data("u1", profile={"supplied": "by-caller"})
+    assert export.sections["profile"] == {"supplied": "by-caller"}
+
+
+# ── erasure ──────────────────────────────────────────────────────────
+
+
+def test_delete_removes_consents_and_audit_with_counts(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    eng.record_consent("u1", "research_participation", True)
+    result = eng.delete_user_data("u1")
+    assert result["consents"] == 2
+    assert result["audit_entries"] >= 2  # the two consent_recorded events
+    assert eng.get_consents("u1") == []
+
+
+def test_delete_is_scoped_and_leaves_other_subjects_intact(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    eng = _eng(db)
+    eng.record_consent("alice", "marketing", True)
+    eng.record_consent("bob", "marketing", True)
+    eng.delete_user_data("alice")
+    assert eng.get_consents("alice") == []
+    assert eng.check_consent("bob", "marketing") is True
+
+
+# ── anonymisation ────────────────────────────────────────────────────
+
+
+def test_anonymize_identified_returns_copy_unchanged(db: Session) -> None:
+    record = {"email": "a@x.com", "score": 5}
+    out = _eng(db).anonymize_record(record, AnonymizationLevel.IDENTIFIED)
+    assert out == record and out is not record
+
+
+def test_anonymize_pseudonymized_hashes_pii_only(db: Session) -> None:
+    out = _eng(db).anonymize_record(
+        {"email": "a@x.com", "score": 5}, AnonymizationLevel.PSEUDONYMIZED
+    )
+    assert out["email"] != "a@x.com"
+    assert len(out["email"]) == 12
+    assert out["score"] == 5
+
+
+def test_anonymize_full_redacts_pii(db: Session) -> None:
+    out = _eng(db).anonymize_record(
+        {"email": "a@x.com", "birth_date": "1990-01-01", "score": 5},
+        AnonymizationLevel.ANONYMIZED,
+    )
+    assert out["email"] == "[REDACTED]"
+    assert out["birth_date"] == "[REDACTED]"
+    assert out["score"] == 5
+
+
+# ── audit log ────────────────────────────────────────────────────────
+
+
+def test_audit_log_filtered_reverse_chronological(db: Session) -> None:
+    _make_user(db, "u1", "u1@x.com")
+    eng = _eng(db)
+    eng.record_consent("u1", "marketing", True)
+    eng.export_user_data("u1")
+    log = eng.get_audit_log("u1")
+    actions = [entry.action for entry in log]
+    assert actions == ["consent_recorded", "data_exported"]
+
+
+def test_audit_log_unfiltered_spans_all_subjects(db: Session) -> None:
+    _make_user(db, "alice", "alice@x.com")
+    _make_user(db, "bob", "bob@x.com")
+    eng = _eng(db)
+    eng.record_consent("alice", "marketing", True)
+    eng.record_consent("bob", "marketing", True)
+    subjects = {entry.user_id for entry in eng.get_audit_log()}
+    assert {"alice", "bob"} <= subjects

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.models import AuditEntry as AuditORM
 from fluctara.db.models import ConsentRecord as ConsentORM
+from fluctara.db.models import Profile as ProfileORM
 from fluctara.privacy.engine import (
     PII_FIELDS,
     AnonymizationLevel,
@@ -26,6 +27,33 @@ from fluctara.privacy.engine import (
     DataExport,
     _default_hmac_key,
     _hmac_pseudonymize,
+)
+
+# Profile columns emitted in a data-subject access export. These carry the
+# subject's most sensitive personal data — the birth quadruple used for the
+# astrological engine plus the GDPR Article 9 special-category health flags —
+# so the right-of-access export is incomplete without them. Internal join keys
+# (id, user_id) and the SQLAlchemy relationship attribute are deliberately
+# excluded: user_id is the export's own subject and id is not the subject's data.
+_PROFILE_EXPORT_FIELDS = (
+    "birth_date",
+    "birth_time",
+    "birth_lat",
+    "birth_lon",
+    "iaf_hz",
+    "chronotype",
+    "dosha",
+    "experience_level",
+    "sound_sensitivity",
+    "has_epilepsy",
+    "has_pacemaker",
+    "has_heart_condition",
+    "is_pregnant",
+    "has_psychiatric_condition",
+    "goals_json",
+    "onboarding_completed",
+    "preferences",
+    "updated_at",
 )
 
 
@@ -115,6 +143,12 @@ class ORMPrivacyEngine:
 
     def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
         self._log("data_exported", user_id, "user", user_id)
+        # When the caller does not supply a profile section, load it from the
+        # subject's own profile row so the access export actually contains the
+        # personal data processed (GDPR Art. 15/20), not just the consent
+        # ledger. An explicit profile argument still overrides the lookup.
+        if profile is None:
+            profile = self._profile_section(user_id)
         sections: dict[str, Any] = {"consents": [asdict(c) for c in self.get_consents(user_id)]}
         if profile:
             sections["profile"] = profile
@@ -123,6 +157,23 @@ class ORMPrivacyEngine:
             exported_at=datetime.now(UTC).isoformat(),
             sections=sections,
         )
+
+    def _profile_section(self, user_id: str) -> dict[str, Any] | None:
+        """Serialise the subject's profile row for a data-access export.
+
+        Returns ``None`` when the subject has no profile row so the export
+        omits the section rather than emitting an empty shell. ``datetime``
+        columns are rendered ISO-8601 so the result is JSON-serialisable by
+        the API layer; every other column is a scalar or JSON value already.
+        """
+        row = self._db.query(ProfileORM).filter(ProfileORM.user_id == user_id).first()
+        if row is None:
+            return None
+        section: dict[str, Any] = {}
+        for field_name in _PROFILE_EXPORT_FIELDS:
+            value = getattr(row, field_name)
+            section[field_name] = value.isoformat() if isinstance(value, datetime) else value
+        return section
 
     def delete_user_data(self, user_id: str) -> dict[str, Any]:
         consents = self._db.query(ConsentORM).filter(ConsentORM.user_id == user_id).all()

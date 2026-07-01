@@ -85,6 +85,26 @@ def test_delete_user_data():
     assert eng.get_consents("u1") == []
 
 
+def test_delete_user_with_no_consents_still_purges_audit():
+    # A subject who only ever triggered an audit event (e.g. an export) but
+    # never recorded a consent must still have the audit trail purged, and the
+    # consent branch must be skipped without error.
+    eng = _eng()
+    eng.export_user_data("ghost")  # logs data_exported for "ghost"; no consents
+    result = eng.delete_user_data("ghost")
+    assert result["consents"] == 0
+    assert result["audit_entries"] >= 1
+    assert eng.get_audit_log("ghost") == []
+
+
+def test_get_audit_log_unfiltered_returns_all_users():
+    eng = _eng()
+    eng.record_consent("u1", "a", True)
+    eng.record_consent("u2", "b", True)
+    log = eng.get_audit_log()  # no user_id filter
+    assert {entry.user_id for entry in log} == {"u1", "u2"}
+
+
 def test_anonymize_pseudonymized():
     eng = _eng()
     record = {"email": "test@x.com", "display_name": "Alice", "score": 85}
