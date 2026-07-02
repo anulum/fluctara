@@ -482,41 +482,66 @@ def create_alert_rule(
 def list_alert_rules(
     owner_id: str | None = Query(None),
     status: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # A caller lists only its own alert rules; the `owner_id` query is accepted
+    # for contract parity but a user may never enumerate another owner's rules.
+    del owner_id
     st = _parse_enum(status, AlertRuleStatus, "status").value if status else None
     with _LOCK:
         items = [
             dict(r)
             for r in _rules.values()
-            if (owner_id is None or r["owner_id"] == owner_id) and (st is None or r["status"] == st)
+            if r["owner_id"] == user_id and (st is None or r["status"] == st)
         ]
     return {"rules": items}
 
 
 @router.get("/rules/{rule_id}")
-def get_alert_rule(rule_id: str) -> dict[str, Any]:
+def get_alert_rule(
+    rule_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         rule = _rules.get(rule_id)
-    if rule is None:
+    # A non-owned rule is indistinguishable from a missing one (its conditions
+    # and owner id must not leak to another caller).
+    if rule is None or rule["owner_id"] != user_id:
         raise HTTPException(404, "Rule not found")
     return dict(rule)
 
 
 @router.post("/rules/{rule_id}/pause")
-def pause_rule(rule_id: str) -> dict[str, Any]:
+def pause_rule(
+    rule_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         rule = _rules.get(rule_id)
-        if rule is None or rule["status"] == AlertRuleStatus.PAUSED.value:
+        # Fold a non-owned rule into the conflated 400 so it reads identically to
+        # a missing/already-paused rule — a caller cannot pause another's alerting.
+        if (
+            rule is None
+            or rule["owner_id"] != user_id
+            or rule["status"] == AlertRuleStatus.PAUSED.value
+        ):
             raise HTTPException(400, "Cannot pause rule")
         rule["status"] = AlertRuleStatus.PAUSED.value
     return {"ok": True}
 
 
 @router.post("/rules/{rule_id}/resume")
-def resume_rule(rule_id: str) -> dict[str, Any]:
+def resume_rule(
+    rule_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         rule = _rules.get(rule_id)
-        if rule is None or rule["status"] == AlertRuleStatus.ACTIVE.value:
+        if (
+            rule is None
+            or rule["owner_id"] != user_id
+            or rule["status"] == AlertRuleStatus.ACTIVE.value
+        ):
             raise HTTPException(400, "Cannot resume rule")
         rule["status"] = AlertRuleStatus.ACTIVE.value
     return {"ok": True}
@@ -549,11 +574,15 @@ def _conditions_met(conditions: list[dict[str, Any]], metric_values: dict[str, f
 def evaluate_alert(
     rule_id: str,
     request: EvaluateAlertRequest,
+    user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     with _LOCK:
         rule = _rules.get(rule_id)
-        if rule is None:
+        # Only the rule owner may evaluate it — otherwise a caller could read a
+        # victim's conditions (via a probe) and inject alert notifications into
+        # the owner's inbox. A non-owned rule reads as missing.
+        if rule is None or rule["owner_id"] != user_id:
             raise HTTPException(404, "Rule not found")
         if rule["status"] != AlertRuleStatus.ACTIVE.value:
             return {"triggered": False, "notifications": []}
