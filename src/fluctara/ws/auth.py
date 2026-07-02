@@ -37,7 +37,9 @@ async def authenticate_ws(ws: WebSocket) -> str | None:
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
 
-    result = verify_token(token, secret)
+    # Only a full ``access`` session may open a socket — reject an ``mfa``
+    # password-step challenge or any other typed token.
+    result = verify_token(token, secret, expected_type="access")
     if result is None:
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         return None

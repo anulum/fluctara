@@ -82,7 +82,17 @@ def new_csrf_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-def verify_token(token: str, secret: str) -> dict[str, Any] | None:
+def verify_token(
+    token: str, secret: str, expected_type: str | None = None
+) -> dict[str, Any] | None:
+    """Verify an HMAC-signed token; optionally require an exact ``typ``.
+
+    ``expected_type`` closes token-type confusion: a token minted for one purpose
+    (e.g. the short-lived ``mfa`` password-step challenge) must not be accepted
+    where a full ``access`` session is required. Session consumers pass
+    ``expected_type="access"``; the MFA challenge check passes ``"mfa"``. When it
+    is ``None`` the type is unconstrained (the caller inspects ``typ`` itself).
+    """
     parts = token.split(".")
     if len(parts) != 2:
         return None
@@ -109,4 +119,8 @@ def verify_token(token: str, secret: str) -> dict[str, Any] | None:
     if exp < time.time():
         return None
     typ = payload.get("typ")
-    return {"user_id": sub, "exp": exp, "typ": typ if isinstance(typ, str) else "access"}
+    typ_str = typ if isinstance(typ, str) else "access"
+    # A token minted for a different purpose must not satisfy a typed request.
+    if expected_type is not None and typ_str != expected_type:
+        return None
+    return {"user_id": sub, "exp": exp, "typ": typ_str}

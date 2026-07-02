@@ -9,6 +9,58 @@
 
 from __future__ import annotations
 
+import asyncio
+
+from fluctara.platform.auth import ACCESS_COOKIE, create_token
+
+
+class _FakeWS:
+    """Minimal WebSocket double exposing only what authenticate_ws touches."""
+
+    def __init__(self, *, cookie: str | None = None, query_token: str | None = None) -> None:
+        self.cookies = {ACCESS_COOKIE: cookie} if cookie is not None else {}
+        self.query_params = {"token": query_token} if query_token is not None else {}
+        self.accepted = False
+        self.close_code: int | None = None
+
+    async def accept(self) -> None:
+        self.accepted = True
+
+    async def close(self, code: int) -> None:
+        self.close_code = code
+
+
+class TestWSAuthTokenType:
+    """authenticate_ws must accept only a full ``access`` session token."""
+
+    _SECRET = "ws-secret-xyz"
+
+    def _authenticate(self, monkeypatch, ws: _FakeWS) -> str | None:
+        from fluctara.ws import auth
+
+        monkeypatch.setattr(auth, "_ws_secret", lambda: self._SECRET)
+        return asyncio.run(auth.authenticate_ws(ws))
+
+    def test_access_token_via_query_param_is_accepted(self, monkeypatch):
+        token = create_token("wsuser", self._SECRET, token_type="access")
+        ws = _FakeWS(query_token=token)
+        assert self._authenticate(monkeypatch, ws) == "wsuser"
+        assert ws.accepted is True
+
+    def test_access_token_via_cookie_is_accepted(self, monkeypatch):
+        token = create_token("wsuser", self._SECRET, token_type="access")
+        ws = _FakeWS(cookie=token)
+        assert self._authenticate(monkeypatch, ws) == "wsuser"
+        assert ws.accepted is True
+
+    def test_mfa_challenge_token_is_rejected(self, monkeypatch):
+        # A password-step ``mfa`` challenge must not open a socket.
+        mfa = create_token("wsuser", self._SECRET, ttl_s=300, token_type="mfa")
+        ws = _FakeWS(query_token=mfa)
+        assert self._authenticate(monkeypatch, ws) is None
+        assert ws.accepted is False
+        assert ws.close_code == 1008
+
 
 class TestWSAuthModule:
     def test_import(self):

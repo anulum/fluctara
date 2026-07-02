@@ -76,6 +76,39 @@ def test_signed_payload_missing_or_wrong_claims_returns_none():
     assert verify_token(_signed(["not", "a", "dict"]), "secret") is None  # not an object
 
 
+def test_expected_type_rejects_a_mismatched_token_type():
+    # An ``mfa`` password-step challenge must not satisfy an ``access`` request
+    # (token-type confusion), and vice versa.
+    mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
+    access = create_token("u", "secret", ttl_s=900, token_type="access")
+    assert verify_token(mfa, "secret", expected_type="access") is None
+    assert verify_token(access, "secret", expected_type="mfa") is None
+
+
+def test_expected_type_accepts_the_matching_token_type():
+    mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
+    access = create_token("u", "secret", ttl_s=900, token_type="access")
+    assert verify_token(mfa, "secret", expected_type="mfa") is not None
+    assert verify_token(access, "secret", expected_type="access") is not None
+
+
+def test_expected_type_none_leaves_the_type_unconstrained():
+    # Backwards-compatible default: no ``expected_type`` accepts any valid typ.
+    mfa = create_token("u", "secret", ttl_s=300, token_type="mfa")
+    result = verify_token(mfa, "secret")
+    assert result is not None
+    assert result["typ"] == "mfa"
+
+
+def test_expected_access_accepts_a_legacy_token_without_a_typ_claim():
+    # A signed token carrying no ``typ`` reads as ``access`` (back-compat), so it
+    # still satisfies an ``access`` request.
+    legacy = _signed({"sub": "u", "exp": int(time.time()) + 3600})
+    result = verify_token(legacy, "secret", expected_type="access")
+    assert result is not None
+    assert result["typ"] == "access"
+
+
 def test_payload_needing_no_base64_padding():
     # Exercise the no-padding branch: build a token whose base64 payload length
     # is already a multiple of four, so verify_token skips padding restoration.

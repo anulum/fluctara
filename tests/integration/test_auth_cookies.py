@@ -285,6 +285,34 @@ def test_enable_mfa_then_login_needs_the_second_factor(
     ]
 
 
+def test_mfa_challenge_token_cannot_be_replayed_as_a_session(client: TestClient) -> None:
+    # Defence against token-type confusion: even if the raw ``mfa`` challenge
+    # token is lifted out of its httpOnly cookie and presented as a Bearer header
+    # or as the access cookie, it must NOT authenticate a session — only a
+    # completed second factor mints an ``access`` token.
+    _enable_mfa(client)
+    client.post("/api/v1/auth/logout")
+    client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa@test.io", "password": "supersecret1"},
+    )
+    mfa_token = client.cookies.get(MFA_COOKIE)
+    assert mfa_token, "login should have set the MFA challenge cookie"
+
+    # As a Bearer header on an auth route (hits _extract_user_id).
+    bearer = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {mfa_token}"})
+    assert bearer.status_code == 401
+
+    # As a Bearer header on a middleware-protected route.
+    protected = client.get("/api/v1/sessions", headers={"Authorization": f"Bearer {mfa_token}"})
+    assert protected.status_code == 401
+
+    # Forged into the access cookie slot (hits the middleware cookie path).
+    client.cookies.set(ACCESS_COOKIE, mfa_token)
+    assert client.get("/api/v1/auth/me").status_code == 401
+    client.cookies.delete(ACCESS_COOKIE)
+
+
 def test_a_recovery_code_completes_login_and_is_single_use(client: TestClient) -> None:
     _secret, recovery = _enable_mfa(client)
     client.post("/api/v1/auth/logout")

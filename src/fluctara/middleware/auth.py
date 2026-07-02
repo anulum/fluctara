@@ -74,7 +74,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         else:
             return JSONResponse({"detail": "Not authenticated"}, status_code=401)
 
-        result = verify_token(token, self._secret)
+        # Only a full ``access`` session authenticates here — an ``mfa`` password-
+        # step challenge (or any other typed token) must not confer a session.
+        result = verify_token(token, self._secret, expected_type="access")
         if result is None:
             return JSONResponse({"detail": "Invalid or expired token"}, status_code=401)
 

@@ -75,6 +75,15 @@ class TestAuthMiddleware:
         assert body["user_id"] == "user42"
         assert body["tier"] == "free"
 
+    def test_mfa_challenge_token_is_rejected_as_a_session(self):
+        # An ``mfa`` password-step challenge (issued before the second factor)
+        # must not authenticate a protected route — token-type confusion would
+        # otherwise turn a half-authenticated credential into a full session.
+        mfa = create_token("user42", _SECRET, ttl_s=300, token_type="mfa")
+        resp = _client().get("/api/v1/data", headers={"Authorization": f"Bearer {mfa}"})
+        assert resp.status_code == 401
+        assert "Invalid" in resp.json()["detail"]
+
     def test_exempt_prefix_bypasses_auth(self):
         assert _client().get("/health").status_code == 200
 

@@ -118,8 +118,8 @@ def _mfa_challenge_user(request: Request) -> str | None:
     raw = request.cookies.get(MFA_COOKIE)
     if not raw:
         return None
-    result = verify_token(raw, _secret())
-    if result is None or result.get("typ") != "mfa":
+    result = verify_token(raw, _secret(), expected_type="mfa")
+    if result is None:
         return None
     return str(result["user_id"])
 
@@ -462,7 +462,8 @@ def _extract_user_id(request: Request) -> str:
     token = cookie_tok or (auth[7:] if auth.startswith("Bearer ") else "")
     if not token:
         raise HTTPException(401, "Not authenticated") from None
-    result = verify_token(token, _secret())
+    # A full ``access`` session only — never an ``mfa`` password-step challenge.
+    result = verify_token(token, _secret(), expected_type="access")
     if result is None:
         raise HTTPException(401, "Invalid or expired token") from None
     uid_val: str = result["user_id"]
