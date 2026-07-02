@@ -32,6 +32,66 @@ class TestTenants:
         assert _eng().get_tenant("nope") is None
 
 
+class TestVisibility:
+    def test_visible_to_returns_owned_and_member_tenants_only(self):
+        eng = _eng()
+        owned = eng.create_tenant("Owned", "alice")["tenant_id"]
+        member_of = eng.create_tenant("MemberOf", "bob")["tenant_id"]
+        _other = eng.create_tenant("Stranger", "carol")["tenant_id"]
+        eng.add_member(member_of, "alice", role="member")
+
+        visible = {t["tenant_id"] for t in eng.list_tenants_visible_to("alice")}
+        assert visible == {owned, member_of}
+        # A tenant alice neither owns nor belongs to is not visible.
+        assert _other not in visible
+
+    def test_visible_to_is_empty_for_an_unrelated_user(self):
+        eng = _eng()
+        eng.create_tenant("Owned", "alice")
+        assert eng.list_tenants_visible_to("nobody") == []
+
+    def test_visible_to_deduplicates_when_owner_is_also_a_member(self):
+        eng = _eng()
+        tid = eng.create_tenant("Both", "alice")["tenant_id"]
+        eng.add_member(tid, "alice", role="admin")
+        visible = eng.list_tenants_visible_to("alice")
+        assert [t["tenant_id"] for t in visible] == [tid]
+
+    def test_visible_to_skips_an_orphan_member_row(self):
+        # A membership pointing at a since-deleted tenant is silently dropped, not
+        # surfaced as a phantom entry.
+        eng = _eng()
+        tid = eng.create_tenant("Doomed", "bob")["tenant_id"]
+        eng.add_member(tid, "alice", role="member")
+        assert eng.delete_tenant(tid) is True
+        assert eng.list_tenants_visible_to("alice") == []
+
+
+class TestTenantUpdateDelete:
+    def test_update_tenant_persists_the_merge(self):
+        eng = _eng()
+        tid = eng.create_tenant("Acme", "owner1")["tenant_id"]
+        updated = eng.update_tenant(tid, {"name": "Acme Renamed", "plan": "pro"})
+        assert updated is not None
+        assert updated["name"] == "Acme Renamed"
+        # The change is durable, not just returned.
+        reloaded = eng.get_tenant(tid)
+        assert reloaded["name"] == "Acme Renamed"
+        assert reloaded["plan"] == "pro"
+        # The owner scope survives the update.
+        assert reloaded["owner_id"] == "owner1"
+
+    def test_update_missing_tenant_returns_none(self):
+        assert _eng().update_tenant("nope", {"name": "x"}) is None
+
+    def test_delete_tenant(self):
+        eng = _eng()
+        tid = eng.create_tenant("Acme", "owner1")["tenant_id"]
+        assert eng.delete_tenant(tid) is True
+        assert eng.get_tenant(tid) is None
+        assert eng.delete_tenant(tid) is False
+
+
 class TestMembers:
     def test_add_and_list(self):
         eng = _eng()

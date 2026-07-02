@@ -41,6 +41,38 @@ class ORMMultitenantEngine(PersistentEngineMixin):
     def list_tenants(self, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("tenant", limit=limit)
 
+    def list_tenants_visible_to(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Tenants the caller may see: those they own plus those they belong to.
+
+        Ownership is the stored owner scope; membership is resolved from the
+        caller's own member rows. Never returns tenants the caller has no
+        relationship with — the route layer relies on this to avoid leaking the
+        whole tenant table to any authenticated user.
+        """
+        visible = {t["tenant_id"]: t for t in self._list_entities("tenant", user_id=user_id)}
+        for member in self._list_entities("member", user_id=user_id):
+            tid = member.get("tenant_id")
+            if tid and tid not in visible:
+                tenant = self._load("tenant", tid)
+                if tenant is not None:
+                    visible[tid] = tenant
+        return list(visible.values())[:limit]
+
+    def update_tenant(self, tenant_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        """Merge ``updates`` into a tenant and persist. Returns the stored row,
+        or ``None`` if the tenant does not exist. The owner scope is preserved."""
+        tenant = self._load("tenant", tenant_id)
+        if tenant is None:
+            return None
+        tenant.update(updates)
+        # Keep the owner scope: an omitted user_id preserves the stored owner.
+        self._store("tenant", tenant_id, tenant)
+        return tenant
+
+    def delete_tenant(self, tenant_id: str) -> bool:
+        """Delete a tenant by id. Returns False if it did not exist."""
+        return self._delete("tenant", tenant_id)
+
     def add_member(self, tenant_id: str, user_id: str, role: str = "member") -> dict[str, Any]:
         mid = uuid.uuid4().hex[:16]
         data = {

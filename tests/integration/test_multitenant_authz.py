@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Multitenant Authz
+"""Per-tenant authorization for the /api/v1/tenants routes.
+
+Regression cover for the broken-access-control defect where every tenant route
+was gated only by authentication: any signed-in user could read, modify, or
+delete any tenant, enumerate its members, and escalate roles. The routes now
+bind ownership to the creator and require an owner/admin relationship for
+mutations; unrelated callers cannot even observe a tenant's existence.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+def _client(app: FastAPI, user_id: str) -> TestClient:
+    c = TestClient(app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture
+def app_clients(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, TestClient]]:
+    """One app on an isolated DB, with owner / attacker / member clients."""
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    app = create_app()
+    yield {
+        "owner": _client(app, "owner-user"),
+        "attacker": _client(app, "attacker-user"),
+        "member": _client(app, "member-user"),
+    }
+
+
+def _make_tenant(client: TestClient, name: str = "Acme", **body: object) -> str:
+    r = client.post("/api/v1/tenants/", json={"name": name, "slug": name.lower(), **body})
+    assert r.status_code == 200, r.text
+    return str(r.json()["tenant_id"])
+
+
+class TestOwnershipBinding:
+    def test_creator_becomes_owner_and_client_owner_id_is_ignored(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        r = app_clients["owner"].post(
+            "/api/v1/tenants/",
+            json={"name": "Acme", "slug": "acme", "owner_user_id": "attacker-user"},
+        )
+        assert r.status_code == 200
+        # Ownership is the authenticated caller, never the client-supplied id.
+        assert r.json()["owner_id"] == "owner-user"
+
+    def test_list_is_scoped_to_the_caller(self, app_clients: dict[str, TestClient]) -> None:
+        tid = _make_tenant(app_clients["owner"])
+        owner_ids = {
+            t["tenant_id"] for t in app_clients["owner"].get("/api/v1/tenants/").json()["tenants"]
+        }
+        attacker_ids = {
+            t["tenant_id"]
+            for t in app_clients["attacker"].get("/api/v1/tenants/").json()["tenants"]
+        }
+        assert tid in owner_ids
+        assert tid not in attacker_ids
+
+
+class TestUnrelatedCallerIsBlocked:
+    def test_every_tenant_route_hides_the_tenant_from_a_stranger(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        tid = _make_tenant(app_clients["owner"])
+        atk = app_clients["attacker"]
+        # Reads: existence is not leaked (404, not 403).
+        assert atk.get(f"/api/v1/tenants/{tid}").status_code == 404
+        assert atk.get(f"/api/v1/tenants/{tid}/members").status_code == 404
+        assert atk.get(f"/api/v1/tenants/{tid}/usage").status_code == 404
+        assert atk.get(f"/api/v1/tenants/{tid}/audit").status_code == 404
+        # Mutations: likewise blocked.
+        assert atk.patch(f"/api/v1/tenants/{tid}", json={"name": "Pwned"}).status_code == 404
+        assert atk.delete(f"/api/v1/tenants/{tid}").status_code == 404
+        assert (
+            atk.post(
+                f"/api/v1/tenants/{tid}/members", json={"user_id": "attacker-user", "role": "owner"}
+            ).status_code
+            == 404
+        )
+
+    def test_a_stranger_cannot_read_the_tenant_after_a_failed_write(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        tid = _make_tenant(app_clients["owner"], name="Secret")
+        app_clients["attacker"].patch(f"/api/v1/tenants/{tid}", json={"name": "Pwned"})
+        # The owner's view is unchanged — the attacker's write never landed.
+        assert app_clients["owner"].get(f"/api/v1/tenants/{tid}").json()["name"] == "Secret"
+
+
+class TestMemberRoleBoundary:
+    def test_a_plain_member_reads_but_cannot_mutate(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        owner, member = app_clients["owner"], app_clients["member"]
+        tid = _make_tenant(owner)
+        assert (
+            owner.post(
+                f"/api/v1/tenants/{tid}/members",
+                json={"user_id": "member-user", "role": "member"},
+            ).status_code
+            == 200
+        )
+        # The member can read the tenant and its roster.
+        assert member.get(f"/api/v1/tenants/{tid}").status_code == 200
+        assert member.get(f"/api/v1/tenants/{tid}/members").status_code == 200
+        # But an admin-only action is forbidden (403 — existence is known now).
+        assert member.patch(f"/api/v1/tenants/{tid}", json={"name": "x"}).status_code == 403
+        assert (
+            member.post(
+                f"/api/v1/tenants/{tid}/members", json={"user_id": "x", "role": "admin"}
+            ).status_code
+            == 403
+        )
+        assert member.delete(f"/api/v1/tenants/{tid}").status_code == 403
+
+    def test_an_admin_member_may_mutate(self, app_clients: dict[str, TestClient]) -> None:
+        owner, member = app_clients["owner"], app_clients["member"]
+        tid = _make_tenant(owner)
+        owner.post(
+            f"/api/v1/tenants/{tid}/members",
+            json={"user_id": "member-user", "role": "admin"},
+        )
+        assert member.patch(f"/api/v1/tenants/{tid}", json={"name": "Renamed"}).status_code == 200
+
+
+class TestNotFoundAfterAuthorization:
+    def test_removing_an_unknown_member_is_404(self, app_clients: dict[str, TestClient]) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        assert owner.delete(f"/api/v1/tenants/{tid}/members/nope").status_code == 404
+
+    def test_rerole_of_an_unknown_member_is_404(self, app_clients: dict[str, TestClient]) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        assert (
+            owner.patch(f"/api/v1/tenants/{tid}/members/nope/role?role=admin").status_code == 404
+        )
+
+    def test_a_stranger_is_blocked_even_when_the_tenant_has_other_members(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        # Exercises the role-resolution loop iterating a member that is not the
+        # caller before concluding the caller has no access.
+        owner, attacker = app_clients["owner"], app_clients["attacker"]
+        tid = _make_tenant(owner)
+        owner.post(
+            f"/api/v1/tenants/{tid}/members",
+            json={"user_id": "member-user", "role": "member"},
+        )
+        assert attacker.get(f"/api/v1/tenants/{tid}").status_code == 404
+
+
+class TestConcurrentDeleteRaces:
+    """A tenant (or member's tenant) can vanish between the authorization load
+    and the mutation; the defensive 404 guards cover that race."""
+
+    def test_update_races_a_delete(
+        self, app_clients: dict[str, TestClient], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        monkeypatch.setattr(ORMMultitenantEngine, "update_tenant", lambda self, t, u: None)
+        assert owner.patch(f"/api/v1/tenants/{tid}", json={"name": "x"}).status_code == 404
+
+    def test_delete_races_a_delete(
+        self, app_clients: dict[str, TestClient], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        monkeypatch.setattr(ORMMultitenantEngine, "delete_tenant", lambda self, t: False)
+        assert owner.delete(f"/api/v1/tenants/{tid}").status_code == 404
+
+
+class TestOwnerHappyPath:
+    def test_owner_update_persists(self, app_clients: dict[str, TestClient]) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        assert owner.patch(f"/api/v1/tenants/{tid}", json={"name": "Renamed"}).status_code == 200
+        assert owner.get(f"/api/v1/tenants/{tid}").json()["name"] == "Renamed"
+
+    def test_owner_usage_and_audit(self, app_clients: dict[str, TestClient]) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        assert owner.post(f"/api/v1/tenants/{tid}/usage?metric=sessions&value=1").status_code == 200
+        assert owner.get(f"/api/v1/tenants/{tid}/usage").status_code == 200
+        assert owner.get(f"/api/v1/tenants/{tid}/audit").status_code == 200
+
+    def test_owner_can_delete(self, app_clients: dict[str, TestClient]) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        assert owner.delete(f"/api/v1/tenants/{tid}").status_code == 200
+        # Gone — even for the owner.
+        assert owner.get(f"/api/v1/tenants/{tid}").status_code == 404
