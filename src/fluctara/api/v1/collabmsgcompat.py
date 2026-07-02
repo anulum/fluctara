@@ -146,6 +146,22 @@ def _require_message(message_id: str) -> dict[str, Any]:
     return msg
 
 
+# Channel types whose contents are visible to any authenticated user (a public
+# directory, like a workspace's open channels). Private and direct channels are
+# confidential to their member set.
+_PUBLICLY_READABLE_TYPES = frozenset({ChannelType.PUBLIC.value, ChannelType.ANNOUNCEMENT.value})
+
+
+def _can_read_channel(channel: dict[str, Any], user_id: str) -> bool:
+    """A channel is readable by its members; public/announcement channels by all.
+
+    Private and direct channels (DMs) are readable only by a member — their
+    messages, member list, pins, presence and typing state must not leak to a
+    non-member who merely knows the channel id.
+    """
+    return channel["channel_type"] in _PUBLICLY_READABLE_TYPES or user_id in channel["members"]
+
+
 # -----------------------------------------------------------------------------
 # Request models
 # -----------------------------------------------------------------------------
@@ -306,10 +322,13 @@ def list_channels(
     channel_type: str | None = Query(None),
     member_id: str | None = Query(None),
     include_archived: bool = Query(False),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     ct: ChannelType | None = _parse_channel_type(channel_type) if channel_type else None
     with _LOCK:
-        results = list(_channels.values())
+        # A private/direct channel a caller is not a member of must not appear in
+        # the directory (its name, members and metadata are confidential).
+        results = [c for c in _channels.values() if _can_read_channel(c, user_id)]
     if not include_archived:
         results = [c for c in results if not c["archived"]]
     if ct is not None:
@@ -320,9 +339,15 @@ def list_channels(
 
 
 @router.get("/channels/{channel_id}")
-def get_channel(channel_id: str) -> dict[str, Any]:
+def get_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        return _require_channel(channel_id)
+        ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
+        return ch
 
 
 @router.post("/channels/{channel_id}/join")
@@ -355,9 +380,17 @@ def leave_channel(
 
 
 @router.post("/channels/{channel_id}/archive")
-def archive_channel(channel_id: str) -> dict[str, Any]:
+def archive_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
+        # Archiving disables the channel (blocks sends) — a destructive action
+        # reserved for members; a non-member is refused as if the channel were
+        # missing so ids stay unprobeable.
+        if user_id not in ch["members"]:
+            raise HTTPException(404, "Channel not found")
         ch["archived"] = True
     return {"channel_id": channel_id, "archived": True}
 
@@ -421,8 +454,13 @@ def get_channel_messages(
     channel_id: str,
     limit: int = Query(50, ge=1, le=500),
     before_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
+        ch = _require_channel(channel_id)
+        # Message history is confidential to a private/direct channel's members.
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
         msg_ids = list(_channel_messages.get(channel_id, []))
         if before_id and before_id in msg_ids:
             idx = msg_ids.index(before_id)
@@ -442,13 +480,19 @@ def get_channel_messages(
 def search_messages(
     query: str = Query(..., min_length=1),
     channel_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     q = query.lower()
     with _LOCK:
         candidates = list(_messages.values())
+        # Search only spans channels the caller may read — a substring query must
+        # never surface a private channel's or DM's message content to an outsider.
+        readable = {cid for cid, ch in _channels.items() if _can_read_channel(ch, user_id)}
     results: list[dict[str, Any]] = []
     for msg in candidates:
         if msg["deleted"]:
+            continue
+        if msg["channel_id"] not in readable:
             continue
         if channel_id and msg["channel_id"] != channel_id:
             continue
@@ -496,6 +540,11 @@ def add_reaction(
         msg = _require_message(message_id)
         if msg["deleted"]:
             raise HTTPException(404, "Message not found")
+        # Reacting requires read access to the message's channel — a non-member
+        # must not touch (or confirm the existence of) a private message.
+        ch = _channels.get(msg["channel_id"])
+        if ch is None or not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Message not found")
         msg["reactions"].setdefault(request.emoji, [])
         if user_id not in msg["reactions"][request.emoji]:
             msg["reactions"][request.emoji].append(user_id)
@@ -520,13 +569,20 @@ def remove_reaction(
 
 
 @router.post("/messages/{message_id}/pin")
-def pin_message(message_id: str) -> dict[str, Any]:
+def pin_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
-        if msg["deleted"]:
-            raise HTTPException(400, "Cannot pin")
         ch = _channels.get(msg["channel_id"])
         if ch is None:
+            raise HTTPException(400, "Cannot pin")
+        # Pinning mutates the channel — reserved for members; a non-member is
+        # refused as if the message did not exist.
+        if user_id not in ch["members"]:
+            raise HTTPException(404, "Message not found")
+        if msg["deleted"]:
             raise HTTPException(400, "Cannot pin")
         if message_id not in ch["pinned_message_ids"]:
             ch["pinned_message_ids"].append(message_id)
@@ -534,20 +590,32 @@ def pin_message(message_id: str) -> dict[str, Any]:
 
 
 @router.post("/messages/{message_id}/unpin")
-def unpin_message(message_id: str) -> dict[str, Any]:
+def unpin_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         msg = _require_message(message_id)
         ch = _channels.get(msg["channel_id"])
-        if ch is None or message_id not in ch["pinned_message_ids"]:
+        if ch is None:
+            raise HTTPException(400, "Cannot unpin")
+        if user_id not in ch["members"]:
+            raise HTTPException(404, "Message not found")
+        if message_id not in ch["pinned_message_ids"]:
             raise HTTPException(400, "Cannot unpin")
         ch["pinned_message_ids"].remove(message_id)
     return {"message_id": message_id, "unpinned": True}
 
 
 @router.get("/channels/{channel_id}/pins")
-def get_pinned_messages(channel_id: str) -> dict[str, Any]:
+def get_pinned_messages(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
         msgs = [_messages[mid] for mid in ch["pinned_message_ids"] if mid in _messages]
     return {"messages": msgs, "count": len(msgs)}
 
@@ -585,9 +653,14 @@ def get_presence(user_id: str) -> dict[str, Any]:
 
 
 @router.get("/channels/{channel_id}/presence")
-def get_channel_presence(channel_id: str) -> dict[str, Any]:
+def get_channel_presence(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
         members = list(ch["members"])
         preses = [_presence[uid] for uid in members if uid in _presence]
     return {"presence": preses, "count": len(preses)}
@@ -599,7 +672,9 @@ def set_typing(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        _require_channel(channel_id)
+        ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
         _typing.setdefault(channel_id, {})[user_id] = {
             "user_id": user_id,
             "channel_id": channel_id,
@@ -621,8 +696,14 @@ def clear_typing(
 
 
 @router.get("/channels/{channel_id}/typing")
-def get_typing(channel_id: str) -> dict[str, Any]:
+def get_typing(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        ch = _require_channel(channel_id)
+        if not _can_read_channel(ch, user_id):
+            raise HTTPException(404, "Channel not found")
         bucket = _typing.get(channel_id, {})
         users = list(bucket.keys())
     return {"typing_users": users}
