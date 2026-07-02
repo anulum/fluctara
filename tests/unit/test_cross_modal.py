@@ -204,6 +204,27 @@ class TestCrossModalEngine:
         result = self.engine.tick()
         assert result["quality"] in ("excellent", "good", "fair", "poor")
 
+    def test_phase_error_reflects_true_misalignment_not_correction(self):
+        # phase_error_deg is the wrapped target-vs-actual phase gap, not the PI
+        # correction magnitude: a modality sitting on the master phase reads ~0°,
+        # one held half a cycle away reads ~180°.
+        self.engine.set_master_frequency(0.0)  # clamps to the 0.1 Hz floor — master phase ≈ 0
+        self.engine.register("aligned", frequency=0.0)
+        self.engine.register("opposed", frequency=0.0)
+        self.engine.update_phase("aligned", 0.0)
+        self.engine.update_phase("opposed", math.pi)
+        result = self.engine.tick()
+        assert result["corrections"]["aligned"]["phase_error_deg"] == pytest.approx(0.0, abs=1.0)
+        assert result["corrections"]["opposed"]["phase_error_deg"] == pytest.approx(180.0, abs=1.0)
+
+    def test_frequency_locked_reports_zero_phase_error(self):
+        self.engine.register("audio")
+        self.engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
+        self.engine.update_phase("audio", math.pi)  # would be a big error if phase-tracked
+        result = self.engine.tick()
+        # No phase objective in frequency lock — phase error is reported as 0.
+        assert result["corrections"]["audio"]["phase_error_deg"] == 0.0
+
 
 class TestCrossModalStandalone:
     def test_golden_ratio_set(self):

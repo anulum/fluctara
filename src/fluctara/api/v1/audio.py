@@ -13,12 +13,14 @@ All endpoints return WAV audio as binary response.
 from __future__ import annotations
 
 import io
+import os
 import zipfile
 from typing import Any, Literal
 
+import numpy as np
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/api/v1/audio", tags=["audio"])
 
@@ -85,15 +87,15 @@ class BinauralChaosRequest(BaseModel):
 
 
 class GenerativeRequest(BaseModel):
-    model_path: str = (
-        "/media/anulum/724AA8E84AA8AA75/aaa_God_of_the_Math_Collection"
-        "/03_CODE/DIRECTOR_AI/benchmarks/results/factcg_onnx/model.onnx"
-    )
-    latent_dim: int = 128
-    carrier_hz: float = 400.0
-    beat_hz: float = 10.0
-    duration_s: float = 5.0
-    sample_rate: int = 44100
+    # The ONNX model is resolved server-side from FLUCTARA_GENERATIVE_MODEL_PATH —
+    # never taken from the request — so a client cannot make the server load an
+    # arbitrary file. Extra fields (e.g. a client-supplied model_path) are rejected.
+    model_config = ConfigDict(extra="forbid")
+    latent_dim: int = Field(128, ge=1, le=4096)
+    carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
+    beat_hz: float = Field(10.0, ge=0.1, le=100.0)
+    duration_s: float = Field(5.0, ge=0.1, le=3600.0)
+    sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
 
 
@@ -303,11 +305,22 @@ async def generate_multichannel(req: MixRequest) -> Response:
 @router.post("/generative", summary="Generate an AI soundscape")
 async def generate_ai_soundscape(req: GenerativeRequest) -> Response:
     """Render an ONNX-model-driven generative soundscape conditioned on a carrier
-    and beat. Requires the Rust extension and a model file; returns silence if no
-    model is provided."""
+    and beat. The model file is resolved server-side from
+    ``FLUCTARA_GENERATIVE_MODEL_PATH`` (never from the request); when it is unset
+    the endpoint returns silence rather than loading any file, and when the Rust
+    extension is missing it reports 503."""
     from fluctara.audio.engine import GenerativeParams, mono_to_wav_bytes
 
+    model_path = os.environ.get("FLUCTARA_GENERATIVE_MODEL_PATH", "").strip()
+    if not model_path:
+        n_samples = max(1, int(req.duration_s * req.sample_rate))
+        silence = np.zeros(n_samples, dtype=np.float32)
+        return _wav_response(mono_to_wav_bytes(silence, req.sample_rate, req.bit_depth))
+
     engine = _lazy_engine(req.sample_rate)
-    params = GenerativeParams(model_path=req.model_path, latent_dim=req.latent_dim)
-    mono = engine.ai_soundscape(params, req.carrier_hz, req.beat_hz, req.duration_s)
+    params = GenerativeParams(model_path=model_path, latent_dim=req.latent_dim)
+    try:
+        mono = engine.ai_soundscape(params, req.carrier_hz, req.beat_hz, req.duration_s)
+    except RuntimeError as exc:
+        raise _rust_unavailable(exc) from exc
     return _wav_response(mono_to_wav_bytes(mono, req.sample_rate, req.bit_depth))

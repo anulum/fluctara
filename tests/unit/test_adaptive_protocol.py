@@ -25,6 +25,8 @@ import datetime as datetime_module
 import time
 from datetime import datetime
 
+import pytest
+
 from fluctara.protocols.adaptive import (
     AdaptiveProfile,
     AdaptiveProtocolEngine,
@@ -277,6 +279,19 @@ class TestTimeOfDay:
         _patch_clock(monkeypatch, 22)
         opt = engine.optimize("u1", "p")
         assert any("Evening" in r for r in opt.rationale)
+
+    def test_rationale_reports_the_actual_multiplier_used_in_prediction(self, monkeypatch):
+        # The rationale states the real multiplier, not a bare "adjustment applied",
+        # and that multiplier is exactly what scales the predicted effectiveness.
+        engine = AdaptiveProtocolEngine()
+        for score in (80.0, 82.0, 84.0):
+            engine.record_session(_record("u1", "p", score, hour=9, parameters={"intensity": 0.6}))
+        _patch_clock(monkeypatch, 9)
+        opt = engine.optimize("u1", "p")
+        morning_eff = engine.get_profile("u1").morning_eff
+        assert any(f"Morning response multiplier {morning_eff:.2f}" in r for r in opt.rationale)
+        assert not any("adjustment applied" in r for r in opt.rationale)
+        assert opt.predicted_effectiveness == pytest.approx(round(84.0 * morning_eff, 1))
 
 
 class TestRecommendModalities:

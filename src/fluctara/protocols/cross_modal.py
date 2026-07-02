@@ -39,6 +39,11 @@ except ImportError:
 PHI = 1.6180339887498949
 
 
+def _wrap_to_pi(angle: float) -> float:
+    """Wrap a phase difference into ``(-π, π]`` — the shortest signed error."""
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+
 class SyncMode(StrEnum):
     PHASE_LOCKED = "phase_locked"
     FREQUENCY_LOCKED = "frequency_locked"
@@ -195,30 +200,32 @@ class CrossModalEngine:
             if self._sync_mode == SyncMode.PHASE_LOCKED:
                 target = (self._master_phase + state.phase_offset) % (2 * math.pi)
                 corr = pll.update(target, state.actual_phase, dt)
+                phase_error = _wrap_to_pi(target - state.actual_phase)
                 freq_corr = 0.0
             elif self._sync_mode == SyncMode.HARMONIC:
                 target = (self._master_phase * state.harmonic_ratio + state.phase_offset) % (
                     2 * math.pi
                 )
                 corr = pll.update(target, state.actual_phase, dt)
+                phase_error = _wrap_to_pi(target - state.actual_phase)
                 freq_corr = self._master_freq * state.harmonic_ratio - state.actual_frequency
             elif self._sync_mode == SyncMode.FREQUENCY_LOCKED:
+                # Frequency lock has no phase objective — no phase error to report.
                 corr = 0.0
+                phase_error = 0.0
                 freq_corr = self._master_freq - state.actual_frequency
             else:
-                corr = pll.update(
-                    (self._master_phase + state.phase_offset) % (2 * math.pi),
-                    state.actual_phase,
-                    dt,
-                )
+                target = (self._master_phase + state.phase_offset) % (2 * math.pi)
+                corr = pll.update(target, state.actual_phase, dt)
+                phase_error = _wrap_to_pi(target - state.actual_phase)
                 freq_corr = 0.0
 
-            error = abs(corr)
-            total_error += error
+            abs_error = abs(phase_error)
+            total_error += abs_error
             corrections[mid] = {
                 "phase_correction": round(corr, 4),
                 "frequency_correction": round(freq_corr, 4),
-                "phase_error_deg": round(math.degrees(error), 2),
+                "phase_error_deg": round(math.degrees(abs_error), 2),
             }
 
         n = max(len(self._modalities), 1)

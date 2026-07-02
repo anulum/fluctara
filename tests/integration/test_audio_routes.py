@@ -116,3 +116,66 @@ def test_binaural_accepts_32bit(client):
 def test_binaural_rejects_invalid_bit_depth(client):
     resp = client.post("/api/v1/audio/binaural", json={"bit_depth": 8})
     assert resp.status_code == 422
+
+
+def test_generative_returns_silence_when_no_model_configured(client, monkeypatch):
+    # With no server-configured model the endpoint returns a silent WAV rather
+    # than loading any file — works even without the Rust extension.
+    monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
+    resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
+    _assert_wav(resp)
+
+
+def test_generative_blank_model_env_is_treated_as_unset(client, monkeypatch):
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "   ")
+    resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
+    _assert_wav(resp)
+
+
+def test_generative_rejects_client_supplied_model_path(client, monkeypatch):
+    # A client must not be able to choose the file the server loads.
+    monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
+    resp = client.post(
+        "/api/v1/audio/generative",
+        json={"model_path": "/etc/passwd", "duration_s": 0.1},
+    )
+    assert resp.status_code == 422  # extra="forbid" rejects the unknown field
+
+
+def test_generative_rejects_out_of_range_latent_dim(client):
+    resp = client.post("/api/v1/audio/generative", json={"latent_dim": 0})
+    assert resp.status_code == 422
+
+
+def test_generative_rejects_above_192khz(client):
+    resp = client.post("/api/v1/audio/generative", json={"sample_rate": 200000})
+    assert resp.status_code == 422
+
+
+def test_generative_reports_503_when_engine_cannot_load_model(client, monkeypatch):
+    # With a server-configured model but no usable engine, the route surfaces the
+    # RuntimeError as 503 (not an unhandled 500). Forcing the failure keeps the
+    # test deterministic whether or not the Rust extension is built.
+    from fluctara.audio.engine import AudioEngine
+
+    def _boom(self, *args, **kwargs):
+        raise RuntimeError("fluctara_engine not available")
+
+    monkeypatch.setattr(AudioEngine, "ai_soundscape", _boom)
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "/srv/models/soundscape.onnx")
+    resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
+    assert resp.status_code == 503
+
+
+def test_generative_renders_wav_when_model_available(client, monkeypatch):
+    # With a configured model and a working engine, the route returns a WAV.
+    import numpy as np
+
+    from fluctara.audio.engine import AudioEngine
+
+    monkeypatch.setattr(
+        AudioEngine, "ai_soundscape", lambda self, *a, **k: np.zeros(64, dtype=np.float32)
+    )
+    monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "/srv/models/soundscape.onnx")
+    resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
+    _assert_wav(resp)

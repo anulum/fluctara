@@ -171,7 +171,8 @@ class AdaptiveProtocolEngine:
         params = self._apply_goal(params, goal, profile)
         rationale.append(f"Goal: {goal.value}")
 
-        params = self._apply_time_of_day(params, profile, rationale)
+        period, tod_mult = self._tod_period_and_mult(profile)
+        rationale.append(f"{period} response multiplier {tod_mult:.2f} applied to prediction")
 
         if profile.iaf_hz and "alpha" in protocol.lower():
             params["freq_offset_hz"] = profile.iaf_hz - 10.0
@@ -179,7 +180,6 @@ class AdaptiveProtocolEngine:
 
         confidence = min(1.0, len(obs) / 10)
         best_score = max((s for _, s in obs), default=50.0)
-        tod_mult = self._current_tod_mult(profile)
         predicted = best_score * tod_mult if obs else 50.0
 
         alternatives = self._suggest_alternatives(profile, protocol)
@@ -338,29 +338,21 @@ class AdaptiveProtocolEngine:
             p["intensity"] = max(0.3, p.get("intensity", 0.5) * 0.8)
         return p
 
-    def _apply_time_of_day(
-        self, params: dict[str, float], profile: AdaptiveProfile, rationale: list[str]
-    ) -> dict[str, float]:
+    def _tod_period_and_mult(self, profile: AdaptiveProfile) -> tuple[str, float]:
+        """Current time-of-day period and its learned effectiveness multiplier.
+
+        The multiplier scales the predicted effectiveness (it is *not* a
+        parameter change); period and multiplier are read from a single clock
+        sample so they can never straddle an hour boundary.
+        """
         from datetime import datetime as dt
 
         hour = dt.now().hour
         if 5 <= hour < 12:
-            rationale.append("Morning adjustment applied")
-        elif 12 <= hour < 18:
-            rationale.append("Afternoon adjustment applied")
-        else:
-            rationale.append("Evening adjustment applied")
-        return params
-
-    def _current_tod_mult(self, profile: AdaptiveProfile) -> float:
-        from datetime import datetime as dt
-
-        hour = dt.now().hour
-        if 5 <= hour < 12:
-            return profile.morning_eff
-        elif 12 <= hour < 18:
-            return profile.afternoon_eff
-        return profile.evening_eff
+            return "Morning", profile.morning_eff
+        if 12 <= hour < 18:
+            return "Afternoon", profile.afternoon_eff
+        return "Evening", profile.evening_eff
 
     def _suggest_alternatives(self, profile: AdaptiveProfile, current: str) -> list[str]:
         candidates = [p for p in _PROTOCOL_MODALITIES if p != current]
