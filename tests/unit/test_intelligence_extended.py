@@ -17,8 +17,28 @@ from fluctara.intelligence.effectiveness import (
     SessionMeasurements,
     score_session,
 )
-from fluctara.intelligence.monitor import BiometricSample, ContinuousMonitor
+from fluctara.intelligence.monitor import (
+    BiometricSample,
+    ContinuousMonitor,
+    TrendDirection,
+    _classify_trend,
+)
 from fluctara.intelligence.optimizer import OptimizationGoal, ProtocolOptimizer
+
+
+def _trend_for(metric: str, series: list[float]) -> TrendDirection:
+    """Feed a single metric's series into a fresh monitor and read its trend."""
+    mon = ContinuousMonitor()
+    session = mon.start_session("u")
+    now = time.time()
+    for i, v in enumerate(series):
+        mon.add_sample(
+            session.session_id,
+            BiometricSample(timestamp=now + i, source="test", **{metric: v}),
+        )
+    trends = {t.metric: t.direction for t in mon.get_trends(session.session_id)}
+    return trends[metric]
+
 
 # --- Effectiveness ---
 
@@ -128,6 +148,48 @@ def test_monitor_trends():
         )
     trends = mon.get_trends(session.session_id)
     assert isinstance(trends, list)
+
+
+def test_classify_trend_higher_is_better():
+    # HRV / coherence: improving threshold above declining (5, -5).
+    assert _classify_trend(10.0, 5.0, -5.0) is TrendDirection.IMPROVING
+    assert _classify_trend(-10.0, 5.0, -5.0) is TrendDirection.DECLINING
+    assert _classify_trend(0.0, 5.0, -5.0) is TrendDirection.STABLE
+    # Boundaries are inclusive.
+    assert _classify_trend(5.0, 5.0, -5.0) is TrendDirection.IMPROVING
+    assert _classify_trend(-5.0, 5.0, -5.0) is TrendDirection.DECLINING
+
+
+def test_classify_trend_lower_is_better():
+    # Heart rate / stress: improving threshold below declining (-3, +3).
+    # A drop is an improvement; a rise is a decline — the polarity must hold.
+    assert _classify_trend(-10.0, -3.0, 3.0) is TrendDirection.IMPROVING
+    assert _classify_trend(10.0, -3.0, 3.0) is TrendDirection.DECLINING
+    assert _classify_trend(0.0, -3.0, 3.0) is TrendDirection.STABLE
+    assert _classify_trend(-3.0, -3.0, 3.0) is TrendDirection.IMPROVING
+    assert _classify_trend(3.0, -3.0, 3.0) is TrendDirection.DECLINING
+
+
+def test_monitor_trends_heart_rate_polarity():
+    # A sharply rising heart rate is physiologically worse → DECLINING,
+    # a falling heart rate is better → IMPROVING. The pre-fix code inverted both.
+    assert _trend_for("heart_rate", [60, 60, 60, 100, 100, 100]) is TrendDirection.DECLINING
+    assert _trend_for("heart_rate", [100, 100, 100, 60, 60, 60]) is TrendDirection.IMPROVING
+
+
+def test_monitor_trends_stress_polarity():
+    assert _trend_for("stress_level", [30, 30, 30, 70, 70, 70]) is TrendDirection.DECLINING
+    assert _trend_for("stress_level", [70, 70, 70, 30, 30, 30]) is TrendDirection.IMPROVING
+
+
+def test_monitor_trends_hrv_and_coherence_higher_is_better():
+    assert _trend_for("hrv_sdnn", [30, 30, 30, 55, 55, 55]) is TrendDirection.IMPROVING
+    assert _trend_for("hrv_sdnn", [55, 55, 55, 30, 30, 30]) is TrendDirection.DECLINING
+    assert _trend_for("coherence", [0.3, 0.3, 0.3, 0.6, 0.6, 0.6]) is TrendDirection.IMPROVING
+
+
+def test_monitor_trends_stable_when_flat():
+    assert _trend_for("heart_rate", [70, 70, 70, 70, 70, 70]) is TrendDirection.STABLE
 
 
 def test_monitor_state():

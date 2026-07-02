@@ -82,6 +82,23 @@ def _grade_from_evs(evs: float) -> str:
     return "F"
 
 
+def _elapsed_days(now: datetime, past: datetime) -> float:
+    """Fractional days between two datetimes, tolerating a naive/aware mismatch.
+
+    ``created_at`` is persisted timezone-aware (UTC), whereas ``datetime.now()``
+    is naive local time; subtracting the two directly raises ``TypeError``. When
+    their awareness differs, attach the system-local zone to whichever value is
+    naive (``astimezone`` reads a bare datetime as local wall-clock) so the
+    elapsed span is the true one rather than an exception.
+    """
+    if (now.tzinfo is None) != (past.tzinfo is None):
+        if now.tzinfo is None:
+            now = now.astimezone()
+        if past.tzinfo is None:
+            past = past.astimezone()
+    return (now - past).total_seconds() / 86400.0
+
+
 class SessionPredictor:
     """Predicts session EVS outcome from user/protocol/temporal features.
 
@@ -197,8 +214,7 @@ class SessionPredictor:
                 except ValueError:
                     last_time = None
             if isinstance(last_time, datetime):
-                delta = now - last_time
-                days_gap = max(0.0, delta.total_seconds() / 86400.0)
+                days_gap = max(0.0, _elapsed_days(now, last_time))
 
         hour = now.hour
 

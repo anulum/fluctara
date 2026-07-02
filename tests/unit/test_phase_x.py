@@ -99,6 +99,53 @@ class TestSessionPredictor:
         assert features.avg_prior_evs > 60.0
         assert features.days_since_last_session < 1.0
 
+    def test_extract_features_tz_aware_history_without_session_time(self):
+        # The app persists created_at as timezone-aware UTC while the default
+        # session_time is naive local (datetime.now()). Subtracting the two used
+        # to raise TypeError; the elapsed-days computation must now tolerate it.
+        now = datetime.now(UTC)
+        history = [
+            {
+                "protocol_id": "gamma",
+                "evs_avg": 70.0,
+                "created_at": (now - timedelta(days=3)).isoformat(),
+            },
+            {"protocol_id": "gamma", "evs_avg": 72.0, "created_at": now.isoformat()},
+        ]
+        features = SessionPredictor.extract_features(history, "gamma")
+        # ~0 days since the last (most-recent) session, and well under a day.
+        assert 0.0 <= features.days_since_last_session < 1.0
+
+    def test_extract_features_naive_history_still_works(self):
+        # A naive created_at with the default naive session_time must also work.
+        now = datetime.now()  # noqa: DTZ005 — deliberately naive to mirror callers
+        history = [
+            {
+                "protocol_id": "gamma",
+                "evs_avg": 68.0,
+                "created_at": (now - timedelta(days=2)).isoformat(),
+            },
+        ]
+        features = SessionPredictor.extract_features(history, "gamma")
+        assert 1.5 < features.days_since_last_session < 2.5
+
+    def test_extract_features_aware_session_time_naive_history(self):
+        # Mirror mismatch: aware session_time, naive stored created_at. The naive
+        # side is coerced so the subtraction still resolves to a real span.
+        aware_now = datetime.now(UTC)
+        naive_past = datetime.now().replace(microsecond=0) - timedelta(days=4)  # noqa: DTZ005
+        history = [
+            {"protocol_id": "gamma", "evs_avg": 66.0, "created_at": naive_past.isoformat()},
+        ]
+        features = SessionPredictor.extract_features(history, "gamma", session_time=aware_now)
+        assert 3.5 < features.days_since_last_session < 4.5
+
+    def test_extract_features_invalid_created_at_falls_back(self):
+        # An unparseable created_at must not crash — days_since defaults to 7.
+        history = [{"protocol_id": "gamma", "evs_avg": 71.0, "created_at": "not-a-date"}]
+        features = SessionPredictor.extract_features(history, "gamma")
+        assert features.days_since_last_session == 7.0
+
     def test_confidence_increases_with_updates(self):
         pred = SessionPredictor()
         features = SessionFeatures(avg_prior_evs=60.0)

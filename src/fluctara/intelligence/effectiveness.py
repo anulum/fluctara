@@ -222,7 +222,9 @@ def _engagement(m: SessionMeasurements) -> float:
 def neural_efficiency(evs_score: float, audio_power_rms: float, duration_s: float) -> float:
     """Neural efficiency index: entrainment effect per unit audio power.
 
-    NEI = EVS / (power × duration) × 1000
+    NEI = EVS / (power × duration_min) × 10, clamped to 0–100,
+    where duration_min = duration_s / 60. A near-zero denominator
+    (power × duration below 1e-10) yields 0.0.
 
     Higher = user needs less stimulus for the same effect. Should
     improve with entrainment practice. Unprecedented metric.

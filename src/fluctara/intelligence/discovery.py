@@ -12,14 +12,16 @@ behavioural data that no entrainment platform has ever cross-correlated.
 
 Rust path: _pearson → py_pearson_r (19µs/1K), _linear_slope → py_linear_slope (12µs/1K).
 
-Seven discovery dimensions:
-1. Session spacing × cumulative benefit (learning science)
-2. Time-of-day × protocol effectiveness (circadian personalisation)
-3. Pre-session HRV baseline × EVS response (stress stratification)
-4. Streak length × habituation curves (gamification analysis)
-5. Sleep quality → entrainment response (psychophysiology)
-6. Age × IAF × protocol alignment (developmental neuroscience)
-7. Heart-brain coherence × retention (neurocardiology)
+Five discovery dimensions (each an analysis method run by ``discover_all``):
+1. Session spacing × cumulative benefit (learning science) — ``_spacing_effect``
+2. Time-of-day × entrainment response (circadian personalisation) —
+   ``_time_of_day_response``
+3. Pre-session HRV baseline × EVS response (stress stratification) —
+   ``_hrv_stratification``
+4. Within-streak habituation, i.e. diminishing returns across consecutive
+   sessions (gamification analysis) — ``_habituation_analysis``
+5. Beat-frequency band × EVS response, the user's frequency sweet-spot —
+   ``_frequency_response``
 
 Each discovery yields a DiscoveryInsight with effect size, confidence,
 and actionable recommendation.

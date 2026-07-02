@@ -101,6 +101,29 @@ class MonitoringSession:
     started_at: float = 0.0
 
 
+def _classify_trend(change: float, improving_at: float, declining_at: float) -> TrendDirection:
+    """Classify a percentage change against directional trend thresholds.
+
+    A metric's polarity lives in the *signs* of its thresholds. When ``improving``
+    sits above ``declining`` the metric gets better as it rises (HRV, coherence);
+    when ``improving`` sits below ``declining`` it gets better as it falls (heart
+    rate, stress). Honouring that polarity is what stops a falling heart rate from
+    being read as "declining" — a fixed ``change >= improving`` comparison only
+    holds for higher-is-better metrics and inverts the verdict for the rest.
+    """
+    if improving_at >= declining_at:  # higher value is better
+        if change >= improving_at:
+            return TrendDirection.IMPROVING
+        if change <= declining_at:
+            return TrendDirection.DECLINING
+    else:  # lower value is better (thresholds inverted)
+        if change <= improving_at:
+            return TrendDirection.IMPROVING
+        if change >= declining_at:
+            return TrendDirection.DECLINING
+    return TrendDirection.STABLE
+
+
 class ContinuousMonitor:
     def __init__(self) -> None:
         self._sessions: dict[str, MonitoringSession] = {}
@@ -144,12 +167,7 @@ class ContinuousMonitor:
             else:
                 change = (current - start) / start * 100
             thresholds = TREND_THRESHOLDS[metric]
-            if change >= thresholds["improving"]:
-                direction = TrendDirection.IMPROVING
-            elif change <= thresholds["declining"]:
-                direction = TrendDirection.DECLINING
-            else:
-                direction = TrendDirection.STABLE
+            direction = _classify_trend(change, thresholds["improving"], thresholds["declining"])
             results.append(
                 TrendResult(metric, direction, round(change, 1), round(start, 2), round(current, 2))
             )
