@@ -734,9 +734,19 @@ def send_chat_message(
 
 
 @router.get("/sessions/{session_id}/chat")
-def get_chat_messages(session_id: str, limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+def get_chat_messages(
+    session_id: str,
+    limit: int = Query(50, ge=1, le=500),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # Reading the chat history is gated on membership, symmetric with sending:
+    # a non-participant must not read a group session's messages (each of which
+    # carries the sender's account id). Session existence is already public via
+    # GET /sessions/{id}, so a 403 for a non-participant leaks nothing further.
     with _LOCK:
-        _require_session(session_id)
+        session = _require_session(session_id)
+        if user_id not in session["participants"]:
+            raise HTTPException(403, "Not a session participant")
         messages = list(_session_chat.get(session_id, []))[-limit:]
     return {
         "session_id": session_id,
