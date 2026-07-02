@@ -154,19 +154,26 @@ class TestSession:
         r = client.post("/api/v5/genus/session/nonexistent/complete?duration_minutes=60")
         assert r.status_code == 404
 
-    def test_complete_session_multi_user_search(self, client: TestClient) -> None:
-        """Complete a session belonging to the 2nd enrolled user."""
+    def test_complete_later_session_in_own_list(self, client: TestClient) -> None:
+        """Complete a session that is not first in the owner's session list.
+
+        Identity comes from the bearer token, so the ``user_id`` query below is
+        vestigial — both sessions belong to ``test_user``. The `_enroll(user=...)`
+        calls simply re-initialise that one user's enrolment. This exercises the
+        `_find_session` scan reaching a session past the first entry (and, with
+        the ownership gate, confirms the owner completing their own later session
+        still succeeds).
+        """
         self._enroll(client, user="alice")
         self._enroll(client, user="bob")
-        # Start session for alice then for bob
-        start_a = client.post("/api/v5/genus/session/start?user_id=alice")
-        start_b = client.post("/api/v5/genus/session/start?user_id=bob")
+        start_a = client.post("/api/v5/genus/session/start")
+        start_b = client.post("/api/v5/genus/session/start")
+        sid_a = start_a.json()["session_id"]
         sid_b = start_b.json()["session_id"]
-        # Complete bob's session — search skips alice's list first
+        assert sid_a != sid_b
+        # Both sessions are the token user's own; completing the second succeeds.
         r = client.post(f"/api/v5/genus/session/{sid_b}/complete?duration_minutes=60")
         assert r.status_code == 200
-        # alice session untouched
-        assert start_a.json()["session_id"] != sid_b
 
 
 class TestCompliance:

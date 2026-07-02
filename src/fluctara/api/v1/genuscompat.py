@@ -366,9 +366,16 @@ def complete_genus_session(
     entrainment_quality: float | None = Query(None, ge=0.0, le=1.0),
     interruptions: int = Query(0, ge=0),
     notes: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
         target_session, owner_id = _find_session(session_id)
+        # A session may only be completed by the enrolled user who owns it —
+        # otherwise a caller could write into another user's clinical session
+        # record and mutate/read their compliance. A non-owned session reads as
+        # missing so ids stay unprobeable.
+        if owner_id != user_id:
+            raise HTTPException(404, "Session not found")
         _apply_completion_data(
             target_session,
             duration_minutes,
