@@ -73,6 +73,11 @@ docs = [
     "sphinxcontrib-httpdomain>=1.8",
     "myst-parser>=5.0.0",
 ]
+e2e = [
+    # Browser-driven smoke test (tests/e2e/test_panel_smoke.py); the browser
+    # binary is provisioned out-of-band with `playwright install chromium`.
+    "playwright>=1.61.0",
+]
 rust = [
     "maturin>=1.7.0",
 ]
