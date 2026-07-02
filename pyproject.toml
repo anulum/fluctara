@@ -63,7 +63,7 @@ dev = [
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
     "ruff>=0.15.10",
-    "mypy>=1.13.0",
+    "mypy==1.20.1",  # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
     "httpx>=0.28.0",
     "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
