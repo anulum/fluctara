@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+import numpy as np
+
 try:
     from fluctara_engine import (
         RustFrequencyTracker,
@@ -242,10 +244,28 @@ class CrossModalEngine:
 
     @staticmethod
     def phase_locking_value(stimulus: list[float], response: list[float]) -> float:
-        """Stimulus-brain phase synchronisation (0–1). Rust path: py_phase_locking_value."""
-        if not _HAS_RUST:
-            raise RuntimeError("phase_locking_value requires the Rust engine.")
-        return float(_rust_plv(stimulus, response))
+        """Stimulus-brain phase synchronisation (0–1).
+
+        PLV = ``|⟨exp(i·(φ_stim − φ_resp))⟩|`` — the magnitude of the mean
+        phase-difference unit vector (Lachaux et al. 1999). 1.0 is perfect
+        phase locking (a constant offset still locks); 0.0 is no consistent
+        relationship. Arrays are compared over their shared length; empty
+        input yields 0.0. Uses the Rust ``py_phase_locking_value`` when the
+        compiled extension is present and a NumPy floor otherwise — both
+        evaluate the same estimator, so the result is identical to
+        floating-point tolerance.
+        """
+        if _HAS_RUST:
+            return float(_rust_plv(stimulus, response))
+        n = min(len(stimulus), len(response))
+        if n == 0:
+            return 0.0
+        diff = np.asarray(stimulus[:n], dtype=np.float64) - np.asarray(
+            response[:n], dtype=np.float64
+        )
+        mean_cos = float(np.mean(np.cos(diff)))
+        mean_sin = float(np.mean(np.sin(diff)))
+        return float(np.hypot(mean_cos, mean_sin))
 
     def get_status(self) -> dict[str, Any]:
         return {

@@ -11,8 +11,10 @@ Covers the digital phase-locked loop (PI controller, bandwidth and integral
 clamping) over the Rust path and the forced Python fallback, the frequency
 tracker's phase-unwrap estimate including the insufficient-data and zero-dt
 guards, the four sync modes (phase-locked, harmonic, frequency-locked,
-adaptive) with quality grading, the Rust-only phase-locking value, the
-golden-ratio and Schumann/Solfeggio constants, and a tick timing budget.
+adaptive) with quality grading, the phase-locking value on both the Rust path
+and the NumPy floor (identical-phase, constant-offset, orthogonal and
+partial-locking cases plus the empty-input guard), the golden-ratio and
+Schumann/Solfeggio constants, and a tick timing budget.
 
 Rust path: RustPhaseLockLoop, RustFrequencyTracker, py_phase_locking_value.
 """
@@ -276,17 +278,52 @@ class TestPythonFallbacks:
 
 
 class TestPhaseLockingValue:
-    """The PLV is Rust-only and raises a clear error when the engine is absent."""
+    """PLV computes on the Rust path when present and on the NumPy floor otherwise.
+
+    The estimator is ``|mean(exp(i·Δφ))|``: identical or constant-offset phases
+    lock perfectly (1.0), an antiphase-per-sample pattern cancels to 0.0, and a
+    partial pattern lands on a hand-computed value. Empty input yields 0.0.
+    """
 
     @pytest.mark.skipif(not cross_modal._HAS_RUST, reason="requires the Rust extension")
     def test_plv_rust_bounded(self):
         plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert 0.0 <= plv <= 1.0
 
-    def test_plv_requires_rust(self, monkeypatch):
+    def test_plv_identical_phases_lock(self, monkeypatch):
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            CrossModalEngine.phase_locking_value([0.0], [0.0])
+        plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
+        assert plv == pytest.approx(1.0)
+
+    def test_plv_constant_offset_still_locks(self, monkeypatch):
+        # A fixed phase lag is still perfect locking — the magnitude ignores the offset.
+        monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
+        stim = [0.0, 1.0, 2.0, 3.0]
+        resp = [v + 0.7 for v in stim]
+        assert CrossModalEngine.phase_locking_value(stim, resp) == pytest.approx(1.0)
+
+    def test_plv_alternating_diff_cancels(self, monkeypatch):
+        # diffs [0, π] → mean cos = 0, mean sin = 0 → PLV = 0.
+        monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
+        plv = CrossModalEngine.phase_locking_value([0.0, math.pi], [0.0, 0.0])
+        assert plv == pytest.approx(0.0, abs=1e-12)
+
+    def test_plv_partial_locking_hand_value(self, monkeypatch):
+        # diffs [0, π/2] → mean cos = 0.5, mean sin = 0.5 → PLV = sqrt(0.5).
+        monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
+        plv = CrossModalEngine.phase_locking_value([0.0, math.pi / 2], [0.0, 0.0])
+        assert plv == pytest.approx(math.sqrt(0.5))
+
+    def test_plv_truncates_to_shared_length(self, monkeypatch):
+        # Extra samples on one side are ignored; the shared prefix locks perfectly.
+        monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
+        plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0], [0.0, 1.0])
+        assert plv == pytest.approx(1.0)
+
+    def test_plv_empty_is_zero(self, monkeypatch):
+        monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
+        assert CrossModalEngine.phase_locking_value([], []) == 0.0
+        assert CrossModalEngine.phase_locking_value([1.0], []) == 0.0
 
 
 class TestCrossModalPerformance:
