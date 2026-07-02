@@ -26,9 +26,7 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    cloud_module._session["logged_in"] = False
-    cloud_module._session["user_id"] = None
-    cloud_module._session["email"] = None
+    cloud_module._sessions.clear()
     cloud_module._backups.clear()
     cloud_module._protocols.clear()
     cloud_module._ratings.clear()
@@ -77,7 +75,7 @@ class TestLoginLogoutStatus:
         r = client.post("/api/v3/cloud/logout")
         assert r.status_code == 200
         assert r.json() == {"success": True}
-        assert cloud_module._session["logged_in"] is False
+        assert cloud_module._sessions == {}
 
     def test_status_logged_out(self, client: TestClient) -> None:
         r = client.get("/api/v3/cloud/status")

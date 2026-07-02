@@ -76,19 +76,31 @@ class RateProtocolRequest(BaseModel):
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-_session: dict[str, Any] = {"logged_in": False, "user_id": None, "email": None}
+# Per-account cloud sessions keyed by the bearer-token subject: a user is
+# "logged in" iff its id is present, mapping to the email it logged in with.
+# A single process-global session would let one caller's /login evict another's
+# and misattribute every backup to whoever logged in last.
+_sessions: dict[str, str | None] = {}
 _backups: list[dict[str, Any]] = []
 _protocols: dict[str, dict[str, Any]] = {}
 _ratings: dict[str, list[dict[str, Any]]] = {}
+
+# Fields on a shared protocol that must not surface in the public browse view.
+_PRIVATE_PROTOCOL_FIELDS = frozenset({"owner"})
 
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _require_login() -> None:
-    if not _session["logged_in"]:
+def _require_login(user_id: str) -> None:
+    if user_id not in _sessions:
         raise HTTPException(401, "Cloud session not authenticated. Call /login first.")
+
+
+def _public_protocol(protocol: dict[str, Any]) -> dict[str, Any]:
+    """A shared-protocol view with the owning account id stripped."""
+    return {k: v for k, v in protocol.items() if k not in _PRIVATE_PROTOCOL_FIELDS}
 
 
 # -----------------------------------------------------------------------------
@@ -102,9 +114,7 @@ def cloud_login(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        _session["logged_in"] = True
-        _session["user_id"] = user_id
-        _session["email"] = request.email
+        _sessions[user_id] = request.email
     return {
         "success": True,
         "user_id": user_id,
@@ -114,26 +124,28 @@ def cloud_login(
 
 
 @router.post("/logout")
-def cloud_logout() -> dict[str, Any]:
+def cloud_logout(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        _session["logged_in"] = False
-        _session["user_id"] = None
-        _session["email"] = None
+        _sessions.pop(user_id, None)
     return {"success": True}
 
 
 @router.get("/status")
-def get_cloud_status() -> dict[str, Any]:
+def get_cloud_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        return {
-            "logged_in": _session["logged_in"],
-            "user_id": _session["user_id"],
-        }
+        logged_in = user_id in _sessions
+    return {
+        "logged_in": logged_in,
+        "user_id": user_id if logged_in else None,
+    }
 
 
 @router.post("/backup")
-def backup_session(request: BackupRequest) -> dict[str, Any]:
-    _require_login()
+def backup_session(
+    request: BackupRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_login(user_id)
     backup_id = str(uuid.uuid4())
     record = {
         "backup_id": backup_id,
@@ -141,7 +153,7 @@ def backup_session(request: BackupRequest) -> dict[str, Any]:
         "session_data": request.session_data,
         "encrypted": request.encrypt,
         "created_at": _now_iso(),
-        "owner": _session["user_id"],
+        "owner": user_id,
     }
     with _LOCK:
         _backups.append(record)
@@ -154,16 +166,22 @@ def backup_session(request: BackupRequest) -> dict[str, Any]:
 
 
 @router.get("/backups")
-def get_backups(limit: int = Query(100, ge=1, le=500)) -> dict[str, Any]:
-    _require_login()
+def get_backups(
+    limit: int = Query(100, ge=1, le=500),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_login(user_id)
     with _LOCK:
-        owner_backups = [b for b in _backups if b["owner"] == _session["user_id"]]
+        owner_backups = [b for b in _backups if b["owner"] == user_id]
     return {"backups": owner_backups[-limit:]}
 
 
 @router.post("/protocols/share")
-def share_protocol(request: ShareProtocolRequest) -> dict[str, Any]:
-    _require_login()
+def share_protocol(
+    request: ShareProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_login(user_id)
     if request.privacy not in {"public", "friends", "private"}:
         raise HTTPException(400, f"Invalid privacy value: {request.privacy}")
     protocol_id = str(uuid.uuid4())
@@ -175,7 +193,7 @@ def share_protocol(request: ShareProtocolRequest) -> dict[str, Any]:
         "parameters": request.parameters,
         "tags": list(request.tags),
         "privacy": request.privacy,
-        "owner": _session["user_id"],
+        "owner": user_id,
         "shared_at": _now_iso(),
     }
     with _LOCK:
@@ -196,7 +214,7 @@ def browse_protocols(
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     with _LOCK:
-        public = [p for p in _protocols.values() if p["privacy"] == "public"]
+        public = [_public_protocol(p) for p in _protocols.values() if p["privacy"] == "public"]
     if goal is not None:
         public = [p for p in public if p["goal"] == goal]
     total = len(public)
@@ -205,13 +223,16 @@ def browse_protocols(
 
 
 @router.post("/protocols/rate")
-def rate_protocol(request: RateProtocolRequest) -> dict[str, Any]:
-    _require_login()
+def rate_protocol(
+    request: RateProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_login(user_id)
     with _LOCK:
         if request.protocol_id not in _protocols:
             raise HTTPException(404, "Protocol not found")
         rating_entry = {
-            "rater": _session["user_id"],
+            "rater": user_id,
             "rating": request.rating,
             "review": request.review,
             "rated_at": _now_iso(),
@@ -233,6 +254,7 @@ def get_community_insights() -> dict[str, Any]:
         total_protocols = len(_protocols)
         public_count = sum(1 for p in _protocols.values() if p["privacy"] == "public")
         all_ratings = [r for rs in _ratings.values() for r in rs]
+        active_users = len(_sessions)
     avg_rating = (
         round(sum(r["rating"] for r in all_ratings) / len(all_ratings), 2) if all_ratings else 0.0
     )
@@ -241,5 +263,5 @@ def get_community_insights() -> dict[str, Any]:
         "public_protocols": public_count,
         "total_ratings": len(all_ratings),
         "community_avg_rating": avg_rating,
-        "active_users": 1 if _session["logged_in"] else 0,
+        "active_users": active_users,
     }
