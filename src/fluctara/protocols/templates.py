@@ -17,6 +17,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 import numpy as np
+import numpy.typing as npt
 
 from fluctara.audio.engine import AudioEngine, BinauralParams, stereo_to_wav_bytes
 
@@ -454,7 +455,7 @@ def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int
     return counts
 
 
-def _edge_fade(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+def _edge_fade(samples: npt.NDArray[np.floating[Any]], sample_rate: int) -> npt.NDArray[np.float32]:
     fade_n = min(max(1, int(0.005 * sample_rate)), len(samples) // 2)
     if fade_n <= 1:
         return samples
@@ -483,8 +484,8 @@ def render_protocol_template_wav(
 
     n_samples = max(1, int(duration_s * sample_rate))
     engine = AudioEngine(sample_rate=sample_rate)
-    left_parts: list[np.ndarray] = []
-    right_parts: list[np.ndarray] = []
+    left_parts: list[npt.NDArray[np.float32]] = []
+    right_parts: list[npt.NDArray[np.float32]] = []
     for phase, count in zip(
         template.phases, _phase_sample_counts(template, n_samples), strict=True
     ):

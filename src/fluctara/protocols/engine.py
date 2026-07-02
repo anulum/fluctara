@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 try:
     from fluctara_engine import RustBinauralGenerator, RustIsochronicGenerator
@@ -328,7 +329,7 @@ class ClinicalProtocolEngine:
         }
         return protocols.get(protocol_type, {"error": "unknown protocol"})
 
-    def _envelope(self, n: int, ramp_s: float) -> np.ndarray:
+    def _envelope(self, n: int, ramp_s: float) -> npt.NDArray[np.float64]:
         env = np.ones(n)
         ramp = int(ramp_s * self._sr)
         if ramp > 0 and ramp < n // 2:

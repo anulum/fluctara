@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from fluctara.audio.engine import mono_to_wav_bytes
 from fluctara.voiceai.engine import VoiceAIEngine
@@ -88,7 +89,7 @@ def _seed(*parts: object) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
+def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> npt.NDArray[np.float32]:
     envelope = np.ones(n_samples, dtype=np.float32)
     ramp = min(n_samples // 2, max(1, int(sample_rate * ramp_seconds)))
     curve = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
@@ -97,12 +98,14 @@ def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
     return envelope
 
 
-def _normalise(audio: np.ndarray, peak: float = 0.85) -> np.ndarray:
+def _normalise(audio: npt.NDArray[np.floating[Any]], peak: float = 0.85) -> npt.NDArray[np.float32]:
     scale = peak / max(float(np.max(np.abs(audio))), 1e-6)
     return (audio * scale).astype(np.float32)
 
 
-def _lowpass(signal: np.ndarray, cutoff_hz: float, sample_rate: int) -> np.ndarray:
+def _lowpass(
+    signal: npt.NDArray[np.floating[Any]], cutoff_hz: float, sample_rate: int
+) -> npt.NDArray[np.float32]:
     nyquist = sample_rate / 2.0
     if cutoff_hz >= nyquist:
         return signal.astype(np.float32)
@@ -115,7 +118,7 @@ def _lowpass(signal: np.ndarray, cutoff_hz: float, sample_rate: int) -> np.ndarr
     return np.fft.irfft(spectrum, len(signal)).astype(np.float32)
 
 
-def _pink_noise(n_samples: int, seed: int) -> np.ndarray:
+def _pink_noise(n_samples: int, seed: int) -> npt.NDArray[np.float32]:
     if _HAS_RUST:
         ng = RustNoiseGenerator(seed=seed)
         return np.asarray(ng.generate("pink", 1.0, n_samples), dtype=np.float32)
@@ -305,7 +308,7 @@ class AIVoiceCompatService:
             "reasoning": self._reasoning(best_protocol, goal, current_state, state),
         }
 
-    def _decode_audio(self, audio_data: bytes) -> np.ndarray:
+    def _decode_audio(self, audio_data: bytes) -> npt.NDArray[np.float32]:
         if not audio_data:
             return np.array([], dtype=np.float32)
         if len(audio_data) % 4 == 0:
@@ -388,7 +391,7 @@ class AIVoiceCompatService:
         style: SoundscapeStyle,
         mood: SoundscapeMood,
         evolution_rate: float,
-    ) -> np.ndarray:
+    ) -> npt.NDArray[np.float32]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
@@ -410,7 +413,7 @@ class AIVoiceCompatService:
 
         texture = self._style_texture(style, t, rng, evolution_rate, style_cfg["texture_cutoff"])
         motion = np.sin(2 * np.pi * tempo * t) * 0.08
-        audio = harmonic_bed + texture + motion
+        audio: npt.NDArray[np.floating[Any]] = harmonic_bed + texture + motion
 
         if style in {SoundscapeStyle.MINIMAL, SoundscapeStyle.GENERATIVE}:
             audio += self._bell_motifs(t, rng, carrier, evolution_rate)
@@ -426,23 +429,27 @@ class AIVoiceCompatService:
     def _style_texture(
         self,
         style: SoundscapeStyle,
-        t: np.ndarray,
+        t: npt.NDArray[np.floating[Any]],
         rng: np.random.Generator,
         evolution_rate: float,
         cutoff_hz: float,
-    ) -> np.ndarray:
+    ) -> npt.NDArray[np.floating[Any]]:
         noise = _pink_noise(len(t), int(rng.integers(0, 2**32 - 1)))
         mod = 0.65 + 0.35 * np.sin(2 * np.pi * (0.01 + evolution_rate * 0.05) * t)
-        texture = _lowpass(noise * mod.astype(np.float32), cutoff_hz, self._sample_rate) * 0.12
+        texture: npt.NDArray[np.floating[Any]] = (
+            _lowpass(noise * mod.astype(np.float32), cutoff_hz, self._sample_rate) * 0.12
+        )
 
         if style == SoundscapeStyle.DRONE:
-            drone = np.sin(2 * np.pi * 64.0 * t) * 0.18
+            drone: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 64.0 * t) * 0.18
             drone += np.sin(2 * np.pi * 96.0 * t) * 0.10
             return texture * 0.5 + drone
         if style == SoundscapeStyle.MINIMAL:
             return texture * 0.35
         if style == SoundscapeStyle.COSMIC:
-            shimmer = np.sin(2 * np.pi * 0.03 * t) * np.sin(2 * np.pi * 240.0 * t) * 0.08
+            shimmer: npt.NDArray[np.floating[Any]] = (
+                np.sin(2 * np.pi * 0.03 * t) * np.sin(2 * np.pi * 240.0 * t) * 0.08
+            )
             return texture * 0.7 + shimmer
         if style == SoundscapeStyle.NATURE:
             return texture * 0.9
@@ -450,11 +457,11 @@ class AIVoiceCompatService:
 
     def _bell_motifs(
         self,
-        t: np.ndarray,
+        t: npt.NDArray[np.floating[Any]],
         rng: np.random.Generator,
         carrier: float,
         evolution_rate: float,
-    ) -> np.ndarray:
+    ) -> npt.NDArray[np.floating[Any]]:
         motif = np.zeros_like(t)
         step_seconds = max(2.5, 9.0 - evolution_rate * 5.0)
         step = max(1, int(step_seconds * self._sample_rate))
@@ -467,14 +474,18 @@ class AIVoiceCompatService:
             motif[start:stop] += burst[: stop - start] * 0.10
         return motif
 
-    def _cosmic_sweeps(self, t: np.ndarray, carrier: float, evolution_rate: float) -> np.ndarray:
-        sweep = np.sin(2 * np.pi * (carrier * 0.5) * t) * 0.04
+    def _cosmic_sweeps(
+        self, t: npt.NDArray[np.floating[Any]], carrier: float, evolution_rate: float
+    ) -> npt.NDArray[np.float32]:
+        sweep: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * (carrier * 0.5) * t) * 0.04
         sweep += np.sin(2 * np.pi * (carrier * (1.8 + 0.1 * evolution_rate)) * t) * (
             0.04 * (1.0 + np.sin(2 * np.pi * 0.02 * t))
         )
         return sweep.astype(np.float32)
 
-    def _nature_accents(self, t: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    def _nature_accents(
+        self, t: npt.NDArray[np.floating[Any]], rng: np.random.Generator
+    ) -> npt.NDArray[np.floating[Any]]:
         accents = np.zeros_like(t)
         chirp_n = max(1, int(0.18 * self._sample_rate))
         chirp_t = np.arange(chirp_n, dtype=np.float32) / self._sample_rate

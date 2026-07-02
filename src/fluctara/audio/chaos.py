@@ -22,6 +22,7 @@ import math
 from collections.abc import Callable
 
 import numpy as np
+import numpy.typing as npt
 
 # Each attractor maps state (x, y, z) → derivative (dx, dy, dz), with the same
 # constants as chaos.rs::derivatives.
@@ -92,7 +93,7 @@ def chaos_trajectory(
     dt: float,
     initial_state: tuple[float, float, float] | None,
     n: int,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     """RK4-integrated ``0.5x + 0.3y + 0.2z`` projection, one value per sample."""
     try:
         deriv = _ATTRACTORS[attractor_type.lower()]
@@ -119,7 +120,7 @@ def chaos_modulation(
     dt: float,
     initial_state: tuple[float, float, float] | None,
     n: int,
-) -> np.ndarray:
+) -> npt.NDArray[np.float32]:
     """Min-max normalise the trajectory to [-1, 1] (matches generate_modulation)."""
     vals = chaos_trajectory(attractor_type, dt, initial_state, n)
     lo = float(vals.min()) if n else 0.0
@@ -137,7 +138,7 @@ def chaos_amplitude(
     amplitude: float,
     intensity: float,
     n: int,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     """Per-sample amplitude law used by the chaos-modulated beat generators."""
     vals = chaos_trajectory(attractor_type, dt, initial_state, n)
     return amplitude * np.maximum(0.0, 1.0 + intensity * (vals / 20.0))

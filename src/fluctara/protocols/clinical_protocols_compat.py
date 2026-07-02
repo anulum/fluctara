@@ -16,6 +16,7 @@ from threading import RLock
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from fluctara.audio.engine import mono_to_wav_bytes, stereo_to_wav_bytes
 
@@ -100,7 +101,7 @@ def _seed(*parts: object) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float = 0.5) -> np.ndarray:
+def _fade(n_samples: int, sample_rate: int, ramp_seconds: float = 0.5) -> npt.NDArray[np.float32]:
     envelope = np.ones(n_samples, dtype=np.float32)
     ramp = min(n_samples // 2, int(sample_rate * ramp_seconds))
     if ramp <= 0:
@@ -111,7 +112,9 @@ def _fade(n_samples: int, sample_rate: int, ramp_seconds: float = 0.5) -> np.nda
     return envelope
 
 
-def _normalise(signal: np.ndarray, peak: float = 0.85) -> np.ndarray:
+def _normalise(
+    signal: npt.NDArray[np.floating[Any]], peak: float = 0.85
+) -> npt.NDArray[np.float32]:
     max_abs = float(np.max(np.abs(signal))) if signal.size else 0.0
     if max_abs <= 0.0:
         return signal.astype(np.float32)
@@ -360,9 +363,9 @@ class ClinicalProtocolsCompatService:
         beat = np.sin(2 * np.pi * (carrier_hz + frequency) * t)
         gamma = np.sin(2 * np.pi * frequency * t)
 
-        envelope: np.ndarray
-        left: np.ndarray
-        right: np.ndarray
+        envelope: npt.NDArray[np.float32]
+        left: npt.NDArray[np.float32]
+        right: npt.NDArray[np.float32]
         if modulation_type == "continuous":
             envelope = (0.5 * (1.0 + 0.8 * gamma)).astype(np.float32)
             left = (0.55 * carrier * envelope + 0.25 * np.sin(2 * np.pi * carrier_hz * t)).astype(
@@ -395,6 +398,7 @@ class ClinicalProtocolsCompatService:
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
         amp = {"gentle": 0.35, "moderate": 0.55, "strong": 0.75}[intensity]
 
+        signal: npt.NDArray[np.floating[Any]]
         if protocol == "anti_stress":
             carrier = np.sin(2 * np.pi * 500.0 * t)
             mod = 0.5 + 0.5 * np.sin(2 * np.pi * 0.1 * t)

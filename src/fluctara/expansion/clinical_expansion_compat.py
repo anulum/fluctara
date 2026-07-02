@@ -15,6 +15,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from fluctara.audio.engine import stereo_to_wav_bytes
 
@@ -221,7 +222,7 @@ def _seed(*parts: object) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
+def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> npt.NDArray[np.float32]:
     envelope = np.ones(n_samples, dtype=np.float32)
     ramp = min(n_samples // 2, max(1, int(sample_rate * ramp_seconds)))
     curve = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
@@ -231,16 +232,16 @@ def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
 
 
 def _normalise_stereo(
-    left: np.ndarray,
-    right: np.ndarray,
+    left: npt.NDArray[np.floating[Any]],
+    right: npt.NDArray[np.floating[Any]],
     peak: float = 0.85,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
     max_abs = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
     scale = peak / max_abs
     return (left * scale).astype(np.float32), (right * scale).astype(np.float32)
 
 
-def _pink_noise(n_samples: int, seed: int) -> np.ndarray:
+def _pink_noise(n_samples: int, seed: int) -> npt.NDArray[np.floating[Any]]:
     if _HAS_RUST:
         ng = RustNoiseGenerator(seed=seed)
         return np.asarray(ng.generate("pink", 1.0, n_samples), dtype=np.float32)
@@ -255,7 +256,9 @@ def _pink_noise(n_samples: int, seed: int) -> np.ndarray:
     return pink / scale
 
 
-def _lowpass(signal: np.ndarray, cutoff_hz: float, sample_rate: int) -> np.ndarray:
+def _lowpass(
+    signal: npt.NDArray[np.floating[Any]], cutoff_hz: float, sample_rate: int
+) -> npt.NDArray[np.float32]:
     nyquist = sample_rate / 2.0
     if cutoff_hz >= nyquist:
         return signal.astype(np.float32)
@@ -490,7 +493,7 @@ class ClinicalExpansionCompatService:
         self,
         pain_profile: PainProfile,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         protocol = _PAIN_PROTOCOLS[pain_profile.pain_type]
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
@@ -503,7 +506,7 @@ class ClinicalExpansionCompatService:
 
         if protocol["modulation"] == "alternating":
             cycle_n = max(1, int(2 * 60 * self._sample_rate))
-            modulation = np.empty(n_samples, dtype=np.float32)
+            modulation: npt.NDArray[np.floating[Any]] = np.empty(n_samples, dtype=np.float32)
             for start in range(0, n_samples, cycle_n * 2):
                 first = min(start + cycle_n, n_samples)
                 second = min(start + cycle_n * 2, n_samples)
@@ -523,7 +526,8 @@ class ClinicalExpansionCompatService:
         else:
             modulation = np.full(n_samples, primary, dtype=np.float32)
 
-        left = np.sin(2 * np.pi * base_freq * t) * volume
+        left: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * base_freq * t) * volume
+        right: npt.NDArray[np.floating[Any]]
         if protocol["modulation"] == "bilateral":
             right = np.sin(2 * np.pi * (base_freq + right_mod) * t) * volume
         else:
@@ -542,15 +546,19 @@ class ClinicalExpansionCompatService:
     def _generate_endorphin_release_audio(
         self,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
         volume = np.linspace(0.3, 0.4, n_samples, dtype=np.float32)
         sub_bass = np.sin(2 * np.pi * 40.0 * t) * 0.1
         healing = np.sin(2 * np.pi * 528.0 * t) * 0.1
-        left = np.sin(2 * np.pi * 200.0 * t) * volume + sub_bass + healing
-        right = np.sin(2 * np.pi * 204.5 * t) * volume + sub_bass + healing
+        left: npt.NDArray[np.floating[Any]] = (
+            np.sin(2 * np.pi * 200.0 * t) * volume + sub_bass + healing
+        )
+        right: npt.NDArray[np.floating[Any]] = (
+            np.sin(2 * np.pi * 204.5 * t) * volume + sub_bass + healing
+        )
         fade = _fade(n_samples, self._sample_rate, min(3.0, duration_seconds / 8.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.32)
         return left, right
@@ -558,12 +566,12 @@ class ClinicalExpansionCompatService:
     def _generate_session_soundscape(
         self,
         session: PsychedelicSession,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = session.duration_hours * 3600.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        left = np.zeros(n_samples, dtype=np.float32)
-        right = np.zeros(n_samples, dtype=np.float32)
+        left: npt.NDArray[np.floating[Any]] = np.zeros(n_samples, dtype=np.float32)
+        right: npt.NDArray[np.floating[Any]] = np.zeros(n_samples, dtype=np.float32)
         current = 0
 
         for phase_name, portion in self._session_phases.items():
@@ -594,15 +602,15 @@ class ClinicalExpansionCompatService:
     def _generate_phase_audio(
         self,
         phase: str,
-        t: np.ndarray,
+        t: npt.NDArray[np.floating[Any]],
         sample_offset: int,
         substance: PsychedelicSubstance,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         n = len(t)
         profile = _PSYCHEDELIC_PROFILES[substance]
-        base: np.ndarray
-        left: np.ndarray
-        right: np.ndarray
+        base: npt.NDArray[np.floating[Any]]
+        left: npt.NDArray[np.floating[Any]]
+        right: npt.NDArray[np.floating[Any]]
 
         if phase == "onset":
             volume = np.linspace(0.0, 0.2, n, dtype=np.float32)
@@ -667,7 +675,7 @@ class ClinicalExpansionCompatService:
     def _generate_integration_audio(
         self,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
@@ -684,15 +692,17 @@ class ClinicalExpansionCompatService:
         self,
         addiction_type: AddictionType,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
         protocol = _ADDICTION_PROTOCOLS[addiction_type]
         movement = np.sin(2 * np.pi * 0.1 * t)
         base = np.sin(2 * np.pi * 200.0 * t)
-        left = base * (0.5 + 0.2 * movement) * 0.3
-        right = np.sin(2 * np.pi * (200.0 + protocol["craving_freq"]) * t)
+        left: npt.NDArray[np.floating[Any]] = base * (0.5 + 0.2 * movement) * 0.3
+        right: npt.NDArray[np.floating[Any]] = np.sin(
+            2 * np.pi * (200.0 + protocol["craving_freq"]) * t
+        )
         right *= (0.5 - 0.2 * movement) * 0.3
         pink = (
             _pink_noise(
@@ -710,13 +720,17 @@ class ClinicalExpansionCompatService:
     def _generate_neuroplasticity_audio(
         self,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
         pulse = (np.sin(2 * np.pi * 1.0 * t) + 1.0) / 2.0
-        left = np.sin(2 * np.pi * 300.0 * t) * 0.3 * (0.5 + 0.5 * pulse)
-        right = np.sin(2 * np.pi * 340.0 * t) * 0.3 * (0.5 + 0.5 * pulse)
+        left: npt.NDArray[np.floating[Any]] = (
+            np.sin(2 * np.pi * 300.0 * t) * 0.3 * (0.5 + 0.5 * pulse)
+        )
+        right: npt.NDArray[np.floating[Any]] = (
+            np.sin(2 * np.pi * 340.0 * t) * 0.3 * (0.5 + 0.5 * pulse)
+        )
         fade = _fade(n_samples, self._sample_rate, min(2.0, duration_seconds / 10.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.30)
         return left, right
@@ -725,7 +739,7 @@ class ClinicalExpansionCompatService:
         self,
         duration_minutes: float,
         intensity: str,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
@@ -738,8 +752,8 @@ class ClinicalExpansionCompatService:
         harmonic2 = np.sin(2 * np.pi * 900.0 * t) * 0.05
         audio = carrier + harmonic1 + harmonic2
         bilateral = (np.sin(2 * np.pi * 1.0 * t) + 1.0) / 2.0
-        left = audio * bilateral
-        right = audio * (1.0 - bilateral)
+        left: npt.NDArray[np.floating[Any]] = audio * bilateral
+        right: npt.NDArray[np.floating[Any]] = audio * (1.0 - bilateral)
         fade = _fade(n_samples, self._sample_rate, min(3.0, duration_seconds / 10.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.28)
         return left, right
@@ -747,7 +761,7 @@ class ClinicalExpansionCompatService:
     def _generate_grounding_audio(
         self,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
@@ -764,11 +778,11 @@ class ClinicalExpansionCompatService:
         self,
         state: str,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        audio: np.ndarray
+        audio: npt.NDArray[np.floating[Any]]
         if state == "overstimulated":
             audio = (np.sin(2 * np.pi * 150.0 * t) * 0.15).astype(np.float32)
             envelope = ((np.sin(2 * np.pi * 0.05 * t) + 1.0) / 2.0 * 0.5 + 0.5).astype(np.float32)
@@ -785,12 +799,12 @@ class ClinicalExpansionCompatService:
     def _generate_social_anxiety_support(
         self,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         t = np.arange(n_samples, dtype=np.float32) / self._sample_rate
-        left = np.sin(2 * np.pi * 200.0 * t) * 0.2
-        right = np.sin(2 * np.pi * 210.0 * t) * 0.2
+        left: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 200.0 * t) * 0.2
+        right: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 210.0 * t) * 0.2
         fade = _fade(n_samples, self._sample_rate, min(2.0, duration_seconds / 10.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.25)
         return left, right
@@ -800,7 +814,7 @@ class ClinicalExpansionCompatService:
         target_cadence: int,
         duration_minutes: float,
         cue_type: str,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         beat_interval = 60.0 / max(target_cadence, 1)
@@ -831,7 +845,7 @@ class ClinicalExpansionCompatService:
         starting_cadence: int,
         target_cadence: int,
         duration_minutes: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.floating[Any]], npt.NDArray[np.floating[Any]]]:
         duration_seconds = duration_minutes * 60.0
         n_samples = max(1, int(duration_seconds * self._sample_rate))
         cadence = np.linspace(float(starting_cadence), float(target_cadence), n_samples)

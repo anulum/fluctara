@@ -36,8 +36,10 @@ plausible-looking invented value.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 from scipy.signal import find_peaks
 
 # Human voice fundamental frequency search band (Hz). Covers low male to high
@@ -65,7 +67,9 @@ class VoiceAcoustics:
     voiced_fraction: float
 
 
-def _as_float_array(samples: list[float] | np.ndarray) -> np.ndarray:
+def _as_float_array(
+    samples: list[float] | npt.NDArray[np.floating[Any]],
+) -> npt.NDArray[np.float64]:
     arr = np.asarray(samples, dtype=np.float64)
     if arr.ndim != 1:
         arr = arr.reshape(-1)
@@ -75,17 +79,17 @@ def _as_float_array(samples: list[float] | np.ndarray) -> np.ndarray:
     return arr
 
 
-def _frame_signal(arr: np.ndarray, frame: int, hop: int) -> np.ndarray:
+def _frame_signal(arr: npt.NDArray[np.float64], frame: int, hop: int) -> npt.NDArray[np.float64]:
     """Return a (n_frames, frame) view-like matrix; empty if signal too short."""
     if arr.size < frame or frame <= 0 or hop <= 0:
         return np.empty((0, max(frame, 1)), dtype=np.float64)
     n_frames = 1 + (arr.size - frame) // hop
     idx = np.arange(frame)[None, :] + hop * np.arange(n_frames)[:, None]
-    framed: np.ndarray = arr[idx]
+    framed: npt.NDArray[np.float64] = arr[idx]
     return framed
 
 
-def _autocorr_pitch(frame: np.ndarray, sr: float) -> tuple[float, float]:
+def _autocorr_pitch(frame: npt.NDArray[np.float64], sr: float) -> tuple[float, float]:
     """F0 (Hz) and peak normalised autocorrelation for one frame.
 
     Returns (0.0, 0.0) when the frame is unvoiced or too short for the band.
@@ -113,7 +117,7 @@ def _autocorr_pitch(frame: np.ndarray, sr: float) -> tuple[float, float]:
     return sr / lag, r_peak
 
 
-def analyze(samples: list[float] | np.ndarray, sr: float) -> VoiceAcoustics:
+def analyze(samples: list[float] | npt.NDArray[np.floating[Any]], sr: float) -> VoiceAcoustics:
     """Compute pitch / jitter / shimmer / HNR from a raw mono audio buffer."""
     arr = _as_float_array(samples)
     frame = int(sr * _FRAME_MS / 1000.0)
@@ -162,7 +166,7 @@ def analyze(samples: list[float] | np.ndarray, sr: float) -> VoiceAcoustics:
     )
 
 
-def _relative_perturbation(series: np.ndarray) -> float:
+def _relative_perturbation(series: npt.NDArray[np.float64]) -> float:
     """Mean absolute first-difference relative to the mean (local jitter/shimmer)."""
     mean = float(np.mean(series))
     if mean <= 1e-12 or series.size < 2:
@@ -179,7 +183,9 @@ def _hnr_from_rpeaks(rpeaks: list[float]) -> float:
     return 10.0 * float(np.log10(r / (1.0 - r)))
 
 
-def _amplitude_envelope(arr: np.ndarray, sr: float) -> tuple[np.ndarray, float]:
+def _amplitude_envelope(
+    arr: npt.NDArray[np.float64], sr: float
+) -> tuple[npt.NDArray[np.float64], float]:
     """Smoothed RMS envelope (per-hop) and the hop duration in seconds."""
     frame = max(1, int(sr * _FRAME_MS / 1000.0))
     hop = max(1, int(sr * _HOP_MS / 1000.0))
@@ -190,7 +196,7 @@ def _amplitude_envelope(arr: np.ndarray, sr: float) -> tuple[np.ndarray, float]:
     return env, hop / sr
 
 
-def pause_ratio(samples: list[float] | np.ndarray, sr: float) -> float:
+def pause_ratio(samples: list[float] | npt.NDArray[np.floating[Any]], sr: float) -> float:
     """Fraction of the signal below an adaptive silence threshold (energy VAD)."""
     arr = _as_float_array(samples)
     env, _ = _amplitude_envelope(arr, sr)
@@ -204,7 +210,7 @@ def pause_ratio(samples: list[float] | np.ndarray, sr: float) -> float:
     return round(float(np.mean(env < threshold)), 3)
 
 
-def speaking_rate_sps(samples: list[float] | np.ndarray, sr: float) -> float:
+def speaking_rate_sps(samples: list[float] | npt.NDArray[np.floating[Any]], sr: float) -> float:
     """Syllable-nucleus rate (syllables/second) from envelope peaks.
 
     An envelope-based syllable estimator: count prominent peaks in the smoothed

@@ -20,6 +20,7 @@ from io import BytesIO
 from typing import Any, Literal
 
 import numpy as np
+import numpy.typing as npt
 
 try:
     from fluctara_engine import (
@@ -109,7 +110,9 @@ def _require_rust() -> None:
         )
 
 
-def _normalize_to_amplitude(samples: np.ndarray, amplitude: float) -> np.ndarray:
+def _normalize_to_amplitude(
+    samples: npt.NDArray[np.floating[Any]], amplitude: float
+) -> npt.NDArray[np.float32]:
     amp = float(np.clip(amplitude, 0.0, 1.0))
     peak = float(np.max(np.abs(samples))) if samples.size else 0.0
     if peak <= 0.0:
@@ -121,7 +124,7 @@ def _raised_cosine_session_envelope(
     n_samples: int,
     sample_rate: int,
     ramp_seconds: float,
-) -> np.ndarray:
+) -> npt.NDArray[np.float64]:
     envelope = np.ones(n_samples, dtype=np.float64)
     ramp_n = min(int(max(ramp_seconds, 0.0) * sample_rate), n_samples // 2)
     if ramp_n <= 0:
@@ -132,7 +135,9 @@ def _raised_cosine_session_envelope(
     return envelope
 
 
-def _python_isochronic(params: IsochronicParams, n_samples: int, sample_rate: int) -> np.ndarray:
+def _python_isochronic(
+    params: IsochronicParams, n_samples: int, sample_rate: int
+) -> npt.NDArray[np.float32]:
     if params.pulse_hz <= 0.0:
         raise ValueError(f"pulse_hz must be positive, got {params.pulse_hz}")
     t = np.arange(n_samples, dtype=np.float64) / float(sample_rate)
@@ -156,7 +161,7 @@ def _python_isochronic(params: IsochronicParams, n_samples: int, sample_rate: in
     return (float(np.clip(params.amplitude, 0.0, 1.0)) * carrier * pulse).astype(np.float32)
 
 
-def _python_noise(params: NoiseParams, n_samples: int) -> np.ndarray:
+def _python_noise(params: NoiseParams, n_samples: int) -> npt.NDArray[np.float32]:
     rng = np.random.default_rng(params.seed if params.seed != 0 else 0xDEADBEEFCAFEBABE)
     white = rng.uniform(-1.0, 1.0, n_samples).astype(np.float64)
 
@@ -186,10 +191,10 @@ def _python_noise(params: NoiseParams, n_samples: int) -> np.ndarray:
 
 
 def _python_spatialize(
-    mono: np.ndarray,
+    mono: npt.NDArray[np.floating[Any]],
     params: SpatialParams,
     sample_rate: int,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
     azimuth_rad = np.deg2rad(float(np.clip(params.azimuth, -90.0, 90.0)))
     distance_gain = 1.0 / max(float(params.distance), 1.0e-6)
     left_gain = float(np.cos(0.25 * np.pi * (np.sin(azimuth_rad) + 1.0)))
@@ -229,7 +234,9 @@ class AudioEngine:
             raise ValueError(f"duration_s must be a positive finite value, got {duration_s}")
         return int(duration_s * self.sample_rate)
 
-    def binaural(self, params: BinauralParams, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
+    def binaural(
+        self, params: BinauralParams, duration_s: float
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
         n = self._num_samples(duration_s)
         if self._binaural is not None:
             left, right = self._binaural.generate(
@@ -244,7 +251,7 @@ class AudioEngine:
         right_np = amp * np.sin(2.0 * np.pi * (params.carrier_hz + params.beat_hz) * t + phase)
         return left_np.astype(np.float32), right_np.astype(np.float32)
 
-    def monaural(self, params: MonauralParams, duration_s: float) -> np.ndarray:
+    def monaural(self, params: MonauralParams, duration_s: float) -> npt.NDArray[np.float32]:
         """Monaural beat: two carriers summed into a single physical channel.
 
         Unlike a binaural beat (a separate carrier per ear, where the beat is
@@ -265,7 +272,7 @@ class AudioEngine:
         summed = left.astype(np.float64, copy=False) + right.astype(np.float64, copy=False)
         return _normalize_to_amplitude(summed, params.amplitude)
 
-    def isochronic(self, params: IsochronicParams, duration_s: float) -> np.ndarray:
+    def isochronic(self, params: IsochronicParams, duration_s: float) -> npt.NDArray[np.float32]:
         n = self._num_samples(duration_s)
         if self._isochronic is not None:
             buf = self._isochronic.generate(
@@ -280,7 +287,7 @@ class AudioEngine:
 
         return _python_isochronic(params, n, self.sample_rate)
 
-    def noise(self, params: NoiseParams, duration_s: float) -> np.ndarray:
+    def noise(self, params: NoiseParams, duration_s: float) -> npt.NDArray[np.float32]:
         n = self._num_samples(duration_s)
         if _HAS_RUST:
             gen = RustNoiseGenerator(params.seed)
@@ -289,7 +296,9 @@ class AudioEngine:
 
         return _python_noise(params, n)
 
-    def spatialize(self, mono: np.ndarray, params: SpatialParams) -> tuple[np.ndarray, np.ndarray]:
+    def spatialize(
+        self, mono: npt.NDArray[np.floating[Any]], params: SpatialParams
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
         if self._spatial is not None:
             left, right = self._spatial.spatialize(
                 mono.tolist(),
@@ -302,7 +311,7 @@ class AudioEngine:
 
         return _python_spatialize(np.asarray(mono, dtype=np.float32), params, self.sample_rate)
 
-    def generate_chaos(self, params: ChaosParams, duration_s: float) -> np.ndarray:
+    def generate_chaos(self, params: ChaosParams, duration_s: float) -> npt.NDArray[np.float32]:
         n = self._num_samples(duration_s)
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
@@ -317,7 +326,7 @@ class AudioEngine:
 
     def binaural_chaos(
         self, params: BinauralParams, chaos: ChaosParams, intensity: float, duration_s: float
-    ) -> tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
 
@@ -347,7 +356,7 @@ class AudioEngine:
 
     def isochronic_chaos(
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
-    ) -> np.ndarray:
+    ) -> npt.NDArray[np.float32]:
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
 
@@ -386,7 +395,7 @@ class AudioEngine:
 
     def ai_soundscape(
         self, params: GenerativeParams, carrier_hz: float, beat_hz: float, duration_s: float
-    ) -> np.ndarray:
+    ) -> npt.NDArray[np.float32]:
         if not _HAS_RUST:
             raise RuntimeError("fluctara_engine not available")
         engine = RustGenerativeEngine(params.model_path, params.latent_dim, self.sample_rate)
@@ -396,7 +405,9 @@ class AudioEngine:
         samples = engine.generate(latent)
         return np.array(samples, dtype=np.float32)
 
-    def mix_multichannel(self, params: MixerParams, duration_s: float) -> dict[str, np.ndarray]:
+    def mix_multichannel(
+        self, params: MixerParams, duration_s: float
+    ) -> dict[str, npt.NDArray[np.float32]]:
         n = self._num_samples(duration_s)
         if _HAS_RUST:
             mixer = RustMultiCarrierMixer(
@@ -408,7 +419,7 @@ class AudioEngine:
             raw_map = mixer.generate_multichannel(n)
             return {k: np.array(v, dtype=np.float32) for k, v in raw_map.items()}
 
-        outputs: dict[str, np.ndarray] = {}
+        outputs: dict[str, npt.NDArray[np.float32]] = {}
         master_amplitude = float(np.clip(params.master_amplitude, 0.0, 1.0))
         envelope = _raised_cosine_session_envelope(n, self.sample_rate, params.ramp_seconds)
         for index, carrier in enumerate(params.carriers):
@@ -449,7 +460,9 @@ class AudioEngine:
                 )
         return outputs
 
-    def mix(self, params: MixerParams, duration_s: float) -> tuple[np.ndarray, np.ndarray]:
+    def mix(
+        self, params: MixerParams, duration_s: float
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
         n = self._num_samples(duration_s)
         if _HAS_RUST:
             mixer = RustMultiCarrierMixer(
@@ -481,7 +494,7 @@ class AudioEngine:
         )
 
 
-def _pack_pcm24(samples: np.ndarray) -> bytes:
+def _pack_pcm24(samples: npt.NDArray[np.floating[Any]]) -> bytes:
     """Pack float32 samples into little-endian 24-bit signed PCM.
 
     The three little-endian bytes of each sample's two's-complement 24-bit value
@@ -502,8 +515,8 @@ def _pack_pcm24(samples: np.ndarray) -> bytes:
 
 
 def stereo_to_wav_bytes(
-    left: np.ndarray,
-    right: np.ndarray,
+    left: npt.NDArray[np.floating[Any]],
+    right: npt.NDArray[np.floating[Any]],
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     bit_depth: int = 16,
 ) -> bytes:
@@ -562,7 +575,7 @@ def stereo_to_wav_bytes(
 
 
 def mono_to_wav_bytes(
-    mono: np.ndarray,
+    mono: npt.NDArray[np.floating[Any]],
     sample_rate: int = DEFAULT_SAMPLE_RATE,
     bit_depth: int = 16,
 ) -> bytes:

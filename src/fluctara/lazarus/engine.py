@@ -22,6 +22,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 try:
     from fluctara_engine import RustLazarusEngine
@@ -85,7 +86,7 @@ TARGET_WEIGHTS: dict[HealingTarget, list[float]] = {
 }
 
 
-def build_coupling_matrix(n: int = 16) -> np.ndarray:
+def build_coupling_matrix(n: int = 16) -> npt.NDArray[np.float64]:
     K = np.zeros((n, n))
     for i in range(n):
         for j in range(n):
@@ -139,7 +140,7 @@ class LazarusEngine:
         return self._session
 
     @property
-    def coupling_matrix(self) -> np.ndarray:
+    def coupling_matrix(self) -> npt.NDArray[np.float64]:
         return self._Knm
 
     def create_session(self, target: str = "stress_reduction") -> LazarusSession:

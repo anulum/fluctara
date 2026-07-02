@@ -19,6 +19,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 try:
     from fluctara_engine import py_measure_pac as _rust_measure_pac
@@ -85,7 +86,7 @@ class PACResult:
 
 
 def measure_pac(
-    eeg_data: np.ndarray,
+    eeg_data: npt.NDArray[np.floating[Any]],
     sample_rate: float = 256.0,
     theta_band: tuple[float, float] = (4, 8),
     gamma_band: tuple[float, float] = (30, 100),
@@ -105,7 +106,7 @@ def measure_pac(
     freqs = np.fft.fftfreq(n, d=1.0 / sample_rate)
     spectrum = np.fft.fft(eeg_data)
 
-    def _analytic_band(lo: float, hi: float) -> np.ndarray:
+    def _analytic_band(lo: float, hi: float) -> npt.NDArray[np.complex128]:
         mask = (np.abs(freqs) >= lo) & (np.abs(freqs) <= hi)
         filtered = np.zeros_like(spectrum)
         filtered[mask] = spectrum[mask]

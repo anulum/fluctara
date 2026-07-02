@@ -20,6 +20,7 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 try:
     from fluctara_engine import py_q_update as _rust_q
@@ -30,6 +31,7 @@ except ImportError:
     _HAS_RUST = False
 
 import numpy as np
+import numpy.typing as npt
 
 LEARNING_RATE = 0.1
 DISCOUNT = 0.95
@@ -133,7 +135,7 @@ class QTable:
     def __init__(self) -> None:
         self._q: dict[tuple[int, ...], dict[int, float]] = defaultdict(lambda: defaultdict(float))
 
-    def get_action(self, state: np.ndarray) -> dict[str, float]:
+    def get_action(self, state: npt.NDArray[np.floating[Any]]) -> dict[str, float]:
         s = _discretize(state)
         if random.random() < EXPLORATION:
             return _random_params()
@@ -144,7 +146,11 @@ class QTable:
         return _indexed_params(best_a, STATE_BINS**2)
 
     def update(
-        self, state: np.ndarray, action: dict[str, float], reward: float, next_state: np.ndarray
+        self,
+        state: npt.NDArray[np.floating[Any]],
+        action: dict[str, float],
+        reward: float,
+        next_state: npt.NDArray[np.floating[Any]],
     ) -> None:
         s = _discretize(state)
         a = _params_to_index(action, STATE_BINS**2)
@@ -194,7 +200,7 @@ class ProtocolOptimizer:
             rationale=rationale,
         )
 
-    def adapt_realtime(self, biometric_state: np.ndarray) -> dict[str, float]:
+    def adapt_realtime(self, biometric_state: npt.NDArray[np.floating[Any]]) -> dict[str, float]:
         """Q-table action for mid-session adaptation."""
         return self._qtable.get_action(biometric_state)
 
@@ -204,8 +210,8 @@ class ProtocolOptimizer:
         goal: OptimizationGoal,
         params: dict[str, float],
         reward: float,
-        biometric_state: np.ndarray | None = None,
-        next_state: np.ndarray | None = None,
+        biometric_state: npt.NDArray[np.floating[Any]] | None = None,
+        next_state: npt.NDArray[np.floating[Any]] | None = None,
     ) -> None:
         key = f"{user_id}:{goal.value}"
         if key in self._ucb:
@@ -240,5 +246,5 @@ def _params_to_index(params: dict[str, float], n: int) -> int:
     return int(total / len(keys) * (n - 1)) % n
 
 
-def _discretize(state: np.ndarray) -> tuple[int, ...]:
+def _discretize(state: npt.NDArray[np.floating[Any]]) -> tuple[int, ...]:
     return tuple(int(min(STATE_BINS - 1, max(0, v * STATE_BINS))) for v in state[:8])

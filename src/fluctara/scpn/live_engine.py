@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 N_LAYERS = 16
 
@@ -33,7 +34,7 @@ class PythonSCPNLiveEngine:
 
     def __post_init__(self) -> None:
         self.solver: Any = None
-        self.states: np.ndarray | None = None
+        self.states: npt.NDArray[np.float64] | None = None
         self.sim_time = 0.0
         self.step_count = 0
         self.initialise(

@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from fluctara.audio.engine import stereo_to_wav_bytes
 
@@ -106,7 +107,7 @@ def _seed(*parts: object) -> int:
     return int.from_bytes(digest[:8], "big")
 
 
-def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
+def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> npt.NDArray[np.float32]:
     envelope = np.ones(n_samples, dtype=np.float32)
     ramp = min(n_samples // 2, max(1, int(sample_rate * ramp_seconds)))
     curve = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
@@ -116,23 +117,25 @@ def _fade(n_samples: int, sample_rate: int, ramp_seconds: float) -> np.ndarray:
 
 
 def _normalise_stereo(
-    left: np.ndarray,
-    right: np.ndarray,
+    left: npt.NDArray[np.floating[Any]],
+    right: npt.NDArray[np.floating[Any]],
     peak: float = 0.85,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
     max_abs = max(float(np.max(np.abs(left))), float(np.max(np.abs(right))), 1e-6)
     scale = peak / max_abs
     return (left * scale).astype(np.float32), (right * scale).astype(np.float32)
 
 
-def _mono_to_stereo(signal: np.ndarray, delay_samples: int = 0) -> tuple[np.ndarray, np.ndarray]:
+def _mono_to_stereo(
+    signal: npt.NDArray[np.floating[Any]], delay_samples: int = 0
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
     if delay_samples <= 0:
         return signal.astype(np.float32), signal.astype(np.float32)
     delayed = np.roll(signal, delay_samples).astype(np.float32)
     return signal.astype(np.float32), delayed
 
 
-def _noise(colour: str, n_samples: int, seed: int) -> np.ndarray:
+def _noise(colour: str, n_samples: int, seed: int) -> npt.NDArray[np.floating[Any]]:
     if _HAS_RUST and colour in ("white", "pink", "brown", "blue", "violet"):
         ng = RustNoiseGenerator(seed=seed)
         return np.asarray(ng.generate(colour, 1.0, n_samples), dtype=np.float32)
@@ -413,8 +416,8 @@ class AdvancedSleepCompatService:
 
         theta_wave = np.sin(2 * np.pi * 6.0 * t)
         gamma_bursts = np.sin(2 * np.pi * 40.0 * t) * ((theta_wave + 1.0) / 2.0) * 0.3
-        left = np.sin(2 * np.pi * 200.0 * t) + gamma_bursts
-        right = np.sin(2 * np.pi * 206.0 * t) + gamma_bursts
+        left: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 200.0 * t) + gamma_bursts
+        right: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 206.0 * t) + gamma_bursts
 
         fade = _fade(n_samples, self._sample_rate, min(3.0, duration_seconds / 8.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.30)
@@ -505,7 +508,7 @@ class AdvancedSleepCompatService:
             (15 * 60, 4.0),
             (20 * 60, 8.0),
         ]
-        freqs: list[np.ndarray] = []
+        freqs: list[npt.NDArray[np.float32]] = []
         generated = 0
         while generated < n_samples:
             for segment_seconds, hz in pattern:
@@ -520,9 +523,9 @@ class AdvancedSleepCompatService:
                 break
         beat = np.concatenate(freqs) if freqs else np.full(n_samples, 6.0, dtype=np.float32)
 
-        left = np.sin(2 * np.pi * 150.0 * t) * 0.25
+        left: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 150.0 * t) * 0.25
         right_phase = 2 * np.pi * np.cumsum(beat, dtype=np.float64) / self._sample_rate
-        right = np.sin(2 * np.pi * 150.0 * t + right_phase) * 0.25
+        right: npt.NDArray[np.floating[Any]] = np.sin(2 * np.pi * 150.0 * t + right_phase) * 0.25
         fade = _fade(n_samples, self._sample_rate, min(5.0, duration_seconds / 20.0))
         left, right = _normalise_stereo(left * fade, right * fade, peak=0.28)
         return stereo_to_wav_bytes(left, right, self._sample_rate, 16)

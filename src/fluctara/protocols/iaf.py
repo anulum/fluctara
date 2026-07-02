@@ -15,8 +15,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 try:
     from fluctara_engine import py_detect_iaf as _rust_detect_iaf
@@ -101,7 +103,9 @@ def estimate_iaf(age: int, traits: list[str] | None = None) -> IAFProfile:
     return IAFProfile(round(iaf, 2), confidence, "estimated", age)
 
 
-def detect_iaf_from_eeg(eeg_data: np.ndarray, sample_rate: float = 256.0) -> IAFProfile:
+def detect_iaf_from_eeg(
+    eeg_data: npt.NDArray[np.floating[Any]], sample_rate: float = 256.0
+) -> IAFProfile:
     """Peak frequency in 7–13 Hz via windowed FFT.
 
     Delegates to Rust ``py_detect_iaf`` when the compiled extension is
