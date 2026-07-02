@@ -25,10 +25,17 @@ class TestBackups:
         backup = eng.backup_session("u1", "s1", {"score": 80})
         assert backup.status.value == "synced"
         assert len(backup.checksum) == 16
-        assert eng.restore_backup(backup.backup_id) == {"score": 80}
+        assert eng.restore_backup(backup.backup_id, "u1") == {"score": 80}
 
     def test_restore_not_found(self):
-        assert CloudSyncEngine().restore_backup("bad") is None
+        assert CloudSyncEngine().restore_backup("bad", "u1") is None
+
+    def test_restore_rejects_a_different_user(self):
+        # The backup id is not a bearer capability: only its owner can restore it.
+        eng = CloudSyncEngine()
+        backup = eng.backup_session("owner", "s1", {"score": 80})
+        assert eng.restore_backup(backup.backup_id, "intruder") is None
+        assert eng.restore_backup(backup.backup_id, "owner") == {"score": 80}
 
     def test_get_backups_filtered_by_user(self):
         eng = CloudSyncEngine()

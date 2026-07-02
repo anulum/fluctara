@@ -63,8 +63,13 @@ def get_backups(user_id: str = Depends(get_current_user_id), limit: int = 50) ->
 
 
 @router.get("/restore/{backup_id}")
-def restore_backup(backup_id: str) -> Any:
-    data = _lazy().restore_backup(backup_id)
+def restore_backup(
+    backup_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    # Scope the restore to the caller: a backup id alone must not disclose
+    # another user's session data.
+    data = _lazy().restore_backup(backup_id, user_id)
     if data is None:
         raise HTTPException(404, "Backup not found")
     return {"data": data}

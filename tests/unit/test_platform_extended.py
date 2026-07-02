@@ -45,7 +45,7 @@ def test_backup_and_restore():
     sync = CloudSyncEngine()
     backup = sync.backup_session("u1", "s1", {"data": 42})
     assert backup.checksum != ""
-    restored = sync.restore_backup(backup.backup_id)
+    restored = sync.restore_backup(backup.backup_id, "u1")
     assert restored == {"data": 42}
 
 

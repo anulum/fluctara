@@ -79,9 +79,13 @@ class CloudSyncEngine:
         user_backups.sort(key=lambda b: b.created_at, reverse=True)
         return user_backups[:limit]
 
-    def restore_backup(self, backup_id: str) -> dict[str, Any] | None:
+    def restore_backup(self, backup_id: str, user_id: str) -> dict[str, Any] | None:
+        # A backup is private to the user who created it: another user presenting
+        # its id must not be able to read it back.
         backup = self._backups.get(backup_id)
-        return dict(backup.data) if backup else None
+        if backup is None or backup.user_id != user_id:
+            return None
+        return dict(backup.data)
 
     def share_protocol(
         self,

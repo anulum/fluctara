@@ -25,6 +25,41 @@ def _engine(db: Session = Depends(get_db)) -> ORMMarketplaceEngine:
     return ORMMarketplaceEngine(db=db)
 
 
+# A developer profile is a public marketplace listing, but the owning account and
+# its earnings are private — never surface them on the catalogue read views.
+_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id", "total_revenue"})
+
+
+def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in developer.items() if k not in _PRIVATE_DEVELOPER_FIELDS}
+
+
+def _owned_developer(eng: ORMMarketplaceEngine, developer_id: str, user_id: str) -> dict[str, Any]:
+    """Return the developer only if the caller owns it, else raise 404/403.
+
+    A developer id is public (it appears in the catalogue), so an existing but
+    unowned developer yields 403; a non-existent one yields 404.
+    """
+    developer = eng.get_developer(developer_id)
+    if developer is None:
+        raise HTTPException(404, "Developer not found")
+    if developer.get("user_id") != user_id:
+        raise HTTPException(403, "Not the developer owner")
+    return developer
+
+
+def _owned_plugin(eng: ORMMarketplaceEngine, plugin_id: str, user_id: str) -> dict[str, Any]:
+    """Return the plugin only if the caller owns its developer, else raise 404/403."""
+    plugin = eng.get_plugin(plugin_id)
+    if plugin is None:
+        raise HTTPException(404, "Plugin not found")
+    developer = eng.get_developer(str(plugin.get("developer_id", "")))
+    owner = developer.get("user_id") if developer is not None else None
+    if owner != user_id:
+        raise HTTPException(403, "Not the plugin owner")
+    return plugin
+
+
 class RegisterDevRequest(BaseModel):
     display_name: str
     tier: str = "free"
@@ -69,7 +104,7 @@ def register_developer(
 
 @router.get("/developers")
 def list_developers(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
-    return {"developers": eng.list_developers()}
+    return {"developers": [_public_developer(d) for d in eng.list_developers()]}
 
 
 @router.get("/developers/{developer_id}")
@@ -77,20 +112,30 @@ def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine
     d = eng.get_developer(developer_id)
     if not d:
         raise HTTPException(404, "Developer not found")
-    return d
+    return _public_developer(d)
 
 
 @router.get("/developers/{developer_id}/revenue")
-def developer_revenue(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
-    stats = eng.developer_revenue_stats(developer_id)
-    if not stats:
-        raise HTTPException(404, "Developer not found")
-    return stats
+def developer_revenue(
+    developer_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
+    # Earnings are private to the owning developer.
+    _owned_developer(eng, developer_id, user_id)
+    return eng.developer_revenue_stats(developer_id)
 
 
 @router.post("/plugins")
-def publish_plugin(req: PublishRequest, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
-    p = eng.publish_plugin(
+def publish_plugin(
+    req: PublishRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
+    # Publishing is bound to the caller's own developer identity; the body's
+    # developer_id cannot be used to publish under someone else's account.
+    _owned_developer(eng, req.developer_id, user_id)
+    return eng.publish_plugin(
         req.developer_id,
         req.name,
         req.description,
@@ -100,21 +145,18 @@ def publish_plugin(req: PublishRequest, eng: ORMMarketplaceEngine = Depends(_eng
         req.version,
         req.tags,
     )
-    if not p:
-        raise HTTPException(404, "Developer not found")
-    return p
 
 
 @router.post("/plugins/{plugin_id}/versions")
 def add_version(
     plugin_id: str,
     req: VersionRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMMarketplaceEngine = Depends(_engine),
 ) -> Any:
-    v = eng.add_version(plugin_id, req.version, req.changelog)
-    if not v:
-        raise HTTPException(404, "Plugin not found")
-    return v
+    # Only the plugin's own developer may ship new versions of it.
+    _owned_plugin(eng, plugin_id, user_id)
+    return eng.add_version(plugin_id, req.version, req.changelog)
 
 
 @router.get("/plugins")
