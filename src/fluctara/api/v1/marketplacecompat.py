@@ -128,6 +128,41 @@ def _require_developer(dev_id: str) -> dict[str, Any]:
     return dev
 
 
+# The account that owns a developer record is private; the public catalogue
+# (list/get developer) must not disclose which user account is behind a
+# developer profile.
+_PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id"})
+
+
+def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
+    """Return a developer view with the owning account id stripped."""
+    return {k: v for k, v in developer.items() if k not in _PRIVATE_DEVELOPER_FIELDS}
+
+
+def _plugin_owner(plugin: dict[str, Any]) -> str | None:
+    """Resolve the user account that owns ``plugin`` via its developer.
+
+    Returns ``None`` when the developer row is missing (an orphaned plugin),
+    so no caller is ever treated as its owner.
+    """
+    dev = _developers.get(str(plugin.get("developer_id", "")))
+    return dev.get("user_id") if dev is not None else None
+
+
+def _owned_plugin(plugin_id: str, user_id: str) -> dict[str, Any]:
+    """Return the plugin only when ``user_id`` owns its developer account.
+
+    Raises 404 when the plugin does not exist and 403 when it exists but is
+    owned by another user (including the orphaned-developer case).
+    """
+    plugin = _plugins.get(plugin_id)
+    if plugin is None:
+        raise HTTPException(404, "Plugin not found")
+    if _plugin_owner(plugin) != user_id:
+        raise HTTPException(403, "Not the plugin owner")
+    return plugin
+
+
 # -----------------------------------------------------------------------------
 # Request models
 # -----------------------------------------------------------------------------
@@ -231,13 +266,13 @@ def register_developer(
 @router.get("/developers")
 def list_developers() -> dict[str, Any]:
     with _LOCK:
-        return {"developers": [dict(d) for d in _developers.values()]}
+        return {"developers": [_public_developer(d) for d in _developers.values()]}
 
 
 @router.get("/developers/{dev_id}")
 def get_developer(dev_id: str) -> dict[str, Any]:
     with _LOCK:
-        return dict(_require_developer(dev_id))
+        return _public_developer(_require_developer(dev_id))
 
 
 @router.get("/developers/{dev_id}/stats")
@@ -304,14 +339,20 @@ def _build_plugin_record(
 
 
 @router.post("/plugins")
-def publish_plugin(request: PublishPluginRequest) -> dict[str, Any]:
+def publish_plugin(
+    request: PublishPluginRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     category = _parse_enum(request.category, PluginCategory, "category")
     pricing = _parse_enum(request.pricing, PricingModel, "pricing")
     with _LOCK:
-        if request.developer_id not in _developers:
+        developer = _developers.get(request.developer_id)
+        if developer is None or request.slug in _slug_index:
+            # Conflated 400 (contract-locked with standalone): existence of a
+            # developer id or slug is not disclosed to a non-owner.
             raise HTTPException(400, "Slug taken or developer not found")
-        if request.slug in _slug_index:
-            raise HTTPException(400, "Slug taken or developer not found")
+        if developer.get("user_id") != user_id:
+            raise HTTPException(403, "Not the developer owner")
         plugin = _build_plugin_record(request, request.developer_id, category, pricing)
         _plugins[plugin["id"]] = plugin
         _slug_index[request.slug] = plugin["id"]
@@ -394,9 +435,13 @@ def get_plugin(plugin_id: str) -> dict[str, Any]:
 
 
 @router.put("/plugins/{plugin_id}")
-def update_plugin(plugin_id: str, request: UpdatePluginRequest) -> dict[str, Any]:
+def update_plugin(
+    plugin_id: str,
+    request: UpdatePluginRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        plugin = _require_plugin(plugin_id)
+        plugin = _owned_plugin(plugin_id, user_id)
         updates = request.model_dump(exclude_none=True)
         plugin.update(updates)
         plugin["updated_at"] = _now_iso()
@@ -404,9 +449,13 @@ def update_plugin(plugin_id: str, request: UpdatePluginRequest) -> dict[str, Any
 
 
 @router.post("/plugins/{plugin_id}/versions")
-def publish_version(plugin_id: str, request: PublishVersionRequest) -> dict[str, Any]:
+def publish_version(
+    plugin_id: str,
+    request: PublishVersionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        plugin = _require_plugin(plugin_id)
+        plugin = _owned_plugin(plugin_id, user_id)
         plugin["versions"].append(
             {
                 "version": request.version,
@@ -421,11 +470,16 @@ def publish_version(plugin_id: str, request: PublishVersionRequest) -> dict[str,
 
 
 @router.post("/plugins/{plugin_id}/suspend")
-def suspend_plugin(plugin_id: str) -> dict[str, Any]:
+def suspend_plugin(
+    plugin_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         plugin = _plugins.get(plugin_id)
         if plugin is None or plugin["status"] == PluginStatus.SUSPENDED.value:
             raise HTTPException(400, "Cannot suspend")
+        if _plugin_owner(plugin) != user_id:
+            raise HTTPException(403, "Not the plugin owner")
         plugin["status"] = PluginStatus.SUSPENDED.value
         plugin["updated_at"] = _now_iso()
     return {"ok": True}
