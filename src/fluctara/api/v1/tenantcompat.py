@@ -38,8 +38,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/tenant", tags=["multi-tenant"])
 
@@ -124,6 +126,9 @@ _BRANDING_ALLOWED: set[str] = {"professional", "enterprise", "unlimited"}
 
 _LOCK = RLock()
 _tenants: dict[str, dict[str, Any]] = {}
+# Which user account owns each tenant, kept in a side table so the tenant
+# record shape stays byte-identical to the standalone /api/v3/tenant contract.
+_owners: dict[str, str] = {}
 _branding: dict[str, dict[str, Any]] = {}
 _members: dict[str, dict[str, Any]] = {}
 _settings: dict[str, dict[str, Any]] = {}
@@ -142,9 +147,14 @@ def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
         raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
 
 
-def _require_tenant(tenant_id: str) -> dict[str, Any]:
+def _owned_tenant(tenant_id: str, user_id: str) -> dict[str, Any]:
+    """Return the tenant only when ``user_id`` is its owner.
+
+    A tenant owned by another account is treated exactly like a missing one
+    (404 ``Tenant not found``) so a caller cannot probe which tenant ids exist.
+    """
     tenant = _tenants.get(tenant_id)
-    if tenant is None:
+    if tenant is None or _owners.get(tenant_id) != user_id:
         raise HTTPException(404, "Tenant not found")
     return tenant
 
@@ -257,11 +267,15 @@ def _build_tenant_record(request: CreateTenantRequest, tier: LicenseTier) -> dic
 
 
 @router.post("/tenants")
-def create_tenant(request: CreateTenantRequest) -> dict[str, Any]:
+def create_tenant(
+    request: CreateTenantRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     tier = _parse_enum(request.tier, LicenseTier, "tier")
     record = _build_tenant_record(request, tier)
     with _LOCK:
         _tenants[record["id"]] = record
+        _owners[record["id"]] = user_id
         _settings[record["id"]] = {}
         _domains[record["id"]] = set()
         _audit(record["id"], "tenant.created", {"tier": tier.value})
@@ -273,35 +287,57 @@ def list_tenants(
     status: str | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     st = _parse_enum(status, TenantStatus, "status").value if status else None
     with _LOCK:
-        items = [dict(t) for t in _tenants.values() if st is None or t["status"] == st]
+        items = [
+            dict(t)
+            for t in _tenants.values()
+            if _owners.get(t["id"]) == user_id and (st is None or t["status"] == st)
+        ]
     page = items[offset : offset + limit]
     return {"count": len(page), "tenants": page}
 
 
 @router.get("/tenants/{tenant_id}")
-def get_tenant(tenant_id: str) -> dict[str, Any]:
+def get_tenant(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        return dict(_require_tenant(tenant_id))
+        return dict(_owned_tenant(tenant_id, user_id))
 
 
 @router.put("/tenants/{tenant_id}")
-def update_tenant(tenant_id: str, request: UpdateTenantRequest) -> dict[str, Any]:
+def update_tenant(
+    tenant_id: str,
+    request: UpdateTenantRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     updates = request.model_dump(exclude_none=True)
     with _LOCK:
-        tenant = _require_tenant(tenant_id)
+        tenant = _owned_tenant(tenant_id, user_id)
         tenant.update(updates)
         _audit(tenant_id, "tenant.updated", updates)
     return {"status": "updated", "tenant": dict(tenant)}
 
 
 @router.post("/tenants/{tenant_id}/suspend")
-def suspend_tenant(tenant_id: str, request: SuspendTenantRequest) -> dict[str, Any]:
+def suspend_tenant(
+    tenant_id: str,
+    request: SuspendTenantRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         tenant = _tenants.get(tenant_id)
-        if tenant is None or tenant["status"] == TenantStatus.SUSPENDED.value:
+        # A tenant the caller does not own is indistinguishable from a missing
+        # one here (both the conflated 400), so ownership is not disclosed.
+        if (
+            tenant is None
+            or _owners.get(tenant_id) != user_id
+            or tenant["status"] == TenantStatus.SUSPENDED.value
+        ):
             raise HTTPException(400, "Cannot suspend tenant")
         tenant["status"] = TenantStatus.SUSPENDED.value
         _audit(tenant_id, "tenant.suspended", {"reason": request.reason})
@@ -309,10 +345,17 @@ def suspend_tenant(tenant_id: str, request: SuspendTenantRequest) -> dict[str, A
 
 
 @router.post("/tenants/{tenant_id}/reactivate")
-def reactivate_tenant(tenant_id: str) -> dict[str, Any]:
+def reactivate_tenant(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         tenant = _tenants.get(tenant_id)
-        if tenant is None or tenant["status"] == TenantStatus.ACTIVE.value:
+        if (
+            tenant is None
+            or _owners.get(tenant_id) != user_id
+            or tenant["status"] == TenantStatus.ACTIVE.value
+        ):
             raise HTTPException(400, "Cannot reactivate tenant")
         tenant["status"] = TenantStatus.ACTIVE.value
         _audit(tenant_id, "tenant.reactivated", {})
@@ -325,10 +368,14 @@ def reactivate_tenant(tenant_id: str) -> dict[str, Any]:
 
 
 @router.put("/tenants/{tenant_id}/branding")
-def update_branding(tenant_id: str, request: UpdateBrandingRequest) -> dict[str, Any]:
+def update_branding(
+    tenant_id: str,
+    request: UpdateBrandingRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
     with _LOCK:
-        tenant = _require_tenant(tenant_id)
+        tenant = _owned_tenant(tenant_id, user_id)
         if tenant["tier"] not in _BRANDING_ALLOWED:
             raise HTTPException(
                 400,
@@ -340,9 +387,12 @@ def update_branding(tenant_id: str, request: UpdateBrandingRequest) -> dict[str,
 
 
 @router.get("/tenants/{tenant_id}/branding")
-def get_branding(tenant_id: str) -> dict[str, Any]:
+def get_branding(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         branding = _branding.get(tenant_id)
     return {"branding": dict(branding) if branding is not None else None}
 
@@ -353,10 +403,14 @@ def get_branding(tenant_id: str) -> dict[str, Any]:
 
 
 @router.post("/tenants/{tenant_id}/members")
-def add_member(tenant_id: str, request: AddMemberRequest) -> dict[str, Any]:
+def add_member(
+    tenant_id: str,
+    request: AddMemberRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     role = _parse_enum(request.role, TenantRole, "role")
     with _LOCK:
-        tenant = _require_tenant(tenant_id)
+        tenant = _owned_tenant(tenant_id, user_id)
         owned = [m for m in _members.values() if m["tenant_id"] == tenant_id]
         max_members = _TIER_LIMITS[tenant["tier"]]["members"]
         if len(owned) >= max_members:
@@ -376,20 +430,26 @@ def add_member(tenant_id: str, request: AddMemberRequest) -> dict[str, Any]:
 
 
 @router.get("/tenants/{tenant_id}/members")
-def list_members(tenant_id: str) -> dict[str, Any]:
+def list_members(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         items = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
     return {"count": len(items), "members": items}
 
 
 @router.put("/tenants/{tenant_id}/members/{member_id}/role")
 def update_member_role(
-    tenant_id: str, member_id: str, request: UpdateMemberRoleRequest
+    tenant_id: str,
+    member_id: str,
+    request: UpdateMemberRoleRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     role = _parse_enum(request.role, TenantRole, "role")
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         member = _members.get(member_id)
         if member is None or member["tenant_id"] != tenant_id:
             raise HTTPException(404, "Member not found")
@@ -399,9 +459,13 @@ def update_member_role(
 
 
 @router.delete("/tenants/{tenant_id}/members/{member_id}")
-def remove_member(tenant_id: str, member_id: str) -> dict[str, Any]:
+def remove_member(
+    tenant_id: str,
+    member_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         member = _members.get(member_id)
         if member is None or member["tenant_id"] != tenant_id:
             raise HTTPException(404, "Member not found")
@@ -416,9 +480,13 @@ def remove_member(tenant_id: str, member_id: str) -> dict[str, Any]:
 
 
 @router.get("/tenants/{tenant_id}/usage")
-def get_usage(tenant_id: str, period: str | None = Query(None)) -> dict[str, Any]:
+def get_usage(
+    tenant_id: str,
+    period: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        tenant = _require_tenant(tenant_id)
+        tenant = _owned_tenant(tenant_id, user_id)
         member_count = sum(1 for m in _members.values() if m["tenant_id"] == tenant_id)
     limits = dict(_TIER_LIMITS[tenant["tier"]])
     return {
@@ -439,9 +507,10 @@ def get_audit_log(
     action: str | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         entries = [
             dict(e)
             for e in _audit_log
@@ -452,25 +521,36 @@ def get_audit_log(
 
 
 @router.get("/tenants/{tenant_id}/settings")
-def get_settings(tenant_id: str) -> dict[str, Any]:
+def get_settings(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         return {"settings": dict(_settings.get(tenant_id, {}))}
 
 
 @router.put("/tenants/{tenant_id}/settings")
-def update_settings(tenant_id: str, request: UpdateSettingsRequest) -> dict[str, Any]:
+def update_settings(
+    tenant_id: str,
+    request: UpdateSettingsRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         _settings[tenant_id] = dict(request.settings)
         _audit(tenant_id, "settings.updated", {"keys": list(request.settings.keys())})
     return {"status": "updated"}
 
 
 @router.post("/tenants/{tenant_id}/domains")
-def add_domain(tenant_id: str, request: AddDomainRequest) -> dict[str, Any]:
+def add_domain(
+    tenant_id: str,
+    request: AddDomainRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         # Check for duplicate across all tenants
         for tid, domains in _domains.items():
             if request.domain in domains and tid != tenant_id:
@@ -486,9 +566,13 @@ def add_domain(tenant_id: str, request: AddDomainRequest) -> dict[str, Any]:
 
 
 @router.delete("/tenants/{tenant_id}/domains/{domain}")
-def remove_domain(tenant_id: str, domain: str) -> dict[str, Any]:
+def remove_domain(
+    tenant_id: str,
+    domain: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _require_tenant(tenant_id)
+        _owned_tenant(tenant_id, user_id)
         if domain not in _domains[tenant_id]:
             raise HTTPException(404, "Domain not found on this tenant")
         _domains[tenant_id].discard(domain)
@@ -497,9 +581,12 @@ def remove_domain(tenant_id: str, domain: str) -> dict[str, Any]:
 
 
 @router.post("/tenants/{tenant_id}/export")
-def export_tenant_data(tenant_id: str) -> dict[str, Any]:
+def export_tenant_data(
+    tenant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        tenant = _require_tenant(tenant_id)
+        tenant = _owned_tenant(tenant_id, user_id)
         members = [dict(m) for m in _members.values() if m["tenant_id"] == tenant_id]
         settings = dict(_settings.get(tenant_id, {}))
         domains = list(_domains.get(tenant_id, set()))

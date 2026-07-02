@@ -27,6 +27,7 @@ def client() -> TestClient:
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     tenant_module._tenants.clear()
+    tenant_module._owners.clear()
     tenant_module._branding.clear()
     tenant_module._members.clear()
     tenant_module._settings.clear()
