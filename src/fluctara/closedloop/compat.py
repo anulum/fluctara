@@ -85,6 +85,9 @@ class AdaptationDecision:
     expected_effect: str
     expected_magnitude: float
     verification_metric: str
+    #: Sign the verification metric should move by for the adaptation to count as
+    #: effective (+1 increase, -1 decrease). Carried from the triggering rule.
+    expected_direction: int = 1
     verification_window_sec: float = 30.0
     applied: bool = False
     verified: bool = False
@@ -136,6 +139,7 @@ class AdaptationRule:
         cooldown_sec: float = 30.0,
         expected_effect: str = "",
         verification_metric: str | None = None,
+        expected_direction: int = 1,
     ) -> None:
         self.rule_id = rule_id
         self.name = name
@@ -149,6 +153,12 @@ class AdaptationRule:
         self.cooldown_sec = cooldown_sec
         self.expected_effect = expected_effect
         self.verification_metric = verification_metric or trigger_metric
+        # Which way the verification metric should move for this rule to count as
+        # effective: +1 = increase, -1 = decrease. It is NOT derivable from the
+        # parameter change or the trigger condition — a boost rule raises its metric
+        # while a "reduce" rule lowers it, and "deepen relaxation" raises a metric it
+        # triggered on being *above* threshold — so each rule states it explicitly.
+        self.expected_direction = 1 if expected_direction >= 0 else -1
         self.last_triggered = 0.0
 
     def evaluate(
@@ -235,6 +245,7 @@ class ClosedLoopCompatibilityOrchestrator:
             adjustment=-2.0,
             cooldown_sec=45.0,
             expected_effect="Activate parasympathetic via theta/alpha shift",
+            expected_direction=-1,  # stress_level should fall
         ),
         AdaptationRule(
             rule_id="coherence_low_boost",
@@ -271,6 +282,7 @@ class ClosedLoopCompatibilityOrchestrator:
             adjustment_type="set",
             cooldown_sec=30.0,
             expected_effect="Reduce arousal via alpha entrainment",
+            expected_direction=-1,  # arousal_level should fall
         ),
         AdaptationRule(
             rule_id="arousal_low_activate",
@@ -491,6 +503,10 @@ class ClosedLoopCompatibilityOrchestrator:
 
             now = time.time()
             change_amount = target_numeric - current_numeric
+            # External callers give no explicit direction; infer that the metric
+            # should move back toward its threshold — down if it breached above,
+            # up otherwise.
+            external_direction = -1 if trigger_value > trigger_threshold else 1
             decision = AdaptationDecision(
                 timestamp=now,
                 decision_id=f"{source}_{parameter}_{int(now * 1000)}",
@@ -507,6 +523,7 @@ class ClosedLoopCompatibilityOrchestrator:
                 expected_effect=expected_effect,
                 expected_magnitude=abs(change_amount) / max(abs(current_numeric), 1.0),
                 verification_metric=verification_metric or trigger_metric,
+                expected_direction=external_direction,
             )
             self._apply_adaptation(decision)
             applied.append(_serialize_decision(decision))
@@ -675,6 +692,7 @@ class ClosedLoopCompatibilityOrchestrator:
             expected_effect=rule.expected_effect,
             expected_magnitude=abs(change_amount) / max(abs(current_numeric), 1.0),
             verification_metric=rule.verification_metric,
+            expected_direction=rule.expected_direction,
         )
         self._apply_adaptation(decision)
 
@@ -708,7 +726,7 @@ class ClosedLoopCompatibilityOrchestrator:
                 continue
 
             baseline_value = decision.trigger_value
-            expected_direction = 1 if decision.expected_magnitude > 0 else -1
+            expected_direction = decision.expected_direction
             actual_change = float(metric_value) - baseline_value
             expected_change = expected_direction * abs(decision.expected_magnitude) * baseline_value
             if abs(expected_change) > 0.01:
@@ -747,6 +765,7 @@ class ClosedLoopCompatibilityOrchestrator:
             cooldown_sec=rule.base_cooldown_sec,
             expected_effect=rule.expected_effect,
             verification_metric=rule.verification_metric,
+            expected_direction=rule.expected_direction,
         )
 
     @staticmethod
