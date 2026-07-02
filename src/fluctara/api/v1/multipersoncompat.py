@@ -454,10 +454,19 @@ def update_participant_biometrics(
 
 
 @router.get("/rooms/{room_id}")
-def get_room_info(room_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_room_info(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        # Only a room member may read it — the envelope carries the join code
+        # (the room's access credential) and every participant's biometrics. A
+        # non-member is refused identically to a missing room.
+        if user_id not in room["participants"]:
+            raise HTTPException(404, "Room not found")
         coherence = _compute_coherence(room)
         envelope = {
             "status": "ok",
@@ -481,10 +490,18 @@ def get_room_info(room_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
 
 
 @router.get("/rooms/{room_id}/coherence")
-def get_group_coherence(room_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_group_coherence(
+    room_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        # The group's aggregate biometric coherence is member-only, consistent
+        # with the room read; a non-member is refused as a missing room.
+        if user_id not in room["participants"]:
+            raise HTTPException(404, "Room not found")
         coherence = _compute_coherence(room)
         total = len(room["participants"])
     return {

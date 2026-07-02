@@ -242,14 +242,17 @@ class TestLeave:
 
     def test_leader_leave_promotes_next_participant(self, client: TestClient) -> None:
         room = _create_room(client)
-        join = _as("bob").post(
+        bob = _as("bob")
+        join = bob.post(
             f"/api/v2/multiperson/rooms/join/{room['join_code']}",
             json={"username": "bob", "display_name": "Bob"},
         )
         assert join.status_code == 200
         leave = client.post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
         assert leave.status_code == 200
-        refreshed = client.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
+        # The departed leader is no longer a member and can no longer read the
+        # room; read as bob, the promoted leader, to verify the promotion.
+        refreshed = bob.get(f"/api/v2/multiperson/rooms/{room['id']}").json()
         assert len(refreshed["participants"]) == 1
         assert refreshed["participants"][0]["display_name"] == "Bob"
         assert refreshed["participants"][0]["role"] == "leader"
