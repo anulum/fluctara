@@ -33,6 +33,9 @@ def reset_state() -> None:
     rc_module._data_points.clear()
     rc_module._publications.clear()
     rc_module._irbs.clear()
+    rc_module._study_owner.clear()
+    rc_module._researcher_owner.clear()
+    rc_module._institution_owner.clear()
 
 
 class TestStatus:
@@ -188,6 +191,15 @@ class TestCollaboratorsAndShare:
         )
         assert r.status_code == 400
 
+    def test_share_owned_study_unknown_researcher(self, client: TestClient) -> None:
+        # The caller owns the study but names a researcher that does not exist.
+        sid = self._create_study(client)
+        r = client.post(
+            f"/api/v3/research/studies/{sid}/share",
+            json={"researcher_id": "res_absent", "access_level": "collaborators"},
+        )
+        assert r.status_code == 404
+
 
 class TestResearchers:
     def test_register(self, client: TestClient) -> None:
@@ -308,6 +320,15 @@ class TestIRB:
         r = client.patch(
             "/api/v3/research/studies/nonexistent/irb",
             json={"irb_number": "X", "status": "approved"},
+        )
+        assert r.status_code == 404
+
+    def test_update_irb_owned_study_unknown_number(self, client: TestClient) -> None:
+        # The caller owns the study but names an IRB number never submitted.
+        sid = self._create_study(client)
+        r = client.patch(
+            f"/api/v3/research/studies/{sid}/irb",
+            json={"irb_number": "IRB_absent", "status": "approved"},
         )
         assert r.status_code == 404
 

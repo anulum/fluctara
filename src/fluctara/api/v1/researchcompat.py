@@ -11,10 +11,22 @@ Ports the 25 routes exposed by `add_phase43_endpoints.py` in the CCW
 standalone application — studies, researchers, institutions, IRB,
 participants, data points, export, and publications.
 
+**Authorisation (lead first):**
+- The CCW standalone origin ran single-tenant with no auth; lifted behind
+  bearer authentication every resource is confined to the account that
+  created it. A study, researcher and institution each record their creator
+  (side owner tables, not on the wire); participants, data points, adverse
+  events, IRB submissions and publications inherit their study's owner. Every
+  read, list, export and mutation resolves the caller from the bearer token
+  (`get_current_user_id`) and refuses a resource it does not own exactly as if
+  it were missing (404) — no cross-tenant read, enumeration, tamper or data
+  injection, and no existence oracle. The `collaborators` / `data_access_level`
+  / `share` fields are recorded as in the standalone origin but grant no
+  cross-account access (they were never enforced there either).
+
 **Caveats (lead first):**
 - Closed-form summary statistics; no real analytical pipeline.
 - In-memory state; resets on restart.
-- No true multi-tenant isolation.
 - Participant and data_point records are simple dicts, not dataclasses.
 - Export returns metadata only; no file generation.
 """
@@ -27,8 +39,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/research", tags=["research-v3"])
 
@@ -170,6 +184,13 @@ _data_points: dict[str, list[dict[str, Any]]] = {}
 _publications: dict[str, dict[str, Any]] = {}
 _irbs: dict[str, dict[str, Any]] = {}
 
+# Owner side tables — creator's bearer subject, kept off the wire. Studies,
+# researchers and institutions are owned directly; participants, data points,
+# IRB submissions and publications inherit their study's owner.
+_study_owner: dict[str, str] = {}
+_researcher_owner: dict[str, str] = {}
+_institution_owner: dict[str, str] = {}
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
@@ -210,23 +231,65 @@ def _parse_participant_status(value: str) -> ParticipantStatus:
         raise HTTPException(400, f"Invalid participant status: {value}") from exc
 
 
+def _require_owned_study(study_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own study, or 404 — indistinguishable from missing."""
+    study = _studies.get(study_id)
+    if study is None or _study_owner.get(study_id) != user_id:
+        raise HTTPException(404, "Study not found")
+    return study
+
+
+def _require_owned_participant(participant_id: str, user_id: str) -> dict[str, Any]:
+    """Return a participant whose study the caller owns, or 404."""
+    participant = _participants.get(participant_id)
+    if participant is None or _study_owner.get(participant["study_id"]) != user_id:
+        raise HTTPException(404, "Participant not found")
+    return participant
+
+
+def _require_owned_researcher(researcher_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own researcher record, or 404."""
+    researcher = _researchers.get(researcher_id)
+    if researcher is None or _researcher_owner.get(researcher_id) != user_id:
+        raise HTTPException(404, "Researcher not found")
+    return researcher
+
+
+def _require_owned_publication(pub_id: str, user_id: str) -> dict[str, Any]:
+    """Return a publication whose study the caller owns, or 404."""
+    publication = _publications.get(pub_id)
+    if publication is None or _study_owner.get(publication["study_id"]) != user_id:
+        raise HTTPException(404, "Publication not found")
+    return publication
+
+
 # -----------------------------------------------------------------------------
 # Routes — Status
 # -----------------------------------------------------------------------------
 
 
 @router.get("/status")
-def get_research_platform_status() -> dict[str, Any]:
+def get_research_platform_status(
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         return {
             "service": "research-platform",
             "phase": 43,
             "available": True,
-            "total_studies": len(_studies),
-            "total_researchers": len(_researchers),
-            "total_institutions": len(_institutions),
-            "total_participants": len(_participants),
-            "total_publications": len(_publications),
+            "total_studies": sum(1 for sid in _studies if _study_owner.get(sid) == user_id),
+            "total_researchers": sum(
+                1 for rid in _researchers if _researcher_owner.get(rid) == user_id
+            ),
+            "total_institutions": sum(
+                1 for iid in _institutions if _institution_owner.get(iid) == user_id
+            ),
+            "total_participants": sum(
+                1 for p in _participants.values() if _study_owner.get(p["study_id"]) == user_id
+            ),
+            "total_publications": sum(
+                1 for pub in _publications.values() if _study_owner.get(pub["study_id"]) == user_id
+            ),
         }
 
 
@@ -236,7 +299,10 @@ def get_research_platform_status() -> dict[str, Any]:
 
 
 @router.post("/studies")
-def create_study(request: CreateStudyRequest) -> dict[str, Any]:
+def create_study(
+    request: CreateStudyRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     protocol = _parse_protocol(request.protocol_type)
     study_id = f"std_{uuid.uuid4().hex[:12]}"
     study: dict[str, Any] = {
@@ -257,6 +323,7 @@ def create_study(request: CreateStudyRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _studies[study_id] = study
+        _study_owner[study_id] = user_id
     return {"status": "created", "study_id": study_id, "title": study["title"]}
 
 
@@ -265,10 +332,11 @@ def list_studies(
     status: str | None = Query(None),
     institution: str | None = Query(None),
     pi: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     st = _parse_study_status(status) if status else None
     with _LOCK:
-        studies = list(_studies.values())
+        studies = [s for s in _studies.values() if _study_owner.get(s["id"]) == user_id]
     if st is not None:
         studies = [s for s in studies if s["status"] == st.value]
     if institution is not None:
@@ -295,31 +363,35 @@ def list_studies(
 
 
 @router.get("/studies/{study_id}")
-def get_study(study_id: str) -> dict[str, Any]:
+def get_study(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-    if study is None:
-        raise HTTPException(404, "Study not found")
-    return dict(study)
+        study = _require_owned_study(study_id, user_id)
+        return dict(study)
 
 
 @router.patch("/studies/{study_id}/status")
-def update_study_status(study_id: str, request: UpdateStudyStatusRequest) -> dict[str, Any]:
+def update_study_status(
+    study_id: str,
+    request: UpdateStudyStatusRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     new_status = _parse_study_status(request.status)
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         study["status"] = new_status.value
     return {"status": "updated", "new_status": new_status.value}
 
 
 @router.get("/studies/{study_id}/statistics")
-def get_study_statistics(study_id: str) -> dict[str, Any]:
+def get_study_statistics(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         participant_ids = [pid for pid, p in _participants.items() if p["study_id"] == study_id]
         participant_count = len(participant_ids)
         total_data_points = sum(len(_data_points.get(pid, [])) for pid in participant_ids)
@@ -334,23 +406,29 @@ def get_study_statistics(study_id: str) -> dict[str, Any]:
 
 
 @router.post("/studies/{study_id}/collaborators")
-def add_collaborator(study_id: str, researcher_id: str = Query(...)) -> dict[str, Any]:
+def add_collaborator(
+    study_id: str,
+    researcher_id: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         if researcher_id not in study["collaborators"]:
             study["collaborators"].append(researcher_id)
     return {"status": "added", "researcher_id": researcher_id}
 
 
 @router.post("/studies/{study_id}/share")
-def share_study_access(study_id: str, request: ShareAccessRequest) -> dict[str, Any]:
+def share_study_access(
+    study_id: str,
+    request: ShareAccessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     access = _parse_access(request.access_level)
     with _LOCK:
-        study = _studies.get(study_id)
+        study = _require_owned_study(study_id, user_id)
         researcher = _researchers.get(request.researcher_id)
-        if study is None or researcher is None:
+        if researcher is None:
             raise HTTPException(404, "Study or researcher not found")
         study["data_access_level"] = access.value
     return {
@@ -367,7 +445,10 @@ def share_study_access(study_id: str, request: ShareAccessRequest) -> dict[str, 
 
 
 @router.post("/researchers")
-def register_researcher(request: RegisterResearcherRequest) -> dict[str, Any]:
+def register_researcher(
+    request: RegisterResearcherRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     researcher_id = f"res_{uuid.uuid4().hex[:12]}"
     researcher = {
         "id": researcher_id,
@@ -381,35 +462,52 @@ def register_researcher(request: RegisterResearcherRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _researchers[researcher_id] = researcher
+        _researcher_owner[researcher_id] = user_id
     return {"status": "registered", "researcher_id": researcher_id, "name": researcher["name"]}
 
 
 @router.get("/researchers/search")
-def search_researchers(specialization: str = Query(...)) -> dict[str, Any]:
+def search_researchers(
+    specialization: str = Query(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        matches = [r for r in _researchers.values() if specialization in r["specializations"]]
+        matches = [
+            r
+            for r in _researchers.values()
+            if _researcher_owner.get(r["id"]) == user_id and specialization in r["specializations"]
+        ]
     return {"count": len(matches), "researchers": matches}
 
 
 @router.get("/researchers/{researcher_id}")
-def get_researcher(researcher_id: str) -> dict[str, Any]:
+def get_researcher(
+    researcher_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        researcher = _researchers.get(researcher_id)
-    if researcher is None:
-        raise HTTPException(404, "Researcher not found")
-    return dict(researcher)
+        researcher = _require_owned_researcher(researcher_id, user_id)
+        return dict(researcher)
 
 
 @router.get("/researchers/{researcher_id}/dashboard")
-def get_researcher_dashboard(researcher_id: str) -> dict[str, Any]:
+def get_researcher_dashboard(
+    researcher_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        researcher = _researchers.get(researcher_id)
-        if researcher is None:
-            raise HTTPException(404, "Researcher not found")
+        researcher = _require_owned_researcher(researcher_id, user_id)
         pi_studies = [
-            s for s in _studies.values() if s["principal_investigator"] == researcher["name"]
+            s
+            for s in _studies.values()
+            if _study_owner.get(s["id"]) == user_id
+            and s["principal_investigator"] == researcher["name"]
         ]
-        collab_studies = [s for s in _studies.values() if researcher_id in s["collaborators"]]
+        collab_studies = [
+            s
+            for s in _studies.values()
+            if _study_owner.get(s["id"]) == user_id and researcher_id in s["collaborators"]
+        ]
     return {
         "researcher_id": researcher_id,
         "name": researcher["name"],
@@ -426,7 +524,10 @@ def get_researcher_dashboard(researcher_id: str) -> dict[str, Any]:
 
 
 @router.post("/institutions")
-def register_institution(request: RegisterInstitutionRequest) -> dict[str, Any]:
+def register_institution(
+    request: RegisterInstitutionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     institution_id = f"inst_{uuid.uuid4().hex[:12]}"
     institution = {
         "id": institution_id,
@@ -438,6 +539,7 @@ def register_institution(request: RegisterInstitutionRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _institutions[institution_id] = institution
+        _institution_owner[institution_id] = user_id
     return {"status": "registered", "institution_id": institution_id, "name": institution["name"]}
 
 
@@ -447,11 +549,13 @@ def register_institution(request: RegisterInstitutionRequest) -> dict[str, Any]:
 
 
 @router.post("/studies/{study_id}/irb")
-def submit_irb(study_id: str, request: SubmitIRBRequest) -> dict[str, Any]:
+def submit_irb(
+    study_id: str,
+    request: SubmitIRBRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         irb_key = f"{study_id}:{request.irb_number}"
         _irbs[irb_key] = {
             "study_id": study_id,
@@ -470,9 +574,15 @@ def submit_irb(study_id: str, request: SubmitIRBRequest) -> dict[str, Any]:
 
 
 @router.patch("/studies/{study_id}/irb")
-def update_irb(study_id: str, request: UpdateIRBRequest) -> dict[str, Any]:
+def update_irb(
+    study_id: str,
+    request: UpdateIRBRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     new_status = _parse_irb_status(request.status)
     with _LOCK:
+        if _study_owner.get(study_id) != user_id:
+            raise HTTPException(404, "Study or IRB not found")
         irb_key = f"{study_id}:{request.irb_number}"
         irb = _irbs.get(irb_key)
         if irb is None:
@@ -488,11 +598,13 @@ def update_irb(study_id: str, request: UpdateIRBRequest) -> dict[str, Any]:
 
 
 @router.post("/studies/{study_id}/participants")
-def enroll_participant(study_id: str, request: EnrollParticipantRequest) -> dict[str, Any]:
+def enroll_participant(
+    study_id: str,
+    request: EnrollParticipantRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         participant_id = f"p_{uuid.uuid4().hex[:12]}"
         _participants[participant_id] = {
             "id": participant_id,
@@ -509,9 +621,14 @@ def enroll_participant(study_id: str, request: EnrollParticipantRequest) -> dict
 
 
 @router.get("/studies/{study_id}/participants")
-def get_study_participants(study_id: str, status: str | None = Query(None)) -> dict[str, Any]:
+def get_study_participants(
+    study_id: str,
+    status: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     st = _parse_participant_status(status) if status else None
     with _LOCK:
+        _require_owned_study(study_id, user_id)
         participants = [p for p in _participants.values() if p["study_id"] == study_id]
     if st is not None:
         participants = [p for p in participants if p["status"] == st.value]
@@ -532,35 +649,36 @@ def get_study_participants(study_id: str, status: str | None = Query(None)) -> d
 
 @router.patch("/participants/{participant_id}/status")
 def update_participant_status(
-    participant_id: str, request: UpdateParticipantRequest
+    participant_id: str,
+    request: UpdateParticipantRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     new_status = _parse_participant_status(request.status)
     with _LOCK:
-        participant = _participants.get(participant_id)
-        if participant is None:
-            raise HTTPException(404, "Participant not found")
+        participant = _require_owned_participant(participant_id, user_id)
         participant["status"] = new_status.value
     return {"status": "updated", "participant_status": new_status.value}
 
 
 @router.post("/participants/{participant_id}/session")
-def record_participant_session(participant_id: str) -> dict[str, Any]:
+def record_participant_session(
+    participant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        participant = _participants.get(participant_id)
-        if participant is None:
-            raise HTTPException(404, "Participant not found")
+        participant = _require_owned_participant(participant_id, user_id)
         participant["sessions_completed"] += 1
     return {"status": "recorded", "sessions_completed": participant["sessions_completed"]}
 
 
 @router.post("/participants/{participant_id}/adverse-event")
 def report_participant_adverse_event(
-    participant_id: str, request: ReportAdverseEventRequest
+    participant_id: str,
+    request: ReportAdverseEventRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        participant = _participants.get(participant_id)
-        if participant is None:
-            raise HTTPException(404, "Participant not found")
+        participant = _require_owned_participant(participant_id, user_id)
         participant["adverse_events"].append(
             {
                 "event_type": request.event_type,
@@ -578,10 +696,13 @@ def report_participant_adverse_event(
 
 
 @router.post("/participants/{participant_id}/data")
-def record_data_point(participant_id: str, request: RecordDataPointRequest) -> dict[str, Any]:
+def record_data_point(
+    participant_id: str,
+    request: RecordDataPointRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if participant_id not in _participants:
-            raise HTTPException(404, "Participant not found")
+        _require_owned_participant(participant_id, user_id)
         data_point_id = f"dp_{uuid.uuid4().hex[:12]}"
         entry = {
             "id": data_point_id,
@@ -602,9 +723,12 @@ def record_data_point(participant_id: str, request: RecordDataPointRequest) -> d
 
 @router.get("/participants/{participant_id}/data")
 def get_participant_data(
-    participant_id: str, data_type: str | None = Query(None)
+    participant_id: str,
+    data_type: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
+        _require_owned_participant(participant_id, user_id)
         data = list(_data_points.get(participant_id, ()))
     if data_type is not None:
         data = [dp for dp in data if dp["data_type"] == data_type]
@@ -616,10 +740,10 @@ def export_study_data(
     study_id: str,
     format: str = Query("csv"),
     include_demographics: bool = Query(False),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        if study_id not in _studies:
-            raise HTTPException(404, "Study not found")
+        _require_owned_study(study_id, user_id)
     try:
         fmt = ExportFormat(format.lower())
     except ValueError:
@@ -643,11 +767,13 @@ def export_study_data(
 
 
 @router.post("/studies/{study_id}/publications")
-def create_publication(study_id: str, request: CreatePublicationRequest) -> dict[str, Any]:
+def create_publication(
+    study_id: str,
+    request: CreatePublicationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        _require_owned_study(study_id, user_id)
         pub_id = f"pub_{uuid.uuid4().hex[:12]}"
         _publications[pub_id] = {
             "id": pub_id,
@@ -663,10 +789,12 @@ def create_publication(study_id: str, request: CreatePublicationRequest) -> dict
 
 
 @router.patch("/publications/{pub_id}")
-def update_publication(pub_id: str, request: UpdatePublicationRequest) -> dict[str, Any]:
+def update_publication(
+    pub_id: str,
+    request: UpdatePublicationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        publication = _publications.get(pub_id)
-        if publication is None:
-            raise HTTPException(404, "Publication not found")
+        publication = _require_owned_publication(pub_id, user_id)
         publication["status"] = request.status
     return {"status": "updated", "publication_id": pub_id, "new_status": request.status}
