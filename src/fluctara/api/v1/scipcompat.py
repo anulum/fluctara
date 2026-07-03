@@ -14,6 +14,21 @@ provenance, sessions, outcomes, adverse events, recommendations,
 cohorts, analytics (RWE, causal, effectiveness), privacy, jobs, quality,
 and error catalogue.
 
+**Authorisation (lead first):**
+- Every route resolves the caller via `get_current_user_id` and confines
+  access to that account's own records. A patient carries its creating
+  account's `user_id`; sessions, outcomes, adverse events, imports,
+  cohorts and jobs are reachable only by the account that owns the
+  underlying patient (or created the cohort/job). A record belonging to
+  another account is reported as `404` — identical to a missing one, so
+  no id is a cross-tenant existence oracle.
+- `/similar`, `/cohorts` demographics/outcomes and the protocol analytics
+  (`causal`, `effectiveness`, `predict`) draw only from the caller's own
+  patients and sessions; `/quality/reports/latest` counts only the
+  caller's records. There is NO cross-account patient pooling here — the
+  standalone origin was single-tenant, so the `created_by`/`member_ids`
+  fields describe the caller's own cohort, never a shared population.
+
 **Caveats (lead first):**
 - NO real PHI encryption, NO real FHIR parsing, NO real document parsing,
   NO real genomic analysis. Imports return metadata stubs only.
@@ -23,8 +38,8 @@ and error catalogue.
   across restarts.
 - Jobs subsystem is synchronous — "submit" immediately "completes" with
   a deterministic result payload based on job_type.
-- This compat layer is INTENTIONALLY INSECURE for PHI handling and
-  MUST NOT be deployed with real patient data.
+- This compat layer performs NO real PHI encryption and MUST NOT be
+  deployed with real patient data; the RWE endpoints remain static stubs.
 """
 
 from __future__ import annotations
@@ -235,6 +250,43 @@ def _serialize_patient(patient: dict[str, Any], include_sensitive: bool = False)
 
 
 # -----------------------------------------------------------------------------
+# Ownership gates — a patient carries its creating account's user_id; every
+# other record inherits the owner through its patient. A record owned by
+# another account is reported as 404, identical to a missing one, so no id is
+# a cross-tenant existence oracle. Callers hold _LOCK while gating.
+# -----------------------------------------------------------------------------
+
+
+def _owned_patient_ids(user_id: str) -> set[str]:
+    """The set of patient ids belonging to the calling account."""
+    return {pid for pid, p in _patients.items() if p.get("user_id") == user_id}
+
+
+def _require_owned_patient(patient_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's patient, or 404 exactly as a missing patient would."""
+    patient = _patients.get(patient_id)
+    if patient is None or patient.get("user_id") != user_id:
+        raise HTTPException(404, "Patient not found")
+    return patient
+
+
+def _require_owned_cohort(cohort_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's cohort, or 404 exactly as a missing cohort would."""
+    cohort = _cohorts.get(cohort_id)
+    if cohort is None or cohort.get("user_id") != user_id:
+        raise HTTPException(404, "Cohort not found")
+    return cohort
+
+
+def _require_owned_job(job_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's job, or 404 exactly as a missing job would."""
+    job = _jobs.get(job_id)
+    if job is None or job.get("user_id") != user_id:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+# -----------------------------------------------------------------------------
 # Routes — Patients
 # -----------------------------------------------------------------------------
 
@@ -278,10 +330,14 @@ def create_patient(
 
 
 @router.get("/patients/{patient_id}")
-def get_patient(patient_id: str, include_sensitive: bool = Query(False)) -> dict[str, Any]:
+def get_patient(
+    patient_id: str,
+    include_sensitive: bool = Query(False),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         patient = _patients.get(patient_id)
-    if patient is None:
+    if patient is None or patient.get("user_id") != user_id:
         raise HTTPException(
             404,
             {
@@ -295,10 +351,14 @@ def get_patient(patient_id: str, include_sensitive: bool = Query(False)) -> dict
 
 
 @router.put("/patients/{patient_id}")
-def update_patient(patient_id: str, request: PatientUpdateRequest) -> dict[str, Any]:
+def update_patient(
+    patient_id: str,
+    request: PatientUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         patient = _patients.get(patient_id)
-        if patient is None:
+        if patient is None or patient.get("user_id") != user_id:
             raise HTTPException(
                 404,
                 {
@@ -317,10 +377,12 @@ def update_patient(patient_id: str, request: PatientUpdateRequest) -> dict[str, 
 
 
 @router.get("/patients/{patient_id}/timeline")
-def get_patient_timeline(patient_id: str) -> dict[str, Any]:
+def get_patient_timeline(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(patient_id, user_id)
         sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
         outcomes = [o for o in _outcomes.values() if o["patient_id"] == patient_id]
         aes = [a for a in _adverse_events.values() if a["patient_id"] == patient_id]
@@ -341,9 +403,13 @@ def get_patient_timeline(patient_id: str) -> dict[str, Any]:
 
 
 @router.post("/import/fhir")
-def import_fhir(request: FHIRImportRequest) -> dict[str, Any]:
+def import_fhir(
+    request: FHIRImportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
+        "user_id": user_id,
         "type": "fhir",
         "patient_id": request.patient_id,
         "base_url": request.base_url,
@@ -357,9 +423,13 @@ def import_fhir(request: FHIRImportRequest) -> dict[str, Any]:
 
 
 @router.post("/import/document")
-def import_document(request: DocumentImportRequest) -> dict[str, Any]:
+def import_document(
+    request: DocumentImportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
+        "user_id": user_id,
         "type": "document",
         "patient_id": request.patient_id,
         "document_type": request.document_type,
@@ -373,9 +443,13 @@ def import_document(request: DocumentImportRequest) -> dict[str, Any]:
 
 
 @router.post("/import/genomic")
-def import_genomic(request: GenomicImportRequest) -> dict[str, Any]:
+def import_genomic(
+    request: GenomicImportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
+        "user_id": user_id,
         "type": "genomic",
         "patient_id": request.patient_id,
         "source": request.source,
@@ -416,10 +490,14 @@ def _aggregate_wearable(entries: list[dict[str, Any]]) -> dict[str, dict[str, An
 
 
 @router.post("/import/wearable/sync")
-def import_wearable(request: WearableSyncRequest) -> dict[str, Any]:
+def import_wearable(
+    request: WearableSyncRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     aggregates = _aggregate_wearable(request.entries)
     entry = {
         "import_id": str(uuid.uuid4()),
+        "user_id": user_id,
         "type": "wearable",
         "patient_id": request.patient_id,
         "source": request.source,
@@ -434,9 +512,14 @@ def import_wearable(request: WearableSyncRequest) -> dict[str, Any]:
 
 
 @router.get("/provenance/{patient_id}")
-def get_provenance(patient_id: str) -> dict[str, Any]:
+def get_provenance(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        imports = [i for i in _imports if i["patient_id"] == patient_id]
+        imports = [
+            i for i in _imports if i["patient_id"] == patient_id and i.get("user_id") == user_id
+        ]
     return {
         "patient_id": patient_id,
         "import_count": len(imports),
@@ -450,10 +533,13 @@ def get_provenance(patient_id: str) -> dict[str, Any]:
 
 
 @router.post("/sessions/{session_id}/record")
-def record_session(session_id: str, request: SessionRecordRequest) -> dict[str, Any]:
+def record_session(
+    session_id: str,
+    request: SessionRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if request.patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(request.patient_id, user_id)
         entry = {
             "session_id": session_id,
             "patient_id": request.patient_id,
@@ -476,17 +562,23 @@ def record_session(session_id: str, request: SessionRecordRequest) -> dict[str, 
 
 
 @router.get("/sessions/{patient_id}/history")
-def get_session_history(patient_id: str) -> dict[str, Any]:
+def get_session_history(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        _require_owned_patient(patient_id, user_id)
         sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
     return {"patient_id": patient_id, "count": len(sessions), "sessions": sessions}
 
 
 @router.post("/outcomes/record")
-def record_outcome(request: OutcomeRecordRequest) -> dict[str, Any]:
+def record_outcome(
+    request: OutcomeRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if request.patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(request.patient_id, user_id)
         outcome_id = f"out_{uuid.uuid4().hex[:12]}"
         entry = {
             "outcome_id": outcome_id,
@@ -504,10 +596,12 @@ def record_outcome(request: OutcomeRecordRequest) -> dict[str, Any]:
 
 
 @router.post("/adverse-events/record")
-def record_adverse_event(request: AdverseEventRecordRequest) -> dict[str, Any]:
+def record_adverse_event(
+    request: AdverseEventRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if request.patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(request.patient_id, user_id)
         ae_id = f"ae_{uuid.uuid4().hex[:12]}"
         entry = {
             "ae_id": ae_id,
@@ -535,10 +629,12 @@ def record_adverse_event(request: AdverseEventRecordRequest) -> dict[str, Any]:
 
 
 @router.get("/recommend/{patient_id}")
-def get_recommendations(patient_id: str) -> dict[str, Any]:
+def get_recommendations(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(patient_id, user_id)
         session_count = sum(1 for s in _sessions.values() if s["patient_id"] == patient_id)
     return {
         "patient_id": patient_id,
@@ -552,11 +648,14 @@ def get_recommendations(patient_id: str) -> dict[str, Any]:
 
 
 @router.get("/predict/{patient_id}/{protocol}")
-def predict_outcome(patient_id: str, protocol: str) -> dict[str, Any]:
+def predict_outcome(
+    patient_id: str,
+    protocol: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
-        deltas = _protocol_deltas(protocol)
+        _require_owned_patient(patient_id, user_id)
+        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
         basis = "protocol_pre_post_mean"
         if len(deltas) < 2:
             # Fall back to the patient's own pre/post history across protocols.
@@ -586,11 +685,15 @@ def predict_outcome(patient_id: str, protocol: str) -> dict[str, Any]:
 
 
 @router.get("/similar/{patient_id}")
-def get_similar_patients(patient_id: str) -> dict[str, Any]:
+def get_similar_patients(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
-        similar = [pid for pid in _patients if pid != patient_id][:5]
+        _require_owned_patient(patient_id, user_id)
+        # Candidates are drawn only from the caller's own patients — never a
+        # cross-tenant enumeration of other accounts' patient ids.
+        similar = [pid for pid in _owned_patient_ids(user_id) if pid != patient_id][:5]
     return {
         "patient_id": patient_id,
         "similar_patients": [
@@ -602,10 +705,12 @@ def get_similar_patients(patient_id: str) -> dict[str, Any]:
 # Contract-locked URL: /optimize/{patient_id} matches standalone scipcompat
 # routes; the handler function is renamed to British internally.
 @router.post("/optimize/{patient_id}")
-def optimise_protocol(patient_id: str) -> dict[str, Any]:
+def optimise_protocol(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(patient_id, user_id)
     return {
         "patient_id": patient_id,
         "optimised_parameters": {
@@ -624,29 +729,37 @@ def optimise_protocol(patient_id: str) -> dict[str, Any]:
 
 
 @router.post("/cohorts")
-def create_cohort(request: CohortCreateRequest) -> dict[str, Any]:
+def create_cohort(
+    request: CohortCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
-    cohort = {
-        "cohort_id": cohort_id,
-        "name": request.name,
-        "description": request.description,
-        "inclusion_criteria": dict(request.inclusion_criteria),
-        "exclusion_criteria": dict(request.exclusion_criteria),
-        "created_by": request.created_by,
-        "created_at": _now_iso(),
-        "member_ids": list(_patients.keys()),  # all patients match the stub
-    }
     with _LOCK:
+        # The stub inclusion rule ("all patients match") is confined to the
+        # caller's own patients — a cohort never spans accounts.
+        member_ids = sorted(_owned_patient_ids(user_id))
+        cohort = {
+            "cohort_id": cohort_id,
+            "user_id": user_id,
+            "name": request.name,
+            "description": request.description,
+            "inclusion_criteria": dict(request.inclusion_criteria),
+            "exclusion_criteria": dict(request.exclusion_criteria),
+            "created_by": request.created_by,
+            "created_at": _now_iso(),
+            "member_ids": member_ids,
+        }
         _cohorts[cohort_id] = cohort
     return cohort
 
 
 @router.get("/cohorts/{cohort_id}/demographics")
-def get_cohort_demographics(cohort_id: str) -> dict[str, Any]:
+def get_cohort_demographics(
+    cohort_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        cohort = _cohorts.get(cohort_id)
-        if cohort is None:
-            raise HTTPException(404, "Cohort not found")
+        cohort = _require_owned_cohort(cohort_id, user_id)
         # Filter ensures only existing patient dicts are fetched, so no None.
         members = [_patients[pid] for pid in cohort["member_ids"] if pid in _patients]
     sex_counts: dict[str, int] = {}
@@ -661,11 +774,12 @@ def get_cohort_demographics(cohort_id: str) -> dict[str, Any]:
 
 
 @router.get("/cohorts/{cohort_id}/outcomes")
-def get_cohort_outcomes(cohort_id: str) -> dict[str, Any]:
+def get_cohort_outcomes(
+    cohort_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        cohort = _cohorts.get(cohort_id)
-        if cohort is None:
-            raise HTTPException(404, "Cohort not found")
+        cohort = _require_owned_cohort(cohort_id, user_id)
         outcomes = [o for o in _outcomes.values() if o["patient_id"] in cohort["member_ids"]]
     return {
         "cohort_id": cohort_id,
@@ -680,11 +794,12 @@ def get_cohort_outcomes(cohort_id: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 
 
-def _protocol_deltas(protocol: str) -> list[float]:
-    """Within-session pre→post global-coherence change for a protocol's sessions."""
+def _protocol_deltas(protocol: str, owned_pids: set[str]) -> list[float]:
+    """Within-session pre→post global-coherence change for a protocol's sessions,
+    restricted to sessions of the calling account's own patients."""
     deltas: list[float] = []
     for s in _sessions.values():
-        if s.get("protocol_type") != protocol:
+        if s.get("protocol_type") != protocol or s["patient_id"] not in owned_pids:
             continue
         pre = s.get("pre_session_r_global")
         post = s.get("post_session_r_global")
@@ -722,12 +837,13 @@ def _mean_ci(values: list[float]) -> tuple[float, list[float]]:
 
 
 @router.post("/analytics/compare")
-def compare_cohorts(request: CompareCohortsRequest) -> dict[str, Any]:
+def compare_cohorts(
+    request: CompareCohortsRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        a = _cohorts.get(request.cohort_a)
-        b = _cohorts.get(request.cohort_b)
-        if a is None or b is None:
-            raise HTTPException(404, "Cohort not found")
+        a = _require_owned_cohort(request.cohort_a, user_id)
+        b = _require_owned_cohort(request.cohort_b, user_id)
         a_scores = _cohort_measure_scores(a, request.outcome_measure)
         b_scores = _cohort_measure_scores(b, request.outcome_measure)
     base = {
@@ -756,9 +872,12 @@ def compare_cohorts(request: CompareCohortsRequest) -> dict[str, Any]:
 
 
 @router.get("/analytics/causal/{protocol}")
-def causal_analysis(protocol: str) -> dict[str, Any]:
+def causal_analysis(
+    protocol: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        deltas = _protocol_deltas(protocol)
+        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -779,9 +898,12 @@ def causal_analysis(protocol: str) -> dict[str, Any]:
 
 
 @router.get("/analytics/effectiveness/{protocol}")
-def effectiveness_analysis(protocol: str) -> dict[str, Any]:
+def effectiveness_analysis(
+    protocol: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        deltas = _protocol_deltas(protocol)
+        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -832,11 +954,12 @@ def rwe_protocol(protocol: str) -> dict[str, Any]:
 
 
 @router.get("/privacy/export/{patient_id}")
-def privacy_export(patient_id: str) -> dict[str, Any]:
+def privacy_export(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        patient = _patients.get(patient_id)
-        if patient is None:
-            raise HTTPException(404, "Patient not found")
+        patient = _require_owned_patient(patient_id, user_id)
         sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
         outcomes = [o for o in _outcomes.values() if o["patient_id"] == patient_id]
     _log_audit(patient_id, "export", purpose="gdpr_request")
@@ -850,10 +973,12 @@ def privacy_export(patient_id: str) -> dict[str, Any]:
 
 
 @router.delete("/privacy/delete/{patient_id}")
-def privacy_delete(patient_id: str) -> dict[str, Any]:
+def privacy_delete(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if patient_id not in _patients:
-            raise HTTPException(404, "Patient not found")
+        _require_owned_patient(patient_id, user_id)
         del _patients[patient_id]
         removed_sessions = [sid for sid, s in _sessions.items() if s["patient_id"] == patient_id]
         for sid in removed_sessions:
@@ -871,8 +996,12 @@ def privacy_delete(patient_id: str) -> dict[str, Any]:
 
 
 @router.get("/privacy/audit/{patient_id}")
-def privacy_audit(patient_id: str) -> dict[str, Any]:
+def privacy_audit(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        _require_owned_patient(patient_id, user_id)
         entries = [e for e in _audit_log if e["patient_id"] == patient_id]
     return {
         "patient_id": patient_id,
@@ -882,8 +1011,12 @@ def privacy_audit(patient_id: str) -> dict[str, Any]:
 
 
 @router.get("/privacy/audit/{patient_id}/integrity")
-def privacy_audit_integrity(patient_id: str) -> dict[str, Any]:
+def privacy_audit_integrity(
+    patient_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        _require_owned_patient(patient_id, user_id)
         entries = [e for e in _audit_log if e["patient_id"] == patient_id]
     # Simple hash chain check (deterministic placeholder)
     chain = hashlib.sha256(
@@ -903,7 +1036,10 @@ def privacy_audit_integrity(patient_id: str) -> dict[str, Any]:
 
 
 @router.post("/jobs/submit")
-def submit_job(request: JobSubmitRequest) -> dict[str, Any]:
+def submit_job(
+    request: JobSubmitRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     # Synchronous stub: job "completes" immediately with a job-type-specific
     # result dict. Real standalone is async.
@@ -916,6 +1052,7 @@ def submit_job(request: JobSubmitRequest) -> dict[str, Any]:
         result = {"note": "generic job result stub"}
     entry = {
         "job_id": job_id,
+        "user_id": user_id,
         "job_type": request.job_type,
         "payload": dict(request.payload),
         "status": JobStatus.COMPLETED.value,
@@ -931,11 +1068,12 @@ def submit_job(request: JobSubmitRequest) -> dict[str, Any]:
 
 
 @router.get("/jobs/{job_id}/status")
-def job_status(job_id: str) -> dict[str, Any]:
+def job_status(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        job = _jobs.get(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
+        job = _require_owned_job(job_id, user_id)
     return {
         "job_id": job_id,
         "job_type": job["job_type"],
@@ -946,11 +1084,12 @@ def job_status(job_id: str) -> dict[str, Any]:
 
 
 @router.get("/jobs/{job_id}/result")
-def job_result(job_id: str) -> dict[str, Any]:
+def job_result(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        job = _jobs.get(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
+        job = _require_owned_job(job_id, user_id)
     if job["status"] != JobStatus.COMPLETED.value:
         raise HTTPException(400, "Job not yet completed")
     return {
@@ -966,10 +1105,11 @@ def job_result(job_id: str) -> dict[str, Any]:
 
 
 @router.get("/quality/reports/latest")
-def quality_latest() -> dict[str, Any]:
+def quality_latest(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        patient_count = len(_patients)
-        session_count = len(_sessions)
+        owned = _owned_patient_ids(user_id)
+        patient_count = len(owned)
+        session_count = sum(1 for s in _sessions.values() if s["patient_id"] in owned)
     return {
         "report_id": f"qr_{uuid.uuid4().hex[:10]}",
         "generated_at": _now_iso(),

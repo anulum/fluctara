@@ -582,3 +582,26 @@ class TestQualityErrors:
         r = client.get("/api/v3/scip/errors/catalog")
         codes = {e["code"] for e in r.json()["errors"]}
         assert "SCIP_NOT_FOUND" in codes
+
+
+class TestAnalyticsEdges:
+    """Edge behaviour of the statistics helpers, exercised end to end."""
+
+    def test_protocol_delta_skips_sessions_without_pre_post(self, client: TestClient) -> None:
+        # An owned session recorded for the protocol but missing pre/post
+        # coherence contributes no delta — causal analysis stays insufficient.
+        pid = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/np/record",
+            json={"patient_id": pid, "protocol_type": "no_pre_post", "duration_minutes": 15.0},
+        )
+        r = client.get("/api/v3/scip/analytics/causal/no_pre_post").json()
+        assert r["sample_size"] == 0
+        assert r["average_treatment_effect"] is None
+
+    def test_mean_ci_collapses_for_single_value(self) -> None:
+        # The 95% t-interval is undefined for n < 2, so it collapses onto the
+        # point estimate rather than inventing a spread.
+        mean, ci = scip_module._mean_ci([0.42])
+        assert mean == 0.42
+        assert ci == [0.42, 0.42]
