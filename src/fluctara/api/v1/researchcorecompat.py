@@ -12,6 +12,18 @@ standalone application — study creation, IRB approval, participant
 enrolment, study export, templates, paired t-test, one-way ANOVA, and
 publication abstract generation.
 
+**Authorisation (lead first):**
+- Every study is bound to the account that created it (`user_id` on the
+  record). Reads, IRB approval, participant enrolment, listing and export
+  resolve ownership through `_require_owned_study`, which returns 404
+  (identical to "missing") for a study owned by another account — no
+  existence oracle. `list_participants` returns an empty list for an
+  unknown-or-unowned study (its documented "no such study" shape) rather
+  than leaking a 404. `/status` counts only the caller's own studies and
+  participants. The stateless template and analysis routes
+  (`templates`, `ttest`, `anova`, `generate-abstract`) carry no per-user
+  state and are guarded by bearer authentication alone.
+
 **Caveats (lead first):**
 - Closed-form paired t-test and one-way ANOVA implementations (Welch-
   style for t-test, standard F-ratio for ANOVA). Accurate for basic
@@ -30,8 +42,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/research-core", tags=["research-core"])
 
@@ -172,31 +186,46 @@ def _one_way_anova(groups: list[list[float]]) -> dict[str, Any]:
     }
 
 
+def _owned_study_ids(user_id: str) -> set[str]:
+    return {sid for sid, s in _studies.items() if s.get("user_id") == user_id}
+
+
+def _require_owned_study(study_id: str, user_id: str) -> dict[str, Any]:
+    study = _studies.get(study_id)
+    if study is None or study.get("user_id") != user_id:
+        raise HTTPException(404, "Study not found")
+    return study
+
+
 # -----------------------------------------------------------------------------
 # Routes — Status + Studies
 # -----------------------------------------------------------------------------
 
 
 @router.get("/status")
-def research_status() -> dict[str, Any]:
+def research_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
+        owned = _owned_study_ids(user_id)
         return {
             "service": "research-core",
             "phase": 28,
             "available": True,
-            "total_studies": len(_studies),
-            "total_participants": sum(len(v) for v in _participants.values()),
+            "total_studies": len(owned),
+            "total_participants": sum(len(_participants.get(sid, ())) for sid in owned),
             "templates": list(_STUDY_TEMPLATES),
         }
 
 
 @router.post("/study/create")
-def create_study(request: StudyCreateRequest) -> dict[str, Any]:
+def create_study(
+    request: StudyCreateRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     if request.study_type not in _STUDY_TEMPLATES:
         raise HTTPException(400, f"Unknown study type: {request.study_type}")
     study_id = f"study_{uuid.uuid4().hex[:10]}"
     study = {
         "study_id": study_id,
+        "user_id": user_id,
         "title": request.title,
         "pi_name": request.pi_name,
         "institution": request.institution,
@@ -219,11 +248,9 @@ def create_study(request: StudyCreateRequest) -> dict[str, Any]:
 
 
 @router.get("/study/{study_id}")
-def get_study(study_id: str) -> dict[str, Any]:
+def get_study(study_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-    if study is None:
-        raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
     return {
         "study_id": study["study_id"],
         "title": study["title"],
@@ -237,11 +264,13 @@ def get_study(study_id: str) -> dict[str, Any]:
 
 
 @router.post("/study/{study_id}/approve-irb")
-def approve_irb(study_id: str, request: IRBApprovalRequest) -> dict[str, Any]:
+def approve_irb(
+    study_id: str,
+    request: IRBApprovalRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         study["irb_approved"] = True
         study["irb_number"] = request.irb_number
         study["status"] = StudyStatus.IRB_PENDING.value
@@ -249,11 +278,13 @@ def approve_irb(study_id: str, request: IRBApprovalRequest) -> dict[str, Any]:
 
 
 @router.post("/study/{study_id}/participant/enroll")
-def enroll_participant(study_id: str, request: ParticipantEnrollRequest) -> dict[str, Any]:
+def enroll_participant(
+    study_id: str,
+    request: ParticipantEnrollRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
-        if study is None:
-            raise HTTPException(404, "Study not found")
+        study = _require_owned_study(study_id, user_id)
         participant_id = f"p_{uuid.uuid4().hex[:10]}"
         participant = {
             "participant_id": participant_id,
@@ -275,8 +306,11 @@ def enroll_participant(study_id: str, request: ParticipantEnrollRequest) -> dict
 
 
 @router.get("/study/{study_id}/participants")
-def list_participants(study_id: str) -> dict[str, Any]:
+def list_participants(study_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
+        study = _studies.get(study_id)
+        if study is None or study.get("user_id") != user_id:
+            return {"participants": []}
         participants = list(_participants.get(study_id, ()))
     return {
         "participants": [
@@ -291,10 +325,13 @@ def list_participants(study_id: str) -> dict[str, Any]:
 
 
 @router.post("/study/{study_id}/export")
-def export_study_data(study_id: str, request: ExportRequest) -> dict[str, Any]:
+def export_study_data(
+    study_id: str,
+    request: ExportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if study_id not in _studies:
-            raise HTTPException(404, "Study not found")
+        _require_owned_study(study_id, user_id)
         participant_count = len(_participants.get(study_id, ()))
     return {
         "study_id": study_id,

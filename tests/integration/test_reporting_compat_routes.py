@@ -29,6 +29,9 @@ def reset_state() -> None:
     rep_module._reports.clear()
     rep_module._schedules.clear()
     rep_module._submissions.clear()
+    rep_module._report_owner.clear()
+    rep_module._schedule_owner.clear()
+    rep_module._submission_owner.clear()
 
 
 class TestStatusAndReports:

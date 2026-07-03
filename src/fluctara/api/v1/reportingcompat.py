@@ -11,6 +11,21 @@ Ports the 22 routes exposed by `add_phase56_endpoints.py` in the CCW
 standalone application — reports, compliance checks, schedules,
 submissions, dashboard, and templates.
 
+**Authorisation (lead first):**
+- Reports, schedules and submissions are each bound to the account that
+  created them via side owner maps (`_report_owner` / `_schedule_owner` /
+  `_submission_owner`) — the ported wire dicts are returned wholesale, so
+  ownership is held out-of-band to keep the response shape byte-identical.
+  Every read/mutate-by-id route resolves ownership first: `get`/`expire`/
+  `toggle`/`update-status` and cross-referencing a report from a submission
+  return 404 (identical to "missing"); `run`/`submit` keep their existing
+  400 "cannot" shape for an unknown-or-unowned id. The list, `/status` and
+  `/dashboard` aggregates count only the caller's own records. A submission
+  may only reference a report the caller owns. The stateless compliance and
+  template routes (`checks/run`, `checks/score`, `templates`,
+  `templates/{key}`) carry no per-user state and are guarded by bearer
+  authentication alone.
+
 **Caveats (lead first):**
 - Closed-form compliance check scoring; no real regulatory analysis.
 - In-memory state resets on restart.
@@ -26,8 +41,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/reporting", tags=["reporting-v3"])
 
@@ -130,10 +147,33 @@ _LOCK = RLock()
 _reports: dict[str, dict[str, Any]] = {}
 _schedules: dict[str, dict[str, Any]] = {}
 _submissions: dict[str, dict[str, Any]] = {}
+# Side owner maps — ownership is held out-of-band so the ported wire dicts
+# (returned wholesale) stay byte-identical to the standalone contract.
+_report_owner: dict[str, str] = {}
+_schedule_owner: dict[str, str] = {}
+_submission_owner: dict[str, str] = {}
 
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _owned_report(report_id: str, user_id: str) -> dict[str, Any] | None:
+    if _report_owner.get(report_id) != user_id:
+        return None
+    return _reports.get(report_id)
+
+
+def _owned_schedule(schedule_id: str, user_id: str) -> dict[str, Any] | None:
+    if _schedule_owner.get(schedule_id) != user_id:
+        return None
+    return _schedules.get(schedule_id)
+
+
+def _owned_submission(submission_id: str, user_id: str) -> dict[str, Any] | None:
+    if _submission_owner.get(submission_id) != user_id:
+        return None
+    return _submissions.get(submission_id)
 
 
 def _parse_report_type(value: str) -> ReportType:
@@ -186,21 +226,25 @@ def _run_checks(template_key: str) -> list[dict[str, Any]]:
 
 
 @router.get("/status")
-def reporting_status() -> dict[str, Any]:
+def reporting_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         return {
             "service": "reporting-compliance",
             "phase": 56,
             "available": True,
-            "total_reports": len(_reports),
-            "total_schedules": len(_schedules),
-            "total_submissions": len(_submissions),
+            "total_reports": sum(1 for rid in _reports if _report_owner.get(rid) == user_id),
+            "total_schedules": sum(1 for sid in _schedules if _schedule_owner.get(sid) == user_id),
+            "total_submissions": sum(
+                1 for sid in _submissions if _submission_owner.get(sid) == user_id
+            ),
             "templates": list(_TEMPLATES.keys()),
         }
 
 
 @router.post("/reports")
-def generate_report(request: GenerateReportRequest) -> dict[str, Any]:
+def generate_report(
+    request: GenerateReportRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     rt = _parse_report_type(request.report_type)
     report_id = f"rpt_{uuid.uuid4().hex[:12]}"
     checks = _run_checks(request.template_key) if request.template_key else []
@@ -220,6 +264,7 @@ def generate_report(request: GenerateReportRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _reports[report_id] = report
+        _report_owner[report_id] = user_id
     return report
 
 
@@ -228,11 +273,12 @@ def list_reports(
     report_type: str | None = Query(None),
     status: str | None = Query(None),
     tenant_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     rt = _parse_report_type(report_type) if report_type else None
     st = _parse_report_status(status) if status else None
     with _LOCK:
-        reports = list(_reports.values())
+        reports = [r for r in _reports.values() if _report_owner.get(r["report_id"]) == user_id]
     if rt is not None:
         reports = [r for r in reports if r["report_type"] == rt.value]
     if st is not None:
@@ -243,18 +289,18 @@ def list_reports(
 
 
 @router.get("/reports/{report_id}")
-def get_report(report_id: str) -> dict[str, Any]:
+def get_report(report_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        report = _reports.get(report_id)
+        report = _owned_report(report_id, user_id)
     if report is None:
         raise HTTPException(404, "Report not found")
     return report
 
 
 @router.post("/reports/{report_id}/expire")
-def expire_report(report_id: str) -> dict[str, Any]:
+def expire_report(report_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        report = _reports.get(report_id)
+        report = _owned_report(report_id, user_id)
         if report is None:
             raise HTTPException(404, "Report not found")
         report["status"] = ReportStatus.EXPIRED.value
@@ -296,7 +342,9 @@ def compliance_score(template_key: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.post("/schedules")
-def create_schedule(request: CreateScheduleRequest) -> dict[str, Any]:
+def create_schedule(
+    request: CreateScheduleRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     if request.template_key not in _TEMPLATES:
         raise HTTPException(400, "Invalid template key")
     frequency = _parse_schedule_freq(request.frequency)
@@ -313,31 +361,38 @@ def create_schedule(request: CreateScheduleRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _schedules[schedule_id] = schedule
+        _schedule_owner[schedule_id] = user_id
     return schedule
 
 
 @router.get("/schedules")
-def list_schedules(enabled_only: bool = Query(False)) -> dict[str, Any]:
+def list_schedules(
+    enabled_only: bool = Query(False), user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        schedules = list(_schedules.values())
+        schedules = [
+            s for s in _schedules.values() if _schedule_owner.get(s["schedule_id"]) == user_id
+        ]
     if enabled_only:
         schedules = [s for s in schedules if s["enabled"]]
     return {"schedules": schedules, "count": len(schedules)}
 
 
 @router.get("/schedules/{schedule_id}")
-def get_schedule(schedule_id: str) -> dict[str, Any]:
+def get_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        schedule = _schedules.get(schedule_id)
+        schedule = _owned_schedule(schedule_id, user_id)
     if schedule is None:
         raise HTTPException(404, "Schedule not found")
     return schedule
 
 
 @router.post("/schedules/{schedule_id}/toggle")
-def toggle_schedule(schedule_id: str) -> dict[str, Any]:
+def toggle_schedule(
+    schedule_id: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        schedule = _schedules.get(schedule_id)
+        schedule = _owned_schedule(schedule_id, user_id)
         if schedule is None:
             raise HTTPException(404, "Schedule not found")
         schedule["enabled"] = not schedule["enabled"]
@@ -346,9 +401,9 @@ def toggle_schedule(schedule_id: str) -> dict[str, Any]:
 
 
 @router.post("/schedules/{schedule_id}/run")
-def run_schedule(schedule_id: str) -> dict[str, Any]:
+def run_schedule(schedule_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        schedule = _schedules.get(schedule_id)
+        schedule = _owned_schedule(schedule_id, user_id)
         if schedule is None or not schedule["enabled"]:
             raise HTTPException(400, "Cannot run (not found, disabled, or invalid template)")
         template = _TEMPLATES.get(schedule["template_key"])
@@ -372,6 +427,7 @@ def run_schedule(schedule_id: str) -> dict[str, Any]:
     }
     with _LOCK:
         _reports[report_id] = report
+        _report_owner[report_id] = user_id
     return report
 
 
@@ -381,9 +437,11 @@ def run_schedule(schedule_id: str) -> dict[str, Any]:
 
 
 @router.post("/submissions")
-def create_submission(request: CreateSubmissionRequest) -> dict[str, Any]:
+def create_submission(
+    request: CreateSubmissionRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        if request.report_id not in _reports:
+        if _owned_report(request.report_id, user_id) is None:
             raise HTTPException(404, "Report not found")
     submission_id = f"sub_{uuid.uuid4().hex[:12]}"
     submission = {
@@ -398,6 +456,7 @@ def create_submission(request: CreateSubmissionRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _submissions[submission_id] = submission
+        _submission_owner[submission_id] = user_id
     return submission
 
 
@@ -405,10 +464,13 @@ def create_submission(request: CreateSubmissionRequest) -> dict[str, Any]:
 def list_submissions(
     status: str | None = Query(None),
     report_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     st = _parse_submission_status(status) if status else None
     with _LOCK:
-        submissions = list(_submissions.values())
+        submissions = [
+            s for s in _submissions.values() if _submission_owner.get(s["submission_id"]) == user_id
+        ]
     if st is not None:
         submissions = [s for s in submissions if s["status"] == st.value]
     if report_id is not None:
@@ -417,18 +479,22 @@ def list_submissions(
 
 
 @router.get("/submissions/{submission_id}")
-def get_submission(submission_id: str) -> dict[str, Any]:
+def get_submission(
+    submission_id: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        submission = _submissions.get(submission_id)
+        submission = _owned_submission(submission_id, user_id)
     if submission is None:
         raise HTTPException(404, "Submission not found")
     return submission
 
 
 @router.post("/submissions/{submission_id}/submit")
-def submit_submission(submission_id: str) -> dict[str, Any]:
+def submit_submission(
+    submission_id: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        submission = _submissions.get(submission_id)
+        submission = _owned_submission(submission_id, user_id)
         if submission is None or submission["status"] != SubmissionStatus.DRAFT.value:
             raise HTTPException(400, "Cannot submit (not found or not draft)")
         submission["status"] = SubmissionStatus.SUBMITTED.value
@@ -438,11 +504,13 @@ def submit_submission(submission_id: str) -> dict[str, Any]:
 
 @router.put("/submissions/{submission_id}/status")
 def update_submission_status(
-    submission_id: str, request: UpdateSubmissionRequest
+    submission_id: str,
+    request: UpdateSubmissionRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     status = _parse_submission_status(request.status)
     with _LOCK:
-        submission = _submissions.get(submission_id)
+        submission = _owned_submission(submission_id, user_id)
         if submission is None:
             raise HTTPException(404, "Submission not found")
         submission["status"] = status.value
@@ -456,10 +524,14 @@ def update_submission_status(
 
 
 @router.get("/dashboard")
-def dashboard_metrics(tenant_id: str | None = Query(None)) -> dict[str, Any]:
+def dashboard_metrics(
+    tenant_id: str | None = Query(None), user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        reports = list(_reports.values())
-        submissions = list(_submissions.values())
+        reports = [r for r in _reports.values() if _report_owner.get(r["report_id"]) == user_id]
+        submissions = [
+            s for s in _submissions.values() if _submission_owner.get(s["submission_id"]) == user_id
+        ]
     if tenant_id is not None:
         reports = [r for r in reports if r["tenant_id"] == tenant_id]
     return {
