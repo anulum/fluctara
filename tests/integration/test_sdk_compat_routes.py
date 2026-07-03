@@ -34,6 +34,7 @@ def reset_state() -> None:
     sdk_module._licenses.clear()
     sdk_module._clinicians.clear()
     sdk_module._patients.clear()
+    sdk_module._org_owner.clear()
 
 
 def _register_org(client: TestClient, name: str = "Acme Clinic") -> str:

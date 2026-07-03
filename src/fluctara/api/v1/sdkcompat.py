@@ -14,7 +14,23 @@ upgrades + suspend, clinician + patient lifecycle, protocol assignment
 protocol templates, API documentation, widget types catalogue, and
 license tier catalogue.
 
-**Caveats (lead first):**
+**Authorisation (lead first):**
+- Every surface is behind the global `AuthMiddleware` (the `/api/v3/sdk`
+  prefix is not in `EXEMPT_PREFIXES`), so `request.state.user_id` — the
+  SDK customer's platform account — is always populated. The organisation
+  is the tenant root: it records its ``owner`` (the registering account)
+  in the module-global `_org_owner` map, and every child resource
+  (license, clinician, patient) carries the `organization_id` that binds
+  it to that owner. Each route that reads or mutates an org / license /
+  clinician / patient resolves ownership through `_org_owner` and returns
+  an indistinguishable 404 for a resource the caller does not own, so no
+  tenant can read another tenant's PHI or licence secrets, enumerate its
+  clinicians, or upgrade / suspend / tamper with its resources. The owner
+  is never stored on the records themselves and never serialised, so the
+  wire shape is unchanged. `/licenses/validate` is exempt from the owner
+  gate by design — the api_key + api_secret pair is itself the capability.
+
+**Caveats:**
 - Closed-form stub only — there is NO real white-label SDK runtime,
   NO real PHI storage, NO real clinician credential verification.
   State lives in module-level dicts guarded by `threading.RLock`
@@ -52,7 +68,7 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v3/sdk", tags=["whitelabel-sdk"])
@@ -197,6 +213,11 @@ _branding: dict[str, dict[str, Any]] = {}
 _licenses: dict[str, dict[str, Any]] = {}
 _clinicians: dict[str, dict[str, Any]] = {}
 _patients: dict[str, dict[str, Any]] = {}
+# Tenant ownership: org_id -> the platform account that registered the
+# organisation. Every child resource (license/clinician/patient) is owned
+# transitively through its ``organization_id``. Kept out of the records so
+# the wire shape is unchanged.
+_org_owner: dict[str, str] = {}
 
 
 def _now_iso() -> str:
@@ -210,18 +231,32 @@ def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
         raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
 
 
-def _require_org(org_id: str) -> dict[str, Any]:
+def _require_org(org_id: str, owner: str) -> dict[str, Any]:
     org = _organizations.get(org_id)
-    if org is None:
+    if org is None or _org_owner.get(org_id) != owner:
         raise HTTPException(404, "Organization not found")
     return org
 
 
-def _require_license(license_id: str) -> dict[str, Any]:
+def _require_license(license_id: str, owner: str) -> dict[str, Any]:
     lic = _licenses.get(license_id)
-    if lic is None:
+    if lic is None or _org_owner.get(lic["organization_id"]) != owner:
         raise HTTPException(404, "License not found")
     return lic
+
+
+def _require_clinician(clinician_id: str, owner: str) -> dict[str, Any]:
+    clinician = _clinicians.get(clinician_id)
+    if clinician is None or _org_owner.get(clinician["organization_id"]) != owner:
+        raise HTTPException(404, "Clinician not found")
+    return clinician
+
+
+def _require_patient(patient_id: str, owner: str) -> dict[str, Any]:
+    patient = _patients.get(patient_id)
+    if patient is None or _org_owner.get(patient["organization_id"]) != owner:
+        raise HTTPException(404, "Patient not found")
+    return patient
 
 
 # -----------------------------------------------------------------------------
@@ -300,19 +335,24 @@ class GenerateEmbedRequest(BaseModel):
 
 
 @router.get("/status")
-def get_sdk_status() -> dict[str, Any]:
+def get_sdk_status(http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
+        org_ids = {oid for oid in _organizations if _org_owner.get(oid) == owner}
+        licenses = [lic for lic in _licenses.values() if lic["organization_id"] in org_ids]
         return {
             "status": "operational",
             "engine": "White-label SDK",
             "version": "1.0.0",
-            "total_organizations": len(_organizations),
-            "total_licenses": len(_licenses),
+            "total_organizations": len(org_ids),
+            "total_licenses": len(licenses),
             "active_licenses": sum(
-                1 for lic in _licenses.values() if lic["status"] == LicenseStatus.ACTIVE.value
+                1 for lic in licenses if lic["status"] == LicenseStatus.ACTIVE.value
             ),
-            "total_clinicians": len(_clinicians),
-            "total_patients": len(_patients),
+            "total_clinicians": sum(
+                1 for c in _clinicians.values() if c["organization_id"] in org_ids
+            ),
+            "total_patients": sum(1 for p in _patients.values() if p["organization_id"] in org_ids),
             "supported_tiers": list(_TIER_FEATURES.keys()),
         }
 
@@ -325,7 +365,9 @@ def get_sdk_status() -> dict[str, Any]:
 @router.post("/organizations")
 def register_organization(
     request: RegisterOrganizationRequest,
+    http_request: Request,
 ) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     org_id = f"org_{uuid.uuid4().hex[:12]}"
     record = {
         "id": org_id,
@@ -339,6 +381,7 @@ def register_organization(
     }
     with _LOCK:
         _organizations[org_id] = record
+        _org_owner[org_id] = owner
     return {
         "status": "registered",
         "organization_id": org_id,
@@ -347,18 +390,22 @@ def register_organization(
 
 
 @router.get("/organizations/{org_id}")
-def get_organization(org_id: str) -> dict[str, Any]:
+def get_organization(org_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        org = dict(_require_org(org_id))
+        org = dict(_require_org(org_id, owner))
         org["branding"] = _branding.get(org_id)
     return org
 
 
 @router.put("/organizations/{org_id}/branding")
-def update_branding(org_id: str, request: UpdateBrandingRequest) -> dict[str, Any]:
+def update_branding(
+    org_id: str, request: UpdateBrandingRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     _parse_enum(request.theme_mode, ThemeMode, "theme_mode")
     with _LOCK:
-        _require_org(org_id)
+        _require_org(org_id, owner)
         _branding[org_id] = request.model_dump()
     return {"status": "updated"}
 
@@ -389,10 +436,11 @@ def _now() -> datetime:
 
 
 @router.post("/licenses")
-def issue_license(request: IssueLicenseRequest) -> dict[str, Any]:
+def issue_license(request: IssueLicenseRequest, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     tier = _parse_enum(request.tier, LicenseTier, "tier")
     with _LOCK:
-        _require_org(request.organization_id)
+        _require_org(request.organization_id, owner)
         record = _build_license_record(request, tier)
         _licenses[record["id"]] = record
     return {
@@ -406,9 +454,10 @@ def issue_license(request: IssueLicenseRequest) -> dict[str, Any]:
 
 
 @router.get("/licenses/{license_id}")
-def get_license(license_id: str) -> dict[str, Any]:
+def get_license(license_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        lic = dict(_require_license(license_id))
+        lic = dict(_require_license(license_id, owner))
     # Hide secret in GET response per standalone behaviour
     lic.pop("api_secret", None)
     return lic
@@ -433,18 +482,24 @@ def validate_license(request: ValidateLicenseRequest) -> dict[str, Any]:
 
 
 @router.post("/licenses/{license_id}/upgrade")
-def upgrade_license(license_id: str, new_tier: str = Query(..., min_length=1)) -> dict[str, Any]:
+def upgrade_license(
+    license_id: str, http_request: Request, new_tier: str = Query(..., min_length=1)
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     tier = _parse_enum(new_tier, LicenseTier, "tier")
     with _LOCK:
-        lic = _require_license(license_id)
+        lic = _require_license(license_id, owner)
         lic["tier"] = tier.value
     return {"status": "upgraded", "new_tier": tier.value}
 
 
 @router.post("/licenses/{license_id}/suspend")
-def suspend_license(license_id: str, reason: str = Query("")) -> dict[str, Any]:
+def suspend_license(
+    license_id: str, http_request: Request, reason: str = Query("")
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        lic = _require_license(license_id)
+        lic = _require_license(license_id, owner)
         lic["status"] = LicenseStatus.SUSPENDED.value
         lic["suspended_reason"] = reason
     return {"status": "suspended"}
@@ -456,9 +511,12 @@ def suspend_license(license_id: str, reason: str = Query("")) -> dict[str, Any]:
 
 
 @router.post("/organizations/{org_id}/clinicians")
-def register_clinician(org_id: str, request: RegisterClinicianRequest) -> dict[str, Any]:
+def register_clinician(
+    org_id: str, request: RegisterClinicianRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        _require_org(org_id)
+        _require_org(org_id, owner)
         # Find org's active license to enforce limits
         org_licenses = [lic for lic in _licenses.values() if lic["organization_id"] == org_id]
         max_clinicians = (
@@ -493,28 +551,27 @@ def register_clinician(org_id: str, request: RegisterClinicianRequest) -> dict[s
 
 
 @router.get("/organizations/{org_id}/clinicians")
-def get_organization_clinicians(org_id: str) -> dict[str, Any]:
+def get_organization_clinicians(org_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        _require_org(org_id)
+        _require_org(org_id, owner)
         items = [dict(c) for c in _clinicians.values() if c["organization_id"] == org_id]
     return {"count": len(items), "clinicians": items}
 
 
 @router.get("/clinicians/{clinician_id}")
-def get_clinician(clinician_id: str) -> dict[str, Any]:
+def get_clinician(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        clinician = _clinicians.get(clinician_id)
-    if clinician is None:
-        raise HTTPException(404, "Clinician not found")
+        clinician = _require_clinician(clinician_id, owner)
     return dict(clinician)
 
 
 @router.post("/clinicians/{clinician_id}/login")
-def record_clinician_login(clinician_id: str) -> dict[str, Any]:
+def record_clinician_login(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        clinician = _clinicians.get(clinician_id)
-        if clinician is None:
-            raise HTTPException(404, "Clinician not found")
+        clinician = _require_clinician(clinician_id, owner)
         clinician["last_login_at"] = _now_iso()
     return {"status": "recorded"}
 
@@ -525,9 +582,12 @@ def record_clinician_login(clinician_id: str) -> dict[str, Any]:
 
 
 @router.post("/organizations/{org_id}/patients")
-def create_patient(org_id: str, request: CreatePatientRequest) -> dict[str, Any]:
+def create_patient(
+    org_id: str, request: CreatePatientRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        _require_org(org_id)
+        _require_org(org_id, owner)
         clinician = _clinicians.get(request.clinician_id)
         if clinician is None or clinician["organization_id"] != org_id:
             raise HTTPException(
@@ -563,16 +623,16 @@ def create_patient(org_id: str, request: CreatePatientRequest) -> dict[str, Any]
 
 
 @router.get("/patients/{patient_id}")
-def get_patient(patient_id: str) -> dict[str, Any]:
+def get_patient(patient_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        patient = _patients.get(patient_id)
-    if patient is None:
-        raise HTTPException(404, "Patient not found")
+        patient = _require_patient(patient_id, owner)
     return dict(patient)
 
 
 @router.get("/clinicians/{clinician_id}/patients")
-def get_clinician_patients(clinician_id: str) -> dict[str, Any]:
+def get_clinician_patients(clinician_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         items = [
             {
@@ -584,16 +644,23 @@ def get_clinician_patients(clinician_id: str) -> dict[str, Any]:
                 "created_at": p["created_at"],
             }
             for p in _patients.values()
-            if p["clinician_id"] == clinician_id
+            if p["clinician_id"] == clinician_id and _org_owner.get(p["organization_id"]) == owner
         ]
     return {"count": len(items), "patients": items}
 
 
 @router.post("/patients/{patient_id}/protocols")
-def assign_protocol(patient_id: str, request: AssignProtocolRequest) -> dict[str, Any]:
+def assign_protocol(
+    patient_id: str, request: AssignProtocolRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         patient = _patients.get(patient_id)
-        if patient is None or request.protocol_id not in _PROTOCOL_TEMPLATES:
+        if (
+            patient is None
+            or _org_owner.get(patient["organization_id"]) != owner
+            or request.protocol_id not in _PROTOCOL_TEMPLATES
+        ):
             raise HTTPException(400, "Could not assign protocol")
         if request.protocol_id not in patient["assigned_protocols"]:
             patient["assigned_protocols"].append(request.protocol_id)
@@ -601,11 +668,12 @@ def assign_protocol(patient_id: str, request: AssignProtocolRequest) -> dict[str
 
 
 @router.post("/patients/{patient_id}/sessions/complete")
-def record_session(patient_id: str, request: RecordSessionRequest) -> dict[str, Any]:
+def record_session(
+    patient_id: str, request: RecordSessionRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        patient = _patients.get(patient_id)
-        if patient is None:
-            raise HTTPException(404, "Patient not found")
+        patient = _require_patient(patient_id, owner)
         patient["sessions_completed"] += 1
         patient.setdefault("session_outcomes", []).append(
             {"recorded_at": _now_iso(), **request.outcome_data}
@@ -621,11 +689,13 @@ def record_session(patient_id: str, request: RecordSessionRequest) -> dict[str, 
 @router.get("/licenses/{license_id}/analytics")
 def get_analytics(
     license_id: str,
+    http_request: Request,
     start_date: str | None = Query(None),
     end_date: str | None = Query(None),
 ) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        lic = _require_license(license_id)
+        lic = _require_license(license_id, owner)
         org_id = lic["organization_id"]
         clinicians = [c for c in _clinicians.values() if c["organization_id"] == org_id]
         patients = [p for p in _patients.values() if p["organization_id"] == org_id]
@@ -649,10 +719,11 @@ def get_analytics(
 
 
 @router.get("/licenses/{license_id}/widgets/{widget_type}")
-def get_widget_config(license_id: str, widget_type: str) -> dict[str, Any]:
+def get_widget_config(license_id: str, widget_type: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     wtype = _parse_enum(widget_type, WidgetType, "widget_type")
     with _LOCK:
-        lic = _require_license(license_id)
+        lic = _require_license(license_id, owner)
     if not _TIER_FEATURES[lic["tier"]]["branding_allowed"] and wtype == WidgetType.PATIENT_PORTAL:
         raise HTTPException(403, "Patient portal widget requires professional tier or higher")
     return {
@@ -668,10 +739,13 @@ def get_widget_config(license_id: str, widget_type: str) -> dict[str, Any]:
 
 
 @router.post("/licenses/{license_id}/embed")
-def generate_embed_code(license_id: str, request: GenerateEmbedRequest) -> dict[str, Any]:
+def generate_embed_code(
+    license_id: str, request: GenerateEmbedRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     wtype = _parse_enum(request.widget_type, WidgetType, "widget_type")
     with _LOCK:
-        _require_license(license_id)
+        _require_license(license_id, owner)
     code = (
         f'<div id="{request.container_id}"></div>'
         f'<script src="https://cdn.ccw.app/sdk/v1/{wtype.value}.js"'
@@ -692,15 +766,15 @@ def generate_embed_code(license_id: str, request: GenerateEmbedRequest) -> dict[
 
 @router.get("/protocols")
 def list_protocols(
+    http_request: Request,
     license_id: str | None = Query(None),
     category: str | None = Query(None),
 ) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         is_premium_allowed = True
         if license_id is not None:
-            lic = _licenses.get(license_id)
-            if lic is None:
-                raise HTTPException(404, "License not found")
+            lic = _require_license(license_id, owner)
             is_premium_allowed = _TIER_FEATURES[lic["tier"]]["premium_protocols"]
     items: list[dict[str, Any]] = []
     for tpl in _PROTOCOL_TEMPLATES.values():
@@ -727,9 +801,10 @@ def get_protocol(protocol_id: str) -> dict[str, Any]:
 
 
 @router.get("/licenses/{license_id}/docs")
-def get_api_documentation(license_id: str) -> dict[str, Any]:
+def get_api_documentation(license_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        lic = _require_license(license_id)
+        lic = _require_license(license_id, owner)
     return {
         "license_id": license_id,
         "tier": lic["tier"],
