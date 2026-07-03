@@ -12,12 +12,27 @@ auth_v3_router` — register, login, logout, refresh, /me get/update,
 password change, tier-map, tier-info, upgrade placeholder, and
 session-usage stats.
 
+**Authorisation (lead first):**
+- The global fluctara ``AuthMiddleware`` guards every route here (this
+  prefix is NOT in ``EXEMPT_PREFIXES``) and it trusts *any* access
+  token signed with the shared secret. A compat token must therefore
+  never carry a subject an attacker could aim at a real platform
+  identity: were the JWT subject the caller-chosen username,
+  ``/login`` would be an oracle minting a platform-trusted token for
+  any user id (impersonation + enterprise-tier escalation). Each
+  account is instead minted a **random, namespaced** token subject
+  (``authv3compat:<uuid>``) decoupled from the username and disjoint
+  from real platform user ids; ``request.state.user_id`` is resolved
+  back to the shim account through ``_subject_index``, so a real
+  platform token never matches a same-named shim record.
+
 **Caveats (lead first):**
 - This is a **shape-parity shim**, NOT a production auth system.
   Tokens issued by /login and /refresh ARE valid fluctara JWTs (via
   `fluctara.platform.auth.create_token`) so the global auth
-  middleware accepts them, but the in-memory user store, password
-  hashing, and refresh-token rotation are NOT production-grade.
+  middleware accepts them as the sandboxed shim identity, but the
+  in-memory user store, password hashing, and refresh-token rotation
+  are NOT production-grade.
 - Passwords are stored with `hashlib.sha256` (NOT bcrypt or argon2).
   This is intentionally weak — the standalone uses crud.create_user
   with proper hashing in production. The compat shim is for shape
@@ -104,11 +119,21 @@ _FEATURE_GATES: dict[str, str] = {
 # In-memory state
 # -----------------------------------------------------------------------------
 
+# Prefix for the platform token subject minted per shim account. Real platform
+# user ids are ``uuid.uuid4().hex`` (no separator), so a subject in this
+# namespace can never equal a real user id — the containment for the
+# token-minting oracle described in the module docstring.
+_SUBJECT_PREFIX = "authv3compat:"
+
 _LOCK = RLock()
 _users: dict[str, dict[str, Any]] = {}
 _username_index: dict[str, str] = {}
 _email_index: dict[str, str] = {}
 _refresh_tokens: dict[str, str] = {}
+# Platform token subject -> shim username. A compat account's JWT subject is a
+# random value in the ``_SUBJECT_PREFIX`` namespace (never the caller-chosen
+# username), so a v3 token can never authenticate as a real platform user id.
+_subject_index: dict[str, str] = {}
 
 
 def _now_iso() -> str:
@@ -137,25 +162,35 @@ def _get_secret() -> str:
     return get_auth_secret()
 
 
-def _issue_token_pair(user_id: str) -> tuple[str, str]:
+def _issue_token_pair(user: dict[str, Any]) -> tuple[str, str]:
+    """Mint an access/refresh pair for one shim account.
+
+    The access token's subject is the account's random namespaced subject
+    (``user["subject"]``), never the caller-chosen username, so the global
+    middleware cannot be tricked into treating the caller as a real platform
+    user. The refresh token maps back to the username server-side.
+    """
     secret = _get_secret()
-    access = create_token(user_id, secret, ttl_s=3600)
+    access = create_token(user["subject"], secret, ttl_s=3600)
     refresh = uuid.uuid4().hex
     with _LOCK:
-        _refresh_tokens[refresh] = user_id
+        _refresh_tokens[refresh] = user["id"]
     return access, refresh
 
 
 def _current_user(request: Request) -> dict[str, Any]:
     """Resolve the v3 compat user from the global middleware state.
 
-    Caller invariant: the global fluctara AuthMiddleware has already
-    populated `request.state.user_id` for every non-exempt route, so a
-    missing user_id here would indicate a routing/middleware bug rather
-    than an unauthenticated request.
+    The global fluctara AuthMiddleware has populated ``request.state.user_id``
+    with the JWT subject for every non-exempt route. Only a subject this shim
+    itself minted (an ``authv3compat:`` namespaced value) maps to a shim account
+    via ``_subject_index``; a real platform token — or any other subject —
+    resolves to nothing and is treated as "no such account" (404), never
+    silently matched to a same-named record.
     """
-    user_id: str = request.state.user_id
-    user = _users.get(user_id)
+    subject: str = request.state.user_id
+    username = _subject_index.get(subject)
+    user = _users.get(username) if username is not None else None
     if user is None:
         raise HTTPException(404, "User not found")
     if not user["is_active"]:
@@ -202,9 +237,12 @@ def register(request: RegisterRequest) -> dict[str, Any]:
             raise HTTPException(400, "Username already exists")
         if request.email in _email_index:
             raise HTTPException(400, "Email already registered")
-        # The user_id matches the username so the global JWT (subject =
-        # username) maps cleanly back to this user record.
+        # The record is keyed by username (the wire ``id``), but the platform
+        # token subject is a random value in the ``authv3compat:`` namespace so
+        # a v3 token can never be aimed at a real platform user id. The two are
+        # bridged by ``_subject_index`` (subject -> username).
         user_id = request.username
+        subject = f"{_SUBJECT_PREFIX}{uuid.uuid4().hex}"
         user = {
             "id": user_id,
             "username": request.username,
@@ -217,10 +255,12 @@ def register(request: RegisterRequest) -> dict[str, Any]:
             "created_at": _now_iso(),
             "timezone": None,
             "preferences": {},
+            "subject": subject,
         }
         _users[user_id] = user
         _username_index[request.username] = user_id
         _email_index[request.email] = user_id
+        _subject_index[subject] = user_id
     return {
         "message": "Account created successfully",
         "user": _build_user_dict(user),
@@ -236,7 +276,7 @@ def login(payload: LoginRequest) -> dict[str, Any]:
         user = _users[user_id]
         if user["password_hash"] != _hash_password(payload.password):
             raise HTTPException(401, "Invalid credentials")
-    access, refresh = _issue_token_pair(user_id)
+    access, refresh = _issue_token_pair(user)
     return {
         "access_token": access,
         "refresh_token": refresh,
@@ -264,7 +304,7 @@ def refresh(refresh_token: str = Body(..., embed=True)) -> dict[str, Any]:
         if user is None or not user["is_active"]:
             raise HTTPException(401, "User not found or inactive")
         del _refresh_tokens[refresh_token]
-    new_access, new_refresh = _issue_token_pair(user_id)
+    new_access, new_refresh = _issue_token_pair(user)
     return {
         "access_token": new_access,
         "refresh_token": new_refresh,
@@ -348,16 +388,18 @@ def upgrade(request: Request, target_tier: str = Body(..., embed=True)) -> dict[
 
 @router.get("/session-usage")
 def get_session_usage(request: Request) -> dict[str, Any]:
-    user_id = getattr(request.state, "user_id", None)
-    if user_id is None or user_id not in _users:
-        # Guest fallback — free-tier defaults
+    subject: str = request.state.user_id
+    username = _subject_index.get(subject)
+    user = _users.get(username) if username is not None else None
+    if user is None:
+        # Guest fallback — free-tier defaults (also for real platform tokens
+        # that carry no shim account).
         return {
             "allowed": True,
             "used": 0,
             "limit": _TIER_INFO["free"]["max_sessions_per_week"],
             "tier": "free",
         }
-    user = _users[user_id]
     tier = user["tier"]
     limit = _TIER_INFO[tier]["max_sessions_per_week"]
     return {

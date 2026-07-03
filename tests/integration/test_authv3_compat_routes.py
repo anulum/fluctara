@@ -38,6 +38,7 @@ def reset_state() -> None:
     auth_module._username_index.clear()
     auth_module._email_index.clear()
     auth_module._refresh_tokens.clear()
+    auth_module._subject_index.clear()
 
 
 def _register(
