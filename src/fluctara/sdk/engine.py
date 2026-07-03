@@ -298,6 +298,15 @@ class SDKEngine:
             c.active = False
         return c
 
+    def get_clinician_org(self, clinician_id: str) -> str | None:
+        """Return the org_id owning ``clinician_id``, or None if unknown.
+
+        Lets the route layer resolve a clinician to its tenant root so it can
+        enforce ownership before acting on a clinician addressed only by id.
+        """
+        c = self._clinicians.get(clinician_id)
+        return c.org_id if c else None
+
     # --- Patients ---
 
     def add_patient(
@@ -335,6 +344,15 @@ class SDKEngine:
         if protocol_id not in p.protocol_ids:
             p.protocol_ids.append(protocol_id)
         return p
+
+    def get_patient_org(self, patient_id: str) -> str | None:
+        """Return the org_id owning ``patient_id``, or None if unknown.
+
+        Lets the route layer resolve a patient to its tenant root so it can
+        enforce ownership before acting on a patient addressed only by id.
+        """
+        p = self._patients.get(patient_id)
+        return p.org_id if p else None
 
     # --- Usage analytics ---
 
@@ -387,6 +405,16 @@ class SDKEngine:
 
     def list_widgets(self, org_id: str) -> list[dict[str, Any]]:
         return [asdict(w) for w in self._widgets.values() if w.org_id == org_id]
+
+    def get_widget_org(self, widget_id: str) -> str | None:
+        """Return the org_id owning ``widget_id``, or None if unknown.
+
+        Lets the route layer resolve a widget to its tenant root so it can
+        enforce ownership before returning an embed code that carries the
+        organisation's API key.
+        """
+        w = self._widgets.get(widget_id)
+        return w.org_id if w else None
 
     def get_widget_types(self) -> list[dict[str, Any]]:
         return [{"type": wt.value, "name": wt.value.replace("_", " ").title()} for wt in WidgetType]

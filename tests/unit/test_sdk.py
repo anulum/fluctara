@@ -107,6 +107,14 @@ def test_deactivate_clinician():
     assert deactivated.active is False
 
 
+def test_get_clinician_org():
+    eng = SDKEngine()
+    org = eng.register_organization("X", "x@x.com", tier="basic")
+    c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
+    assert eng.get_clinician_org(c.clinician_id) == org.org_id
+    assert eng.get_clinician_org("nonexistent") is None
+
+
 def test_add_patient():
     eng = SDKEngine()
     org = eng.register_organization("X", "x@x.com", tier="basic")
@@ -140,6 +148,15 @@ def test_assign_protocol():
     assert eng.assign_protocol("bad", "proto-x") is None
 
 
+def test_get_patient_org():
+    eng = SDKEngine()
+    org = eng.register_organization("X", "x@x.com", tier="basic")
+    c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
+    p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
+    assert eng.get_patient_org(p.patient_id) == org.org_id
+    assert eng.get_patient_org("nonexistent") is None
+
+
 def test_record_usage_and_summary():
     eng = SDKEngine()
     org = eng.register_organization("X", "x@x.com")
@@ -166,6 +183,14 @@ def test_list_widgets():
     eng.create_widget(org.org_id, "session_player")
     eng.create_widget(org.org_id, "progress_tracker")
     assert len(eng.list_widgets(org.org_id)) == 2
+
+
+def test_get_widget_org():
+    eng = SDKEngine()
+    org = eng.register_organization("X", "x@x.com")
+    w = eng.create_widget(org.org_id, "session_player")
+    assert eng.get_widget_org(w.widget_id) == org.org_id
+    assert eng.get_widget_org("nonexistent") is None
 
 
 def test_generate_embed_code():

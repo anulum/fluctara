@@ -1023,7 +1023,7 @@ class TestSDKRoutes:
         assert resp.status_code == 404
 
     def test_add_clinician_not_found(self, client):
-        """Cover line 132."""
+        """A missing / unowned organisation is an indistinguishable 404."""
         resp = client.post(
             "/api/v1/sdk/organizations/fake/clinicians",
             json={
@@ -1031,7 +1031,7 @@ class TestSDKRoutes:
                 "email": "x@test.com",
             },
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_deactivate_clinician_not_found(self, client):
         """Cover line 147."""
@@ -1039,7 +1039,7 @@ class TestSDKRoutes:
         assert resp.status_code == 404
 
     def test_add_patient_not_found(self, client):
-        """Cover line 157."""
+        """A missing / unowned organisation is an indistinguishable 404."""
         resp = client.post(
             "/api/v1/sdk/organizations/fake/patients",
             json={
@@ -1047,7 +1047,7 @@ class TestSDKRoutes:
                 "identifier": "p1",
             },
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     def test_assign_protocol_not_found(self, client):
         """Cover line 172."""
