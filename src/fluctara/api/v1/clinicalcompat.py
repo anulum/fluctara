@@ -33,8 +33,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/clinical", tags=["clinical-v3"])
 
@@ -170,9 +172,38 @@ _adverse_events: list[dict[str, Any]] = []
 _compliance_records: dict[str, dict[str, Any]] = {}
 _audit_trail: list[dict[str, Any]] = []
 
+# Ownership side-tables. The standalone is single-user, so the ported records
+# carry no owner field; binding each study / compliance record to its creating
+# account here keeps the wire contract byte-identical (no response redaction)
+# while confining a trial's participant PII, baseline clinical assessments,
+# adverse events and regulatory metadata to the investigator who created it.
+_study_owners: dict[str, str] = {}
+_compliance_owners: dict[str, str] = {}
+
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _owned_study(study_id: str, user_id: str) -> dict[str, Any] | None:
+    # A study (and everything derived from it) belongs to its creator. A missing
+    # study and a non-owned study are indistinguishable so ids cannot be probed.
+    study = _studies.get(study_id)
+    if study is None or _study_owners.get(study_id) != user_id:
+        return None
+    return study
+
+
+def _owned_participant(participant_id: str, user_id: str) -> dict[str, Any] | None:
+    # A participant is confined to the owner of its study.
+    participant = _participants.get(participant_id)
+    if participant is None or _study_owners.get(participant["study_id"]) != user_id:
+        return None
+    return participant
+
+
+def _owned_study_ids(user_id: str) -> set[str]:
+    return {sid for sid, owner in _study_owners.items() if owner == user_id}
 
 
 def _mean(values: list[float]) -> float:
@@ -251,7 +282,10 @@ def _paired_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
 
 
 @router.post("/studies/create")
-def create_study(request: StudyCreateRequest) -> dict[str, Any]:
+def create_study(
+    request: StudyCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
         blinding = BlindingType(request.blinding.lower())
     except ValueError as exc:
@@ -282,31 +316,41 @@ def create_study(request: StudyCreateRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _studies[study_id] = study
+        _study_owners[study_id] = user_id
     return {"success": True, "study": study, "message": f"Study {study_id} created successfully"}
 
 
 @router.get("/studies")
-def list_studies(status: str | None = Query(None)) -> dict[str, Any]:
+def list_studies(
+    status: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        studies = list(_studies.values())
+        studies = [s for s in _studies.values() if _study_owners.get(s["study_id"]) == user_id]
     if status is not None:
         studies = [s for s in studies if s["status"] == status]
     return {"count": len(studies), "studies": studies}
 
 
 @router.get("/studies/{study_id}")
-def get_study(study_id: str) -> dict[str, Any]:
+def get_study(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
+        study = _owned_study(study_id, user_id)
     if study is None:
         raise HTTPException(404, "Study not found")
     return study
 
 
 @router.get("/studies/{study_id}/analysis")
-def analyse_study(study_id: str) -> dict[str, Any]:
+def analyse_study(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(study_id)
+        study = _owned_study(study_id, user_id)
         if study is None:
             raise HTTPException(404, "Study not found")
         participants = [p for p in _participants.values() if p["study_id"] == study_id]
@@ -327,9 +371,12 @@ def analyse_study(study_id: str) -> dict[str, Any]:
 
 
 @router.post("/participants/enroll")
-def enroll_participant(request: ParticipantEnrollRequest) -> dict[str, Any]:
+def enroll_participant(
+    request: ParticipantEnrollRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        study = _studies.get(request.study_id)
+        study = _owned_study(request.study_id, user_id)
         if study is None:
             raise HTTPException(400, "Study not found")
         if study["current_enrollment"] >= study["target_enrollment"]:
@@ -362,9 +409,12 @@ def enroll_participant(request: ParticipantEnrollRequest) -> dict[str, Any]:
 
 
 @router.get("/participants/{participant_id}")
-def get_participant(participant_id: str) -> dict[str, Any]:
+def get_participant(
+    participant_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        participant = _participants.get(participant_id)
+        participant = _owned_participant(participant_id, user_id)
     if participant is None:
         raise HTTPException(404, "Participant not found")
     return {
@@ -382,8 +432,13 @@ def get_participant(participant_id: str) -> dict[str, Any]:
 
 
 @router.get("/studies/{study_id}/participants")
-def get_study_participants(study_id: str) -> dict[str, Any]:
+def get_study_participants(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        if _owned_study(study_id, user_id) is None:
+            raise HTTPException(404, "Study not found")
         participants = [p for p in _participants.values() if p["study_id"] == study_id]
     return {
         "study_id": study_id,
@@ -407,9 +462,12 @@ def get_study_participants(study_id: str) -> dict[str, Any]:
 
 
 @router.post("/assessments/record")
-def record_assessment(request: AssessmentRecordRequest) -> dict[str, Any]:
+def record_assessment(
+    request: AssessmentRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        participant = _participants.get(request.participant_id)
+        participant = _owned_participant(request.participant_id, user_id)
     if participant is None:
         raise HTTPException(400, "Participant not found")
     if request.instrument_id not in _INSTRUMENTS:
@@ -471,9 +529,12 @@ def score_instrument(instrument_id: str, responses: list[int] = Body(...)) -> di
 
 
 @router.post("/adverse-events/report")
-def report_adverse_event(request: AdverseEventRequest) -> dict[str, Any]:
+def report_adverse_event(
+    request: AdverseEventRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        participant = _participants.get(request.participant_id)
+        participant = _owned_participant(request.participant_id, user_id)
         if participant is None:
             raise HTTPException(400, "Participant not found")
         ae_id = f"ae_{uuid.uuid4().hex[:10]}"
@@ -499,8 +560,13 @@ def report_adverse_event(request: AdverseEventRequest) -> dict[str, Any]:
 
 
 @router.get("/studies/{study_id}/adverse-events")
-def get_study_adverse_events(study_id: str) -> dict[str, Any]:
+def get_study_adverse_events(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        if _owned_study(study_id, user_id) is None:
+            raise HTTPException(404, "Study not found")
         aes = [ae for ae in _adverse_events if ae["study_id"] == study_id]
     return {
         "study_id": study_id,
@@ -519,8 +585,16 @@ def register_study_compliance(
     study_id: str = Body(...),
     jurisdiction: str = Body("US"),
     device_classification: str = Body("Class II"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
+        # Compliance records are keyed by a free-form study_id namespace shared
+        # across callers; bind the first registrant as owner and refuse a
+        # re-registration by anyone else so one caller cannot clobber another's
+        # regulatory record.
+        existing_owner = _compliance_owners.get(study_id)
+        if existing_owner is not None and existing_owner != user_id:
+            raise HTTPException(400, "Compliance record already registered")
         record = {
             "study_id": study_id,
             "jurisdiction": jurisdiction,
@@ -531,6 +605,7 @@ def register_study_compliance(
             "registered_at": _now_iso(),
         }
         _compliance_records[study_id] = record
+        _compliance_owners[study_id] = user_id
         _audit_trail.append(
             {
                 "study_id": study_id,
@@ -542,10 +617,13 @@ def register_study_compliance(
 
 
 @router.post("/compliance/update")
-def update_compliance_status(request: ComplianceUpdateRequest) -> dict[str, Any]:
+def update_compliance_status(
+    request: ComplianceUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         record = _compliance_records.get(request.study_id)
-        if record is None:
+        if record is None or _compliance_owners.get(request.study_id) != user_id:
             raise HTTPException(400, "Compliance record not found")
         record["requirements"][request.requirement] = {
             "status": request.status,
@@ -565,17 +643,26 @@ def update_compliance_status(request: ComplianceUpdateRequest) -> dict[str, Any]
 
 
 @router.get("/compliance/{study_id}/report")
-def get_compliance_report(study_id: str) -> dict[str, Any]:
+def get_compliance_report(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         record = _compliance_records.get(study_id)
-    if record is None:
+        owner = _compliance_owners.get(study_id)
+    if record is None or owner != user_id:
         raise HTTPException(404, "Compliance record not found")
     return record
 
 
 @router.get("/compliance/{study_id}/audit-trail")
-def get_audit_trail(study_id: str) -> dict[str, Any]:
+def get_audit_trail(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
+        if _compliance_owners.get(study_id) != user_id:
+            raise HTTPException(404, "Compliance record not found")
         trail = [entry for entry in _audit_trail if entry["study_id"] == study_id]
     return {"study_id": study_id, "entries_count": len(trail), "audit_trail": trail}
 
@@ -676,18 +763,24 @@ def get_randomization_methods() -> dict[str, Any]:
 
 
 @router.get("/dashboard/overview")
-def get_clinical_dashboard() -> dict[str, Any]:
+def get_clinical_dashboard(
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        studies = list(_studies.values())
+        owned_ids = _owned_study_ids(user_id)
+        studies = [s for s in _studies.values() if s["study_id"] in owned_ids]
         active_studies = [s for s in studies if s["status"] == "active"]
         total_enrollment = sum(s["current_enrollment"] for s in studies)
-        total_aes = len(_adverse_events)
-        serious_aes = sum(1 for ae in _adverse_events if ae["seriousness"] == "serious")
+        participants = [p for p in _participants.values() if p["study_id"] in owned_ids]
+        aes = [ae for ae in _adverse_events if ae["study_id"] in owned_ids]
+        total_aes = len(aes)
+        serious_aes = sum(1 for ae in aes if ae["seriousness"] == "serious")
+        registered = sum(1 for owner in _compliance_owners.values() if owner == user_id)
     return {
         "summary": {
             "total_studies": len(studies),
             "active_studies": len(active_studies),
-            "total_participants": len(_participants),
+            "total_participants": len(participants),
             "total_enrollment": total_enrollment,
             "adverse_events": total_aes,
             "serious_adverse_events": serious_aes,
@@ -695,28 +788,30 @@ def get_clinical_dashboard() -> dict[str, Any]:
         "instruments_available": len(_INSTRUMENTS),
         "recent_studies": active_studies[:5],
         "compliance_overview": {
-            "registered_studies": len(_compliance_records),
+            "registered_studies": registered,
         },
     }
 
 
 @router.get("/dashboard/evidence-summary")
-def get_evidence_summary() -> dict[str, Any]:
+def get_evidence_summary(
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        studies = list(_studies.values())
+        owned_ids = _owned_study_ids(user_id)
+        studies = [s for s in _studies.values() if s["study_id"] in owned_ids]
         completed = [s for s in studies if s["phase"] == "completed"]
-        total_participants = len(_participants)
+        total_participants = sum(1 for p in _participants.values() if p["study_id"] in owned_ids)
+        owned_compliance = [
+            r for sid, r in _compliance_records.items() if _compliance_owners.get(sid) == user_id
+        ]
     return {
         "total_studies_completed": len(completed),
         "total_participants_ever": total_participants,
         "instruments_used": list(_INSTRUMENTS.keys()),
         "regulatory_submissions": {
-            "fda": sum(
-                1 for r in _compliance_records.values() if r["fda_status"] != "not_submitted"
-            ),
-            "ce_mark": sum(
-                1 for r in _compliance_records.values() if r["ce_mark_status"] != "not_submitted"
-            ),
+            "fda": sum(1 for r in owned_compliance if r["fda_status"] != "not_submitted"),
+            "ce_mark": sum(1 for r in owned_compliance if r["ce_mark_status"] != "not_submitted"),
         },
         "domains_studied": sorted({i["domain"] for i in _INSTRUMENTS.values()}),
     }

@@ -31,6 +31,8 @@ def reset_state() -> None:
     cc_module._adverse_events.clear()
     cc_module._compliance_records.clear()
     cc_module._audit_trail.clear()
+    cc_module._study_owners.clear()
+    cc_module._compliance_owners.clear()
 
 
 class TestStudies:
@@ -115,6 +117,9 @@ class TestStudies:
 
     def test_analyze_zero_target(self, client: TestClient) -> None:
         """Zero target enrollment → rate 0.0."""
+        # White-box: inject the study directly, so also record its owner (the
+        # analysis route is now owner-scoped and would otherwise 404).
+        cc_module._study_owners["forced"] = "test_user"
         cc_module._studies["forced"] = {
             "study_id": "forced",
             "name": "F",
