@@ -29,6 +29,16 @@ _LOCK = RLock()
 _devices: dict[str, dict[str, Any]] = {}
 _sessions: dict[str, dict[str, Any]] = {}
 
+
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any] | None:
+    # Caller must hold _LOCK. A session belongs to the user who started it; a
+    # non-owner is refused as if it were missing so session ids cannot be probed.
+    session = _sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        return None
+    return session
+
+
 _VIBES: dict[str, dict[str, Any]] = {
     "energy": {"name": "Energy & Wake Up", "default_intensity": 0.5, "duration_min": 15},
     "social": {"name": "Social & Open", "default_intensity": 0.4, "duration_min": 20},
@@ -114,15 +124,23 @@ def connect_apollo(
 
 
 @router.post("/disconnect")
-def disconnect_apollo(device_id: str | None = None) -> dict[str, Any]:
+def disconnect_apollo(
+    device_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if device_id and device_id in _devices:
-            del _devices[device_id]
-            return {"disconnected": True, "device_id": device_id}
-        if not device_id:
-            n = len(_devices)
-            _devices.clear()
-            return {"disconnected": True, "removed_count": n}
+        if device_id:
+            device = _devices.get(device_id)
+            if device is not None and device["user_id"] == user_id:
+                del _devices[device_id]
+                return {"disconnected": True, "device_id": device_id}
+        else:
+            # Disconnect only the caller's own devices — never another user's,
+            # and never a blanket wipe of every connected device.
+            own = [did for did, d in _devices.items() if d["user_id"] == user_id]
+            for did in own:
+                del _devices[did]
+            return {"disconnected": True, "removed_count": len(own)}
     raise HTTPException(status_code=404, detail="Device not found")
 
 
@@ -153,9 +171,12 @@ def start_apollo_vibe(
 
 
 @router.post("/vibe/stop")
-def stop_apollo_vibe(request: SessionStopRequest) -> dict[str, Any]:
+def stop_apollo_vibe(
+    request: SessionStopRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(request.session_id)
+        session = _owned_session(request.session_id, user_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
         session["stopped_at"] = time.time()
@@ -164,9 +185,12 @@ def stop_apollo_vibe(request: SessionStopRequest) -> dict[str, Any]:
 
 
 @router.post("/intensity")
-def adjust_apollo_intensity(request: ApolloIntensityRequest) -> dict[str, Any]:
+def adjust_apollo_intensity(
+    request: ApolloIntensityRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(request.session_id)
+        session = _owned_session(request.session_id, user_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
         session["intensity"] = request.intensity
@@ -174,9 +198,12 @@ def adjust_apollo_intensity(request: ApolloIntensityRequest) -> dict[str, Any]:
 
 
 @router.get("/session/{session_id}")
-def get_apollo_session(session_id: str) -> dict[str, Any]:
+def get_apollo_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
+        session = _owned_session(session_id, user_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return session

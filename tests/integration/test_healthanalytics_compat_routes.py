@@ -43,6 +43,8 @@ def reset_state() -> None:
     ha_module._cohorts.clear()
     ha_module._interventions.clear()
     ha_module._forecasts.clear()
+    ha_module._cohort_owners.clear()
+    ha_module._intervention_owners.clear()
 
 
 class TestHealthAnalyticsStatus:

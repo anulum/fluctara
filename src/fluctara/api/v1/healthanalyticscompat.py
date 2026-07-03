@@ -14,6 +14,22 @@ summary.
 
 Closed-form linear regression for trends and forecasts; risk scoring is
 rule-based on recent metric averages.
+
+**Authorisation (lead first):**
+- Per-user data (metrics, risk profile, forecasts) is confined to the bearer-
+  token subject — the ``{path_user_id}`` segment is vestigial and ignored, so a
+  caller only ever reads or writes their own.
+- Cohorts and interventions are confined to their creator (side owner tables), so
+  no caller can read another researcher's cohort membership / criteria, enumerate
+  foreign objects, or tamper with them by id.
+- **Residual (architectural):** the cohort ``summary`` and intervention
+  ``effectiveness`` aggregates still read the metrics / risk profiles of whichever
+  ``user_ids`` the *owner* names, and singleton member lists are contract-locked —
+  so the owner can infer a named user's derived health data (risk level, focus
+  delta). Closing this needs a participant-consent / researcher-role model (a
+  rebuild, like the enterprise surface), not request scoping; tracked in the E2E
+  ledger. ``population/summary``, ``risk/distribution`` and ``status`` likewise
+  expose platform-wide aggregate counts by the ported single-user design.
 """
 
 from __future__ import annotations
@@ -106,6 +122,34 @@ _risk_profiles: dict[str, dict[str, Any]] = {}
 _cohorts: dict[str, dict[str, Any]] = {}
 _interventions: dict[str, dict[str, Any]] = {}
 _forecasts: dict[str, list[dict[str, Any]]] = {}
+# A cohort / intervention belongs to whoever created it. Ported from the
+# single-user standalone, the researcher surface had no owner concept, so any
+# authenticated caller could read another researcher's cohort membership and
+# criteria, enumerate every cohort / intervention, and tamper with them by id.
+# These side tables confine each object to its creator without changing its wire
+# shape. (Note: the summary / effectiveness aggregates still read the metrics of
+# whichever user ids the OWNER names — a missing participant-consent / researcher-
+# role model that the contract locks in; closing that is an architectural rebuild,
+# tracked as a finding, not a request-scoping change.)
+_cohort_owners: dict[str, str] = {}
+_intervention_owners: dict[str, str] = {}
+
+
+def _owned_cohort(cohort_id: str, user_id: str) -> dict[str, Any] | None:
+    # Caller must hold _LOCK. A cohort owned by another researcher is reported as
+    # absent (identical to a missing id) so cohort ids cannot be probed.
+    cohort = _cohorts.get(cohort_id)
+    if cohort is None or _cohort_owners.get(cohort_id) != user_id:
+        return None
+    return cohort
+
+
+def _owned_intervention(intv_id: str, user_id: str) -> dict[str, Any] | None:
+    # Caller must hold _LOCK. Same ownership rule as cohorts.
+    intervention = _interventions.get(intv_id)
+    if intervention is None or _intervention_owners.get(intv_id) != user_id:
+        return None
+    return intervention
 
 
 def _parse_category(value: str) -> MetricCategory:
@@ -349,7 +393,10 @@ def get_risk_profile(
 
 
 @router.post("/cohorts")
-def create_cohort(request: CreateCohortRequest) -> dict[str, Any]:
+def create_cohort(
+    request: CreateCohortRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     cohort_type = _parse_cohort_type(request.cohort_type)
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
     cohort = {
@@ -362,32 +409,43 @@ def create_cohort(request: CreateCohortRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _cohorts[cohort_id] = cohort
+        _cohort_owners[cohort_id] = user_id
     return cohort
 
 
 @router.get("/cohorts")
-def list_cohorts(cohort_type: str | None = None) -> dict[str, Any]:
+def list_cohorts(
+    cohort_type: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     parsed = _parse_cohort_type(cohort_type) if cohort_type else None
     with _LOCK:
-        cohorts = list(_cohorts.values())
+        cohorts = [c for cid, c in _cohorts.items() if _cohort_owners.get(cid) == user_id]
     if parsed is not None:
         cohorts = [c for c in cohorts if c["cohort_type"] == parsed.value]
     return {"cohorts": cohorts}
 
 
 @router.get("/cohorts/{cohort_id}")
-def get_cohort(cohort_id: str) -> dict[str, Any]:
+def get_cohort(
+    cohort_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        cohort = _cohorts.get(cohort_id)
+        cohort = _owned_cohort(cohort_id, user_id)
     if cohort is None:
         raise HTTPException(404, "Cohort not found")
     return cohort
 
 
 @router.post("/cohorts/{cohort_id}/members")
-def add_cohort_member(cohort_id: str, request: AddCohortMemberRequest) -> dict[str, Any]:
+def add_cohort_member(
+    cohort_id: str,
+    request: AddCohortMemberRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        cohort = _cohorts.get(cohort_id)
+        cohort = _owned_cohort(cohort_id, user_id)
         if cohort is None:
             raise HTTPException(404, "Cohort not found")
         if request.user_id not in cohort["member_ids"]:
@@ -396,9 +454,12 @@ def add_cohort_member(cohort_id: str, request: AddCohortMemberRequest) -> dict[s
 
 
 @router.get("/cohorts/{cohort_id}/summary")
-def cohort_summary(cohort_id: str) -> dict[str, Any]:
+def cohort_summary(
+    cohort_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        cohort = _cohorts.get(cohort_id)
+        cohort = _owned_cohort(cohort_id, user_id)
     if cohort is None:
         raise HTTPException(404, "Cohort not found")
     members = cohort["member_ids"]
@@ -422,7 +483,10 @@ def cohort_summary(cohort_id: str) -> dict[str, Any]:
 
 
 @router.post("/interventions")
-def create_intervention(request: CreateInterventionRequest) -> dict[str, Any]:
+def create_intervention(
+    request: CreateInterventionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     intv_id = f"intv_{uuid.uuid4().hex[:12]}"
     intervention = {
         "intervention_id": intv_id,
@@ -435,32 +499,44 @@ def create_intervention(request: CreateInterventionRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _interventions[intv_id] = intervention
+        _intervention_owners[intv_id] = user_id
     return intervention
 
 
 @router.get("/interventions")
-def list_interventions(status: str | None = None) -> dict[str, Any]:
+def list_interventions(
+    status: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     parsed = _parse_intervention_status(status) if status else None
     with _LOCK:
-        interventions = list(_interventions.values())
+        interventions = [
+            i for iid, i in _interventions.items() if _intervention_owners.get(iid) == user_id
+        ]
     if parsed is not None:
         interventions = [i for i in interventions if i["status"] == parsed.value]
     return {"interventions": interventions}
 
 
 @router.get("/interventions/{intv_id}")
-def get_intervention(intv_id: str) -> dict[str, Any]:
+def get_intervention(
+    intv_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        intervention = _interventions.get(intv_id)
+        intervention = _owned_intervention(intv_id, user_id)
     if intervention is None:
         raise HTTPException(404, "Intervention not found")
     return intervention
 
 
 @router.post("/interventions/{intv_id}/complete")
-def complete_intervention(intv_id: str) -> dict[str, Any]:
+def complete_intervention(
+    intv_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        intervention = _interventions.get(intv_id)
+        intervention = _owned_intervention(intv_id, user_id)
         if intervention is None or intervention["status"] != InterventionStatus.ACTIVE.value:
             raise HTTPException(400, "Cannot complete intervention")
         intervention["status"] = InterventionStatus.COMPLETED.value
@@ -469,9 +545,12 @@ def complete_intervention(intv_id: str) -> dict[str, Any]:
 
 
 @router.get("/interventions/{intv_id}/effectiveness")
-def intervention_effectiveness(intv_id: str) -> dict[str, Any]:
+def intervention_effectiveness(
+    intv_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        intervention = _interventions.get(intv_id)
+        intervention = _owned_intervention(intv_id, user_id)
     if intervention is None:
         raise HTTPException(404, "Intervention not found")
     # Effectiveness = average improvement across participating users'
