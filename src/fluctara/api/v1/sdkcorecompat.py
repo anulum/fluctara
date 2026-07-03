@@ -26,6 +26,23 @@ billing invoices, widget catalogue, embed code, React usage example.
 - Embed code and React usage examples are static templates with
   variable substitution — no real bundler, no minification.
 - Tests verify SHAPE only — they do NOT verify SDK runtime behaviour.
+
+**Authorisation (lead first):**
+Every ``/api/v3/sdk-core/*`` route is behind the global ``AuthMiddleware``
+(the prefix is not exempt), so ``request.state.user_id`` — the platform
+account driving the partner programme — is always populated. The partner
+is the tenant root: ``register_partner`` stamps the caller as its
+``owner`` and every child (API key, usage record, invoice) is owned
+transitively through its ``partner_id``. Each partner / key / usage /
+billing route resolves ownership and returns an indistinguishable 404 for
+a resource the caller does not own, so no tenant can approve, upgrade,
+re-brand, mint keys against, revoke, pollute, or read another tenant's
+partner. ``/status`` is scoped to the caller's own partners.
+``apikey/validate`` stays a pure capability check (the raw ``sk_`` secret
+is the credential); ``embed-code`` and ``react-usage`` are static
+templates over caller-supplied values and hold no state. The ``owner``
+field lives only in ``_partners`` and is never serialised, so the wire
+shape is byte-identical.
 """
 
 from __future__ import annotations
@@ -37,7 +54,7 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v3/sdk-core", tags=["sdk-partner-program"])
@@ -110,11 +127,21 @@ def _parse_tier(value: str) -> PartnerTier:
         raise HTTPException(400, f"Invalid tier: {value}") from exc
 
 
-def _require_partner(partner_id: str) -> dict[str, Any]:
+def _require_partner(partner_id: str, owner: str) -> dict[str, Any]:
     partner = _partners.get(partner_id)
-    if partner is None:
+    if partner is None or partner["owner"] != owner:
         raise HTTPException(404, "Partner not found")
     return partner
+
+
+def _require_key(key_id: str, owner: str) -> dict[str, Any]:
+    # A key is owned by whoever owns its partner (the tenant root). Keys are
+    # only minted for an existing partner and partners are never deleted, so
+    # the partner lookup always resolves.
+    key = _api_keys.get(key_id)
+    if key is None or _partners[key["partner_id"]]["owner"] != owner:
+        raise HTTPException(404, "API key not found")
+    return key
 
 
 # -----------------------------------------------------------------------------
@@ -177,15 +204,18 @@ class EmbedCodeRequest(BaseModel):
 
 
 @router.get("/status")
-def sdk_status() -> dict[str, Any]:
+def sdk_status(http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
+        own_partners = [p for p in _partners.values() if p["owner"] == owner]
+        own_ids = {p["partner_id"] for p in own_partners}
         return {
             "status": "operational",
             "engine": "SDK Partner Program",
             "version": "1.0.0",
-            "total_partners": len(_partners),
-            "approved_partners": sum(1 for p in _partners.values() if p["is_approved"]),
-            "total_api_keys": len(_api_keys),
+            "total_partners": len(own_partners),
+            "approved_partners": sum(1 for p in own_partners if p["is_approved"]),
+            "total_api_keys": sum(1 for k in _api_keys.values() if k["partner_id"] in own_ids),
             "supported_tiers": [t.value for t in PartnerTier],
         }
 
@@ -196,8 +226,9 @@ def sdk_status() -> dict[str, Any]:
 
 
 @router.post("/partner/register")
-def register_partner(request: PartnerRegisterRequest) -> dict[str, Any]:
+def register_partner(request: PartnerRegisterRequest, http_request: Request) -> dict[str, Any]:
     tier = _parse_tier(request.tier)
+    owner: str = http_request.state.user_id
     partner_id = f"prt_{uuid.uuid4().hex[:12]}"
     record: dict[str, Any] = {
         "partner_id": partner_id,
@@ -209,6 +240,7 @@ def register_partner(request: PartnerRegisterRequest) -> dict[str, Any]:
         "is_approved": False,
         "branding": {},
         "created_at": _now_iso(),
+        "owner": owner,
     }
     with _LOCK:
         _partners[partner_id] = record
@@ -221,27 +253,34 @@ def register_partner(request: PartnerRegisterRequest) -> dict[str, Any]:
 
 
 @router.post("/partner/{partner_id}/approve")
-def approve_partner(partner_id: str) -> dict[str, Any]:
+def approve_partner(partner_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        partner = _require_partner(partner_id)
+        partner = _require_partner(partner_id, owner)
         partner["is_approved"] = True
         partner["approved_at"] = _now_iso()
     return {"success": True}
 
 
 @router.post("/partner/{partner_id}/upgrade")
-def upgrade_partner(partner_id: str, request: PartnerUpgradeRequest) -> dict[str, Any]:
+def upgrade_partner(
+    partner_id: str, request: PartnerUpgradeRequest, http_request: Request
+) -> dict[str, Any]:
     tier = _parse_tier(request.tier)
+    owner: str = http_request.state.user_id
     with _LOCK:
-        partner = _require_partner(partner_id)
+        partner = _require_partner(partner_id, owner)
         partner["tier"] = tier.value
     return {"success": True}
 
 
 @router.post("/partner/{partner_id}/branding")
-def update_partner_branding(partner_id: str, request: BrandingRequest) -> dict[str, Any]:
+def update_partner_branding(
+    partner_id: str, request: BrandingRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        partner = _require_partner(partner_id)
+        partner = _require_partner(partner_id, owner)
         partner["branding"] = dict(request.branding)
     return {"success": True}
 
@@ -270,9 +309,10 @@ def _build_api_key_record(request: APIKeyCreateRequest, raw_key: str) -> dict[st
 
 
 @router.post("/apikey/create")
-def create_api_key(request: APIKeyCreateRequest) -> dict[str, Any]:
+def create_api_key(request: APIKeyCreateRequest, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        partner = _require_partner(request.partner_id)
+        partner = _require_partner(request.partner_id, owner)
         owned = sum(
             1
             for k in _api_keys.values()
@@ -313,19 +353,19 @@ def validate_api_key(request: APIKeyValidateRequest) -> dict[str, Any]:
 
 
 @router.post("/apikey/{key_id}/revoke")
-def revoke_api_key(key_id: str) -> dict[str, Any]:
+def revoke_api_key(key_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        key = _api_keys.get(key_id)
-        if key is None:
-            raise HTTPException(404, "API key not found")
+        key = _require_key(key_id, owner)
         key["revoked"] = True
     return {"success": True}
 
 
 @router.get("/partner/{partner_id}/keys")
-def list_partner_keys(partner_id: str) -> dict[str, Any]:
+def list_partner_keys(partner_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        _require_partner(partner_id)
+        _require_partner(partner_id, owner)
         keys = [
             {
                 "key_id": k["key_id"],
@@ -348,8 +388,10 @@ def list_partner_keys(partner_id: str) -> dict[str, Any]:
 
 
 @router.post("/usage/record")
-def record_usage(request: UsageRecordRequest) -> dict[str, Any]:
+def record_usage(request: UsageRecordRequest, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
+        _require_partner(request.partner_id, owner)
         if request.api_key_id not in _api_keys:
             raise HTTPException(404, "API key not found")
         record_id = f"usg_{uuid.uuid4().hex[:12]}"
@@ -369,10 +411,13 @@ def record_usage(request: UsageRecordRequest) -> dict[str, Any]:
 
 
 @router.get("/usage/{partner_id}/stats")
-def get_usage_stats(partner_id: str, days: int = Query(30, ge=1, le=365)) -> dict[str, Any]:
+def get_usage_stats(
+    partner_id: str, http_request: Request, days: int = Query(30, ge=1, le=365)
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     cutoff = _now() - timedelta(days=days)
     with _LOCK:
-        _require_partner(partner_id)
+        _require_partner(partner_id, owner)
         recent = [
             r
             for r in _usage_records
@@ -394,14 +439,17 @@ def get_usage_stats(partner_id: str, days: int = Query(30, ge=1, le=365)) -> dic
 
 
 @router.post("/billing/{partner_id}/invoice")
-def generate_invoice(partner_id: str, request: InvoiceRequest) -> dict[str, Any]:
+def generate_invoice(
+    partner_id: str, request: InvoiceRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     try:
         period_start = datetime.fromisoformat(request.period_start)
         period_end = datetime.fromisoformat(request.period_end)
     except ValueError as exc:
         raise HTTPException(400, "Invalid ISO date") from exc
     with _LOCK:
-        _require_partner(partner_id)
+        _require_partner(partner_id, owner)
         relevant = [
             r
             for r in _usage_records
