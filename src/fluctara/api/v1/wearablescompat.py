@@ -7,11 +7,22 @@
 # Fluctara — Wearables Compatibility
 """Standalone-compatible wearable bridge routes.
 
-Self-identity (the owner of a wearable connection) is taken only from the bearer
-token. The Terra ``user_id`` on the ``/api/v2/terra/data/*`` and
-``/api/v2/terra/users/{user_id}`` routes is the Terra-platform user identifier
-returned by a connect call — a cross-reference into the provider's namespace,
-not the caller's Fluctara identity — so it stays a path/query parameter.
+Authorisation (lead first): the owner of every wearable connection, watch
+session, CGM link, EmotiBit device and Terra connection is taken only from the
+bearer token. A device / session / connection is confined to the caller who
+created it — a foreign or unknown id is refused as if it were missing so ids
+cannot be probed across accounts.
+
+The Terra ``user_id`` on the ``/api/v2/terra/data/*`` and
+``/api/v2/terra/users/{terra_user_id}`` routes is the Terra-platform user
+identifier returned by a connect call — a cross-reference into the provider's
+namespace, not the caller's Fluctara identity — so it stays a path/query
+parameter, but the route now confirms the caller owns that Terra connection (its
+``reference_id`` matches the bearer-token subject) before returning any data or
+disconnecting it. ``/api/v2/terra/users`` lists only the caller's own
+connections. The Terra webhook is a signature-verified machine-to-machine
+callback from Terra, so it carries no bearer subject; the ``reference_id`` it
+records is the connection's owner for these checks.
 """
 
 from __future__ import annotations
@@ -144,17 +155,23 @@ def start_watch_session(
 
 
 @apple_watch_router.post("/session/{session_id}/stop")
-def stop_watch_session(session_id: str) -> dict[str, Any]:
+def stop_watch_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().apple_stop_session(session_id)
+        return get_wearables_compat_service().apple_stop_session(user_id, session_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
 
 
 @apple_watch_router.get("/session/{session_id}/state")
-def get_watch_session_state(session_id: str) -> dict[str, Any]:
+def get_watch_session_state(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().apple_get_session_state(session_id)
+        return get_wearables_compat_service().apple_get_session_state(user_id, session_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
 
@@ -333,13 +350,19 @@ def connect_terra_simulated(
 
 
 @terra_router.get("/users")
-def get_terra_connected_users() -> dict[str, Any]:
-    return get_wearables_compat_service().terra_users()
+def get_terra_connected_users(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().terra_users(user_id)
 
 
 @terra_router.delete("/users/{terra_user_id}")
-def disconnect_terra_user(terra_user_id: str) -> dict[str, Any]:
-    return get_wearables_compat_service().terra_disconnect_user(terra_user_id)
+def disconnect_terra_user(
+    terra_user_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    try:
+        return get_wearables_compat_service().terra_disconnect_user(user_id, terra_user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
 
 
 @terra_router.get("/data/sleep")
@@ -347,9 +370,11 @@ def get_terra_sleep_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_sleep(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -363,9 +388,11 @@ def get_terra_daily_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_daily(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -379,9 +406,11 @@ def get_terra_activity_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_activity(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -395,9 +424,11 @@ def get_terra_body_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_body(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -411,9 +442,11 @@ def get_terra_nutrition_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_nutrition(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -427,9 +460,11 @@ def get_terra_comprehensive_data(
     terra_user_id: str = Query(..., alias="user_id", description="Terra user ID"),
     start_date: str = Query(..., description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_wearables_compat_service().terra_comprehensive(
+            user_id,
             terra_user_id,
             date.fromisoformat(start_date),
             date.fromisoformat(end_date) if end_date else None,
@@ -582,13 +617,13 @@ def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dic
 
 
 @emotibit_router.get("/status")
-def get_emotibit_status() -> dict[str, Any]:
-    return get_wearables_compat_service().emotibit_status()
+def get_emotibit_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_status(user_id)
 
 
 @emotibit_router.post("/connect/simulated")
-def connect_emotibit_simulated() -> dict[str, Any]:
-    return get_wearables_compat_service().emotibit_connect_simulated()
+def connect_emotibit_simulated(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_connect_simulated(user_id)
 
 
 @emotibit_router.get("/discover")
@@ -597,82 +632,101 @@ async def discover_emotibit_devices() -> dict[str, Any]:
 
 
 @emotibit_router.post("/disconnect")
-def disconnect_emotibit() -> dict[str, Any]:
-    return get_wearables_compat_service().emotibit_disconnect()
+def disconnect_emotibit(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().emotibit_disconnect(user_id)
 
 
 @emotibit_router.post("/stream/start")
-def start_emotibit_streaming() -> dict[str, Any]:
+def start_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_start_streaming()
+        return get_wearables_compat_service().emotibit_start_streaming(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.post("/stream/stop")
-def stop_emotibit_streaming() -> dict[str, Any]:
+def stop_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_stop_streaming()
+        return get_wearables_compat_service().emotibit_stop_streaming(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/snapshot")
-def get_emotibit_snapshot() -> dict[str, Any]:
+def get_emotibit_snapshot(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_snapshot()
+        return get_wearables_compat_service().emotibit_snapshot(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/snapshots")
-def get_emotibit_snapshots(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+def get_emotibit_snapshots(
+    minutes: int = Query(60, ge=1, le=1440),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_snapshots(minutes)
+        return get_wearables_compat_service().emotibit_snapshots(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/ppg")
-def get_emotibit_ppg(seconds: int = Query(60, ge=1, le=300)) -> dict[str, Any]:
+def get_emotibit_ppg(
+    seconds: int = Query(60, ge=1, le=300),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_ppg(seconds)
+        return get_wearables_compat_service().emotibit_ppg(user_id, seconds)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/eda")
-def get_emotibit_eda(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+def get_emotibit_eda(
+    minutes: int = Query(60, ge=1, le=1440),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_eda(minutes)
+        return get_wearables_compat_service().emotibit_eda(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/heart-rate")
-def get_emotibit_heart_rate(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+def get_emotibit_heart_rate(
+    minutes: int = Query(60, ge=1, le=1440),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_heart_rate(minutes)
+        return get_wearables_compat_service().emotibit_heart_rate(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @emotibit_router.get("/stress")
-def get_emotibit_stress(minutes: int = Query(60, ge=1, le=1440)) -> dict[str, Any]:
+def get_emotibit_stress(
+    minutes: int = Query(60, ge=1, le=1440),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().emotibit_stress(minutes)
+        return get_wearables_compat_service().emotibit_stress(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @dexcom_router.get("/status")
-def get_dexcom_status() -> dict[str, Any]:
-    return get_wearables_compat_service().dexcom_status()
+def get_dexcom_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().dexcom_status(user_id)
 
 
 @dexcom_router.post("/connect")
-def connect_dexcom(request: DexcomConnectRequest) -> dict[str, Any]:
+def connect_dexcom(
+    request: DexcomConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return get_wearables_compat_service().dexcom_connect(
+        user_id,
         request.username,
         request.password,
         request.region,
@@ -680,38 +734,44 @@ def connect_dexcom(request: DexcomConnectRequest) -> dict[str, Any]:
 
 
 @dexcom_router.post("/disconnect")
-def disconnect_dexcom() -> dict[str, Any]:
-    return get_wearables_compat_service().dexcom_disconnect()
+def disconnect_dexcom(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_wearables_compat_service().dexcom_disconnect(user_id)
 
 
 @dexcom_router.get("/current")
-def get_dexcom_current() -> dict[str, Any]:
+def get_dexcom_current(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().dexcom_current()
+        return get_wearables_compat_service().dexcom_current(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @dexcom_router.get("/readings")
-def get_dexcom_readings(hours: int = Query(24, ge=1, le=24)) -> dict[str, Any]:
+def get_dexcom_readings(
+    hours: int = Query(24, ge=1, le=24),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().dexcom_readings(hours)
+        return get_wearables_compat_service().dexcom_readings(user_id, hours)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @dexcom_router.post("/polling/start")
-def start_dexcom_polling(interval: int = Query(300, ge=60, le=900)) -> dict[str, Any]:
+def start_dexcom_polling(
+    interval: int = Query(300, ge=60, le=900),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().dexcom_start_polling(interval)
+        return get_wearables_compat_service().dexcom_start_polling(user_id, interval)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @dexcom_router.post("/polling/stop")
-def stop_dexcom_polling() -> dict[str, Any]:
+def stop_dexcom_polling(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     try:
-        return get_wearables_compat_service().dexcom_stop_polling()
+        return get_wearables_compat_service().dexcom_stop_polling(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 

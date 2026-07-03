@@ -284,8 +284,8 @@ class WearablesCompatibilityService:
         self._apple_samples: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self._wearables: dict[str, dict[str, WearableConnectionRecord]] = {}
         self._huawei: dict[str, HuaweiConnectionRecord] = {}
-        self._emotibit: EmotiBitRecord | None = None
-        self._dexcom: DexcomConnectionRecord | None = None
+        self._emotibit: dict[str, EmotiBitRecord] = {}
+        self._dexcom: dict[str, DexcomConnectionRecord] = {}
         self._terra_users: dict[str, TerraUserRecord] = {}
         self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
         self._terra_widget_sessions: dict[str, dict[str, Any]] = {}
@@ -364,14 +364,14 @@ class WearablesCompatibilityService:
         self._apple_sessions[session.session_id] = session
         return session.to_dict()
 
-    def apple_stop_session(self, session_id: str) -> dict[str, Any]:
-        session = self._require_apple_session(session_id)
+    def apple_stop_session(self, user_id: str, session_id: str) -> dict[str, Any]:
+        session = self._require_apple_session(user_id, session_id)
         session.state = "stopped"
         session.stopped_at = _now()
         return session.to_dict()
 
-    def apple_get_session_state(self, session_id: str) -> dict[str, Any]:
-        session = self._require_apple_session(session_id)
+    def apple_get_session_state(self, user_id: str, session_id: str) -> dict[str, Any]:
+        session = self._require_apple_session(user_id, session_id)
         result = session.to_dict()
         result["realtime_metrics"] = {
             "heart_rate_current": session.heart_rates[-1] if session.heart_rates else None,
@@ -882,8 +882,9 @@ class WearablesCompatibilityService:
             "steps": activity[0]["steps"] if activity else None,
         }
 
-    def emotibit_status(self) -> dict[str, Any]:
-        if self._emotibit is None:
+    def emotibit_status(self, user_id: str) -> dict[str, Any]:
+        record = self._emotibit.get(user_id)
+        if record is None:
             return {
                 "status": "disconnected",
                 "simulated_mode": False,
@@ -899,20 +900,20 @@ class WearablesCompatibilityService:
                 "buffer_sizes": {"ppg": 0, "eda": 0, "snapshots": 0},
             }
         device = {
-            "device_id": self._emotibit.device_id,
+            "device_id": record.device_id,
             "display_name": DEVICE_CATALOG[DeviceType.EMOTIBIT].display_name,
-            "connected_at": _iso(self._emotibit.connected_at),
+            "connected_at": _iso(record.connected_at),
         }
         return {
-            "status": "connected" if self._emotibit.connected else "disconnected",
-            "simulated_mode": self._emotibit.simulated,
+            "status": "connected" if record.connected else "disconnected",
+            "simulated_mode": record.simulated,
             "device": device,
-            "streaming": self._emotibit.streaming,
-            "current_values": self._emotibit.current_values,
+            "streaming": record.streaming,
+            "current_values": record.current_values,
             "buffer_sizes": {
-                "ppg": len(self._emotibit.ppg),
-                "eda": len(self._emotibit.eda),
-                "snapshots": len(self._emotibit.snapshots),
+                "ppg": len(record.ppg),
+                "eda": len(record.eda),
+                "snapshots": len(record.snapshots),
             },
         }
 
@@ -926,110 +927,116 @@ class WearablesCompatibilityService:
         ]
         return {"devices": devices, "count": len(devices)}
 
-    def emotibit_connect_simulated(self) -> dict[str, Any]:
+    def emotibit_connect_simulated(self, user_id: str) -> dict[str, Any]:
         adapter = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
         adapter.connect()
         adapter.start_stream(lambda _data: None)
-        self._emotibit = EmotiBitRecord(
+        record = EmotiBitRecord(
             device_id=f"emotibit_{uuid.uuid4().hex[:8]}",
             adapter=adapter,
             simulated=True,
             connected=True,
         )
-        self._generate_emotibit_snapshot(force=True)
-        return {"status": "connected", "simulated": True, "device_id": self._emotibit.device_id}
+        self._emotibit[user_id] = record
+        self._generate_emotibit_snapshot(user_id, force=True)
+        return {"status": "connected", "simulated": True, "device_id": record.device_id}
 
-    def emotibit_disconnect(self) -> dict[str, Any]:
-        if self._emotibit is not None:
-            self._emotibit.adapter.disconnect()
-            self._emotibit.connected = False
-            self._emotibit.streaming = False
+    def emotibit_disconnect(self, user_id: str) -> dict[str, Any]:
+        record = self._emotibit.get(user_id)
+        if record is not None:
+            record.adapter.disconnect()
+            record.connected = False
+            record.streaming = False
         return {"status": "disconnected"}
 
-    def emotibit_start_streaming(self) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_start_streaming(self, user_id: str) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         record.streaming = True
-        self._generate_emotibit_snapshot(force=True)
+        self._generate_emotibit_snapshot(user_id, force=True)
         return {"status": "streaming"}
 
-    def emotibit_stop_streaming(self) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_stop_streaming(self, user_id: str) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         record.streaming = False
         return {"status": "stopped"}
 
-    def emotibit_snapshot(self) -> dict[str, Any]:
-        return self._generate_emotibit_snapshot()
+    def emotibit_snapshot(self, user_id: str) -> dict[str, Any]:
+        return self._generate_emotibit_snapshot(user_id)
 
-    def emotibit_snapshots(self, minutes: int) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_snapshots(self, user_id: str, minutes: int) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [
             item for item in record.snapshots if self._parse_ts(item["timestamp"]) >= cutoff
         ]
         return {"snapshots": readings, "count": len(readings), "minutes": minutes}
 
-    def emotibit_ppg(self, seconds: int) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_ppg(self, user_id: str, seconds: int) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         cutoff = _now() - timedelta(seconds=seconds)
         readings = [item for item in record.ppg if self._parse_ts(item["timestamp"]) >= cutoff]
         return {"ppg_data": readings, "count": len(readings), "seconds": seconds}
 
-    def emotibit_eda(self, minutes: int) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_eda(self, user_id: str, minutes: int) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [item for item in record.eda if self._parse_ts(item["timestamp"]) >= cutoff]
         return {"eda_data": readings, "count": len(readings), "minutes": minutes}
 
-    def emotibit_heart_rate(self, minutes: int) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_heart_rate(self, user_id: str, minutes: int) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [
             item for item in record.heart_rate if self._parse_ts(item["timestamp"]) >= cutoff
         ]
         return {"heart_rate_data": readings, "count": len(readings), "minutes": minutes}
 
-    def emotibit_stress(self, minutes: int) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def emotibit_stress(self, user_id: str, minutes: int) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         cutoff = _now() - timedelta(minutes=minutes)
         readings = [item for item in record.stress if self._parse_ts(item["timestamp"]) >= cutoff]
         return {"stress_data": readings, "count": len(readings), "minutes": minutes}
 
-    def dexcom_status(self) -> dict[str, Any]:
-        latest = self._dexcom.readings[-1] if self._dexcom and self._dexcom.readings else None
+    def dexcom_status(self, user_id: str) -> dict[str, Any]:
+        record = self._dexcom.get(user_id)
+        latest = record.readings[-1] if record and record.readings else None
         return {
             "service": "dexcom_share",
-            "connected": self._dexcom is not None,
-            "polling": self._dexcom.polling if self._dexcom else False,
-            "region": self._dexcom.region if self._dexcom else None,
-            "username": self._dexcom.username_masked if self._dexcom else None,
+            "connected": record is not None,
+            "polling": record.polling if record else False,
+            "region": record.region if record else None,
+            "username": record.username_masked if record else None,
             "current": latest,
             "api_hint": DexcomClient.AUTH_URL,
         }
 
-    def dexcom_connect(self, username: str, password: str, region: str) -> dict[str, Any]:
+    def dexcom_connect(
+        self, user_id: str, username: str, password: str, region: str
+    ) -> dict[str, Any]:
         del password
-        self._dexcom = DexcomConnectionRecord(
+        record = DexcomConnectionRecord(
             username_masked=_masked_username(username),
             region=region,
             readings=self._generate_dexcom_readings(24),
         )
+        self._dexcom[user_id] = record
         return {
             "status": "connected",
             "provider": "dexcom",
             "region": region,
-            "username": self._dexcom.username_masked,
+            "username": record.username_masked,
         }
 
-    def dexcom_disconnect(self) -> dict[str, Any]:
-        self._dexcom = None
+    def dexcom_disconnect(self, user_id: str) -> dict[str, Any]:
+        self._dexcom.pop(user_id, None)
         return {"status": "disconnected"}
 
-    def dexcom_current(self) -> dict[str, Any]:
-        record = self._require_dexcom()
+    def dexcom_current(self, user_id: str) -> dict[str, Any]:
+        record = self._require_dexcom(user_id)
         return record.readings[-1]
 
-    def dexcom_readings(self, hours: int) -> dict[str, Any]:
-        record = self._require_dexcom()
+    def dexcom_readings(self, user_id: str, hours: int) -> dict[str, Any]:
+        record = self._require_dexcom(user_id)
         readings = self._generate_dexcom_readings(hours)
         record.readings = readings
         summary = self._cgm_reports.summarize(
@@ -1049,14 +1056,14 @@ class WearablesCompatibilityService:
             "summary": asdict(summary) if summary else None,
         }
 
-    def dexcom_start_polling(self, interval: int) -> dict[str, Any]:
-        record = self._require_dexcom()
+    def dexcom_start_polling(self, user_id: str, interval: int) -> dict[str, Any]:
+        record = self._require_dexcom(user_id)
         record.polling = True
         record.polling_interval = interval
         return {"status": "polling", "interval": interval}
 
-    def dexcom_stop_polling(self) -> dict[str, Any]:
-        record = self._require_dexcom()
+    def dexcom_stop_polling(self, user_id: str) -> dict[str, Any]:
+        record = self._require_dexcom(user_id)
         record.polling = False
         return {"status": "stopped"}
 
@@ -1131,19 +1138,27 @@ class WearablesCompatibilityService:
             "user": terra_user.to_dict(),
         }
 
-    def terra_users(self) -> dict[str, Any]:
-        users = sorted(self._terra_users.values(), key=lambda item: item.created_at)
+    def terra_users(self, caller_id: str) -> dict[str, Any]:
+        users = sorted(
+            (item for item in self._terra_users.values() if item.reference_id == caller_id),
+            key=lambda item: item.created_at,
+        )
         return {"count": len(users), "users": [user.to_dict() for user in users]}
 
-    def terra_disconnect_user(self, user_id: str) -> dict[str, Any]:
-        self._terra_users.pop(user_id, None)
-        self._terra_webhooks.pop(user_id, None)
-        return {"status": "disconnected", "user_id": user_id}
+    def terra_disconnect_user(self, caller_id: str, terra_user_id: str) -> dict[str, Any]:
+        # Only the caller who owns the Terra connection (its ``reference_id``)
+        # may disconnect it; a foreign or missing id is refused identically.
+        record = self._terra_users.get(terra_user_id)
+        if record is None or record.reference_id != caller_id:
+            raise ValueError(f"Unknown Terra user: {terra_user_id}")
+        self._terra_users.pop(terra_user_id, None)
+        self._terra_webhooks.pop(terra_user_id, None)
+        return {"status": "disconnected", "user_id": terra_user_id}
 
     def terra_sleep(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
-        terra_user = self._require_terra_user(user_id)
+        terra_user = self._require_terra_user(caller_id, user_id)
         data = [
             self._terra_sleep_entry(terra_user, current_day)
             for current_day in self._terra_dates(start_date, end_date)
@@ -1151,9 +1166,9 @@ class WearablesCompatibilityService:
         return {"user_id": user_id, "data_type": "sleep", "count": len(data), "data": data}
 
     def terra_daily(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
-        terra_user = self._require_terra_user(user_id)
+        terra_user = self._require_terra_user(caller_id, user_id)
         data = [
             self._terra_daily_entry(terra_user, current_day)
             for current_day in self._terra_dates(start_date, end_date)
@@ -1161,9 +1176,9 @@ class WearablesCompatibilityService:
         return {"user_id": user_id, "data_type": "daily", "count": len(data), "data": data}
 
     def terra_activity(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
-        terra_user = self._require_terra_user(user_id)
+        terra_user = self._require_terra_user(caller_id, user_id)
         data = [
             self._terra_activity_entry(terra_user, current_day)
             for current_day in self._terra_dates(start_date, end_date)
@@ -1171,9 +1186,9 @@ class WearablesCompatibilityService:
         return {"user_id": user_id, "data_type": "activity", "count": len(data), "data": data}
 
     def terra_body(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
-        terra_user = self._require_terra_user(user_id)
+        terra_user = self._require_terra_user(caller_id, user_id)
         data = [
             self._terra_body_entry(terra_user, current_day)
             for current_day in self._terra_dates(start_date, end_date)
@@ -1181,9 +1196,9 @@ class WearablesCompatibilityService:
         return {"user_id": user_id, "data_type": "body", "count": len(data), "data": data}
 
     def terra_nutrition(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
-        terra_user = self._require_terra_user(user_id)
+        terra_user = self._require_terra_user(caller_id, user_id)
         data = [
             self._terra_nutrition_entry(terra_user, current_day)
             for current_day in self._terra_dates(start_date, end_date)
@@ -1191,13 +1206,13 @@ class WearablesCompatibilityService:
         return {"user_id": user_id, "data_type": "nutrition", "count": len(data), "data": data}
 
     def terra_comprehensive(
-        self, user_id: str, start_date: date, end_date: date | None = None
+        self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
     ) -> dict[str, Any]:
         end = end_date or start_date
-        sleep = self.terra_sleep(user_id, start_date, end)
-        daily = self.terra_daily(user_id, start_date, end)
-        activity = self.terra_activity(user_id, start_date, end)
-        body = self.terra_body(user_id, start_date, end)
+        sleep = self.terra_sleep(caller_id, user_id, start_date, end)
+        daily = self.terra_daily(caller_id, user_id, start_date, end)
+        activity = self.terra_activity(caller_id, user_id, start_date, end)
+        body = self.terra_body(caller_id, user_id, start_date, end)
         return {
             "user_id": user_id,
             "date_range": {"start": start_date.isoformat(), "end": end.isoformat()},
@@ -1564,9 +1579,11 @@ class WearablesCompatibilityService:
                 session.rr_values_ms.append(float(payload["hr_rr_ms"]))
             session.sample_count += 1
 
-    def _require_apple_session(self, session_id: str) -> AppleWatchSessionRecord:
+    def _require_apple_session(self, user_id: str, session_id: str) -> AppleWatchSessionRecord:
+        # A watch session belongs to the user who started it; a non-owner is
+        # refused as if it were missing so session ids cannot be probed.
         session = self._apple_sessions.get(session_id)
-        if session is None:
+        if session is None or session.user_id != user_id:
             raise ValueError(f"Session not found: {session_id}")
         return session
 
@@ -1583,13 +1600,14 @@ class WearablesCompatibilityService:
         fraction = (seed % 10_000) / 10_000.0
         return low + (high - low) * fraction
 
-    def _require_emotibit(self) -> EmotiBitRecord:
-        if self._emotibit is None or not self._emotibit.connected:
+    def _require_emotibit(self, user_id: str) -> EmotiBitRecord:
+        record = self._emotibit.get(user_id)
+        if record is None or not record.connected:
             raise ValueError("EmotiBit not connected")
-        return self._emotibit
+        return record
 
-    def _generate_emotibit_snapshot(self, force: bool = False) -> dict[str, Any]:
-        record = self._require_emotibit()
+    def _generate_emotibit_snapshot(self, user_id: str, force: bool = False) -> dict[str, Any]:
+        record = self._require_emotibit(user_id)
         if not force and not record.streaming and record.snapshots:
             return record.snapshots[-1]
 
@@ -1641,10 +1659,11 @@ class WearablesCompatibilityService:
         )
         return snapshot
 
-    def _require_dexcom(self) -> DexcomConnectionRecord:
-        if self._dexcom is None:
+    def _require_dexcom(self, user_id: str) -> DexcomConnectionRecord:
+        record = self._dexcom.get(user_id)
+        if record is None:
             raise ValueError("Dexcom not connected")
-        return self._dexcom
+        return record
 
     def _terra_validate_provider(self, provider: str) -> str:
         normalized = provider.strip().replace(" ", "_").upper()
@@ -1654,10 +1673,13 @@ class WearablesCompatibilityService:
             raise ValueError(f"Unsupported Terra provider: {provider}")
         return normalized
 
-    def _require_terra_user(self, user_id: str) -> TerraUserRecord:
-        user = self._terra_users.get(user_id)
-        if user is None:
-            raise ValueError(f"Unknown Terra user: {user_id}")
+    def _require_terra_user(self, caller_id: str, terra_user_id: str) -> TerraUserRecord:
+        # A Terra connection's data is confined to the caller who owns it (its
+        # ``reference_id``); a foreign or unknown id is refused identically so a
+        # Terra user id cannot be probed for existence across accounts.
+        user = self._terra_users.get(terra_user_id)
+        if user is None or user.reference_id != caller_id:
+            raise ValueError(f"Unknown Terra user: {terra_user_id}")
         return user
 
     def _terra_dates(self, start_date: date, end_date: date | None) -> list[date]:

@@ -274,7 +274,10 @@ def test_terra_routes_support_widget_connections_data_and_webhooks(client):
                     "user": {
                         "user_id": "terra_webhook_user",
                         "provider": "GARMIN",
-                        "reference_id": "terra_hook_ref",
+                        # reference_id is the owning Fluctara account (the caller
+                        # here); a Terra connection is disconnected only by its
+                        # owner, so this must match the bearer-token subject.
+                        "reference_id": "test_user",
                         "scopes": ["daily", "sleep"],
                     },
                 }
