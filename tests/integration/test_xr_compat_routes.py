@@ -153,9 +153,14 @@ class TestXRSessionErrorPaths:
         assert r.status_code == 404
 
     def test_eye_tracking_analysis_empty(self, client: TestClient) -> None:
-        # Sessions exist via the lifecycle test, but analysis on a fresh
-        # session id returns the empty branch
-        r = client.get("/api/v3/xr/eye-tracking/no_records_session/analysis")
+        # A freshly started session with no recorded fixations returns the
+        # empty-analysis branch. Analysis now requires an owned session, so a
+        # made-up session id is an indistinguishable 404 (see the authz suite);
+        # the empty branch is exercised against a real session the caller owns.
+        sid = client.post(
+            "/api/v3/xr/session/start", json={"environment": "cosmic_drift"}
+        ).json()["session_id"]
+        r = client.get(f"/api/v3/xr/eye-tracking/{sid}/analysis")
         assert r.status_code == 200
         body = r.json()
         assert body["fixation_count"] == 0

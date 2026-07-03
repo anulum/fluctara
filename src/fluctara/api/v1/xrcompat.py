@@ -9,6 +9,24 @@
 
 Thin in-memory layer over the existing FLUCTARA immersive substrate. Routes
 match the standalone exact contract.
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v3/xr/*`` route sits behind the global authentication middleware,
+so ``request.state.user_id`` is always populated. An **XR session is a private,
+single-user resource**: the account that starts it owns it (the ``user_id`` is
+stamped on the session record), and only that account may end it, configure its
+spatial audio, add audio sources, or record and read its eye-tracking (a
+biometric stream). Ownership is checked directly against the inline ``user_id``
+via :func:`_owned_session`; a session the caller does not own — like one that
+does not exist — returns an indistinguishable 404, so the surface never
+confirms another user's session or discloses its owner. Eye-tracking is keyed
+by session id and inherits the session's ownership.
+
+Social rooms are, by contrast, an **intentionally shared** primitive: any
+authenticated account may create a room and any account holding the opaque
+``room_id`` may join it (that is the feature). ``/environments`` and
+``/status`` are static reference / aggregate data.
 """
 
 from __future__ import annotations
@@ -66,6 +84,19 @@ class EyeTrackingRecordRequest(BaseModel):
     fixations: list[dict[str, Any]] = Field(default_factory=list)
 
 
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's session or raise an indistinguishable 404.
+
+    A missing session and another user's session yield the same 404, so the
+    surface never confirms the existence of a session the caller does not own.
+    Must be called with ``_LOCK`` held.
+    """
+    session = _sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
 @router.get("/status")
 def xr_status() -> dict[str, Any]:
     with _LOCK:
@@ -115,22 +146,25 @@ def start_xr_session(
 
 
 @router.post("/session/{session_id}/end")
-def end_xr_session(session_id: str) -> dict[str, Any]:
+def end_xr_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["ended_at"] = time.time()
         session["duration_seconds"] = session["ended_at"] - session["started_at"]
     return session
 
 
 @router.post("/session/{session_id}/spatial-audio")
-def configure_spatial_audio(session_id: str, request: SpatialAudioRequest) -> dict[str, Any]:
+def configure_spatial_audio(
+    session_id: str,
+    request: SpatialAudioRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["spatial_position"] = {
             "azimuth": request.azimuth,
             "elevation": request.elevation,
@@ -140,11 +174,13 @@ def configure_spatial_audio(session_id: str, request: SpatialAudioRequest) -> di
 
 
 @router.post("/session/{session_id}/audio-source")
-def add_audio_source(session_id: str, request: AudioSourceRequest) -> dict[str, Any]:
+def add_audio_source(
+    session_id: str,
+    request: AudioSourceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         source = request.model_dump()
         source["source_id"] = f"src_{uuid.uuid4().hex[:8]}"
         session["audio_sources"].append(source)
@@ -186,20 +222,27 @@ def join_social_room(
 
 
 @router.post("/eye-tracking/record")
-def record_eye_tracking(request: EyeTrackingRecordRequest) -> dict[str, Any]:
+def record_eye_tracking(
+    request: EyeTrackingRecordRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        if request.session_id not in _sessions:
-            raise HTTPException(404, "Session not found")
+        _owned_session(request.session_id, user_id)
         records = _eye_records.setdefault(request.session_id, [])
         for fixation in request.fixations:
             records.append({"timestamp": time.time(), **fixation})
-    return {"recorded": len(request.fixations), "total": len(_eye_records[request.session_id])}
+        total = len(records)
+    return {"recorded": len(request.fixations), "total": total}
 
 
 @router.get("/eye-tracking/{session_id}/analysis")
-def analyze_eye_tracking(session_id: str) -> dict[str, Any]:
+def analyze_eye_tracking(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        records = _eye_records.get(session_id, [])
+        _owned_session(session_id, user_id)
+        records = list(_eye_records.get(session_id, []))
     if not records:
         return {"session_id": session_id, "fixation_count": 0, "average_duration_ms": 0.0}
     durations = [float(r.get("duration_ms", 200.0)) for r in records]

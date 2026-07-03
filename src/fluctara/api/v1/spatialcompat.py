@@ -10,6 +10,21 @@
 These routes back the standalone /api/v3/spatial/* contract using FLUCTARA's
 existing immersive engine substrate where possible, with a thin in-memory
 scene cache for the standalone scene-id workflow.
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v3/spatial/*`` route sits behind the global authentication
+middleware, so ``request.state.user_id`` is always populated. A **scene is a
+per-caller resource**: the account that creates it owns it, recorded in the
+module-level ``_scene_owner`` side map (kept off the scene record so the wire
+shape — which the standalone contract fixes — is unchanged). Only the owner may
+read a scene or advance its animation; a scene the caller does not own — like
+one that does not exist — returns an indistinguishable 404. The scene holds only
+client-supplied rendering parameters (geometry, palette, animation frame), not
+sensitive data, so the exposure is limited to cross-caller config disclosure and
+frame-counter tampering — but the ownership boundary is enforced regardless.
+``/geometry`` and ``/palettes`` and ``/status`` are static reference / aggregate
+data.
 """
 
 from __future__ import annotations
@@ -18,8 +33,10 @@ import uuid
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/spatial", tags=["spatial"])
 
@@ -43,6 +60,22 @@ _PALETTES: dict[str, list[str]] = {
 
 _SCENES_LOCK = RLock()
 _SCENES: dict[str, dict[str, Any]] = {}
+# scene_id -> owning account (request.state.user_id). Held beside the cache so
+# the serialised scene record stays wire-identical to the standalone contract.
+_scene_owner: dict[str, str] = {}
+
+
+def _owned_scene(scene_id: str, owner: str) -> dict[str, Any]:
+    """Return the caller's scene or raise an indistinguishable 404.
+
+    A missing scene and another caller's scene yield the same 404, so the
+    surface never confirms the existence of a scene the caller does not own.
+    Must be called with ``_SCENES_LOCK`` held.
+    """
+    scene = _SCENES.get(scene_id)
+    if scene is None or _scene_owner.get(scene_id) != owner:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    return scene
 
 
 class SpatialSceneRequest(BaseModel):
@@ -76,7 +109,10 @@ def spatial_status() -> dict[str, Any]:
 
 
 @router.post("/scene/create")
-def create_spatial_scene(request: SpatialSceneRequest) -> dict[str, Any]:
+def create_spatial_scene(
+    request: SpatialSceneRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if request.geometry not in _GEOMETRY_TYPES:
         raise HTTPException(status_code=400, detail=f"Unknown geometry: {request.geometry}")
     if request.color_palette not in _PALETTES:
@@ -94,24 +130,27 @@ def create_spatial_scene(request: SpatialSceneRequest) -> dict[str, Any]:
     }
     with _SCENES_LOCK:
         _SCENES[scene_id] = scene
+        _scene_owner[scene_id] = user_id
     return scene
 
 
 @router.get("/scene/{scene_id}")
-def get_scene_data(scene_id: str) -> dict[str, Any]:
+def get_scene_data(
+    scene_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _SCENES_LOCK:
-        scene = _SCENES.get(scene_id)
-    if scene is None:
-        raise HTTPException(status_code=404, detail="Scene not found")
-    return scene
+        return _owned_scene(scene_id, user_id)
 
 
 @router.post("/scene/{scene_id}/animate")
-def animate_scene(scene_id: str, request: AnimationRequest) -> dict[str, Any]:
+def animate_scene(
+    scene_id: str,
+    request: AnimationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _SCENES_LOCK:
-        scene = _SCENES.get(scene_id)
-        if scene is None:
-            raise HTTPException(status_code=404, detail="Scene not found")
+        scene = _owned_scene(scene_id, user_id)
         scene["frame"] = int(scene["frame"]) + 1
         scene["elapsed_seconds"] = float(scene["elapsed_seconds"]) + request.delta_time
         return {

@@ -10,6 +10,25 @@
 Thin in-memory layer that records pose, hand, eye, and biometric streams
 for visualization. The compat layer matches the standalone exact contract;
 WebSocket streaming is left to the existing FLUCTARA WS infrastructure.
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v3/webxr/*`` route sits behind the global authentication
+middleware, so ``request.state.user_id`` is always populated. A **WebXR session
+is a private, single-user resource**: the account that creates it owns it (the
+``user_id`` is stamped on the session record), and only that account may start,
+stop, read, delete it, record its pose / hand / eye / biometric streams, or read
+its visualisation. Those streams include biometrics (heart rate, HRV) and gaze,
+so cross-user access would be a disclosure and a tamper vector. Ownership is
+checked directly against the inline ``user_id`` via :func:`_owned_session`; a
+session the caller does not own — like one that does not exist — returns an
+indistinguishable 404, so the surface never confirms another user's session or
+discloses its owner or biometric counters.
+
+Rooms are, by contrast, an **intentionally shared** primitive: any authenticated
+account may create a room and any account holding the opaque ``room_id`` may
+join, leave, or read it (that is the feature). ``/environments`` and ``/status``
+are static reference / aggregate data.
 """
 
 from __future__ import annotations
@@ -82,6 +101,19 @@ class WebXRRoomLeaveRequest(BaseModel):
     room_id: str
 
 
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's session or raise an indistinguishable 404.
+
+    A missing session and another user's session yield the same 404, so the
+    surface never confirms the existence of a session the caller does not own.
+    Must be called with ``_LOCK`` held.
+    """
+    session = _sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
 def _new_session(user_id: str, environment: str, mode: str) -> dict[str, Any]:
     session_id = f"wxs_{uuid.uuid4().hex[:10]}"
     return {
@@ -131,21 +163,23 @@ def create_webxr_session(
 
 
 @router.post("/session/{session_id}/start")
-def start_webxr_session(session_id: str) -> dict[str, Any]:
+def start_webxr_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["started_at"] = time.time()
     return session
 
 
 @router.post("/session/{session_id}/stop")
-def stop_webxr_session(session_id: str) -> dict[str, Any]:
+def stop_webxr_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["stopped_at"] = time.time()
         if session["started_at"] is not None:
             session["duration_seconds"] = session["stopped_at"] - session["started_at"]
@@ -153,59 +187,70 @@ def stop_webxr_session(session_id: str) -> dict[str, Any]:
 
 
 @router.get("/session/{session_id}")
-def get_webxr_session(session_id: str) -> dict[str, Any]:
+def get_webxr_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-    if session is None:
-        raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
     return session
 
 
 @router.delete("/session/{session_id}")
-def delete_webxr_session(session_id: str) -> dict[str, Any]:
+def delete_webxr_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.pop(session_id, None)
-    if session is None:
-        raise HTTPException(404, "Session not found")
+        _owned_session(session_id, user_id)
+        _sessions.pop(session_id, None)
     return {"deleted": True, "session_id": session_id}
 
 
 @router.post("/session/{session_id}/pose")
-def record_pose(session_id: str, sample: PoseSample) -> dict[str, Any]:
+def record_pose(
+    session_id: str,
+    sample: PoseSample,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["pose_samples"] = int(session["pose_samples"]) + 1
     return {"recorded": True, "total_pose_samples": session["pose_samples"]}
 
 
 @router.post("/session/{session_id}/hand")
-def record_hand(session_id: str, sample: HandSample) -> dict[str, Any]:
+def record_hand(
+    session_id: str,
+    sample: HandSample,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["hand_samples"] = int(session["hand_samples"]) + 1
     return {"recorded": True, "hand": sample.hand, "total_hand_samples": session["hand_samples"]}
 
 
 @router.post("/session/{session_id}/eye")
-def record_eye(session_id: str, sample: EyeSample) -> dict[str, Any]:
+def record_eye(
+    session_id: str,
+    sample: EyeSample,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["eye_samples"] = int(session["eye_samples"]) + 1
     return {"recorded": True, "total_eye_samples": session["eye_samples"]}
 
 
 @router.post("/session/{session_id}/biometrics")
-def record_biometrics(session_id: str, sample: BiometricSample) -> dict[str, Any]:
+def record_biometrics(
+    session_id: str,
+    sample: BiometricSample,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         session["biometric_samples"] = int(session["biometric_samples"]) + 1
     return {
         "recorded": True,
@@ -214,11 +259,12 @@ def record_biometrics(session_id: str, sample: BiometricSample) -> dict[str, Any
 
 
 @router.get("/session/{session_id}/visualization")
-def get_session_visualization(session_id: str) -> dict[str, Any]:
+def get_session_visualization(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
         return {
             "session_id": session_id,
             "environment": session["environment"],
