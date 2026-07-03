@@ -5,7 +5,18 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Research Export Compatibility
-"""Standalone-compatible research export service."""
+"""Standalone-compatible research export service.
+
+**Authorisation (lead first):**
+- The service holds per-account state — a consent store, an audit log and a
+  pseudonym mapping. It is resolved per authenticated account through
+  `get_research_export_compat_service(user_id)`, which hands each account a
+  private instance, so no account can read, withdraw or enumerate another
+  account's consent records or read another account's audit trail. The
+  standalone origin was single-tenant, so this isolation restores no lost
+  cross-account behaviour — `participant_id` and `study_id` are the
+  researcher's own free-text data, not the caller's identity.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from fluctara.clinicalvalidation.export import BIDSMetadata
@@ -963,11 +975,27 @@ class ResearchExportCompatibilityService:
         )
 
 
-_service: ResearchExportCompatibilityService | None = None
+_SYSTEM_KEY = "__system__"
+_SERVICE_REGISTRY_LOCK = Lock()
+_services: dict[str, ResearchExportCompatibilityService] = {}
 
 
-def get_research_export_compat_service() -> ResearchExportCompatibilityService:
-    global _service
-    if _service is None:
-        _service = ResearchExportCompatibilityService()
-    return _service
+def get_research_export_compat_service(
+    user_id: str | None = None,
+) -> ResearchExportCompatibilityService:
+    """Return the export service isolated to one account.
+
+    Each authenticated account owns a private service instance — its own
+    consent store, audit log and pseudonym mapping — so no account can read,
+    mutate or enumerate another account's consent records or read another
+    account's audit trail. ``user_id=None`` selects the shared internal
+    service for non-request callers (the static reference lookups carry no
+    per-user state).
+    """
+    key = user_id if user_id is not None else _SYSTEM_KEY
+    with _SERVICE_REGISTRY_LOCK:
+        service = _services.get(key)
+        if service is None:
+            service = ResearchExportCompatibilityService()
+            _services[key] = service
+        return service

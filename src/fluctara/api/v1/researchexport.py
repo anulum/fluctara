@@ -5,16 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Research Export Compatibility
-"""Standalone-compatible research export routes."""
+"""Standalone-compatible research export routes.
+
+**Authorisation (lead first):**
+- Every stateful route resolves the export service for the calling account
+  via `get_research_export_compat_service(user_id)`, so consent records,
+  the audit log and the pseudonym mapping are private to each account. One
+  account can no longer read, check, withdraw or enumerate another
+  account's consent records, nor read another account's audit trail; an
+  export is audited under the account that performed it. The static
+  reference routes (`formats`, `data-types`, `deidentification-levels`)
+  carry no per-user state and are guarded by bearer authentication alone.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.research_export_compat import (
     DataType,
     DeidentificationLevel,
@@ -81,8 +93,11 @@ def list_deidentification_levels() -> dict[str, Any]:
 
 
 @router.post("/export")
-def export_data(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    service = get_research_export_compat_service()
+def export_data(
+    payload: dict[str, Any] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    service = get_research_export_compat_service(user_id)
     try:
         request = _parse_export_payload(payload)
         config = ExportConfig(
@@ -100,17 +115,23 @@ def export_data(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc}") from exc
-    return service.export_data(config, request.data)
+    return service.export_data(config, request.data, user_id=user_id)
 
 
 @router.get("/audit-log")
-def get_audit_log(limit: int = Query(default=100, ge=1, le=1000)) -> dict[str, Any]:
-    return {"entries": get_research_export_compat_service().get_audit_log(limit)}
+def get_audit_log(
+    limit: int = Query(default=100, ge=1, le=1000),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return {"entries": get_research_export_compat_service(user_id).get_audit_log(limit)}
 
 
 @router.post("/consent/record")
-def record_consent(request: ConsentRequest) -> dict[str, Any]:
-    service = get_research_export_compat_service()
+def record_consent(
+    request: ConsentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    service = get_research_export_compat_service(user_id)
     consent = service.record_consent(
         participant_id=request.participant_id,
         study_id=request.study_id,
@@ -122,8 +143,11 @@ def record_consent(request: ConsentRequest) -> dict[str, Any]:
 
 
 @router.post("/consent/withdraw")
-def withdraw_consent(request: ConsentWithdrawRequest) -> dict[str, Any]:
-    service = get_research_export_compat_service()
+def withdraw_consent(
+    request: ConsentWithdrawRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    service = get_research_export_compat_service(user_id)
     consent = service.withdraw_consent(
         participant_id=request.participant_id,
         study_id=request.study_id,
@@ -139,8 +163,9 @@ def check_consent(
     participant_id: str,
     study_id: str,
     consent_type: str | None = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    service = get_research_export_compat_service()
+    service = get_research_export_compat_service(user_id)
     has_valid_consent, consent = service.consent_manager.check_consent(
         participant_id,
         study_id,
@@ -156,8 +181,9 @@ def check_consent(
 def get_consented_participants(
     study_id: str,
     consent_type: str | None = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    service = get_research_export_compat_service()
+    service = get_research_export_compat_service(user_id)
     participants = service.consent_manager.get_consented_participants(
         study_id,
         consent_type,

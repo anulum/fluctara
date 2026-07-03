@@ -14,7 +14,13 @@ from pathlib import Path
 
 import pytest
 
+import fluctara.clinicalvalidation.research_export_compat as export_module
 from fluctara.clinicalvalidation.research_export_compat import _default_hmac_key
+
+
+@pytest.fixture(autouse=True)
+def _reset_export_services() -> None:
+    export_module._services.clear()
 
 
 def test_research_export_lists_and_consent_flow(client):
@@ -211,6 +217,15 @@ def test_research_export_json_bids_and_audit_flow(client):
     assert entries
     assert entries[-1]["action"] == "export_data"
     assert entries[-1]["export_format"] == "bids"
+
+
+def test_export_rejects_invalid_format(client):
+    response = client.post(
+        "/api/v2/research-export/export",
+        json={"format": "xml", "data": {}},
+    )
+    assert response.status_code == 400
+    assert "Invalid parameter" in response.json()["detail"]
 
 
 def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -> None:
