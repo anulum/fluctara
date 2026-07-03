@@ -95,7 +95,10 @@ class ValidateHRVRequest(BaseModel):
 
 
 _LOCK = RLock()
-_studies: dict[str, dict[str, Any]] = {}
+# A study id is chosen by the caller, so the registry is keyed by (creator, id):
+# two investigators may each register their own "STUDY001" without colliding, and
+# no caller can squat another's study id or probe which ids exist across tenants.
+_studies: dict[tuple[str, str], dict[str, Any]] = {}
 _consents: dict[tuple[str, str], dict[str, Any]] = {}
 
 
@@ -177,11 +180,15 @@ def _validate_hrv(rr_intervals: list[int], min_duration: int) -> dict[str, Any]:
 
 
 @router.post("/studies/create")
-def create_study(request: StudyRequest) -> dict[str, Any]:
+def create_study(
+    request: StudyRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    key = (user_id, request.study_id)
     with _LOCK:
-        if request.study_id in _studies:
+        if key in _studies:
             raise HTTPException(400, "Study already exists")
-        _studies[request.study_id] = {
+        _studies[key] = {
             "study_id": request.study_id,
             "title": request.title,
             "principal_investigator": request.principal_investigator,

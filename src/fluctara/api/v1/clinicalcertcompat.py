@@ -29,8 +29,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/clinical-cert", tags=["clinical-cert"])
 
@@ -173,10 +175,26 @@ class AdverseEventRequest(BaseModel):
 _LOCK = RLock()
 _submissions: dict[str, dict[str, Any]] = {}
 _trials: dict[str, dict[str, Any]] = {}
+# A trial / submission belongs to whoever created it. Ported from the single-user
+# standalone, this surface had no owner concept, so any authenticated caller who
+# learned a trial id could read its metrics and tamper with its enrolment and
+# adverse-event counters. The side tables below confine each record to its creator
+# without altering the wire response.
+_trial_owners: dict[str, str] = {}
+_submission_owners: dict[str, str] = {}
 
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _owned_trial(trial_id: str, user_id: str) -> dict[str, Any] | None:
+    # Caller must hold _LOCK. A trial owned by another investigator is reported as
+    # absent (identical to a missing id) so trial ids cannot be probed.
+    trial = _trials.get(trial_id)
+    if trial is None or _trial_owners.get(trial_id) != user_id:
+        return None
+    return trial
 
 
 def _parse_region(value: str) -> RegulatoryRegion:
@@ -254,7 +272,10 @@ def get_compliance_gap_analysis(region: str) -> dict[str, Any]:
 
 
 @router.post("/regulatory/submission")
-def create_submission(request: SubmissionRequest) -> dict[str, Any]:
+def create_submission(
+    request: SubmissionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     reg = _parse_region(request.region)
     try:
         device_class = DeviceClass(request.device_class)
@@ -272,6 +293,7 @@ def create_submission(request: SubmissionRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _submissions[submission_id] = submission
+        _submission_owners[submission_id] = user_id
     return submission
 
 
@@ -286,7 +308,10 @@ def get_trial_templates() -> dict[str, Any]:
 
 
 @router.post("/trials")
-def create_trial(request: TrialCreateRequest) -> dict[str, Any]:
+def create_trial(
+    request: TrialCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if request.template not in _TRIAL_TEMPLATES:
         raise HTTPException(400, f"Unknown template: {request.template}")
     template = _TRIAL_TEMPLATES[request.template]
@@ -306,13 +331,17 @@ def create_trial(request: TrialCreateRequest) -> dict[str, Any]:
     }
     with _LOCK:
         _trials[trial_id] = trial
+        _trial_owners[trial_id] = user_id
     return trial
 
 
 @router.get("/trials/{trial_id}/metrics")
-def get_trial_metrics(trial_id: str) -> dict[str, Any]:
+def get_trial_metrics(
+    trial_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        trial = _trials.get(trial_id)
+        trial = _owned_trial(trial_id, user_id)
     if trial is None:
         raise HTTPException(404, "Trial not found")
     enrollment_rate = (
@@ -331,9 +360,13 @@ def get_trial_metrics(trial_id: str) -> dict[str, Any]:
 
 
 @router.post("/trials/{trial_id}/enroll")
-def enroll_trial_participant(trial_id: str, request: EnrollmentRequest) -> dict[str, Any]:
+def enroll_trial_participant(
+    trial_id: str,
+    request: EnrollmentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        trial = _trials.get(trial_id)
+        trial = _owned_trial(trial_id, user_id)
         if trial is None:
             raise HTTPException(400, "Trial not found")
         if trial["enrollment"] >= trial["target_enrollment"]:
@@ -350,9 +383,13 @@ def enroll_trial_participant(trial_id: str, request: EnrollmentRequest) -> dict[
 
 
 @router.post("/trials/{trial_id}/adverse-event")
-def report_adverse_event(trial_id: str, request: AdverseEventRequest) -> dict[str, Any]:
+def report_adverse_event(
+    trial_id: str,
+    request: AdverseEventRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        trial = _trials.get(trial_id)
+        trial = _owned_trial(trial_id, user_id)
         if trial is None:
             raise HTTPException(404, "Trial not found")
         trial["adverse_events"] += 1
@@ -411,10 +448,10 @@ def calculate_reimbursement(
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        submission_count = len(_submissions)
-        trial_count = len(_trials)
+        submission_count = sum(1 for owner in _submission_owners.values() if owner == user_id)
+        trial_count = sum(1 for owner in _trial_owners.values() if owner == user_id)
     return {
         "phase": 23,
         "name": "Clinical Certification",

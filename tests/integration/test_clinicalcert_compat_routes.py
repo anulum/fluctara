@@ -28,6 +28,8 @@ def client() -> TestClient:
 def reset_state() -> None:
     cc_module._submissions.clear()
     cc_module._trials.clear()
+    cc_module._trial_owners.clear()
+    cc_module._submission_owners.clear()
 
 
 class TestRoadmapRegulatory:
