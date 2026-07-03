@@ -504,6 +504,17 @@ def _require_session(session_id: str) -> dict[str, Any]:
     return session
 
 
+def _require_owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    # A therapy session belongs to exactly one user (its `user_id`, bound at
+    # start). A non-owner is refused with 404 — identical to a missing session —
+    # so session ids cannot be probed and the conversation, crisis level, and
+    # emotional trajectory (mental-health data) stay confidential to the owner.
+    session = _require_session(session_id)
+    if session["user_id"] != user_id:
+        raise HTTPException(404, f"Session {session_id} not found")
+    return session
+
+
 def _new_session(user_id: str, framework: TherapyFrameworkEnum) -> dict[str, Any]:
     session_id = _new_session_id()
     initial = {
@@ -634,9 +645,13 @@ def start_therapy_session(
 
 
 @router.post("/session/{session_id}/message")
-def send_therapy_message(session_id: str, request: SendMessageRequest) -> dict[str, Any]:
+def send_therapy_message(
+    session_id: str,
+    request: SendMessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _require_session(session_id)
+        session = _require_owned_session(session_id, user_id)
         if session["ended_at"] is not None:
             raise HTTPException(400, "Session has ended")
         tone = _heuristic_emotional_tone(request.message)
@@ -674,9 +689,13 @@ def send_therapy_message(session_id: str, request: SendMessageRequest) -> dict[s
 
 
 @router.post("/session/{session_id}/end")
-def end_therapy_session(session_id: str, request: EndSessionRequest) -> dict[str, Any]:
+def end_therapy_session(
+    session_id: str,
+    request: EndSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _require_session(session_id)
+        session = _require_owned_session(session_id, user_id)
         if session["ended_at"] is not None:
             raise HTTPException(400, "Session already ended")
         session["ended_at"] = _now_iso()
@@ -692,20 +711,24 @@ def end_therapy_session(session_id: str, request: EndSessionRequest) -> dict[str
 
 
 @router.get("/session/{session_id}")
-def get_therapy_session(session_id: str) -> dict[str, Any]:
+def get_therapy_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _require_session(session_id)
+        session = _require_owned_session(session_id, user_id)
         return _basic_session_view(session)
 
 
 @router.get("/session/{session_id}/messages")
 def get_session_messages(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     with _LOCK:
-        session = _require_session(session_id)
+        session = _require_owned_session(session_id, user_id)
         slice_msgs = session["messages"][offset : offset + limit]
         serialised = [_serialise_message(m) for m in slice_msgs]
     return {
