@@ -130,6 +130,22 @@ class TestKeys:
         assert r.status_code == 404
 
 
+class TestCatalogueInternals:
+    def test_guess_category_without_tags_falls_back_to_path(self) -> None:
+        # No tags → the path-shape fallback (all real routes carry tags, so
+        # this arc is otherwise unreached).
+        assert dev_module._guess_category("/api/v1/sessions", []) == "Sessions"
+        assert dev_module._guess_category("/health", []) == "Health"
+        assert dev_module._guess_category("/", []) == "General"
+
+    def test_catalogue_is_cached_after_first_build(self) -> None:
+        first = dev_module._catalogue()
+        # Second call must hit the populated cache, not rebuild.
+        second = dev_module._catalogue()
+        assert first == second
+        assert dev_module._catalogue_cache is not None
+
+
 class TestTiers:
     def test_tiers_shape(self, client: TestClient) -> None:
         body = client.get("/api/v3/developer/tiers").json()

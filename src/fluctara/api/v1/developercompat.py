@@ -11,7 +11,17 @@ Mirrors the contract surface of CCW Standalone `add_tier3_endpoints.py`
 developer portal section — API catalogue, key creation/list/revoke/
 usage, and tier limits.
 
-**Caveats (lead first):**
+**Authorisation (lead first):**
+- The key store is per-caller: every key records the ``owner`` (the
+  authenticated ``request.state.user_id`` — this surface is behind the
+  global ``AuthMiddleware``, not in ``EXEMPT_PREFIXES``). List returns
+  only the caller's keys; revoke and usage resolve a key only when the
+  caller owns it (a foreign or unknown ``key_id`` is a 404, so key
+  existence is never disclosed across tenants). The ``owner`` field is
+  stored inline on the record and never serialised into any response,
+  so the wire shape is unchanged.
+
+**Caveats:**
 - Closed-form stubs only — there is NO real key authentication, NO
   real rate-limiting enforcement, NO real catalogue introspection.
 - "Created" keys are random hex strings stored in-memory; they are
@@ -31,7 +41,7 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
@@ -214,16 +224,18 @@ def dev_catalogue() -> dict[str, Any]:
 
 
 @router.post("/keys")
-def dev_create_key(request: CreateKeyRequest) -> dict[str, Any]:
+def dev_create_key(request: CreateKeyRequest, http_request: Request) -> dict[str, Any]:
     if request.tier not in _TIER_LIMITS:
         raise HTTPException(
             400,
             f"Invalid tier: {request.tier}. Valid: {sorted(_TIER_LIMITS.keys())}",
         )
+    owner: str = http_request.state.user_id
     raw_key = f"sk_{secrets.token_hex(16)}"
     key_id = f"key_{secrets.token_hex(8)}"
     record = {
         "key_id": key_id,
+        "owner": owner,
         "name": request.name,
         "tier": request.tier,
         "scopes": _TIER_LIMITS[request.tier]["scopes"],
@@ -247,7 +259,8 @@ def dev_create_key(request: CreateKeyRequest) -> dict[str, Any]:
 
 
 @router.get("/keys")
-def dev_list_keys() -> dict[str, Any]:
+def dev_list_keys(http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         keys = [
             {
@@ -259,24 +272,28 @@ def dev_list_keys() -> dict[str, Any]:
                 "revoked": k["revoked"],
             }
             for k in _keys.values()
+            if k["owner"] == owner
         ]
     return {"keys": keys}
 
 
 @router.post("/keys/revoke")
-def dev_revoke_key(request: RevokeKeyRequest) -> dict[str, Any]:
+def dev_revoke_key(request: RevokeKeyRequest, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        if request.key_id not in _keys:
+        record = _keys.get(request.key_id)
+        if record is None or record["owner"] != owner:
             raise HTTPException(404, "Key not found")
-        _keys[request.key_id]["revoked"] = True
+        record["revoked"] = True
     return {"status": "revoked", "key_id": request.key_id}
 
 
 @router.get("/keys/{key_id}/usage")
-def dev_key_usage(key_id: str) -> dict[str, Any]:
+def dev_key_usage(key_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         key = _keys.get(key_id)
-    if key is None:
+    if key is None or key["owner"] != owner:
         raise HTTPException(404, "Key not found")
     return {
         "key_id": key_id,
