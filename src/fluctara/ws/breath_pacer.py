@@ -37,6 +37,11 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
 
     engine = _get_engine()
 
+    # The engine is a single instance shared by every socket, so each call is
+    # scoped to the authenticated account: a session or resonance test is
+    # visible only to the user who created it, and a foreign or unknown id
+    # folds into the same idle / not-found / no-active-test result — nobody can
+    # read, tamper with or stop another user's session by its id.
     try:
         while True:
             msg = await ws.receive_json()
@@ -45,7 +50,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
             if action == "start":
                 pattern_id = msg.get("pattern_id", "coherence")
                 duration_min = msg.get("duration_min", 10)
-                session = engine.create_session(pattern_id, duration_min, user_id)
+                session = engine.create_session(pattern_id, duration_min, user_id, owner=user_id)
                 await ws.send_json(
                     {
                         "type": "started",
@@ -57,16 +62,16 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 )
 
             elif action == "phase":
-                phase = engine.get_phase(session_id)
+                phase = engine.get_phase(session_id, owner=user_id)
                 await ws.send_json({"type": "phase", **phase})
 
             elif action == "hrv":
                 rr_intervals = msg.get("rr_intervals_ms", [])
-                coherence = engine.add_hrv(session_id, rr_intervals)
+                coherence = engine.add_hrv(session_id, rr_intervals, owner=user_id)
                 await ws.send_json({"type": "coherence", "value": coherence})
 
             elif action == "stop":
-                summary = engine.stop_session(session_id)
+                summary = engine.stop_session(session_id, owner=user_id)
                 await ws.send_json({"type": "stopped", **summary})
 
             elif action == "patterns":
@@ -82,7 +87,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 )
 
             elif action == "resonance_start":
-                test = engine.start_resonance_test()
+                test = engine.start_resonance_test(owner=user_id)
                 await ws.send_json(
                     {
                         "type": "resonance_started",
@@ -94,12 +99,12 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
             elif action == "resonance_hrv":
                 test_id = msg.get("test_id", "")
                 rr_intervals = msg.get("rr_intervals_ms", [])
-                result = engine.add_resonance_hrv(test_id, rr_intervals)
+                result = engine.add_resonance_hrv(test_id, rr_intervals, owner=user_id)
                 await ws.send_json({"type": "resonance_hrv", **result})
 
             elif action == "resonance_advance":
                 test_id = msg.get("test_id", "")
-                result = engine.advance_resonance_test(test_id)
+                result = engine.advance_resonance_test(test_id, owner=user_id)
                 await ws.send_json({"type": "resonance_advance", **result})
 
             else:

@@ -237,6 +237,71 @@ class TestBreathPacerEngine:
         assert BreathPhase.HOLD_OUT == "hold_out"
 
 
+class TestBreathPacerOwnerScoping:
+    """The native engine is shared by every socket; an owner-scoped call must see
+    only its own session/test, and a foreign or unknown id folds into the same
+    empty result. A direct in-process caller (``owner=None``) stays unscoped so
+    the rest of the suite is unaffected."""
+
+    def setup_method(self):
+        self.engine = BreathPacerEngine()
+
+    def test_owner_scoped_session_visible_to_owner(self):
+        s = self.engine.create_session("coherence", owner="alice")
+        s.start_time = time.monotonic() - 1.0
+        assert self.engine.get_phase(s.session_id, owner="alice")["phase"] == "inhale"
+
+    def test_owner_scoped_session_hidden_from_foreign(self):
+        s = self.engine.create_session("coherence", owner="alice")
+        s.start_time = time.monotonic() - 1.0
+        # A foreign owner folds into the same idle result as an unknown id.
+        assert self.engine.get_phase(s.session_id, owner="mallory") == {
+            "phase": "idle",
+            "progress": 0.0,
+        }
+
+    def test_owner_scoped_session_visible_to_unscoped_caller(self):
+        # An unscoped call (owner=None, e.g. a direct in-process caller) sees an
+        # owned session — the opt-in scoping never tightens the direct API.
+        s = self.engine.create_session("coherence", owner="alice")
+        s.start_time = time.monotonic() - 1.0
+        assert self.engine.get_phase(s.session_id)["phase"] == "inhale"
+
+    def test_unowned_session_hidden_from_scoped_caller(self):
+        # A session created without an owner is not visible to a scoped caller —
+        # fail closed, so the socket never streams a session it did not create.
+        s = self.engine.create_session("coherence")
+        s.start_time = time.monotonic() - 1.0
+        assert self.engine.get_phase(s.session_id, owner="alice")["phase"] == "idle"
+
+    def test_add_hrv_owner_scoped(self):
+        s = self.engine.create_session("coherence", owner="alice")
+        rr = [800.0, 810.0, 805.0, 815.0, 800.0]
+        assert self.engine.add_hrv(s.session_id, rr, owner="alice") > 0.0
+        assert self.engine.add_hrv(s.session_id, rr, owner="mallory") == 0.0
+
+    def test_stop_session_owner_scoped(self):
+        s = self.engine.create_session("coherence", owner="alice")
+        assert self.engine.stop_session(s.session_id, owner="mallory") == {"error": "not found"}
+        stopped = self.engine.stop_session(s.session_id, owner="alice")
+        assert stopped["session_id"] == s.session_id
+
+    def test_resonance_test_owner_scoped(self):
+        test = self.engine.start_resonance_test(owner="alice")
+        rr = [800.0, 810.0, 805.0]
+        assert self.engine.add_resonance_hrv(test.test_id, rr, owner="mallory") == {
+            "error": "no active test"
+        }
+        assert "frequency" in self.engine.add_resonance_hrv(test.test_id, rr, owner="alice")
+
+    def test_advance_resonance_test_owner_scoped(self):
+        test = self.engine.start_resonance_test(owner="alice")
+        assert self.engine.advance_resonance_test(test.test_id, owner="mallory") == {
+            "error": "no active test"
+        }
+        assert self.engine.advance_resonance_test(test.test_id, owner="alice")["complete"] is False
+
+
 class TestBreathSessionLifecycle:
     """Exercise the create → poll phases → score HRV → stop chain end to end."""
 
