@@ -1980,7 +1980,7 @@ class TestEntrainmentMocked:
         eng = self._mock_eng()
         monkeypatch.setattr(
             "fluctara.api.v1.entrainment._get_or_create_engine",
-            lambda sid, pid="instant_calm": eng,
+            lambda uid, sid, pid="instant_calm": eng,
         )
         r = client.post("/api/v1/entrainment/start", json={"session_id": "s1"})
         assert r.status_code == 200
@@ -1988,14 +1988,14 @@ class TestEntrainmentMocked:
 
     def test_tick_session(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.post("/api/v1/entrainment/tick", json={"session_id": "s1", "dt_s": 1.0})
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_snapshot(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.get("/api/v1/entrainment/snapshot/s1")
         assert r.status_code == 200
         assert r.json()["snapshot"] is not None
@@ -2003,28 +2003,28 @@ class TestEntrainmentMocked:
     def test_snapshot_none(self, client, monkeypatch):
         eng = self._mock_eng()
         eng.snapshot.return_value = None
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.get("/api/v1/entrainment/snapshot/s1")
         assert r.status_code == 200
         assert r.json()["snapshot"] is None
 
     def test_target(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.get("/api/v1/entrainment/target/s1")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_pause(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.post("/api/v1/entrainment/pause/s1")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_resume(self, client, monkeypatch):
         eng = self._mock_eng()
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.post("/api/v1/entrainment/resume/s1")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
@@ -2033,8 +2033,8 @@ class TestEntrainmentMocked:
         from fluctara.api.v1 import entrainment as ent_mod
 
         eng = self._mock_eng()
-        ent_mod._sessions["s1"] = eng
-        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda sid: eng)
+        ent_mod._sessions["test_user"] = {"s1": eng}
+        monkeypatch.setattr("fluctara.api.v1.entrainment._get_engine", lambda uid, sid: eng)
         r = client.post("/api/v1/entrainment/stop/s1")
         assert r.status_code == 200
         assert r.json()["state"] == "stopped"
