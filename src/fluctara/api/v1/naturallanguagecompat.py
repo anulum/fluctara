@@ -23,8 +23,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v2/natural-language", tags=["natural-language"])
 
@@ -78,7 +80,12 @@ class StructuredProtocolRequest(BaseModel):
 
 
 _LOCK = RLock()
-_conversations: dict[str, list[dict[str, Any]]] = {}
+# Owner-namespaced conversation store: user_id -> session_id -> messages. Keyed by
+# the authenticated caller so one account cannot read, enumerate, or clear another
+# account's natural-language conversation history (which carries their free-text
+# wellness prompts). A session_id belonging to another user is indistinguishable
+# from a missing one within the caller's own namespace.
+_conversations: dict[str, dict[str, list[dict[str, Any]]]] = {}
 
 
 def _detect_intent(text: str) -> NLIntent:
@@ -103,9 +110,9 @@ def _detect_goal(text: str) -> str | None:
 
 
 @router.get("/status")
-def get_nl_status() -> dict[str, Any]:
+def get_nl_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        conversation_count = len(_conversations)
+        conversation_count = len(_conversations.get(user_id, {}))
     return {
         "service": "natural-language",
         "status": "operational",
@@ -116,7 +123,9 @@ def get_nl_status() -> dict[str, Any]:
 
 
 @router.post("/process")
-def process_natural_language(request: NLProcessRequest) -> dict[str, Any]:
+def process_natural_language(
+    request: NLProcessRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     intent = _detect_intent(request.text)
     goal = _detect_goal(request.text)
     entry = {
@@ -127,7 +136,7 @@ def process_natural_language(request: NLProcessRequest) -> dict[str, Any]:
         "timestamp": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _conversations.setdefault(request.session_id, []).append(entry)
+        _conversations.setdefault(user_id, {}).setdefault(request.session_id, []).append(entry)
     response_text = {
         NLIntent.START_SESSION: f"Starting a {goal or 'default'} session.",
         NLIntent.STOP_SESSION: "Session stopped.",
@@ -143,7 +152,9 @@ def process_natural_language(request: NLProcessRequest) -> dict[str, Any]:
         "timestamp": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _conversations[request.session_id].append(assistant_entry)
+        _conversations.setdefault(user_id, {}).setdefault(request.session_id, []).append(
+            assistant_entry
+        )
     return {
         "session_id": request.session_id,
         "intent": intent.value,
@@ -201,9 +212,11 @@ def get_protocol_from_structured(request: StructuredProtocolRequest) -> dict[str
 
 
 @router.get("/conversation/{session_id}")
-def get_conversation(session_id: str) -> dict[str, Any]:
+def get_conversation(
+    session_id: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        entries = list(_conversations.get(session_id, ()))
+        entries = list(_conversations.get(user_id, {}).get(session_id, ()))
     return {
         "session_id": session_id,
         "message_count": len(entries),
@@ -212,9 +225,11 @@ def get_conversation(session_id: str) -> dict[str, Any]:
 
 
 @router.delete("/conversation/{session_id}")
-def clear_conversation(session_id: str) -> dict[str, Any]:
+def clear_conversation(
+    session_id: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        removed = _conversations.pop(session_id, None)
+        removed = _conversations.get(user_id, {}).pop(session_id, None)
     return {
         "session_id": session_id,
         "cleared": removed is not None,
