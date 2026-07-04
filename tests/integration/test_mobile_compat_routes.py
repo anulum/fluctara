@@ -37,7 +37,7 @@ class TestPushToken:
         )
         assert r.status_code == 200
         assert r.json() == {"success": True}
-        assert mobile_module._push_tokens["dev_abc"] == "fcm_token_xyz"
+        assert mobile_module._push_tokens["test_user"]["dev_abc"] == "fcm_token_xyz"
 
     def test_update_push_token_overwrites(self, client: TestClient) -> None:
         client.post(
@@ -48,7 +48,7 @@ class TestPushToken:
             "/api/v3/mobile/device/dev_abc/push-token",
             json={"push_token": "second"},
         )
-        assert mobile_module._push_tokens["dev_abc"] == "second"
+        assert mobile_module._push_tokens["test_user"]["dev_abc"] == "second"
 
     def test_update_push_token_missing_field(self, client: TestClient) -> None:
         r = client.post("/api/v3/mobile/device/dev_abc/push-token", json={})
@@ -63,5 +63,5 @@ class TestPushToken:
             "/api/v3/mobile/device/dev_b/push-token",
             json={"push_token": "token_b"},
         )
-        assert mobile_module._push_tokens["dev_a"] == "token_a"
-        assert mobile_module._push_tokens["dev_b"] == "token_b"
+        assert mobile_module._push_tokens["test_user"]["dev_a"] == "token_a"
+        assert mobile_module._push_tokens["test_user"]["dev_b"] == "token_b"
