@@ -30,9 +30,10 @@ import os
 from threading import RLock
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
 
 router = APIRouter(prefix="/api/v3/scpn", tags=["scpn-bridge"])
@@ -71,15 +72,30 @@ class StateResponse(BaseModel):
 _LOCK = RLock()
 _N_LAYERS = 16
 _DEFAULT_PHASES = [round(2.0 * math.pi * i / _N_LAYERS, 6) for i in range(_N_LAYERS)]
-_state: dict[str, Any] = {
-    "dt": 0.01,
-    "field_pressure": 0.1,
-    "noise_amplitude": 0.05,
-    "step_count": 0,
-    "phases": list(_DEFAULT_PHASES),
-}
-_live_engine: PythonSCPNLiveEngine | None = None
+
+
+def _new_state() -> dict[str, Any]:
+    return {
+        "dt": 0.01,
+        "field_pressure": 0.1,
+        "noise_amplitude": 0.05,
+        "step_count": 0,
+        "phases": list(_DEFAULT_PHASES),
+    }
+
+
+# The live-bridge solver is per-caller interactive state (each account inits its
+# own phases and evolves its own trajectory) behind the global AuthMiddleware, so
+# the deterministic fallback state and the live-engine instance are keyed by
+# user_id: one account can neither read nor advance nor reset another's solver.
+_states: dict[str, dict[str, Any]] = {}
+_live_engines: dict[str, PythonSCPNLiveEngine] = {}
 _live_engine_source: str | None = None
+
+
+def _state_for(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return _states.setdefault(user_id, _new_state())
 
 
 def _r_global(phases: list[float]) -> float:
@@ -140,13 +156,13 @@ def _audio_params(
     }
 
 
-def _build_state_response() -> StateResponse:
-    phases = list(_state["phases"])
+def _build_state_response(state: dict[str, Any]) -> StateResponse:
+    phases = list(state["phases"])
     r = _r_global(phases)
     layer_coherences = _layer_coherences(phases)
-    audio = _audio_params(r, _state["step_count"], layer_coherences)
+    audio = _audio_params(r, state["step_count"], layer_coherences)
     return StateResponse(
-        time=round(_state["step_count"] * _state["dt"], 4),
+        time=round(state["step_count"] * state["dt"], 4),
         phases=[round(p, 6) for p in phases],
         R_global=r,
         is_theurgic=audio["theurgic_mode"],
@@ -155,21 +171,27 @@ def _build_state_response() -> StateResponse:
     )
 
 
-def _get_live_engine() -> PythonSCPNLiveEngine | None:
+def _get_live_engine(user_id: str) -> PythonSCPNLiveEngine | None:
     codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
     if not codebase_path:
         return None
 
-    global _live_engine, _live_engine_source
-    if _live_engine is not None and _live_engine_source == codebase_path:
-        return _live_engine
-
-    try:
-        _live_engine = load_python_scpn_engine(codebase_path)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    _live_engine_source = codebase_path
-    return _live_engine
+    global _live_engine_source
+    with _LOCK:
+        if _live_engine_source != codebase_path:
+            # The operator repointed SCPN_CODEBASE_PATH — every cached per-user
+            # engine was loaded from the old codebase and is now stale.
+            _live_engines.clear()
+            _live_engine_source = codebase_path
+        existing = _live_engines.get(user_id)
+        if existing is not None:
+            return existing
+        try:
+            engine = load_python_scpn_engine(codebase_path)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _live_engines[user_id] = engine
+        return engine
 
 
 def _state_response_from_live(payload: dict[str, Any]) -> StateResponse:
@@ -181,18 +203,18 @@ def _state_response_from_live(payload: dict[str, Any]) -> StateResponse:
     return StateResponse.model_validate({**payload, "audio_params": audio})
 
 
-def _evolve_phases(n_steps: int) -> None:
+def _evolve_phases(state: dict[str, Any], n_steps: int) -> None:
     """Closed-form phase evolution: each layer rotates at its intrinsic
     frequency proportional to its index, modulated by field pressure."""
-    dt = _state["dt"]
-    field = _state["field_pressure"]
+    dt = state["dt"]
+    field = state["field_pressure"]
     new_phases: list[float] = []
-    for i, p in enumerate(_state["phases"]):
+    for i, p in enumerate(state["phases"]):
         omega = 0.1 + 0.05 * i
         delta = (omega + field * 0.1) * dt * n_steps
         new_phases.append((p + delta) % (2.0 * math.pi))
-    _state["phases"] = new_phases
-    _state["step_count"] += n_steps
+    state["phases"] = new_phases
+    state["step_count"] += n_steps
 
 
 # -----------------------------------------------------------------------------
@@ -201,11 +223,13 @@ def _evolve_phases(n_steps: int) -> None:
 
 
 @router.post("/init")
-def init_solver(request: InitRequest) -> dict[str, Any]:
+def init_solver(
+    request: InitRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     if request.initial_phases is not None and len(request.initial_phases) != _N_LAYERS:
         raise HTTPException(400, "initial_phases must have exactly 16 values")
     with _LOCK:
-        live_engine = _get_live_engine()
+        live_engine = _get_live_engine(user_id)
         if live_engine is not None:
             state = _state_response_from_live(
                 live_engine.initialise(
@@ -217,48 +241,55 @@ def init_solver(request: InitRequest) -> dict[str, Any]:
             )
             return {"success": True, "state": state.model_dump()}
 
-        _state["dt"] = request.dt
-        _state["field_pressure"] = request.field_pressure
-        _state["noise_amplitude"] = request.noise_amplitude
-        _state["step_count"] = 0
-        _state["phases"] = (
+        own = _state_for(user_id)
+        own["dt"] = request.dt
+        own["field_pressure"] = request.field_pressure
+        own["noise_amplitude"] = request.noise_amplitude
+        own["step_count"] = 0
+        own["phases"] = (
             list(request.initial_phases)
             if request.initial_phases is not None
             else list(_DEFAULT_PHASES)
         )
-        state = _build_state_response()
+        state = _build_state_response(own)
     return {"success": True, "state": state.model_dump()}
 
 
 @router.post("/evolve", response_model=StateResponse)
-def evolve_solver(request: EvolveRequest) -> StateResponse:
+def evolve_solver(
+    request: EvolveRequest, user_id: str = Depends(get_current_user_id)
+) -> StateResponse:
     with _LOCK:
-        live_engine = _get_live_engine()
+        live_engine = _get_live_engine(user_id)
         if live_engine is not None:
             return _state_response_from_live(
                 live_engine.evolve(n_steps=request.n_steps, method=request.method)
             )
-        _evolve_phases(request.n_steps)
-        return _build_state_response()
+        own = _state_for(user_id)
+        _evolve_phases(own, request.n_steps)
+        return _build_state_response(own)
 
 
 @router.post("/step", response_model=StateResponse)
-def step_solver(request: EvolveRequest) -> StateResponse:
+def step_solver(
+    request: EvolveRequest, user_id: str = Depends(get_current_user_id)
+) -> StateResponse:
     """Alias for /evolve — backwards compatibility per standalone."""
     with _LOCK:
-        live_engine = _get_live_engine()
+        live_engine = _get_live_engine(user_id)
         if live_engine is not None:
             return _state_response_from_live(
                 live_engine.evolve(n_steps=request.n_steps, method=request.method)
             )
-        _evolve_phases(request.n_steps)
-        return _build_state_response()
+        own = _state_for(user_id)
+        _evolve_phases(own, request.n_steps)
+        return _build_state_response(own)
 
 
 @router.get("/state", response_model=StateResponse)
-def get_solver_state() -> StateResponse:
+def get_solver_state(user_id: str = Depends(get_current_user_id)) -> StateResponse:
     with _LOCK:
-        live_engine = _get_live_engine()
+        live_engine = _get_live_engine(user_id)
         if live_engine is not None:
             return _state_response_from_live(live_engine.get_state())
-        return _build_state_response()
+        return _build_state_response(_state_for(user_id))

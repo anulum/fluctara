@@ -28,13 +28,9 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    scpn_module._live_engine = None
+    scpn_module._live_engines.clear()
     scpn_module._live_engine_source = None
-    scpn_module._state["dt"] = 0.01
-    scpn_module._state["field_pressure"] = 0.1
-    scpn_module._state["noise_amplitude"] = 0.05
-    scpn_module._state["step_count"] = 0
-    scpn_module._state["phases"] = list(scpn_module._DEFAULT_PHASES)
+    scpn_module._states.clear()
 
 
 def _expected_state_keys() -> set[str]:
@@ -67,9 +63,9 @@ class TestInit:
             json={"dt": 0.02, "field_pressure": 0.5, "noise_amplitude": 0.1},
         )
         assert r.status_code == 200
-        assert scpn_module._state["dt"] == 0.02
-        assert scpn_module._state["field_pressure"] == 0.5
-        assert scpn_module._state["noise_amplitude"] == 0.1
+        assert scpn_module._states["test_user"]["dt"] == 0.02
+        assert scpn_module._states["test_user"]["field_pressure"] == 0.5
+        assert scpn_module._states["test_user"]["noise_amplitude"] == 0.1
 
     def test_init_with_initial_phases(self, client: TestClient) -> None:
         phases = [round(i * 0.1, 6) for i in range(16)]
@@ -99,7 +95,7 @@ class TestEvolve:
         body = r.json()
         assert set(body.keys()) == _expected_state_keys()
         assert body["time"] > 0.0
-        assert scpn_module._state["step_count"] == 50
+        assert scpn_module._states["test_user"]["step_count"] == 50
 
     def test_evolve_method_rk4(self, client: TestClient) -> None:
         r = client.post("/api/v3/scpn/evolve", json={"n_steps": 10, "method": "rk4"})
@@ -257,7 +253,7 @@ class TestStep:
         client.post("/api/v3/scpn/init", json={})
         r = client.post("/api/v3/scpn/step", json={"n_steps": 25})
         assert r.status_code == 200
-        assert scpn_module._state["step_count"] == 25
+        assert scpn_module._states["test_user"]["step_count"] == 25
 
 
 class TestState:
@@ -293,3 +289,28 @@ class TestState:
         body = client.get("/api/v3/scpn/state").json()
         assert body["R_global"] < 0.1
         assert body["is_theurgic"] is False
+
+
+class TestBrainwaveBands:
+    """Cover the alpha/beta branches of the audio brainwave-band mapping.
+
+    beat_hz = 0.5 + R_global * 39.5; the band is derived from beat_hz. Splitting
+    the 16 phases between 0 and π sets R_global = |2k - 16| / 16 for k aligned
+    phases, so a chosen k lands beat_hz in a target band.
+    """
+
+    def test_alpha_band(self, client: TestClient) -> None:
+        # 10 phases at 0, 6 at π → R_global = 0.25 → beat_hz = 10.375 (alpha)
+        phases = [0.0] * 10 + [math.pi] * 6
+        client.post("/api/v3/scpn/init", json={"initial_phases": phases})
+        audio = client.get("/api/v3/scpn/state").json()["audio_params"]
+        assert audio["R_global"] == 0.25
+        assert audio["brainwave_band"] == "alpha"
+
+    def test_beta_band(self, client: TestClient) -> None:
+        # 12 phases at 0, 4 at π → R_global = 0.5 → beat_hz = 20.25 (beta)
+        phases = [0.0] * 12 + [math.pi] * 4
+        client.post("/api/v3/scpn/init", json={"initial_phases": phases})
+        audio = client.get("/api/v3/scpn/state").json()["audio_params"]
+        assert audio["R_global"] == 0.5
+        assert audio["brainwave_band"] == "beta"
