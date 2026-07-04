@@ -24,6 +24,11 @@ def client() -> TestClient:
     return c
 
 
+@pytest.fixture(autouse=True)
+def reset_state() -> None:
+    cgm_module._sessions.clear()
+
+
 class TestCGMCompat:
     def test_status(self, client: TestClient) -> None:
         r = client.get("/api/v2/cgm/status")
@@ -123,10 +128,11 @@ class TestCGMEmptyState:
     """Cover the empty-readings branches by clearing the in-memory store."""
 
     def test_current_no_readings(self, client: TestClient) -> None:
-        cgm_module._readings.clear()
+        session = cgm_module._session_for("test_user")
+        session["readings"].clear()
         # Bypass _seed_readings by patching it temporarily
         original = cgm_module._seed_readings
-        cgm_module._seed_readings = lambda hours=24: None
+        cgm_module._seed_readings = lambda session, hours=24: None
         try:
             r = client.get("/api/v2/cgm/current")
             assert r.status_code == 404
@@ -134,9 +140,10 @@ class TestCGMEmptyState:
             cgm_module._seed_readings = original
 
     def test_statistics_empty(self, client: TestClient) -> None:
-        cgm_module._readings.clear()
+        session = cgm_module._session_for("test_user")
+        session["readings"].clear()
         original = cgm_module._seed_readings
-        cgm_module._seed_readings = lambda hours=24: None
+        cgm_module._seed_readings = lambda session, hours=24: None
         try:
             r = client.get("/api/v2/cgm/statistics")
             assert r.status_code == 200
@@ -149,19 +156,16 @@ class TestCGMAlertAcknowledge:
     """Cover the successful-acknowledge branch by injecting an alert."""
 
     def test_acknowledge_existing_alert(self, client: TestClient) -> None:
-        cgm_module._state["alerts"].append(
-            {"id": "alert_1", "severity": "warning", "acknowledged": False}
-        )
+        session = cgm_module._session_for("test_user")
+        session["alerts"].append({"id": "alert_1", "severity": "warning", "acknowledged": False})
         try:
-            r = client.post(
-                f"/api/v2/cgm/alerts/{len(cgm_module._state['alerts']) - 1}/acknowledge"
-            )
+            r = client.post(f"/api/v2/cgm/alerts/{len(session['alerts']) - 1}/acknowledge")
             assert r.status_code == 200
             body = r.json()
             assert body["acknowledged"] is True
             assert body["alert"]["acknowledged"] is True
         finally:
-            cgm_module._state["alerts"].clear()
+            session["alerts"].clear()
 
     def test_acknowledge_negative_index(self, client: TestClient) -> None:
         r = client.post("/api/v2/cgm/alerts/-1/acknowledge")
