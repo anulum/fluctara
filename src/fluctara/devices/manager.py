@@ -39,6 +39,7 @@ class DeviceConnection:
     connected_at: float = field(default_factory=time.time)
     samples_received: int = 0
     last_sample_time: float | None = None
+    owner: str | None = None
 
 
 class DeviceManager:
@@ -50,6 +51,7 @@ class DeviceManager:
         self._biometrics_engine: Any = None
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
+        self._owner_latest: dict[str, dict[str, Any]] = {}
 
     def set_evs_engine(self, engine: Any) -> None:
         self._evs_engine = engine
@@ -88,17 +90,28 @@ class DeviceManager:
         mac_address: str | None = None,
         eeg_config: SyntheticEEGConfig | None = None,
         hr_config: SyntheticHRConfig | None = None,
+        owner: str | None = None,
     ) -> dict[str, Any]:
+        """Connect a device and route its stream into the pipelines.
+
+        ``owner`` binds the connection to an authenticated account so that
+        :meth:`disconnect`, :meth:`status` and :meth:`latest_data` can be
+        scoped to it. ``owner=None`` is a trusted in-process caller (the
+        session orchestrator, direct-call unit tests) that sees every
+        connection — the multi-user REST/WebSocket surfaces always pass the
+        authenticated user, so one account can neither read nor disconnect
+        another's device.
+        """
         info = DEVICE_CATALOG.get(device_type)
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
 
-        conn = DeviceConnection(device_info=info)
+        conn = DeviceConnection(device_info=info, owner=owner)
 
         if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR):
             if device_type == DeviceType.SYNTHETIC_EEG:
                 eeg_config = eeg_config or SyntheticEEGConfig()
-            elif device_type == DeviceType.SYNTHETIC_HR:
+            else:  # SYNTHETIC_HR (the outer guard admits only these two)
                 hr_config = hr_config or SyntheticHRConfig()
                 eeg_config = None
             conn.synthetic = SyntheticDevice(eeg_config=eeg_config, hr_config=hr_config)
@@ -120,20 +133,37 @@ class DeviceManager:
             "status": "connected",
         }
 
-    def disconnect(self, device_id: str) -> None:
+    def disconnect(self, device_id: str, owner: str | None = None) -> None:
+        """Disconnect a device by id, scoped to ``owner`` when supplied.
+
+        A device the caller does not own is indistinguishable from a missing
+        one (``KeyError`` → 404), so no cross-account existence oracle leaks.
+        ``owner=None`` is the trusted in-process path (disconnect by id
+        regardless of owner).
+        """
         with self._lock:
-            conn = self._connections.pop(device_id, None)
-        if conn is None:
-            raise KeyError(f"No device with id: {device_id}")
+            conn = self._connections.get(device_id)
+            if conn is None or (owner is not None and conn.owner != owner):
+                raise KeyError(f"No device with id: {device_id}")
+            del self._connections[device_id]
         if conn.synthetic is not None:
             conn.synthetic.stop()
         if conn.adapter is not None:
             conn.adapter.disconnect()
 
-    def status(self) -> dict[str, Any]:
+    def status(self, owner: str | None = None) -> dict[str, Any]:
+        """Report connections, scoped to ``owner`` when supplied.
+
+        ``owner=None`` (trusted in-process) returns every connection; a
+        scoped caller sees only its own. The ``owner`` is never serialised —
+        the per-connection projection is byte-identical to the pre-scoping
+        shape.
+        """
         with self._lock:
             connections = {}
             for did, conn in self._connections.items():
+                if owner is not None and conn.owner != owner:
+                    continue
                 connections[did] = {
                     "device_type": conn.device_info.device_type.value,
                     "category": conn.device_info.category.value,
@@ -144,8 +174,22 @@ class DeviceManager:
                 }
         return {"connections": connections}
 
-    def latest_data(self) -> dict[str, Any] | None:
-        return self._latest_data
+    def latest_data(self, owner: str | None = None) -> dict[str, Any] | None:
+        """Return the most recent sample, scoped to ``owner`` when supplied.
+
+        ``owner=None`` (trusted in-process) returns the global most-recent
+        blob; a scoped caller reads only the most recent sample from its own
+        devices, so another account's live biometric stream is not exposed.
+        """
+        if owner is None:
+            return self._latest_data
+        return self._owner_latest.get(owner)
+
+    def owner_of(self, device_id: str) -> str | None:
+        """Return the owner bound to ``device_id`` (``None`` if unowned/absent)."""
+        with self._lock:
+            conn = self._connections.get(device_id)
+            return conn.owner if conn is not None else None
 
     def _on_device_data(self, device_id: str, data: dict[str, Any]) -> None:
         with self._lock:
@@ -156,9 +200,12 @@ class DeviceManager:
             n = len(eeg[0]) if eeg else 0
             conn.samples_received += n
             conn.last_sample_time = time.time()
+            owner = conn.owner
 
         data["device_id"] = device_id
         self._latest_data = data
+        if owner is not None:
+            self._owner_latest[owner] = data
 
         if eeg and self._evs_engine is not None:
             for voltage in eeg[0]:

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.devices.manager import DeviceManager
@@ -49,7 +51,10 @@ def get_catalog() -> Any:
 
 
 @router.post("/connect")
-def connect_device(req: ConnectRequest) -> Any:
+def connect_device(
+    req: ConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
@@ -73,6 +78,7 @@ def connect_device(req: ConnectRequest) -> Any:
             mac_address=req.mac_address,
             eeg_config=eeg_cfg,
             hr_config=hr_cfg,
+            owner=user_id,
         )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from None
@@ -80,22 +86,25 @@ def connect_device(req: ConnectRequest) -> Any:
 
 
 @router.post("/disconnect")
-def disconnect_device(req: DisconnectRequest) -> Any:
+def disconnect_device(
+    req: DisconnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        _lazy_manager().disconnect(req.device_id)
+        _lazy_manager().disconnect(req.device_id, owner=user_id)
     except KeyError:
         raise HTTPException(404, f"Device not found: {req.device_id}") from None
     return {"status": "disconnected"}
 
 
 @router.get("/status")
-def get_status() -> Any:
-    return _lazy_manager().status()
+def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
+    return _lazy_manager().status(owner=user_id)
 
 
 @router.get("/data")
-def get_data() -> Any:
-    data = _lazy_manager().latest_data()
+def get_data(user_id: str = Depends(get_current_user_id)) -> Any:
+    data = _lazy_manager().latest_data(owner=user_id)
     if data is None:
         return {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}
     return data

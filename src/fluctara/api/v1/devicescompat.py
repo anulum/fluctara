@@ -43,6 +43,27 @@ router_v3 = APIRouter(prefix="/api/v3/devices", tags=["devices-v3"])
 _LOCK = RLock()
 _devices: dict[str, dict[str, Any]] = {}
 _streaming: dict[str, bool] = {}
+# Owner of each device, held off the wire so the ported device dicts stay
+# byte-identical for the owner. Every stateful route binds the authenticated
+# caller and resolves ownership here: a device another account owns is
+# indistinguishable from a missing one (404), and the list / dashboard /
+# health / status aggregates return only the caller's own devices, so one
+# account can neither enumerate, read, disconnect nor stream another's.
+_device_owner: dict[str, str] = {}
+
+
+def _require_owned(device_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own device by id, else 404 (indistinguishable)."""
+    with _LOCK:
+        device = _devices.get(device_id)
+        if device is None or _device_owner.get(device_id) != user_id:
+            raise HTTPException(404, "Device not found")
+        return device
+
+
+def _owned_ids(user_id: str) -> set[str]:
+    """The set of device ids the caller owns (under ``_LOCK``)."""
+    return {did for did, owner in _device_owner.items() if owner == user_id and did in _devices}
 
 
 _SUPPORTED_EEG = [
@@ -75,7 +96,7 @@ class CalibrateRequest(BaseModel):
     duration_seconds: int = Field(60, ge=10, le=600)
 
 
-def _make_device(device_type: str, model: str, **extra: Any) -> dict[str, Any]:
+def _make_device(device_type: str, model: str, owner: str, **extra: Any) -> dict[str, Any]:
     device_id = f"dev_{uuid.uuid4().hex[:10]}"
     device = {
         "device_id": device_id,
@@ -89,6 +110,7 @@ def _make_device(device_type: str, model: str, **extra: Any) -> dict[str, Any]:
     }
     with _LOCK:
         _devices[device_id] = device
+        _device_owner[device_id] = owner
     return device
 
 
@@ -124,48 +146,54 @@ def connect_v1(
                 "user_id": user_id,
             }
             _devices[device_id] = device
+            _device_owner[device_id] = user_id
+        elif _device_owner.get(device_id) != user_id:
+            raise HTTPException(404, "Device not found")
         else:
             device["connected"] = True
     return device
 
 
 @router_v1.post("/{device_id}/disconnect")
-def disconnect_v1(device_id: str) -> dict[str, Any]:
+def disconnect_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    device = _require_owned(device_id, user_id)
     with _LOCK:
-        device = _devices.get(device_id)
-        if device is None:
-            raise HTTPException(404, "Device not found")
         device["connected"] = False
     return {"disconnected": True, "device_id": device_id}
 
 
 @router_v1.get("")
-def list_v1() -> dict[str, Any]:
+def list_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        return {"devices": list(_devices.values())}
+        owned = _owned_ids(user_id)
+        return {"devices": [_devices[did] for did in _devices if did in owned]}
 
 
 @router_v1.get("/dashboard")
-def dashboard_v1() -> dict[str, Any]:
+def dashboard_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        connected = sum(1 for d in _devices.values() if d.get("connected"))
+        mine = [_devices[did] for did in _owned_ids(user_id)]
+        connected = sum(1 for d in mine if d.get("connected"))
         return {
-            "total": len(_devices),
+            "total": len(mine),
             "connected": connected,
             "categories": {
-                "eeg": sum(1 for d in _devices.values() if d.get("type") == "eeg"),
-                "ble": sum(1 for d in _devices.values() if d.get("type") == "ble"),
-                "wearable": sum(1 for d in _devices.values() if d.get("type") == "wearable"),
+                "eeg": sum(1 for d in mine if d.get("type") == "eeg"),
+                "ble": sum(1 for d in mine if d.get("type") == "ble"),
+                "wearable": sum(1 for d in mine if d.get("type") == "wearable"),
             },
         }
 
 
 @router_v1.get("/{device_id}/health")
-def device_health_v1(device_id: str) -> dict[str, Any]:
-    with _LOCK:
-        device = _devices.get(device_id)
-    if device is None:
-        raise HTTPException(404, "Device not found")
+def device_health_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    device = _require_owned(device_id, user_id)
     return {
         "device_id": device_id,
         "battery_pct": device.get("battery_pct", 78),
@@ -176,7 +204,7 @@ def device_health_v1(device_id: str) -> dict[str, Any]:
 
 
 @router_v1.get("/health")
-def all_health_v1() -> dict[str, Any]:
+def all_health_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         return {
             "devices": [
@@ -186,17 +214,17 @@ def all_health_v1() -> dict[str, Any]:
                     "rssi": d.get("rssi", -55),
                     "connected": d.get("connected", False),
                 }
-                for d in _devices.values()
+                for d in (_devices[did] for did in _owned_ids(user_id))
             ]
         }
 
 
 @router_v1.get("/{device_id}/data")
-def device_data_v1(device_id: str) -> dict[str, Any]:
-    with _LOCK:
-        device = _devices.get(device_id)
-    if device is None:
-        raise HTTPException(404, "Device not found")
+def device_data_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_owned(device_id, user_id)
     t = time.time()
     return {
         "device_id": device_id,
@@ -209,9 +237,9 @@ def device_data_v1(device_id: str) -> dict[str, Any]:
 
 
 @router_v1.get("/data/aggregated")
-def aggregated_data_v1() -> dict[str, Any]:
+def aggregated_data_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        device_ids = list(_devices.keys())
+        device_ids = list(_owned_ids(user_id))
     t = time.time()
     return {
         "timestamp": t,
@@ -224,19 +252,23 @@ def aggregated_data_v1() -> dict[str, Any]:
 
 
 @router_v1.post("/{device_id}/stream/start")
-def stream_start_v1(device_id: str) -> dict[str, Any]:
+def stream_start_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_owned(device_id, user_id)
     with _LOCK:
-        if device_id not in _devices:
-            raise HTTPException(404, "Device not found")
         _streaming[device_id] = True
     return {"streaming": True, "device_id": device_id}
 
 
 @router_v1.post("/{device_id}/stream/stop")
-def stream_stop_v1(device_id: str) -> dict[str, Any]:
+def stream_stop_v1(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_owned(device_id, user_id)
     with _LOCK:
-        if device_id not in _devices:
-            raise HTTPException(404, "Device not found")
         _streaming[device_id] = False
     return {"streaming": False, "device_id": device_id}
 
@@ -272,71 +304,94 @@ def ble_scan() -> dict[str, Any]:
 
 
 @router_v3.post("/eeg/connect")
-def eeg_connect(request: EEGConnectRequest) -> dict[str, Any]:
-    return _make_device("eeg", request.device_name, port=request.port)
+def eeg_connect(
+    request: EEGConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return _make_device("eeg", request.device_name, user_id, port=request.port)
 
 
 @router_v3.post("/ble/connect")
-def ble_connect(request: BleConnectRequest) -> dict[str, Any]:
-    return _make_device("ble", "BLE Device", address=request.address)
+def ble_connect(
+    request: BleConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return _make_device("ble", "BLE Device", user_id, address=request.address)
+
+
+def _disconnect_typed(
+    request: StreamControlRequest, user_id: str, device_type: str
+) -> dict[str, Any]:
+    """Disconnect one owned device by id, or all the caller's own of a type."""
+    with _LOCK:
+        owned = _owned_ids(user_id)
+        did = request.device_id
+        if did and did in owned:
+            _devices[did]["connected"] = False
+            return {"disconnected": True, "device_id": did}
+        typed = [_devices[d] for d in owned if _devices[d].get("type") == device_type]
+        for d in typed:
+            d["connected"] = False
+    return {"disconnected": True, "count": len(typed)}
 
 
 @router_v3.post("/eeg/disconnect")
-def eeg_disconnect(request: StreamControlRequest) -> dict[str, Any]:
-    with _LOCK:
-        if request.device_id and request.device_id in _devices:
-            _devices[request.device_id]["connected"] = False
-            return {"disconnected": True, "device_id": request.device_id}
-        eeg_devices = [d for d in _devices.values() if d.get("type") == "eeg"]
-        for d in eeg_devices:
-            d["connected"] = False
-    return {"disconnected": True, "count": len(eeg_devices)}
+def eeg_disconnect(
+    request: StreamControlRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return _disconnect_typed(request, user_id, "eeg")
 
 
 @router_v3.post("/ble/disconnect")
-def ble_disconnect(request: StreamControlRequest) -> dict[str, Any]:
-    with _LOCK:
-        if request.device_id and request.device_id in _devices:
-            _devices[request.device_id]["connected"] = False
-            return {"disconnected": True, "device_id": request.device_id}
-        ble_devices = [d for d in _devices.values() if d.get("type") == "ble"]
-        for d in ble_devices:
-            d["connected"] = False
-    return {"disconnected": True, "count": len(ble_devices)}
+def ble_disconnect(
+    request: StreamControlRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return _disconnect_typed(request, user_id, "ble")
 
 
 @router_v3.post("/disconnect-all")
-def disconnect_all() -> dict[str, Any]:
+def disconnect_all(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        for d in _devices.values():
-            d["connected"] = False
-    return {"disconnected_all": True, "count": len(_devices)}
+        mine = _owned_ids(user_id)
+        for did in mine:
+            _devices[did]["connected"] = False
+    return {"disconnected_all": True, "count": len(mine)}
 
 
 @router_v3.post("/stream/start")
-def stream_start_v3(request: StreamControlRequest) -> dict[str, Any]:
+def stream_start_v3(
+    request: StreamControlRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         if request.device_id:
-            if request.device_id not in _devices:
+            if _device_owner.get(request.device_id) != user_id or request.device_id not in _devices:
                 raise HTTPException(404, "Device not found")
             _streaming[request.device_id] = True
             return {"streaming": True, "device_id": request.device_id}
-        for did in _devices:
+        mine = _owned_ids(user_id)
+        for did in mine:
             _streaming[did] = True
-    return {"streaming": True, "count": len(_devices)}
+    return {"streaming": True, "count": len(mine)}
 
 
 @router_v3.post("/stream/stop")
-def stream_stop_v3(request: StreamControlRequest) -> dict[str, Any]:
+def stream_stop_v3(
+    request: StreamControlRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         if request.device_id:
-            if request.device_id not in _devices:
+            if _device_owner.get(request.device_id) != user_id or request.device_id not in _devices:
                 raise HTTPException(404, "Device not found")
             _streaming[request.device_id] = False
             return {"streaming": False, "device_id": request.device_id}
-        for did in list(_streaming):
+        mine = [did for did in list(_streaming) if _device_owner.get(did) == user_id]
+        for did in mine:
             _streaming[did] = False
-    return {"streaming": False, "count": len(_streaming)}
+    return {"streaming": False, "count": len(mine)}
 
 
 @router_v3.get("/data/current")
@@ -378,15 +433,16 @@ def heart_rate_data() -> dict[str, Any]:
 
 
 @router_v3.get("/status")
-def status_v3() -> dict[str, Any]:
+def status_v3(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        connected = sum(1 for d in _devices.values() if d.get("connected"))
-        streaming = sum(1 for v in _streaming.values() if v)
+        mine = _owned_ids(user_id)
+        connected = sum(1 for did in mine if _devices[did].get("connected"))
+        streaming = sum(1 for did in mine if _streaming.get(did))
     return {
         "service": "Hardware Bridge",
         "phase": 16,
         "available": True,
-        "devices_total": len(_devices),
+        "devices_total": len(mine),
         "devices_connected": connected,
         "devices_streaming": streaming,
     }

@@ -69,3 +69,33 @@ def test_get_status():
     r = client.get("/api/v1/devices/status")
     assert r.status_code == 200
     assert "connections" in r.json()
+
+
+def test_lazy_manager_initialises_when_unset():
+    devices_mod._manager = None
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    r = c.get("/api/v1/devices/catalog")
+    assert r.status_code == 200
+    assert devices_mod._manager is not None
+
+
+def test_connect_synthetic_hr_with_bpm():
+    client = _fresh_client()
+    r = client.post(
+        "/api/v1/devices/connect",
+        json={"device_type": "synthetic_hr", "hr_bpm": 65.0},
+    )
+    assert r.status_code == 200
+    devices_mod._manager.disconnect(r.json()["device_id"])
+
+
+def test_connect_manager_error_returns_400(monkeypatch):
+    client = _fresh_client()
+
+    def _boom(*args, **kwargs):
+        raise ValueError("bad device config")
+
+    monkeypatch.setattr(devices_mod._manager, "connect", _boom)
+    r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    assert r.status_code == 400

@@ -35,6 +35,67 @@ def _lazy_manager() -> DeviceManager:
     return _manager
 
 
+def _handle_action(
+    mgr: DeviceManager,
+    user_id: str,
+    msg: dict[str, Any],
+    owned_device_ids: set[str],
+) -> tuple[list[dict[str, Any]], bool]:
+    """Dispatch one client message to the (owner-scoped) manager.
+
+    Pure and synchronous — the async endpoint only performs the socket I/O — so
+    every connect / disconnect / status branch is exercised without the
+    WebSocket portal thread. Returns the messages to send back and whether the
+    caller should ensure the sample-drain task is running (a connect started a
+    device). All manager calls carry ``user_id`` as ``owner`` so one account can
+    neither operate on nor stream another's device.
+    """
+    action = msg.get("action")
+
+    if action == "connect":
+        from fluctara.devices.catalog import DeviceType
+        from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+
+        raw_type = msg.get("device_type", "")
+        try:
+            dt = DeviceType(raw_type)
+        except ValueError:
+            return [{"type": "error", "msg": f"Unknown device: {raw_type}"}], False
+        eeg_cfg = (
+            SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
+            if msg.get("eeg_frequency_hz") is not None
+            else None
+        )
+        hr_cfg = SyntheticHRConfig(bpm=msg["hr_bpm"]) if msg.get("hr_bpm") is not None else None
+        try:
+            result = mgr.connect(
+                device_type=dt,
+                serial_port=msg.get("serial_port"),
+                mac_address=msg.get("mac_address"),
+                eeg_config=eeg_cfg,
+                hr_config=hr_cfg,
+                owner=user_id,
+            )
+        except (RuntimeError, ValueError) as exc:
+            return [{"type": "error", "msg": str(exc)}], False
+        owned_device_ids.add(result["device_id"])
+        return [{"type": "connected", **result}], True
+
+    if action == "disconnect":
+        device_id = msg.get("device_id", "")
+        try:
+            mgr.disconnect(device_id, owner=user_id)
+        except KeyError:
+            return [{"type": "error", "msg": f"Not found: {device_id}"}], False
+        owned_device_ids.discard(device_id)
+        return [{"type": "disconnected", "device_id": device_id}], False
+
+    if action == "status":
+        return [{"type": "status", **mgr.status(owner=user_id)}], False
+
+    return [{"type": "error", "msg": f"Unknown action: {action}"}], False
+
+
 @router.websocket("/ws/devices")
 async def devices_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
@@ -47,13 +108,17 @@ async def devices_stream(ws: WebSocket) -> None:
     owned_device_ids: set[str] = set()
 
     async def _drain_queue() -> None:
+        # The manager broadcasts every device's samples to all listeners; a
+        # socket may only receive data from devices its own account owns, so
+        # one user's live EEG/HR stream is never pushed to another.
         while True:
             try:
                 data = await asyncio.wait_for(
                     loop.run_in_executor(None, queue.get, True, 0.5),
                     timeout=1.0,
                 )
-                await ws.send_json({"type": "eeg_data", **data})
+                if mgr.owner_of(data.get("device_id", "")) == user_id:
+                    await ws.send_json({"type": "eeg_data", **data})
             except Exception:
                 await asyncio.sleep(0.05)
 
@@ -62,54 +127,11 @@ async def devices_stream(ws: WebSocket) -> None:
     try:
         while True:
             msg = await ws.receive_json()
-            action = msg.get("action")
-
-            if action == "connect":
-                from fluctara.devices.catalog import DeviceType
-                from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
-
-                raw_type = msg.get("device_type", "")
-                try:
-                    dt = DeviceType(raw_type)
-                except ValueError:
-                    await ws.send_json({"type": "error", "msg": f"Unknown device: {raw_type}"})
-                    continue
-                eeg_cfg = None
-                if msg.get("eeg_frequency_hz") is not None:
-                    eeg_cfg = SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
-                hr_cfg = None
-                if msg.get("hr_bpm") is not None:
-                    hr_cfg = SyntheticHRConfig(bpm=msg["hr_bpm"])
-                try:
-                    result = mgr.connect(
-                        device_type=dt,
-                        serial_port=msg.get("serial_port"),
-                        mac_address=msg.get("mac_address"),
-                        eeg_config=eeg_cfg,
-                        hr_config=hr_cfg,
-                    )
-                    owned_device_ids.add(result["device_id"])
-                    await ws.send_json({"type": "connected", **result})
-                    if drain_task is None or drain_task.done():
-                        drain_task = asyncio.create_task(_drain_queue())
-                except (RuntimeError, ValueError) as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-
-            elif action == "disconnect":
-                device_id = msg.get("device_id", "")
-                try:
-                    mgr.disconnect(device_id)
-                    owned_device_ids.discard(device_id)
-                    await ws.send_json({"type": "disconnected", "device_id": device_id})
-                except KeyError:
-                    await ws.send_json({"type": "error", "msg": f"Not found: {device_id}"})
-
-            elif action == "status":
-                await ws.send_json({"type": "status", **mgr.status()})
-
-            else:
-                await ws.send_json({"type": "error", "msg": f"Unknown action: {action}"})
-
+            responses, start_drain = _handle_action(mgr, user_id, msg, owned_device_ids)
+            for response in responses:
+                await ws.send_json(response)
+            if start_drain and (drain_task is None or drain_task.done()):
+                drain_task = asyncio.create_task(_drain_queue())
     except WebSocketDisconnect:
         pass
     finally:

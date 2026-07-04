@@ -31,6 +31,7 @@ def client() -> TestClient:
 def reset_state() -> None:
     devices_module._devices.clear()
     devices_module._streaming.clear()
+    devices_module._device_owner.clear()
 
 
 # ===========================================================================

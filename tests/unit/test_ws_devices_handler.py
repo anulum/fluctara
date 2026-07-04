@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — WS Devices Handler Unit Tests
+"""Synchronous unit tests for the `/ws/devices` message dispatch.
+
+`_handle_action` is exercised directly (main thread), so every connect /
+disconnect / status branch and the owner-scoping arguments are covered
+deterministically without the WebSocket portal thread."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import fluctara.ws.devices as ws_devices
+from fluctara.ws.devices import _handle_action
+
+
+class _StubManager:
+    """Records the owner-scoped calls `_handle_action` makes."""
+
+    def __init__(self) -> None:
+        self.ids: list[str] = []
+        self.disconnected: list[tuple[str, str | None]] = []
+        self.status_owner: str | None = None
+        self.raise_on_connect: Exception | None = None
+        self.last_connect_kwargs: dict[str, Any] = {}
+
+    def connect(self, **kwargs: Any) -> dict[str, Any]:
+        if self.raise_on_connect is not None:
+            raise self.raise_on_connect
+        self.last_connect_kwargs = kwargs
+        did = f"dev{len(self.ids)}"
+        self.ids.append(did)
+        return {"device_id": did, "device_type": "x", "status": "connected"}
+
+    def disconnect(self, device_id: str, owner: str | None = None) -> None:
+        if device_id not in self.ids:
+            raise KeyError(device_id)
+        self.ids.remove(device_id)
+        self.disconnected.append((device_id, owner))
+
+    def status(self, owner: str | None = None) -> dict[str, Any]:
+        self.status_owner = owner
+        return {"connections": {}}
+
+
+def test_connect_returns_connected_and_requests_drain() -> None:
+    mgr = _StubManager()
+    owned: set[str] = set()
+    responses, start_drain = _handle_action(
+        mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned
+    )
+    assert responses[0]["type"] == "connected"
+    assert start_drain is True
+    assert owned == {"dev0"}
+    # the caller identity is threaded through as the device owner
+    assert mgr.last_connect_kwargs["owner"] == "alice"
+
+
+def test_connect_with_eeg_frequency_builds_config() -> None:
+    mgr = _StubManager()
+    responses, _ = _handle_action(
+        mgr,
+        "alice",
+        {"action": "connect", "device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0},
+        set(),
+    )
+    assert responses[0]["type"] == "connected"
+    assert mgr.last_connect_kwargs["eeg_config"] is not None
+
+
+def test_connect_with_hr_bpm_builds_config() -> None:
+    mgr = _StubManager()
+    responses, _ = _handle_action(
+        mgr,
+        "alice",
+        {"action": "connect", "device_type": "synthetic_hr", "hr_bpm": 65.0},
+        set(),
+    )
+    assert responses[0]["type"] == "connected"
+    assert mgr.last_connect_kwargs["hr_config"] is not None
+
+
+def test_connect_unknown_type_returns_error() -> None:
+    mgr = _StubManager()
+    responses, start_drain = _handle_action(
+        mgr, "alice", {"action": "connect", "device_type": "nope"}, set()
+    )
+    assert responses[0]["type"] == "error"
+    assert "Unknown device" in responses[0]["msg"]
+    assert start_drain is False
+
+
+def test_connect_manager_error_returns_error() -> None:
+    mgr = _StubManager()
+    mgr.raise_on_connect = ValueError("bad config")
+    responses, start_drain = _handle_action(
+        mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, set()
+    )
+    assert responses[0]["type"] == "error"
+    assert responses[0]["msg"] == "bad config"
+    assert start_drain is False
+
+
+def test_disconnect_owned_device() -> None:
+    mgr = _StubManager()
+    owned: set[str] = set()
+    _handle_action(mgr, "alice", {"action": "connect", "device_type": "synthetic_eeg"}, owned)
+    responses, start_drain = _handle_action(
+        mgr, "alice", {"action": "disconnect", "device_id": "dev0"}, owned
+    )
+    assert responses[0] == {"type": "disconnected", "device_id": "dev0"}
+    assert start_drain is False
+    assert owned == set()
+    assert mgr.disconnected == [("dev0", "alice")]
+
+
+def test_disconnect_unknown_device_returns_error() -> None:
+    mgr = _StubManager()
+    responses, _ = _handle_action(
+        mgr, "alice", {"action": "disconnect", "device_id": "ghost"}, set()
+    )
+    assert responses[0]["type"] == "error"
+    assert "Not found" in responses[0]["msg"]
+
+
+def test_status_is_owner_scoped() -> None:
+    mgr = _StubManager()
+    responses, start_drain = _handle_action(mgr, "alice", {"action": "status"}, set())
+    assert responses[0]["type"] == "status"
+    assert start_drain is False
+    assert mgr.status_owner == "alice"
+
+
+def test_unknown_action_returns_error() -> None:
+    mgr = _StubManager()
+    responses, _ = _handle_action(mgr, "alice", {"action": "bogus"}, set())
+    assert responses[0]["type"] == "error"
+    assert "Unknown action" in responses[0]["msg"]
+
+
+def test_lazy_manager_initialises_and_caches() -> None:
+    ws_devices._manager = None
+    first = ws_devices._lazy_manager()
+    assert first is not None
+    assert ws_devices._lazy_manager() is first
