@@ -17,7 +17,9 @@ Uses the in-memory persistence backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.collab.orm_engine import ORMCollabEngine
+import pytest
+
+from fluctara.collab.orm_engine import CollabForbidden, ORMCollabEngine
 
 
 def _eng() -> ORMCollabEngine:
@@ -205,3 +207,172 @@ class TestNotificationPrefs:
         cid = eng.create_channel("a")["channel_id"]
         eng.set_notification_pref("u1", cid)
         assert len(eng.list_notification_prefs("u1")) == 1
+
+
+class TestAuthorisation:
+    """Engine-level owner scoping via the opt-in ``caller_id`` parameter.
+
+    Exercises the visibility model (public/announcement open, private confidential
+    to members), the message-author and channel-creator/member mutation gates, and
+    the shared-channel presence scoping — directly on the engine so the branches
+    are covered independently of the HTTP surface. A trusted caller (``caller_id``
+    omitted) keeps the original unscoped behaviour, checked throughout the suite.
+    """
+
+    def _private_with_msg(self, eng: ORMCollabEngine) -> tuple[str, str]:
+        cid = eng.create_channel("secret", channel_type="private", creator_id="owner")["channel_id"]
+        mid = eng.send_message(cid, "owner", "hush", caller_id="owner")["message_id"]
+        return cid, mid
+
+    # --- Channel visibility ---
+
+    def test_private_channel_invisible_to_outsider(self):
+        eng = _eng()
+        cid, _ = self._private_with_msg(eng)
+        assert eng.get_channel(cid, "outsider") is None
+        assert eng.get_channel(cid, "owner") is not None
+
+    def test_public_channel_visible_to_all(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        assert eng.get_channel(cid, "outsider") is not None
+
+    def test_announcement_type_is_open(self):
+        eng = _eng()
+        cid = eng.create_channel("news", channel_type="announcement", creator_id="owner")[
+            "channel_id"
+        ]
+        assert eng.get_channel(cid, "outsider") is not None
+
+    def test_get_messages_scoped(self):
+        eng = _eng()
+        cid, _ = self._private_with_msg(eng)
+        assert eng.get_messages(cid, caller_id="outsider") == []
+        assert len(eng.get_messages(cid, caller_id="owner")) == 1
+        # trusted caller (no caller_id) sees the history unscoped
+        assert len(eng.get_messages(cid)) == 1
+
+    def test_search_scoped_to_visible_channels(self):
+        eng = _eng()
+        self._private_with_msg(eng)
+        assert eng.search_messages("hush", caller_id="outsider") == []
+        assert len(eng.search_messages("hush", caller_id="owner")) == 1
+        assert len(eng.search_messages("hush")) == 1
+
+    def test_get_typing_scoped(self):
+        eng = _eng()
+        cid, _ = self._private_with_msg(eng)
+        eng.set_typing(cid, "owner", caller_id="owner")
+        assert eng.get_typing(cid, "outsider")["users"] == []
+        assert len(eng.get_typing(cid, "owner")["users"]) == 1
+
+    # --- Message author gate ---
+
+    def test_edit_requires_author(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        mid = eng.send_message(cid, "owner", "mine", caller_id="owner")["message_id"]
+        with pytest.raises(CollabForbidden):
+            eng.edit_message(mid, "hacked", caller_id="intruder")
+        assert eng.edit_message(mid, "fixed", caller_id="owner")["content"] == "fixed"
+
+    def test_edit_outsider_of_private_folds_to_none(self):
+        eng = _eng()
+        _, mid = self._private_with_msg(eng)
+        # an outsider cannot even see the message's channel → 404, not 403
+        assert eng.edit_message(mid, "x", caller_id="outsider") is None
+
+    def test_delete_requires_author(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        mid = eng.send_message(cid, "owner", "mine", caller_id="owner")["message_id"]
+        with pytest.raises(CollabForbidden):
+            eng.delete_message(mid, caller_id="intruder")
+        assert eng.delete_message(mid, caller_id="owner") is True
+
+    def test_delete_missing_and_invisible(self):
+        eng = _eng()
+        assert eng.delete_message("nope", caller_id="x") is False
+        _, mid = self._private_with_msg(eng)
+        assert eng.delete_message(mid, caller_id="outsider") is False
+
+    # --- Channel mutation gates ---
+
+    def test_send_requires_membership(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        with pytest.raises(CollabForbidden):
+            eng.send_message(cid, "outsider", "hi", caller_id="outsider")
+        eng.join_channel(cid, "outsider")
+        assert eng.send_message(cid, "outsider", "hi", caller_id="outsider") is not None
+
+    def test_send_private_outsider_folds_to_none(self):
+        eng = _eng()
+        cid, _ = self._private_with_msg(eng)
+        assert eng.send_message(cid, "outsider", "hi", caller_id="outsider") is None
+
+    def test_archive_requires_creator(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        with pytest.raises(CollabForbidden):
+            eng.archive_channel(cid, caller_id="intruder")
+        assert eng.archive_channel(cid, caller_id="owner")["archived"] is True
+
+    def test_set_topic_requires_membership(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        with pytest.raises(CollabForbidden):
+            eng.set_topic(cid, "x", caller_id="intruder")
+        assert eng.set_topic(cid, "ok", caller_id="owner")["topic"] == "ok"
+
+    def test_pin_requires_membership(self):
+        eng = _eng()
+        cid = eng.create_channel("open", channel_type="public", creator_id="owner")["channel_id"]
+        mid = eng.send_message(cid, "owner", "m", caller_id="owner")["message_id"]
+        with pytest.raises(CollabForbidden):
+            eng.pin_message(mid, caller_id="intruder")
+        assert eng.pin_message(mid, caller_id="owner")["pinned"] is True
+        assert eng.unpin_message(mid, caller_id="owner")["pinned"] is False
+
+    def test_pin_missing_and_private_outsider(self):
+        eng = _eng()
+        assert eng.pin_message("nope", caller_id="x") is None
+        _, mid = self._private_with_msg(eng)
+        assert eng.pin_message(mid, caller_id="outsider") is None
+
+    def test_reaction_scoped_to_visibility(self):
+        eng = _eng()
+        _, mid = self._private_with_msg(eng)
+        assert eng.add_reaction(mid, "outsider", "👍", caller_id="outsider") is None
+        assert eng.add_reaction(mid, "owner", "👍", caller_id="owner") is not None
+        assert eng.remove_reaction(mid, "outsider", "👍", caller_id="outsider") is None
+        assert eng.remove_reaction(mid, "owner", "👍", caller_id="owner") is not None
+
+    def test_typing_write_scoped(self):
+        eng = _eng()
+        cid, _ = self._private_with_msg(eng)
+        assert eng.set_typing(cid, "outsider", caller_id="outsider") is None
+        assert eng.clear_typing(cid, "outsider", caller_id="outsider") is None
+        assert eng.set_typing(cid, "owner", caller_id="owner") is not None
+
+    # --- Presence scoping ---
+
+    def test_presence_list_scoped_to_shared_channels(self):
+        eng = _eng()
+        cid = eng.create_channel("team", channel_type="public", creator_id="a")["channel_id"]
+        eng.join_channel(cid, "b")
+        for uid in ("a", "b", "stranger"):
+            eng.update_presence(uid, "online")
+        seen = {p["user_id"] for p in eng.list_presence(caller_id="a")}
+        assert seen == {"a", "b"}
+        assert len(eng.list_presence()) == 3
+
+    def test_presence_get_scoped(self):
+        eng = _eng()
+        cid = eng.create_channel("team", channel_type="public", creator_id="a")["channel_id"]
+        eng.join_channel(cid, "b")
+        eng.update_presence("b", "online")
+        eng.update_presence("stranger", "online")
+        assert eng.get_presence("b", caller_id="a")["status"] == "online"
+        assert eng.get_presence("stranger", caller_id="a") is None
+        assert eng.get_presence("a", caller_id="a") is None  # self, no record yet

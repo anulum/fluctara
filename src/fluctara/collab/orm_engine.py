@@ -17,14 +17,82 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
 
+# Channel types whose contents are visible to any authenticated user — a public
+# directory, like a workspace's open channels. Private and direct channels are
+# confidential to their member set. Mirrors the /api/v3/collab-msg compat surface
+# so both collaboration surfaces enforce the same workspace-directory model.
+_OPEN_CHANNEL_TYPES = frozenset({"public", "announcement"})
+
+
+class CollabForbidden(PermissionError):
+    """The caller may see a channel/message but is not permitted the action.
+
+    Raised for a mutation whose role the caller lacks — editing or deleting
+    another member's message, archiving a channel one did not create, or setting
+    a topic / pinning / posting in a channel one has not joined. The route
+    translates it to HTTP 403. A resource the caller may not even *see* is never
+    surfaced this way: it folds into the same empty / ``None`` result an unknown
+    id returns (HTTP 404), so a private channel's existence is not leaked to a
+    non-member who merely guesses its id.
+    """
+
 
 class ORMCollabEngine(PersistentEngineMixin):
-    """Collaboration engine with persistent storage."""
+    """Collaboration engine with persistent storage.
+
+    Every caller-facing method takes an opt-in ``caller_id``. ``None`` marks a
+    trusted in-process caller (the engine's own unit tests) and skips all
+    authorisation, preserving the original single-argument semantics; the REST
+    routes always pass the authenticated user, so real traffic is scoped for
+    real. Visibility follows the channel type: public / announcement channels are
+    an open directory; private / direct channels are confidential to their
+    members, and a mutation is reserved for the message author, the channel
+    creator or a member as the action requires.
+    """
 
     _engine_name = "collab"
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
+
+    # --- Authorisation helpers ---
+
+    @staticmethod
+    def _can_see(ch: dict[str, Any] | None, caller_id: str | None) -> bool:
+        """Whether ``caller_id`` may read ``ch`` (its contents, members, topic)."""
+        if ch is None:
+            return False
+        if caller_id is None:
+            return True
+        if ch.get("channel_type") in _OPEN_CHANNEL_TYPES:
+            return True
+        return caller_id in ch.get("members", [])
+
+    @staticmethod
+    def _is_member(ch: dict[str, Any], caller_id: str | None) -> bool:
+        """Whether ``caller_id`` has joined ``ch`` (``None`` = trusted caller)."""
+        return caller_id is None or caller_id in ch.get("members", [])
+
+    def _visible_channel(self, channel_id: str, caller_id: str | None) -> dict[str, Any] | None:
+        """Load a channel only if ``caller_id`` may see it, else ``None``."""
+        ch = self._load("channel", channel_id)
+        return ch if self._can_see(ch, caller_id) else None
+
+    def _msg_visible(self, msg: dict[str, Any], caller_id: str | None) -> bool:
+        """Whether ``caller_id`` may see the message's channel (``None`` = trusted)."""
+        if caller_id is None:
+            return True
+        return self._visible_channel(msg.get("channel_id", ""), caller_id) is not None
+
+    def _shares_channel(self, target: str, caller: str) -> bool:
+        """Whether ``caller`` and ``target`` are members of a common channel."""
+        if target == caller:
+            return True
+        for c in self._list_entities("channel", limit=200):
+            members = c.get("members", [])
+            if caller in members and target in members:
+                return True
+        return False
 
     # --- Channels ---
 
@@ -49,8 +117,8 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("channel", cid, data)
         return data
 
-    def get_channel(self, channel_id: str) -> dict[str, Any] | None:
-        return self._load("channel", channel_id)
+    def get_channel(self, channel_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        return self._visible_channel(channel_id, caller_id)
 
     def list_channels(self, user_id: str | None = None) -> list[dict[str, Any]]:
         channels = self._list_entities("channel", limit=200)
@@ -76,18 +144,26 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("channel", channel_id, ch)
         return ch
 
-    def archive_channel(self, channel_id: str) -> dict[str, Any] | None:
-        ch = self._load("channel", channel_id)
-        if not ch:
+    def archive_channel(
+        self, channel_id: str, caller_id: str | None = None
+    ) -> dict[str, Any] | None:
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
             return None
+        if caller_id is not None and ch.get("creator_id") != caller_id:
+            raise CollabForbidden("Only the channel creator can archive it")
         ch["archived"] = True
         self._store("channel", channel_id, ch)
         return ch
 
-    def set_topic(self, channel_id: str, topic: str) -> dict[str, Any] | None:
-        ch = self._load("channel", channel_id)
-        if not ch:
+    def set_topic(
+        self, channel_id: str, topic: str, caller_id: str | None = None
+    ) -> dict[str, Any] | None:
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
             return None
+        if not self._is_member(ch, caller_id):
+            raise CollabForbidden("Only a channel member can set the topic")
         ch["topic"] = topic
         self._store("channel", channel_id, ch)
         return ch
@@ -100,10 +176,13 @@ class ORMCollabEngine(PersistentEngineMixin):
         sender_id: str,
         content: str,
         thread_id: str | None = None,
+        caller_id: str | None = None,
     ) -> dict[str, Any] | None:
-        ch = self._load("channel", channel_id)
-        if not ch:
+        ch = self._visible_channel(channel_id, caller_id)
+        if ch is None:
             return None
+        if not self._is_member(ch, caller_id):
+            raise CollabForbidden("Join the channel before posting")
         mid = uuid.uuid4().hex[:16]
         data: dict[str, Any] = {
             "message_id": mid,
@@ -119,17 +198,31 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("message", mid, data, user_id=sender_id)
         return data
 
-    def edit_message(self, message_id: str, content: str) -> dict[str, Any] | None:
+    def edit_message(
+        self, message_id: str, content: str, caller_id: str | None = None
+    ) -> dict[str, Any] | None:
         msg = self._load("message", message_id)
-        if not msg:
+        if msg is None:
             return None
+        if not self._msg_visible(msg, caller_id):
+            return None
+        if caller_id is not None and msg.get("sender_id") != caller_id:
+            raise CollabForbidden("Only the message author can edit it")
         msg["content"] = content
         msg["edited"] = True
         msg["edited_at"] = datetime.now(UTC).isoformat()
         self._store("message", message_id, msg)
         return msg
 
-    def delete_message(self, message_id: str) -> bool:
+    def delete_message(self, message_id: str, caller_id: str | None = None) -> bool:
+        if caller_id is not None:
+            msg = self._load("message", message_id)
+            if msg is None:
+                return False
+            if not self._msg_visible(msg, caller_id):
+                return False
+            if msg.get("sender_id") != caller_id:
+                raise CollabForbidden("Only the message author can delete it")
         return self._delete("message", message_id)
 
     def get_messages(
@@ -137,16 +230,27 @@ class ORMCollabEngine(PersistentEngineMixin):
         channel_id: str,
         limit: int = 50,
         thread_id: str | None = None,
+        caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
+        if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
+            return []
         all_msgs = self._list_entities("message", limit=limit * 5)
         msgs = [m for m in all_msgs if m.get("channel_id") == channel_id]
         if thread_id is not None:
             msgs = [m for m in msgs if m.get("thread_id") == thread_id]
         return msgs[:limit]
 
-    def add_reaction(self, message_id: str, user_id: str, emoji: str) -> dict[str, Any] | None:
+    def add_reaction(
+        self,
+        message_id: str,
+        user_id: str,
+        emoji: str,
+        caller_id: str | None = None,
+    ) -> dict[str, Any] | None:
         msg = self._load("message", message_id)
-        if not msg:
+        if msg is None:
+            return None
+        if not self._msg_visible(msg, caller_id):
             return None
         reactions = msg.setdefault("reactions", {})
         reactions.setdefault(emoji, [])
@@ -155,9 +259,17 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("message", message_id, msg)
         return msg
 
-    def remove_reaction(self, message_id: str, user_id: str, emoji: str) -> dict[str, Any] | None:
+    def remove_reaction(
+        self,
+        message_id: str,
+        user_id: str,
+        emoji: str,
+        caller_id: str | None = None,
+    ) -> dict[str, Any] | None:
         msg = self._load("message", message_id)
-        if not msg:
+        if msg is None:
+            return None
+        if not self._msg_visible(msg, caller_id):
             return None
         reactions = msg.get("reactions", {})
         if emoji in reactions and user_id in reactions[emoji]:
@@ -165,33 +277,47 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("message", message_id, msg)
         return msg
 
-    def pin_message(self, message_id: str) -> dict[str, Any] | None:
+    def _set_pinned(
+        self, message_id: str, pinned: bool, caller_id: str | None
+    ) -> dict[str, Any] | None:
         msg = self._load("message", message_id)
-        if not msg:
+        if msg is None:
             return None
-        msg["pinned"] = True
+        if caller_id is not None:
+            ch = self._visible_channel(msg.get("channel_id", ""), caller_id)
+            if ch is None:
+                return None
+            if not self._is_member(ch, caller_id):
+                raise CollabForbidden("Only a channel member can pin messages")
+        msg["pinned"] = pinned
         self._store("message", message_id, msg)
         return msg
 
-    def unpin_message(self, message_id: str) -> dict[str, Any] | None:
-        msg = self._load("message", message_id)
-        if not msg:
-            return None
-        msg["pinned"] = False
-        self._store("message", message_id, msg)
-        return msg
+    def pin_message(self, message_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        return self._set_pinned(message_id, True, caller_id)
+
+    def unpin_message(self, message_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        return self._set_pinned(message_id, False, caller_id)
 
     def search_messages(
         self,
         query: str,
         channel_id: str | None = None,
         limit: int = 20,
+        caller_id: str | None = None,
     ) -> list[dict[str, Any]]:
         msgs = self._list_entities("message", limit=500)
         if channel_id:
             msgs = [m for m in msgs if m.get("channel_id") == channel_id]
         q = query.lower()
         msgs = [m for m in msgs if q in m.get("content", "").lower()]
+        if caller_id is not None:
+            visible_ids = {
+                c["channel_id"]
+                for c in self._list_entities("channel", limit=200)
+                if self._can_see(c, caller_id)
+            }
+            msgs = [m for m in msgs if m.get("channel_id") in visible_ids]
         return msgs[:limit]
 
     # --- Presence (ephemeral, in-memory within engine) ---
@@ -205,15 +331,29 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("presence", user_id, data, user_id=user_id)
         return data
 
-    def get_presence(self, user_id: str) -> dict[str, Any] | None:
+    def get_presence(self, user_id: str, caller_id: str | None = None) -> dict[str, Any] | None:
+        if caller_id is not None and not self._shares_channel(user_id, caller_id):
+            return None
         return self._load("presence", user_id)
 
-    def list_presence(self) -> list[dict[str, Any]]:
-        return self._list_entities("presence", limit=200)
+    def list_presence(self, caller_id: str | None = None) -> list[dict[str, Any]]:
+        all_p = self._list_entities("presence", limit=200)
+        if caller_id is None:
+            return all_p
+        visible = {caller_id}
+        for c in self._list_entities("channel", limit=200):
+            members = c.get("members", [])
+            if caller_id in members:
+                visible.update(members)
+        return [p for p in all_p if p.get("user_id") in visible]
 
     # --- Typing ---
 
-    def set_typing(self, channel_id: str, user_id: str) -> dict[str, Any]:
+    def set_typing(
+        self, channel_id: str, user_id: str, caller_id: str | None = None
+    ) -> dict[str, Any] | None:
+        if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
+            return None
         key = f"{channel_id}_{user_id}"
         data = {
             "channel_id": channel_id,
@@ -223,12 +363,18 @@ class ORMCollabEngine(PersistentEngineMixin):
         self._store("typing", key, data)
         return data
 
-    def clear_typing(self, channel_id: str, user_id: str) -> dict[str, Any]:
+    def clear_typing(
+        self, channel_id: str, user_id: str, caller_id: str | None = None
+    ) -> dict[str, Any] | None:
+        if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
+            return None
         key = f"{channel_id}_{user_id}"
         self._delete("typing", key)
         return {"cleared": True}
 
-    def get_typing(self, channel_id: str) -> dict[str, Any]:
+    def get_typing(self, channel_id: str, caller_id: str | None = None) -> dict[str, Any]:
+        if caller_id is not None and self._visible_channel(channel_id, caller_id) is None:
+            return {"channel_id": channel_id, "users": []}
         all_t = self._list_entities("typing", limit=200)
         users = [t for t in all_t if t.get("channel_id") == channel_id]
         return {"channel_id": channel_id, "users": users}

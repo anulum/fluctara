@@ -5,17 +5,30 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Collab
-"""REST endpoints for real-time collaboration — ORM-backed."""
+"""REST endpoints for real-time collaboration — ORM-backed.
+
+Every channel- or message-scoped route binds the authenticated caller (never a
+client-supplied id) and forwards it to the engine as ``caller_id``. The engine
+enforces the workspace-directory model — public / announcement channels are open,
+private / direct channels are confidential to their members — folding a resource
+the caller may not see into a 404 (its existence is not leaked) and raising
+``CollabForbidden`` (translated to 403 here) for an action whose role the caller
+lacks. Without this, any authenticated user could read a private channel's
+history and roster, rewrite or delete another member's message, or archive a
+channel they did not create.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.collab.orm_engine import ORMCollabEngine
+from fluctara.collab.orm_engine import CollabForbidden, ORMCollabEngine
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
@@ -23,6 +36,21 @@ router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
 
 def _engine(db: Session = Depends(get_db)) -> ORMCollabEngine:
     return ORMCollabEngine(db=db)
+
+
+@contextmanager
+def _forbidden_as_403() -> Iterator[None]:
+    """Translate an engine authorisation refusal into HTTP 403.
+
+    The engine raises :class:`CollabForbidden` when the caller may see a resource
+    but lacks the role for the mutation (not the author, creator or a member). A
+    resource the caller may not see at all is never raised here — it folds to
+    ``None`` and the route returns 404, so a private channel is not disclosed.
+    """
+    try:
+        yield
+    except CollabForbidden as exc:
+        raise HTTPException(403, str(exc)) from None
 
 
 class ChannelRequest(BaseModel):
@@ -80,8 +108,12 @@ def list_channels(
 
 
 @router.get("/channels/{channel_id}")
-def get_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    ch = eng.get_channel(channel_id)
+def get_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    ch = eng.get_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
     return ch
@@ -112,8 +144,13 @@ def leave_channel(
 
 
 @router.post("/channels/{channel_id}/archive")
-def archive_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    ch = eng.archive_channel(channel_id)
+def archive_channel(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    with _forbidden_as_403():
+        ch = eng.archive_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
     return ch
@@ -123,9 +160,11 @@ def archive_channel(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) ->
 def set_topic(
     channel_id: str,
     topic: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    ch = eng.set_topic(channel_id, topic)
+    with _forbidden_as_403():
+        ch = eng.set_topic(channel_id, topic, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
     return ch
@@ -140,7 +179,10 @@ def send_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    msg = eng.send_message(req.channel_id, user_id, req.content, req.thread_id)
+    with _forbidden_as_403():
+        msg = eng.send_message(
+            req.channel_id, user_id, req.content, req.thread_id, caller_id=user_id
+        )
     if not msg:
         raise HTTPException(404, "Channel not found")
     return msg
@@ -150,17 +192,25 @@ def send_message(
 def edit_message(
     message_id: str,
     req: EditMessageRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    msg = eng.edit_message(message_id, req.content)
+    with _forbidden_as_403():
+        msg = eng.edit_message(message_id, req.content, user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
 
 
 @router.delete("/messages/{message_id}")
-def delete_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    if not eng.delete_message(message_id):
+def delete_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    with _forbidden_as_403():
+        deleted = eng.delete_message(message_id, user_id)
+    if not deleted:
         raise HTTPException(404, "Message not found")
     return {"deleted": True}
 
@@ -170,9 +220,10 @@ def get_messages(
     channel_id: str,
     limit: int = 50,
     thread_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    return {"messages": eng.get_messages(channel_id, limit, thread_id)}
+    return {"messages": eng.get_messages(channel_id, limit, thread_id, user_id)}
 
 
 @router.post("/messages/{message_id}/reactions")
@@ -182,7 +233,7 @@ def add_reaction(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    msg = eng.add_reaction(message_id, user_id, req.emoji)
+    msg = eng.add_reaction(message_id, user_id, req.emoji, caller_id=user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
@@ -195,24 +246,33 @@ def remove_reaction(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-
-    msg = eng.remove_reaction(message_id, user_id, emoji)
+    msg = eng.remove_reaction(message_id, user_id, emoji, caller_id=user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
 
 
 @router.post("/messages/{message_id}/pin")
-def pin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    msg = eng.pin_message(message_id)
+def pin_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    with _forbidden_as_403():
+        msg = eng.pin_message(message_id, user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
 
 
 @router.post("/messages/{message_id}/unpin")
-def unpin_message(message_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    msg = eng.unpin_message(message_id)
+def unpin_message(
+    message_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    with _forbidden_as_403():
+        msg = eng.unpin_message(message_id, user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
     return msg
@@ -223,9 +283,10 @@ def search_messages(
     query: str,
     channel_id: str | None = None,
     limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    return {"results": eng.search_messages(query, channel_id, limit)}
+    return {"results": eng.search_messages(query, channel_id, limit, user_id)}
 
 
 # --- Presence ---
@@ -241,19 +302,27 @@ def update_presence(
 
 
 @router.get("/presence")
-def get_presence(user_id: str | None = None, eng: ORMCollabEngine = Depends(_engine)) -> Any:
+def get_presence(
+    user_id: str | None = None,
+    caller_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
     # One handler serves both forms of GET /presence. A second, identically
     # routed ``GET /presence`` (the list form) previously sat below this one
     # and was permanently shadowed — FastAPI matches on path + method only, so
     # it could never be reached. Merging them recovers the list form (no
     # ``user_id`` given) and keeps the single-user lookup (``user_id`` given).
+    # Both forms are scoped to the caller: the list returns only users sharing a
+    # channel, and a targeted lookup of a non-shared user folds to the offline
+    # default (indistinguishable from a genuinely offline account), so presence
+    # cannot be enumerated across the whole user base.
     if user_id is None:
-        return {"presence": eng.list_presence()}
-    presence = eng.get_presence(user_id)
+        return {"presence": eng.list_presence(caller_id)}
+    presence = eng.get_presence(user_id, caller_id)
     if presence is None:
         # Presence is not a resource whose absence is an error: a user with no
-        # stored record is simply offline. Report the default (matching the
-        # update_presence shape) with 200 rather than 404.
+        # stored record — or one the caller may not observe — is simply offline.
+        # Report the default (matching the update_presence shape) with 200.
         return {"user_id": user_id, "status": "offline", "last_seen": None}
     return presence
 
@@ -267,7 +336,10 @@ def set_typing(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.set_typing(channel_id, user_id)
+    res = eng.set_typing(channel_id, user_id, caller_id=user_id)
+    if res is None:
+        raise HTTPException(404, "Channel not found")
+    return res
 
 
 @router.delete("/channels/{channel_id}/typing")
@@ -276,12 +348,19 @@ def clear_typing(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.clear_typing(channel_id, user_id)
+    res = eng.clear_typing(channel_id, user_id, caller_id=user_id)
+    if res is None:
+        raise HTTPException(404, "Channel not found")
+    return res
 
 
 @router.get("/channels/{channel_id}/typing")
-def get_typing(channel_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    return eng.get_typing(channel_id)
+def get_typing(
+    channel_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMCollabEngine = Depends(_engine),
+) -> Any:
+    return eng.get_typing(channel_id, user_id)
 
 
 # --- Notification Preferences ---

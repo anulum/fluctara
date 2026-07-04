@@ -488,14 +488,17 @@ class TestCollab:
         r4 = client.post(f"/api/v1/collab/channels/{ch_id}/join?user_id=u1")
         assert r4.status_code == 200
 
+        # Setting a topic requires channel membership, so do it while still a
+        # member (before leaving) — a non-member set is refused with 403.
+        r7 = client.patch(f"/api/v1/collab/channels/{ch_id}/topic?topic=newtopic")
+        assert r7.status_code == 200
+
         r5 = client.post(f"/api/v1/collab/channels/{ch_id}/leave?user_id=u1")
         assert r5.status_code == 200
 
+        # The creator may still archive the channel after leaving it.
         r6 = client.post(f"/api/v1/collab/channels/{ch_id}/archive")
         assert r6.status_code == 200
-
-        r7 = client.patch(f"/api/v1/collab/channels/{ch_id}/topic?topic=newtopic")
-        assert r7.status_code == 200
 
     def test_channel_not_found(self, client):
         r = client.get("/api/v1/collab/channels/nonexistent")
