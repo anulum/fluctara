@@ -11,7 +11,20 @@ Ports the 10 data collection routes exposed by `add_phase47_50_endpoints.py`
 in the CCW standalone application — consent management, outcome
 recording, population statistics, research export, and GDPR deletion.
 
-**Caveats (lead first):**
+**Authorisation (lead first):**
+Every route sits behind the global authentication middleware. Consent and
+outcome records are keyed by the calling account (`_consents[user_id]`,
+`_outcomes[user_id]`); the consent check/revoke, outcome read and GDPR delete
+routes ignore their decorative `path_user_id` segment and act only on the
+caller's own data. ``GET /export`` is likewise confined to the caller's own
+outcomes — the standalone origin was single-tenant, so "export all" only ever
+meant the one user's data, and pooling every account's identifiable rows
+(``user_id`` + measurement value + free-form ``context``) to any authenticated
+caller would be a cross-user disclosure. ``GET /statistics`` and
+``GET /population/statistics`` return only aggregate counts (no per-account
+rows), so they stay ownerless population telemetry.
+
+**Caveats:**
 - In-memory consent and outcome store — resets on restart.
 - No real consent/outcome persistence, no GDPR audit trail beyond
   returning counts.
@@ -234,22 +247,27 @@ def export_research_data(
     days: int = Query(90, ge=1, le=3650),
     format: str = Query("json"),
     include_outcomes: bool = Query(True),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    # A research export is confined to the caller's own outcomes. The standalone
+    # origin was single-tenant, so "export all" only ever meant the one user's
+    # data; pooling every account's identifiable rows (user_id + value + context)
+    # to any authenticated caller would be a cross-user disclosure.
     try:
         fmt = ExportFormat(format)
     except ValueError:
         fmt = ExportFormat.JSON
     cutoff = datetime.now(UTC) - timedelta(days=days)
     with _LOCK:
-        all_outcomes: list[dict[str, Any]] = []
-        for user_outcomes in _outcomes.values():
-            for o in user_outcomes:
-                try:
-                    recorded = datetime.fromisoformat(o["recorded_at"])
-                except ValueError:
-                    continue
-                if recorded >= cutoff:
-                    all_outcomes.append(o)
+        own_outcomes = list(_outcomes.get(user_id, ()))
+    all_outcomes: list[dict[str, Any]] = []
+    for o in own_outcomes:
+        try:
+            recorded = datetime.fromisoformat(o["recorded_at"])
+        except ValueError:
+            continue
+        if recorded >= cutoff:
+            all_outcomes.append(o)
     return {
         "format": fmt.value,
         "days": days,

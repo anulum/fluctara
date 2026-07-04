@@ -281,10 +281,12 @@ class TestStatisticsExport:
         assert r.json()["outcome_count"] == 0
 
     def test_export_malformed_outcome_skipped(self, client: TestClient) -> None:
-        data_module._outcomes["u"] = [
+        # Seeded under the caller's own id so the caller-scoped export reaches
+        # the malformed-recorded_at skip branch.
+        data_module._outcomes["test_user"] = [
             {
                 "outcome_id": "o1",
-                "user_id": "u",
+                "user_id": "test_user",
                 "measurement_type": "mood",
                 "value": 7.0,
                 "scale_min": 1.0,
@@ -300,10 +302,12 @@ class TestStatisticsExport:
         from datetime import UTC, datetime, timedelta
 
         old_time = (datetime.now(UTC) - timedelta(days=500)).isoformat()
-        data_module._outcomes["u"] = [
+        # Seeded under the caller's own id so the caller-scoped export reaches
+        # the outside-window filter branch.
+        data_module._outcomes["test_user"] = [
             {
                 "outcome_id": "old",
-                "user_id": "u",
+                "user_id": "test_user",
                 "measurement_type": "mood",
                 "value": 7.0,
                 "scale_min": 1.0,
@@ -362,3 +366,66 @@ class TestPopulationStats:
         body = r.json()
         assert body["total_users"] == 2
         assert body["aggregate_outcomes"]["avg_outcomes_per_user"] == 1.0
+
+
+class TestConsentExpiry:
+    def test_consent_with_future_duration_is_active(self, client: TestClient) -> None:
+        # A consent carrying a (future) expiry reaches the time-comparison path.
+        client.post(
+            "/api/v3/data/consent",
+            json={"consent_type": "research", "granted": True, "duration_days": 30},
+        )
+        r = client.get("/api/v3/data/consent/test_user?consent_type=research")
+        assert r.json()["granted"] is True
+
+    def test_consent_with_past_expiry_is_inactive(self, client: TestClient) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+        data_module._consents["test_user"] = {
+            "research": {
+                "consent_type": "research",
+                "granted": True,
+                "granted_at": past,
+                "expires_at": past,
+            }
+        }
+        r = client.get("/api/v3/data/consent/test_user?consent_type=research")
+        assert r.json()["granted"] is False
+
+
+class TestGetOutcomesEdges:
+    def test_get_outcomes_malformed_recorded_at_skipped(self, client: TestClient) -> None:
+        data_module._outcomes["test_user"] = [
+            {
+                "outcome_id": "bad",
+                "user_id": "test_user",
+                "measurement_type": "mood",
+                "value": 7.0,
+                "scale_min": 1.0,
+                "scale_max": 10.0,
+                "context": {},
+                "recorded_at": "not-a-date",
+            }
+        ]
+        r = client.get("/api/v3/data/outcomes/test_user")
+        assert r.json()["count"] == 0
+
+    def test_get_outcomes_outside_window_filtered(self, client: TestClient) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        old_time = (datetime.now(UTC) - timedelta(days=500)).isoformat()
+        data_module._outcomes["test_user"] = [
+            {
+                "outcome_id": "old",
+                "user_id": "test_user",
+                "measurement_type": "mood",
+                "value": 7.0,
+                "scale_min": 1.0,
+                "scale_max": 10.0,
+                "context": {},
+                "recorded_at": old_time,
+            }
+        ]
+        r = client.get("/api/v3/data/outcomes/test_user?days=90")
+        assert r.json()["count"] == 0
