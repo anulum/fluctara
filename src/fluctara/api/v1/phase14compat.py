@@ -20,8 +20,10 @@ import math
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v2/phase14", tags=["phase14-compat"])
 
@@ -80,22 +82,49 @@ _GOLDEN_RATIO = (1.0 + 5.0**0.5) / 2.0
 
 
 _LOCK = RLock()
-_session_state: dict[str, Any] = {
-    "active": False,
-    "paused": False,
-    "protocol": None,
-    "started_at": None,
-    "current_phase": None,
-    "entrainment_score": 0.0,
-    "coherence_score": 0.0,
-    "biofeedback": {},
-}
-_sync_state: dict[str, Any] = {
-    "mode": "free_running",
-    "master_frequency_hz": 10.0,
-    "running": False,
-    "registered_modalities": list(_MODALITIES),
-}
+
+
+def _new_session_state() -> dict[str, Any]:
+    return {
+        "active": False,
+        "paused": False,
+        "protocol": None,
+        "started_at": None,
+        "current_phase": None,
+        "entrainment_score": 0.0,
+        "coherence_score": 0.0,
+        "biofeedback": {},
+    }
+
+
+def _new_sync_state() -> dict[str, Any]:
+    return {
+        "mode": "free_running",
+        "master_frequency_hz": 10.0,
+        "running": False,
+        "registered_modalities": list(_MODALITIES),
+    }
+
+
+# Owner-namespaced entrainment session + cross-modal sync state: user_id ->
+# state. Each authenticated caller drives and observes only their own session
+# (active protocol, current phase, biofeedback readings and the derived
+# entrainment/coherence scores) and their own sync configuration. These lived
+# in a single process-global dict, so behind the global AuthMiddleware any
+# caller's /session/start silently clobbered every other caller's active
+# session, biofeedback readings from different accounts co-mingled into one
+# dict (corrupting the shared derived scores), and /session/status leaked
+# another account's active protocol and biofeedback-derived score.
+_sessions: dict[str, dict[str, Any]] = {}
+_syncs: dict[str, dict[str, Any]] = {}
+
+
+def _session_for(user_id: str) -> dict[str, Any]:
+    return _sessions.setdefault(user_id, _new_session_state())
+
+
+def _sync_for(user_id: str) -> dict[str, Any]:
+    return _syncs.setdefault(user_id, _new_sync_state())
 
 
 class StartSessionRequest(BaseModel):
@@ -136,16 +165,20 @@ def get_protocol_templates() -> dict[str, Any]:
 
 
 @router.post("/session/start")
-def start_entrainment_session(request: StartSessionRequest) -> dict[str, Any]:
+def start_entrainment_session(
+    request: StartSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if request.protocol not in _PROTOCOL_TEMPLATES:
         raise HTTPException(404, f"Protocol '{request.protocol}' not found")
     template = _PROTOCOL_TEMPLATES[request.protocol]
     with _LOCK:
-        _session_state["active"] = True
-        _session_state["paused"] = False
-        _session_state["protocol"] = request.protocol
-        _session_state["started_at"] = 0.0
-        _session_state["current_phase"] = template["phases"][0]
+        session = _session_for(user_id)
+        session["active"] = True
+        session["paused"] = False
+        session["protocol"] = request.protocol
+        session["started_at"] = 0.0
+        session["current_phase"] = template["phases"][0]
     return {
         "started": True,
         "protocol": request.protocol,
@@ -156,14 +189,18 @@ def start_entrainment_session(request: StartSessionRequest) -> dict[str, Any]:
 
 
 @router.post("/session/start-custom")
-def start_custom_session(request: CustomProtocolRequest) -> dict[str, Any]:
+def start_custom_session(
+    request: CustomProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if not request.phases:
         raise HTTPException(400, "Custom protocol must have at least one phase")
     with _LOCK:
-        _session_state["active"] = True
-        _session_state["paused"] = False
-        _session_state["protocol"] = "custom"
-        _session_state["current_phase"] = request.phases[0].get("name", "phase_0")
+        session = _session_for(user_id)
+        session["active"] = True
+        session["paused"] = False
+        session["protocol"] = "custom"
+        session["current_phase"] = request.phases[0].get("name", "phase_0")
     return {
         "started": True,
         "protocol": "custom",
@@ -174,42 +211,46 @@ def start_custom_session(request: CustomProtocolRequest) -> dict[str, Any]:
 
 
 @router.post("/session/stop")
-def stop_entrainment_session() -> dict[str, Any]:
+def stop_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        _session_state["active"] = False
-        _session_state["paused"] = False
-        _session_state["current_phase"] = None
+        session = _session_for(user_id)
+        session["active"] = False
+        session["paused"] = False
+        session["current_phase"] = None
     return {"stopped": True}
 
 
 @router.post("/session/pause")
-def pause_entrainment_session() -> dict[str, Any]:
+def pause_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        if not _session_state["active"]:
+        session = _session_for(user_id)
+        if not session["active"]:
             return {"success": False, "reason": "no active session"}
-        _session_state["paused"] = True
+        session["paused"] = True
     return {"success": True}
 
 
 @router.post("/session/resume")
-def resume_entrainment_session() -> dict[str, Any]:
+def resume_entrainment_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
-        if not _session_state["active"] or not _session_state["paused"]:
+        session = _session_for(user_id)
+        if not session["active"] or not session["paused"]:
             return {"success": False, "reason": "session not paused"}
-        _session_state["paused"] = False
+        session["paused"] = False
     return {"success": True}
 
 
 @router.get("/session/status")
-def get_session_status() -> dict[str, Any]:
+def get_session_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
+        session = _session_for(user_id)
         return {
-            "active": _session_state["active"],
-            "paused": _session_state["paused"],
-            "protocol": _session_state["protocol"],
-            "current_phase": _session_state["current_phase"],
-            "entrainment_score": _session_state["entrainment_score"],
-            "coherence_score": _session_state["coherence_score"],
+            "active": session["active"],
+            "paused": session["paused"],
+            "protocol": session["protocol"],
+            "current_phase": session["current_phase"],
+            "entrainment_score": session["entrainment_score"],
+            "coherence_score": session["coherence_score"],
         }
 
 
@@ -223,15 +264,19 @@ def get_modality_status() -> dict[str, Any]:
 
 
 @router.post("/biofeedback")
-def update_biofeedback(request: BiofeedbackUpdate) -> dict[str, Any]:
+def update_biofeedback(
+    request: BiofeedbackUpdate,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _session_state["biofeedback"][request.source] = request.value
+        session = _session_for(user_id)
+        session["biofeedback"][request.source] = request.value
         # Derive a deterministic entrainment score from biofeedback values.
         # At this point we've just inserted a value, so the list is non-empty.
-        values = list(_session_state["biofeedback"].values())
-        _session_state["entrainment_score"] = round(min(1.0, sum(values) / len(values) / 10.0), 3)
-        _session_state["coherence_score"] = round(
-            max(0.0, 1.0 - abs(_session_state["entrainment_score"] - 0.7)), 3
+        values = list(session["biofeedback"].values())
+        session["entrainment_score"] = round(min(1.0, sum(values) / len(values) / 10.0), 3)
+        session["coherence_score"] = round(
+            max(0.0, 1.0 - abs(session["entrainment_score"] - 0.7)), 3
         )
     return {"success": True}
 
@@ -242,29 +287,36 @@ def update_biofeedback(request: BiofeedbackUpdate) -> dict[str, Any]:
 
 
 @router.get("/sync/status")
-def get_sync_status() -> dict[str, Any]:
+def get_sync_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
+        sync = _sync_for(user_id)
         return {
-            "mode": _sync_state["mode"],
-            "master_frequency_hz": _sync_state["master_frequency_hz"],
-            "running": _sync_state["running"],
-            "registered_modalities": list(_sync_state["registered_modalities"]),
+            "mode": sync["mode"],
+            "master_frequency_hz": sync["master_frequency_hz"],
+            "running": sync["running"],
+            "registered_modalities": list(sync["registered_modalities"]),
         }
 
 
 @router.post("/sync/mode")
-def set_sync_mode(request: SyncModeRequest) -> dict[str, Any]:
+def set_sync_mode(
+    request: SyncModeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if request.mode not in _SYNC_MODES:
         raise HTTPException(400, f"Invalid sync mode: {request.mode}")
     with _LOCK:
-        _sync_state["mode"] = request.mode
+        _sync_for(user_id)["mode"] = request.mode
     return {"success": True, "mode": request.mode}
 
 
 @router.post("/sync/frequency")
-def set_master_frequency(request: FrequencyRequest) -> dict[str, Any]:
+def set_master_frequency(
+    request: FrequencyRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        _sync_state["master_frequency_hz"] = request.frequency
+        _sync_for(user_id)["master_frequency_hz"] = request.frequency
     return {"success": True, "frequency": request.frequency}
 
 
@@ -326,16 +378,16 @@ def set_global_intensity(request: IntensityRequest) -> dict[str, Any]:
 
 
 @router.get("/status")
-def get_phase14_status() -> dict[str, Any]:
+def get_phase14_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
+        session = _session_for(user_id)
+        sync = _sync_for(user_id)
+        session_active = session["active"]
         coordinator_state = (
-            "paused"
-            if _session_state["paused"]
-            else "running"
-            if _session_state["active"]
-            else "idle"
+            "paused" if session["paused"] else "running" if session_active else "idle"
         )
-        registered_count = len(_sync_state["registered_modalities"])
+        sync_running = sync["running"]
+        registered_count = len(sync["registered_modalities"])
     return {
         "phase": 14,
         "name": "Multi-Protocol Entrainment System",
@@ -343,10 +395,10 @@ def get_phase14_status() -> dict[str, Any]:
         "components": {
             "entrainment_coordinator": {
                 "state": coordinator_state,
-                "session_active": _session_state["active"],
+                "session_active": session_active,
             },
             "sync_engine": {
-                "running": _sync_state["running"],
+                "running": sync_running,
                 "registered_modalities": registered_count,
             },
             "adaptive_engine": {

@@ -26,21 +26,11 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    phase14_module._session_state.update(
-        active=False,
-        paused=False,
-        protocol=None,
-        started_at=None,
-        current_phase=None,
-        entrainment_score=0.0,
-        coherence_score=0.0,
-        biofeedback={},
-    )
-    phase14_module._sync_state.update(
-        mode="free_running",
-        master_frequency_hz=10.0,
-        running=False,
-    )
+    # Session and sync state are now owner-namespaced (user_id -> state); a
+    # fresh caller lazily gets a clean default, so clearing the stores between
+    # tests restores the idle baseline the contract assertions expect.
+    phase14_module._sessions.clear()
+    phase14_module._syncs.clear()
 
 
 class TestProtocolsAndStartup:
