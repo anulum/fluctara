@@ -16,9 +16,10 @@ from __future__ import annotations
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.vibrana.engine import VIBRANAEngine
 
 router = APIRouter(prefix="/api/v2/vibrana-entrainment", tags=["vibrana-entrainment"])
@@ -27,13 +28,29 @@ _MAX_VISUAL_FREQ = 15.0
 _SYNC_MODES = ("direct", "harmonic", "sub_harmonic", "phase_locked", "biometric_adaptive")
 
 _LOCK = RLock()
-_state: dict[str, Any] = {
-    "sync_mode": "harmonic",
-    "phase_offset": 0.0,
-    "biometric_override": False,
-    "harmonic_divisor": 2,
-    "last_visual_params": None,
-}
+
+
+def _new_state() -> dict[str, Any]:
+    return {
+        "sync_mode": "harmonic",
+        "phase_offset": 0.0,
+        "biometric_override": False,
+        "harmonic_divisor": 2,
+        "last_visual_params": None,
+    }
+
+
+# user_id -> per-user sync bridge state. The bridge sits behind the global
+# AuthMiddleware, so each caller keeps its own sync mode, divisor, phase offset
+# and last computed visual params; one account's /configure never reaches
+# another's /status or /sync output.
+_states: dict[str, dict[str, Any]] = {}
+
+
+def _state_for(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return _states.setdefault(user_id, _new_state())
+
 
 _engine: VIBRANAEngine | None = None
 
@@ -77,11 +94,12 @@ class EntrainmentFeedback(BaseModel):
 
 
 def _calculate_visual_params(
-    audio: AudioStateUpdate, biometrics: BiometricStateUpdate | None
+    audio: AudioStateUpdate, biometrics: BiometricStateUpdate | None, state: dict[str, Any]
 ) -> dict[str, Any]:
     with _LOCK:
-        sync_mode = _state["sync_mode"]
-        divisor = max(1, int(_state["harmonic_divisor"]))
+        sync_mode = state["sync_mode"]
+        divisor = max(1, int(state["harmonic_divisor"]))
+        phase_offset = state["phase_offset"]
     if sync_mode == "direct":
         target_freq = audio.audio_freq
     elif sync_mode in ("harmonic", "sub_harmonic"):
@@ -97,17 +115,18 @@ def _calculate_visual_params(
     params = {
         "visual_freq_hz": round(target_freq, 3),
         "intensity": round(audio.amplitude * audio.coherence, 3),
-        "phase_offset": _state["phase_offset"],
+        "phase_offset": phase_offset,
         "sync_mode": sync_mode,
     }
     with _LOCK:
-        _state["last_visual_params"] = params
+        state["last_visual_params"] = params
     return params
 
 
 @router.get("/status")
-def vibrana_entrainment_status() -> dict[str, Any]:
+def vibrana_entrainment_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     engine = _get_engine()
+    state = _state_for(user_id)
     with _LOCK:
         return {
             "service": "VIBRANA-Entrainment Bridge",
@@ -115,36 +134,43 @@ def vibrana_entrainment_status() -> dict[str, Any]:
             "state": {
                 "mode": engine.state.mode.value,
                 "is_active": engine.state.is_active,
-                "sync_mode": _state["sync_mode"],
-                "harmonic_divisor": _state["harmonic_divisor"],
-                "biometric_override": _state["biometric_override"],
+                "sync_mode": state["sync_mode"],
+                "harmonic_divisor": state["harmonic_divisor"],
+                "biometric_override": state["biometric_override"],
             },
             "available_sync_modes": list(_SYNC_MODES),
         }
 
 
 @router.post("/sync/audio")
-def sync_from_audio(audio: AudioStateUpdate) -> dict[str, Any]:
-    return _calculate_visual_params(audio, None)
+def sync_from_audio(
+    audio: AudioStateUpdate, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    return _calculate_visual_params(audio, None, _state_for(user_id))
 
 
 @router.post("/sync/audio-biometric")
-def sync_from_audio_biometric(request: SyncAudioBiometricRequest) -> dict[str, Any]:
-    return _calculate_visual_params(request.audio, request.biometrics)
+def sync_from_audio_biometric(
+    request: SyncAudioBiometricRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    return _calculate_visual_params(request.audio, request.biometrics, _state_for(user_id))
 
 
 @router.post("/configure")
-def configure_sync(config: SyncConfigRequest) -> dict[str, Any]:
+def configure_sync(
+    config: SyncConfigRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     if config.sync_mode not in _SYNC_MODES:
         return {
             "error": f"Unknown sync_mode: {config.sync_mode}",
             "available": list(_SYNC_MODES),
         }
+    state = _state_for(user_id)
     with _LOCK:
-        _state["sync_mode"] = config.sync_mode
-        _state["phase_offset"] = config.phase_offset
-        _state["biometric_override"] = config.biometric_override
-        _state["harmonic_divisor"] = config.harmonic_divisor
+        state["sync_mode"] = config.sync_mode
+        state["phase_offset"] = config.phase_offset
+        state["biometric_override"] = config.biometric_override
+        state["harmonic_divisor"] = config.harmonic_divisor
     return {
         "sync_mode": config.sync_mode,
         "phase_offset": config.phase_offset,
