@@ -26,15 +26,7 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    ssgf_module._state["N"] = 16
-    ssgf_module._state["decoder"] = "gram_softplus"
-    ssgf_module._state["n_micro"] = 10
-    ssgf_module._state["pgbo_enabled"] = True
-    ssgf_module._state["tcbo_enabled"] = True
-    ssgf_module._state["lr_z"] = 0.01
-    ssgf_module._state["sigma_g"] = 0.1
-    ssgf_module._state["seed"] = 42
-    ssgf_module._state["step_count"] = 0
+    ssgf_module._states.clear()
 
 
 def _state_keys() -> set[str]:
@@ -91,10 +83,10 @@ class TestInit:
             },
         )
         assert r.status_code == 200
-        assert ssgf_module._state["N"] == 32
-        assert ssgf_module._state["decoder"] == "softmax"
-        assert ssgf_module._state["pgbo_enabled"] is False
-        assert ssgf_module._state["tcbo_enabled"] is False
+        assert ssgf_module._states["test_user"]["N"] == 32
+        assert ssgf_module._states["test_user"]["decoder"] == "softmax"
+        assert ssgf_module._states["test_user"]["pgbo_enabled"] is False
+        assert ssgf_module._states["test_user"]["tcbo_enabled"] is False
         assert len(r.json()["state"]["theta"]) == 32
 
     def test_init_n_too_small(self, client: TestClient) -> None:
@@ -117,7 +109,7 @@ class TestStep:
         assert r.status_code == 200
         body = r.json()
         assert body["step"] == 25
-        assert ssgf_module._state["step_count"] == 25
+        assert ssgf_module._states["test_user"]["step_count"] == 25
 
     def test_step_default_n(self, client: TestClient) -> None:
         client.post("/api/v3/ssgf/init", json={})

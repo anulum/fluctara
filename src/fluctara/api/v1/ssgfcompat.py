@@ -35,8 +35,10 @@ import math
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/ssgf", tags=["ssgf-bridge"])
 
@@ -86,25 +88,42 @@ class SSGFCostResponse(BaseModel):
 
 # -----------------------------------------------------------------------------
 # In-memory engine state — closed-form deterministic SSGF shim
+#
+# The SSGF geometry solver is per-caller interactive state: a client initialises
+# its own N/decoder/seed/PGBO-TCBO config and evolves its own step counter, so
+# the store is keyed by ``user_id``. A single process-global would let one
+# authenticated account read another's config + step (confidentiality), advance
+# its solver via /step (integrity), or reset it via /init (a cross-user clobber).
 # -----------------------------------------------------------------------------
 
 _LOCK = RLock()
-_state: dict[str, Any] = {
-    "N": 16,
-    "decoder": "gram_softplus",
-    "n_micro": 10,
-    "pgbo_enabled": True,
-    "tcbo_enabled": True,
-    "lr_z": 0.01,
-    "sigma_g": 0.1,
-    "seed": 42,
-    "step_count": 0,
-}
 
 
-def _theta() -> list[float]:
-    n = int(_state["N"])
-    seed = int(_state["seed"]) + int(_state["step_count"])
+def _new_state() -> dict[str, Any]:
+    return {
+        "N": 16,
+        "decoder": "gram_softplus",
+        "n_micro": 10,
+        "pgbo_enabled": True,
+        "tcbo_enabled": True,
+        "lr_z": 0.01,
+        "sigma_g": 0.1,
+        "seed": 42,
+        "step_count": 0,
+    }
+
+
+_states: dict[str, dict[str, Any]] = {}
+
+
+def _state_for(user_id: str) -> dict[str, Any]:
+    with _LOCK:
+        return _states.setdefault(user_id, _new_state())
+
+
+def _theta(state: dict[str, Any]) -> list[float]:
+    n = int(state["N"])
+    seed = int(state["seed"]) + int(state["step_count"])
     return [round(math.sin(seed * 0.1 + i * 0.5) * math.pi, 6) for i in range(n)]
 
 
@@ -127,10 +146,11 @@ def _spectral_gap(step: int) -> float:
     return round(0.6 + 0.2 * math.tanh(step / 80.0), 4)
 
 
-def _cost_breakdown(step: int) -> dict[str, float]:
+def _cost_breakdown(state: dict[str, Any]) -> dict[str, float]:
+    step = int(state["step_count"])
     base = max(0.05, 1.0 / (1.0 + step * 0.05))
-    pgbo = 0.05 * float(_state["pgbo_enabled"])
-    tcbo = 0.04 * float(_state["tcbo_enabled"])
+    pgbo = 0.05 * float(state["pgbo_enabled"])
+    tcbo = 0.04 * float(state["tcbo_enabled"])
     breakdown = {
         "C_micro": round(base, 6),
         "C7_symbolic": round(base * 0.6, 6),
@@ -145,17 +165,17 @@ def _cost_breakdown(step: int) -> dict[str, float]:
     return breakdown
 
 
-def _audio_mapping(r_global: float) -> dict[str, Any]:
+def _audio_mapping(state: dict[str, Any], r_global: float) -> dict[str, Any]:
     return {
         "master_intensity": round(r_global, 4),
         "binaural_beat_hz": round(0.5 + r_global * 39.5, 3),
         "isochronic_pulse_hz": round(0.1 + r_global * 9.9, 3),
-        "spatial_angle_deg": round((_state["step_count"] * 7.2) % 360.0, 2),
+        "spatial_angle_deg": round((int(state["step_count"]) * 7.2) % 360.0, 2),
     }
 
 
-def _l16_state() -> dict[str, Any]:
-    step = int(_state["step_count"])
+def _l16_state(state: dict[str, Any]) -> dict[str, Any]:
+    step = int(state["step_count"])
     return {
         "gate_open": step % 3 == 0,
         "refusal": False,
@@ -163,19 +183,19 @@ def _l16_state() -> dict[str, Any]:
     }
 
 
-def _build_state_response() -> SSGFStateResponse:
-    theta = _theta()
+def _build_state_response(state: dict[str, Any]) -> SSGFStateResponse:
+    theta = _theta(state)
     r = _r_global(theta)
-    step = int(_state["step_count"])
+    step = int(state["step_count"])
     return SSGFStateResponse(
         step=step,
         theta=theta,
         R_global=r,
         fiedler_value=_fiedler_value(step),
         spectral_gap=_spectral_gap(step),
-        costs=_cost_breakdown(step),
-        l16=_l16_state(),
-        audio_mapping=_audio_mapping(r),
+        costs=_cost_breakdown(state),
+        l16=_l16_state(state),
+        audio_mapping=_audio_mapping(state, r),
     )
 
 
@@ -185,36 +205,42 @@ def _build_state_response() -> SSGFStateResponse:
 
 
 @router.post("/init")
-def init_engine(request: SSGFInitRequest) -> dict[str, Any]:
+def init_engine(
+    request: SSGFInitRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     with _LOCK:
-        _state["N"] = request.N
-        _state["decoder"] = request.decoder
-        _state["n_micro"] = request.n_micro
-        _state["pgbo_enabled"] = request.pgbo_enabled
-        _state["tcbo_enabled"] = request.tcbo_enabled
-        _state["lr_z"] = request.lr_z
-        _state["sigma_g"] = request.sigma_g
-        _state["seed"] = request.seed
-        _state["step_count"] = 0
-        state = _build_state_response()
-    return {"success": True, "state": state.model_dump()}
+        state = _state_for(user_id)
+        state["N"] = request.N
+        state["decoder"] = request.decoder
+        state["n_micro"] = request.n_micro
+        state["pgbo_enabled"] = request.pgbo_enabled
+        state["tcbo_enabled"] = request.tcbo_enabled
+        state["lr_z"] = request.lr_z
+        state["sigma_g"] = request.sigma_g
+        state["seed"] = request.seed
+        state["step_count"] = 0
+        response = _build_state_response(state)
+    return {"success": True, "state": response.model_dump()}
 
 
 @router.post("/step", response_model=SSGFStateResponse)
-def step_engine(request: SSGFStepRequest) -> SSGFStateResponse:
+def step_engine(
+    request: SSGFStepRequest, user_id: str = Depends(get_current_user_id)
+) -> SSGFStateResponse:
     with _LOCK:
-        _state["step_count"] += request.n_steps
-        return _build_state_response()
+        state = _state_for(user_id)
+        state["step_count"] += request.n_steps
+        return _build_state_response(state)
 
 
 @router.get("/state", response_model=SSGFStateResponse)
-def get_state() -> SSGFStateResponse:
+def get_state(user_id: str = Depends(get_current_user_id)) -> SSGFStateResponse:
     with _LOCK:
-        return _build_state_response()
+        return _build_state_response(_state_for(user_id))
 
 
 @router.get("/costs", response_model=SSGFCostResponse)
-def get_costs() -> SSGFCostResponse:
+def get_costs(user_id: str = Depends(get_current_user_id)) -> SSGFCostResponse:
     with _LOCK:
-        breakdown = _cost_breakdown(int(_state["step_count"]))
+        breakdown = _cost_breakdown(_state_for(user_id))
         return SSGFCostResponse(**breakdown)
