@@ -450,7 +450,7 @@ class TestAIContentSessionLifecycle:
         ai_module._active_sessions["corrupt"] = {
             "content_id": "x",
             "content": {"segments": []},
-            "user_id": "u",
+            "user_id": "test_user",
             "started_at": "not-an-iso",
             "current_segment": 0,
             "adaptations_applied": [],
@@ -465,7 +465,7 @@ class TestAIContentStart_EmptySegments:
         """first_segment falls back to None when content has no segments."""
         ai_module._content_store["empty_content"] = {
             "content_id": "empty_content",
-            "user_id": "u",
+            "user_id": "test_user",
             "segments": [],
             "audio_parameters": {"carrier": 100.0},
             "script": "",

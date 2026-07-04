@@ -12,6 +12,15 @@ standalone application. The compat layer keeps an in-memory content
 store and active session table, and generates meditation-style scripts
 deterministically from a curated template library — no LLM dependency at
 the route layer.
+
+Generated content and active sessions are stamped with the caller's
+account id at creation. Every route that resolves a content or session by
+its id (get / session-start / adapt / complete) goes through
+``_owned_content`` / ``_owned_session``, which return 404 unless the
+caller owns the record, so one account can neither read another's
+generated script (built from their biometric context) nor adapt or
+complete another's session. A foreign id is indistinguishable from a
+missing one (no existence oracle).
 """
 
 from __future__ import annotations
@@ -252,6 +261,28 @@ def _visualization_prompts(intent: SessionIntent) -> list[str] | None:
     return [f"Imagine {theme}" for theme in themes]
 
 
+def _owned_content(content_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own generated content, else 404.
+
+    A content id owned by another account is indistinguishable from a missing
+    one, so a foreign caller cannot probe for its existence.
+    """
+    with _LOCK:
+        content = _content_store.get(content_id)
+    if content is None or content["user_id"] != user_id:
+        raise HTTPException(404, "Content not found")
+    return content
+
+
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own active session, else 404 (foreign == missing)."""
+    with _LOCK:
+        session = _active_sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
 # -----------------------------------------------------------------------------
 # Routes
 # -----------------------------------------------------------------------------
@@ -314,11 +345,11 @@ def generate_content(
 
 
 @router.post("/adapt")
-def adapt_in_realtime(request: RealTimeAdaptation) -> dict[str, Any]:
-    with _LOCK:
-        session = _active_sessions.get(request.session_id)
-    if session is None:
-        raise HTTPException(404, "Session not found")
+def adapt_in_realtime(
+    request: RealTimeAdaptation,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    session = _owned_session(request.session_id, user_id)
     state = _detect_state(request.biometric_context)
     adapted_parameters: dict[str, Any] = {}
     recommendation = "Continue with current content"
@@ -406,12 +437,8 @@ def dynamic_mix(request: DynamicMixRequest) -> dict[str, Any]:
 
 
 @router.get("/content/{content_id}")
-def get_content(content_id: str) -> dict[str, Any]:
-    with _LOCK:
-        content = _content_store.get(content_id)
-    if content is None:
-        raise HTTPException(404, "Content not found")
-    return content
+def get_content(content_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return _owned_content(content_id, user_id)
 
 
 @router.post("/session/start")
@@ -420,9 +447,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        content = _content_store.get(payload.content_id)
-        if content is None:
-            raise HTTPException(404, "Content not found")
+        content = _owned_content(payload.content_id, user_id)
         session_id = uuid.uuid4().hex[:16]
         _active_sessions[session_id] = {
             "content_id": payload.content_id,
@@ -442,11 +467,14 @@ def start_session(
 
 
 @router.post("/session/{session_id}/complete")
-def complete_session(session_id: str, body: SessionCompleteBody | None = None) -> dict[str, Any]:
+def complete_session(
+    session_id: str,
+    body: SessionCompleteBody | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _active_sessions.pop(session_id, None)
-    if session is None:
-        raise HTTPException(404, "Session not found")
+        session = _owned_session(session_id, user_id)
+        _active_sessions.pop(session_id, None)
     try:
         started = datetime.fromisoformat(session["started_at"])
         duration_minutes = (datetime.now(UTC) - started).total_seconds() / 60.0
