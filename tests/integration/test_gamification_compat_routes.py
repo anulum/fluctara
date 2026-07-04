@@ -21,9 +21,18 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    # The compat routes bind the client-supplied ``user_id`` to the
+    # authenticated caller, so this default caller IS "alice": every request
+    # below names "alice" as its own account. Multi-user cases (leaderboard
+    # ranking) authenticate the other users with their own per-request token.
     c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     return c
+
+
+def _as(user_id: str) -> dict[str, str]:
+    """Authorization header for a caller acting as ``user_id`` (their own id)."""
+    return {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
 
 
 @pytest.fixture(autouse=True)
@@ -404,10 +413,11 @@ class TestChallenges:
         assert body["completed"] is True
 
     def test_progress_user_not_joined_400(self, client: TestClient) -> None:
+        # The caller (alice) submits progress for a challenge it never joined.
         c = client.post("/api/v3/gamification/challenges/create", json={"template_index": 0}).json()
         r = client.post(
             f"/api/v3/gamification/challenges/{c['challenge_id']}/progress",
-            json={"user_id": "ghost", "progress_data": {}},
+            json={"user_id": "alice", "progress_data": {}},
         )
         assert r.status_code == 400
 
@@ -449,10 +459,13 @@ class TestChallenges:
 
 class TestLeaderboards:
     def _seed(self, client: TestClient) -> None:
+        # Each user posts its OWN leaderboard entry (authenticated as itself);
+        # a caller may no longer write another user's entry.
         for user, score in (("alice", 500), ("bob", 1500), ("carol", 1000)):
             client.post(
                 "/api/v3/gamification/leaderboard/update",
                 json={"user_id": user, "username": user.title(), "score": score},
+                headers=_as(user),
             )
 
     def test_update_and_global(self, client: TestClient) -> None:
@@ -471,8 +484,12 @@ class TestLeaderboards:
 
     def test_global_user_not_in_board(self, client: TestClient) -> None:
         self._seed(client)
+        # "ghost" authenticates as itself and queries its own rank; it never
+        # posted an entry, so it is absent from the board.
         body = client.get(
-            "/api/v3/gamification/leaderboard/global", params={"user_id": "ghost"}
+            "/api/v3/gamification/leaderboard/global",
+            params={"user_id": "ghost"},
+            headers=_as("ghost"),
         ).json()
         assert body["user_rank"] is None
 

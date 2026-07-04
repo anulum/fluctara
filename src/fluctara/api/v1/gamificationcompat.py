@@ -11,6 +11,20 @@ Mirrors the contract surface of CCW Standalone Phase 33 gamification
 system — XP/coin progression, level requirements, achievements,
 skill trees, challenges, leaderboards, and partner rewards.
 
+**Authorisation (lead first):**
+Every per-user route carries the target ``user_id`` in its body, path or
+query for standalone wire-compatibility, but this surface runs behind the
+multi-user ``AuthMiddleware`` (it is not exempt), so the authenticated
+caller is authoritative. A request may only read or mutate the caller's
+own account: a client-supplied ``user_id`` must equal the caller's id or
+the request is refused with 403 (the existence of the named account is
+neither confirmed nor denied). Shared community surfaces stay open by
+contract — the global leaderboard, challenge objects (their participant
+rosters included) and the static catalogues. Friendship is symmetric and
+auto-accepted (a stub limitation: there is no request/accept handshake, so
+befriending writes a reverse edge into the target's friend set without its
+consent), but the acting ``user_id`` is still bound to the caller.
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real progression engine, NO
   social graph, NO challenge scoring backend, NO real reward
@@ -42,10 +56,25 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
+
 router = APIRouter(prefix="/api/v3/gamification", tags=["gamification"])
+
+
+def _require_self(claimed: str, caller: str) -> None:
+    """Bind a client-supplied ``user_id`` to the authenticated caller.
+
+    The standalone wire carries the target ``user_id`` in the request body,
+    path or query. Behind the multi-user ``AuthMiddleware`` the authenticated
+    principal is authoritative, so a caller may only read or mutate its own
+    gamification account; a request naming another account is refused with 403
+    (the existence of that account is neither confirmed nor denied).
+    """
+    if claimed != caller:
+        raise HTTPException(403, "Forbidden")
 
 
 # -----------------------------------------------------------------------------
@@ -506,7 +535,8 @@ def get_gamification_status() -> dict[str, Any]:
 
 
 @router.post("/xp/add")
-def add_xp(request: AddXPRequest) -> dict[str, Any]:
+def add_xp(request: AddXPRequest, caller_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(request.user_id)
         previous_level = record["level"]
@@ -525,7 +555,10 @@ def add_xp(request: AddXPRequest) -> dict[str, Any]:
 
 
 @router.post("/coins/add")
-def add_coins(request: AddCoinsRequest) -> dict[str, Any]:
+def add_coins(
+    request: AddCoinsRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(request.user_id)
         record["wellness_coins"] += request.amount
@@ -537,7 +570,8 @@ def add_coins(request: AddCoinsRequest) -> dict[str, Any]:
 
 
 @router.post("/streak/update/{user_id}")
-def update_streak(user_id: str) -> dict[str, Any]:
+def update_streak(user_id: str, caller_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    _require_self(user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(user_id)
         last_iso = record["last_streak_iso"]
@@ -565,7 +599,10 @@ def update_streak(user_id: str) -> dict[str, Any]:
 
 
 @router.get("/progress/{user_id}")
-def get_user_progress(user_id: str) -> dict[str, Any]:
+def get_user_progress(
+    user_id: str, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(user_id)
         return {**record, "xp_to_next_level": _xp_to_next_level(record["total_xp"])}
@@ -608,7 +645,10 @@ def _public_achievement(ach: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.post("/achievements/check")
-def check_achievements(request: CheckAchievementsRequest) -> dict[str, Any]:
+def check_achievements(
+    request: CheckAchievementsRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         already = {a["id"] for a in _user_achievements.get(request.user_id, [])}
         earned: list[dict[str, Any]] = []
@@ -630,7 +670,10 @@ def check_achievements(request: CheckAchievementsRequest) -> dict[str, Any]:
 
 
 @router.get("/achievements/user/{user_id}")
-def get_user_achievements(user_id: str) -> dict[str, Any]:
+def get_user_achievements(
+    user_id: str, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(user_id, caller_id)
     with _LOCK:
         records = list(_user_achievements.get(user_id, []))
     return {
@@ -686,7 +729,13 @@ def list_skill_trees() -> dict[str, Any]:
 
 
 @router.get("/skill-trees/{tree_id}")
-def get_skill_tree(tree_id: str, user_id: str | None = Query(None)) -> dict[str, Any]:
+def get_skill_tree(
+    tree_id: str,
+    user_id: str | None = Query(None),
+    caller_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    if user_id:
+        _require_self(user_id, caller_id)
     if tree_id not in _SKILL_TREE_NODES:
         raise HTTPException(404, f"Skill tree {tree_id} not found")
     user_unlocked: list[str] = []
@@ -707,7 +756,10 @@ def get_skill_tree(tree_id: str, user_id: str | None = Query(None)) -> dict[str,
 
 
 @router.post("/skill-trees/unlock")
-def unlock_skill_node(request: UnlockNodeRequest) -> dict[str, Any]:
+def unlock_skill_node(
+    request: UnlockNodeRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(request.user_id)
         target = None
@@ -785,7 +837,12 @@ def _require_challenge(challenge_id: str) -> dict[str, Any]:
 
 
 @router.post("/challenges/{challenge_id}/join")
-def join_challenge(challenge_id: str, request: JoinChallengeRequest) -> dict[str, Any]:
+def join_challenge(
+    challenge_id: str,
+    request: JoinChallengeRequest,
+    caller_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         challenge = _require_challenge(challenge_id)
         if challenge["status"] != "active":
@@ -806,8 +863,11 @@ def join_challenge(challenge_id: str, request: JoinChallengeRequest) -> dict[str
 
 @router.post("/challenges/{challenge_id}/progress")
 def update_challenge_progress(
-    challenge_id: str, request: UpdateChallengeProgressRequest
+    challenge_id: str,
+    request: UpdateChallengeProgressRequest,
+    caller_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         challenge = _require_challenge(challenge_id)
         participant = challenge["participants"].get(request.user_id)
@@ -882,7 +942,10 @@ def list_active_challenges(
 
 
 @router.post("/leaderboard/update")
-def update_leaderboard(request: UpdateLeaderboardRequest) -> dict[str, Any]:
+def update_leaderboard(
+    request: UpdateLeaderboardRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     with _LOCK:
         _leaderboard[request.user_id] = {
             "user_id": request.user_id,
@@ -904,7 +967,10 @@ def get_global_leaderboard(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     user_id: str | None = Query(None),
+    caller_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    if user_id:
+        _require_self(user_id, caller_id)
     with _LOCK:
         ranked = _ranked_leaderboard()
     page = ranked[offset : offset + limit]
@@ -924,7 +990,10 @@ def get_global_leaderboard(
 
 
 @router.post("/leaderboard/friends/add")
-def add_friend(request: AddFriendRequest) -> dict[str, Any]:
+def add_friend(
+    request: AddFriendRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     if request.user_id == request.friend_id:
         raise HTTPException(400, "Cannot befriend yourself")
     with _LOCK:
@@ -934,7 +1003,10 @@ def add_friend(request: AddFriendRequest) -> dict[str, Any]:
 
 
 @router.get("/leaderboard/friends/{user_id}")
-def get_friend_leaderboard(user_id: str) -> dict[str, Any]:
+def get_friend_leaderboard(
+    user_id: str, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(user_id, caller_id)
     with _LOCK:
         friend_ids = _friends.get(user_id, set())
         ranked = _ranked_leaderboard()
@@ -948,7 +1020,12 @@ def get_friend_leaderboard(user_id: str) -> dict[str, Any]:
 
 
 @router.get("/rewards/unlockables")
-def list_unlockables(user_id: str | None = Query(None)) -> dict[str, Any]:
+def list_unlockables(
+    user_id: str | None = Query(None),
+    caller_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    if user_id:
+        _require_self(user_id, caller_id)
     user_unlocked: list[str] = []
     if user_id:
         with _LOCK:
@@ -963,7 +1040,10 @@ def list_unlockables(user_id: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.post("/rewards/purchase")
-def purchase_unlock(request: PurchaseUnlockRequest) -> dict[str, Any]:
+def purchase_unlock(
+    request: PurchaseUnlockRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     target = next((u for u in _UNLOCKABLES if u["id"] == request.unlock_id), None)
     if target is None:
         raise HTTPException(400, "Unlock not found")
@@ -989,7 +1069,10 @@ def list_partner_rewards() -> dict[str, Any]:
 
 
 @router.post("/rewards/redeem")
-def redeem_partner_reward(request: RedeemRewardRequest) -> dict[str, Any]:
+def redeem_partner_reward(
+    request: RedeemRewardRequest, caller_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
+    _require_self(request.user_id, caller_id)
     target = next((r for r in _PARTNER_REWARDS if r["id"] == request.reward_id), None)
     if target is None:
         raise HTTPException(400, "Reward not found")
@@ -1014,7 +1097,8 @@ def redeem_partner_reward(request: RedeemRewardRequest) -> dict[str, Any]:
 
 
 @router.get("/summary/{user_id}")
-def get_user_summary(user_id: str) -> dict[str, Any]:
+def get_user_summary(user_id: str, caller_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    _require_self(user_id, caller_id)
     with _LOCK:
         record = _ensure_progress(user_id)
         achievements = list(_user_achievements.get(user_id, []))
