@@ -12,6 +12,17 @@ standalone application. The compat layer keeps deterministic in-memory
 state for optimisation sessions, user profiles, and simulated Q-learning
 statistics. All scoring is closed-form — no sklearn or reinforcement-
 learning dependency at the route layer.
+
+Optimisation sessions (`_sessions`, keyed by a server-generated session id)
+and profiles (`_profiles`, keyed by the account id) are per-account.
+`start_session` stamps the caller as owner, and every route that reads,
+mutates, or ends a session by id (`/session/update`, `/session/end`,
+`/session/{id}/status`) resolves it through `_owned_session`, so one account
+can neither read, adjust, nor terminate another's session; a foreign session
+id folds into the same 404 (or inactive status) a missing one returns. The
+`profile/{id}` routes ignore the path id and read the caller's own profile.
+`/analytics/model-stats` deliberately returns fleet-wide aggregate counts
+only (no per-account rows) — an operator-surface metric, not per-user data.
 """
 
 from __future__ import annotations
@@ -188,6 +199,19 @@ def _ensure_profile(user_id: str) -> dict[str, Any]:
         return _profiles[user_id]
 
 
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Resolve a session the caller owns, else 404.
+
+    A session belonging to another account folds into the same 404 a missing
+    session returns, so an id cannot be probed for existence across accounts.
+    """
+    with _LOCK:
+        session = _sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        raise HTTPException(404, "Session not found")
+    return session
+
+
 def _achievement_score(bio: BiometricInput, goal: OptimizationGoal) -> float:
     """Closed-form 0..100 achievement from biometrics."""
     if goal == OptimizationGoal.FOCUS:
@@ -287,11 +311,12 @@ def start_session(
 
 
 @router.post("/session/update")
-def update_session(request: SessionUpdateRequest) -> dict[str, Any]:
+def update_session(
+    request: SessionUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(request.session_id)
-        if session is None:
-            raise HTTPException(404, "Session not found")
+        session = _owned_session(request.session_id, user_id)
         current_protocol = session["protocol_history"][-1]
         goal = OptimizationGoal(session["goal"])
         optimised = _optimise_protocol(goal, current_protocol, request.current_biometrics)
@@ -309,11 +334,13 @@ def update_session(request: SessionUpdateRequest) -> dict[str, Any]:
 
 
 @router.post("/session/end")
-def end_session(request: SessionEndRequest) -> dict[str, Any]:
+def end_session(
+    request: SessionEndRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.pop(request.session_id, None)
-    if session is None:
-        raise HTTPException(404, "Session not found")
+        session = _owned_session(request.session_id, user_id)
+        _sessions.pop(request.session_id, None)
     goal = OptimizationGoal(session["goal"])
     achievement = _achievement_score(request.final_biometrics, goal)
     duration_seconds = time.time() - session["start_time"]
@@ -335,10 +362,15 @@ def end_session(request: SessionEndRequest) -> dict[str, Any]:
 
 
 @router.get("/session/{session_id}/status")
-def session_status(session_id: str) -> dict[str, Any]:
+def session_status(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
         session = _sessions.get(session_id)
-    if session is None:
+    # A foreign session is indistinguishable from a missing one — both inactive,
+    # so status cannot be used to probe another account's session existence.
+    if session is None or session["user_id"] != user_id:
         return {"session_id": session_id, "active": False}
     return {
         "session_id": session_id,
