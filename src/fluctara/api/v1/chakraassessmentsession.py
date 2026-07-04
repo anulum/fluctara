@@ -5,7 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Chakra Assessment Session
-"""Compatibility routes for chakra assessment session analytics."""
+"""Compatibility routes for chakra assessment session analytics.
+
+Each session is stamped with its creator's account id at ``/start`` (a
+client-supplied ``user_id`` query is ignored — the token identity wins).
+Every subsequent route resolves the session through ``_get_owned_session``,
+which returns 404 unless the caller owns it, so one account can neither read
+another's session (notes, outcomes, ratings, biofeedback logs) nor end,
+overwrite or append logs to it. A foreign session id is indistinguishable
+from a missing one (no existence oracle).
+"""
 
 from __future__ import annotations
 
@@ -56,15 +65,19 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _get_session(session_id: str) -> ChakraAssessmentSession:
+def _get_owned_session(session_id: str, user_id: str) -> ChakraAssessmentSession:
     session = _SESSIONS.get(session_id)
-    if session is None:
+    if session is None or session.user_id != user_id:
+        # A session owned by another account is indistinguishable from a
+        # missing one, so a foreign caller cannot probe for its existence.
         raise HTTPException(status_code=404, detail="session not found")
     return session
 
 
-def _create_log(session_id: str, kind: str, payload: dict[str, Any]) -> dict[str, Any]:
-    session = _get_session(session_id)
+def _create_log(
+    session_id: str, user_id: str, kind: str, payload: dict[str, Any]
+) -> dict[str, Any]:
+    session = _get_owned_session(session_id, user_id)
     record = {"kind": kind, "timestamp": _now(), **payload}
     session.logs.append(record)
     return {"status": "ok", "session_id": session_id, "log": record}
@@ -88,19 +101,20 @@ def start_session(
 
 
 @router.get("/{session_id}")
-def get_session(session_id: str) -> dict[str, Any]:
-    session = _get_session(session_id)
+def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    session = _get_owned_session(session_id, user_id)
     return {"status": "ok", "session": session.as_dict()}
 
 
 @router.post("/{session_id}/end")
 def end_session(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     rating: int | None = None,
     notes: str = "",
     outcomes: str = "",
 ) -> dict[str, Any]:
-    session = _get_session(session_id)
+    session = _get_owned_session(session_id, user_id)
     session.ended_at = _now()
     session.rating = rating
     session.notes = notes
@@ -114,9 +128,11 @@ def log_frequency(
     carrier_freq: float,
     beat_freq: float,
     duration_secs: float = 0,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     return _create_log(
         session_id,
+        user_id,
         "frequency",
         {
             "carrier_freq": carrier_freq,
@@ -131,9 +147,11 @@ def log_chakra(
     session_id: str,
     chakra_num: int,
     duration_secs: float = 0,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     return _create_log(
         session_id,
+        user_id,
         "chakra",
         {
             "chakra_num": chakra_num,
@@ -143,9 +161,11 @@ def log_chakra(
 
 
 @router.post("/{session_id}/log/scpn")
-def log_scpn(session_id: str, layers: str) -> dict[str, Any]:
+def log_scpn(
+    session_id: str, layers: str, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     parsed_layers = [int(layer.strip()) for layer in layers.split(",") if layer.strip()]
-    return _create_log(session_id, "scpn", {"layers": parsed_layers})
+    return _create_log(session_id, user_id, "scpn", {"layers": parsed_layers})
 
 
 @router.post("/{session_id}/log/biofeedback")
@@ -154,9 +174,11 @@ def log_biofeedback(
     hrv_coherence: float,
     brain_state: str = "unknown",
     arousal: float = 0.5,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     return _create_log(
         session_id,
+        user_id,
         "biofeedback",
         {
             "hrv_coherence": hrv_coherence,
