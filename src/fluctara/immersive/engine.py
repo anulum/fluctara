@@ -235,12 +235,21 @@ class ImmersiveEngine:
             s.ended_at = datetime.now(UTC).isoformat()
         return s
 
-    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
+    def list_sessions(
+        self, limit: int = 20, owner_ids: set[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """Most-recent sessions, newest first, capped at ``limit``.
+
+        When ``owner_ids`` is given, only sessions whose id is in the set are
+        considered before the cap, so a caller sees up to ``limit`` of *their
+        own* sessions rather than the global most-recent ones. ``None`` keeps
+        the unfiltered behaviour.
+        """
+        sessions = list(self._sessions.values())
+        if owner_ids is not None:
+            sessions = [s for s in sessions if s.session_id in owner_ids]
         return [
-            asdict(s)
-            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
-                :limit
-            ]
+            asdict(s) for s in sorted(sessions, key=lambda x: x.started_at, reverse=True)[:limit]
         ]
 
     def get_noise_types(self) -> list[dict[str, Any]]:

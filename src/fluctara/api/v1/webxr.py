@@ -5,14 +5,34 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — WebXR API
+"""REST endpoints for native WebXR sessions, rooms and spatial mapping.
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v1/webxr/*`` route sits behind the global authentication
+middleware, so ``request.state.user_id`` is always populated. Spatial mapping,
+status, environments and the visualisation catalogue are stateless / static
+reference data. A **session** is a per-caller resource: the account that creates
+it owns it, recorded in the module-level ``_session_owner`` side map (kept off
+the session record so the wire shape is unchanged). Only the owner may read a
+session, list it, read its audio sources or end it; a session the caller does
+not own — like one that does not exist — is an indistinguishable 404. The
+session holds only the caller's own configuration (type / status), not sensitive
+data, so the exposure closed here is cross-caller session enumeration, read and
+end (tamper/DoS). Rooms are, by contrast, an intentionally shared primitive: any
+account may create a room and any account holding the opaque ``room_id`` may
+join, leave or read its state.
+"""
 
 from __future__ import annotations
 
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v1/webxr", tags=["webxr"])
 
@@ -33,6 +53,21 @@ _environments: dict[str, dict[str, Any]] = {
 
 _sessions: dict[str, dict[str, Any]] = {}
 _rooms: dict[str, dict[str, Any]] = {}
+# session_id -> owning account (request.state.user_id). Held beside the session
+# store so the serialised session record stays wire-identical.
+_session_owner: dict[str, str] = {}
+
+
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's session or raise an indistinguishable 404.
+
+    A missing session and another user's session yield the same 404, so the
+    surface never confirms the existence of a session the caller does not own.
+    """
+    session = _sessions.get(session_id)
+    if session is None or _session_owner.get(session_id) != user_id:
+        raise HTTPException(404, "Session not found")
+    return session
 
 
 class XRMappingRequest(BaseModel):
@@ -99,7 +134,10 @@ async def list_visualizations() -> Any:
 
 
 @router.post("/sessions")
-async def create_session(req: SessionCreate | None = None) -> Any:
+async def create_session(
+    req: SessionCreate | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     sid = uuid.uuid4().hex[:12]
     session = {
         "session_id": sid,
@@ -108,33 +146,34 @@ async def create_session(req: SessionCreate | None = None) -> Any:
         "audio_sources": [],
     }
     _sessions[sid] = session
+    _session_owner[sid] = user_id
     return session
 
 
 @router.get("/sessions")
-async def list_sessions() -> Any:
-    return {"sessions": list(_sessions.values())}
+async def list_sessions(user_id: str = Depends(get_current_user_id)) -> Any:
+    return {
+        "sessions": [
+            s for s in _sessions.values() if _session_owner.get(s["session_id"]) == user_id
+        ]
+    }
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str) -> Any:
-    if session_id not in _sessions:
-        raise HTTPException(404, "Session not found")
-    return _sessions[session_id]
+async def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    return _owned_session(session_id, user_id)
 
 
 @router.get("/sessions/{session_id}/audio-sources")
-async def get_audio_sources(session_id: str) -> Any:
-    if session_id not in _sessions:
-        raise HTTPException(404, "Session not found")
-    return {"audio_sources": _sessions[session_id].get("audio_sources", [])}
+async def get_audio_sources(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    session = _owned_session(session_id, user_id)
+    return {"audio_sources": session.get("audio_sources", [])}
 
 
 @router.post("/sessions/{session_id}/end")
-async def end_session(session_id: str) -> Any:
-    if session_id not in _sessions:
-        raise HTTPException(404, "Session not found")
-    _sessions[session_id]["status"] = "ended"
+async def end_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    session = _owned_session(session_id, user_id)
+    session["status"] = "ended"
     return {"status": "ended", "session_id": session_id}
 
 

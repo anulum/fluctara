@@ -461,13 +461,17 @@ def test_cymatics_route_import_defers_engine() -> None:
 
 
 def test_immersive_route_import_defers_engine_stack() -> None:
+    # The immersive route defers the in-memory engine import until a route runs.
+    # (The dead ORM dependency — never wired to any route — was removed; the
+    # persistent ORM backing is a pending architectural task, see the module
+    # docstring, so the route no longer touches fluctara.immersive.orm_engine.)
     script = (
         "import sys, json; "
-        "targets = ['fluctara.immersive.engine', 'fluctara.immersive.orm_engine']; "
+        "target = 'fluctara.immersive.engine'; "
         "import fluctara.api.v1.immersive as mod; "
-        "before = {name: name in sys.modules for name in targets}; "
-        "mod.generate_noise(mod.NoiseRequest()); mod._engine(None); "
-        "after = {name: name in sys.modules for name in targets}; "
+        "before = target in sys.modules; "
+        "mod.generate_noise(mod.NoiseRequest()); "
+        "after = target in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
     result = subprocess.run(
@@ -478,8 +482,8 @@ def test_immersive_route_import_defers_engine_stack() -> None:
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
-    assert all(not value for value in loaded["before"].values())
-    assert all(loaded["after"].values())
+    assert loaded["before"] is False
+    assert loaded["after"] is True
 
 
 def test_mobile_route_import_defers_engine_stack() -> None:

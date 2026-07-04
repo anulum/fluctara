@@ -228,6 +228,11 @@ def test_immersive_start_and_stop_session():
     assert stopped.ended_at is not None
 
 
+def test_immersive_stop_unknown_session_returns_none():
+    eng = ImmersiveEngine()
+    assert eng.stop_session("does-not-exist") is None
+
+
 def test_immersive_list_sessions():
     eng = ImmersiveEngine()
     eng.start_session()
@@ -236,9 +241,29 @@ def test_immersive_list_sessions():
     assert len(sessions) == 2
 
 
+def test_immersive_list_sessions_owner_ids_filter():
+    eng = ImmersiveEngine()
+    a = eng.start_session().session_id
+    b = eng.start_session().session_id
+    eng.start_session()  # a third, not in the filter
+    mine = eng.list_sessions(owner_ids={a, b})
+    assert {s["session_id"] for s in mine} == {a, b}
+    # an empty ownership set yields nothing, not everything
+    assert eng.list_sessions(owner_ids=set()) == []
+
+
 def test_immersive_get_noise_types():
     eng = ImmersiveEngine()
     types = eng.get_noise_types()
     assert len(types) == len(NoiseColor)
     colors = {t["color"] for t in types}
     assert "pink" in colors and "brown" in colors
+
+
+def test_immersive_generate_noise_falls_back_to_white_spectrum():
+    # violet / grey have no dedicated shaping branch and use the white fallback.
+    eng = ImmersiveEngine()
+    out = eng.generate_noise("violet", duration_s=0.05, amplitude=0.2)
+    assert out["color"] == "violet"
+    assert out["samples"] > 0
+    assert out["peak"] <= 0.2 + 1e-6

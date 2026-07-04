@@ -5,26 +5,49 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Immersive
-"""REST endpoints for immersive experiences (spatial audio, noise, journeys)."""
+"""REST endpoints for immersive experiences (spatial audio, noise, journeys).
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v1/immersive/*`` route sits behind the global authentication
+middleware, so ``request.state.user_id`` is always populated. Noise generation,
+spatial computation and the journey catalogue are stateless / static reference
+data. An immersive **session** is, by contrast, a per-caller resource: the
+account that starts it owns it, recorded in the module-level ``_session_owner``
+side map (kept off the ``ImmersiveSession`` record so the wire shape is
+unchanged — the record is serialised wholesale). Only the owner may stop a
+session or see it listed; a session the caller does not own — like one that does
+not exist — is an indistinguishable 404. The session carries only the caller's
+own experience configuration (journey / spatial / noise), not sensitive data, so
+the exposure closed here is cross-caller session enumeration and stop
+(tamper/DoS), but the ownership boundary is enforced regardless.
+
+The store is the in-memory ``ImmersiveEngine`` singleton (:func:`_get_inmem`);
+persistent ORM backing (via ``fluctara.immersive.orm_engine``) is a pending
+architectural task and is not wired here.
+"""
 
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.db.deps import Session, get_db
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.immersive.engine import ImmersiveEngine
-    from fluctara.immersive.orm_engine import ORMImmersiveEngine
+    from fluctara.immersive.engine import ImmersiveEngine, ImmersiveSession
 
 router = APIRouter(prefix="/api/v1/immersive", tags=["immersive"])
 
 
 _inmem: ImmersiveEngine | None = None
+
+# session_id -> owning account (request.state.user_id). Held beside the engine
+# so the serialised ImmersiveSession record stays wire-identical.
+_session_owner: dict[str, str] = {}
 
 
 def _get_inmem() -> ImmersiveEngine:
@@ -34,12 +57,6 @@ def _get_inmem() -> ImmersiveEngine:
 
         _inmem = ImmersiveEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMImmersiveEngine:
-    from fluctara.immersive.orm_engine import ORMImmersiveEngine
-
-    return ORMImmersiveEngine(db=db)
 
 
 class NoiseRequest(BaseModel):
@@ -89,19 +106,21 @@ def get_journey(journey_id: str) -> Any:
 
 
 @router.post("/sessions/start")
-def start_session(req: SessionStartRequest) -> Any:
+def start_session(req: SessionStartRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     s = _get_inmem().start_session(req.journey_id, req.spatial, req.noise)
+    _session_owner[s.session_id] = user_id
     return asdict(s)
 
 
 @router.post("/sessions/{session_id}/stop")
-def stop_session(session_id: str) -> Any:
-    s = _get_inmem().stop_session(session_id)
-    if not s:
+def stop_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    if _session_owner.get(session_id) != user_id:
         raise HTTPException(404, "Session not found")
-    return asdict(s)
+    s = _get_inmem().stop_session(session_id)
+    return asdict(cast("ImmersiveSession", s))
 
 
 @router.get("/sessions")
-def list_sessions(limit: int = 20) -> Any:
-    return {"sessions": _get_inmem().list_sessions(limit)}
+def list_sessions(limit: int = 20, user_id: str = Depends(get_current_user_id)) -> Any:
+    owned = {sid for sid, owner in _session_owner.items() if owner == user_id}
+    return {"sessions": _get_inmem().list_sessions(limit, owner_ids=owned)}
