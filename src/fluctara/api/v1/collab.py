@@ -241,16 +241,21 @@ def update_presence(
 
 
 @router.get("/presence")
-def get_presence(user_id: str, eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    p = eng.get_presence(user_id)
-    if not p:
-        raise HTTPException(404, "User not found")
-    return p
-
-
-@router.get("/presence")
-def list_presence(eng: ORMCollabEngine = Depends(_engine)) -> Any:
-    return {"presence": eng.list_presence()}
+def get_presence(user_id: str | None = None, eng: ORMCollabEngine = Depends(_engine)) -> Any:
+    # One handler serves both forms of GET /presence. A second, identically
+    # routed ``GET /presence`` (the list form) previously sat below this one
+    # and was permanently shadowed — FastAPI matches on path + method only, so
+    # it could never be reached. Merging them recovers the list form (no
+    # ``user_id`` given) and keeps the single-user lookup (``user_id`` given).
+    if user_id is None:
+        return {"presence": eng.list_presence()}
+    presence = eng.get_presence(user_id)
+    if presence is None:
+        # Presence is not a resource whose absence is an error: a user with no
+        # stored record is simply offline. Report the default (matching the
+        # update_presence shape) with 200 rather than 404.
+        return {"user_id": user_id, "status": "offline", "last_seen": None}
+    return presence
 
 
 # --- Typing ---

@@ -94,6 +94,37 @@ class TestCollabRoutes:
         r = client.get("/api/v1/collab/presence?user_id=test_user")
         assert r.status_code == 200
 
+    def test_get_presence_unknown_user_is_offline(self, client):
+        # A user with no stored presence is offline (200, not 404).
+        r = client.get("/api/v1/collab/presence?user_id=ghost_never_seen")
+        assert r.status_code == 200
+        assert r.json() == {
+            "user_id": "ghost_never_seen",
+            "status": "offline",
+            "last_seen": None,
+        }
+
+    def test_get_presence_list_form(self, client):
+        # No user_id → the list form (previously an unreachable shadowed route).
+        r = client.get("/api/v1/collab/presence")
+        assert r.status_code == 200
+        assert "presence" in r.json()
+
+    def test_presence_update_then_get_returns_stored(self, client):
+        assert client.post("/api/v1/collab/presence", json={"status": "online"}).status_code == 200
+        r = client.get("/api/v1/collab/presence?user_id=test_user")
+        assert r.status_code == 200
+        assert r.json()["status"] == "online"
+
+    def test_send_message_unknown_channel_404(self, client):
+        # Posting to a channel that does not exist is a 404 (send_message
+        # returns falsy → the route's not-found branch).
+        r = client.post(
+            "/api/v1/collab/messages",
+            json={"channel_id": "nonexistent-channel", "content": "hi"},
+        )
+        assert r.status_code == 404
+
     def test_list_notification_prefs(self, client):
         r = client.get("/api/v1/collab/notifications/prefs?user_id=test_user")
         assert r.status_code == 200
