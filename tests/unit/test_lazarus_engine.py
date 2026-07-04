@@ -8,11 +8,34 @@
 
 from __future__ import annotations
 
+import numpy as np
+
 from fluctara.lazarus.engine import HealingTarget, LazarusEngine
 
 
 def _eng():
     return LazarusEngine()
+
+
+def test_coupling_matrix_is_symmetric_16x16():
+    eng = _eng()
+    k = eng.coupling_matrix
+    assert k.shape == (16, 16)
+    assert np.allclose(k, k.T)  # SCPN Knm is symmetric
+    assert np.all(np.diag(k) == 0.0)  # no self-coupling
+
+
+def test_theurgic_mode_accelerates_healing():
+    # Force full phase synchronisation so Phi crosses the theurgic threshold and
+    # the 1.75x healing acceleration engages (the crown-jewel dynamic).
+    eng = _eng()
+    session = eng.create_session(HealingTarget.WOUND_HEALING)
+    eng._phases[eng._key(None)] = np.zeros(16)
+    result = eng.update(0.01, 0.9)
+    assert session.phi >= 0.95
+    assert result["theurgic_mode"] is True
+    # Beyond the non-theurgic ceiling (1 + 0.8*phi <= 1.8) once the multiplier hits.
+    assert session.alpha_heal > 1.8
 
 
 def test_create_session():
@@ -60,5 +83,73 @@ def test_high_coherence_boosts_healing():
     eng.create_session(HealingTarget.LONGEVITY)
     for _ in range(200):
         eng.update(0.01, 0.95)
-    session = eng._session
+    session = eng.session
+    assert session is not None
     assert session.alpha_heal > 0
+
+
+class TestLazarusOwnerScoping:
+    """A session and its phase state are keyed by owner; a foreign or absent id
+    folds into the same empty result the store returns for a missing owner, while
+    ``owner=None`` keeps the single-session semantics the direct callers rely on."""
+
+    def test_owner_session_visible_to_owner_only(self):
+        eng = _eng()
+        session = eng.create_session(HealingTarget.LONGEVITY, owner="alice")
+        assert eng.session_of("alice") is session
+        assert eng.session_of("mallory") is None
+        # An owned session is not exposed through the default (owner=None) slot.
+        assert eng.session_of(None) is None
+        assert eng.session is None
+
+    def test_default_slot_unchanged_for_direct_callers(self):
+        eng = _eng()
+        session = eng.create_session(HealingTarget.STRESS_REDUCTION)
+        assert eng.session is session
+        assert eng.session_of(None) is session
+        # The unscoped session is invisible to a scoped caller (fail closed).
+        assert eng.session_of("alice") is None
+
+    def test_two_owners_have_independent_sessions(self):
+        eng = _eng()
+        eng.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
+        eng.create_session(HealingTarget.COGNITIVE_ENHANCEMENT, owner="mallory")
+        for _ in range(30):
+            eng.update(0.01, 0.9, owner="alice")
+        a = eng.session_of("alice")
+        m = eng.session_of("mallory")
+        assert a is not None and m is not None
+        assert a.session_id != m.session_id
+        assert a.target == HealingTarget.IMMUNE_BOOST
+        # mallory's session was never updated, so its phi/markers stayed pristine.
+        assert m.phi == 0.0
+        assert m.epigenetic_markers == {}
+        assert a.phi >= 0.0
+
+    def test_update_foreign_folds_to_no_active_session(self):
+        eng = _eng()
+        eng.create_session(HealingTarget.WOUND_HEALING, owner="alice")
+        before = eng.session_of("alice")
+        assert before is not None and before.phi == 0.0
+        result = eng.update(0.01, 0.9, owner="mallory")
+        assert result == {"error": "no active session"}
+        # alice's session is untouched by mallory's update.
+        assert eng.session_of("alice").phi == 0.0
+
+    def test_end_session_foreign_folds_to_no_session(self):
+        eng = _eng()
+        eng.create_session(HealingTarget.EMOTIONAL_BALANCE, owner="alice")
+        result = eng.end_session(owner="mallory")
+        assert result == {"error": "no session"}
+        # alice's session survives a foreign stop.
+        assert eng.session_of("alice") is not None
+
+    def test_end_session_owner_scoped_removes_only_owner(self):
+        eng = _eng()
+        eng.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
+        eng.create_session(HealingTarget.LONGEVITY, owner="mallory")
+        summary = eng.end_session(owner="alice")
+        assert summary["target"] == "immune_boost"
+        assert eng.session_of("alice") is None
+        # mallory's session is unaffected by alice ending hers.
+        assert eng.session_of("mallory") is not None

@@ -32,6 +32,11 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
     if user_id is None:
         return
 
+    # One process-global engine backs every socket, so each action is scoped to
+    # the authenticated user: the engine keys the healing session (live Phi,
+    # per-layer activation and epigenetic markers, all biometric-driven) by owner
+    # and a foreign or absent id folds into an inactive / no-session result. The
+    # path session_id is not an ownership token and is not consulted.
     engine = _get_engine()
 
     try:
@@ -41,7 +46,7 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
 
             if action == "start":
                 target = msg.get("target", "stress_reduction")
-                session = engine.create_session(target)
+                session = engine.create_session(target, owner=user_id)
                 await ws.send_json(
                     {
                         "type": "started",
@@ -53,15 +58,15 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
             elif action == "update":
                 dt = msg.get("dt", 0.01)
                 bio = msg.get("biometric_coherence", 0.0)
-                result = engine.update(dt, bio)
+                result = engine.update(dt, bio, owner=user_id)
                 await ws.send_json({"type": "state", **result})
 
             elif action == "stop":
-                summary = engine.end_session()
+                summary = engine.end_session(owner=user_id)
                 await ws.send_json({"type": "stopped", **summary})
 
             elif action == "status":
-                s = engine.session
+                s = engine.session_of(user_id)
                 if s is None:
                     await ws.send_json({"type": "status", "active": False})
                 else:

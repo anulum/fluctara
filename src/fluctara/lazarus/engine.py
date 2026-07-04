@@ -35,6 +35,11 @@ PHI_THRESHOLD = 0.95
 ALPHA_HEAL_MAX = 1.80  # maximum healing acceleration factor
 THEURGIC_MULTIPLIER = 1.75
 
+# Reserved owner key for the default (owner=None) slot used by direct in-process
+# callers. A NUL byte cannot appear in an authenticated token subject, so this
+# never collides with a real owner id.
+_ANON_OWNER = "\x00lazarus-anon"
+
 # Natural frequencies per SCPN layer (L1–L16, rad/s)
 LAYER_FREQUENCIES = np.array(
     [
@@ -125,84 +130,118 @@ class LazarusSession:
 
 
 class LazarusEngine:
+    """Consciousness-mediated healing sessions, scoped to their owner.
+
+    A session carries live biometric-driven healing state — the coherence order
+    parameter Phi, per-layer activation and accumulating epigenetic markers — so
+    one account's session must never be readable, mutable or stoppable by another.
+    Each session (and its own Kuramoto phase vector) is stored under an owner key;
+    the by-owner methods take an opt-in ``owner`` and act only on that owner's
+    session, folding a foreign or absent id into the same result an empty store
+    returns. ``owner=None`` (the default) uses a single reserved slot, so a direct
+    in-process caller — the engine's own unit tests and the session orchestrator,
+    each holding a private engine instance — keeps the original single-session
+    semantics unchanged. The real entrypoints (the REST routes and the WebSocket)
+    always pass the authenticated ``user_id`` as the owner.
+    """
+
     N_LAYERS = 16
 
     def __init__(self) -> None:
         self._Knm = build_coupling_matrix(self.N_LAYERS)
-        self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
-        self._session: LazarusSession | None = None
+        self._sessions: dict[str, LazarusSession] = {}
+        self._phases: dict[str, npt.NDArray[np.float64]] = {}
         self._rust_engine: Any = None
         if _HAS_RUST:
             self._rust_engine = RustLazarusEngine(seed=42)
 
+    @staticmethod
+    def _key(owner: str | None) -> str:
+        return _ANON_OWNER if owner is None else owner
+
     @property
     def session(self) -> LazarusSession | None:
-        return self._session
+        return self.session_of(None)
+
+    def session_of(self, owner: str | None = None) -> LazarusSession | None:
+        return self._sessions.get(self._key(owner))
 
     @property
     def coupling_matrix(self) -> npt.NDArray[np.float64]:
         return self._Knm
 
-    def create_session(self, target: str = "stress_reduction") -> LazarusSession:
-        self._phases = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
-        self._session = LazarusSession(
+    def create_session(
+        self, target: str = "stress_reduction", owner: str | None = None
+    ) -> LazarusSession:
+        key = self._key(owner)
+        self._phases[key] = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
+        session = LazarusSession(
             session_id=uuid.uuid4().hex[:16],
             target=HealingTarget(target),
             started_at=time.monotonic(),
         )
-        return self._session
+        self._sessions[key] = session
+        return session
 
-    def update(self, dt: float = 0.01, biometric_coherence: float = 0.0) -> dict[str, Any]:
-        if self._session is None:
-            raise RuntimeError("No active session")
+    def update(
+        self, dt: float = 0.01, biometric_coherence: float = 0.0, owner: str | None = None
+    ) -> dict[str, Any]:
+        key = self._key(owner)
+        session = self._sessions.get(key)
+        if session is None:
+            return {"error": "no active session"}
 
-        self._evolve_phases(dt)
-        phi = self._compute_phi()
-        self._session.phi = phi
+        self._evolve_phases(dt, key)
+        phi = self._compute_phi(key)
+        session.phi = phi
 
         theurgic = phi >= PHI_THRESHOLD
-        self._session.theurgic_mode = theurgic
+        session.theurgic_mode = theurgic
 
         alpha = 1.0 + (ALPHA_HEAL_MAX - 1.0) * phi
         if theurgic:
             alpha *= THEURGIC_MULTIPLIER
-        self._session.alpha_heal = min(alpha, ALPHA_HEAL_MAX * THEURGIC_MULTIPLIER)
+        session.alpha_heal = min(alpha, ALPHA_HEAL_MAX * THEURGIC_MULTIPLIER)
 
-        self._session.vibrana_strength = 0.3 + 0.7 * phi
+        session.vibrana_strength = 0.3 + 0.7 * phi
 
-        weights = TARGET_WEIGHTS.get(self._session.target, [1] * 16)
-        for i, ls in enumerate(self._session.layers):
-            ls.phase = float(self._phases[i])
+        phases = self._phases[key]
+        weights = TARGET_WEIGHTS.get(session.target, [1] * 16)
+        for i, ls in enumerate(session.layers):
+            ls.phase = float(phases[i])
             ls.coherence = float(phi * weights[i] / max(weights))
             ls.activation = 0.2 + 0.8 * ls.coherence * (1 + 0.3 * biometric_coherence)
 
-        self._update_epigenetics(phi, biometric_coherence)
+        self._update_epigenetics(session, phi, biometric_coherence)
 
         return {
             "phi": round(phi, 4),
-            "alpha_heal": round(self._session.alpha_heal, 3),
+            "alpha_heal": round(session.alpha_heal, 3),
             "theurgic_mode": theurgic,
-            "vibrana_strength": round(self._session.vibrana_strength, 3),
+            "vibrana_strength": round(session.vibrana_strength, 3),
         }
 
-    def end_session(self) -> dict[str, Any]:
-        if self._session is None:
+    def end_session(self, owner: str | None = None) -> dict[str, Any]:
+        key = self._key(owner)
+        session = self._sessions.get(key)
+        if session is None:
             return {"error": "no session"}
-        elapsed = time.monotonic() - self._session.started_at
+        elapsed = time.monotonic() - session.started_at
         summary = {
-            "session_id": self._session.session_id,
-            "target": self._session.target.value,
+            "session_id": session.session_id,
+            "target": session.target.value,
             "duration_s": round(elapsed, 1),
-            "final_phi": round(self._session.phi, 4),
-            "peak_alpha_heal": round(self._session.alpha_heal, 3),
-            "theurgic_activated": self._session.theurgic_mode,
-            "adaptation_count": self._session.adaptation_count,
-            "epigenetic_markers": self._session.epigenetic_markers,
+            "final_phi": round(session.phi, 4),
+            "peak_alpha_heal": round(session.alpha_heal, 3),
+            "theurgic_activated": session.theurgic_mode,
+            "adaptation_count": session.adaptation_count,
+            "epigenetic_markers": session.epigenetic_markers,
         }
-        self._session = None
+        del self._sessions[key]
+        self._phases.pop(key, None)
         return summary
 
-    def _evolve_phases(self, dt: float) -> None:
+    def _evolve_phases(self, dt: float, key: str) -> None:
         """Kuramoto step: dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n).
 
         Delegates to Rust when available.
@@ -210,24 +249,24 @@ class LazarusEngine:
         if self._rust_engine is not None:
             # Rust engine handles stepping internally via .step() call
             return
-        diff = self._phases[np.newaxis, :] - self._phases[:, np.newaxis]
+        phases = self._phases[key]
+        diff = phases[np.newaxis, :] - phases[:, np.newaxis]
         coupling = np.sum(self._Knm * np.sin(diff), axis=1)
-        self._phases += dt * (LAYER_FREQUENCIES + coupling)
-        self._phases %= 2 * np.pi
+        phases += dt * (LAYER_FREQUENCIES + coupling)
+        phases %= 2 * np.pi
 
-    def _compute_phi(self) -> float:
+    def _compute_phi(self, key: str) -> float:
         """Global coherence order parameter R = |1/N Σ exp(iθ_n)|.
 
         Delegates to Rust when available.
         """
         if self._rust_engine is not None:
             return float(self._rust_engine.compute_phi())
-        z = np.mean(np.exp(1j * self._phases))
+        z = np.mean(np.exp(1j * self._phases[key]))
         return float(np.abs(z))
 
-    def _update_epigenetics(self, phi: float, bio: float) -> None:
-        assert self._session is not None
-        markers = self._session.epigenetic_markers
+    def _update_epigenetics(self, session: LazarusSession, phi: float, bio: float) -> None:
+        markers = session.epigenetic_markers
         markers["telomerase_activation"] = min(
             1.0, markers.get("telomerase_activation", 0) + 0.001 * phi
         )

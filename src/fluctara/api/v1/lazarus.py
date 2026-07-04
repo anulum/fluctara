@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.lazarus.engine import LazarusEngine
 
 router = APIRouter(prefix="/api/v1/lazarus", tags=["lazarus"])
@@ -38,9 +39,9 @@ class UpdateRequest(BaseModel):
 
 
 @router.post("/sessions/start")
-def start_session(req: CreateSessionRequest) -> Any:
+def start_session(req: CreateSessionRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
-    session = engine.create_session(req.target)
+    session = engine.create_session(req.target, owner=user_id)
     return {
         "session_id": session.session_id,
         "target": session.target.value,
@@ -49,21 +50,21 @@ def start_session(req: CreateSessionRequest) -> Any:
 
 
 @router.post("/sessions/update")
-def update_session(req: UpdateRequest) -> Any:
+def update_session(req: UpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
-    return engine.update(req.dt, req.biometric_coherence)
+    return engine.update(req.dt, req.biometric_coherence, owner=user_id)
 
 
 @router.post("/sessions/stop")
-def stop_session() -> Any:
+def stop_session(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
-    return engine.end_session()
+    return engine.end_session(owner=user_id)
 
 
 @router.get("/session")
-def get_session() -> Any:
+def get_session(user_id: str = Depends(get_current_user_id)) -> Any:
     engine = _get_engine()
-    s = engine.session
+    s = engine.session_of(user_id)
     if s is None:
         return {"active": False}
     return {
