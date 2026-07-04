@@ -119,7 +119,10 @@ async def breath_pacer_compat_stream(ws: WebSocket, session_id: str) -> None:
 
     try:
         while True:
-            state = service.get_session_state(session_id)
+            # A session is streamable only by the account that created it; a foreign
+            # or unknown id folds into the same "not found" (get_session_state is
+            # owner-scoped), so one caller cannot tap another's live HRV coherence.
+            state = service.get_session_state(session_id, user_id)
             if state is None:
                 await ws.send_json({"error": "Session not found"})
                 break

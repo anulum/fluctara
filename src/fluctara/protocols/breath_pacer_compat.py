@@ -193,10 +193,29 @@ def _coherence(rr_intervals: list[float]) -> float:
 
 
 class BreathPacerCompatibilityService:
+    """Breath-pacer sessions and resonance tests, scoped to the account that owns them.
+
+    Sessions and resonance tests carry live HRV coherence — biometric signal — under
+    an opaque id. The id alone is not an authorisation: every by-id operation is bound
+    to the ``owner`` (the authenticated caller) recorded at creation, so one account
+    cannot read, drive, pause, stop or complete another account's session or test.
+    A foreign or unknown id is folded into a single indistinguishable "not found".
+    Ownership is held in a side map, off the returned records, so the wire shape is
+    unchanged for the owning caller.
+    """
+
     def __init__(self) -> None:
         self._sessions: dict[str, BreathSession] = {}
         self._resonance_tests: dict[str, ResonanceTest] = {}
         self._user_resonance_frequencies: dict[str, float] = {}
+        self._session_owner: dict[str, str] = {}
+        self._test_owner: dict[str, str] = {}
+
+    def _session_owned_by(self, session_id: str, caller: str) -> bool:
+        return self._session_owner.get(session_id) == caller
+
+    def _test_owned_by(self, test_id: str, caller: str) -> bool:
+        return self._test_owner.get(test_id) == caller
 
     def status(self) -> dict[str, Any]:
         return {
@@ -231,6 +250,7 @@ class BreathPacerCompatibilityService:
         custom_exhale: float | None,
         custom_hold_out: float | None,
         user_id: str | None,
+        owner: str,
     ) -> dict[str, Any]:
         if custom_inhale is not None:
             pattern = self._create_custom_pattern(
@@ -255,6 +275,7 @@ class BreathPacerCompatibilityService:
             duration_seconds=duration_minutes * 60.0,
         )
         self._sessions[session.session_id] = session
+        self._session_owner[session.session_id] = owner
         return {
             "session_id": session.session_id,
             "pattern": session.pattern,
@@ -262,9 +283,9 @@ class BreathPacerCompatibilityService:
             "started_at": self._iso(session.started_at_epoch),
         }
 
-    def get_session_state(self, session_id: str) -> dict[str, Any] | None:
+    def get_session_state(self, session_id: str, caller: str) -> dict[str, Any] | None:
         session = self._sessions.get(session_id)
-        if session is None:
+        if session is None or not self._session_owned_by(session_id, caller):
             return None
         if not session.is_active:
             return {
@@ -306,9 +327,13 @@ class BreathPacerCompatibilityService:
             "breaths_per_min": session.pattern["breaths_per_min"],
         }
 
-    def update_hrv(self, session_id: str, rr_intervals: list[float]) -> dict[str, Any]:
+    def update_hrv(self, session_id: str, rr_intervals: list[float], caller: str) -> dict[str, Any]:
         session = self._sessions.get(session_id)
-        if session is None or not session.is_active:
+        if (
+            session is None
+            or not self._session_owned_by(session_id, caller)
+            or not session.is_active
+        ):
             return {"error": "Session not found or inactive"}
         session.hrv_samples.append(rr_intervals)
         coherence = _coherence(rr_intervals)
@@ -321,17 +346,27 @@ class BreathPacerCompatibilityService:
             "sample_count": len(session.hrv_samples),
         }
 
-    def pause_session(self, session_id: str) -> bool:
+    def pause_session(self, session_id: str, caller: str) -> bool:
         session = self._sessions.get(session_id)
-        if session is None or not session.is_active or session.is_paused:
+        if (
+            session is None
+            or not self._session_owned_by(session_id, caller)
+            or not session.is_active
+            or session.is_paused
+        ):
             return False
         session.is_paused = True
         session.paused_at_monotonic = time.monotonic()
         return True
 
-    def resume_session(self, session_id: str) -> bool:
+    def resume_session(self, session_id: str, caller: str) -> bool:
         session = self._sessions.get(session_id)
-        if session is None or not session.is_active or not session.is_paused:
+        if (
+            session is None
+            or not self._session_owned_by(session_id, caller)
+            or not session.is_active
+            or not session.is_paused
+        ):
             return False
         assert session.paused_at_monotonic is not None
         session.paused_total_seconds += time.monotonic() - session.paused_at_monotonic
@@ -339,9 +374,9 @@ class BreathPacerCompatibilityService:
         session.is_paused = False
         return True
 
-    def stop_session(self, session_id: str) -> dict[str, Any] | None:
+    def stop_session(self, session_id: str, caller: str) -> dict[str, Any] | None:
         session = self._sessions.get(session_id)
-        if session is None:
+        if session is None or not self._session_owned_by(session_id, caller):
             return None
         session.is_active = False
         session.is_paused = False
@@ -356,6 +391,7 @@ class BreathPacerCompatibilityService:
         frequencies_to_test: list[float] | None,
         baseline_duration_seconds: float,
         user_id: str | None,
+        owner: str,
     ) -> dict[str, Any]:
         now_mono = time.monotonic()
         now_epoch = time.time()
@@ -373,6 +409,7 @@ class BreathPacerCompatibilityService:
             user_id=user_id,
         )
         self._resonance_tests[test.test_id] = test
+        self._test_owner[test.test_id] = owner
         return {
             "test_id": test.test_id,
             "phase": test.phase.value,
@@ -389,9 +426,9 @@ class BreathPacerCompatibilityService:
             ),
         }
 
-    def get_resonance_test_state(self, test_id: str) -> dict[str, Any] | None:
+    def get_resonance_test_state(self, test_id: str, caller: str) -> dict[str, Any] | None:
         test = self._resonance_tests.get(test_id)
-        if test is None:
+        if test is None or not self._test_owned_by(test_id, caller):
             return None
         assert test.start_monotonic is not None
         elapsed = time.monotonic() - test.start_monotonic
@@ -423,9 +460,15 @@ class BreathPacerCompatibilityService:
             "optimal_frequency": test.optimal_frequency,
         }
 
-    def update_resonance_test_hrv(self, test_id: str, rr_intervals: list[float]) -> dict[str, Any]:
+    def update_resonance_test_hrv(
+        self, test_id: str, rr_intervals: list[float], caller: str
+    ) -> dict[str, Any]:
         test = self._resonance_tests.get(test_id)
-        if test is None or test.phase is ResonanceTestPhase.COMPLETE:
+        if (
+            test is None
+            or not self._test_owned_by(test_id, caller)
+            or test.phase is ResonanceTestPhase.COMPLETE
+        ):
             return {"error": "Test not found or complete"}
 
         coherence = _coherence(rr_intervals)
