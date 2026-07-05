@@ -14,6 +14,23 @@ search filters, session lifecycle with phase advancement.
 Built-in protocol library with 9 canonical templates across 6
 categories. Session state is tracked in memory and advances
 deterministically through each protocol's phase list.
+
+Authorisation (lead first)
+--------------------------
+Every route sits behind the global authentication middleware. The catalogue
+routes (status / list / popular / category / search / categories / a protocol
+by id) are static reference data over ``_PROTOCOL_TEMPLATES`` — readable by any
+authenticated caller. A **session** is a per-caller resource: ``POST
+/session/start/{protocol_id}`` stamps the calling account onto the session it
+mints (``_sessions[session_id]["user_id"]``, ignoring any vestigial ``?user_id=``
+query — the token is authoritative). Ported from the single-user standalone, the
+session read / advance / stop routes originally resolved a session by its path id
+alone, so any authenticated caller who learned a session id could read another
+account's session (its owner id + protocol + phase state), advance or complete
+it, or stop it (tamper / DoS). The ``_owned_session`` resolver below confines
+each session to its creator: a session owned by another account is reported as
+absent (indistinguishable from a missing id — 404, no existence oracle). Wire
+responses are unchanged (the record already carries ``user_id``).
 """
 
 from __future__ import annotations
@@ -176,6 +193,15 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _owned_session(session_id: str, user_id: str) -> dict[str, Any] | None:
+    # Caller must hold _LOCK. A session owned by another account is reported as
+    # absent (identical to a missing id) so session ids cannot be probed.
+    session = _sessions.get(session_id)
+    if session is None or session["user_id"] != user_id:
+        return None
+    return session
+
+
 # -----------------------------------------------------------------------------
 # Routes
 # -----------------------------------------------------------------------------
@@ -283,18 +309,24 @@ def start_protocol_session(
 
 
 @router.get("/session/{session_id}")
-def get_session_state(session_id: str) -> dict[str, Any]:
+def get_session_state(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
+        session = _owned_session(session_id, user_id)
     if session is None:
         raise HTTPException(404, f"Session not found: {session_id}")
     return session
 
 
 @router.post("/session/{session_id}/next")
-def advance_session_phase(session_id: str) -> dict[str, Any]:
+def advance_session_phase(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
+        session = _owned_session(session_id, user_id)
         if session is None:
             raise HTTPException(404, f"Session not found: {session_id}")
         protocol = _PROTOCOL_TEMPLATES[session["protocol_id"]]
@@ -310,9 +342,12 @@ def advance_session_phase(session_id: str) -> dict[str, Any]:
 
 
 @router.post("/session/{session_id}/stop")
-def stop_session(session_id: str) -> dict[str, Any]:
+def stop_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        session = _sessions.get(session_id)
+        session = _owned_session(session_id, user_id)
         if session is None:
             raise HTTPException(404, f"Session not found: {session_id}")
         session["status"] = "stopped"
