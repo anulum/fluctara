@@ -1359,39 +1359,59 @@ class TestResearchGaps:
         r3 = client.post(f"/api/v1/research/participants/{pid}/withdraw")
         assert r3.status_code == 200
 
+    def _own_study(self, client, title):
+        # A study is owned by the authenticated caller; its sub-resources are
+        # reachable only through it, so these route-shape tests enrol/record
+        # against a study the same ``client`` (token ``test_user``) owns.
+        study = client.post(
+            "/api/v1/research/studies",
+            json={"title": title, "pi_id": "pi", "institution_id": "inst"},
+        )
+        return study.json()["study_id"]
+
     def test_adverse_event(self, client):
+        sid = self._own_study(client, "AE Study")
+        part = client.post(
+            f"/api/v1/research/studies/{sid}/participants",
+            json={"demographic_group": "group_a"},
+        )
+        pid = part.json()["participant_id"]
         r = client.post(
-            "/api/v1/research/participants/p_ae/adverse-event",
+            f"/api/v1/research/participants/{pid}/adverse-event",
             json={"description": "Headache", "severity": "mild"},
         )
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_data(self, client):
+        sid = self._own_study(client, "Data Study")
         r = client.post(
-            "/api/v1/research/studies/s_data/data",
+            f"/api/v1/research/studies/{sid}/data",
             json={"participant_id": "p1", "metric": "hrv", "value": 55.0},
         )
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
-        r2 = client.get("/api/v1/research/studies/s_data/data")
+        r2 = client.get(f"/api/v1/research/studies/{sid}/data")
         assert r2.status_code == 200
-        r3 = client.get("/api/v1/research/studies/s_data/data?metric=hrv")
+        r3 = client.get(f"/api/v1/research/studies/{sid}/data?metric=hrv")
         assert r3.status_code == 200
 
     def test_statistics(self, client):
-        r = client.get("/api/v1/research/studies/s_data/statistics")
+        sid = self._own_study(client, "Stats Study")
+        r = client.get(f"/api/v1/research/studies/{sid}/statistics")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_export(self, client):
-        r = client.get("/api/v1/research/studies/s_data/export")
+        sid = self._own_study(client, "Export Study")
+        r = client.get(f"/api/v1/research/studies/{sid}/export")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_publications(self, client):
+        sid = self._own_study(client, "Pub Study")
         r = client.post(
-            "/api/v1/research/studies/s_data/publications",
+            f"/api/v1/research/studies/{sid}/publications",
             json={"title": "My Paper", "journal": "Nature"},
         )
         assert r.status_code == 200
