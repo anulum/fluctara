@@ -91,18 +91,25 @@ def test_voiceai_twin_supports_explicit_user_paths(client):
     assert "recommended_protocol" in loaded.json()
 
 
-def test_education_supports_explicit_user_paths(client):
+def test_education_ignores_explicit_user_path(client):
+    # The /{user_id} path segment (and a ?user_id= query on complete) is a
+    # frontend-URL convenience only: the completion is recorded under the
+    # bearer-token subject and the caller's own progress is served regardless
+    # of the id in the path — never the account named there.
     completed = client.post(
         "/api/v1/education/lessons/safety_guide/complete",
-        params={"user_id": "compat_edu"},
+        params={"user_id": "compat_edu"},  # ignored — recorded under the token
     )
     assert completed.status_code == 200
+    assert completed.json()["user_id"] == "test_user"
 
     progress = client.get("/api/v1/education/progress/compat_edu")
     assert progress.status_code == 200
-    assert "progress" in progress.json()
-    assert "completion_pct" in progress.json()
-    assert progress.json()["completion_pct"] > 0
+    body = progress.json()
+    assert body["completion_pct"] > 0
+    # Every record served belongs to the caller, not the path id.
+    assert body["progress"], "caller's own completion should be present"
+    assert all(p["user_id"] == "test_user" for p in body["progress"])
 
     next_lesson = client.get("/api/v1/education/next/compat_edu")
     assert next_lesson.status_code == 200
