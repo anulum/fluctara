@@ -11,6 +11,17 @@ Single responsibility: multi-participant room lifecycle (create,
 join, start, end, read, EVS aggregation). Previously bundled in
 `cgp.py`; split per SHARED_CONTEXT rule 10.
 
+Authorisation. Every route binds the authenticated caller (the bearer-token
+subject), never a body- or path-supplied id. Creating hosts the caller,
+joining enrols the caller, and starting is host-only (enforced in the engine).
+Reading the roster (`GET /rooms/{id}`), reading the aggregate EVS
+(`GET /rooms/{id}/evs`) and ending a room (`POST /rooms/{id}/end`) are confined
+to a member — the host or a joined participant — via `GroupRoom.has_member`:
+without it any authenticated account could read another circle's participant
+list by room id or terminate a live session it never joined. A non-member and
+a missing room are answered identically (the room's "not found" body / a null
+average), so membership is not turned into an existence oracle.
+
 The `GroupSessionManager` engine is imported lazily inside
 `_get_group_mgr` so merely importing this module stays lightweight —
 the lazy-load contract is covered by
@@ -78,18 +89,27 @@ async def start_room(room_id: str, host_user_id: str = Depends(get_current_user_
 
 
 @group_router.post("/rooms/{room_id}/end")
-async def end_room(room_id: str) -> Any:
-    room = _get_group_mgr().end_room(room_id)
-    return asdict(room) if room else {"error": "Room not found"}
+async def end_room(room_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    mgr = _get_group_mgr()
+    room = mgr.get_room(room_id)
+    if room is None or not room.has_member(user_id):
+        return {"error": "Room not found"}
+    mgr.end_room(room_id)  # mutates `room` in place (same stored object)
+    return asdict(room)
 
 
 @group_router.get("/rooms/{room_id}")
-async def get_room(room_id: str) -> Any:
+async def get_room(room_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     room = _get_group_mgr().get_room(room_id)
-    return asdict(room) if room else {"error": "Room not found"}
+    if room is None or not room.has_member(user_id):
+        return {"error": "Room not found"}
+    return asdict(room)
 
 
 @group_router.get("/rooms/{room_id}/evs")
-async def group_evs(room_id: str) -> Any:
-    avg = _get_group_mgr().group_evs_avg(room_id)
-    return {"evs_avg": avg}
+async def group_evs(room_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    mgr = _get_group_mgr()
+    room = mgr.get_room(room_id)
+    if room is None or not room.has_member(user_id):
+        return {"evs_avg": None}
+    return {"evs_avg": mgr.group_evs_avg(room_id)}

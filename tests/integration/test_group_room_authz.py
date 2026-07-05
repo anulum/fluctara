@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test Group Room Authz
+"""Two-token authorisation tests for the ``/api/v1/sessions/group`` room routes.
+
+A group room is a multi-party resource — a host plus a joined-participant
+roster. Reading the roster (``GET /rooms/{id}``), reading the aggregate EVS
+(``GET /rooms/{id}/evs``) and ending a session (``POST /rooms/{id}/end``) must
+be confined to a member (the host or a joined participant). Before the fix an
+authenticated outsider could read any circle's participant list by room id, read
+its EVS and terminate a live session it never joined. A non-member is answered
+exactly as a missing room is (the ``{"error": "Room not found"}`` body / a null
+average), so membership is not turned into an existence oracle.
+
+These use two real bearer tokens against one app so the shared in-memory
+``GroupSessionManager`` is exercised across accounts; each test hosts a fresh
+room (unguessable id) so the module-global manager cannot leak state between
+tests.
+"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_app = create_app()
+
+
+def _as(uid: str) -> TestClient:
+    client = TestClient(_app)
+    client.headers.update({"Authorization": f"Bearer {create_token(uid, _AUTH_SECRET)}"})
+    return client
+
+
+def _host_room(host: TestClient, *, max_participants: int = 5) -> str:
+    r = host.post("/api/v1/sessions/group/rooms", json={"max_participants": max_participants})
+    assert r.status_code == 200
+    return str(r.json()["room_id"])
+
+
+class TestRosterConfinement:
+    def test_outsider_cannot_read_roster(self) -> None:
+        alice, carol, bob = _as("r_alice"), _as("r_carol"), _as("r_bob")
+        rid = _host_room(alice)
+        joined = carol.post(
+            f"/api/v1/sessions/group/rooms/{rid}/join", json={"display_name": "Carol"}
+        )
+        assert joined.json()["joined"] is True
+        # Bob neither hosts nor joined — the roster (and Carol's membership) is hidden.
+        r = bob.get(f"/api/v1/sessions/group/rooms/{rid}")
+        assert r.status_code == 200
+        assert r.json() == {"error": "Room not found"}
+        assert "participants" not in r.json()
+
+    def test_outsider_read_is_indistinguishable_from_missing(self) -> None:
+        alice, bob = _as("r2_alice"), _as("r2_bob")
+        rid = _host_room(alice)
+        foreign = bob.get(f"/api/v1/sessions/group/rooms/{rid}")
+        missing = bob.get("/api/v1/sessions/group/rooms/nonexistent_r2")
+        assert foreign.json() == missing.json() == {"error": "Room not found"}
+
+    def test_outsider_cannot_read_evs(self) -> None:
+        alice, bob = _as("r3_alice"), _as("r3_bob")
+        rid = _host_room(alice)
+        foreign = bob.get(f"/api/v1/sessions/group/rooms/{rid}/evs")
+        missing = bob.get("/api/v1/sessions/group/rooms/nonexistent_r3/evs")
+        assert foreign.status_code == 200
+        assert foreign.json() == missing.json() == {"evs_avg": None}
+
+
+class TestEndConfinement:
+    def test_outsider_cannot_end_live_session(self) -> None:
+        alice, bob = _as("e_alice"), _as("e_bob")
+        rid = _host_room(alice)
+        assert alice.post(f"/api/v1/sessions/group/rooms/{rid}/start").json()["started"] is True
+        # Bob tries to terminate a session he never joined.
+        r = bob.post(f"/api/v1/sessions/group/rooms/{rid}/end")
+        assert r.status_code == 200
+        assert r.json() == {"error": "Room not found"}
+        # Alice's session is untouched — still active, not ended.
+        after = alice.get(f"/api/v1/sessions/group/rooms/{rid}")
+        assert after.json()["status"] == "active"
+
+
+class TestMemberAccess:
+    def test_host_reads_and_ends_own_room(self) -> None:
+        alice = _as("m_alice")
+        rid = _host_room(alice)
+        read = alice.get(f"/api/v1/sessions/group/rooms/{rid}")
+        assert read.json()["room_id"] == rid
+        assert read.json()["host_user_id"] == "m_alice"
+        ended = alice.post(f"/api/v1/sessions/group/rooms/{rid}/end")
+        assert ended.json()["status"] == "ended"
+
+    def test_joined_participant_gains_read_evs_and_end(self) -> None:
+        alice, carol = _as("m2_alice"), _as("m2_carol")
+        rid = _host_room(alice)
+        carol.post(f"/api/v1/sessions/group/rooms/{rid}/join", json={"display_name": "Carol"})
+        read = carol.get(f"/api/v1/sessions/group/rooms/{rid}")
+        assert read.json()["room_id"] == rid
+        assert any(p["user_id"] == "m2_carol" for p in read.json()["participants"])
+        assert carol.get(f"/api/v1/sessions/group/rooms/{rid}/evs").status_code == 200
+        ended = carol.post(f"/api/v1/sessions/group/rooms/{rid}/end")
+        assert ended.json()["status"] == "ended"
+
+
+class TestUnauthenticated:
+    def test_member_gated_routes_require_auth(self) -> None:
+        anon = TestClient(_app)
+        rid = "any_room_id"
+        assert anon.get(f"/api/v1/sessions/group/rooms/{rid}").status_code == 401
+        assert anon.get(f"/api/v1/sessions/group/rooms/{rid}/evs").status_code == 401
+        assert anon.post(f"/api/v1/sessions/group/rooms/{rid}/end").status_code == 401

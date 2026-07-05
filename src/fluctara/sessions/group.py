@@ -41,6 +41,19 @@ class GroupRoom:
     started_at: str | None = None
     ended_at: str | None = None
 
+    def has_member(self, user_id: str) -> bool:
+        """True if the user hosts the room or has joined as a participant.
+
+        Membership is the read/lifecycle authorisation boundary for the REST
+        group-room routes: the host — who holds the room even before taking a
+        participant slot — and every joined participant may read the roster and
+        end the room, while an account that is neither is treated exactly as if
+        the room did not exist (no existence oracle). The `/ws/group` socket
+        already confines these actions to the room the connection created or
+        joined, so this predicate is the REST-side counterpart of that rule.
+        """
+        return self.host_user_id == user_id or any(p.user_id == user_id for p in self.participants)
+
 
 class GroupSessionManager:
     def __init__(self) -> None:

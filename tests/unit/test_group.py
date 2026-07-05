@@ -172,6 +172,33 @@ class TestGetRoom:
         assert mgr.get_room("nope") is None
 
 
+class TestHasMember:
+    def test_host_is_member(self):
+        mgr = GroupSessionManager()
+        room = mgr.create_room("host")
+        assert room.has_member("host") is True
+
+    def test_host_is_member_before_any_participant_joins(self):
+        # create_room does not enrol the host into `participants`; the host
+        # still holds the room and must read/end it.
+        mgr = GroupSessionManager()
+        room = mgr.create_room("host")
+        assert room.participants == []
+        assert room.has_member("host") is True
+
+    def test_joined_participant_is_member(self):
+        mgr = GroupSessionManager()
+        room = mgr.create_room("host")
+        mgr.join_room(room.room_id, "u1", "Alice")
+        assert room.has_member("u1") is True
+
+    def test_outsider_is_not_member(self):
+        mgr = GroupSessionManager()
+        room = mgr.create_room("host")
+        mgr.join_room(room.room_id, "u1", "Alice")
+        assert room.has_member("stranger") is False
+
+
 class TestPerformance:
     def test_bulk_create_and_join(self):
         mgr = GroupSessionManager()
