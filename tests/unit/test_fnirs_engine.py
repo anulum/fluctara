@@ -315,3 +315,140 @@ def test_engine_properties_return_sub_engines():
     assert isinstance(engine.analyzer, HemodynamicAnalyzer)
     assert isinstance(engine.neurofeedback, NeurofeedbackManager)
     assert isinstance(engine.mapper, BrainMapper)
+
+
+# ---------------------------------------------------------------------------
+# Owner confinement — devices, sessions and trainings are per-user biometrics
+# ---------------------------------------------------------------------------
+
+
+def test_engine_disconnect_device_owner_confinement():
+    engine = FNIRSEngine()
+    did = engine.connect_device(FNIRSDevice.MENDI, user_id="alice")["id"]
+    # A foreign owner is refused, identically to a missing device (no oracle).
+    with pytest.raises(KeyError):
+        engine.disconnect_device(did, user_id="bob")
+    # The device survives the rejected attempt.
+    assert len(engine.list_devices()) == 1
+    # The owner disconnects it.
+    assert engine.disconnect_device(did, user_id="alice")["disconnected"] is True
+    assert len(engine.list_devices()) == 0
+
+
+def test_engine_list_devices_scopes_by_owner():
+    engine = FNIRSEngine()
+    engine.connect_device(FNIRSDevice.MENDI, user_id="alice")
+    engine.connect_device(FNIRSDevice.NIRX, user_id="bob")
+    # Unscoped (in-process caller) sees everything.
+    assert len(engine.list_devices()) == 2
+    # Scoped to a user returns only that user's devices.
+    scoped = engine.list_devices(user_id="alice")
+    assert len(scoped) == 1
+    assert scoped[0]["user_id"] == "alice"
+
+
+def test_engine_get_session_owner_confinement():
+    engine = FNIRSEngine()
+    sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
+    # Owner reads own.
+    assert engine.get_session(sid, user_id="alice")["id"] == sid
+    # Foreign owner and missing id both raise (byte-identical refusal).
+    with pytest.raises(KeyError):
+        engine.get_session(sid, user_id="bob")
+    with pytest.raises(KeyError):
+        engine.get_session("no_such_session", user_id="alice")
+
+
+def test_engine_stop_session_owner_confinement():
+    engine = FNIRSEngine()
+    sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
+    with pytest.raises(KeyError):
+        engine.stop_session(sid, user_id="bob")
+    # The rejected stop left the session running.
+    assert engine.get_session(sid, user_id="alice")["ended_at"] is None
+    assert engine.stop_session(sid, user_id="alice")["ended_at"] is not None
+
+
+def test_engine_list_sessions_scopes_by_owner():
+    engine = FNIRSEngine()
+    engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)
+    engine.start_session(user_id="bob", device=FNIRSDevice.MENDI)
+    # Unscoped returns all, with the private sample buffer stripped.
+    everything = engine.list_sessions()
+    assert len(everything) == 2
+    assert all("_samples" not in s for s in everything)
+    # Scoped returns only the owner's sessions.
+    alice_sessions = engine.list_sessions(user_id="alice")
+    assert len(alice_sessions) == 1
+    assert alice_sessions[0]["user_id"] == "alice"
+
+
+def test_neurofeedback_owner_confinement():
+    mgr = NeurofeedbackManager()
+    tid = mgr.start_training(
+        session_id="s1",
+        protocol=NeurofeedbackProtocol.FOCUS_TRAINING,
+        user_id="alice",
+    )["id"]
+    # A foreign owner can neither push feedback into nor end another user's training.
+    with pytest.raises(KeyError):
+        mgr.process_feedback(tid, {"hbo": 9.9}, user_id="bob")
+    with pytest.raises(KeyError):
+        mgr.end_training(tid, user_id="bob")
+    # The owner drives their own training.
+    assert mgr.process_feedback(tid, {"hbo": 1.0}, user_id="alice")["training_id"] == tid
+    assert mgr.end_training(tid, user_id="alice")["training_id"] == tid
+
+
+# ---------------------------------------------------------------------------
+# Analyzer / mapper numeric edge cases
+# ---------------------------------------------------------------------------
+
+
+def test_signal_quality_good_acceptable_and_poor_bands():
+    analyzer = HemodynamicAnalyzer()
+    # cv in [0.02, 0.05) -> GOOD
+    assert analyzer.assess_signal_quality([100.0, 100.0, 100.0, 106.0], 10.0) == SignalQuality.GOOD
+    # cv in [0.05, 0.10) -> ACCEPTABLE
+    assert (
+        analyzer.assess_signal_quality([100.0, 100.0, 100.0, 116.0], 10.0)
+        == SignalQuality.ACCEPTABLE
+    )
+    # cv in [0.10, 0.20) -> POOR
+    assert analyzer.assess_signal_quality([100.0, 100.0, 100.0, 130.0], 10.0) == SignalQuality.POOR
+
+
+def test_signal_quality_non_positive_mean_is_unusable():
+    analyzer = HemodynamicAnalyzer()
+    # Enough samples to pass the length gate but a non-positive mean is unusable.
+    assert analyzer.assess_signal_quality([0.0, 0.0, 0.0, 0.0], 10.0) == SignalQuality.UNUSABLE
+
+
+def test_hemodynamics_singular_matrix_when_wavelengths_degenerate():
+    analyzer = HemodynamicAnalyzer()
+    # Identical wavelengths make the extinction matrix singular (det == 0).
+    result = analyzer.calculate_hemodynamics(
+        [900.0, 900.0], [1000.0, 1000.0], wavelengths=[760, 760]
+    )
+    assert result["error"] == "singular_matrix"
+    assert result["hbo"] == 0.0
+
+
+def test_heatmap_skips_unknown_region_and_out_of_bounds_stamp():
+    mapper = BrainMapper()
+    # An unknown region (no coordinates) is skipped without error.
+    hmap = mapper.create_heatmap(
+        {
+            "regions": {
+                "unknown_region": {"normalized": 0.5},
+                BrainRegion.LEFT_PFC: {"normalized": 0.9},
+            }
+        },
+        resolution=50,
+    )
+    assert len(hmap["grid"]) == 50
+    # A near-edge region on a small grid exercises the out-of-bounds stamp skip.
+    edge = mapper.create_heatmap(
+        {"regions": {BrainRegion.TEMPORAL_LEFT: {"normalized": 0.8}}}, resolution=10
+    )
+    assert max(cell for row in edge["grid"] for cell in row) == pytest.approx(0.8)

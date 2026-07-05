@@ -347,9 +347,11 @@ class NeurofeedbackManager:
         self._trainings[training_id] = training
         return {k: v for k, v in training.items() if k != "samples"}
 
-    def process_feedback(self, training_id: str, values: dict[str, Any]) -> dict[str, Any]:
+    def process_feedback(
+        self, training_id: str, values: dict[str, Any], user_id: str | None = None
+    ) -> dict[str, Any]:
         t = self._trainings.get(training_id)
-        if not t:
+        if t is None or (user_id is not None and t["user_id"] != user_id):
             raise KeyError(training_id)
         measure = t["target_measure"]
         current = values.get(measure, 0.0)
@@ -387,9 +389,9 @@ class NeurofeedbackManager:
             "audio": audio,
         }
 
-    def end_training(self, training_id: str) -> dict[str, Any]:
+    def end_training(self, training_id: str, user_id: str | None = None) -> dict[str, Any]:
         t = self._trainings.get(training_id)
-        if not t:
+        if t is None or (user_id is not None and t["user_id"] != user_id):
             raise KeyError(training_id)
         samples = t["samples"]
         return {
@@ -471,10 +473,11 @@ class FNIRSEngine:
         }
         return self._connected_devices[device_id]
 
-    def disconnect_device(self, device_id: str) -> dict[str, Any]:
-        if device_id not in self._connected_devices:
+    def disconnect_device(self, device_id: str, user_id: str | None = None) -> dict[str, Any]:
+        info = self._connected_devices.get(device_id)
+        if info is None or (user_id is not None and info["user_id"] != user_id):
             raise KeyError(device_id)
-        info = self._connected_devices.pop(device_id)
+        self._connected_devices.pop(device_id)
         return {"disconnected": True, "device_id": device_id, "device": info["device"]}
 
     def start_session(
@@ -508,25 +511,38 @@ class FNIRSEngine:
         result.pop("_samples", None)
         return result
 
-    def stop_session(self, session_id: str) -> dict[str, Any]:
+    def stop_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
         s = self._sessions.get(session_id)
-        if not s:
+        if s is None or (user_id is not None and s.user_id != user_id):
             raise KeyError(session_id)
         s.ended_at = datetime.now(UTC).isoformat()
         result = asdict(s)
         result.pop("_samples", None)
         return result
 
-    def get_session(self, session_id: str) -> dict[str, Any]:
+    def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
         s = self._sessions.get(session_id)
-        if not s:
+        if s is None or (user_id is not None and s.user_id != user_id):
             raise KeyError(session_id)
         result = asdict(s)
         result.pop("_samples", None)
         return result
 
-    def list_devices(self) -> list[dict[str, Any]]:
-        return list(self._connected_devices.values())
+    def list_devices(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        devices = list(self._connected_devices.values())
+        if user_id is not None:
+            return [d for d in devices if d["user_id"] == user_id]
+        return devices
+
+    def list_sessions(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for s in self._sessions.values():
+            if user_id is not None and s.user_id != user_id:
+                continue
+            result = asdict(s)
+            result.pop("_samples", None)
+            out.append(result)
+        return out
 
     def list_protocols(self) -> list[dict[str, Any]]:
         return [

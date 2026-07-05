@@ -5,7 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Fnirs
-"""REST endpoints for fNIRS Deep Integration (Phase 32)."""
+"""REST endpoints for fNIRS Deep Integration (Phase 32).
+
+Authorisation
+-------------
+Connected devices, recording sessions and neurofeedback trainings are private,
+per-user biometric records. Each is owned by the authenticated user who created
+it (owner bound from the bearer token, never from the request body), and every
+by-id read or mutation and every listing is confined to that owner: a device,
+session or training belonging to another user is indistinguishable from a
+missing one (constant 404, no existence oracle).
+
+The analysis calculators (hemodynamics, signal quality, activation, laterality),
+the multimodal fusion and brain-mapping helpers, and the static catalogues
+(supported devices, protocols, brain regions, wavelengths, service status) are
+stateless or reference-only and hold no per-user data, so they are intentionally
+shared across callers.
+"""
 
 from __future__ import annotations
 
@@ -115,39 +131,48 @@ def connect_device(
 
 
 @router.delete("/device/{device_id}/disconnect")
-def disconnect_device(device_id: str) -> Any:
+def disconnect_device(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().disconnect_device(device_id)
+        return _get_inmem().disconnect_device(device_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Device not found") from None
 
 
 @router.post("/device/{device_id}/disconnect")
-def disconnect_device_post(device_id: str) -> Any:
+def disconnect_device_post(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     """Standalone-compatible POST alias for disconnect."""
     try:
-        return _get_inmem().disconnect_device(device_id)
+        return _get_inmem().disconnect_device(device_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Device not found") from None
 
 
 @router.get("/device/{device_id}/status")
-def device_status(device_id: str) -> Any:
-    devices = {d["id"]: d for d in _get_inmem().list_devices()}
+def device_status(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    devices = {d["id"]: d for d in _get_inmem().list_devices(user_id=user_id)}
     if device_id not in devices:
         raise HTTPException(404, "Device not found")
     return devices[device_id]
 
 
 @router.get("/device/list")
-def list_connected_devices() -> Any:
-    return {"devices": _get_inmem().list_devices()}
+def list_connected_devices(user_id: str = Depends(get_current_user_id)) -> Any:
+    return {"devices": _get_inmem().list_devices(user_id=user_id)}
 
 
 @router.get("/devices")
-def list_connected_devices_alias() -> Any:
+def list_connected_devices_alias(user_id: str = Depends(get_current_user_id)) -> Any:
     """Standalone-compatible plural alias for /device/list."""
-    return {"devices": _get_inmem().list_devices()}
+    return {"devices": _get_inmem().list_devices(user_id=user_id)}
 
 
 @router.get("/device/supported")
@@ -205,32 +230,36 @@ def start_session(
 
 
 @router.get("/session/active")
-def list_active_sessions() -> Any:
-    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
-    active = [s for s in sessions if not s.get("ended_at")]
+def list_active_sessions(user_id: str = Depends(get_current_user_id)) -> Any:
+    active = [s for s in _get_inmem().list_sessions(user_id=user_id) if not s.get("ended_at")]
     return {"sessions": active}
 
 
 @router.get("/sessions/active")
-def list_active_sessions_alias() -> Any:
+def list_active_sessions_alias(user_id: str = Depends(get_current_user_id)) -> Any:
     """Standalone-compatible plural alias for /session/active."""
-    sessions = [_get_inmem().get_session(sid) for sid in list(_get_inmem()._sessions.keys())]
-    active = [s for s in sessions if not s.get("ended_at")]
+    active = [s for s in _get_inmem().list_sessions(user_id=user_id) if not s.get("ended_at")]
     return {"sessions": active}
 
 
 @router.post("/session/{session_id}/stop")
-def stop_session(session_id: str) -> Any:
+def stop_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().stop_session(session_id)
+        return _get_inmem().stop_session(session_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/{session_id}")
-def get_session(session_id: str) -> Any:
+def get_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().get_session(session_id)
+        return _get_inmem().get_session(session_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
@@ -301,17 +330,24 @@ def start_training(
 
 
 @router.post("/training/{training_id}/feedback")
-def process_feedback(training_id: str, req: FeedbackRequest) -> Any:
+def process_feedback(
+    training_id: str,
+    req: FeedbackRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().neurofeedback.process_feedback(training_id, req.values)
+        return _get_inmem().neurofeedback.process_feedback(training_id, req.values, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Training not found") from None
 
 
 @router.post("/training/{training_id}/end")
-def end_training(training_id: str) -> Any:
+def end_training(
+    training_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().neurofeedback.end_training(training_id)
+        return _get_inmem().neurofeedback.end_training(training_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Training not found") from None
 
