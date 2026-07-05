@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.multipersoncompat import _MultipersonStore
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
@@ -229,12 +230,12 @@ class TestLeave:
         status = client.get("/api/v2/multiperson/status").json()
         assert status["active_rooms"] == 0
 
-    def test_leave_unknown_user(self, client: TestClient) -> None:
+    def test_leave_non_member_refused_as_missing(self, client: TestClient) -> None:
         room = _create_room(client)
-        # A caller who never joined leaves — a silent no-op.
+        # A caller who never joined must not tell the room exists — folded to the
+        # same 404 a missing room gives (no existence oracle), not a 200 no-op.
         r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/leave")
-        assert r.status_code == 200
-        assert r.json()["left"] is False
+        assert r.status_code == 404
 
     def test_leave_unknown_room(self, client: TestClient) -> None:
         r = client.post("/api/v2/multiperson/rooms/nope/leave")
@@ -265,10 +266,12 @@ class TestSessionLifecycle:
         assert r.status_code == 200
         assert r.json()["state"] == "running"
 
-    def test_start_not_leader(self, client: TestClient) -> None:
+    def test_start_non_member_refused_as_missing(self, client: TestClient) -> None:
+        # A non-member is refused as a missing room (404), not 403 — a member who
+        # is not the leader still gets 403 (see test_multipersoncompat_authz).
         room = _create_room(client)
         r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/start")
-        assert r.status_code == 403
+        assert r.status_code == 404
 
     def test_start_unknown_room(self, client: TestClient) -> None:
         r = client.post("/api/v2/multiperson/rooms/nope/start")
@@ -287,10 +290,10 @@ class TestSessionLifecycle:
         assert r.status_code == 200
         assert r.json()["state"] == "paused"
 
-    def test_pause_not_leader(self, client: TestClient) -> None:
+    def test_pause_non_member_refused_as_missing(self, client: TestClient) -> None:
         room = _create_room(client)
         r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/pause")
-        assert r.status_code == 403
+        assert r.status_code == 404
 
     def test_pause_unknown_room(self, client: TestClient) -> None:
         r = client.post("/api/v2/multiperson/rooms/nope/pause")
@@ -302,10 +305,10 @@ class TestSessionLifecycle:
         assert r.status_code == 200
         assert r.json()["state"] == "ended"
 
-    def test_end_not_leader(self, client: TestClient) -> None:
+    def test_end_non_member_refused_as_missing(self, client: TestClient) -> None:
         room = _create_room(client)
         r = _as("ghost").post(f"/api/v2/multiperson/rooms/{room['id']}/end")
-        assert r.status_code == 403
+        assert r.status_code == 404
 
 
 class TestSyncMode:
@@ -326,13 +329,13 @@ class TestSyncMode:
         )
         assert r.status_code == 400
 
-    def test_set_sync_mode_not_leader(self, client: TestClient) -> None:
+    def test_set_sync_mode_non_member_refused_as_missing(self, client: TestClient) -> None:
         room = _create_room(client)
         r = _as("ghost").put(
             f"/api/v2/multiperson/rooms/{room['id']}/sync-mode",
             params={"sync_mode": "democratic"},
         )
-        assert r.status_code == 403
+        assert r.status_code == 404
 
     def test_set_sync_mode_unknown_room(self, client: TestClient) -> None:
         r = client.put(
@@ -351,14 +354,15 @@ class TestBiometrics:
         )
         assert r.status_code == 200
 
-    def test_update_biometrics_unknown_user(self, client: TestClient) -> None:
+    def test_update_biometrics_non_member_refused_as_missing(self, client: TestClient) -> None:
         room = _create_room(client)
-        # A caller who is not a participant cannot submit biometrics.
+        # A caller who is not a participant cannot submit biometrics, and is
+        # refused as a missing room (404) rather than a 400 that confirms it exists.
         r = _as("ghost").post(
             f"/api/v2/multiperson/rooms/{room['id']}/biometrics",
             json={"heart_rate": 60.0},
         )
-        assert r.status_code == 400
+        assert r.status_code == 404
 
     def test_update_biometrics_unknown_room(self, client: TestClient) -> None:
         r = client.post(
@@ -374,6 +378,49 @@ class TestBiometrics:
             json={},
         )
         assert r.status_code == 200
+
+
+class TestStoreHelpers:
+    """The `_MultipersonStore` code-lookup and deletion fallbacks (in-memory backend).
+
+    These exercise the defensive branches the HTTP routes never reach: deleting an
+    absent room, a room whose stored `room_code` is not a string, and the
+    `get_room_by_code` fallback scan when the join-code index is missing, points at
+    a non-string room id, or resolves to a room that has since been deleted.
+    """
+
+    @staticmethod
+    def _store() -> _MultipersonStore:
+        return _MultipersonStore()  # db=None → in-memory fallback backend
+
+    def test_delete_absent_room_returns_false(self) -> None:
+        assert self._store().delete_room("no_such_room") is False
+
+    def test_delete_room_with_non_string_code_skips_join_code_index(self) -> None:
+        store = self._store()
+        store._store("room", "rid1", {"room_id": "rid1", "room_code": None}, user_id="u")
+        assert store.delete_room("rid1") is True
+        assert store.get_room("rid1") is None
+
+    def test_get_room_by_code_non_string_mapping_falls_through(self) -> None:
+        store = self._store()
+        store._store("join_code", "ABC123", {"room_id": 12345}, user_id="u")
+        assert store.get_room_by_code("abc123") is None
+
+    def test_get_room_by_code_stale_mapping_falls_through(self) -> None:
+        store = self._store()
+        store._store("join_code", "STALE1", {"room_id": "gone"}, user_id="u")
+        # A decoy room with a different code makes the fallback scan iterate a
+        # non-matching room (the loop-continue branch) before returning None.
+        store._store("room", "decoy", {"room_id": "decoy", "room_code": "OTHER9"}, user_id="u")
+        assert store.get_room_by_code("stale1") is None
+
+    def test_get_room_by_code_scan_finds_unindexed_room(self) -> None:
+        store = self._store()
+        store._store("room", "rid2", {"room_id": "rid2", "room_code": "SCAN01"}, user_id="u")
+        found = store.get_room_by_code("scan01")
+        assert found is not None
+        assert found["room_id"] == "rid2"
 
 
 class TestRoomInfoAndCoherence:

@@ -22,6 +22,14 @@ metrics.
   distributed real-time engine or cross-process session coordination.
 - Leader-only operations (start, pause, end, sync-mode) check the
   stored `leader_id` field but no real RBAC.
+- Authorisation. The room id is an unguessable capability. Every
+  room-scoped route (`leave`, `start`, `pause`, `end`, `sync-mode`,
+  `biometrics`, the room read and the coherence read) binds the token
+  subject and gates on membership first via `_require_member`, so a
+  non-participant is refused identically to a missing room (404, no
+  existence oracle); a joined participant then meets the per-action
+  guard (`_require_leader` → 403 for a member who is not the leader,
+  own-slot only for a biometric update). Joining is by room code.
 - Tests verify contract shape and restart persistence — they do NOT
   verify real-time delivery semantics or coherence math fidelity.
 - WebSocket /ws/multiperson/{room_id} is NOT included — REST only.
@@ -163,6 +171,23 @@ def _require_room(store: _MultipersonStore, room_id: str) -> dict[str, Any]:
 def _require_leader(room: dict[str, Any], user_id: str, action: str) -> None:
     if room["leader_id"] != user_id:
         raise HTTPException(403, f"Only the leader can {action}")
+
+
+def _require_member(room: dict[str, Any], user_id: str) -> None:
+    """Refuse a non-participant identically to a missing room.
+
+    The room id is an unguessable capability; every room-scoped route resolves
+    the room by it and must not let an account that never joined tell an existing
+    room from a missing one. Membership is therefore checked before any
+    role-, state- or self-specific guard, so a non-member always sees the same
+    404 `_require_room` raises for an absent room (no existence oracle) rather
+    than a 403 / 400 that would confirm the room is real. A joined participant
+    then proceeds to the per-action guard — `_require_leader` for a lifecycle
+    change (a member-non-leader still, correctly, gets 403), or its own slot for
+    a biometric update.
+    """
+    if user_id not in room["participants"]:
+        raise HTTPException(404, "Room not found")
 
 
 # -----------------------------------------------------------------------------
@@ -353,9 +378,8 @@ def leave_multiperson_room(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
-        left = room["participants"].pop(user_id, None) is not None
-        if not left:
-            return {"status": "ok", "left": False}
+        _require_member(room, user_id)
+        room["participants"].pop(user_id)  # membership guaranteed by _require_member
         if not room["participants"]:
             store.delete_room(room_id)
             return {"status": "ok", "left": True}
@@ -364,7 +388,7 @@ def leave_multiperson_room(
             promoted["role"] = ParticipantRole.LEADER.value
             room["leader_id"] = promoted_id
         store.save_room(room)
-    return {"status": "ok", "left": left}
+    return {"status": "ok", "left": True}
 
 
 @router.post("/rooms/{room_id}/start")
@@ -376,6 +400,7 @@ def start_multiperson_session(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        _require_member(room, user_id)
         if room["state"] != SessionState.WAITING.value:
             raise HTTPException(400, "Cannot start: session is not waiting")
         _require_leader(room, user_id, "start the session")
@@ -393,6 +418,7 @@ def pause_multiperson_session(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        _require_member(room, user_id)
         _require_leader(room, user_id, "pause the session")
         room["state"] = SessionState.PAUSED.value
         store.save_room(room)
@@ -408,6 +434,7 @@ def end_multiperson_session(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        _require_member(room, user_id)
         _require_leader(room, user_id, "end the session")
         room["state"] = SessionState.ENDED.value
         store.save_room(room)
@@ -428,6 +455,7 @@ def set_sync_mode(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
+        _require_member(room, user_id)
         _require_leader(room, user_id, "change sync mode")
         room["sync_mode"] = new_mode.value
         store.save_room(room)
@@ -444,9 +472,8 @@ def update_participant_biometrics(
     store = _get_store(db)
     with _LOCK:
         room = _require_room(store, room_id)
-        participant = room["participants"].get(user_id)
-        if participant is None:
-            raise HTTPException(400, "Participant not in this room")
+        _require_member(room, user_id)
+        participant = room["participants"][user_id]  # membership guaranteed above
         biometrics = {k: v for k, v in request.model_dump().items() if v is not None}
         participant["biometrics"] = biometrics if biometrics else None
         store.save_room(room)
@@ -465,8 +492,7 @@ def get_room_info(
         # Only a room member may read it — the envelope carries the join code
         # (the room's access credential) and every participant's biometrics. A
         # non-member is refused identically to a missing room.
-        if user_id not in room["participants"]:
-            raise HTTPException(404, "Room not found")
+        _require_member(room, user_id)
         coherence = _compute_coherence(room)
         envelope = {
             "status": "ok",
@@ -500,8 +526,7 @@ def get_group_coherence(
         room = _require_room(store, room_id)
         # The group's aggregate biometric coherence is member-only, consistent
         # with the room read; a non-member is refused as a missing room.
-        if user_id not in room["participants"]:
-            raise HTTPException(404, "Room not found")
+        _require_member(room, user_id)
         coherence = _compute_coherence(room)
         total = len(room["participants"])
     return {

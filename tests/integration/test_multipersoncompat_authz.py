@@ -162,3 +162,46 @@ class TestBiometricsAreSelfOnly:
         }
         assert participants["bob"] is not None
         assert participants["leader"] is None
+
+
+class TestNonMemberSeesMissingRoom:
+    """A non-member is refused as a missing room (404) on every room-scoped route.
+
+    The lifecycle guards previously answered a non-member with 403 (`_require_leader`),
+    leave with 200 `{"left": false}`, and biometrics with 400 — each confirming the
+    room exists behind its unguessable id. Membership is now checked first, so a
+    non-member is indistinguishable from a missing room (no existence oracle), while
+    a *member* who is not the leader still, correctly, gets 403 (asserted in
+    `TestLeaderOnlyLifecycleRegression`).
+    """
+
+    def test_non_member_write_routes_all_404(self, leader: TestClient) -> None:
+        room = _create_room(leader)
+        rid = room["id"]
+        outsider = _as("outsider")
+        assert outsider.post(f"/api/v2/multiperson/rooms/{rid}/leave").status_code == 404
+        assert outsider.post(f"/api/v2/multiperson/rooms/{rid}/start").status_code == 404
+        assert outsider.post(f"/api/v2/multiperson/rooms/{rid}/pause").status_code == 404
+        assert outsider.post(f"/api/v2/multiperson/rooms/{rid}/end").status_code == 404
+        assert (
+            outsider.put(
+                f"/api/v2/multiperson/rooms/{rid}/sync-mode",
+                params={"sync_mode": "democratic"},
+            ).status_code
+            == 404
+        )
+        assert (
+            outsider.post(
+                f"/api/v2/multiperson/rooms/{rid}/biometrics",
+                json={"heart_rate": 60.0},
+            ).status_code
+            == 404
+        )
+
+    def test_non_member_response_matches_a_genuinely_missing_room(self, leader: TestClient) -> None:
+        room = _create_room(leader)
+        outsider = _as("outsider")
+        foreign = outsider.post(f"/api/v2/multiperson/rooms/{room['id']}/start")
+        missing = outsider.post("/api/v2/multiperson/rooms/room_absent0000/start")
+        assert foreign.status_code == missing.status_code == 404
+        assert foreign.json() == missing.json()
