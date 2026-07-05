@@ -244,8 +244,24 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         self._store("intervention", iid, data, user_id=user_id)
         return data
 
-    def get_intervention(self, intervention_id: str) -> dict[str, Any] | None:
+    def _load_intervention(
+        self, intervention_id: str, user_id: str | None
+    ) -> dict[str, Any] | None:
+        """Load an intervention, owner-scoped when a caller is supplied.
+
+        A route passes the authenticated caller, so a foreign or unknown id
+        folds into the same ``None`` a missing one gives — no cross-user read or
+        mutation, and no existence oracle. An in-process caller may omit the
+        owner (trusted direct use).
+        """
+        if user_id is not None:
+            return self._load_owned("intervention", intervention_id, user_id)
         return self._load("intervention", intervention_id)
+
+    def get_intervention(
+        self, intervention_id: str, user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        return self._load_intervention(intervention_id, user_id)
 
     def list_interventions(
         self, user_id: str | None = None, status: str | None = None
@@ -258,8 +274,10 @@ class ORMPredictiveEngine(PersistentEngineMixin):
             items = [i for i in items if i.get("status") == status]
         return items
 
-    def start_intervention(self, intervention_id: str) -> dict[str, Any] | None:
-        iv = self._load("intervention", intervention_id)
+    def start_intervention(
+        self, intervention_id: str, user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        iv = self._load_intervention(intervention_id, user_id)
         if not iv:
             return None
         iv["status"] = "active"
@@ -273,9 +291,9 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         return iv
 
     def complete_intervention(
-        self, intervention_id: str, effectiveness: float
+        self, intervention_id: str, effectiveness: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        iv = self._load("intervention", intervention_id)
+        iv = self._load_intervention(intervention_id, user_id)
         if not iv:
             return None
         iv["status"] = "completed"
@@ -289,8 +307,10 @@ class ORMPredictiveEngine(PersistentEngineMixin):
         )
         return iv
 
-    def cancel_intervention(self, intervention_id: str) -> dict[str, Any] | None:
-        iv = self._load("intervention", intervention_id)
+    def cancel_intervention(
+        self, intervention_id: str, user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        iv = self._load_intervention(intervention_id, user_id)
         if not iv:
             return None
         iv["status"] = "cancelled"
