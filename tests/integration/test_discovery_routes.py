@@ -171,3 +171,13 @@ def test_insights_empty_user():
     insights = r.json()["insights"]
     assert len(insights) >= 1
     assert insights[0]["dimension"] == "insufficient_data"
+
+
+def test_insights_reuses_lazily_built_engine():
+    # A second request must return the cached DiscoveryEngine rather than
+    # rebuilding it — exercises the lazy singleton cache-hit path.
+    c = _client()
+    first = c.get("/api/v1/discovery/insights")
+    second = c.get("/api/v1/discovery/insights")
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()

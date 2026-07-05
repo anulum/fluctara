@@ -5,7 +5,26 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Discovery
-"""REST endpoints for unprecedented intelligence modules."""
+"""REST endpoints for unprecedented intelligence modules.
+
+Authorisation (lead first)
+--------------------------
+Every ``/api/v1/discovery/*`` route sits behind the global authentication
+middleware, so ``request.state.user_id`` is always populated. The **dose-response
+model** and the **washout tracker** are per-caller resources — each is keyed by
+the authenticated token subject in ``_dose_models`` / ``_washout_trackers``, and
+the tracker holds health-adjacent post-session effect-decay observations
+(EVS/coherence over time and an estimated personal half-life).
+
+The washout surface exposes two route families for the same tracker: the
+token-only variants (``/washout/peak`` · ``/washout/baseline`` ·
+``/washout/remaining``) and the ``/washout/{user_id}/*`` variants the SvelteKit
+frontend calls with the logged-in account's id in the path. In **both** families
+the token subject is authoritative — the ``{user_id}`` path segment is a
+vestigial contract label that is ignored, so a caller can only ever read or
+mutate their **own** tracker, never another account's. The stateless analysis
+routes (readiness, reproducibility, polyvagal) hold no per-user state.
+"""
 
 from __future__ import annotations
 
@@ -185,26 +204,53 @@ class WashoutBaselineRequest(BaseModel):
 
 
 @router.post("/washout/{user_id}/peak")
-def set_washout_peak_for_user(user_id: str, peak_evs: float = 70.0) -> Any:
-    """Washout peak with explicit user_id in path (SvelteKit frontend pattern)."""
-    tracker = _lazy_washout(user_id)
+def set_washout_peak_for_user(
+    user_id: str,
+    peak_evs: float = 70.0,
+    caller: str = Depends(get_current_user_id),
+) -> Any:
+    """Washout peak with explicit user_id in path (SvelteKit frontend pattern).
+
+    The path ``user_id`` is a vestigial contract label — the authenticated token
+    subject is authoritative, so the caller only ever touches their own tracker.
+    """
+    del user_id
+    tracker = _lazy_washout(caller)
     tracker.set_peak(peak_evs)
     return {"status": "ok", "peak_evs": peak_evs}
 
 
 @router.post("/washout/{user_id}/baseline")
-def add_washout_baseline_for_user(user_id: str, req: WashoutBaselineRequest) -> Any:
-    """Washout baseline with explicit user_id in path (SvelteKit frontend pattern)."""
-    tracker = _lazy_washout(user_id)
+def add_washout_baseline_for_user(
+    user_id: str,
+    req: WashoutBaselineRequest,
+    caller: str = Depends(get_current_user_id),
+) -> Any:
+    """Washout baseline with explicit user_id in path (SvelteKit frontend pattern).
+
+    The path ``user_id`` is a vestigial contract label — the authenticated token
+    subject is authoritative, so the caller only ever touches their own tracker.
+    """
+    del user_id
+    tracker = _lazy_washout(caller)
     tracker.record_baseline(req.measured_effect, req.hours_since_session)
     hl = tracker.estimate_half_life()
     return {"half_life_hours": round(hl, 1) if hl else None}
 
 
 @router.get("/washout/{user_id}/remaining")
-def washout_remaining_for_user(user_id: str, hours_since: float = 0.0) -> Any:
-    """Washout remaining with explicit user_id in path (SvelteKit frontend pattern)."""
-    tracker = _lazy_washout(user_id)
+def washout_remaining_for_user(
+    user_id: str,
+    hours_since: float = 0.0,
+    caller: str = Depends(get_current_user_id),
+) -> Any:
+    """Washout remaining with explicit user_id in path (SvelteKit frontend pattern).
+
+    The path ``user_id`` is a vestigial contract label — the authenticated token
+    subject is authoritative, so the caller only ever reads their own tracker.
+    """
+    del user_id
+    tracker = _lazy_washout(caller)
     return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}
 
 
