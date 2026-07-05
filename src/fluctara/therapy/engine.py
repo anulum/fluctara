@@ -704,10 +704,21 @@ class TherapyEngine:
         session.messages.append(greeting)
         return asdict(session)
 
-    def process_message(self, session_id: str, text: str) -> dict[str, Any]:
+    def _owned_session(self, session_id: str, user_id: str) -> TherapySession:
+        """Resolve a session the caller owns, else raise ``KeyError``.
+
+        A session belonging to another account is treated exactly like a
+        missing one (``KeyError`` → 404 at the REST boundary), so a caller
+        cannot distinguish "someone else's session" from "no such session" —
+        there is no existence oracle over another account's therapy history.
+        """
         session = self._sessions.get(session_id)
-        if not session:
+        if session is None or session.user_id != user_id:
             raise KeyError(session_id)
+        return session
+
+    def process_message(self, session_id: str, text: str, user_id: str) -> dict[str, Any]:
+        session = self._owned_session(session_id, user_id)
 
         analysis = self._analyzer.analyze_text(text)
         user_msg = TherapyMessage(
@@ -771,19 +782,14 @@ class TherapyEngine:
             "crisis_level": session.crisis_level,
         }
 
-    def end_session(self, session_id: str) -> dict[str, Any]:
-        session = self._sessions.get(session_id)
-        if not session:
-            raise KeyError(session_id)
+    def end_session(self, session_id: str, user_id: str) -> dict[str, Any]:
+        session = self._owned_session(session_id, user_id)
         session.ended_at = datetime.now(UTC).isoformat()
         session.phase = ConversationPhase.CLOSING
         return asdict(session)
 
-    def get_session(self, session_id: str) -> dict[str, Any]:
-        s = self._sessions.get(session_id)
-        if not s:
-            raise KeyError(session_id)
-        return asdict(s)
+    def get_session(self, session_id: str, user_id: str) -> dict[str, Any]:
+        return asdict(self._owned_session(session_id, user_id))
 
     def get_profile(self, user_id: str) -> dict[str, Any]:
         return asdict(self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id)))

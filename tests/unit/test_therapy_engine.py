@@ -279,9 +279,9 @@ def test_engine_process_message_advances_phase():
     eng = TherapyEngine()
     session = eng.start_session("u1", TherapyFramework.ACT)
     sid = session["id"]
-    result = eng.process_message(sid, "I am doing fine today")
+    result = eng.process_message(sid, "I am doing fine today", "u1")
     assert result["session_phase"] == ConversationPhase.CHECK_IN
-    result2 = eng.process_message(sid, "Just thinking about my week")
+    result2 = eng.process_message(sid, "Just thinking about my week", "u1")
     assert result2["session_phase"] == ConversationPhase.EXPLORATION
 
 
@@ -289,7 +289,7 @@ def test_engine_process_message_crisis():
     eng = TherapyEngine()
     session = eng.start_session("u1", TherapyFramework.CBT)
     sid = session["id"]
-    result = eng.process_message(sid, "I want to end my life")
+    result = eng.process_message(sid, "I want to end my life", "u1")
     assert result["crisis_level"] == CrisisLevel.HIGH
     assert result["analysis"]["crisis_indicated"] is True
     assert "988" in result["response"]["content"]
@@ -299,7 +299,7 @@ def test_engine_process_message_negative_recommends_intervention():
     eng = TherapyEngine()
     session = eng.start_session("u1", TherapyFramework.DBT)
     sid = session["id"]
-    result = eng.process_message(sid, "I feel sad and hopeless and miserable")
+    result = eng.process_message(sid, "I feel sad and hopeless and miserable", "u1")
     assert result["analysis"]["dominant_emotion"] == "negative"
     assert "response" in result
 
@@ -307,14 +307,22 @@ def test_engine_process_message_negative_recommends_intervention():
 def test_engine_process_message_invalid_session_raises():
     eng = TherapyEngine()
     with pytest.raises(KeyError):
-        eng.process_message("nonexistent_session", "hello")
+        eng.process_message("nonexistent_session", "hello", "u1")
+
+
+def test_engine_process_message_foreign_session_raises():
+    # A session owned by another account is indistinguishable from missing.
+    eng = TherapyEngine()
+    sid = eng.start_session("owner", TherapyFramework.CBT)["id"]
+    with pytest.raises(KeyError):
+        eng.process_message(sid, "hello", "intruder")
 
 
 def test_engine_end_session():
     eng = TherapyEngine()
     session = eng.start_session("u1", TherapyFramework.DBT)
     sid = session["id"]
-    ended = eng.end_session(sid)
+    ended = eng.end_session(sid, "u1")
     assert ended["ended_at"] is not None
     assert ended["phase"] == ConversationPhase.CLOSING
 
@@ -322,16 +330,51 @@ def test_engine_end_session():
 def test_engine_end_session_invalid_raises():
     eng = TherapyEngine()
     with pytest.raises(KeyError):
-        eng.end_session("no_such_session")
+        eng.end_session("no_such_session", "u1")
+
+
+def test_engine_end_session_foreign_raises():
+    eng = TherapyEngine()
+    sid = eng.start_session("owner", TherapyFramework.DBT)["id"]
+    with pytest.raises(KeyError):
+        eng.end_session(sid, "intruder")
 
 
 def test_engine_get_session():
     eng = TherapyEngine()
     session = eng.start_session("u1", TherapyFramework.MI)
     sid = session["id"]
-    retrieved = eng.get_session(sid)
+    retrieved = eng.get_session(sid, "u1")
     assert retrieved["id"] == sid
     assert retrieved["user_id"] == "u1"
+
+
+def test_engine_get_session_foreign_raises():
+    eng = TherapyEngine()
+    sid = eng.start_session("owner", TherapyFramework.MI)["id"]
+    with pytest.raises(KeyError):
+        eng.get_session(sid, "intruder")
+
+
+def test_engine_process_message_negative_without_matching_exercise():
+    # ACT-framework sessions have no low-state exercises (only "acceptance"),
+    # so a negative message produces a response but records no intervention —
+    # the empty-recommendation branch.
+    eng = TherapyEngine()
+    sid = eng.start_session("u1", TherapyFramework.ACT)["id"]
+    result = eng.process_message(sid, "I feel sad and hopeless and miserable", "u1")
+    assert result["analysis"]["dominant_emotion"] == "negative"
+    assert eng._sessions[sid].interventions_used == []
+
+
+def test_engine_get_mood_summary_stale_entries_only():
+    # A profile that exists but whose only mood entry falls outside the window
+    # returns the empty summary (the "no recent entries" branch).
+    eng = TherapyEngine()
+    eng.log_mood("u1", score=6, energy=6, anxiety=3, sleep_hours=7.0)
+    eng._profiles["u1"].mood_entries[0]["timestamp"] = "2000-01-01T00:00:00+00:00"
+    summary = eng.get_mood_summary("u1", days=7)
+    assert summary["entries"] == 0
 
 
 def test_engine_get_profile_creates_default():

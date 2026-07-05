@@ -5,7 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy
-"""REST endpoints for AI Therapeutic Engine (Phase 31)."""
+"""REST endpoints for AI Therapeutic Engine (Phase 31).
+
+**Authorisation (lead first):**
+- A therapy session is a per-account resource — it holds a mental-health
+  conversation history, presenting concerns and an emotional trajectory. It is
+  created for the authenticated caller by ``/session/start``. The session-id
+  routes (``/session/{session_id}`` read, ``/session/{session_id}/message``
+  and ``/session/{session_id}/end``) bind ``get_current_user_id`` and resolve
+  through ``TherapyEngine._owned_session``, which returns 404 (identical to
+  "missing") for a session owned by another account — no existence oracle over
+  another account's therapy history. The stateless content, exercise,
+  assessment-catalogue, framework and crisis-resource routes carry no per-user
+  state and are guarded by bearer authentication alone.
+"""
 
 from __future__ import annotations
 
@@ -17,13 +30,11 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 from fluctara.therapy.engine import (
     _EXERCISES,
     _MEASURES,
     TherapyEngine,
 )
-from fluctara.therapy.orm_engine import ORMTherapyEngine
 
 
 def _require_auth(request: Request) -> str:
@@ -38,10 +49,6 @@ def _get_inmem() -> TherapyEngine:
     if _inmem is None:
         _inmem = TherapyEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMTherapyEngine:
-    return ORMTherapyEngine(db=db)
 
 
 router = APIRouter(
@@ -119,25 +126,29 @@ def start_session(
 
 
 @router.post("/session/{session_id}/message")
-def send_message(session_id: str, req: MessageRequest) -> Any:
+def send_message(
+    session_id: str,
+    req: MessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().process_message(session_id, req.text)
+        return _get_inmem().process_message(session_id, req.text, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
 
 @router.post("/session/{session_id}/end")
-def end_session(session_id: str) -> Any:
+def end_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     try:
-        return _get_inmem().end_session(session_id)
+        return _get_inmem().end_session(session_id, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/{session_id}")
-def get_session(session_id: str) -> Any:
+def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     try:
-        return _get_inmem().get_session(session_id)
+        return _get_inmem().get_session(session_id, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 

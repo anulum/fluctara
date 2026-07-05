@@ -63,7 +63,7 @@ def test_therapy_engine_process():
     eng = TherapyEngine()
     session = eng.start_session("u1", "act")
     sid = session["id"]
-    response = eng.process_message(sid, "I feel overwhelmed")
+    response = eng.process_message(sid, "I feel overwhelmed", "u1")
     assert response is not None
 
 
@@ -78,5 +78,5 @@ def test_therapy_engine_end():
     eng = TherapyEngine()
     session = eng.start_session("u1", "dbt")
     sid = session["id"]
-    result = eng.end_session(sid)
+    result = eng.end_session(sid, "u1")
     assert result is not None
