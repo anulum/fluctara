@@ -5,7 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinicalcert
-"""REST endpoints for Clinical Certification — ORM-backed."""
+"""REST endpoints for Clinical Certification — ORM-backed.
+
+Authorisation. A regulatory submission and a clinical trial are private work
+products of the account that files them: the owner is bound from the bearer
+token, never from the request body, and every read, list and mutation resolves
+through that owner. A non-owner is refused identically to a missing record
+(``404``, no existence oracle), so a guessed identifier leaks nothing —
+submission product codes, trial sponsors and rosters, participant enrolment and
+adverse-event reporting are all confined to the filing account. Trial
+sub-resources (enrol, adverse-event, metrics) gate through the owned trial.
+
+The regulatory roadmap, 510(k) and CE checklists, the compliance-gap
+calculator, the insurance-code directory and the reimbursement calculator are
+deliberately shared reference surfaces — static regulatory content and
+stateless calculators that carry no per-account data — and stay readable by any
+authenticated caller.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +30,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalcert.engine import DeviceClass, RegulatoryRegion
 from fluctara.clinicalcert.orm_engine import ORMClinicalCertEngine
 from fluctara.db.deps import Session, get_db
@@ -73,17 +90,24 @@ def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
 def create_submission(
     req: CreateSubmissionRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
     return eng.create_submission(
-        req.region.value,
+        user_id,
         req.product_code,
-        f"{req.device_class.value}_{req.submission_type}",
+        region=req.region.value,
+        device_class=req.device_class.value,
+        submission_type=req.submission_type,
     )
 
 
 @router.get("/regulatory/submissions/{submission_id}")
-def get_submission(submission_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
-    result = eng.get_submission(submission_id)
+def get_submission(
+    submission_id: str,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    result = eng.get_submission(submission_id, user_id=user_id)
     if not result:
         raise HTTPException(404, "Submission not found")
     return result
@@ -111,18 +135,32 @@ def assess_compliance_gap(
 def create_trial(
     req: CreateTrialRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    return eng.register_trial(req.template, req.sponsor)
+    return eng.register_trial(
+        req.template,
+        req.sponsor,
+        owner_id=user_id,
+        principal_investigator=req.principal_investigator,
+        sites=req.sites,
+    )
 
 
 @router.get("/trials")
-def list_trials(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
-    return {"trials": eng.list_trials()}
+def list_trials(
+    eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    return {"trials": eng.list_trials(user_id=user_id)}
 
 
 @router.get("/trials/{trial_id}")
-def get_trial(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
-    result = eng.get_trial(trial_id)
+def get_trial(
+    trial_id: str,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    result = eng.get_trial(trial_id, user_id=user_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result
@@ -133,8 +171,9 @@ def enroll_participant(
     trial_id: str,
     req: EnrollParticipantRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    result = eng.enroll_participant(trial_id, req.model_dump())
+    result = eng.enroll_participant(trial_id, req.model_dump(), user_id=user_id)
     if result is None:
         raise HTTPException(404, "Trial not found")
     return result
@@ -145,16 +184,21 @@ def report_adverse_event(
     trial_id: str,
     req: AdverseEventRequest,
     eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    result = eng.report_adverse_event(trial_id, req.model_dump())
+    result = eng.report_adverse_event(trial_id, req.model_dump(), user_id=user_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result
 
 
 @router.get("/trials/{trial_id}/metrics")
-def get_trial_metrics(trial_id: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
-    result = eng.get_trial_metrics(trial_id)
+def get_trial_metrics(
+    trial_id: str,
+    eng: ORMClinicalCertEngine = Depends(_engine),
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    result = eng.get_trial_metrics(trial_id, user_id=user_id)
     if not result:
         raise HTTPException(404, "Trial not found")
     return result

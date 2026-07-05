@@ -24,39 +24,68 @@ class ORMClinicalCertEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
-    def create_submission(self, user_id: str, protocol_id: str, body: str = "") -> dict[str, Any]:
+    def create_submission(
+        self,
+        user_id: str,
+        protocol_id: str,
+        body: str = "",
+        region: str = "",
+        device_class: str = "",
+        submission_type: str = "",
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "submission_id": sid,
             "user_id": user_id,
             "protocol_id": protocol_id,
             "body": body,
+            "region": region,
+            "device_class": device_class,
+            "submission_type": submission_type,
             "status": "pending",
             "created_at": datetime.now(UTC).isoformat(),
         }
         self._store("submission", sid, data, user_id=user_id)
         return data
 
-    def get_submission(self, submission_id: str) -> dict[str, Any] | None:
+    def get_submission(
+        self, submission_id: str, user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        if user_id is not None:
+            return self._load_owned("submission", submission_id, user_id)
         return self._load("submission", submission_id)
 
     def list_submissions(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("submission", user_id=user_id, limit=limit)
 
-    def register_trial(self, title: str, sponsor: str, phase: int = 1) -> dict[str, Any]:
+    def register_trial(
+        self,
+        title: str,
+        sponsor: str,
+        phase: int = 1,
+        owner_id: str | None = None,
+        principal_investigator: str = "",
+        sites: list[str] | None = None,
+    ) -> dict[str, Any]:
         tid = uuid.uuid4().hex[:16]
         data = {
             "trial_id": tid,
             "title": title,
             "sponsor": sponsor,
             "phase": phase,
+            "principal_investigator": principal_investigator,
+            "sites": list(sites) if sites else [],
             "status": "registered",
+            "enrollment": 0,
+            "adverse_events": 0,
             "created_at": datetime.now(UTC).isoformat(),
         }
-        self._store("trial", tid, data)
+        self._store("trial", tid, data, user_id=owner_id or None)
         return data
 
-    def get_trial(self, trial_id: str) -> dict[str, Any] | None:
+    def get_trial(self, trial_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        if user_id is not None:
+            return self._load_owned("trial", trial_id, user_id)
         return self._load("trial", trial_id)
 
     def add_insurance_code(self, code: str, description: str, category: str = "") -> dict[str, Any]:
@@ -72,20 +101,26 @@ class ORMClinicalCertEngine(PersistentEngineMixin):
     def list_insurance_codes(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._list_entities("insurance_code", limit=limit)
 
-    def list_trials(self, limit: int = 50) -> list[dict[str, Any]]:
-        return self._list_entities("trial", limit=limit)
+    def list_trials(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        return self._list_entities("trial", user_id=user_id, limit=limit)
 
-    def enroll_participant(self, trial_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
-        t = self._load("trial", trial_id)
+    def enroll_participant(
+        self, trial_id: str, data: dict[str, Any], user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        t = self.get_trial(trial_id, user_id=user_id)
         if not t:
             return None
         pid = uuid.uuid4().hex[:16]
         rec = {"participant_id": pid, "trial_id": trial_id, **data}
         self._store("trial_participant", pid, rec)
+        t["enrollment"] = int(t.get("enrollment", 0)) + 1
+        self._store("trial", trial_id, t)
         return rec
 
-    def report_adverse_event(self, trial_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
-        t = self._load("trial", trial_id)
+    def report_adverse_event(
+        self, trial_id: str, data: dict[str, Any], user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        t = self.get_trial(trial_id, user_id=user_id)
         if not t:
             return None
         eid = uuid.uuid4().hex[:16]
@@ -96,13 +131,19 @@ class ORMClinicalCertEngine(PersistentEngineMixin):
             "reported_at": datetime.now(UTC).isoformat(),
         }
         self._store("adverse_event", eid, rec)
+        t["adverse_events"] = int(t.get("adverse_events", 0)) + 1
+        self._store("trial", trial_id, t)
         return rec
 
-    def get_trial_metrics(self, trial_id: str) -> dict[str, Any] | None:
-        t = self._load("trial", trial_id)
+    def get_trial_metrics(self, trial_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        t = self.get_trial(trial_id, user_id=user_id)
         if not t:
             return None
-        return {"trial_id": trial_id, "enrollment": 0, "adverse_events": 0}
+        return {
+            "trial_id": trial_id,
+            "enrollment": int(t.get("enrollment", 0)),
+            "adverse_events": int(t.get("adverse_events", 0)),
+        }
 
     def get_roadmap(self) -> dict[str, Any]:
         return {"phases": [], "status": "in_progress"}
