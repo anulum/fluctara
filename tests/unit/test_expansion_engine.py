@@ -154,6 +154,53 @@ class TestExpansionEngine:
         assert len(self.engine.list_sessions(limit=3)) == 3
 
 
+class TestExpansionOwnerConfinement:
+    """A session is private to the authenticated user who started it."""
+
+    def setup_method(self):
+        self.engine = ExpansionEngine()
+
+    def test_start_session_binds_owner(self):
+        s = self.engine.start_session("pain_gate", user_id="alice")
+        assert s.user_id == "alice"
+
+    def test_record_pain_confined_to_owner(self):
+        s = self.engine.start_session("pain_gate", user_id="alice")
+        # A foreign owner is refused, identically to a missing session.
+        assert self.engine.record_pain_score(s.session_id, 5.0, user_id="bob") is None
+        assert self.engine.record_pain_score("no-id", 5.0, user_id="alice") is None
+        # The rejected write left no score behind.
+        assert self.engine.get_session(s.session_id, user_id="alice")["pain_scores"] == []
+        # The owner records their own.
+        assert self.engine.record_pain_score(s.session_id, 5.0, user_id="alice") is not None
+
+    def test_record_anxiety_confined_to_owner(self):
+        s = self.engine.start_session("ptsd_bilateral", user_id="alice")
+        assert self.engine.record_anxiety_score(s.session_id, 7.0, user_id="bob") is None
+        assert self.engine.record_anxiety_score(s.session_id, 7.0, user_id="alice") is not None
+
+    def test_stop_confined_to_owner(self):
+        s = self.engine.start_session("pain_gate", user_id="alice")
+        assert self.engine.stop_session(s.session_id, user_id="bob") is None
+        assert self.engine.get_session(s.session_id, user_id="alice")["ended_at"] is None
+        assert self.engine.stop_session(s.session_id, user_id="alice") is not None
+
+    def test_get_confined_to_owner(self):
+        s = self.engine.start_session("pain_gate", user_id="alice")
+        assert self.engine.get_session(s.session_id, user_id="bob") is None
+        assert self.engine.get_session(s.session_id, user_id="alice")["session_id"] == s.session_id
+
+    def test_list_scoped_to_owner(self):
+        self.engine.start_session("pain_gate", user_id="alice")
+        self.engine.start_session("ptsd_bilateral", user_id="bob")
+        # Unscoped (in-process caller) sees everything.
+        assert len(self.engine.list_sessions()) == 2
+        # Scoped to a user returns only that user's sessions.
+        alice_sessions = self.engine.list_sessions(user_id="alice")
+        assert len(alice_sessions) == 1
+        assert alice_sessions[0]["user_id"] == "alice"
+
+
 class TestExpansionLifecycle:
     """Start a protocol, log scores during it, stop with notes, and read it back."""
 

@@ -43,6 +43,7 @@ class ExpansionSession:
     protocol: str
     config: dict[str, Any]
     started_at: str
+    user_id: str = ""
     ended_at: str | None = None
     pain_scores: list[float] = field(default_factory=list)
     anxiety_scores: list[float] = field(default_factory=list)
@@ -124,7 +125,7 @@ class ExpansionEngine:
         }
 
     def start_session(
-        self, protocol: str, config: dict[str, Any] | None = None
+        self, protocol: str, config: dict[str, Any] | None = None, user_id: str = ""
     ) -> ExpansionSession:
         sid = uuid.uuid4().hex[:16]
         session = ExpansionSession(
@@ -132,40 +133,49 @@ class ExpansionEngine:
             protocol=protocol,
             config=config or {},
             started_at=datetime.now(UTC).isoformat(),
+            user_id=user_id,
         )
         self._sessions[sid] = session
         return session
 
-    def record_pain_score(self, session_id: str, score: float) -> dict[str, Any] | None:
+    def record_pain_score(
+        self, session_id: str, score: float, user_id: str | None = None
+    ) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
-        if not s:
+        if s is None or (user_id is not None and s.user_id != user_id):
             return None
         s.pain_scores.append(max(0, min(10, score)))
         return {"session_id": session_id, "pain_scores": s.pain_scores}
 
-    def record_anxiety_score(self, session_id: str, score: float) -> dict[str, Any] | None:
+    def record_anxiety_score(
+        self, session_id: str, score: float, user_id: str | None = None
+    ) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
-        if not s:
+        if s is None or (user_id is not None and s.user_id != user_id):
             return None
         s.anxiety_scores.append(max(0, min(10, score)))
         return {"session_id": session_id, "anxiety_scores": s.anxiety_scores}
 
-    def stop_session(self, session_id: str, notes: str = "") -> ExpansionSession | None:
+    def stop_session(
+        self, session_id: str, notes: str = "", user_id: str | None = None
+    ) -> ExpansionSession | None:
         s = self._sessions.get(session_id)
-        if not s:
+        if s is None or (user_id is not None and s.user_id != user_id):
             return None
         s.ended_at = datetime.now(UTC).isoformat()
         s.outcome_notes = notes
         return s
 
-    def get_session(self, session_id: str) -> dict[str, Any] | None:
+    def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any] | None:
         s = self._sessions.get(session_id)
-        return asdict(s) if s else None
+        if s is None or (user_id is not None and s.user_id != user_id):
+            return None
+        return asdict(s)
 
-    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
+    def list_sessions(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
+        sessions = list(self._sessions.values())
+        if user_id is not None:
+            sessions = [s for s in sessions if s.user_id == user_id]
         return [
-            asdict(s)
-            for s in sorted(self._sessions.values(), key=lambda x: x.started_at, reverse=True)[
-                :limit
-            ]
+            asdict(s) for s in sorted(sessions, key=lambda x: x.started_at, reverse=True)[:limit]
         ]
