@@ -5,7 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Orm Engine
-"""ORM-backed clinical validation engine — studies, participants, adverse events."""
+"""ORM-backed clinical validation engine — studies, participants, adverse events.
+
+Authorisation. A study is a sole-owner resource: it is stamped with its creating
+investigator's id (the ``user_id`` owner column) and every by-id study read/mutate
+resolves through ``_load_owned`` so a foreign or missing study is indistinguishable
+(no existence oracle). Participants and adverse events are stamped with the same
+owner (the investigator enrolling/reporting), so a participant/AE record is reached
+only by the investigator who owns it. Compliance registration is tracked by a
+per-study ``compliance_owner`` marker so only the registrant may update or read a
+study's compliance and audit trail. The ``user_id`` parameters default to ``None``
+so direct/in-process callers (and the engine unit tests) stay byte-unchanged; the
+REST routes always pass the authenticated caller.
+"""
 
 from __future__ import annotations
 
@@ -25,7 +37,11 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._init_persistent(db)
 
     def create_study(
-        self, title: str, principal_investigator: str, arm_count: int = 2
+        self,
+        title: str,
+        principal_investigator: str,
+        arm_count: int = 2,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
@@ -36,14 +52,16 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
             "status": "draft",
             "created_at": datetime.now(UTC).isoformat(),
         }
-        self._store("study", sid, data)
+        self._store("study", sid, data, user_id=user_id)
         return data
 
-    def get_study(self, study_id: str) -> dict[str, Any] | None:
+    def get_study(self, study_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        if user_id is not None:
+            return self._load_owned("study", study_id, user_id)
         return self._load("study", study_id)
 
-    def list_studies(self, limit: int = 50) -> list[dict[str, Any]]:
-        return self._list_entities("study", limit=limit)
+    def list_studies(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        return self._list_entities("study", user_id=user_id, limit=limit)
 
     def enroll_participant(
         self, study_id: str, user_id: str, arm: str = "control"
@@ -59,13 +77,25 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         self._store("participant", pid, data, user_id=user_id)
         return data
 
+    def get_participant(
+        self, participant_id: str, user_id: str | None = None
+    ) -> dict[str, Any] | None:
+        if user_id is not None:
+            return self._load_owned("participant", participant_id, user_id)
+        return self._load("participant", participant_id)
+
     def list_participants(
         self, user_id: str | None = None, limit: int = 100
     ) -> list[dict[str, Any]]:
         return self._list_entities("participant", user_id=user_id, limit=limit)
 
     def report_adverse_event(
-        self, study_id: str, participant_id: str, severity: str, description: str
+        self,
+        study_id: str,
+        participant_id: str,
+        severity: str,
+        description: str,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         eid = uuid.uuid4().hex[:16]
         data = {
@@ -76,14 +106,20 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
             "description": description,
             "reported_at": datetime.now(UTC).isoformat(),
         }
-        self._store("adverse_event", eid, data)
+        self._store("adverse_event", eid, data, user_id=user_id)
         return data
 
-    def list_adverse_events(self, limit: int = 100) -> list[dict[str, Any]]:
-        return self._list_entities("adverse_event", limit=limit)
+    def list_adverse_events(
+        self, user_id: str | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        return self._list_entities("adverse_event", user_id=user_id, limit=limit)
 
     def record_assessment(
-        self, participant_id: str, instrument_id: str, responses: list[int]
+        self,
+        participant_id: str,
+        instrument_id: str,
+        responses: list[int],
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         aid = uuid.uuid4().hex[:16]
         data = {
@@ -94,19 +130,33 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
             "score": sum(responses),
             "recorded_at": datetime.now(UTC).isoformat(),
         }
-        self._store("assessment", aid, data)
+        self._store("assessment", aid, data, user_id=user_id)
         return data
 
     def list_instruments(self, domain: str | None = None) -> list[dict[str, Any]]:
-        return []
+        from fluctara.clinicalvalidation.engine import InstrumentLibrary
+
+        return InstrumentLibrary().list(domain)
 
     def get_instrument(self, instrument_id: str) -> dict[str, Any] | None:
-        return None
+        from dataclasses import asdict
+
+        from fluctara.clinicalvalidation.engine import InstrumentLibrary
+
+        inst = InstrumentLibrary().get(instrument_id)
+        return asdict(inst) if inst is not None else None
 
     def score_instrument(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
         return {"instrument_id": instrument_id, "score": sum(responses)}
 
-    def register_compliance(self, study_id: str, region: str) -> dict[str, Any]:
+    def compliance_owner(self, study_id: str) -> str | None:
+        """The account that registered compliance for ``study_id``, if any."""
+        marker = self._load("compliance_owner", study_id)
+        return str(marker["user_id"]) if marker else None
+
+    def register_compliance(
+        self, study_id: str, region: str, user_id: str | None = None
+    ) -> dict[str, Any]:
         key = f"{study_id}_{region}"
         data = {
             "study_id": study_id,
@@ -114,11 +164,18 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
             "status": "registered",
             "created_at": datetime.now(UTC).isoformat(),
         }
-        self._store("compliance", key, data)
+        self._store("compliance", key, data, user_id=user_id)
+        if user_id is not None:
+            self._store(
+                "compliance_owner",
+                study_id,
+                {"study_id": study_id, "user_id": user_id},
+                user_id=user_id,
+            )
         return data
 
     def update_compliance_status(
-        self, study_id: str, requirement: str, status: str
+        self, study_id: str, requirement: str, status: str, user_id: str | None = None
     ) -> dict[str, Any]:
         key = f"{study_id}_{requirement}"
         data = {
@@ -127,7 +184,7 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
             "status": status,
             "updated_at": datetime.now(UTC).isoformat(),
         }
-        self._store("compliance_status", key, data)
+        self._store("compliance_status", key, data, user_id=user_id)
         return data
 
     def get_compliance_report(self, study_id: str) -> dict[str, Any]:

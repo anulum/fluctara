@@ -339,10 +339,18 @@ class TestClinicalValidationGaps:
         assert r.status_code == 404
 
     def test_record_assessment(self, client):
+        # An assessment is recorded against the caller's own enrolled participant.
+        sid = client.post(
+            "/api/v1/clinicalvalidation/studies/create",
+            json={"title": "Assess Study", "arms": [{"name": "a"}], "primary_endpoints": ["ep"]},
+        ).json()["study_id"]
+        pid = client.post(
+            "/api/v1/clinicalvalidation/participants/enroll", json={"study_id": sid}
+        ).json()["participant_id"]
         r = client.post(
             "/api/v1/clinicalvalidation/assessments/record",
             json={
-                "participant_id": "p1",
+                "participant_id": pid,
                 "instrument_id": "phq9",
                 "responses": [1, 2, 3, 4, 5, 6, 7, 8, 9],
             },
@@ -367,10 +375,18 @@ class TestClinicalValidationGaps:
         assert isinstance(r.json(), (dict, list))
 
     def test_report_adverse_event(self, client):
+        # An adverse event is reported against the caller's own enrolled participant.
+        sid = client.post(
+            "/api/v1/clinicalvalidation/studies/create",
+            json={"title": "AE Report Study", "arms": [{"name": "a"}], "primary_endpoints": ["ep"]},
+        ).json()["study_id"]
+        pid = client.post(
+            "/api/v1/clinicalvalidation/participants/enroll", json={"study_id": sid}
+        ).json()["participant_id"]
         r = client.post(
             "/api/v1/clinicalvalidation/adverse-events/report",
             json={
-                "participant_id": "p1",
+                "participant_id": pid,
                 "description": "Headache",
                 "severity": "mild",
             },
@@ -404,20 +420,33 @@ class TestClinicalValidationGaps:
         assert isinstance(r.json(), (dict, list))
 
     def test_compliance_update(self, client):
+        # Update requires the caller to have registered the study's compliance.
+        client.post(
+            "/api/v1/clinicalvalidation/compliance/register",
+            json={"study_id": "cs_upd", "region": "US"},
+        )
         r = client.post(
             "/api/v1/clinicalvalidation/compliance/update",
-            json={"study_id": "cs1", "requirement": "irb_approval", "status": "done"},
+            json={"study_id": "cs_upd", "requirement": "irb_approval", "status": "done"},
         )
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_compliance_report(self, client):
-        r = client.get("/api/v1/clinicalvalidation/compliance/cs1/report")
+        client.post(
+            "/api/v1/clinicalvalidation/compliance/register",
+            json={"study_id": "cs_rep", "region": "US"},
+        )
+        r = client.get("/api/v1/clinicalvalidation/compliance/cs_rep/report")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 
     def test_audit_trail(self, client):
-        r = client.get("/api/v1/clinicalvalidation/compliance/cs1/audit-trail")
+        client.post(
+            "/api/v1/clinicalvalidation/compliance/register",
+            json={"study_id": "cs_aud", "region": "US"},
+        )
+        r = client.get("/api/v1/clinicalvalidation/compliance/cs_aud/audit-trail")
         assert r.status_code == 200
         assert isinstance(r.json(), (dict, list))
 

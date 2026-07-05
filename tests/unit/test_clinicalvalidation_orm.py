@@ -57,9 +57,23 @@ class TestORMClinicalValidation:
 
     def test_instruments(self):
         eng = _engine()
-        assert eng.list_instruments() == []
-        assert eng.get_instrument("phq9") is None
+        # The catalogue is the shared clinical instrument library (PHQ-9, GAD-7, …).
+        names = {i["instrument_id"] for i in eng.list_instruments()}
+        assert {"PHQ-9", "GAD-7"} <= names
+        assert eng.get_instrument("PHQ-9")["instrument_id"] == "PHQ-9"
+        assert eng.get_instrument("nonexistent") is None
         assert eng.score_instrument("phq9", [1, 2, 3])["score"] == 6
+
+    def test_get_participant_direct_and_owned(self):
+        eng = _engine()
+        s = eng.create_study("T", "PI", user_id="alice")
+        p = eng.enroll_participant(s["study_id"], "alice")
+        pid = p["participant_id"]
+        # In-process read (no owner) and owner-scoped read both resolve the record.
+        assert eng.get_participant(pid)["participant_id"] == pid
+        assert eng.get_participant(pid, user_id="alice")["participant_id"] == pid
+        # A foreign owner cannot resolve it.
+        assert eng.get_participant(pid, user_id="bob") is None
 
     def test_compliance(self):
         eng = _engine()

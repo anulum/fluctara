@@ -5,7 +5,24 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinicalvalidation
-"""REST endpoints for clinical validation � ORM-backed."""
+"""REST endpoints for clinical validation — ORM-backed.
+
+Authorisation. A study is owned by the investigator who creates it. Every
+study read/mutate (`GET /studies/{id}`, its analysis, participants and adverse
+events, and enrolment) resolves the study through the owner column, so a caller
+who does not own the study gets the same 404 a missing one gives — the study
+table is neither enumerable nor readable across accounts (`GET /studies` and the
+dashboard are scoped to the caller's own studies). Participants and adverse
+events are owned by the enrolling/reporting investigator; `GET /participants/{id}`
+and the participant-keyed writes (`record`/`adverse-events/report`) resolve
+through that owner, so one account can neither read nor tamper with another's
+participant records. Compliance is bound to its registrant via a per-study owner
+marker: only the registrant may update, report on, or read the audit trail of a
+study's compliance, and a second account cannot clobber an existing registration.
+The pure calculators (effect-size/t-test/responder-rate/sample-size), the
+randomisation catalogue and the instrument catalogue are stateless shared
+reference surfaces and carry no per-user data.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +31,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
 from fluctara.db.deps import Session, get_db
 
@@ -24,6 +42,26 @@ def _engine(
     db: Session = Depends(get_db),
 ) -> ORMClinicalValidationEngine:
     return ORMClinicalValidationEngine(db=db)
+
+
+def _require_study(eng: ORMClinicalValidationEngine, study_id: str, user_id: str) -> dict[str, Any]:
+    """Load a study the caller owns, else 404 (missing and foreign are identical)."""
+    study = eng.get_study(study_id, user_id=user_id)
+    if not study:
+        # Constant message: a foreign study is byte-identical to a missing one.
+        raise HTTPException(404, "Study not found")
+    return study
+
+
+def _require_participant(
+    eng: ORMClinicalValidationEngine, participant_id: str, user_id: str
+) -> dict[str, Any]:
+    """Load a participant the caller owns, else 404 (missing and foreign are identical)."""
+    participant = eng.get_participant(participant_id, user_id=user_id)
+    if participant is None:
+        # Constant message: a foreign participant is byte-identical to a missing one.
+        raise HTTPException(404, "Participant not found")
+    return participant
 
 
 class ArmRequest(BaseModel):
@@ -106,17 +144,19 @@ class SampleSizeRequest(BaseModel):
 @router.post("/studies/create")
 def create_study(
     req: CreateStudyRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    return eng.create_study(req.title, req.title, len(req.arms))
+    return eng.create_study(req.title, req.title, len(req.arms), user_id=user_id)
 
 
 @router.get("/studies")
 def list_studies(
     status: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    studies = eng.list_studies()
+    studies = eng.list_studies(user_id=user_id)
     if status:
         studies = [s for s in studies if s.get("status") == status]
     return {"studies": studies}
@@ -125,69 +165,62 @@ def list_studies(
 @router.get("/studies/{study_id}")
 def get_study(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_study(study_id)
-    if not s:
-        raise HTTPException(404, f"Study not found: {study_id}")
-    return s
+    return _require_study(eng, study_id, user_id)
 
 
 @router.get("/studies/{study_id}/analysis")
 def analyze_study(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_study(study_id)
-    if not s:
-        raise HTTPException(404, f"Study not found: {study_id}")
+    _require_study(eng, study_id, user_id)
     return {"study_id": study_id, "analysis": "pending"}
 
 
 @router.post("/participants/enroll")
 def enroll_participant(
     req: EnrollRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_study(req.study_id)
-    if not s:
-        raise HTTPException(404, f"Study not found: {req.study_id}")
-    return eng.enroll_participant(req.study_id, "participant", "active")
+    _require_study(eng, req.study_id, user_id)
+    return eng.enroll_participant(req.study_id, user_id, "active")
 
 
 @router.get("/participants/{participant_id}")
 def get_participant(
     participant_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    participants = eng.list_participants()
-    p = next(
-        (x for x in participants if x.get("participant_id") == participant_id),
-        None,
-    )
-    if p is None:
-        raise HTTPException(404, f"Participant not found: {participant_id}")
-    return p
+    return _require_participant(eng, participant_id, user_id)
 
 
 @router.get("/studies/{study_id}/participants")
 def list_study_participants(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_study(study_id)
-    if not s:
-        raise HTTPException(404, f"Study not found: {study_id}")
-    all_p = eng.list_participants()
-    return {"participants": [p for p in all_p if p.get("study_id") == study_id]}
+    _require_study(eng, study_id, user_id)
+    own = eng.list_participants(user_id=user_id)
+    return {"participants": [p for p in own if p.get("study_id") == study_id]}
 
 
 @router.post("/assessments/record")
 def record_assessment(
     req: AssessmentRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    return eng.record_assessment(req.participant_id, req.instrument_id, req.responses)
+    _require_participant(eng, req.participant_id, user_id)
+    return eng.record_assessment(
+        req.participant_id, req.instrument_id, req.responses, user_id=user_id
+    )
 
 
 @router.get("/instruments")
@@ -220,52 +253,76 @@ def score_instrument(
 @router.post("/adverse-events/report")
 def report_ae(
     req: AERequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    return eng.report_adverse_event("unknown", req.participant_id, req.severity, req.description)
+    # The event is bound to the participant's own study — resolved from the
+    # owned participant record, never a client-supplied study id.
+    participant = _require_participant(eng, req.participant_id, user_id)
+    study_id = str(participant.get("study_id", ""))
+    return eng.report_adverse_event(
+        study_id, req.participant_id, req.severity, req.description, user_id=user_id
+    )
 
 
 @router.get("/studies/{study_id}/adverse-events")
 def list_aes(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_study(study_id)
-    if not s:
-        raise HTTPException(404, f"Study not found: {study_id}")
-    aes = eng.list_adverse_events()
+    _require_study(eng, study_id, user_id)
+    aes = eng.list_adverse_events(user_id=user_id)
     return {"adverse_events": [a for a in aes if a.get("study_id") == study_id]}
+
+
+def _require_compliance_owner(
+    eng: ORMClinicalValidationEngine, study_id: str, user_id: str
+) -> None:
+    """404 unless the caller registered this study's compliance."""
+    if eng.compliance_owner(study_id) != user_id:
+        raise HTTPException(404, f"Compliance record not found: {study_id}")
 
 
 @router.post("/compliance/register")
 def register_study(
     req: RegisterStudyRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    return eng.register_compliance(req.study_id, req.region)
+    owner = eng.compliance_owner(req.study_id)
+    if owner is not None and owner != user_id:
+        raise HTTPException(400, "Compliance already registered for this study")
+    return eng.register_compliance(req.study_id, req.region, user_id=user_id)
 
 
 @router.post("/compliance/update")
 def update_compliance(
     req: UpdateStatusRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    return eng.update_compliance_status(req.study_id, req.requirement, req.status)
+    _require_compliance_owner(eng, req.study_id, user_id)
+    return eng.update_compliance_status(req.study_id, req.requirement, req.status, user_id=user_id)
 
 
 @router.get("/compliance/{study_id}/report")
 def compliance_report(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
+    _require_compliance_owner(eng, study_id, user_id)
     return eng.get_compliance_report(study_id)
 
 
 @router.get("/compliance/{study_id}/audit-trail")
 def audit_trail(
     study_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
+    _require_compliance_owner(eng, study_id, user_id)
     return {"audit_trail": eng.get_audit_trail(study_id)}
 
 
@@ -318,12 +375,14 @@ def randomization_methods() -> Any:
 
 @router.get("/dashboard/overview")
 def dashboard_overview(
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalValidationEngine = Depends(_engine),
 ) -> Any:
-    studies = eng.list_studies()
+    # Aggregate only over the caller's own studies/participants/events.
+    studies = eng.list_studies(user_id=user_id)
     return {
         "total_studies": len(studies),
-        "total_participants": 0,
-        "total_aes": len(eng.list_adverse_events()),
+        "total_participants": len(eng.list_participants(user_id=user_id)),
+        "total_aes": len(eng.list_adverse_events(user_id=user_id)),
         "studies_by_phase": {},
     }
