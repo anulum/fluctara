@@ -140,7 +140,7 @@ class TestORMCommunityGroupSessions:
         assert "u2" not in eng.leave_group_session(sid, "u2")["participants"]
         msg = eng.send_message(sid, "u1", "Host", "hello")
         assert msg["content"] == "hello"
-        assert len(eng.get_messages(sid)) == 1
+        assert len(eng.get_messages(sid, "u1")) == 1
         assert eng.start_group_session(sid, "u1")["status"] == "active"
         assert len(eng.list_active_sessions()) == 1
         assert eng.end_group_session(sid, "u1")["status"] == "ended"
@@ -182,7 +182,21 @@ class TestORMCommunityGroupSessions:
         assert eng.start_group_session("bad", "u") is None
         assert eng.end_group_session("bad", "u") is None
         assert eng.send_message("bad", "u", "n", "c") is None
-        assert eng.get_messages("bad") == []
+        assert eng.get_messages("bad", "u") == []
+
+    def test_messages_are_participant_private(self):
+        eng = _engine()
+        sid = eng.create_group_session("host", "Host", {"title": "T"})["session_id"]
+        eng.send_message(sid, "host", "Host", "secret")
+        # a non-participant can neither read the transcript nor post to it
+        assert eng.get_messages(sid, "outsider") == []
+        assert eng.send_message(sid, "outsider", "Nope", "hi") is None
+        # the refused post left the transcript untouched
+        assert len(eng.get_messages(sid, "host")) == 1
+        # a member who joins may then read and post
+        eng.join_group_session(sid, "member")
+        assert eng.send_message(sid, "member", "Member", "hello")["content"] == "hello"
+        assert len(eng.get_messages(sid, "member")) == 2
 
 
 class TestORMCommunityChallenges:
@@ -246,13 +260,14 @@ class TestORMCommunityConcurrency:
 
     def test_concurrent_messages_are_all_kept(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
-        sid = ORMCommunityEngine(db=maker()).create_group_session("host", "Host", {"title": "T"})[
-            "session_id"
-        ]
+        sid = ORMCommunityEngine(db=maker()).create_group_session(
+            "host", "Host", {"title": "T", "max_participants": 100}
+        )["session_id"]
         workers, msgs = 12, 8
 
         def work(i: int) -> None:
             eng = ORMCommunityEngine(db=maker())
+            eng.join_group_session(sid, f"u{i}")
             for j in range(msgs):
                 eng.send_message(sid, f"u{i}", f"U{i}", f"m{i}-{j}")
 

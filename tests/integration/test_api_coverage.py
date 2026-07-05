@@ -1160,6 +1160,11 @@ class TestCommunity:
         r2 = client.post("/api/v1/community/marketplace/browse", json={"limit": 10})
         assert r2.status_code == 200
 
+        pid = r.json()["protocol_id"]
+        r3 = client.get(f"/api/v1/community/marketplace/{pid}")
+        assert r3.status_code == 200
+        assert r3.json()["protocol_id"] == pid
+
     def test_sessions_active_scheduled(self, client):
         r = client.get("/api/v1/community/sessions/active")
         assert r.status_code == 200

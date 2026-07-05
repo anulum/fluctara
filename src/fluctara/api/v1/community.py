@@ -5,7 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Community
-"""REST endpoints for Social & Community — ORM-backed."""
+"""REST endpoints for Social & Community — ORM-backed.
+
+**Authorisation.** Profiles, follows and the user's protocol library are scoped
+to the authenticated caller. Group-session **transcripts are participant-private**:
+only an account that has joined a session may read its messages or post to it, so
+one caller cannot read or inject into another circle's chat — a non-member is
+refused exactly as if the session id did not exist (no existence oracle).
+Previously the read route bound no caller identity and neither route checked
+membership, so any authenticated user could read another circle's whole
+transcript by id and inject messages into it. Shared protocols, the expert
+directory and the active/scheduled session lists are public discovery views by
+design; the host-only ``start``/``end`` controls are enforced in the engine.
+"""
 
 from __future__ import annotations
 
@@ -342,9 +354,10 @@ def send_message(
 def get_messages(
     session_id: str,
     limit: int = 50,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMCommunityEngine = Depends(_engine),
 ) -> Any:
-    return {"messages": eng.get_messages(session_id, limit)}
+    return {"messages": eng.get_messages(session_id, user_id, limit)}
 
 
 @router.get("/sessions/active")

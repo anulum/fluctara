@@ -249,10 +249,16 @@ class ORMCommunityEngine(PersistentEngineMixin):
     def send_message(
         self, session_id: str, user_id: str, user_name: str, content: str
     ) -> dict[str, Any] | None:
-        """Atomically append a chat message; ``None`` if the session is absent.
+        """Atomically append a chat message; ``None`` if the caller may not post.
 
-        Appending under the per-key lock guarantees concurrent messages all
-        land instead of overwriting one another's transcript.
+        Only a participant may post to a session: the append is gated by a
+        membership check on the live roster, so a caller who never joined cannot
+        inject a message into another circle's transcript. A session that is
+        absent and one the caller has not joined both yield ``None`` — the route
+        turns that into the same 404, so membership is not an oracle over which
+        session ids exist. Appending under the per-key lock guarantees concurrent
+        messages from the participants all land instead of overwriting one
+        another's transcript.
         """
         msg = {
             "message_id": uuid.uuid4().hex[:16],
@@ -262,16 +268,25 @@ class ORMCommunityEngine(PersistentEngineMixin):
             "sent_at": datetime.now(UTC).isoformat(),
         }
 
-        def _apply(s: dict[str, Any]) -> dict[str, Any]:
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id not in s.get("participants", []):
+                return None
             s.setdefault("messages", []).append(msg)
             return s
 
         result = self._mutate("group_session", session_id, _apply)
         return msg if result is not None else None
 
-    def get_messages(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    def get_messages(self, session_id: str, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the last ``limit`` messages, but only to a participant.
+
+        A caller who is not a member of the session — and a session that does
+        not exist — both yield an empty list, so a circle's transcript is
+        readable only by those who joined it and a non-member cannot tell an
+        existing session apart from a missing one (no existence oracle).
+        """
         s = self._load("group_session", session_id)
-        if not s:
+        if not s or user_id not in s.get("participants", []):
             return []
         return s.get("messages", [])[-limit:]  # type: ignore[no-any-return]
 
