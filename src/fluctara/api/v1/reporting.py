@@ -5,7 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Reporting
-"""REST endpoints for reporting and compliance � ORM-backed."""
+"""REST endpoints for reporting and compliance — ORM-backed.
+
+**Authorisation (lead first):** every report, schedule and submission is owned
+by the account that created it (the authenticated caller), and every route below
+binds ``Depends(get_current_user_id)`` and passes that caller as the owner to
+:class:`~fluctara.reporting.orm_engine.ORMReportingEngine`. A read/mutate/delete
+by id resolves through the owner column, so one account cannot read, list,
+toggle, submit or delete another's records — a foreign or unknown id folds into
+the same 404 a missing one gives (no existence oracle). The list, submissions
+and dashboard aggregates are scoped to the caller; a ``tenant_id`` is only a
+free-text label filter *within* the caller's own records, never an owner key
+(previously the client-supplied ``tenant_id`` was trusted as the owner, letting
+any caller read and destroy another tenant's reports and schedules). A
+submission may only be created against a report the caller owns. The stateless
+``/types`` route carries no per-user state and is guarded by bearer
+authentication alone.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +30,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.reporting.orm_engine import ORMReportingEngine
 
@@ -49,74 +66,110 @@ def list_types(eng: ORMReportingEngine = Depends(_engine)) -> Any:
 
 
 @router.post("/reports")
-def generate_report(req: ReportRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    return eng.generate_report(req.report_type, req.title, req.tenant_id, req.metadata)
+def generate_report(
+    req: ReportRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    return eng.generate_report(
+        req.report_type, req.title, req.tenant_id, req.metadata, owner=user_id
+    )
 
 
 @router.get("/reports")
 def list_reports(
     tenant_id: str | None = None,
     limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMReportingEngine = Depends(_engine),
 ) -> Any:
-    return {"reports": eng.list_reports(tenant_id, limit)}
+    return {"reports": eng.list_reports(user_id, limit, tenant_id)}
 
 
 @router.get("/reports/{report_id}")
-def get_report(report_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    r = eng.get_report(report_id)
+def get_report(
+    report_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    r = eng.get_report(report_id, user_id)
     if not r:
         raise HTTPException(404, "Report not found")
     return r
 
 
 @router.post("/schedules")
-def create_schedule(req: ScheduleRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    return eng.create_schedule(req.report_type, req.frequency, req.tenant_id)
+def create_schedule(
+    req: ScheduleRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    return eng.create_schedule(req.report_type, req.frequency, req.tenant_id, user_id)
 
 
 @router.get("/schedules")
 def list_schedules(
     tenant_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMReportingEngine = Depends(_engine),
 ) -> Any:
-    return {"schedules": eng.list_schedules(tenant_id)}
+    return {"schedules": eng.list_schedules(user_id, tenant_id)}
 
 
 @router.get("/schedules/{schedule_id}")
-def get_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    s = eng.get_schedule(schedule_id)
+def get_schedule(
+    schedule_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    s = eng.get_schedule(schedule_id, user_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
     return s
 
 
 @router.patch("/schedules/{schedule_id}/toggle")
-def toggle_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    s = eng.toggle_schedule(schedule_id)
+def toggle_schedule(
+    schedule_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    s = eng.toggle_schedule(schedule_id, user_id)
     if not s:
         raise HTTPException(404, "Schedule not found")
     return s
 
 
 @router.delete("/schedules/{schedule_id}")
-def delete_schedule(schedule_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    if not eng.delete_schedule(schedule_id):
+def delete_schedule(
+    schedule_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    if not eng.delete_schedule(schedule_id, user_id):
         raise HTTPException(404, "Schedule not found")
     return {"deleted": True}
 
 
 @router.post("/submissions")
-def create_submission(req: SubmissionRequest, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    s = eng.create_submission(req.report_id, req.authority, req.notes)
+def create_submission(
+    req: SubmissionRequest,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    s = eng.create_submission(req.report_id, req.authority, req.notes, owner=user_id)
     if not s:
         raise HTTPException(404, "Report not found")
     return s
 
 
 @router.post("/submissions/{submission_id}/submit")
-def submit(submission_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    s = eng.submit(submission_id)
+def submit(
+    submission_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    s = eng.submit(submission_id, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
@@ -126,9 +179,10 @@ def submit(submission_id: str, eng: ORMReportingEngine = Depends(_engine)) -> An
 def update_submission_status(
     submission_id: str,
     status: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMReportingEngine = Depends(_engine),
 ) -> Any:
-    s = eng.update_submission_status(submission_id, status)
+    s = eng.update_submission_status(submission_id, status, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
@@ -137,19 +191,28 @@ def update_submission_status(
 @router.get("/submissions")
 def list_submissions(
     report_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMReportingEngine = Depends(_engine),
 ) -> Any:
-    return {"submissions": eng.list_submissions(report_id)}
+    return {"submissions": eng.list_submissions(user_id, report_id)}
 
 
 @router.get("/submissions/{submission_id}")
-def get_submission(submission_id: str, eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    s = eng.get_submission(submission_id)
+def get_submission(
+    submission_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    s = eng.get_submission(submission_id, user_id)
     if not s:
         raise HTTPException(404, "Submission not found")
     return s
 
 
 @router.get("/dashboard")
-def dashboard(tenant_id: str = "", eng: ORMReportingEngine = Depends(_engine)) -> Any:
-    return eng.dashboard_metrics(tenant_id)
+def dashboard(
+    tenant_id: str = "",
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMReportingEngine = Depends(_engine),
+) -> Any:
+    return eng.dashboard_metrics(user_id, tenant_id)

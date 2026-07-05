@@ -25,111 +25,112 @@ class TestORMReporting:
         assert r["user_id"] == "u1"
         assert r["title"] == "Title"
         assert r["status"] == "draft"
-        got = e.get_report(r["report_id"])
+        got = e.get_report(r["report_id"], "u1")
         assert got["title"] == "Title"
 
     def test_update_report(self):
         e = self._eng()
         r = e.create_report("u1", "T")
-        updated = e.update_report(r["report_id"], title="New")
+        updated = e.update_report(r["report_id"], "u1", title="New")
         assert updated["title"] == "New"
         assert "updated_at" in updated
 
     def test_update_nonexistent(self):
-        assert self._eng().update_report("nope") is None
+        assert self._eng().update_report("nope", "u1") is None
 
     def test_delete_report(self):
         e = self._eng()
         r = e.create_report("u1", "T")
-        assert e.delete_report(r["report_id"]) is True
-        assert e.get_report(r["report_id"]) is None
+        assert e.delete_report(r["report_id"], "u1") is True
+        assert e.get_report(r["report_id"], "u1") is None
 
     def test_delete_nonexistent(self):
-        assert self._eng().delete_report("nope") is False
+        assert self._eng().delete_report("nope", "u1") is False
 
     def test_list_reports(self):
         e = self._eng()
         e.create_report("u1", "A")
         e.create_report("u2", "B")
-        assert len(e.list_reports()) >= 2
-        assert len(e.list_reports(user_id="u1")) >= 1
+        # Owner-scoped: each caller sees only their own report.
+        assert len(e.list_reports("u1")) == 1
+        assert len(e.list_reports("u2")) == 1
 
     def test_available_types(self):
         assert "summary" in self._eng().available_types()
 
     def test_generate_report(self):
         e = self._eng()
-        r = e.generate_report("compliance", title="Q1", tenant_id="t1")
+        r = e.generate_report("compliance", title="Q1", tenant_id="t1", owner="u1")
         assert r["status"] == "generated"
         assert r["report_type"] == "compliance"
 
     def test_generate_report_defaults(self):
         e = self._eng()
-        r = e.generate_report("summary")
+        r = e.generate_report("summary", owner="u1")
         assert r["title"] == "summary report"
 
     def test_schedule_crud(self):
         e = self._eng()
-        s = e.create_schedule("summary", "weekly", "t1")
+        s = e.create_schedule("summary", "weekly", "t1", "u1")
         assert s["active"] is True
-        got = e.get_schedule(s["schedule_id"])
+        got = e.get_schedule(s["schedule_id"], "u1")
         assert got is not None
-        toggled = e.toggle_schedule(s["schedule_id"])
+        toggled = e.toggle_schedule(s["schedule_id"], "u1")
         assert toggled["active"] is False
-        assert e.delete_schedule(s["schedule_id"]) is True
+        assert e.delete_schedule(s["schedule_id"], "u1") is True
 
     def test_toggle_nonexistent(self):
-        assert self._eng().toggle_schedule("nope") is None
+        assert self._eng().toggle_schedule("nope", "u1") is None
 
     def test_delete_schedule_nonexistent(self):
-        assert self._eng().delete_schedule("nope") is False
+        assert self._eng().delete_schedule("nope", "u1") is False
 
     def test_list_schedules(self):
         e = self._eng()
-        e.create_schedule("summary", "daily", "t1")
-        e.create_schedule("clinical", "weekly", "t2")
-        assert len(e.list_schedules()) >= 2
-        assert len(e.list_schedules(tenant_id="t1")) >= 1
+        e.create_schedule("summary", "daily", "t1", "u1")
+        e.create_schedule("clinical", "weekly", "t2", "u1")
+        assert len(e.list_schedules("u1")) >= 2
+        assert len(e.list_schedules("u1", tenant_id="t1")) >= 1
 
     def test_submission_lifecycle(self):
         e = self._eng()
         r = e.create_report("u1", "T")
-        sub = e.create_submission(r["report_id"], "FDA", "notes")
+        sub = e.create_submission(r["report_id"], "FDA", "notes", owner="u1")
         assert sub["status"] == "draft"
-        submitted = e.submit(sub["submission_id"])
+        submitted = e.submit(sub["submission_id"], "u1")
         assert submitted["status"] == "submitted"
-        updated = e.update_submission_status(sub["submission_id"], "approved")
+        updated = e.update_submission_status(sub["submission_id"], "approved", "u1")
         assert updated["status"] == "approved"
-        got = e.get_submission(sub["submission_id"])
+        got = e.get_submission(sub["submission_id"], "u1")
         assert got["status"] == "approved"
 
     def test_submission_nonexistent_report(self):
-        assert self._eng().create_submission("nope", "FDA") is None
+        assert self._eng().create_submission("nope", "FDA", owner="u1") is None
 
     def test_submit_nonexistent(self):
-        assert self._eng().submit("nope") is None
+        assert self._eng().submit("nope", "u1") is None
 
     def test_update_submission_nonexistent(self):
-        assert self._eng().update_submission_status("nope", "x") is None
+        assert self._eng().update_submission_status("nope", "x", "u1") is None
 
     def test_list_submissions(self):
         e = self._eng()
         r = e.create_report("u1", "T")
-        e.create_submission(r["report_id"], "FDA")
-        subs = e.list_submissions(report_id=r["report_id"])
+        e.create_submission(r["report_id"], "FDA", owner="u1")
+        subs = e.list_submissions("u1", report_id=r["report_id"])
         assert len(subs) >= 1
-        all_subs = e.list_submissions()
+        all_subs = e.list_submissions("u1")
         assert len(all_subs) >= 1
 
     def test_dashboard_metrics(self):
         e = self._eng()
-        e.generate_report("summary", tenant_id="t1")
-        m = e.dashboard_metrics(tenant_id="t1")
+        e.generate_report("summary", tenant_id="t1", owner="u1")
+        m = e.dashboard_metrics("u1", tenant_id="t1")
         assert m["total_reports"] >= 1
 
     def test_dashboard_no_tenant(self):
         e = self._eng()
-        m = e.dashboard_metrics()
+        m = e.dashboard_metrics("u1")
         assert "total_reports" in m
 
 

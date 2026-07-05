@@ -164,7 +164,7 @@ def test_reporting_get():
     eng = ORMReportingEngine(db=db)
     r = eng.create_report("u1", "Clinical Report")
     rid = r.get("report_id") or r.get("id")
-    loaded = eng.get_report(rid)
+    loaded = eng.get_report(rid, "u1")
     assert loaded is not None
     assert loaded["title"] == "Clinical Report"
     db.close()
@@ -185,8 +185,8 @@ def test_reporting_delete():
     eng = ORMReportingEngine(db=db)
     r = eng.create_report("u1", "Temp")
     rid = r.get("report_id") or r.get("id")
-    assert eng.delete_report(rid) is True
-    assert eng.delete_report(rid) is False
+    assert eng.delete_report(rid, "u1") is True
+    assert eng.delete_report(rid, "u1") is False
     db.close()
 
 

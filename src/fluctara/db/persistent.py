@@ -265,6 +265,41 @@ class PersistentEngineMixin:
         key = f"{entity_type}:{entity_id}"
         return self._mem.get(key)
 
+    def _load_owned(self, entity_type: str, entity_id: str, user_id: str) -> dict[str, Any] | None:
+        """Load an entity only if ``user_id`` owns it, else ``None``.
+
+        Owner-scoped read that folds a foreign owner into the same ``None`` a
+        missing id returns, so a caller cannot tell another account's record
+        apart from a non-existent one (no existence oracle over the store). The
+        owner is matched on the ``GenericStore.user_id`` column, never on the
+        JSON payload, so the returned wire dict is byte-identical to
+        :meth:`_load`. The in-memory fallback consults ``_mem_owner``, which
+        mirrors that column.
+
+        Parameters
+        ----------
+        entity_type, entity_id:
+            Identify the entity within this engine.
+        user_id:
+            The account that must own the row for it to be returned.
+        """
+        if self._db is not None:
+            row = (
+                self._db.query(GenericStore)
+                .filter(
+                    GenericStore.engine == self._engine_name,
+                    GenericStore.entity_type == entity_type,
+                    GenericStore.entity_id == entity_id,
+                    GenericStore.user_id == user_id,
+                )
+                .first()
+            )
+            return json.loads(row.data_json) if row else None
+        key = f"{entity_type}:{entity_id}"
+        if self._mem_owner.get(key) != user_id:
+            return None
+        return self._mem.get(key)
+
     def _delete(self, entity_type: str, entity_id: str) -> bool:
         """Delete an entity."""
         if self._db is not None:
@@ -283,6 +318,37 @@ class PersistentEngineMixin:
             self._commit()
             return True
         key = f"{entity_type}:{entity_id}"
+        self._mem_owner.pop(key, None)
+        return self._mem.pop(key, None) is not None
+
+    def _delete_owned(self, entity_type: str, entity_id: str, user_id: str) -> bool:
+        """Delete an entity only if ``user_id`` owns it, else return ``False``.
+
+        Owner-scoped delete: a foreign or missing id both yield ``False`` (no
+        cross-account destruction, and the two are indistinguishable at the
+        boundary). Ownership is matched on the ``GenericStore.user_id`` column
+        (in-memory fallback: ``_mem_owner``), the same column
+        :meth:`_load_owned` reads.
+        """
+        if self._db is not None:
+            row = (
+                self._db.query(GenericStore)
+                .filter(
+                    GenericStore.engine == self._engine_name,
+                    GenericStore.entity_type == entity_type,
+                    GenericStore.entity_id == entity_id,
+                    GenericStore.user_id == user_id,
+                )
+                .first()
+            )
+            if row is None:
+                return False
+            self._db.delete(row)
+            self._commit()
+            return True
+        key = f"{entity_type}:{entity_id}"
+        if self._mem_owner.get(key) != user_id:
+            return False
         self._mem_owner.pop(key, None)
         return self._mem.pop(key, None) is not None
 
