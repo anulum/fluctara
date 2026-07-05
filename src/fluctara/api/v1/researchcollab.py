@@ -5,7 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Researchcollab
-"""REST endpoints for research collaboration � ORM-backed."""
+"""REST endpoints for research collaboration — ORM-backed.
+
+Every route runs behind the global ``AuthMiddleware`` (the prefix is not
+exempt), so the caller is authenticated. The acting identity on each write is
+taken from the bearer token, never from the request body or query: a caller can
+no longer file an access request, post a study comment, review a request, or
+revoke an agreement under a *forged* identity (previously ``requester``,
+``author``, ``reviewer`` and ``actor`` were client-asserted and recorded
+verbatim).
+
+**Known gap (object-level authorisation) — confirmed, not yet closed.** The
+surface is a multi-institution research-governance console: agreements list
+free-text ``parties``, and studies, sites, dataset versions and comments carry
+no membership roster tied to an authenticated identity, nor is there an
+operator/admin role. Consequently any authenticated caller can still *read* and
+*mutate* any DSA, access request, site, dataset version or comment by id
+(activate/revoke an agreement, approve an access request, change a site's
+enrolment). Closing this needs a study/collaboration membership model plus an
+admin role — an architectural change tracked with the operator-surface BFLA
+work — and is deliberately not band-aided with a sole-owner column, which would
+break the multi-party contract a DSA implies.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +35,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.researchcollab.orm_engine import ORMResearchCollabEngine
 
@@ -34,19 +56,19 @@ class CreateDSARequest(BaseModel):
 
 
 class AccessRequestBody(BaseModel):
+    # The requester is the authenticated caller — never a client-supplied field.
     dsa_id: str
-    requester: str
     justification: str
 
 
 class ReviewBody(BaseModel):
+    # The reviewer is the authenticated caller — never a client-supplied field.
     approved: bool
-    reviewer: str = "admin"
     note: str = ""
 
 
 class CommentBody(BaseModel):
-    author: str
+    # The author is the authenticated caller — never a client-supplied field.
     body: str
     parent_id: str | None = None
 
@@ -56,7 +78,6 @@ class DatasetPublishBody(BaseModel):
     record_count: int = 0
     size_bytes: int = 0
     content_hash: str = ""
-    published_by: str = ""
 
 
 class AddSiteBody(BaseModel):
@@ -102,10 +123,10 @@ def activate_dsa(dsa_id: str, eng: ORMResearchCollabEngine = Depends(_engine)) -
 @router.post("/dsa/{dsa_id}/revoke")
 def revoke_dsa(
     dsa_id: str,
-    actor: str = "system",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMResearchCollabEngine = Depends(_engine),
 ) -> Any:
-    d = eng.revoke_dsa(dsa_id, actor)
+    d = eng.revoke_dsa(dsa_id, user_id)
     if not d:
         raise HTTPException(400, "Cannot revoke DSA")
     return d
@@ -114,18 +135,20 @@ def revoke_dsa(
 @router.post("/access")
 def request_access(
     req: AccessRequestBody,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMResearchCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.request_access(req.dsa_id, req.requester, req.justification)
+    return eng.request_access(req.dsa_id, user_id, req.justification)
 
 
 @router.post("/access/{request_id}/review")
 def review_access(
     request_id: str,
     req: ReviewBody,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMResearchCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.review_access(request_id, req.approved, req.reviewer)
+    return eng.review_access(request_id, req.approved, user_id)
 
 
 @router.get("/access")
@@ -140,9 +163,10 @@ def list_access_requests(
 def add_comment(
     study_id: str,
     req: CommentBody,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMResearchCollabEngine = Depends(_engine),
 ) -> Any:
-    return eng.add_comment(study_id, req.author, req.body, req.parent_id)
+    return eng.add_comment(study_id, user_id, req.body, req.parent_id)
 
 
 @router.get("/studies/{study_id}/comments")
