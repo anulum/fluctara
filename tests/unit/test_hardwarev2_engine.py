@@ -135,6 +135,28 @@ class TestHardwareV2Engine:
             self.engine.get_oura_readiness("u1")
 
 
+class TestHardwareV2SessionOwnership:
+    """The by-id session read scopes to its owner when a caller is supplied."""
+
+    def setup_method(self):
+        self.engine = HardwareV2Engine()
+        self.session = self.engine.start_standalone_session("alice", "oura", {})
+        self.sid = self.session["session_id"]
+
+    def test_owner_reads_own_session(self):
+        assert self.engine.get_session(self.sid, user_id="alice") == self.session
+
+    def test_foreign_user_gets_nothing(self):
+        assert self.engine.get_session(self.sid, user_id="bob") is None
+
+    def test_unscoped_read_still_returns_session(self):
+        # user_id=None is the internal/unscoped path — behaviour unchanged.
+        assert self.engine.get_session(self.sid) == self.session
+
+    def test_missing_id_with_owner_is_none(self):
+        assert self.engine.get_session("no-such-id", user_id="alice") is None
+
+
 class TestHardwareV2Workflow:
     """Connection state transitions and both WHOOP recommendation branches."""
 

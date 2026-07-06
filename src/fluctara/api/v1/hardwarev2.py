@@ -15,9 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 from fluctara.hardwarev2.engine import HardwareV2Engine
-from fluctara.hardwarev2.orm_engine import ORMHardwareV2Engine
 
 router = APIRouter(prefix="/api/v1/hardwarev2", tags=["hardwarev2"])
 
@@ -30,12 +28,6 @@ def _get_inmem() -> HardwareV2Engine:
     if _inmem is None:
         _inmem = HardwareV2Engine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMHardwareV2Engine:
-    return ORMHardwareV2Engine(db=db)
-
-    return _engine
 
 
 class ConnectRequest(BaseModel):
@@ -124,8 +116,8 @@ def start_standalone_session(
 
 
 @router.get("/standalone-session/{session_id}")
-def get_session(session_id: str) -> Any:
-    session = _get_inmem().get_session(session_id)
+def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    session = _get_inmem().get_session(session_id, user_id=user_id)
     if session is None:
         raise HTTPException(404, "Session not found")
     return session

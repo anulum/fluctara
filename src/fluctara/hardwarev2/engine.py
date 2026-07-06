@@ -187,8 +187,11 @@ class HardwareV2Engine:
         self._sessions[session_id] = session
         return session
 
-    def get_session(self, session_id: str) -> dict[str, Any] | None:
-        return self._sessions.get(session_id)
+    def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        session = self._sessions.get(session_id)
+        if session is None or (user_id is not None and session.get("user_id") != user_id):
+            return None
+        return session
 
     def _require_connection(self, provider: str, user_id: str) -> None:
         key = f"{user_id}:{provider}"

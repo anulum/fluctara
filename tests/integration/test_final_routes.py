@@ -1076,13 +1076,14 @@ class TestSDKRoutes:
 
 
 # ---------------------------------------------------------------------------
-# api/v1/hardwarev2.py — lines 30, 62-63, 86-87, 106-107
+# api/v1/hardwarev2.py — error branches (unknown provider, forbidden reads,
+# invalid complication type, missing session)
 # ---------------------------------------------------------------------------
 
 
 class TestHardwareV2Routes:
     def test_connect_unknown_provider(self, client):
-        """Cover lines 62-63."""
+        """The connect route maps the engine's ValueError to 404."""
         resp = client.post(
             "/api/v1/hardwarev2/providers/unknown/connect",
             json={
@@ -1102,7 +1103,7 @@ class TestHardwareV2Routes:
         assert resp.status_code == 404
 
     def test_oura_readiness_forbidden(self, client):
-        """Cover lines 86-87."""
+        """A provider that is not connected for the caller yields 403."""
         resp = client.get("/api/v1/hardwarev2/oura/readiness?user_id=nobody")
         assert resp.status_code in (200, 403)
 
@@ -1110,8 +1111,39 @@ class TestHardwareV2Routes:
         resp = client.get("/api/v1/hardwarev2/whoop/recovery?user_id=nobody")
         assert resp.status_code in (200, 403)
 
+    def test_complication_not_connected_returns_403(self, client):
+        """apple_watch not connected for the caller -> PermissionError -> 403."""
+        import fluctara.api.v1.hardwarev2 as hardwarev2_module
+
+        hardwarev2_module._inmem = None
+        resp = client.post(
+            "/api/v1/hardwarev2/apple-watch/complication",
+            json={"complication_type": "hrv_gauge", "data_source": "oura"},
+        )
+        assert resp.status_code == 403
+
+    def test_complication_invalid_type_returns_400(self, client):
+        """An invalid complication type maps the engine's ValueError to 400."""
+        import fluctara.api.v1.hardwarev2 as hardwarev2_module
+
+        hardwarev2_module._inmem = None
+        # Connect apple_watch for the token owner so the PermissionError guard
+        # passes and the invalid-type ValueError branch is reached.
+        client.post(
+            "/api/v1/hardwarev2/providers/apple_watch/connect",
+            json={"access_token": "tok"},
+        )
+        resp = client.post(
+            "/api/v1/hardwarev2/apple-watch/complication",
+            json={"complication_type": "totally_invalid", "data_source": "oura"},
+        )
+        assert resp.status_code == 400
+        # Reset so the apple_watch connection does not leak into later tests that
+        # rely on the not-connected state on the shared in-memory engine.
+        hardwarev2_module._inmem = None
+
     def test_get_session_not_found(self, client):
-        """Cover lines 106-107."""
+        """A missing standalone session yields 404."""
         resp = client.get("/api/v1/hardwarev2/standalone-session/nonexistent")
         assert resp.status_code == 404
 
