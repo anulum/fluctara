@@ -11,7 +11,30 @@ from __future__ import annotations
 
 import numpy as np
 
-from fluctara.voiceai.compat import get_ai_voice_compat_service
+from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
+
+
+def test_service_owner_none_uses_the_plain_key() -> None:
+    """The R61 opt-in: a direct caller with owner=None keeps the legacy plain
+    twin key, so existing non-route callers are byte-unchanged."""
+    svc = AIVoiceCompatService()
+    twin_id = svc.create_twin({"user_id": "legacy", "stress": 0.8})
+    assert twin_id == "legacy"
+    assert "legacy" in svc._profiles  # plain key, not owner-scoped
+    assert svc._profiles["legacy"].owner is None
+    rec = svc.recommend("legacy", {"goal": "relaxation"})
+    assert "protocol" in rec
+
+
+def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
+    """Two owners can hold the same client twin_id without colliding, and one
+    owner's recommend auto-creates only within their own namespace."""
+    svc = AIVoiceCompatService()
+    svc.create_twin({"user_id": "dup", "stress": 0.9}, owner="alice")
+    # bob recommends the same id cold — auto-creates his own, leaves alice's.
+    svc.recommend("dup", {"goal": "focus"}, owner="bob")
+    owners = sorted(p.owner for p in svc._profiles.values() if p.twin_id == "dup")
+    assert owners == ["alice", "bob"]
 
 
 def test_ai_voice_status_and_analysis_routes(client):

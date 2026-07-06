@@ -64,6 +64,7 @@ class TwinProfile:
     stated_goal: str = "balance"
     preferences: dict[str, Any] = field(default_factory=dict)
     protocol_effectiveness: dict[str, float] = field(default_factory=dict)
+    owner: str | None = None
 
 
 _MOOD_TEMPLATES: dict[SoundscapeMood, dict[str, float]] = {
@@ -237,8 +238,18 @@ class AIVoiceCompatService:
         )
         return mono_to_wav_bytes(audio, self._sample_rate, 16)
 
-    def create_twin(self, user_profile: dict[str, Any]) -> str:
+    @staticmethod
+    def _scoped(twin_id: str, owner: str | None) -> str:
+        """Owner-scope the internal twin key so one caller can never address
+        another's twin. ``owner=None`` keeps the legacy plain key for direct
+        callers; a route always supplies the authenticated owner, so a
+        client-chosen ``twin_id`` is resolved only within the caller's namespace.
+        """
+        return twin_id if owner is None else f"{owner}\x1f{twin_id}"
+
+    def create_twin(self, user_profile: dict[str, Any], owner: str | None = None) -> str:
         twin_id = str(user_profile.get("user_id") or f"twin_{uuid.uuid4().hex[:12]}")
+        key = self._scoped(twin_id, owner)
         now = datetime.now(UTC).isoformat()
         profile = TwinProfile(
             twin_id=twin_id,
@@ -247,10 +258,11 @@ class AIVoiceCompatService:
             profile_type=str(user_profile.get("profile_type", "general")),
             stated_goal=str(user_profile.get("goal", user_profile.get("profile_type", "balance"))),
             preferences=dict(user_profile),
+            owner=owner,
         )
-        self._profiles[twin_id] = profile
+        self._profiles[key] = profile
         self._engine.update_twin(
-            twin_id,
+            key,
             stress=self._coerce_level(user_profile.get("stress"), default=0.5),
             energy=self._coerce_level(user_profile.get("energy"), default=0.5),
             focus=self._coerce_level(user_profile.get("focus"), default=0.5),
@@ -259,13 +271,16 @@ class AIVoiceCompatService:
         )
         return twin_id
 
-    def recommend(self, twin_id: str, context: dict[str, Any]) -> dict[str, Any]:
-        profile = self._profiles.get(twin_id)
+    def recommend(
+        self, twin_id: str, context: dict[str, Any], owner: str | None = None
+    ) -> dict[str, Any]:
+        key = self._scoped(twin_id, owner)
+        profile = self._profiles.get(key)
         if profile is None:
-            self.create_twin({"user_id": twin_id})
-            profile = self._profiles[twin_id]
+            self.create_twin({"user_id": twin_id}, owner=owner)
+            profile = self._profiles[key]
 
-        state = self._engine.get_twin(twin_id) or {}
+        state = self._engine.get_twin(key) or {}
         current_state = self._normalise_current_state(context)
         goal = str(context.get("goal", current_state.get("goal", profile.stated_goal))).lower()
         available_protocols = context.get(

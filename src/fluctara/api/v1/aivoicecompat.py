@@ -12,10 +12,11 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-from fastapi import APIRouter, Body, Query
+from fastapi import APIRouter, Body, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
 
 router = APIRouter(prefix="/api/v3/ai-voice", tags=["ai-voice"])
@@ -72,11 +73,18 @@ def generate_ai_soundscape(request: GenerativeSoundscapeRequest) -> StreamingRes
 
 
 @router.post("/digital-twin/create")
-def create_digital_twin(user_profile: dict[str, Any] = Body(...)) -> dict[str, str]:
-    twin_id = _service().create_twin(user_profile)
+def create_digital_twin(
+    user_profile: dict[str, Any] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, str]:
+    twin_id = _service().create_twin(user_profile, owner=user_id)
     return {"twin_id": twin_id, "status": "created"}
 
 
 @router.post("/digital-twin/{twin_id}/recommend")
-def get_twin_recommendation(twin_id: str, context: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    return _service().recommend(twin_id, context)
+def get_twin_recommendation(
+    twin_id: str,
+    context: dict[str, Any] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return _service().recommend(twin_id, context, owner=user_id)
