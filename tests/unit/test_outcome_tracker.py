@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 from fluctara.clinical.outcomes import OutcomeTracker
 
 
@@ -64,3 +66,62 @@ def test_empty_tracker_defaults():
     summary = t.compliance_summary()
     assert summary["total_sessions"] == 0
     assert summary["avg_evs"] == 0.0
+
+
+class TestOwnerScoping:
+    """The owner opt-in confines reads to one user while unscoped callers see all."""
+
+    def test_record_binds_owner_and_get_is_scoped(self):
+        t = _tracker()
+        o = t.record(protocol_id="p", duration_s=100.0, user_id="alice")
+        # The owner (or an unscoped internal caller) sees it; another user does not.
+        assert t.get(o.session_id, user_id="alice") is not None
+        assert t.get(o.session_id, user_id="bob") is None
+        assert t.get(o.session_id) is not None
+
+    def test_list_recent_is_scoped(self):
+        t = _tracker()
+        t.record(protocol_id="a", duration_s=100.0, user_id="alice")
+        t.record(protocol_id="b", duration_s=200.0, user_id="bob")
+        assert len(t.list_recent(user_id="alice")) == 1
+        assert len(t.list_recent(user_id="bob")) == 1
+        # Unscoped callers (recommender, research export) still see everything.
+        assert len(t.list_recent()) == 2
+
+    def test_compliance_summary_is_scoped(self):
+        t = _tracker()
+        t.record(protocol_id="a", duration_s=600.0, evs_grade="A", evs_avg=80.0, user_id="alice")
+        t.record(protocol_id="b", duration_s=400.0, evs_grade="B", evs_avg=60.0, user_id="bob")
+        assert t.compliance_summary(user_id="alice")["total_sessions"] == 1
+        assert t.compliance_summary(user_id="alice")["avg_evs"] == 80.0
+        assert t.compliance_summary()["total_sessions"] == 2
+
+
+class TestLegacyMigration:
+    """A pre-ownership table gains the user_id column; legacy rows fail closed."""
+
+    def test_migration_adds_user_id_and_legacy_rows_are_invisible(self, tmp_path):
+        db = tmp_path / "legacy.db"
+        conn = sqlite3.connect(str(db))
+        conn.execute(
+            "CREATE TABLE outcomes ("
+            "session_id TEXT PRIMARY KEY, protocol_id TEXT NOT NULL, duration_s REAL NOT NULL, "
+            "evs_grade TEXT, evs_avg REAL DEFAULT 0.0, evs_peak REAL DEFAULT 0.0, "
+            "band_powers_json TEXT DEFAULT '{}', hrv_json TEXT, "
+            "adaptation_count INTEGER DEFAULT 0, timestamp TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO outcomes (session_id, protocol_id, duration_s, evs_grade, timestamp) "
+            "VALUES ('legacy1', 'p', 100.0, 'C', '2020-01-01T00:00:00+00:00')"
+        )
+        conn.commit()
+        conn.close()
+
+        tracker = OutcomeTracker(db)
+        # The migration added the column; the legacy row has a NULL owner, so it is
+        # matched by no authenticated caller (fails closed) but stays visible unscoped.
+        assert tracker.get("legacy1", user_id="alice") is None
+        assert tracker.list_recent(user_id="alice") == []
+        assert tracker.get("legacy1") is not None
+        assert len(tracker.list_recent()) == 1
+        tracker.close()

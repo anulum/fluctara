@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS outcomes (
     band_powers_json TEXT DEFAULT '{}',
     hrv_json TEXT,
     adaptation_count INTEGER DEFAULT 0,
-    timestamp TEXT NOT NULL
+    timestamp TEXT NOT NULL,
+    user_id TEXT
 )
 """
 
@@ -67,7 +68,19 @@ class OutcomeTracker:
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_OUTCOMES)
+        self._migrate_user_id()
         self._conn.commit()
+
+    def _migrate_user_id(self) -> None:
+        """Add the ``user_id`` owner column to a pre-existing table.
+
+        Legacy rows written before ownership existed keep a NULL owner and
+        so are matched by no authenticated caller — they fail closed
+        (invisible) rather than leaking.
+        """
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(outcomes)")}
+        if "user_id" not in columns:
+            self._conn.execute("ALTER TABLE outcomes ADD COLUMN user_id TEXT")
 
     def record(
         self,
@@ -79,14 +92,15 @@ class OutcomeTracker:
         band_powers_avg: dict[str, Any] | None = None,
         hrv_metrics: dict[str, Any] | None = None,
         adaptation_count: int = 0,
+        user_id: str | None = None,
     ) -> SessionOutcome:
         sid = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
         self._conn.execute(
             "INSERT INTO outcomes "
             "(session_id, protocol_id, duration_s, evs_grade, evs_avg, evs_peak, "
-            "band_powers_json, hrv_json, adaptation_count, timestamp) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "band_powers_json, hrv_json, adaptation_count, timestamp, user_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 sid,
                 protocol_id,
@@ -98,6 +112,7 @@ class OutcomeTracker:
                 json.dumps(hrv_metrics) if hrv_metrics else None,
                 adaptation_count,
                 now,
+                user_id,
             ),
         )
         self._conn.commit()
@@ -105,21 +120,40 @@ class OutcomeTracker:
         assert result is not None  # just inserted
         return result
 
-    def get(self, session_id: str) -> SessionOutcome | None:
-        row = self._conn.execute(
-            "SELECT * FROM outcomes WHERE session_id = ?", (session_id,)
-        ).fetchone()
+    def get(self, session_id: str, user_id: str | None = None) -> SessionOutcome | None:
+        if user_id is None:
+            row = self._conn.execute(
+                "SELECT * FROM outcomes WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT * FROM outcomes WHERE session_id = ? AND user_id = ?",
+                (session_id, user_id),
+            ).fetchone()
         return _row_to_outcome(row) if row else None
 
-    def list_recent(self, limit: int = 20) -> list[SessionOutcome]:
-        rows = self._conn.execute(
-            "SELECT * FROM outcomes ORDER BY timestamp DESC, rowid DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+    def list_recent(self, limit: int = 20, user_id: str | None = None) -> list[SessionOutcome]:
+        if user_id is None:
+            rows = self._conn.execute(
+                "SELECT * FROM outcomes ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM outcomes WHERE user_id = ? "
+                "ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
         return [_row_to_outcome(r) for r in rows]
 
-    def compliance_summary(self) -> dict[str, Any]:
-        rows = self._conn.execute("SELECT * FROM outcomes ORDER BY timestamp DESC").fetchall()
+    def compliance_summary(self, user_id: str | None = None) -> dict[str, Any]:
+        if user_id is None:
+            rows = self._conn.execute("SELECT * FROM outcomes ORDER BY timestamp DESC").fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM outcomes WHERE user_id = ? ORDER BY timestamp DESC",
+                (user_id,),
+            ).fetchall()
         if not rows:
             return {
                 "total_sessions": 0,

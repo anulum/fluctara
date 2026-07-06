@@ -5,15 +5,28 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Clinical
-"""REST endpoints for clinical outcome tracking."""
+"""REST endpoints for clinical outcome tracking.
+
+Authorisation
+-------------
+A recorded outcome carries a person's sensitive clinical data — their EVS
+grade, HRV metrics and band powers from a protocol session — so it is
+private to the authenticated user who recorded it. ``record`` binds the
+owner from the verified token; the outcome list and the compliance
+summary are scoped to the caller, and reading an outcome's FHIR
+observation by id resolves through the owner, so a foreign or missing
+session id is refused byte-identically (constant 404, no existence
+oracle).
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinical.fhir import session_to_observation
 from fluctara.clinical.outcomes import OutcomeTracker
 
@@ -41,7 +54,7 @@ class RecordRequest(BaseModel):
 
 
 @router.post("/record")
-def record_outcome(req: RecordRequest) -> Any:
+def record_outcome(req: RecordRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     tracker = _lazy_tracker()
     outcome = tracker.record(
         protocol_id=req.protocol_id,
@@ -52,25 +65,26 @@ def record_outcome(req: RecordRequest) -> Any:
         band_powers_avg=req.band_powers_avg,
         hrv_metrics=req.hrv_metrics,
         adaptation_count=req.adaptation_count,
+        user_id=user_id,
     )
     return tracker.to_dict(outcome)
 
 
 @router.get("/outcomes")
-def list_outcomes(limit: int = 20) -> Any:
+def list_outcomes(limit: int = 20, user_id: str = Depends(get_current_user_id)) -> Any:
     tracker = _lazy_tracker()
-    return {"outcomes": [tracker.to_dict(o) for o in tracker.list_recent(limit)]}
+    return {"outcomes": [tracker.to_dict(o) for o in tracker.list_recent(limit, user_id=user_id)]}
 
 
 @router.get("/compliance")
-def get_compliance() -> Any:
-    return _lazy_tracker().compliance_summary()
+def get_compliance(user_id: str = Depends(get_current_user_id)) -> Any:
+    return _lazy_tracker().compliance_summary(user_id=user_id)
 
 
 @router.get("/fhir/{session_id}")
-def get_fhir(session_id: str) -> Any:
+def get_fhir(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     tracker = _lazy_tracker()
-    outcome = tracker.get(session_id)
+    outcome = tracker.get(session_id, user_id=user_id)
     if outcome is None:
         raise HTTPException(404, "Session not found") from None
     return session_to_observation(outcome)
