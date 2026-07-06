@@ -138,8 +138,24 @@ class ContinuousMonitor:
         self._sessions[session.session_id] = session
         return session
 
-    def add_sample(self, session_id: str, sample: BiometricSample) -> list[Alert]:
+    def _owned(self, session_id: str, user_id: str | None) -> MonitoringSession | None:
+        """Resolve a session, enforcing ownership when a caller is supplied.
+
+        ``user_id=None`` is the unscoped internal path (direct engine callers and
+        the getters' own recursive ``get_trends`` calls); when a caller *is*
+        supplied it only ever resolves its own session, so a foreign id is
+        indistinguishable from a missing one — no cross-user read or write, and no
+        existence oracle.
+        """
         session = self._sessions.get(session_id)
+        if session is None or (user_id is not None and session.user_id != user_id):
+            return None
+        return session
+
+    def add_sample(
+        self, session_id: str, sample: BiometricSample, user_id: str | None = None
+    ) -> list[Alert]:
+        session = self._owned(session_id, user_id)
         if not session or not session.is_active:
             return []
         session.samples.append(sample)
@@ -149,8 +165,8 @@ class ContinuousMonitor:
             cb(session_id, sample, new_alerts)
         return new_alerts
 
-    def get_trends(self, session_id: str) -> list[TrendResult]:
-        session = self._sessions.get(session_id)
+    def get_trends(self, session_id: str, user_id: str | None = None) -> list[TrendResult]:
+        session = self._owned(session_id, user_id)
         if not session or len(session.samples) < 6:
             return []
         results = []
@@ -173,8 +189,8 @@ class ContinuousMonitor:
             )
         return results
 
-    def get_state(self, session_id: str) -> dict[str, Any]:
-        session = self._sessions.get(session_id)
+    def get_state(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        session = self._owned(session_id, user_id)
         if not session:
             return {"error": "not found"}
         latest = session.samples[-1] if session.samples else None
@@ -199,8 +215,8 @@ class ContinuousMonitor:
             "elapsed_s": round(time.monotonic() - session.started_at, 1),
         }
 
-    def stop_session(self, session_id: str) -> dict[str, Any]:
-        session = self._sessions.get(session_id)
+    def stop_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
+        session = self._owned(session_id, user_id)
         if not session:
             return {"error": "not found"}
         session.is_active = False
@@ -217,8 +233,8 @@ class ContinuousMonitor:
             ],
         }
 
-    def acknowledge_alert(self, session_id: str, alert_id: str) -> bool:
-        session = self._sessions.get(session_id)
+    def acknowledge_alert(self, session_id: str, alert_id: str, user_id: str | None = None) -> bool:
+        session = self._owned(session_id, user_id)
         if not session:
             return False
         for a in session.alerts:

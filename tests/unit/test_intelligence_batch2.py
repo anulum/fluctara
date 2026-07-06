@@ -127,6 +127,109 @@ def test_monitor_on_sample_callback():
     assert len(received) == 1
 
 
+def test_monitor_get_trends_python_fallback(monkeypatch):
+    # With the Rust engine absent the trend delta is computed in Python; force
+    # that path so the pure-Python deployment is exercised regardless of build.
+    import fluctara.intelligence.monitor as mon_mod
+
+    monkeypatch.setattr(mon_mod, "_HAS_RUST", False)
+    mon = ContinuousMonitor()
+    session = mon.start_session("u1")
+    for i in range(6):
+        mon.add_sample(
+            session.session_id,
+            BiometricSample(
+                timestamp=time.time() + i, source="t", hrv_sdnn=40.0 + i * 2, heart_rate=70.0 - i
+            ),
+        )
+    trends = mon.get_trends(session.session_id)
+    assert len(trends) > 0
+
+
+class TestMonitorOwnerScoping:
+    """A monitoring session is reachable only by the user who started it.
+
+    Every by-id accessor takes an opt-in ``user_id``: a supplied caller resolves
+    only its own session, so a foreign id is indistinguishable from a missing one
+    (no cross-user read or write, no existence oracle); ``user_id=None`` is the
+    unscoped internal path and stays byte-unchanged.
+    """
+
+    @staticmethod
+    def _sixpack(mon: ContinuousMonitor, sid: str, *, user_id: str | None = None) -> None:
+        for i in range(6):
+            mon.add_sample(
+                sid,
+                BiometricSample(
+                    timestamp=time.time() + i,
+                    source="t",
+                    hrv_sdnn=40.0 + i * 2,
+                    heart_rate=70.0 - i,
+                ),
+                user_id=user_id,
+            )
+
+    def test_foreign_add_sample_is_dropped(self):
+        mon = ContinuousMonitor()
+        session = mon.start_session("alice")
+        alerts = mon.add_sample(
+            session.session_id,
+            BiometricSample(timestamp=time.time(), source="t", heart_rate=130.0),
+            user_id="bob",
+        )
+        assert alerts == []
+        # The sample never landed: the owner's session is still empty.
+        assert mon.get_state(session.session_id, user_id="alice")["sample_count"] == 0
+
+    def test_foreign_get_trends_is_empty_owner_sees_them(self):
+        mon = ContinuousMonitor()
+        session = mon.start_session("alice")
+        self._sixpack(mon, session.session_id)
+        assert mon.get_trends(session.session_id, user_id="bob") == []
+        assert len(mon.get_trends(session.session_id, user_id="alice")) > 0
+        # Unscoped internal callers still see the trends.
+        assert len(mon.get_trends(session.session_id)) > 0
+
+    def test_foreign_get_state_is_missing(self):
+        mon = ContinuousMonitor()
+        session = mon.start_session("alice")
+        mon.add_sample(
+            session.session_id,
+            BiometricSample(timestamp=time.time(), source="t", heart_rate=75.0),
+        )
+        foreign = mon.get_state(session.session_id, user_id="bob")
+        assert foreign == {"error": "not found"}
+        assert mon.get_state(session.session_id, user_id="alice")["sample_count"] == 1
+
+    def test_foreign_stop_is_refused_and_session_survives(self):
+        mon = ContinuousMonitor()
+        session = mon.start_session("alice")
+        assert mon.stop_session(session.session_id, user_id="bob") == {"error": "not found"}
+        # Alice's session was not deactivated — she can still stream into it.
+        assert (
+            mon.add_sample(
+                session.session_id,
+                BiometricSample(timestamp=time.time(), source="t", hrv_sdnn=50.0),
+                user_id="alice",
+            )
+            == []
+        )
+        assert mon.get_state(session.session_id, user_id="alice")["sample_count"] == 1
+        # The owner can stop it.
+        assert "duration_s" in mon.stop_session(session.session_id, user_id="alice")
+
+    def test_foreign_acknowledge_is_refused(self):
+        mon = ContinuousMonitor()
+        session = mon.start_session("alice")
+        alerts = mon.add_sample(
+            session.session_id,
+            BiometricSample(timestamp=time.time(), source="t", heart_rate=130.0),
+        )
+        assert alerts
+        assert not mon.acknowledge_alert(session.session_id, alerts[0].alert_id, user_id="bob")
+        assert mon.acknowledge_alert(session.session_id, alerts[0].alert_id, user_id="alice")
+
+
 # --- UCBOptimizer ---
 
 

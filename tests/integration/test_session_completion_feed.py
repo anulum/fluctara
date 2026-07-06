@@ -112,6 +112,26 @@ def test_completion_without_recording_still_feeds_recommender(client: TestClient
     assert intel._lazy_optimizer().get_profile("alice").session_count == 0
 
 
+def test_fed_outcome_is_owner_scoped_end_to_end(client: TestClient) -> None:
+    # The feed binds the outcome to the session's creator, so /insights and
+    # /recommend read it back for that user only.
+    _complete_session(client)
+    outcome_sid = intel._lazy_tracker().list_recent(1)[0].session_id
+
+    owner = client.get(f"/api/v1/intelligence/insights/{outcome_sid}")
+    assert owner.status_code == 200
+    assert owner.json()["strengths"]
+
+    bob = TestClient(client.app)
+    bob.headers["Authorization"] = f"Bearer {create_token('bob', _AUTH_SECRET)}"
+    assert bob.get(f"/api/v1/intelligence/insights/{outcome_sid}").status_code == 404
+    # Bob's recommendations are the first-session default — alice's outcome does
+    # not leak into them.
+    assert bob.get("/api/v1/intelligence/recommend").json()["recommendations"] == [
+        {"protocol_id": "instant_calm", "reason": "First session default", "confidence": 0.9}
+    ]
+
+
 def test_fed_outcome_persists_across_restart(client: TestClient) -> None:
     _complete_session(client)
     # Restart: drop the in-memory engines; hydration replays the persisted reward.
@@ -119,6 +139,17 @@ def test_fed_outcome_persists_across_restart(client: TestClient) -> None:
     intel._hydrated.clear()
     client.post("/api/v1/intelligence/optimize", json={"goal": "maximize_entrainment"})
     assert intel._lazy_optimizer().get_profile("alice").session_count == 1
+
+
+def test_feed_is_noop_without_user_or_score() -> None:
+    # The feed only records an attributed, scored session; without a user or a
+    # final score it returns before touching the db or store.
+    from types import SimpleNamespace
+
+    from fluctara.intelligence.session_feed import feed_completed_session
+
+    feed_completed_session(None, None, SimpleNamespace(user_id=None, evs_avg=80.0))  # type: ignore[arg-type]
+    feed_completed_session(None, None, SimpleNamespace(user_id="u", evs_avg=None))  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

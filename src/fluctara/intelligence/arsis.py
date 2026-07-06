@@ -447,6 +447,7 @@ class ARSISService:
                 evs_avg=round(40.0 + effectiveness * 50.0, 1),
                 evs_peak=round(55.0 + effectiveness * 40.0, 1),
                 hrv_metrics={"rmssd": round(25.0 + frequency_hz, 2)},
+                user_id=user_id,
             )
 
             now = datetime.now(UTC)

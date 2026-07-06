@@ -5,7 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Intelligence
-"""REST endpoints for protocol intelligence, optimization, and monitoring."""
+"""REST endpoints for protocol intelligence, optimization, and monitoring.
+
+Authorisation: every route is authenticated by the global middleware. The routes
+that touch per-user state also scope to the caller — the recommender's outcome
+history (``/recommend``, ``/insights/{id}``) is read for the caller only, and a
+monitoring session (``/monitor/sample|trends|state|stop``) is reachable only by
+the user who started it. A foreign or missing id is refused identically, so no
+cross-user read or write and no existence oracle. The optimiser routes were
+already keyed to ``Depends(get_current_user_id)``; the stateless calculators
+(``/optimize/adapt``, ``/effectiveness``) carry no per-user state.
+"""
 
 from __future__ import annotations
 
@@ -104,19 +114,19 @@ def _lazy_monitor() -> ContinuousMonitor:
 
 
 @router.get("/recommend")
-def get_recommendations(limit: int = 5) -> Any:
+def get_recommendations(limit: int = 5, user_id: str = Depends(get_current_user_id)) -> Any:
     """Ranked protocol recommendations from the caller's recent recorded outcomes."""
     tracker = _lazy_tracker()
     recommender = _lazy_recommender()
-    outcomes = tracker.list_recent(limit)
+    outcomes = tracker.list_recent(limit, user_id=user_id)
     return {"recommendations": recommender.recommend(outcomes)}
 
 
 @router.get("/insights/{session_id}")
-def get_insights(session_id: str) -> Any:
+def get_insights(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
     """Strengths, improvements and next steps derived from one session's outcome."""
     tracker = _lazy_tracker()
-    outcome = tracker.get(session_id)
+    outcome = tracker.get(session_id, user_id=user_id)
     if outcome is None:
         raise HTTPException(404, "Session not found") from None
     recommender = _lazy_recommender()
@@ -240,8 +250,8 @@ def monitor_start(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/monitor/sample")
-def monitor_sample(req: MonitorSampleRequest) -> Any:
-    """Ingest one biometric sample into an active monitoring session."""
+def monitor_sample(req: MonitorSampleRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Ingest one biometric sample into the caller's active monitoring session."""
     import time
 
     from fluctara.intelligence.monitor import BiometricSample
@@ -255,24 +265,24 @@ def monitor_sample(req: MonitorSampleRequest) -> Any:
         stress_level=req.stress_level,
         coherence=req.coherence,
     )
-    alerts = _lazy_monitor().add_sample(req.session_id, sample)
+    alerts = _lazy_monitor().add_sample(req.session_id, sample, user_id=user_id)
     return {"alerts": [asdict(a) for a in alerts]}
 
 
 @router.get("/monitor/trends/{session_id}")
-def monitor_trends(session_id: str) -> Any:
-    """Return the trend summary for a monitoring session."""
-    trends = _lazy_monitor().get_trends(session_id)
+def monitor_trends(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the trend summary for the caller's monitoring session."""
+    trends = _lazy_monitor().get_trends(session_id, user_id=user_id)
     return {"trends": [asdict(t) for t in trends]}
 
 
 @router.get("/monitor/state/{session_id}")
-def monitor_state(session_id: str) -> Any:
-    """Return the current state of a monitoring session."""
-    return _lazy_monitor().get_state(session_id)
+def monitor_state(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the current state of the caller's monitoring session."""
+    return _lazy_monitor().get_state(session_id, user_id=user_id)
 
 
 @router.post("/monitor/stop/{session_id}")
-def monitor_stop(session_id: str) -> Any:
-    """Stop a monitoring session and return its final summary."""
-    return _lazy_monitor().stop_session(session_id)
+def monitor_stop(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Stop the caller's monitoring session and return its final summary."""
+    return _lazy_monitor().stop_session(session_id, user_id=user_id)

@@ -74,6 +74,7 @@ def feed_completed_session(db: DBSession, store: SessionStore, session: Session)
         evs_peak=session.evs_peak if session.evs_peak is not None else evs,
         band_powers_avg=band_powers,
         hrv_metrics=hrv or None,
+        user_id=user_id,
     )
 
     beat_hz = agg.get("target_hz")
