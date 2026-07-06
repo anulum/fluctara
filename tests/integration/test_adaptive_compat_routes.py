@@ -9,6 +9,81 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+import pytest
+
+from fluctara.intelligence.adaptive_session_compat import (
+    AdaptationDecision,
+    AdaptiveSessionCompatibilityService,
+    AdjustmentType,
+)
+
+
+def test_service_owner_none_uses_the_plain_key() -> None:
+    """The R61 opt-in: a direct caller with owner=None keeps the legacy plain
+    session key, so existing non-route callers are byte-unchanged."""
+    svc = AdaptiveSessionCompatibilityService()
+    svc.create_session(session_id="legacy", target_frequency=10.0, target_band="alpha")
+    assert "legacy" in svc.sessions  # plain key, not owner-scoped
+    assert svc.sessions["legacy"].owner is None
+    assert svc.get_session_state("legacy")["session_id"] == "legacy"
+
+
+def test_service_owner_scoping_isolates_the_same_session_id() -> None:
+    """Two owners can hold the same client session_id without colliding; each
+    owner reads only their own session, and a foreign owner sees nothing."""
+    svc = AdaptiveSessionCompatibilityService()
+    svc.create_session(session_id="dup", target_frequency=10.0, target_band="alpha", owner="alice")
+    svc.create_session(session_id="dup", target_frequency=18.0, target_band="beta", owner="bob")
+    assert svc.get_session_state("dup", owner="alice")["target_band"] == "alpha"
+    assert svc.get_session_state("dup", owner="bob")["target_band"] == "beta"
+    # a third owner who never created "dup" cannot resolve it.
+    with pytest.raises(KeyError, match="Session dup not found"):
+        svc.get_session_state("dup", owner="carol")
+
+
+def test_apply_frequency_shift_resolves_the_owner_scoped_eeg_source() -> None:
+    """A frequency-shift adaptation on an owner-scoped session must find the EEG
+    source through the owner-namespaced key — the plain session_id would KeyError.
+    This is the internal half of the isolation fix: the adaptation loop stays
+    within the owner's namespace."""
+    svc = AdaptiveSessionCompatibilityService()
+    session = svc.create_session(
+        session_id="fs", target_frequency=10.0, target_band="alpha", owner="alice"
+    )
+    decision = AdaptationDecision(
+        timestamp=datetime.now(UTC),
+        adjustment_type=AdjustmentType.FREQUENCY_SHIFT,
+        parameters={"new_frequency": 9.5},
+        confidence=0.76,
+        reasoning="declining trend",
+    )
+    result = svc._apply_adaptation(session, decision)
+    assert result["adjustment_type"] == "frequency_shift"
+    assert session.current_frequency == 9.5
+    assert session.current_state.value == "adapting"
+    # the owner-scoped source (not a plain-key one) received the new frequency.
+    assert svc.eeg_sources[svc._scoped("fs", "alice")]._entrainment_frequency == 9.5
+    assert "fs" not in svc.eeg_sources  # never keyed by the bare session_id
+
+
+def test_apply_hold_steady_marks_the_session_holding() -> None:
+    """The non-frequency, non-intensity adaptation branch (hold-steady) leaves the
+    parameters and folds the session into the HOLDING state."""
+    svc = AdaptiveSessionCompatibilityService()
+    session = svc.create_session(session_id="hs", target_frequency=10.0, target_band="alpha")
+    decision = AdaptationDecision(
+        timestamp=datetime.now(UTC),
+        adjustment_type=AdjustmentType.HOLD_STEADY,
+        parameters={"frequency": 10.0, "intensity": 0.5},
+        confidence=0.7,
+        reasoning="improving trend",
+    )
+    svc._apply_adaptation(session, decision)
+    assert session.current_state.value == "holding"
+    assert session.current_frequency == 10.0
+
 
 def test_adaptive_routes_support_session_baseline_sampling_and_summary(client):
     status = client.get("/api/v2/adaptive/status")

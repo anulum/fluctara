@@ -208,6 +208,10 @@ class AdaptiveSessionState:
     avg_response_level: float = 0.0
     peak_response_level: ResponseLevel = ResponseLevel.NO_RESPONSE
     responsiveness: float = 0.5
+    #: The authenticated token owner this session belongs to (None for legacy
+    #: direct callers that key by the plain session_id). Never serialised — it is
+    #: the isolation boundary, folded into the internal storage key, not client data.
+    owner: str | None = None
     baseline_powers: dict[str, float] = field(default_factory=dict)
     baseline_samples: int = 0
     eeg_history: list[EEGSnapshot] = field(default_factory=list)
@@ -335,6 +339,15 @@ class AdaptiveSessionCompatibilityService:
             "adaptation_modes": [mode.value for mode in AdaptationMode],
         }
 
+    @staticmethod
+    def _scoped(session_id: str, owner: str | None) -> str:
+        """Fold the authenticated owner into the internal storage key so a
+        client-chosen session_id resolves only within the caller's own namespace.
+        owner=None keeps the plain key, leaving direct/unit callers byte-unchanged.
+        Cross-user access is structurally impossible (a different key), not merely
+        refused — there is no existence oracle to probe."""
+        return session_id if owner is None else f"{owner}\x1f{session_id}"
+
     def create_session(
         self,
         *,
@@ -343,6 +356,7 @@ class AdaptiveSessionCompatibilityService:
         target_band: str,
         adaptation_mode: AdaptationMode = AdaptationMode.MODERATE,
         initial_intensity: float = 0.5,
+        owner: str | None = None,
     ) -> AdaptiveSessionState:
         if target_band not in FREQUENCY_BANDS:
             raise ValueError(f"Unsupported target band: {target_band}")
@@ -355,16 +369,19 @@ class AdaptiveSessionCompatibilityService:
             target_band=target_band,
             adaptation_mode=adaptation_mode,
             intensity=_clamp(initial_intensity, 0.1, 1.0),
+            owner=owner,
         )
-        self.sessions[session_id] = session
-        self.eeg_sources[session_id] = SimulatedEEGSource(session_id)
+        key = self._scoped(session_id, owner)
+        self.sessions[key] = session
+        self.eeg_sources[key] = SimulatedEEGSource(session_id)
         return session
 
-    def start_session(self, session_id: str) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def start_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
+        source = self._require_source(session_id, owner)
         session.current_state = EntrainmentState.RAMPING_UP
-        self.eeg_sources[session_id].set_entrainment(session.current_frequency)
-        self.eeg_sources[session_id].set_responsiveness(session.responsiveness)
+        source.set_entrainment(session.current_frequency)
+        source.set_responsiveness(session.responsiveness)
         return {
             "session_id": session_id,
             "state": session.current_state.value,
@@ -377,14 +394,15 @@ class AdaptiveSessionCompatibilityService:
         session_id: str,
         duration_seconds: int = 30,
         eeg_samples: list[dict[str, Any]] | None = None,
+        owner: str | None = None,
     ) -> dict[str, Any]:
-        session = self._require_session(session_id)
+        session = self._require_session(session_id, owner)
         samples_per_second = 4
         sample_count = max(1, duration_seconds * samples_per_second)
         if eeg_samples:
             baseline_samples = [self._snapshot_from_payload(payload) for payload in eeg_samples]
         else:
-            source = self.eeg_sources[session_id]
+            source = self._require_source(session_id, owner)
             baseline_samples = [source.generate_snapshot() for _ in range(sample_count)]
 
         session.baseline_samples = len(baseline_samples)
@@ -404,12 +422,13 @@ class AdaptiveSessionCompatibilityService:
         self,
         session_id: str,
         eeg_data: dict[str, Any] | None = None,
+        owner: str | None = None,
     ) -> dict[str, Any]:
-        session = self._require_session(session_id)
+        session = self._require_session(session_id, owner)
         snapshot = (
             self._snapshot_from_payload(eeg_data)
             if eeg_data
-            else self.eeg_sources[session_id].generate_snapshot()
+            else self._require_source(session_id, owner).generate_snapshot()
         )
         session.eeg_history.append(snapshot)
         if len(session.eeg_history) > 1000:
@@ -457,8 +476,8 @@ class AdaptiveSessionCompatibilityService:
             "current_intensity": round(session.intensity, 3),
         }
 
-    def stop_session(self, session_id: str) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         session.current_state = EntrainmentState.COMPLETED
         duration = (datetime.now(UTC) - session.start_time).total_seconds()
         return {
@@ -476,13 +495,15 @@ class AdaptiveSessionCompatibilityService:
             "adaptation_history": [decision.to_dict() for decision in session.decisions[-10:]],
         }
 
-    def get_session_state(self, session_id: str) -> dict[str, Any]:
-        return self._require_session(session_id).to_dict()
+    def get_session_state(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        return self._require_session(session_id, owner).to_dict()
 
-    def set_responsiveness(self, session_id: str, level: float) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def set_responsiveness(
+        self, session_id: str, level: float, owner: str | None = None
+    ) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         session.responsiveness = _clamp(level, 0.0, 1.0)
-        self.eeg_sources[session_id].set_responsiveness(session.responsiveness)
+        self._require_source(session_id, owner).set_responsiveness(session.responsiveness)
         return {
             "session_id": session_id,
             "responsiveness": round(session.responsiveness, 3),
@@ -501,11 +522,14 @@ class AdaptiveSessionCompatibilityService:
             "target_bands": TARGET_BANDS,
         }
 
-    def _require_session(self, session_id: str) -> AdaptiveSessionState:
+    def _require_session(self, session_id: str, owner: str | None = None) -> AdaptiveSessionState:
         try:
-            return self.sessions[session_id]
+            return self.sessions[self._scoped(session_id, owner)]
         except KeyError as exc:
             raise KeyError(f"Session {session_id} not found") from exc
+
+    def _require_source(self, session_id: str, owner: str | None = None) -> SimulatedEEGSource:
+        return self.eeg_sources[self._scoped(session_id, owner)]
 
     def _snapshot_from_payload(self, payload: dict[str, Any] | None) -> EEGSnapshot:
         data = dict(payload or {})
@@ -692,7 +716,9 @@ class AdaptiveSessionCompatibilityService:
         decision.applied = True
         if decision.adjustment_type is AdjustmentType.FREQUENCY_SHIFT:
             session.current_frequency = float(decision.parameters["new_frequency"])
-            self.eeg_sources[session.session_id].set_entrainment(session.current_frequency)
+            self._require_source(session.session_id, session.owner).set_entrainment(
+                session.current_frequency
+            )
             session.current_state = EntrainmentState.ADAPTING
         elif decision.adjustment_type in {
             AdjustmentType.INTENSITY_INCREASE,

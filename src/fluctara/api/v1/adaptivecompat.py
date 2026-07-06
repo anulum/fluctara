@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.adaptive_session_compat import (
     AdaptationMode,
     AdaptiveSessionCompatibilityService,
@@ -64,65 +65,91 @@ def get_status() -> dict[str, Any]:
 
 
 @router.post("/session/create")
-def create_session(request: CreateSessionRequest) -> dict[str, Any]:
+def create_session(
+    request: CreateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        session = _service().create_session(**request.model_dump())
+        session = _service().create_session(**request.model_dump(), owner=user_id)
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
     return session.to_dict()
 
 
 @router.post("/session/{session_id}/start")
-def start_session(session_id: str) -> dict[str, Any]:
+def start_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return _service().start_session(session_id)
+        return _service().start_session(session_id, owner=user_id)
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
 
 @router.post("/session/{session_id}/baseline")
-def collect_baseline(session_id: str, request: BaselineRequest) -> dict[str, Any]:
+def collect_baseline(
+    session_id: str,
+    request: BaselineRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
         return _service().collect_baseline(
             session_id=session_id,
             duration_seconds=request.duration_seconds,
             eeg_samples=request.eeg_samples,
+            owner=user_id,
         )
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
 
 @router.post("/session/{session_id}/sample")
-def process_sample(session_id: str, request: SampleRequest) -> dict[str, Any]:
+def process_sample(
+    session_id: str,
+    request: SampleRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
         return _service().process_eeg_sample(
             session_id=session_id,
             eeg_data=request.eeg_data,
+            owner=user_id,
         )
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
 
 @router.get("/session/{session_id}/state")
-def get_session_state(session_id: str) -> dict[str, Any]:
+def get_session_state(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return _service().get_session_state(session_id)
+        return _service().get_session_state(session_id, owner=user_id)
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
 
 @router.put("/session/{session_id}/responsiveness")
-def set_responsiveness(session_id: str, request: ResponsivenessRequest) -> dict[str, Any]:
+def set_responsiveness(
+    session_id: str,
+    request: ResponsivenessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return _service().set_responsiveness(session_id, request.level)
+        return _service().set_responsiveness(session_id, request.level, owner=user_id)
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
 
 @router.post("/session/{session_id}/stop")
-def stop_session(session_id: str) -> dict[str, Any]:
+def stop_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return _service().stop_session(session_id)
+        return _service().stop_session(session_id, owner=user_id)
     except (KeyError, ValueError) as exc:
         raise _as_http_error(exc) from exc
 
