@@ -183,6 +183,14 @@ def test_classify_returns_state(client: TestClient) -> None:
     }
 
 
+def test_classify_low_rmssd_reads_vagal_tone(client: TestClient) -> None:
+    # Below the stress/parasympathetic ratio thresholds but RMSSD < 20 →
+    # the low-vagal-tone branch.
+    response = client.get("/api/v1/ans/classify?lf_hf_ratio=1.0&rmssd=15&heart_rate=70")
+    assert response.status_code == 200
+    assert response.json()["ans_state"] == "vagal_tone"
+
+
 def test_module_import_defers_protocol_stack() -> None:
     script = (
         "import sys, json; "

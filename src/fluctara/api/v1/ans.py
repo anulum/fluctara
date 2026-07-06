@@ -12,6 +12,18 @@ recommendation, session lifecycle, breath-pattern lookup, and
 state classification. This router keeps those surfaces available
 while delegating the physiological protocol data to
 ``fluctara.protocols.ans``.
+
+Authorisation
+-------------
+A session records a person's autonomic state — their live HRV metrics
+(LF/HF power, RMSSD, coherence, heart rate) captured during a protocol
+run — so it is private to the authenticated user who started it.
+``start_session`` binds the owner from the verified token; every by-id
+read or mutation (``update``/``advance``/``status``/``end``) resolves
+through :func:`_load_owned`, and a session owned by another user is
+refused byte-identically to a missing one (constant 404, no existence
+oracle). The protocol catalogue, goal recommendation, breath-pattern
+lookup and state classifier hold no per-user data and stay shared.
 """
 
 from __future__ import annotations
@@ -22,13 +34,17 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
     from fluctara.protocols.ans import ANSMode, ANSProtocol
 
 router = APIRouter(prefix="/api/v1/ans", tags=["ans"])
+
+_SESSION_NOT_FOUND = "Session not found"
 
 _LOCK = RLock()
 _SESSIONS: dict[str, dict[str, Any]] = {}
@@ -176,6 +192,19 @@ def _load_session(session_id: str) -> dict[str, Any] | None:
         return _SESSIONS.get(session_id)
 
 
+def _load_owned(session_id: str, user_id: str) -> dict[str, Any] | None:
+    """Return the session only if it exists and belongs to ``user_id``.
+
+    A session owned by another user is indistinguishable from a missing
+    one (both yield ``None`` → a constant 404), so foreign ownership
+    leaks no existence signal.
+    """
+    session = _load_session(session_id)
+    if session is None or session.get("user_id") != user_id:
+        return None
+    return session
+
+
 def _session_snapshot(session: dict[str, Any]) -> dict[str, Any]:
     snapshot = dict(session)
     snapshot["protocol"] = _protocol_payload(session["protocol"])
@@ -213,11 +242,16 @@ def _parse_mode(protocol_type: str) -> ANSMode:
         ) from exc
 
 
-def _new_session(protocol: ANSProtocol, initial_metrics: ANSMetricsInput | None) -> dict[str, Any]:
+def _new_session(
+    protocol: ANSProtocol,
+    initial_metrics: ANSMetricsInput | None,
+    user_id: str,
+) -> dict[str, Any]:
     session_id = f"ans_{uuid.uuid4().hex[:12]}"
     phases = _phase_plan(protocol.mode, protocol.duration_min)
     session = {
         "session_id": session_id,
+        "user_id": user_id,
         "protocol": protocol,
         "protocol_type": protocol.mode.value,
         "status": "active",
@@ -264,19 +298,25 @@ def recommend(request: ANSRecommendationRequest) -> dict[str, Any]:
 
 
 @router.post("/session/start")
-def start_session(request: ANSProtocolRequest) -> dict[str, Any]:
+def start_session(
+    request: ANSProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     from fluctara.protocols.ans import get_protocol
 
     mode = _parse_mode(request.protocol_type)
     protocol = get_protocol(mode)
-    return _session_snapshot(_new_session(protocol, request.initial_metrics))
+    return _session_snapshot(_new_session(protocol, request.initial_metrics, user_id))
 
 
 @router.post("/session/update")
-def update_session(request: ANSSessionUpdateRequest) -> dict[str, Any]:
-    session = _load_session(request.session_id)
+def update_session(
+    request: ANSSessionUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    session = _load_owned(request.session_id, user_id)
     if session is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {request.session_id}")
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
 
     state = _classify_ans_state(request.metrics)
     session["elapsed_seconds"] = request.elapsed_seconds
@@ -287,10 +327,13 @@ def update_session(request: ANSSessionUpdateRequest) -> dict[str, Any]:
 
 
 @router.post("/session/{session_id}/advance")
-def advance_session(session_id: str) -> dict[str, Any]:
-    session = _load_session(session_id)
+def advance_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    session = _load_owned(session_id, user_id)
     if session is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
 
     next_index = int(session["current_phase_index"]) + 1
     if next_index >= len(session["phases"]):
@@ -305,18 +348,24 @@ def advance_session(session_id: str) -> dict[str, Any]:
 
 
 @router.get("/session/{session_id}/status")
-def session_status(session_id: str) -> dict[str, Any]:
-    session = _load_session(session_id)
+def session_status(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    session = _load_owned(session_id, user_id)
     if session is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
     return _session_snapshot(session)
 
 
 @router.post("/session/{session_id}/end")
-def end_session(session_id: str) -> dict[str, Any]:
-    session = _load_session(session_id)
+def end_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    session = _load_owned(session_id, user_id)
     if session is None:
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
 
     session["status"] = "completed"
     session["ended_at"] = _now_iso()
