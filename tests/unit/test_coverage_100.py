@@ -1618,14 +1618,16 @@ class TestEntrainmentAPIWithMockedEngine:
 
         mock_eng = self._mock_engine()
         orig = ent_mod._get_or_create_engine
-        ent_mod._get_or_create_engine = lambda sid, pid="instant_calm": mock_eng
+        ent_mod._get_or_create_engine = lambda uid, sid, pid="instant_calm": mock_eng
         try:
-            result = start_session(StartRequest(protocol_id="instant_calm", session_id="t_sess"))
+            result = start_session(
+                StartRequest(protocol_id="instant_calm", session_id="t_sess"), user_id="u1"
+            )
             assert result["state"] == "running"
             assert result["phases"] == 3
         finally:
             ent_mod._get_or_create_engine = orig
-            ent_mod._sessions.pop("t_sess", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_start_session_engine_none(self):
         """_get_or_create_engine returns None → 503."""
@@ -1633,10 +1635,12 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import StartRequest, start_session
 
         orig = ent_mod._get_or_create_engine
-        ent_mod._get_or_create_engine = lambda sid, pid="instant_calm": None
+        ent_mod._get_or_create_engine = lambda uid, sid, pid="instant_calm": None
         try:
             with pytest.raises(HTTPException) as exc_info:
-                start_session(StartRequest(protocol_id="instant_calm", session_id="t2"))
+                start_session(
+                    StartRequest(protocol_id="instant_calm", session_id="t2"), user_id="u1"
+                )
             assert exc_info.value.status_code == 503
         finally:
             ent_mod._get_or_create_engine = orig
@@ -1647,12 +1651,12 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import SessionTickRequest, tick_session
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["tick_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"tick_s": mock_eng}
         try:
-            result = tick_session(SessionTickRequest(session_id="tick_s", dt_s=0.5))
+            result = tick_session(SessionTickRequest(session_id="tick_s", dt_s=0.5), user_id="u1")
             assert result["progress"] == 0.5
         finally:
-            ent_mod._sessions.pop("tick_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_snapshot_session(self):
         """Snapshot with active session."""
@@ -1660,12 +1664,12 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import get_snapshot
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["snap_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"snap_s": mock_eng}
         try:
-            result = get_snapshot(session_id="snap_s")
+            result = get_snapshot(session_id="snap_s", user_id="u1")
             assert result["snapshot"]["phase"] == "main"
         finally:
-            ent_mod._sessions.pop("snap_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_snapshot_session_none(self):
         """Snapshot returns None."""
@@ -1674,12 +1678,12 @@ class TestEntrainmentAPIWithMockedEngine:
 
         mock_eng = self._mock_engine()
         mock_eng.snapshot.return_value = None
-        ent_mod._sessions["snap_n"] = mock_eng
+        ent_mod._sessions["u1"] = {"snap_n": mock_eng}
         try:
-            result = get_snapshot(session_id="snap_n")
+            result = get_snapshot(session_id="snap_n", user_id="u1")
             assert result["snapshot"] is None
         finally:
-            ent_mod._sessions.pop("snap_n", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_target_session(self):
         """Current target with active session."""
@@ -1687,12 +1691,12 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import current_target
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["tgt_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"tgt_s": mock_eng}
         try:
-            result = current_target(session_id="tgt_s")
+            result = current_target(session_id="tgt_s", user_id="u1")
             assert result["target"]["hz"] == 10.0
         finally:
-            ent_mod._sessions.pop("tgt_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_pause_session(self):
         """Pause with active session."""
@@ -1700,13 +1704,13 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import pause_session
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["pau_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"pau_s": mock_eng}
         try:
-            result = pause_session(session_id="pau_s")
+            result = pause_session(session_id="pau_s", user_id="u1")
             mock_eng.pause.assert_called_once()
             assert result["state"] == "running"
         finally:
-            ent_mod._sessions.pop("pau_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_resume_session(self):
         """Resume with active session."""
@@ -1714,12 +1718,12 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import resume_session
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["res_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"res_s": mock_eng}
         try:
-            _ = resume_session(session_id="res_s")
+            _ = resume_session(session_id="res_s", user_id="u1")
             mock_eng.resume.assert_called_once()
         finally:
-            ent_mod._sessions.pop("res_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_stop_session(self):
         """Stop with active session — deletes from _sessions."""
@@ -1727,13 +1731,13 @@ class TestEntrainmentAPIWithMockedEngine:
         from fluctara.api.v1.entrainment import stop_session
 
         mock_eng = self._mock_engine()
-        ent_mod._sessions["stp_s"] = mock_eng
+        ent_mod._sessions["u1"] = {"stp_s": mock_eng}
         try:
-            result = stop_session(session_id="stp_s")
+            result = stop_session(session_id="stp_s", user_id="u1")
             assert result["state"] == "stopped"
-            assert "stp_s" not in ent_mod._sessions
+            assert "stp_s" not in ent_mod._sessions.get("u1", {})
         finally:
-            ent_mod._sessions.pop("stp_s", None)
+            ent_mod._sessions.pop("u1", None)
 
     def test_start_session_value_error(self):
         """_get_or_create_engine raises ValueError → 400."""
@@ -1744,7 +1748,7 @@ class TestEntrainmentAPIWithMockedEngine:
         ent_mod._get_or_create_engine = MagicMock(side_effect=ValueError("bad"))
         try:
             with pytest.raises(HTTPException) as exc_info:
-                start_session(StartRequest(protocol_id="bad", session_id="err"))
+                start_session(StartRequest(protocol_id="bad", session_id="err"), user_id="u1")
             assert exc_info.value.status_code == 400
         finally:
             ent_mod._get_or_create_engine = orig
