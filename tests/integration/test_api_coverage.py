@@ -1539,75 +1539,8 @@ class TestResearchCollab:
         assert isinstance(r.json(), (dict, list))
 
 
-# ======================================================================
-# ADVANCEDAI
-# ======================================================================
-
-
-class TestAdvancedAI:
-    def test_biorhythm(self, client):
-        r = client.post(
-            "/api/v1/advancedai/biorhythm/set-birthdate",
-            json={"user_id": "test_user", "birth_date": "1990-06-15"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/advancedai/biorhythm")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/advancedai/biorhythm")
-        assert r3.status_code == 200
-
-    def test_biorhythm_default(self, client):
-        r = client.get("/api/v1/advancedai/biorhythm")
-        assert r.status_code in (200, 404)
-
-    def test_recommend(self, client):
-        r = client.post(
-            "/api/v1/advancedai/recommend",
-            json={"user_id": "au1"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_protocol_generate(self, client):
-        r = client.post(
-            "/api/v1/advancedai/protocol/generate",
-            json={"goal": "focus"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_learn_session(self, client):
-        r = client.post(
-            "/api/v1/advancedai/learn/session",
-            json={
-                "user_id": "au1",
-                "goal": "focus",
-                "protocol": "alpha_boost",
-                "effectiveness": 0.8,
-                "duration": 30,
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_patterns(self, client):
-        r = client.get("/api/v1/advancedai/learn/patterns")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_coach(self, client):
-        r = client.post(
-            "/api/v1/advancedai/coach/chat",
-            json={"user_id": "au1", "message": "How am I doing?"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/advancedai/coach/styles")
-        assert r2.status_code == 200
+# advancedai: dissolved into the dedicated real-e2e surface
+# tests/integration/test_advancedai_routes.py (compliance audit P0, 2026-07-08).
 
 
 # ======================================================================
