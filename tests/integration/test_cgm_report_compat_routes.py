@@ -194,3 +194,138 @@ class TestGenerateFromData:
             json=[],
         )
         assert r.status_code == 400
+
+
+class TestGenerateFromDataBadValues:
+    """`generate-from-data` accepts a free-form client `list[dict[str, Any]]`;
+    Pydantic does not coerce the dict values, so a caller can omit or malform
+    ``glucose_mg_dl``/``timestamp``. Those values reach ``float()`` and
+    ``datetime.fromisoformat()`` inside helpers — the client must get a 400, not
+    a 500 (the fromisoformat/float lived in a helper, so an own-body AST scan
+    missed it)."""
+
+    URL = "/api/v2/cgm-report/generate-from-data"
+
+    @pytest.mark.parametrize(
+        "bad_glucose",
+        ["abc", "", None, [1, 2], {"nested": 1}],
+    )
+    def test_non_numeric_glucose_is_400(self, client: TestClient, bad_glucose: object) -> None:
+        r = client.post(
+            self.URL,
+            json=[{"glucose_mg_dl": bad_glucose, "timestamp": "2026-01-01T10:00:00"}],
+            params={"format": "json"},
+        )
+        assert r.status_code == 400
+        assert "glucose_mg_dl" in r.json()["detail"]
+        assert "numeric" in r.json()["detail"]
+
+    def test_missing_glucose_key_is_400(self, client: TestClient) -> None:
+        r = client.post(
+            self.URL,
+            json=[{"timestamp": "2026-01-01T10:00:00"}],
+            params={"format": "json"},
+        )
+        assert r.status_code == 400
+        assert "missing 'glucose_mg_dl'" in r.json()["detail"]
+
+    @pytest.mark.parametrize(
+        "bad_ts",
+        ["not-a-date", "", 12345, None, [1], "2026-13-99T99:99:99"],
+    )
+    def test_bad_timestamp_is_400(self, client: TestClient, bad_ts: object) -> None:
+        r = client.post(
+            self.URL,
+            json=[{"glucose_mg_dl": 120, "timestamp": bad_ts}],
+            params={"format": "json"},
+        )
+        assert r.status_code == 400
+        assert "timestamp" in r.json()["detail"]
+
+    def test_missing_timestamp_key_is_400(self, client: TestClient) -> None:
+        r = client.post(
+            self.URL,
+            json=[{"glucose_mg_dl": 120}],
+            params={"format": "json"},
+        )
+        assert r.status_code == 400
+        assert "missing 'timestamp'" in r.json()["detail"]
+
+    def test_numeric_string_glucose_is_accepted(self, client: TestClient) -> None:
+        # A numeric string still coerces cleanly — only genuinely bad input 400s.
+        r = client.post(
+            self.URL,
+            json=[
+                {"glucose_mg_dl": "120.5", "timestamp": "2026-01-01T10:00:00"},
+                {"glucose_mg_dl": "140", "timestamp": "2026-01-02T10:00:00"},
+            ],
+            params={"format": "json"},
+        )
+        assert r.status_code == 200
+        assert r.json()["statistics"]["count"] == 2
+
+    def test_first_bad_reading_short_circuits(self, client: TestClient) -> None:
+        # A single bad reading among good ones still surfaces the 400.
+        r = client.post(
+            self.URL,
+            json=[
+                {"glucose_mg_dl": 120, "timestamp": "2026-01-01T10:00:00"},
+                {"glucose_mg_dl": "oops", "timestamp": "2026-01-02T10:00:00"},
+            ],
+            params={"format": "json"},
+        )
+        assert r.status_code == 400
+
+
+class TestReadingCoercers:
+    """Direct branch coverage of the two reading coercers."""
+
+    def test_reading_glucose_valid(self) -> None:
+        from fluctara.api.v1.cgmreportcompat import _reading_glucose
+
+        assert _reading_glucose({"glucose_mg_dl": "99"}) == 99.0
+
+    def test_reading_glucose_missing(self) -> None:
+        from fastapi import HTTPException
+
+        from fluctara.api.v1.cgmreportcompat import _reading_glucose
+
+        with pytest.raises(HTTPException) as exc:
+            _reading_glucose({"timestamp": "2026-01-01T00:00:00"})
+        assert exc.value.status_code == 400
+        assert "missing 'glucose_mg_dl'" in exc.value.detail
+
+    def test_reading_glucose_bad(self) -> None:
+        from fastapi import HTTPException
+
+        from fluctara.api.v1.cgmreportcompat import _reading_glucose
+
+        with pytest.raises(HTTPException) as exc:
+            _reading_glucose({"glucose_mg_dl": None})
+        assert exc.value.status_code == 400
+        assert "numeric" in exc.value.detail
+
+    def test_reading_timestamp_valid(self) -> None:
+        from fluctara.api.v1.cgmreportcompat import _reading_timestamp
+
+        assert _reading_timestamp({"timestamp": "2026-01-01T00:00:00"}).year == 2026
+
+    def test_reading_timestamp_missing(self) -> None:
+        from fastapi import HTTPException
+
+        from fluctara.api.v1.cgmreportcompat import _reading_timestamp
+
+        with pytest.raises(HTTPException) as exc:
+            _reading_timestamp({"glucose_mg_dl": 120})
+        assert exc.value.status_code == 400
+        assert "missing 'timestamp'" in exc.value.detail
+
+    def test_reading_timestamp_bad(self) -> None:
+        from fastapi import HTTPException
+
+        from fluctara.api.v1.cgmreportcompat import _reading_timestamp
+
+        with pytest.raises(HTTPException) as exc:
+            _reading_timestamp({"timestamp": 999})
+        assert exc.value.status_code == 400
+        assert "ISO-8601" in exc.value.detail

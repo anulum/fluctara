@@ -76,6 +76,34 @@ def _generate_demo_readings(days: int) -> list[dict[str, Any]]:
     return readings
 
 
+def _reading_glucose(reading: dict[str, Any]) -> float:
+    """Read one reading's glucose value, answering 400 on a missing or
+    non-numeric value.
+
+    ``generate_report_from_data`` accepts a free-form client list of reading
+    dicts (``list[dict[str, Any]]`` — Pydantic does not coerce the dict values),
+    so a caller can omit ``glucose_mg_dl`` or send a non-numeric one; the demo
+    trace always carries a clean float, so this leaves that path unchanged.
+    """
+    if "glucose_mg_dl" not in reading:
+        raise HTTPException(400, "reading is missing 'glucose_mg_dl'")
+    try:
+        return float(reading["glucose_mg_dl"])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, "reading 'glucose_mg_dl' must be numeric") from exc
+
+
+def _reading_timestamp(reading: dict[str, Any]) -> datetime:
+    """Parse one reading's ISO-8601 timestamp, answering 400 on a missing or
+    malformed value (the demo trace always carries a valid ISO string)."""
+    if "timestamp" not in reading:
+        raise HTTPException(400, "reading is missing 'timestamp'")
+    try:
+        return datetime.fromisoformat(reading["timestamp"])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, "reading 'timestamp' must be an ISO-8601 datetime") from exc
+
+
 def _compute_stats(readings: list[dict[str, Any]]) -> dict[str, Any]:
     """Compute glucose statistics from readings.
 
@@ -83,7 +111,7 @@ def _compute_stats(readings: list[dict[str, Any]]) -> dict[str, Any]:
     synthesises ≥288 readings and generate_report_from_data raises 400
     on empty input.
     """
-    values = [float(r["glucose_mg_dl"]) for r in readings]
+    values = [_reading_glucose(r) for r in readings]
     in_range = sum(1 for v in values if 70.0 <= v <= 180.0)
     mean = sum(values) / len(values)
     return {
@@ -131,7 +159,7 @@ def _build_report_payload(
 
 def _readings_span_days(readings: list[dict[str, Any]]) -> int:
     """Compute span in days from readings (caller guarantees non-empty)."""
-    timestamps = [datetime.fromisoformat(r["timestamp"]) for r in readings]
+    timestamps = [_reading_timestamp(r) for r in readings]
     return max(1, (max(timestamps) - min(timestamps)).days + 1)
 
 
