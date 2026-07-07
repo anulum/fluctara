@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.arsis_closedloop_compat import get_arsis_closedloop_bridge
 
 router = APIRouter(prefix="/api/v2/arsis-closedloop", tags=["ARSIS-ClosedLoop Integration"])
@@ -36,23 +37,29 @@ class EffectivenessRequest(BaseModel):
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
-    return get_arsis_closedloop_bridge().get_status()
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_arsis_closedloop_bridge(user_id).get_status()
 
 
 @router.post("/start")
-def start_bridge(session_id: str | None = None) -> dict[str, Any]:
-    return get_arsis_closedloop_bridge().start(session_id=session_id)
+def start_bridge(
+    session_id: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return get_arsis_closedloop_bridge(user_id).start(session_id=session_id)
 
 
 @router.post("/stop")
-def stop_bridge() -> dict[str, Any]:
-    return get_arsis_closedloop_bridge().stop()
+def stop_bridge(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_arsis_closedloop_bridge(user_id).stop()
 
 
 @router.post("/mode")
-def set_mode(request: SetModeRequest) -> dict[str, Any]:
-    bridge = get_arsis_closedloop_bridge()
+def set_mode(
+    request: SetModeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    bridge = get_arsis_closedloop_bridge(user_id)
     try:
         mode = bridge.set_mode(request.mode)
     except ValueError as exc:
@@ -61,8 +68,11 @@ def set_mode(request: SetModeRequest) -> dict[str, Any]:
 
 
 @router.post("/apply")
-def manual_apply(request: ManualApplyRequest) -> dict[str, Any]:
-    result = get_arsis_closedloop_bridge().manual_apply(request.model_dump())
+def manual_apply(
+    request: ManualApplyRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    result = get_arsis_closedloop_bridge(user_id).manual_apply(request.model_dump())
     return {
         "success": result.success,
         "parameters": result.parameters_after,
@@ -73,5 +83,8 @@ def manual_apply(request: ManualApplyRequest) -> dict[str, Any]:
 
 
 @router.post("/effectiveness")
-def record_effectiveness(request: EffectivenessRequest) -> dict[str, Any]:
-    return get_arsis_closedloop_bridge().record_effectiveness(request.score)
+def record_effectiveness(
+    request: EffectivenessRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    return get_arsis_closedloop_bridge(user_id).record_effectiveness(request.score)

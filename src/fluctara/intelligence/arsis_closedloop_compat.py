@@ -81,8 +81,16 @@ class IntegrationState:
 
 
 class ARSISClosedLoopBridge:
-    def __init__(self, config: IntegrationConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: IntegrationConfig | None = None,
+        owner: str | None = None,
+    ) -> None:
         self.config = config or IntegrationConfig()
+        # The token subject this bridge automates for. It sits on the same-owner
+        # closed loop, so one user's automation never reads or drives another
+        # user's biometric loop. owner=None keeps the legacy shared bridge.
+        self._owner = owner
         self.state = IntegrationState(mode=self.config.mode)
         self._arsis_service: ARSISService | None = None
         self._closedloop: ClosedLoopCompatibilityOrchestrator | None = None
@@ -97,7 +105,7 @@ class ARSISClosedLoopBridge:
     ) -> None:
         with self._lock:
             self._arsis_service = arsis_service or get_arsis_service()
-            self._closedloop = closedloop_service or get_closedloop_compat_orchestrator()
+            self._closedloop = closedloop_service or get_closedloop_compat_orchestrator(self._owner)
 
     def start(self, session_id: str | None = None) -> dict[str, Any]:
         with self._lock:
@@ -179,7 +187,7 @@ class ARSISClosedLoopBridge:
 
     def get_status(self) -> dict[str, Any]:
         with self._lock:
-            closedloop = self._closedloop or get_closedloop_compat_orchestrator()
+            closedloop = self._closedloop or get_closedloop_compat_orchestrator(self._owner)
             current_parameters = closedloop.get_current_parameters()
             last_result = (
                 None if self.state.last_result is None else self.state.last_result.to_dict()
@@ -274,7 +282,7 @@ class ARSISClosedLoopBridge:
         )
 
     def _get_current_biometrics(self) -> dict[str, Any]:
-        closedloop = self._closedloop or get_closedloop_compat_orchestrator()
+        closedloop = self._closedloop or get_closedloop_compat_orchestrator(self._owner)
         status = closedloop.status_payload()
         signature = status.get("signature") or {}
         components = dict(signature.get("components") or {})
@@ -324,7 +332,7 @@ class ARSISClosedLoopBridge:
     ) -> AdaptationResult:
         with self._lock:
             self.initialize()
-            closedloop = self._closedloop or get_closedloop_compat_orchestrator()
+            closedloop = self._closedloop or get_closedloop_compat_orchestrator(self._owner)
             if closedloop.state is LoopState.IDLE:
                 closedloop.start()
 
@@ -444,11 +452,17 @@ class ARSISClosedLoopBridge:
         return updates
 
 
-_bridge: ARSISClosedLoopBridge | None = None
+# Per-owner bridges, keyed by the authenticated token subject. Each bridge holds
+# its own automation state (enabled flag, session id, pending recommendation,
+# effectiveness history) and drives the same-owner closed loop, so no user's
+# automation is reachable or disruptable through another user's token.
+# owner=None keeps a single shared bridge for direct/unit callers.
+_bridges: dict[str | None, ARSISClosedLoopBridge] = {}
 
 
-def get_arsis_closedloop_bridge() -> ARSISClosedLoopBridge:
-    global _bridge
-    if _bridge is None:
-        _bridge = ARSISClosedLoopBridge()
-    return _bridge
+def get_arsis_closedloop_bridge(owner: str | None = None) -> ARSISClosedLoopBridge:
+    bridge = _bridges.get(owner)
+    if bridge is None:
+        bridge = ARSISClosedLoopBridge(owner=owner)
+        _bridges[owner] = bridge
+    return bridge

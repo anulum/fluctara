@@ -12,9 +12,10 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.closedloop.compat import (
     BiometricSample,
     EntrainmentParameters,
@@ -50,10 +51,14 @@ class BiometricInput(BaseModel):
 
 
 @router.post("/start")
-def start_loop(request: StartLoopRequest) -> dict[str, Any]:
+def start_loop(
+    request: StartLoopRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     orchestrator = create_closedloop_compat_orchestrator(
         aggressiveness=request.aggressiveness,
         verification_enabled=request.verification_enabled,
+        owner=user_id,
     )
     parameters = EntrainmentParameters(
         primary_frequency=request.initial_frequency,
@@ -68,15 +73,18 @@ def start_loop(request: StartLoopRequest) -> dict[str, Any]:
 
 
 @router.post("/stop")
-def stop_loop() -> dict[str, Any]:
-    orchestrator = get_closedloop_compat_orchestrator()
+def stop_loop(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    orchestrator = get_closedloop_compat_orchestrator(user_id)
     orchestrator.stop()
     return {"success": True, "metrics": orchestrator.get_metrics()}
 
 
 @router.post("/ingest")
-def ingest_biometric(data: BiometricInput) -> dict[str, Any]:
-    orchestrator = get_closedloop_compat_orchestrator()
+def ingest_biometric(
+    data: BiometricInput,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    orchestrator = get_closedloop_compat_orchestrator(user_id)
     sample = BiometricSample(
         timestamp=time.time(),
         heart_rate=data.heart_rate,
@@ -99,34 +107,43 @@ def ingest_biometric(data: BiometricInput) -> dict[str, Any]:
 
 
 @router.get("/status")
-def get_status() -> dict[str, Any]:
-    return get_closedloop_compat_orchestrator().status_payload()
+def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_closedloop_compat_orchestrator(user_id).status_payload()
 
 
 @router.get("/parameters")
-def get_parameters() -> dict[str, Any]:
-    return get_closedloop_compat_orchestrator().get_current_parameters()
+def get_parameters(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    return get_closedloop_compat_orchestrator(user_id).get_current_parameters()
 
 
 @router.post("/aggressiveness/{value}")
-def set_aggressiveness(value: float) -> dict[str, Any]:
+def set_aggressiveness(
+    value: float,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if value < 0.1 or value > 1.0:
         raise HTTPException(status_code=400, detail="Value must be between 0.1 and 1.0")
-    orchestrator = get_closedloop_compat_orchestrator()
+    orchestrator = get_closedloop_compat_orchestrator(user_id)
     orchestrator.set_aggressiveness(value)
     return {"aggressiveness": orchestrator.aggressiveness}
 
 
 @router.get("/history/adaptations")
-def get_adaptation_history(limit: int = 20) -> list[dict[str, Any]]:
-    return get_closedloop_compat_orchestrator().get_adaptation_history(limit)
+def get_adaptation_history(
+    limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
+) -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator(user_id).get_adaptation_history(limit)
 
 
 @router.get("/history/signatures")
-def get_signature_history(limit: int = 60) -> list[dict[str, Any]]:
-    return get_closedloop_compat_orchestrator().get_signature_history(limit)
+def get_signature_history(
+    limit: int = 60,
+    user_id: str = Depends(get_current_user_id),
+) -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator(user_id).get_signature_history(limit)
 
 
 @router.get("/rules")
-def get_rules() -> list[dict[str, Any]]:
-    return get_closedloop_compat_orchestrator().get_rules()
+def get_rules(user_id: str = Depends(get_current_user_id)) -> list[dict[str, Any]]:
+    return get_closedloop_compat_orchestrator(user_id).get_rules()

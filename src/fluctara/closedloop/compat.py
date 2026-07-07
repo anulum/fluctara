@@ -779,25 +779,34 @@ class ClosedLoopCompatibilityOrchestrator:
         return AdaptationConfidence.UNCERTAIN
 
 
-_orchestrator: ClosedLoopCompatibilityOrchestrator | None = None
+# Per-owner orchestrators, keyed by the authenticated token subject. A closed
+# loop holds a user's biometric signature history (derived from ingested
+# HR/HRV/EEG/glucose) and live entrainment parameters, so it must never be
+# reachable through another user's token. owner=None keeps a single shared
+# instance for direct/unit callers, byte-unchanged.
+_orchestrators: dict[str | None, ClosedLoopCompatibilityOrchestrator] = {}
 
 
-def get_closedloop_compat_orchestrator() -> ClosedLoopCompatibilityOrchestrator:
-    global _orchestrator
-    if _orchestrator is None:
-        _orchestrator = ClosedLoopCompatibilityOrchestrator()
-    return _orchestrator
+def get_closedloop_compat_orchestrator(
+    owner: str | None = None,
+) -> ClosedLoopCompatibilityOrchestrator:
+    orchestrator = _orchestrators.get(owner)
+    if orchestrator is None:
+        orchestrator = ClosedLoopCompatibilityOrchestrator()
+        _orchestrators[owner] = orchestrator
+    return orchestrator
 
 
 def create_closedloop_compat_orchestrator(
     aggressiveness: float = 0.5,
     verification_enabled: bool = True,
     max_adaptations_per_minute: int = 4,
+    owner: str | None = None,
 ) -> ClosedLoopCompatibilityOrchestrator:
-    global _orchestrator
-    _orchestrator = ClosedLoopCompatibilityOrchestrator(
+    orchestrator = ClosedLoopCompatibilityOrchestrator(
         aggressiveness=aggressiveness,
         verification_enabled=verification_enabled,
         max_adaptations_per_minute=max_adaptations_per_minute,
     )
-    return _orchestrator
+    _orchestrators[owner] = orchestrator
+    return orchestrator
