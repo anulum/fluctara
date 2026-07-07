@@ -245,36 +245,36 @@ def start_template_session_standalone_shape(
 
 @router.get("/templates/session/{session_id}", summary="Get a session")
 @router.get("/session/{session_id}", summary="Get a session")
-def get_template_session(session_id: str) -> Any:
-    """Return the state of a running protocol session."""
+def get_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the state of a running protocol session (the caller's own)."""
     from fluctara.protocols.templates import get_protocol_template_session
 
     try:
-        return get_protocol_template_session(session_id)
+        return get_protocol_template_session(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
 @router.post("/templates/session/{session_id}/next", summary="Advance a session")
 @router.post("/session/{session_id}/next", summary="Advance a session")
-def advance_template_session(session_id: str) -> Any:
-    """Move a protocol session to its next phase."""
+def advance_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Move the caller's own protocol session to its next phase."""
     from fluctara.protocols.templates import advance_protocol_template_session
 
     try:
-        return advance_protocol_template_session(session_id)
+        return advance_protocol_template_session(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
 @router.post("/templates/session/{session_id}/stop", summary="Stop a session")
 @router.post("/session/{session_id}/stop", summary="Stop a session")
-def stop_template_session(session_id: str) -> Any:
-    """Stop a running protocol session."""
+def stop_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Stop the caller's own running protocol session."""
     from fluctara.protocols.templates import stop_protocol_template_session
 
     try:
-        return stop_protocol_template_session(session_id)
+        return stop_protocol_template_session(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 
@@ -468,19 +468,21 @@ def breath_patterns() -> Any:
 @router.post("/sessions/start", summary="Start a protocol session")
 def start_session(
     req: SessionStartRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
-    """Start a generic protocol session."""
-    return eng.start_session(req.protocol_type, req.config)
+    """Start a generic protocol session owned by the caller."""
+    return eng.start_session(req.protocol_type, req.config, owner=user_id)
 
 
 @router.post("/sessions/{session_id}/stop", summary="Stop a protocol session")
 def stop_session(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
-    """Stop a protocol session."""
-    s = eng.stop_session(session_id)
+    """Stop the caller's own protocol session (a foreign id reads as not found)."""
+    s = eng.stop_session(session_id, owner=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
@@ -489,7 +491,8 @@ def stop_session(
 @router.get("/sessions", summary="List protocol sessions")
 def list_sessions(
     limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMClinicalProtocolEngine = Depends(_engine),
 ) -> Any:
     """List the caller's protocol sessions."""
-    return {"sessions": eng.list_sessions(limit)}
+    return {"sessions": eng.list_sessions(limit, owner=user_id)}

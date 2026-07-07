@@ -91,7 +91,10 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
     # --- Generic sessions (used by API start/stop/list) ---
 
     def start_session(
-        self, protocol_type: str, config: dict[str, Any] | None = None
+        self,
+        protocol_type: str,
+        config: dict[str, Any] | None = None,
+        owner: str | None = None,
     ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
@@ -106,19 +109,25 @@ class ORMClinicalProtocolEngine(PersistentEngineMixin):
             "coherence_peak": 0.0,
             "notes": "",
         }
-        self._store("protocol_session", sid, data)
+        self._store("protocol_session", sid, data, user_id=owner)
         return data
 
-    def stop_session(self, session_id: str) -> dict[str, Any] | None:
-        s = self._load("protocol_session", session_id)
+    def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        # A foreign session resolves as a missing one (None -> 404), no oracle;
+        # owner=None keeps the unscoped legacy/unit path byte-unchanged.
+        s = (
+            self._load("protocol_session", session_id)
+            if owner is None
+            else self._load_owned("protocol_session", session_id, owner)
+        )
         if not s:
             return None
         s["ended_at"] = datetime.now(UTC).isoformat()
         self._store("protocol_session", session_id, s)
         return s
 
-    def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._list_entities("protocol_session", limit=limit)
+    def list_sessions(self, limit: int = 20, owner: str | None = None) -> list[dict[str, Any]]:
+        return self._list_entities("protocol_session", user_id=owner, limit=limit)
 
     def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
         protocols = {

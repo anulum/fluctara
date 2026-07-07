@@ -404,19 +404,27 @@ def start_protocol_template_session(protocol_id: str, user_id: str = "default") 
         return _copy_session(session)
 
 
-def get_protocol_template_session(session_id: str) -> dict[str, Any]:
-    with _SESSION_LOCK:
-        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
-        if session is None:
-            raise KeyError(session_id)
-        return _copy_session(session)
+def _owned_session(session_id: str, owner: str | None) -> dict[str, Any]:
+    """Fetch a live template session, scoped to its owner when one is supplied.
+
+    A foreign ``owner`` folds into the same ``KeyError`` a missing session raises,
+    so a caller cannot read, drive, or probe another user's session by id (no
+    existence oracle). ``owner=None`` is the unscoped legacy/unit path.
+    """
+    session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
+    if session is None or (owner is not None and session.get("user_id") != owner):
+        raise KeyError(session_id)
+    return session
 
 
-def advance_protocol_template_session(session_id: str) -> dict[str, Any]:
+def get_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
     with _SESSION_LOCK:
-        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
-        if session is None:
-            raise KeyError(session_id)
+        return _copy_session(_owned_session(session_id, owner))
+
+
+def advance_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
+    with _SESSION_LOCK:
+        session = _owned_session(session_id, owner)
         template = PROTOCOL_TEMPLATES.get(session["protocol_id"])
         if template is None:
             raise KeyError(session["protocol_id"])
@@ -433,11 +441,9 @@ def advance_protocol_template_session(session_id: str) -> dict[str, Any]:
         return _copy_session(session)
 
 
-def stop_protocol_template_session(session_id: str) -> dict[str, Any]:
+def stop_protocol_template_session(session_id: str, owner: str | None = None) -> dict[str, Any]:
     with _SESSION_LOCK:
-        session = _ACTIVE_TEMPLATE_SESSIONS.get(session_id)
-        if session is None:
-            raise KeyError(session_id)
+        session = _owned_session(session_id, owner)
         session["status"] = "stopped"
         session["stopped_at"] = datetime.now(UTC).isoformat()
         return _copy_session(session)
