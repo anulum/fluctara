@@ -224,10 +224,19 @@ async def create_checkout(
 
 
 @router.post("/checkout/complete/{session_id}", summary="Complete a checkout")
-async def complete_checkout(session_id: str) -> Any:
-    """Finalise a checkout session and activate the subscription."""
+async def complete_checkout(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    """Finalise a checkout session and activate the subscription.
+
+    The completion is bound to the caller: a checkout session belonging to another
+    account is indistinguishable from a missing or already-completed one (same 404),
+    so a foreign token can neither activate another user's subscription nor read its
+    tier/status back. Provider-verified webhooks complete unscoped via the engine.
+    """
     engine = _get_engine()
-    sub = engine.complete_checkout(session_id)
+    sub = engine.complete_checkout(session_id, owner=user_id)
     if not sub:
         raise HTTPException(status_code=404, detail="Invalid or already-completed checkout session")
     user = get_user_store().get_user(sub.user_id)

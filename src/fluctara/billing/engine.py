@@ -312,11 +312,16 @@ class BillingEngine:
         self._store.upsert_checkout_session(asdict(session))
         return session
 
-    def complete_checkout(self, session_id: str) -> Subscription | None:
+    def complete_checkout(self, session_id: str, owner: str | None = None) -> Subscription | None:
         session_record = self._store.get_checkout_session(session_id)
         if session_record is None:
             return None
         cs = _checkout_session_from_record(session_record)
+        if owner is not None and cs.user_id != owner:
+            # A foreign caller's completion folds into the same not-found a missing
+            # session returns: no cross-user activation, read-back or existence oracle.
+            # ``owner=None`` is the unscoped provider-webhook / internal path.
+            return None
         if cs.status != "pending":
             return None
 
