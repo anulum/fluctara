@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import TYPE_CHECKING, Any
 
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.intelligence.effectiveness import (
@@ -43,6 +44,27 @@ def _now() -> datetime:
 
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
+
+
+def _client_float(value: Any, label: str) -> float:
+    """Coerce a client-supplied value to float, answering 400 on a bad value.
+
+    ``measurements``/``session_data`` are ``dict[str, Any]`` so their values are
+    not coerced by Pydantic; a non-numeric value used to reach ``float(...)``
+    unguarded and surface as a 500.
+    """
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"{label} must be numeric") from exc
+
+
+def _client_int(value: Any, label: str) -> int:
+    """Coerce a client-supplied value to int, answering 400 on a bad value."""
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"{label} must be an integer") from exc
 
 
 @dataclass
@@ -323,22 +345,33 @@ class EffectivenessCompatibilityService:
         measurements: list[dict[str, Any]], session_data: dict[str, Any]
     ) -> SessionMeasurements:
         def values(key: str) -> list[float]:
-            return [float(item[key]) for item in measurements if item.get(key) is not None]
+            return [
+                _client_float(item[key], f"measurements[].{key}")
+                for item in measurements
+                if item.get(key) is not None
+            ]
 
         entrainment_ratios = values("entrainment_ratio")
         coherence_values = values("coherence_ratio")
         entrained_count = sum(1 for item in measurements if item.get("is_entrained"))
         measurement_count = len(measurements) or 1
-        duration_s = float(
-            session_data.get("duration_s")
-            or (session_data.get("duration_minutes") or 0) * 60
-            or measurement_count * 5
+        raw_seconds = session_data.get("duration_s")
+        raw_minutes = session_data.get("duration_minutes")
+        seconds = _client_float(raw_seconds, "session_data['duration_s']") if raw_seconds else 0.0
+        minutes = (
+            _client_float(raw_minutes, "session_data['duration_minutes']") if raw_minutes else 0.0
         )
-        target_duration_s = float(session_data.get("target_duration_s") or duration_s or 1.0)
+        duration_s = seconds or (minutes * 60) or float(measurement_count * 5)
+        raw_target = session_data.get("target_duration_s")
+        target = (
+            _client_float(raw_target, "session_data['target_duration_s']") if raw_target else 0.0
+        )
+        target_duration_s = target or duration_s or 1.0
         completed = bool(session_data.get("completed", True))
         completion_pct = min(1.0, duration_s / target_duration_s) if target_duration_s else 1.0
         if not completed:
             completion_pct *= 0.8
+        pause_count = _client_int(session_data.get("pause_count", 0), "session_data['pause_count']")
         return SessionMeasurements(
             hrv_rmssd_avg=_mean(values("hrv_rmssd")),
             hrv_sdnn_avg=_mean(values("hrv_sdnn")),
@@ -350,7 +383,7 @@ class EffectivenessCompatibilityService:
             entrainment_ratio_avg=_mean(entrainment_ratios),
             entrained_pct=(entrained_count / measurement_count) * 100.0,
             completion_pct=completion_pct,
-            pause_count=int(session_data.get("pause_count", 0)),
+            pause_count=pause_count,
             duration_s=duration_s,
             target_duration_s=target_duration_s,
         )

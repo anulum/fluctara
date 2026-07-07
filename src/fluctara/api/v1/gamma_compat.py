@@ -94,6 +94,29 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _coerce_numeric_config(config: dict[str, Any]) -> None:
+    """Coerce client-supplied numeric config fields, answering 400 on a bad value.
+
+    ``custom_config`` is ``dict[str, Any]`` and merged into the resolved config
+    verbatim, so a non-numeric value on a field later passed to ``float(...)`` or
+    ``min(...)`` used to raise and surface as a 500. Coerce at the merge boundary
+    instead; a numeric string is still accepted. ``duration_min`` is validated but
+    keeps an int the client sent, since the response echoes it as minutes.
+    """
+    for key in ("frequency_hz", "carrier_frequency", "modulation_depth"):
+        if key in config:
+            try:
+                config[key] = float(config[key])
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(400, f"custom_config[{key!r}] must be numeric") from exc
+    if "duration_min" in config and not isinstance(config["duration_min"], (int, float)):
+        try:
+            minutes = float(config["duration_min"])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, "custom_config['duration_min'] must be numeric") from exc
+        config["duration_min"] = int(minutes) if minutes.is_integer() else minutes
+
+
 @dataclass
 class GammaSessionRecord:
     session_id: str
@@ -305,6 +328,7 @@ class GammaCompatibilityService:
         config = dict(_GAMMA_PRESETS["genus_40hz"])
         if custom_config:
             config.update(custom_config)
+            _coerce_numeric_config(config)
         config.setdefault("id", "custom")
         config.setdefault("name", "Custom Gamma Session")
         config.setdefault("frequency_hz", 40.0)

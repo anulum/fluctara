@@ -10,6 +10,8 @@ effectiveness compatibility routes."""
 
 from __future__ import annotations
 
+import pytest
+
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 
 
@@ -286,3 +288,117 @@ def test_gamma_pause_resume_edge_cases(client):
     assert client.post("/api/v2/gamma/session/pause").json()["status"] == "paused"
     # Stopping while paused folds the paused interval into the total.
     assert client.post("/api/v2/gamma/session/stop").json()["status"] == "completed"
+
+
+def test_gamma_safety_warnings_and_unknown_preset(client):
+    gamma_compat._gamma_services.pop("test_user", None)
+    # A contraindicated condition with visual stimulation is reported (not blocked
+    # at the check stage) and flips ``safe`` to False.
+    warned = client.post("/api/v2/gamma/safety-check", json={"user_conditions": ["epilepsy"]})
+    assert warned.status_code == 200
+    assert warned.json()["safe"] is False
+    # A session longer than 60 minutes emits a supervision warning.
+    long_session = client.post(
+        "/api/v2/gamma/safety-check", json={"custom_config": {"duration_min": 90}}
+    )
+    assert long_session.status_code == 200
+    assert any("60 minutes" in warning for warning in long_session.json()["warnings"])
+    # A frequency above the 45 Hz GENUS evidence base emits its own warning.
+    high_freq = client.post(
+        "/api/v2/gamma/safety-check", json={"custom_config": {"frequency_hz": 50.0}}
+    )
+    assert high_freq.status_code == 200
+    assert any("45 Hz" in warning for warning in high_freq.json()["warnings"])
+    # An unknown preset resolves to a 404 through the safety-check path too.
+    assert client.post("/api/v2/gamma/safety-check", json={"preset_id": "nope"}).status_code == 404
+
+
+def test_gamma_resume_without_paused_timestamp_is_safe():
+    service = gamma_compat.GammaCompatibilityService()
+    service.start_session(preset_id="genus_40hz")
+    assert service._active_session is not None
+    # Force the defensive state of a paused session missing its paused-at stamp;
+    # resume must not apply a negative time adjustment.
+    service._active_session.status = "paused"
+    service._active_session.paused_at = None
+    assert service.resume_session()["status"] == "active"
+
+
+def test_gamma_contraindication_list_non_list_falls_back(monkeypatch):
+    # A malformed GENUS contraindications value degrades to an empty list rather
+    # than raising.
+    monkeypatch.setitem(gamma_compat.GENUS_PROTOCOL, "contraindications", "not-a-list")
+    assert gamma_compat.GammaCompatibilityService.get_contraindication_list() == []
+
+
+def test_gamma_state_while_paused_reports_elapsed(client):
+    gamma_compat._gamma_services.pop("test_user", None)
+    client.post("/api/v2/gamma/session/start", json={"preset_id": "genus_40hz"})
+    client.post("/api/v2/gamma/session/pause")
+    # Reading state while paused exercises the paused-interval elapsed adjustment.
+    state = client.get("/api/v2/gamma/session/state")
+    assert state.status_code == 200
+    assert state.json()["state"]["status"] == "paused"
+    assert state.json()["state"]["elapsed_seconds"] >= 0.0
+    client.post("/api/v2/gamma/session/stop")
+
+
+def _stored_score(session_id: str, value: float) -> effectiveness_compat.StoredEffectivenessScore:
+    return effectiveness_compat.StoredEffectivenessScore(
+        session_id=session_id,
+        user_id="trend_u",
+        overall_score=value,
+        level="minimal",
+        confidence=0.5,
+        metrics={},
+        weights_used={},
+        calculation_time=effectiveness_compat._now(),
+        data_quality="poor",
+        recommendations=[],
+    )
+
+
+def _stats_for(values: list[float]) -> dict:
+    svc = effectiveness_compat.EffectivenessCompatibilityService()
+    for i, value in enumerate(values):
+        session_id = f"s{i}"
+        svc._session_scores[("trend_u", session_id)] = _stored_score(session_id, value)
+        svc._user_sessions.setdefault("trend_u", []).append(session_id)
+    return svc.get_user_statistics("trend_u")
+
+
+def test_effectiveness_goal_key_and_data_quality_tiers():
+    svc = effectiveness_compat.EffectivenessCompatibilityService
+    assert svc._goal_key("gamma") == "focus"
+    assert svc._goal_key("focus") == "focus"
+    assert svc._goal_key(None) is None
+    assert svc._data_quality(12) == "excellent"
+    assert svc._data_quality(6) == "good"
+    assert svc._data_quality(3) == "fair"
+    assert svc._data_quality(1) == "poor"
+
+
+def test_effectiveness_incomplete_session_scales_completion():
+    aggregate = effectiveness_compat.EffectivenessCompatibilityService._aggregate_measurements
+    complete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": True})
+    incomplete = aggregate([], {"duration_s": 300, "target_duration_s": 600, "completed": False})
+    # An incomplete session scales its completion fraction down by 0.8.
+    assert incomplete.completion_pct == pytest.approx(complete.completion_pct * 0.8)
+
+
+def test_effectiveness_statistics_trend_branches():
+    assert _stats_for([10.0, 10.0, 90.0, 90.0, 90.0])["trend"] == "improving"
+    assert _stats_for([90.0, 90.0, 10.0, 10.0, 10.0])["trend"] == "declining"
+    assert _stats_for([50.0, 50.0, 50.0])["trend"] == "stable"
+    assert _stats_for([50.0, 50.0])["trend"] == "insufficient_data"
+    assert _stats_for([])["trend"] == "unknown"
+
+
+def test_effectiveness_set_baseline_preserves_existing_timestamp():
+    svc = effectiveness_compat.EffectivenessCompatibilityService()
+    stamped = effectiveness_compat.StoredBaseline(timestamp=effectiveness_compat._now())
+    original = stamped.timestamp
+    svc.set_baseline("baseline_u", stamped)
+    # A baseline that already carries a timestamp keeps it (the None-branch that
+    # stamps ``_now()`` is skipped).
+    assert svc._user_baselines["baseline_u"].timestamp is original

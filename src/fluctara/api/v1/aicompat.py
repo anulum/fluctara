@@ -236,6 +236,22 @@ def _default_protocol(goal: OptimizationGoal) -> dict[str, float]:
     return dict(_DEFAULT_PROTOCOLS[goal])
 
 
+def _protocol_number(protocol: dict[str, Any], key: str, default: float) -> float:
+    """Read a numeric protocol value, answering 400 on a non-numeric client value.
+
+    ``current_protocol`` is ``dict[str, Any]`` so its values are not coerced by
+    Pydantic; a non-numeric value on a real protocol key used to reach
+    ``float(...)`` unguarded and surface as a 500. A missing key falls back to
+    ``default``; a numeric string is still accepted.
+    """
+    if key not in protocol:
+        return default
+    try:
+        return float(protocol[key])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"current_protocol[{key!r}] must be numeric") from exc
+
+
 def _optimise_protocol(
     goal: OptimizationGoal, current: dict[str, Any], bio: BiometricInput
 ) -> dict[str, float]:
@@ -246,7 +262,7 @@ def _optimise_protocol(
     alpha = 0.3 + (1.0 - achievement) * 0.5  # 0.3..0.8
     optimised: dict[str, float] = {}
     for key, default_value in target.items():
-        current_value = float(current.get(key, default_value))
+        current_value = _protocol_number(current, key, default_value)
         optimised[key] = round(current_value * (1.0 - alpha) + default_value * alpha, 4)
     return optimised
 
@@ -261,7 +277,9 @@ def _describe_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
         "modulation_depth": 0.05,
     }
     for key, thresh in thresholds.items():
-        old_v = float(old.get(key, 0.0))
+        # ``old`` is the client-supplied protocol; ``new`` is the server-built
+        # optimised dict (always clean floats), so only ``old`` needs guarding.
+        old_v = _protocol_number(old, key, 0.0)
         new_v = float(new.get(key, 0.0))
         if abs(new_v - old_v) > thresh:
             if key == "beat_frequency":
