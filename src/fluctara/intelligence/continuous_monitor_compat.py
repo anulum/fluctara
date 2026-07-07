@@ -689,8 +689,10 @@ class ContinuousMonitorCompatibilityService:
         self._alert_managers[session.session_id] = AlertManager(baseline=session.baseline)
         return session.to_dict()
 
-    def add_sample(self, session_id: str, sample_data: dict[str, Any]) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def add_sample(
+        self, session_id: str, sample_data: dict[str, Any], owner: str | None = None
+    ) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         source = DataSource(sample_data.get("source", DataSource.MANUAL.value))
         sample = self._normalise_sample(source, sample_data, session.baseline)
         session.samples.append(sample)
@@ -704,8 +706,8 @@ class ContinuousMonitorCompatibilityService:
             "alerts": [alert.to_dict() for alert in alerts],
         }
 
-    def get_session_state(self, session_id: str) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def get_session_state(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         recent_samples = session.samples[-30:] if session.samples else []
         aggregated = self.aggregator.aggregate_samples(recent_samples)
         hrv_trend = self.trend_analyzer.analyze_hrv_trend(recent_samples, session.baseline)
@@ -722,8 +724,8 @@ class ContinuousMonitorCompatibilityService:
             "recent_alerts": [alert.to_dict() for alert in session.alerts[-5:]],
         }
 
-    def stop_session(self, session_id: str) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         session.end_time = _now()
         session.state = MonitoringState.COMPLETED
         session.summary = self.summary_generator.generate(session, self.trend_analyzer)
@@ -781,17 +783,26 @@ class ContinuousMonitorCompatibilityService:
         }
         return self.set_baseline(user_id, baseline_data)
 
-    def acknowledge_alert(self, session_id: str, alert_id: str) -> dict[str, Any]:
-        session = self._require_session(session_id)
+    def acknowledge_alert(
+        self, session_id: str, alert_id: str, owner: str | None = None
+    ) -> dict[str, Any]:
+        session = self._require_session(session_id, owner)
         alert_manager = self._alert_managers.get(session_id)
         acknowledged = False
         if alert_manager is not None:
             acknowledged = alert_manager.acknowledge_alert(session.alerts, alert_id)
         return {"acknowledged": acknowledged}
 
-    def _require_session(self, session_id: str) -> MonitoringSession:
+    def _require_session(self, session_id: str, owner: str | None = None) -> MonitoringSession:
+        """Resolve a session, enforcing ownership when a caller is supplied.
+
+        ``owner=None`` is the unscoped internal path (direct/unit callers); when a
+        caller *is* supplied it only ever resolves its own session, so a foreign id
+        raises the same "Session not found" as a missing one — no cross-user read or
+        write, and no existence oracle (both map to 404 at the route).
+        """
         session = self.sessions.get(session_id)
-        if session is None:
+        if session is None or (owner is not None and session.user_id != owner):
             raise ValueError(f"Session not found: {session_id}")
         return session
 

@@ -81,10 +81,14 @@ class BrainCoach:
         return session
 
     def process_message(
-        self, session_id: str, text: str, biometric_context: str = "HRV: Normal, EVS: High"
+        self,
+        session_id: str,
+        text: str,
+        biometric_context: str = "HRV: Normal, EVS: High",
+        owner: str | None = None,
     ) -> CoachMessage | None:
         session = self._sessions.get(session_id)
-        if session is None:
+        if session is None or (owner is not None and session.user_id != owner):
             return None
         session.messages.append(CoachMessage("user", text, datetime.now(UTC).isoformat()))
 
@@ -161,8 +165,17 @@ class BrainCoach:
             next_suggestion=next_suggestion,
         )
 
-    def get_session(self, session_id: str) -> CoachSession | None:
-        return self._sessions.get(session_id)
+    def get_session(self, session_id: str, owner: str | None = None) -> CoachSession | None:
+        """Resolve a session, enforcing ownership when a caller is supplied.
+
+        ``owner=None`` is the unscoped internal/unit path; when a caller is supplied
+        a foreign id is indistinguishable from a missing one (both ``None`` → 404 at
+        the route), so there is no cross-user read and no existence oracle.
+        """
+        session = self._sessions.get(session_id)
+        if session is None or (owner is not None and session.user_id != owner):
+            return None
+        return session
 
     def _greeting(self, style: CoachingStyle) -> str:
         greetings = {

@@ -82,6 +82,7 @@ def start_monitor_session(
 def add_biometric_sample(
     session_id: str,
     request: BiometricSampleRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return get_continuous_monitor_compat_service().add_sample(
@@ -95,23 +96,30 @@ def add_biometric_sample(
                 "coherence": request.coherence,
                 "respiratory_rate": request.respiratory_rate,
             },
+            owner=user_id,
         )
     except ValueError as exc:
         _raise_monitor_error(exc)
 
 
 @router.get("/session/{session_id}/state")
-def get_monitor_session_state(session_id: str) -> dict[str, Any]:
+def get_monitor_session_state(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_continuous_monitor_compat_service().get_session_state(session_id)
+        return get_continuous_monitor_compat_service().get_session_state(session_id, owner=user_id)
     except ValueError as exc:
         _raise_monitor_error(exc)
 
 
 @router.post("/session/{session_id}/stop")
-def stop_monitor_session(session_id: str) -> dict[str, Any]:
+def stop_monitor_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_continuous_monitor_compat_service().stop_session(session_id)
+        return get_continuous_monitor_compat_service().stop_session(session_id, owner=user_id)
     except ValueError as exc:
         _raise_monitor_error(exc)
 
@@ -156,8 +164,14 @@ def calculate_baseline(
 
 
 @router.post("/session/{session_id}/alert/{alert_id}/acknowledge")
-def acknowledge_alert(session_id: str, alert_id: str) -> dict[str, Any]:
+def acknowledge_alert(
+    session_id: str,
+    alert_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     try:
-        return get_continuous_monitor_compat_service().acknowledge_alert(session_id, alert_id)
+        return get_continuous_monitor_compat_service().acknowledge_alert(
+            session_id, alert_id, owner=user_id
+        )
     except ValueError as exc:
         _raise_monitor_error(exc)

@@ -81,13 +81,20 @@ async def coach_start(
 
 
 @coach_router.post("/{session_id}/message")
-async def coach_message(session_id: str, req: CoachMessageRequest) -> Any:
-    msg = _get_coach().process_message(session_id, req.text, req.biometric_context)
+async def coach_message(
+    session_id: str,
+    req: CoachMessageRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    msg = _get_coach().process_message(session_id, req.text, req.biometric_context, owner=user_id)
     return {"response": msg.text} if msg else {"error": "Session not found"}
 
 
 @coach_router.post("/{session_id}/debrief")
 async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
+    # No owner gate: the debrief is computed purely from the caller's own request
+    # metrics and echoes back the path session_id — it reads no stored session
+    # state, so there is nothing another tenant's session could expose here.
     debrief = _get_coach().generate_debrief(
         session_id,
         req.evs_avg,
@@ -100,9 +107,12 @@ async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
 
 
 @coach_router.get("/{session_id}/debrief")
-async def coach_debrief_for_frontend(session_id: str) -> Any:
+async def coach_debrief_for_frontend(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     """Frontend read alias when no explicit debrief metrics are available."""
-    session = _get_coach().get_session(session_id)
+    session = _get_coach().get_session(session_id, owner=user_id)
     if session is None:
         raise HTTPException(404, "Session not found")
     debrief = _get_coach().generate_debrief(session_id, 0.0, 0.0, "C", 0.0, "unspecified")
