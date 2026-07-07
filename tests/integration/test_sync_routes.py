@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Cloud Sync Route Contract Tests
+"""End-to-end contract tests for the ``/api/v1/sync`` route module.
+
+Drives the real cloud-sync HTTP surface through ``TestClient`` against the live
+``CloudSyncEngine`` singleton (no mocks): session backup/restore scoped to the
+caller, protocol sharing with privacy levels, community browse/download, and
+rating. Asserts the real response bodies and every error branch (missing
+backup/protocol -> 404, private protocol not downloadable/browsable, rating out
+of range -> 422). Cross-user backup isolation lives in ``test_sync_authz.py``;
+this file pins the functional contract and the owner's own happy path.
+"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+def _client(subject: str) -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token(subject, _AUTH_SECRET)}"
+    return c
+
+
+class TestBackupRestore:
+    def test_backup_returns_synced_record_with_checksum(self) -> None:
+        c = _client("sync_backup")
+        r = c.post(
+            "/api/v1/sync/backup",
+            json={"session_id": "sess-1", "data": {"k": "v", "n": 3}},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["session_id"] == "sess-1"
+        assert body["status"] == "synced"
+        assert len(body["backup_id"]) == 12
+        assert len(body["checksum"]) == 16
+        assert body["data"] == {"k": "v", "n": 3}
+
+    def test_backups_lists_only_own_newest_first(self) -> None:
+        c = _client("sync_list")
+        first = c.post("/api/v1/sync/backup", json={"session_id": "s-a", "data": {"i": 1}}).json()[
+            "backup_id"
+        ]
+        second = c.post("/api/v1/sync/backup", json={"session_id": "s-b", "data": {"i": 2}}).json()[
+            "backup_id"
+        ]
+
+        r = c.get("/api/v1/sync/backups")
+        assert r.status_code == 200
+        ids = [b["backup_id"] for b in r.json()["backups"]]
+        assert first in ids and second in ids
+        # newest-first ordering: the later backup precedes the earlier one
+        assert ids.index(second) < ids.index(first)
+
+    def test_owner_restores_own_backup(self) -> None:
+        c = _client("sync_restore")
+        bid = c.post(
+            "/api/v1/sync/backup",
+            json={"session_id": "s", "data": {"secret": 42}},
+        ).json()["backup_id"]
+        r = c.get(f"/api/v1/sync/restore/{bid}")
+        assert r.status_code == 200
+        assert r.json()["data"] == {"secret": 42}
+
+    def test_restore_unknown_id_is_404(self) -> None:
+        r = _client("sync_restore_missing").get("/api/v1/sync/restore/deadbeef0000")
+        assert r.status_code == 404
+
+    def test_backup_missing_session_id_is_422(self) -> None:
+        r = _client("sync_bad").post("/api/v1/sync/backup", json={"data": {}})
+        assert r.status_code == 422
+
+
+class TestShareBrowseDownload:
+    def test_share_then_browse_and_download(self) -> None:
+        c = _client("sync_share")
+        shared = c.post(
+            "/api/v1/sync/share",
+            json={
+                "name": "Alpha Focus",
+                "description": "focus protocol",
+                "parameters": {"beat": 10.0},
+                "tags": ["focus", "study"],
+            },
+        )
+        assert shared.status_code == 200
+        pid = shared.json()["protocol_id"]
+
+        # default privacy is "anonymous" -> appears in the public browse
+        listed = c.get("/api/v1/sync/browse")
+        assert listed.status_code == 200
+        assert pid in [p["protocol_id"] for p in listed.json()["protocols"]]
+
+        # tag filter narrows to the tagged protocol
+        by_tag = c.get("/api/v1/sync/browse", params={"tag": "study"})
+        assert pid in [p["protocol_id"] for p in by_tag.json()["protocols"]]
+
+        dl = c.get(f"/api/v1/sync/download/{pid}")
+        assert dl.status_code == 200
+        assert dl.json()["name"] == "Alpha Focus"
+        assert dl.json()["parameters"] == {"beat": 10.0}
+
+    def test_private_protocol_is_not_browsable_or_downloadable(self) -> None:
+        c = _client("sync_private")
+        pid = c.post(
+            "/api/v1/sync/share",
+            json={"name": "Secret", "privacy": "private"},
+        ).json()["protocol_id"]
+
+        browsable = [p["protocol_id"] for p in c.get("/api/v1/sync/browse").json()["protocols"]]
+        assert pid not in browsable
+        assert c.get(f"/api/v1/sync/download/{pid}").status_code == 404
+
+    def test_download_unknown_id_is_404(self) -> None:
+        r = _client("sync_dl_missing").get("/api/v1/sync/download/nope00000000")
+        assert r.status_code == 404
+
+
+class TestRate:
+    def test_rate_updates_visible_rating(self) -> None:
+        c = _client("sync_rate")
+        pid = c.post(
+            "/api/v1/sync/share",
+            json={"name": "Rateable", "tags": ["rate-me"]},
+        ).json()["protocol_id"]
+
+        r = c.post("/api/v1/sync/rate", json={"protocol_id": pid, "rating": 5.0})
+        assert r.status_code == 200
+        assert r.json()["status"] == "ok"
+
+        listed = c.get("/api/v1/sync/browse", params={"tag": "rate-me"}).json()["protocols"]
+        rated = next(p for p in listed if p["protocol_id"] == pid)
+        # exponential moving average from 0.0 toward 5.0 -> strictly positive
+        assert rated["rating"] > 0.0
+
+    def test_rate_unknown_protocol_is_404(self) -> None:
+        r = _client("sync_rate_missing").post(
+            "/api/v1/sync/rate", json={"protocol_id": "missing00000", "rating": 3.0}
+        )
+        assert r.status_code == 404
+
+    def test_rate_out_of_range_is_422(self) -> None:
+        r = _client("sync_rate_bad").post(
+            "/api/v1/sync/rate", json={"protocol_id": "x", "rating": 9.0}
+        )
+        assert r.status_code == 422

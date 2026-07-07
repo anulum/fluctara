@@ -1264,57 +1264,8 @@ class TestSpaceWeather:
         assert isinstance(r.json(), (dict, list))
 
 
-# ======================================================================
-# SYNC
-# ======================================================================
-
-
-class TestSync:
-    def test_backup_restore(self, client):
-        r = client.post(
-            "/api/v1/sync/backup",
-            json={"user_id": "su1", "session_id": "sess1", "data": {"key": "val"}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        bid = r.json()["backup_id"]
-
-        r2 = client.get("/api/v1/sync/backups")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/sync/restore/{bid}")
-        assert r3.status_code == 200
-
-    def test_restore_not_found(self, client):
-        r = client.get("/api/v1/sync/restore/nonexistent")
-        assert r.status_code == 404
-
-    def test_share_browse_download(self, client):
-        r = client.post(
-            "/api/v1/sync/share",
-            json={"author_id": "su1", "name": "My Protocol"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        pid = r.json()["protocol_id"]
-
-        r2 = client.get("/api/v1/sync/browse")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/sync/download/{pid}")
-        assert r3.status_code == 200
-
-    def test_rate(self, client):
-        proto = client.post(
-            "/api/v1/sync/share",
-            json={"author_id": "su2", "name": "Proto2"},
-        ).json()
-        r = client.post(
-            "/api/v1/sync/rate",
-            json={"protocol_id": proto["protocol_id"], "rating": 4.5},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# sync: dissolved into the dedicated real-e2e surface
+# tests/integration/test_sync_routes.py (compliance audit P0, 2026-07-08).
 
 
 # ======================================================================
