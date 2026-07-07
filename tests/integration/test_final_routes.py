@@ -941,11 +941,13 @@ class TestMobileRoutes:
         assert resp.status_code in (200, 400)
 
     def test_sync_batch(self, client):
-        """Cover line 118."""
+        """Cover line 118 — batch is scoped to a device the caller owns."""
+        reg = client.post("/api/v1/mobile/device/register", json={"platform": "ios"})
+        device_id = reg.json()["device_id"]
         resp = client.post(
             "/api/v1/mobile/sync/batch",
             json={
-                "device_id": "dev1",
+                "device_id": device_id,
                 "items": [],
             },
         )

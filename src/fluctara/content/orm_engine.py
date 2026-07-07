@@ -146,18 +146,36 @@ class ORMContentLibrary(PersistentEngineMixin):
             pls = [p for p in pls if p.get("is_public")]
         return pls
 
-    def get_playlist(self, playlist_id: str) -> dict[str, Any] | None:
+    def get_playlist(self, playlist_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        """Return a playlist, scoped to ``owner`` unless it is public.
+
+        With ``owner`` supplied a private playlist owned by someone else folds
+        into the same ``None`` a missing id returns (no existence oracle over
+        another tenant's private playlists), while public playlists stay
+        readable by anyone — they are already discoverable via
+        :meth:`list_playlists`. ``owner=None`` keeps the unscoped legacy path.
+        """
         pl = self._load("playlist", playlist_id)
         if not pl:
+            return None
+        if owner is not None and pl.get("user_id") != owner and not pl.get("is_public"):
             return None
         items = [
             asdict(self._items[cid]) for cid in pl.get("content_ids", []) if cid in self._items
         ]
         return {**pl, "items": items}
 
-    def add_to_playlist(self, playlist_id: str, content_id: str) -> dict[str, Any] | None:
+    def add_to_playlist(
+        self, playlist_id: str, content_id: str, owner: str | None = None
+    ) -> dict[str, Any] | None:
+        """Append a content item to a playlist, mutation-scoped to ``owner``.
+
+        A foreign owner (even of a public playlist) folds into the same ``None``
+        a missing id returns, so no tenant can mutate another's playlist.
+        ``owner=None`` keeps the unscoped legacy path.
+        """
         pl = self._load("playlist", playlist_id)
-        if not pl:
+        if not pl or (owner is not None and pl.get("user_id") != owner):
             return None
         cids = pl.get("content_ids", [])
         if content_id not in cids:

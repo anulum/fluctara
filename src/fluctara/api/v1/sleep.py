@@ -43,18 +43,20 @@ class DreamReportRequest(BaseModel):
 @router.post("/sessions/start")
 def start_sleep(
     target_stage: str = "n3",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return eng.start_sleep_session(target_stage)
+    return eng.start_sleep_session(target_stage, owner=user_id)
 
 
 @router.post("/sessions/{session_id}/stage")
 def update_stage(
     session_id: str,
     req: StageUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    result = eng.update_stage(session_id, req.stage, req.duration_min)
+    result = eng.update_stage(session_id, req.stage, req.duration_min, owner=user_id)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
@@ -63,9 +65,10 @@ def update_stage(
 @router.post("/sessions/{session_id}/stop")
 def stop_sleep(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    s = eng.stop_sleep_session(session_id)
+    s = eng.stop_sleep_session(session_id, owner=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
@@ -74,9 +77,10 @@ def stop_sleep(
 @router.get("/sessions/{session_id}")
 def get_session(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    s = eng.get_sleep_session(session_id)
+    s = eng.get_sleep_session(session_id, owner=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
@@ -85,9 +89,10 @@ def get_session(
 @router.get("/sessions")
 def list_sessions(
     limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return {"sessions": eng.list_sleep_sessions(limit)}
+    return {"sessions": eng.list_sleep_sessions(limit, owner=user_id)}
 
 
 @router.post("/circadian/profile")
@@ -119,17 +124,19 @@ def circadian_recommend(
 @router.post("/dreams/start")
 def start_dream(
     protocol: str = "lucid_induction",
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return eng.start_dream_session(protocol)
+    return eng.start_dream_session(protocol, owner=user_id)
 
 
 @router.post("/dreams/{session_id}/cue")
 def send_cue(
     session_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    result = eng.send_lucidity_cue(session_id)
+    result = eng.send_lucidity_cue(session_id, owner=user_id)
     if not result:
         raise HTTPException(404, "Session not found")
     return result
@@ -139,9 +146,10 @@ def send_cue(
 def stop_dream(
     session_id: str,
     req: DreamReportRequest,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    s = eng.stop_dream_session(session_id, req.dream_report)
+    s = eng.stop_dream_session(session_id, req.dream_report, owner=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
@@ -150,9 +158,10 @@ def stop_dream(
 @router.get("/dreams")
 def list_dreams(
     limit: int = 20,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMSleepEngine = Depends(_engine),
 ) -> Any:
-    return {"sessions": eng.list_dream_sessions(limit)}
+    return {"sessions": eng.list_dream_sessions(limit, owner=user_id)}
 
 
 @router.get("/stages")

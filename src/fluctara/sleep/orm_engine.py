@@ -29,9 +29,25 @@ class ORMSleepEngine(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
 
+    def _load_session(
+        self, entity_type: str, session_id: str, owner: str | None
+    ) -> dict[str, Any] | None:
+        """Load a session, scoped to ``owner`` when supplied.
+
+        With ``owner`` set a session owned by someone else folds into the same
+        ``None`` a missing id returns (foreign == missing, no existence oracle),
+        matching :meth:`PersistentEngineMixin._load_owned`. ``owner=None`` keeps
+        the unscoped legacy path for direct/unit callers.
+        """
+        if owner is None:
+            return self._load(entity_type, session_id)
+        return self._load_owned(entity_type, session_id, owner)
+
     # --- Sleep sessions ---
 
-    def start_sleep_session(self, target_stage: str = "n3") -> dict[str, Any]:
+    def start_sleep_session(
+        self, target_stage: str = "n3", owner: str | None = None
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         data = {
             "session_id": sid,
@@ -43,13 +59,13 @@ class ORMSleepEngine(PersistentEngineMixin):
             "total_rem_min": 0.0,
             "sleep_score": 0.0,
         }
-        self._store("sleep_session", sid, data)
+        self._store("sleep_session", sid, data, user_id=owner)
         return data
 
     def update_stage(
-        self, session_id: str, stage: str, duration_min: float = 0.0
+        self, session_id: str, stage: str, duration_min: float = 0.0, owner: str | None = None
     ) -> dict[str, Any] | None:
-        s = self._load("sleep_session", session_id)
+        s = self._load_session("sleep_session", session_id, owner)
         if not s:
             return None
         s["current_stage"] = stage
@@ -67,8 +83,8 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("sleep_session", session_id, s)
         return s
 
-    def end_sleep_session(self, session_id: str) -> dict[str, Any] | None:
-        s = self._load("sleep_session", session_id)
+    def end_sleep_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        s = self._load_session("sleep_session", session_id, owner)
         if not s:
             return None
         s["ended_at"] = datetime.now(UTC).isoformat()
@@ -79,14 +95,18 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("sleep_session", session_id, s)
         return s
 
-    def stop_sleep_session(self, session_id: str) -> dict[str, Any] | None:
-        return self.end_sleep_session(session_id)
+    def stop_sleep_session(
+        self, session_id: str, owner: str | None = None
+    ) -> dict[str, Any] | None:
+        return self.end_sleep_session(session_id, owner)
 
-    def get_sleep_session(self, session_id: str) -> dict[str, Any] | None:
-        return self._load("sleep_session", session_id)
+    def get_sleep_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        return self._load_session("sleep_session", session_id, owner)
 
-    def list_sleep_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._list_entities("sleep_session", limit=limit)
+    def list_sleep_sessions(
+        self, limit: int = 20, owner: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self._list_entities("sleep_session", user_id=owner, limit=limit)
 
     # --- Circadian ---
 
@@ -167,7 +187,9 @@ class ORMSleepEngine(PersistentEngineMixin):
 
     # --- Dream sessions ---
 
-    def start_dream_session(self, protocol: str = "lucid_induction") -> dict[str, Any]:
+    def start_dream_session(
+        self, protocol: str = "lucid_induction", owner: str | None = None
+    ) -> dict[str, Any]:
         sid = uuid.uuid4().hex[:16]
         freq_map = {
             "lucid_induction": 6.3,
@@ -185,11 +207,11 @@ class ORMSleepEngine(PersistentEngineMixin):
             "dream_report": "",
             "ended_at": None,
         }
-        self._store("dream_session", sid, data)
+        self._store("dream_session", sid, data, user_id=owner)
         return data
 
-    def send_lucidity_cue(self, session_id: str) -> dict[str, Any] | None:
-        s = self._load("dream_session", session_id)
+    def send_lucidity_cue(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        s = self._load_session("dream_session", session_id, owner)
         if not s:
             return None
         s["lucidity_cues_sent"] = s.get("lucidity_cues_sent", 0) + 1
@@ -200,8 +222,10 @@ class ORMSleepEngine(PersistentEngineMixin):
             "frequency": s["target_frequency"],
         }
 
-    def stop_dream_session(self, session_id: str, dream_report: str = "") -> dict[str, Any] | None:
-        s = self._load("dream_session", session_id)
+    def stop_dream_session(
+        self, session_id: str, dream_report: str = "", owner: str | None = None
+    ) -> dict[str, Any] | None:
+        s = self._load_session("dream_session", session_id, owner)
         if not s:
             return None
         s["ended_at"] = datetime.now(UTC).isoformat()
@@ -209,5 +233,7 @@ class ORMSleepEngine(PersistentEngineMixin):
         self._store("dream_session", session_id, s)
         return s
 
-    def list_dream_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        return self._list_entities("dream_session", limit=limit)
+    def list_dream_sessions(
+        self, limit: int = 20, owner: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self._list_entities("dream_session", user_id=owner, limit=limit)

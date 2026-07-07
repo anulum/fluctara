@@ -117,10 +117,23 @@ class MobileEngine:
         self._user_devices.setdefault(user_id, []).append(reg.device_id)
         return reg
 
-    def update_push_token(self, device_id: str, push_token: str) -> dict[str, Any]:
+    def _owned_device(self, device_id: str, owner: str | None) -> DeviceRegistration:
+        """Return a device, enforcing ownership when ``owner`` is supplied.
+
+        A device belonging to another user raises the same ``Device … not
+        found`` a missing id raises, so a foreign device is indistinguishable
+        from a non-existent one (no cross-user token write, sync-queue read, or
+        existence oracle). ``owner=None`` keeps the unscoped legacy path.
+        """
         dev = self._devices.get(device_id)
-        if dev is None:
+        if dev is None or (owner is not None and dev.user_id != owner):
             raise ValueError(f"Device {device_id} not found")
+        return dev
+
+    def update_push_token(
+        self, device_id: str, push_token: str, owner: str | None = None
+    ) -> dict[str, Any]:
+        dev = self._owned_device(device_id, owner)
         dev.push_token = push_token
         dev.last_active = datetime.now(UTC).isoformat()
         return {"device_id": device_id, "updated": True}
@@ -136,9 +149,9 @@ class MobileEngine:
         resource_type: str,
         resource_id: str,
         payload: dict[str, Any] | None = None,
+        owner: str | None = None,
     ) -> OfflineQueueItem:
-        if device_id not in self._devices:
-            raise ValueError(f"Device {device_id} not found")
+        self._owned_device(device_id, owner)
         valid_actions = {"create", "update", "delete"}
         if action not in valid_actions:
             raise ValueError(f"action must be one of {valid_actions}")
@@ -155,8 +168,10 @@ class MobileEngine:
         return item
 
     def process_sync_batch(
-        self, device_id: str, items: list[dict[str, Any]]
+        self, device_id: str, items: list[dict[str, Any]], owner: str | None = None
     ) -> list[dict[str, Any]]:
+        if owner is not None:
+            self._owned_device(device_id, owner)
         results = []
         existing_ids = {i.resource_id for i in self._queue.get(device_id, [])}
         for raw in items:
@@ -173,7 +188,9 @@ class MobileEngine:
             )
         return results
 
-    def get_sync_status(self, device_id: str) -> dict[str, Any]:
+    def get_sync_status(self, device_id: str, owner: str | None = None) -> dict[str, Any]:
+        if owner is not None:
+            self._owned_device(device_id, owner)
         queue = self._queue.get(device_id, [])
         pending = [i for i in queue if i.sync_status == SyncStatus.PENDING]
         last = max((i.created_at for i in queue), default=None)

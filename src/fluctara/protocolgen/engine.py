@@ -220,9 +220,18 @@ class ProtocolGenEngine:
         self._blueprints[bid] = bp
         return bp
 
-    def get_blueprint(self, blueprint_id: str) -> dict[str, Any] | None:
+    def get_blueprint(self, blueprint_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        """Return a blueprint, scoped to ``owner`` when supplied.
+
+        A blueprint owned by another user folds into the same ``None`` a missing
+        id returns, so a foreign caller cannot read another tenant's blueprint
+        nor tell it apart from a non-existent one. ``owner=None`` keeps the
+        unscoped legacy path (direct/unit callers).
+        """
         bp = self._blueprints.get(blueprint_id)
-        return asdict(bp) if bp else None
+        if bp is None or (owner is not None and bp.user_id != owner):
+            return None
+        return asdict(bp)
 
     def list_blueprints(self, user_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         items = list(self._blueprints.values())
@@ -231,9 +240,17 @@ class ProtocolGenEngine:
         items.sort(key=lambda b: b.created_at, reverse=True)
         return [asdict(b) for b in items[:limit]]
 
-    def update_status(self, blueprint_id: str, status: str) -> dict[str, Any] | None:
+    def update_status(
+        self, blueprint_id: str, status: str, owner: str | None = None
+    ) -> dict[str, Any] | None:
+        """Set a blueprint's status, mutation-scoped to ``owner`` when supplied.
+
+        A foreign owner folds into the same ``None`` a missing id returns, so no
+        tenant can mutate another's blueprint. ``owner=None`` keeps the unscoped
+        legacy path.
+        """
         bp = self._blueprints.get(blueprint_id)
-        if not bp:
+        if bp is None or (owner is not None and bp.user_id != owner):
             return None
         bp.status = status
         return asdict(bp)
@@ -276,8 +293,14 @@ class ProtocolGenEngine:
         evs_score: float | None = None,
         duration_actual: int = 0,
         notes: str = "",
+        owner: str | None = None,
     ) -> OutcomeRecord:
+        # Scope the blueprint lookup to ``owner`` so recording an outcome against
+        # another tenant's blueprint id cannot read back its goal (nor probe its
+        # existence): a foreign id reads as "unknown", exactly like a missing one.
         bp = self._blueprints.get(blueprint_id)
+        if owner is not None and bp is not None and bp.user_id != owner:
+            bp = None
         goal = bp.goal if bp else "unknown"
         oid = uuid.uuid4().hex[:16]
         rec = OutcomeRecord(

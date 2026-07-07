@@ -97,9 +97,13 @@ def register_device(
 
 
 @router.patch("/device/{device_id}/push-token")
-def update_push_token(device_id: str, req: UpdatePushTokenRequest) -> Any:
+def update_push_token(
+    device_id: str,
+    req: UpdatePushTokenRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
-        return _get_inmem().update_push_token(device_id, req.push_token)
+        return _get_inmem().update_push_token(device_id, req.push_token, owner=user_id)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
 
@@ -110,10 +114,18 @@ def get_user_devices(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.post("/sync/queue")
-def queue_sync_action(req: QueueSyncRequest) -> Any:
+def queue_sync_action(
+    req: QueueSyncRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     try:
         item = _get_inmem().queue_sync_action(
-            req.device_id, req.action, req.resource_type, req.resource_id, req.payload
+            req.device_id,
+            req.action,
+            req.resource_type,
+            req.resource_id,
+            req.payload,
+            owner=user_id,
         )
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
@@ -121,13 +133,26 @@ def queue_sync_action(req: QueueSyncRequest) -> Any:
 
 
 @router.post("/sync/batch")
-def process_sync_batch(req: SyncBatchRequest) -> Any:
-    return {"results": _get_inmem().process_sync_batch(req.device_id, req.items)}
+def process_sync_batch(
+    req: SyncBatchRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    try:
+        results = _get_inmem().process_sync_batch(req.device_id, req.items, owner=user_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from None
+    return {"results": results}
 
 
 @router.get("/sync/status/{device_id}")
-def get_sync_status(device_id: str) -> Any:
-    return _get_inmem().get_sync_status(device_id)
+def get_sync_status(
+    device_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    try:
+        return _get_inmem().get_sync_status(device_id, owner=user_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from None
 
 
 @router.post("/notifications/send")

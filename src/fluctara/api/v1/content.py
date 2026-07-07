@@ -158,9 +158,10 @@ def list_playlists(
 @router.get("/playlists/{playlist_id}")
 def get_playlist(
     playlist_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
-    pl = eng.get_playlist(playlist_id)
+    pl = eng.get_playlist(playlist_id, owner=user_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
     return pl
@@ -170,9 +171,10 @@ def get_playlist(
 def add_to_playlist(
     playlist_id: str,
     content_id: str,
+    user_id: str = Depends(get_current_user_id),
     eng: ORMContentLibrary = Depends(_engine),
 ) -> Any:
-    pl = eng.add_to_playlist(playlist_id, content_id)
+    pl = eng.add_to_playlist(playlist_id, content_id, owner=user_id)
     if not pl:
         raise HTTPException(404, "Playlist not found")
     return pl

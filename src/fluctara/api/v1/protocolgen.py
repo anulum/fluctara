@@ -91,25 +91,35 @@ def list_blueprints(
 
 
 @router.get("/blueprints/{blueprint_id}")
-def get_blueprint(blueprint_id: str) -> Any:
-    bp = _get_inmem().get_blueprint(blueprint_id)
+def get_blueprint(
+    blueprint_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    bp = _get_inmem().get_blueprint(blueprint_id, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return bp
 
 
 @router.patch("/blueprints/{blueprint_id}/status")
-def update_status(blueprint_id: str, status: str) -> Any:
-    bp = _get_inmem().update_status(blueprint_id, status)
+def update_status(
+    blueprint_id: str,
+    status: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
+    bp = _get_inmem().update_status(blueprint_id, status, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return bp
 
 
 @router.get("/blueprints/{blueprint_id}/status")
-def get_blueprint_status(blueprint_id: str) -> Any:
+def get_blueprint_status(
+    blueprint_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> Any:
     """Frontend read alias for blueprint status polling."""
-    bp = _get_inmem().get_blueprint(blueprint_id)
+    bp = _get_inmem().get_blueprint(blueprint_id, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return {"blueprint_id": blueprint_id, "status": bp.get("status", "unknown")}
@@ -147,6 +157,7 @@ def record_outcome(
         req.evs_score,
         req.duration_actual,
         req.notes,
+        owner=user_id,
     )
     return asdict(rec)
 
