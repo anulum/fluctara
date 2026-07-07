@@ -1,0 +1,369 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — 40 Hz Gamma Stimulation Compatibility
+"""In-process 40 Hz gamma (GENUS) stimulation compatibility service backing
+``/api/v2/gamma``.
+
+Exposes presets, a safety/contraindication check, and one live stimulation
+session with pause/resume/stop lifecycle plus a bounded completed-session
+history. One service instance is held per token subject (``_get_gamma_service``)
+so no tenant can read, drive, or overwrite another's session.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from threading import RLock
+from typing import Any
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+from fluctara.api.v1.genus import GENUS_PROTOCOL
+from fluctara.protocols.engine import ClinicalProtocolEngine, GammaConfig
+
+_GAMMA_PRESETS: dict[str, dict[str, Any]] = {
+    "genus_40hz": {
+        "id": "genus_40hz",
+        "name": GENUS_PROTOCOL["name"],
+        "frequency_hz": 40.0,
+        "duration_min": 60,
+        "modality": "audio_visual",
+        "audio_method": "combined",
+        "visual_pattern": "square_flicker",
+        "carrier_frequency": 250.0,
+        "modulation_depth": 0.8,
+        "include_binaural": True,
+        "include_visual": True,
+        "description": GENUS_PROTOCOL["description"],
+        "contraindications": GENUS_PROTOCOL["contraindications"],
+    },
+    "genus_audio_only": {
+        "id": "genus_audio_only",
+        "name": "GENUS Audio-Only",
+        "frequency_hz": 40.0,
+        "duration_min": 45,
+        "modality": "audio_only",
+        "audio_method": "combined",
+        "visual_pattern": None,
+        "carrier_frequency": 220.0,
+        "modulation_depth": 0.7,
+        "include_binaural": True,
+        "include_visual": False,
+        "description": "Audio-dominant 40 Hz gamma stimulation without photic input.",
+        "contraindications": ["severe hearing impairment"],
+    },
+    "genus_gentle_visual": {
+        "id": "genus_gentle_visual",
+        "name": "GENUS Gentle Visual",
+        "frequency_hz": 40.0,
+        "duration_min": 30,
+        "modality": "audio_visual",
+        "audio_method": "binaural",
+        "visual_pattern": "soft_pulse",
+        "carrier_frequency": 180.0,
+        "modulation_depth": 0.6,
+        "include_binaural": True,
+        "include_visual": True,
+        "description": "Shorter, lower-intensity gamma session for cautious onboarding.",
+        "contraindications": GENUS_PROTOCOL["contraindications"],
+    },
+}
+
+_GAMMA_AUDIO_METHODS: tuple[dict[str, str], ...] = (
+    {"id": "binaural", "name": "Binaural Beats"},
+    {"id": "isochronic", "name": "Isochronic Pulses"},
+    {"id": "combined", "name": "Combined Binaural + Isochronic"},
+)
+
+_GAMMA_VISUAL_PATTERNS: tuple[dict[str, str], ...] = (
+    {"id": "square_flicker", "name": "Square Flicker"},
+    {"id": "soft_pulse", "name": "Soft Pulse"},
+    {"id": "mandala", "name": "Mandala Bloom"},
+    {"id": "radial_wave", "name": "Radial Wave"},
+)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class GammaSessionRecord:
+    session_id: str
+    preset_id: str
+    config: dict[str, Any]
+    started_at: datetime
+    paused_at: datetime | None = None
+    paused_total_s: float = 0.0
+    status: str = "active"
+    updates: int = 0
+
+
+class GammaCompatibilityService:
+    def __init__(self) -> None:
+        self._lock = RLock()
+        self._engine = ClinicalProtocolEngine()
+        self._active_session: GammaSessionRecord | None = None
+        self._history: list[dict[str, Any]] = []
+
+    def get_presets(self) -> list[dict[str, Any]]:
+        return [dict(value) for value in _GAMMA_PRESETS.values()]
+
+    def get_preset_config(self, preset_id: str) -> dict[str, Any] | None:
+        preset = _GAMMA_PRESETS.get(preset_id)
+        return dict(preset) if preset else None
+
+    @staticmethod
+    def get_modalities() -> list[dict[str, str]]:
+        return [
+            {"id": "audio_only", "name": "Audio Only"},
+            {"id": "audio_visual", "name": "Audio + Visual"},
+            {"id": "multimodal", "name": "Multimodal"},
+        ]
+
+    @staticmethod
+    def get_audio_methods() -> list[dict[str, str]]:
+        return [dict(item) for item in _GAMMA_AUDIO_METHODS]
+
+    @staticmethod
+    def get_visual_patterns() -> list[dict[str, str]]:
+        return [dict(item) for item in _GAMMA_VISUAL_PATTERNS]
+
+    @staticmethod
+    def get_contraindication_list() -> list[str]:
+        contras = GENUS_PROTOCOL.get("contraindications", [])
+        if isinstance(contras, list):
+            return [str(item) for item in contras]
+        return []
+
+    def check_safety(
+        self,
+        preset_id: str | None = None,
+        custom_config: dict[str, Any] | None = None,
+        user_conditions: list[str] | None = None,
+    ) -> dict[str, Any]:
+        config = self._resolve_config(preset_id, custom_config)
+        conditions = {condition.strip().lower() for condition in (user_conditions or [])}
+        contraindications = {item.lower() for item in config.get("contraindications", [])}
+        blocked = sorted(conditions & contraindications)
+
+        warnings: list[str] = []
+        if config.get("include_visual") and blocked:
+            warnings.append(
+                "Visual gamma stimulation is contraindicated for the supplied conditions."
+            )
+        if config.get("duration_min", 60) > 60:
+            warnings.append("Sessions above 60 minutes should be clinically supervised.")
+        if float(config.get("frequency_hz", 40.0)) > 45.0:
+            warnings.append("Frequencies above 45 Hz are outside the GENUS evidence base.")
+
+        return {
+            "safe": not blocked,
+            "blocked_conditions": blocked,
+            "warnings": warnings,
+            "preset_id": config.get("id", preset_id or "custom"),
+            "recommended_max_duration_minutes": 30 if blocked else min(60, config["duration_min"]),
+            "checked_conditions": sorted(conditions),
+        }
+
+    def start_session(
+        self,
+        preset_id: str | None = None,
+        custom_config: dict[str, Any] | None = None,
+        user_conditions: list[str] | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            config = self._resolve_config(preset_id, custom_config)
+            safety = self.check_safety(preset_id, custom_config, user_conditions)
+            if not safety["safe"]:
+                return {
+                    "success": False,
+                    "error": "Gamma session blocked by contraindication check",
+                    "safety": safety,
+                }
+
+            core_session = self._engine.start_session("gamma", config)
+            self._active_session = GammaSessionRecord(
+                session_id=core_session.session_id,
+                preset_id=config["id"],
+                config=config,
+                started_at=_now(),
+            )
+            preview = self._engine.generate_gamma(
+                10.0,
+                GammaConfig(
+                    frequency=float(config["frequency_hz"]),
+                    carrier_frequency=float(config["carrier_frequency"]),
+                    modulation_depth=float(config["modulation_depth"]),
+                    include_binaural=bool(config["include_binaural"]),
+                ),
+            )
+            return {
+                "success": True,
+                "session_id": core_session.session_id,
+                "preset_id": config["id"],
+                "config": config,
+                "preview": preview,
+                "safety": safety,
+            }
+
+    def get_current_state(self) -> dict[str, Any] | None:
+        with self._lock:
+            session = self._active_session
+            if session is None:
+                return None
+            return self._state_payload(session)
+
+    def update_session(self) -> dict[str, Any] | None:
+        with self._lock:
+            session = self._active_session
+            if session is None:
+                return None
+            session.updates += 1
+            return self._state_payload(session)
+
+    def pause_session(self) -> dict[str, Any]:
+        with self._lock:
+            session = self._require_session()
+            if session.status == "paused":
+                return {"success": True, "session_id": session.session_id, "status": "paused"}
+            session.status = "paused"
+            session.paused_at = _now()
+            return {"success": True, "session_id": session.session_id, "status": "paused"}
+
+    def resume_session(self) -> dict[str, Any]:
+        with self._lock:
+            session = self._require_session()
+            if session.status != "paused":
+                return {"success": True, "session_id": session.session_id, "status": session.status}
+            if session.paused_at is not None:
+                session.paused_total_s += (_now() - session.paused_at).total_seconds()
+            session.paused_at = None
+            session.status = "active"
+            return {"success": True, "session_id": session.session_id, "status": "active"}
+
+    def stop_session(self) -> dict[str, Any]:
+        with self._lock:
+            session = self._require_session()
+            if session.paused_at is not None:
+                session.paused_total_s += (_now() - session.paused_at).total_seconds()
+                session.paused_at = None
+            session.status = "completed"
+            self._engine.stop_session(session.session_id)
+            payload = self._state_payload(session)
+            payload.update({"success": True, "status": "completed"})
+            self._history.insert(0, payload)
+            self._history = self._history[:50]
+            self._active_session = None
+            return payload
+
+    def get_visual_frame(self, timestamp: float | None = None) -> dict[str, Any] | None:
+        session = self._active_session
+        if session is None:
+            return None
+        elapsed = timestamp if timestamp is not None else self._elapsed_seconds(session)
+        phase = (elapsed * float(session.config["frequency_hz"])) % 1.0
+        brightness = round(0.5 + 0.5 * math.sin(2 * math.pi * phase), 3)
+        return {
+            "pattern": session.config.get("visual_pattern"),
+            "frequency_hz": session.config["frequency_hz"],
+            "phase": round(phase, 3),
+            "brightness": brightness,
+        }
+
+    def get_audio_parameters(self) -> dict[str, Any] | None:
+        session = self._active_session
+        if session is None:
+            return None
+        return {
+            "carrier_frequency_hz": session.config["carrier_frequency"],
+            "beat_frequency_hz": session.config["frequency_hz"],
+            "audio_method": session.config["audio_method"],
+            "include_binaural": session.config["include_binaural"],
+            "modulation_depth": session.config["modulation_depth"],
+        }
+
+    def get_session_history(self, limit: int = 10) -> list[dict[str, Any]]:
+        return [dict(item) for item in self._history[:limit]]
+
+    def _resolve_config(
+        self, preset_id: str | None, custom_config: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        if preset_id:
+            preset = self.get_preset_config(preset_id)
+            if preset is None:
+                raise HTTPException(status_code=404, detail=f"Preset not found: {preset_id}")
+            return preset
+
+        config = dict(_GAMMA_PRESETS["genus_40hz"])
+        if custom_config:
+            config.update(custom_config)
+        config.setdefault("id", "custom")
+        config.setdefault("name", "Custom Gamma Session")
+        config.setdefault("frequency_hz", 40.0)
+        config.setdefault("duration_min", 60)
+        config.setdefault("audio_method", "combined")
+        config.setdefault("visual_pattern", "square_flicker")
+        config.setdefault("carrier_frequency", 250.0)
+        config.setdefault("modulation_depth", 0.8)
+        config.setdefault("include_binaural", True)
+        config.setdefault("include_visual", True)
+        config.setdefault("contraindications", GENUS_PROTOCOL["contraindications"])
+        return config
+
+    def _require_session(self) -> GammaSessionRecord:
+        if self._active_session is None:
+            raise HTTPException(status_code=400, detail="No active gamma session")
+        return self._active_session
+
+    def _elapsed_seconds(self, session: GammaSessionRecord) -> float:
+        elapsed = (_now() - session.started_at).total_seconds() - session.paused_total_s
+        if session.paused_at is not None:
+            elapsed -= (_now() - session.paused_at).total_seconds()
+        return max(0.0, elapsed)
+
+    def _state_payload(self, session: GammaSessionRecord) -> dict[str, Any]:
+        elapsed = self._elapsed_seconds(session)
+        duration_seconds = float(session.config["duration_min"]) * 60.0
+        progress = min(100.0, (elapsed / duration_seconds) * 100.0) if duration_seconds else 0.0
+        return {
+            "session_id": session.session_id,
+            "preset_id": session.preset_id,
+            "status": session.status,
+            "elapsed_seconds": round(elapsed, 2),
+            "progress_pct": round(progress, 2),
+            "frequency_hz": session.config["frequency_hz"],
+            "include_visual": session.config["include_visual"],
+            "audio_method": session.config["audio_method"],
+            "updates": session.updates,
+            "estimated_remaining_seconds": round(max(0.0, duration_seconds - elapsed), 2),
+        }
+
+
+class GammaSessionStartRequest(BaseModel):
+    preset_id: str | None = Field(default=None, description="Gamma preset identifier")
+    custom_config: dict[str, Any] | None = Field(default=None, description="Custom gamma config")
+    user_conditions: list[str] | None = Field(
+        default=None,
+        description="Safety-relevant conditions",
+    )
+
+
+# One service per token subject; ``owner=None`` keeps a single shared legacy
+# instance so direct/unit callers stay byte-unchanged.
+_gamma_services: dict[str | None, GammaCompatibilityService] = {}
+
+
+def _get_gamma_service(owner: str | None = None) -> GammaCompatibilityService:
+    service = _gamma_services.get(owner)
+    if service is None:
+        service = GammaCompatibilityService()
+        _gamma_services[owner] = service
+    return service

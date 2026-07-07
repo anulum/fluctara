@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.phase6a import (
+from fluctara.api.v1.effectiveness_compat import (
     BaselineRequest,
     EffectivenessCalculateRequest,
     StoredBaseline,
@@ -90,8 +90,14 @@ def calculate_effectiveness(
 
 
 @router.get("/session/{session_id}")
-def get_session_effectiveness(session_id: str) -> dict[str, Any]:
-    score = _get_effectiveness_service().get_session_score(session_id)
+def get_session_effectiveness(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    # A caller only ever reads a score under their own (owner, session_id) key; a
+    # foreign session_id is simply absent from their keyspace and 404s the same
+    # as a missing one (no ownership oracle).
+    score = _get_effectiveness_service().get_session_score(user_id, session_id)
     if score is None:
         from fastapi import HTTPException
 

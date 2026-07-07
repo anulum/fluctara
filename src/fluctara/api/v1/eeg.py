@@ -11,16 +11,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from fluctara.api.v1.phase6a import EEGConnectRequest, EEGSessionStartRequest, _get_eeg_service
+from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.eeg_compat import EEGConnectRequest, EEGSessionStartRequest, _get_eeg_service
 
 router = APIRouter(prefix="/api/v2/eeg", tags=["EEG Integration"])
 
 
 @router.get("/devices")
-def list_eeg_devices() -> dict[str, Any]:
-    service = _get_eeg_service()
+def list_eeg_devices(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    service = _get_eeg_service(user_id)
     return {
         "devices": service.get_available_devices(),
         "connected": service.is_connected(),
@@ -34,8 +35,11 @@ def get_brainwave_bands() -> dict[str, Any]:
 
 
 @router.post("/connect")
-def connect_eeg_device(request: EEGConnectRequest) -> dict[str, Any]:
-    if not _get_eeg_service().connect_device(request.device_type, request.port):
+def connect_eeg_device(
+    request: EEGConnectRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    if not _get_eeg_service(user_id).connect_device(request.device_type, request.port):
         raise HTTPException(status_code=400, detail=f"Invalid device type: {request.device_type}")
     return {
         "success": True,
@@ -45,14 +49,17 @@ def connect_eeg_device(request: EEGConnectRequest) -> dict[str, Any]:
 
 
 @router.post("/disconnect")
-def disconnect_eeg_device() -> dict[str, Any]:
-    _get_eeg_service().disconnect_device()
+def disconnect_eeg_device(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    _get_eeg_service(user_id).disconnect_device()
     return {"success": True, "message": "Device disconnected"}
 
 
 @router.post("/session/start")
-def start_eeg_session(request: EEGSessionStartRequest) -> dict[str, Any]:
-    service = _get_eeg_service()
+def start_eeg_session(
+    request: EEGSessionStartRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    service = _get_eeg_service(user_id)
     if not service.is_connected():
         raise HTTPException(status_code=400, detail="No device connected")
     session_id = service.start_session(request.target_frequency, request.metadata)
@@ -66,8 +73,8 @@ def start_eeg_session(request: EEGSessionStartRequest) -> dict[str, Any]:
 
 
 @router.post("/session/stop")
-def stop_eeg_session() -> dict[str, Any]:
-    session_data = _get_eeg_service().stop_session()
+def stop_eeg_session(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    session_data = _get_eeg_service(user_id).stop_session()
     if session_data is None:
         raise HTTPException(status_code=400, detail="No active session")
     return {
@@ -80,16 +87,16 @@ def stop_eeg_session() -> dict[str, Any]:
 
 
 @router.get("/session/state")
-def get_eeg_state() -> dict[str, Any]:
-    state = _get_eeg_service().get_current_state()
+def get_eeg_state(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    state = _get_eeg_service(user_id).get_current_state()
     if state is None:
         return {"recording": False, "state": None}
     return {"recording": True, "state": state}
 
 
 @router.get("/session/summary")
-def get_eeg_session_summary() -> dict[str, Any]:
-    summary = _get_eeg_service().get_session_summary()
+def get_eeg_session_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    summary = _get_eeg_service(user_id).get_session_summary()
     if summary is None:
         return {"active_session": False, "summary": None}
     return {"active_session": bool(summary["is_active"]), "summary": summary}
