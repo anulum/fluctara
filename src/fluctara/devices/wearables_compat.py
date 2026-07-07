@@ -62,6 +62,23 @@ def _mean(values: list[float]) -> float:
     return sum(values) / len(values)
 
 
+def _numeric_sample_value(value: Any, field: str) -> float:
+    """Coerce one pushed HealthKit sample value to float.
+
+    ``apple_push_data`` accepts a free-form client ``list[dict[str, Any]]``
+    (Pydantic does not coerce the dict values), so a caller can send a
+    non-numeric heart-rate / HRV reading — at the push write site, or a value
+    that the write site skips as falsy (``""``) but the daily-summary read then
+    floats. Raising ``ValueError`` here lets the route answer 400 instead of
+    letting ``float()`` surface a 500. The routes' own valid samples always
+    carry a numeric value, so those paths are unchanged.
+    """
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"sample field '{field}' must be numeric") from exc
+
+
 def _masked_username(username: str) -> str:
     if "@" not in username:
         return f"{username[:2]}***"
@@ -407,16 +424,16 @@ class WearablesCompatibilityService:
             timestamp = sample.get("timestamp")
             if timestamp is None:
                 record["timestamp"] = _iso(_now())
-            bucket.append(record)
             payload: dict[str, Any] = {}
             if data_type in {"heart_rate", "hr"}:
                 value = sample.get("heart_rate") or sample.get("hr_bpm") or sample.get("value")
                 if value is not None:
-                    payload["hr_bpm"] = float(value)
+                    payload["hr_bpm"] = _numeric_sample_value(value, "hr_bpm")
             elif data_type in {"hrv", "rr", "hrv_rr"}:
                 value = sample.get("hr_rr_ms") or sample.get("rr_ms") or sample.get("value")
                 if value is not None:
-                    payload["hr_rr_ms"] = float(value)
+                    payload["hr_rr_ms"] = _numeric_sample_value(value, "hr_rr_ms")
+            bucket.append(record)
             if payload:
                 adapter.ingest(payload)
 
@@ -1362,7 +1379,7 @@ class WearablesCompatibilityService:
                 for field_name in value_fields:
                     value = item.get(field_name)
                     if value is not None:
-                        values.append(float(value))
+                        values.append(_numeric_sample_value(value, field_name))
                         break
         return values
 

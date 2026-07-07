@@ -189,11 +189,14 @@ def push_healthkit_data(
     request: PushDataRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return get_wearables_compat_service().apple_push_data(
-        user_id,
-        request.data_type,
-        request.samples,
-    )
+    try:
+        return get_wearables_compat_service().apple_push_data(
+            user_id,
+            request.data_type,
+            request.samples,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @apple_watch_router.get("/daily-summary")
@@ -201,8 +204,11 @@ def get_daily_summary(
     user_id: str = Depends(get_current_user_id),
     query_date: str | None = Query(None, alias="date"),
 ) -> dict[str, Any]:
-    parsed = date.fromisoformat(query_date) if query_date else date.today()
-    return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
+    try:
+        parsed = date.fromisoformat(query_date) if query_date else date.today()
+        return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @wearable_router.get("/status")

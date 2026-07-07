@@ -10,7 +10,23 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from urllib.parse import parse_qs, urlparse
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.server import create_app
+
+
+@pytest.fixture(scope="module")
+def healthkit_client() -> TestClient:
+    """A client with its own token subject so the singleton wearables service's
+    per-user state does not collide with the shared ``client`` fixture."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('r92_healthkit_user', get_auth_secret())}"
+    return c
 
 
 def test_apple_watch_routes_support_registration_sessions_and_healthkit(client):
@@ -404,3 +420,441 @@ def test_emotibit_and_dexcom_routes_expose_live_and_historical_views(client):
     disconnected = client.post("/api/v2/dexcom/disconnect")
     assert disconnected.status_code == 200
     assert disconnected.json()["status"] == "disconnected"
+
+
+class TestHealthKitPushBadValues:
+    """``healthkit/push`` accepts a free-form client ``list[dict[str, Any]]``;
+    Pydantic does not coerce the dict values, so a caller can send a non-numeric
+    heart-rate / HRV reading. ``apple_push_data`` floats it (WRITE) and
+    ``apple_daily_summary`` floats the stored value (READ) — both must answer
+    400, not 500. The ``float()`` lived in a service helper the route calls, so
+    an own-body route scan missed it (same shape as the R91 CGM readings bug)."""
+
+    PUSH = "/api/v2/apple-watch/healthkit/push"
+    SUMMARY = "/api/v2/apple-watch/daily-summary"
+
+    @pytest.mark.parametrize("bad_value", ["abc", "12x", [1, 2], {"nested": 1}])
+    def test_non_numeric_heart_rate_is_400(
+        self, healthkit_client: TestClient, bad_value: object
+    ) -> None:
+        r = healthkit_client.post(
+            self.PUSH,
+            json={
+                "data_type": "heart_rate",
+                "samples": [{"heart_rate": bad_value, "timestamp": "2099-01-01T10:00:00"}],
+            },
+        )
+        assert r.status_code == 400
+        assert "hr_bpm" in r.json()["detail"]
+        assert "numeric" in r.json()["detail"]
+
+    @pytest.mark.parametrize("bad_value", ["abc", [1], {"x": 1}])
+    def test_non_numeric_hrv_is_400(self, healthkit_client: TestClient, bad_value: object) -> None:
+        r = healthkit_client.post(
+            self.PUSH,
+            json={
+                "data_type": "hrv",
+                "samples": [{"hr_rr_ms": bad_value, "timestamp": "2099-01-01T10:05:00"}],
+            },
+        )
+        assert r.status_code == 400
+        assert "hr_rr_ms" in r.json()["detail"]
+
+    def test_numeric_string_value_is_accepted(self, healthkit_client: TestClient) -> None:
+        # A numeric string still coerces cleanly — only genuinely bad input 400s.
+        r = healthkit_client.post(
+            self.PUSH,
+            json={
+                "data_type": "heart_rate",
+                "samples": [{"heart_rate": "72", "timestamp": "2099-02-02T10:00:00"}],
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["count"] == 1
+        summary = healthkit_client.get(self.SUMMARY, params={"date": "2099-02-02"})
+        assert summary.status_code == 200
+        assert summary.json()["heart_rate_avg"] == 72.0
+
+    def test_falsy_empty_string_surfaces_on_read_as_400(self, healthkit_client: TestClient) -> None:
+        # An empty string is falsy, so the write path's ``or``-chain skips it and
+        # the push succeeds; the daily-summary read then floats "" — must 400,
+        # proving the read site is hardened independently of the write site.
+        push = healthkit_client.post(
+            self.PUSH,
+            json={
+                "data_type": "heart_rate",
+                "samples": [{"heart_rate": "", "timestamp": "2099-03-03T10:00:00"}],
+            },
+        )
+        assert push.status_code == 200
+        summary = healthkit_client.get(self.SUMMARY, params={"date": "2099-03-03"})
+        assert summary.status_code == 400
+        assert "heart_rate" in summary.json()["detail"]
+        assert "numeric" in summary.json()["detail"]
+
+    def test_non_hr_data_type_tolerates_any_value(self, healthkit_client: TestClient) -> None:
+        # A non-heart-rate/HRV data_type is never floated at write or read, so a
+        # non-numeric value is simply stored — the push still succeeds.
+        r = healthkit_client.post(
+            self.PUSH,
+            json={
+                "data_type": "steps",
+                "samples": [{"value": "not-a-number", "timestamp": "2099-04-04T10:00:00"}],
+            },
+        )
+        assert r.status_code == 200
+
+
+class TestDailySummaryBadDate:
+    """``daily-summary``'s optional ``date`` query is parsed with
+    ``date.fromisoformat`` — a malformed value must be 400, not 500."""
+
+    SUMMARY = "/api/v2/apple-watch/daily-summary"
+
+    @pytest.mark.parametrize("bad_date", ["not-a-date", "2026-13-99", "2026/01/01", "01-01-2026"])
+    def test_malformed_date_is_400(self, healthkit_client: TestClient, bad_date: str) -> None:
+        r = healthkit_client.get(self.SUMMARY, params={"date": bad_date})
+        assert r.status_code == 400
+
+    def test_empty_date_defaults_to_today(self, healthkit_client: TestClient) -> None:
+        # An empty string is falsy → falls back to date.today() → 200.
+        r = healthkit_client.get(self.SUMMARY, params={"date": ""})
+        assert r.status_code == 200
+
+    def test_no_date_defaults_to_today(self, healthkit_client: TestClient) -> None:
+        r = healthkit_client.get(self.SUMMARY)
+        assert r.status_code == 200
+        assert r.json()["date"] == date.today().isoformat()
+
+
+class TestNumericSampleValue:
+    """Direct branch coverage of the ``_numeric_sample_value`` coercer."""
+
+    def test_valid_numeric_string(self) -> None:
+        from fluctara.devices.wearables_compat import _numeric_sample_value
+
+        assert _numeric_sample_value("88", "hr_bpm") == 88.0
+
+    def test_valid_number(self) -> None:
+        from fluctara.devices.wearables_compat import _numeric_sample_value
+
+        assert _numeric_sample_value(72, "hr_bpm") == 72.0
+
+    @pytest.mark.parametrize("bad", ["abc", None, [1], {"x": 1}])
+    def test_bad_value_raises_valueerror(self, bad: object) -> None:
+        from fluctara.devices.wearables_compat import _numeric_sample_value
+
+        with pytest.raises(ValueError, match="must be numeric"):
+            _numeric_sample_value(bad, "hr_bpm")
+
+
+@pytest.fixture(scope="module")
+def unconnected_client() -> TestClient:
+    """A client whose token subject never connects any provider, so every
+    data route surfaces its ``not connected`` / unsupported-provider
+    ``ValueError`` — exercising each route's ``except ValueError`` translation
+    and the service's guard raises."""
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('r92_unconnected_user', get_auth_secret())}"
+    return c
+
+
+class TestWearableUnconnectedErrorPaths:
+    """For a fresh (unconnected) caller, each data/connect route raises a
+    ``ValueError`` in the service that the route must translate to a clean 4xx
+    (400 for not-connected / unsupported, 404 for an unknown Terra id) rather
+    than a 500."""
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/api/v2/wearables/stress",
+            "/api/v2/wearables/strain",
+            "/api/v2/huawei/heart-rate",
+            "/api/v2/huawei/hrv",
+            "/api/v2/huawei/stress",
+            "/api/v2/huawei/spo2",
+            "/api/v2/huawei/sleep",
+            "/api/v2/huawei/activity",
+            "/api/v2/huawei/workouts",
+            "/api/v2/huawei/daily-summary",
+            "/api/v2/emotibit/snapshot",
+            "/api/v2/emotibit/snapshots",
+            "/api/v2/emotibit/ppg",
+            "/api/v2/emotibit/eda",
+            "/api/v2/emotibit/heart-rate",
+            "/api/v2/emotibit/stress",
+            "/api/v2/dexcom/current",
+            "/api/v2/dexcom/readings",
+        ],
+    )
+    def test_unconnected_get_is_400(self, unconnected_client: TestClient, url: str) -> None:
+        r = unconnected_client.get(url)
+        assert r.status_code == 400
+
+    def test_unsupported_wearable_provider_auth_url_is_400(
+        self, unconnected_client: TestClient
+    ) -> None:
+        r = unconnected_client.get(
+            "/api/v2/wearables/auth-url",
+            params={"provider": "bogus", "redirect_uri": "https://example.com/cb"},
+        )
+        assert r.status_code == 400
+
+    @pytest.mark.parametrize(
+        ("url", "body"),
+        [
+            ("/api/v2/wearables/connect-simulated", {"provider": "bogus"}),
+            (
+                "/api/v2/wearables/auth/callback",
+                {"provider": "garmin", "code": "x", "redirect_uri": "y", "state": "bad-state"},
+            ),
+            ("/api/v2/terra/connect/widget", {"providers": ["BOGUS_PROVIDER"]}),
+            ("/api/v2/terra/connect/simulated", {"provider": "BOGUS_PROVIDER"}),
+        ],
+    )
+    def test_unconnected_post_is_400(
+        self, unconnected_client: TestClient, url: str, body: dict[str, object]
+    ) -> None:
+        r = unconnected_client.post(url, json=body)
+        assert r.status_code == 400
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/api/v2/emotibit/stream/start",
+            "/api/v2/emotibit/stream/stop",
+            "/api/v2/dexcom/polling/stop",
+        ],
+    )
+    def test_unconnected_post_no_body_is_400(
+        self, unconnected_client: TestClient, url: str
+    ) -> None:
+        r = unconnected_client.post(url)
+        assert r.status_code == 400
+
+    def test_unknown_terra_user_disconnect_is_404(self, unconnected_client: TestClient) -> None:
+        r = unconnected_client.delete("/api/v2/terra/users/nonexistent_terra_id")
+        assert r.status_code == 404
+
+
+@pytest.fixture(scope="module")
+def make_client():
+    """Factory for clients with distinct token subjects. The wearables service
+    is a process singleton keyed by the token subject, so a fresh subject gives
+    a scenario its own isolated per-user state."""
+
+    def _make(subject: str) -> TestClient:
+        c = TestClient(create_app())
+        c.headers["Authorization"] = f"Bearer {create_token(subject, get_auth_secret())}"
+        return c
+
+    return _make
+
+
+class TestAppleWatchConnectedPaths:
+    def test_connect_simulated_without_prior_device_registers_one(self, make_client) -> None:
+        c = make_client("r92_apple_cs")
+        r = c.post("/api/v2/apple-watch/connect-simulated")
+        assert r.status_code == 200
+        assert r.json()["connected"] is True
+        assert r.json()["simulated"] is True
+
+    def test_start_session_unknown_device_is_404(self, make_client) -> None:
+        c = make_client("r92_apple_nodev")
+        r = c.post(
+            "/api/v2/apple-watch/session/start",
+            json={"device_id": "ghost_device", "workout_type": "meditation"},
+        )
+        assert r.status_code == 404
+
+    def test_healthkit_sync_reports_sample_counts(self, make_client) -> None:
+        c = make_client("r92_apple_sync")
+        c.post(
+            "/api/v2/apple-watch/healthkit/push",
+            json={
+                "data_type": "heart_rate",
+                "samples": [{"heart_rate": 61, "timestamp": "2099-05-05T10:00:00"}],
+            },
+        )
+        r = c.post("/api/v2/apple-watch/healthkit/sync", json={"days_back": 7})
+        assert r.status_code == 200
+        assert r.json()["status"] == "sync_requested"
+        assert r.json()["heart_rate_samples"] == 1
+
+    def test_push_sample_without_timestamp_is_stamped(self, make_client) -> None:
+        c = make_client("r92_apple_nots")
+        r = c.post(
+            "/api/v2/apple-watch/healthkit/push",
+            json={"data_type": "heart_rate", "samples": [{"heart_rate": 66}]},
+        )
+        assert r.status_code == 200
+        assert r.json()["count"] == 1
+
+    def test_daily_summary_without_samples_is_invalid(self, make_client) -> None:
+        c = make_client("r92_apple_nosamples")
+        r = c.get("/api/v2/apple-watch/daily-summary", params={"date": "2099-09-09"})
+        assert r.status_code == 200
+        assert r.json()["valid"] is False
+
+
+class TestWearableGracefulEmpty:
+    def test_activity_without_garmin_is_empty(self, make_client) -> None:
+        c = make_client("r92_activity_empty")
+        r = c.get("/api/v2/wearables/activity", params={"days_back": 2})
+        assert r.status_code == 200
+        assert r.json()["count"] == 0
+
+    def test_readiness_without_any_wearable_is_invalid(self, make_client) -> None:
+        c = make_client("r92_readiness_empty")
+        r = c.get("/api/v2/wearables/readiness")
+        assert r.status_code == 200
+        assert r.json()["valid"] is False
+
+
+class TestHuaweiConnectedPaths:
+    def test_oauth_callback_authenticates(self, make_client) -> None:
+        c = make_client("r92_huawei_oauth")
+        r = c.post(
+            "/api/v2/huawei/auth/callback",
+            json={"code": "hwcode12", "redirect_uri": "https://example.com/cb", "state": "s1"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "authenticated"
+
+    def test_workouts_after_connection(self, make_client) -> None:
+        c = make_client("r92_huawei_workouts")
+        c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
+        r = c.get("/api/v2/huawei/workouts", params={"days_back": 90})
+        assert r.status_code == 200
+        assert "workout_data" in r.json()
+
+    def test_daily_summary_after_connection(self, make_client) -> None:
+        c = make_client("r92_huawei_daily")
+        c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
+        r = c.get("/api/v2/huawei/daily-summary")
+        assert r.status_code == 200
+
+
+class TestTerraWebhook:
+    URL = "/api/v2/terra/webhook"
+
+    def test_empty_payload_is_400(self, client) -> None:
+        r = client.post(self.URL, json={"payload": "   ", "signature": "x"})
+        assert r.status_code == 400
+
+    def test_invalid_json_payload_is_400(self, client) -> None:
+        r = client.post(self.URL, json={"payload": "not-json{", "signature": "x"})
+        assert r.status_code == 400
+
+    def test_auth_event_registers_user(self, make_client) -> None:
+        c = make_client("r92_terra_wh")
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra_wh_1",
+                    "provider": "GARMIN",
+                    "reference_id": "r92_terra_wh",
+                    "scopes": ["activity", "sleep"],
+                },
+            }
+        )
+        r = c.post(self.URL, json={"payload": payload, "signature": "unchecked"})
+        assert r.status_code == 200
+        assert r.json()["event_type"] == "auth"
+
+    def test_update_then_deauth_event(self, make_client) -> None:
+        c = make_client("r92_terra_wh2")
+        base_user = {
+            "user_id": "terra_wh_2",
+            "provider": "OURA",
+            "reference_id": "r92_terra_wh2",
+        }
+        auth = json.dumps({"type": "auth", "user": base_user})
+        c.post(self.URL, json={"payload": auth, "signature": "x"})
+        # A non-auth/non-deauth event for the known user updates its timestamp.
+        update = json.dumps({"type": "data_update", "user": base_user})
+        r_update = c.post(self.URL, json={"payload": update, "signature": "x"})
+        assert r_update.status_code == 200
+        deauth = json.dumps({"type": "deauth", "user": base_user})
+        r_deauth = c.post(self.URL, json={"payload": deauth, "signature": "x"})
+        assert r_deauth.status_code == 200
+        assert r_deauth.json()["event_type"] == "deauth"
+
+
+class TestWearablesBranchMopUp:
+    """Cover the remaining single-provider / optional-field / cached-read
+    branches that the connected happy paths do not reach."""
+
+    def test_recovery_without_providers_is_empty(self, make_client) -> None:
+        c = make_client("r92_recovery_empty")
+        r = c.get("/api/v2/wearables/recovery", params={"days_back": 2})
+        assert r.status_code == 200
+        assert r.json()["count"] == 0
+
+    def test_sleep_without_providers_is_empty(self, make_client) -> None:
+        c = make_client("r92_sleep_empty")
+        r = c.get("/api/v2/wearables/sleep", params={"days_back": 2})
+        assert r.status_code == 200
+        assert r.json()["count"] == 0
+
+    def test_terra_widget_without_optional_urls(self, make_client) -> None:
+        c = make_client("r92_terra_widget")
+        r = c.post("/api/v2/terra/connect/widget", json={"providers": ["GARMIN"]})
+        assert r.status_code == 200
+        assert "widget_url" in r.json()
+
+    def test_huawei_auth_url_after_connection(self, make_client) -> None:
+        c = make_client("r92_huawei_authurl")
+        c.post("/api/v2/huawei/connect-simulated", json={"device_type": "watch_gt4"})
+        r = c.get("/api/v2/huawei/auth-url", params={"redirect_uri": "https://example.com/cb"})
+        assert r.status_code == 200
+
+    def test_push_hrv_without_value_is_stored(self, make_client) -> None:
+        c = make_client("r92_hrv_noval")
+        r = c.post(
+            "/api/v2/apple-watch/healthkit/push",
+            json={"data_type": "hrv", "samples": [{"timestamp": "2099-06-06T10:00:00"}]},
+        )
+        assert r.status_code == 200
+        assert r.json()["count"] == 1
+
+    def test_daily_summary_with_valueless_sample(self, make_client) -> None:
+        c = make_client("r92_apple_novalue")
+        c.post(
+            "/api/v2/apple-watch/healthkit/push",
+            json={
+                "data_type": "heart_rate",
+                "samples": [{"timestamp": "2099-07-07T10:00:00", "note": "no numeric field"}],
+            },
+        )
+        r = c.get("/api/v2/apple-watch/daily-summary", params={"date": "2099-07-07"})
+        assert r.status_code == 200
+        assert r.json()["valid"] is False
+
+    def test_webhook_bad_signature_is_400(
+        self, make_client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", "topsecret")
+        c = make_client("r92_terra_sig")
+        payload = json.dumps({"type": "auth", "user": {"user_id": "sig_user"}})
+        r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "wrong-sig"})
+        assert r.status_code == 400
+
+    def test_webhook_without_user_id(self, make_client) -> None:
+        c = make_client("r92_terra_nouser")
+        payload = json.dumps({"type": "ping"})
+        r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "x"})
+        assert r.status_code == 200
+
+    def test_emotibit_snapshot_returns_cached_when_not_streaming(self, make_client) -> None:
+        c = make_client("r92_emotibit_cache")
+        c.post("/api/v2/emotibit/connect/simulated")
+        first = c.get("/api/v2/emotibit/snapshot")
+        assert first.status_code == 200
+        # Not streaming + a snapshot already present → the read returns the cached
+        # snapshot rather than regenerating one.
+        second = c.get("/api/v2/emotibit/snapshot")
+        assert second.status_code == 200
+        assert second.json() == first.json()
