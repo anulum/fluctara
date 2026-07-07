@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -205,7 +205,7 @@ async def list_research_presets() -> Any:
 async def get_research_preset(preset_id: str) -> Any:
     p = EVIDENCE_PRESETS.get(preset_id)
     if p is None:
-        return {"detail": "Not found"}, 404
+        raise HTTPException(status_code=404, detail="Not found")
     return asdict(p)
 
 
@@ -284,7 +284,7 @@ async def get_questionnaire(
 ) -> Any:
     t = mgr.get_template(template_id)
     if t is None:
-        return {"detail": "Not found"}, 404
+        raise HTTPException(status_code=404, detail="Not found")
     return {
         "id": t.id,
         "name": t.name,

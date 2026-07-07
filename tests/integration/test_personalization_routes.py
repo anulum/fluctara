@@ -160,6 +160,26 @@ def test_research_presets_list() -> None:
     assert "sleep_induction" in data
 
 
+def test_research_preset_by_id_found() -> None:
+    client = _fresh_client()
+    resp = client.get("/api/v1/personalization/research-presets/sleep_induction")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert isinstance(data, dict)
+    # The serialised preset carries its evidence parameters, not a status tuple.
+    assert {"name", "beat_hz", "carrier_hz"} <= data.keys()
+
+
+def test_research_preset_by_id_missing_returns_404() -> None:
+    # Regression: a missing preset must be a real 404 with the standard
+    # {"detail": ...} object — not an HTTP 200 carrying a (dict, 404) tuple
+    # serialised as a JSON array.
+    client = _fresh_client()
+    resp = client.get("/api/v1/personalization/research-presets/does-not-exist")
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "Not found"}
+
+
 def test_validate_params() -> None:
     client = _fresh_client()
     resp = client.post(
@@ -194,6 +214,29 @@ def test_questionnaire_templates() -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert len(data) == 2
+
+
+def test_questionnaire_by_id_found() -> None:
+    client = _fresh_client()
+    listing = client.get("/api/v1/personalization/questionnaires")
+    assert listing.status_code == 200
+    template_id = listing.json()[0]["id"]
+    resp = client.get(f"/api/v1/personalization/questionnaires/{template_id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert isinstance(body, dict)
+    assert body["id"] == template_id
+    assert "questions" in body
+
+
+def test_questionnaire_by_id_missing_returns_404() -> None:
+    # Regression: a missing questionnaire template must be a real 404 with the
+    # standard {"detail": ...} object — not an HTTP 200 carrying a (dict, 404)
+    # tuple serialised as a JSON array.
+    client = _fresh_client()
+    resp = client.get("/api/v1/personalization/questionnaires/does-not-exist")
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "Not found"}
 
 
 def test_questionnaire_submit_and_retrieve() -> None:
