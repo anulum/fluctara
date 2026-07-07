@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 import time
 import uuid
+import zlib
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -151,13 +152,21 @@ class LazarusEngine:
         self._Knm = build_coupling_matrix(self.N_LAYERS)
         self._sessions: dict[str, LazarusSession] = {}
         self._phases: dict[str, npt.NDArray[np.float64]] = {}
-        self._rust_engine: Any = None
-        if _HAS_RUST:
-            self._rust_engine = RustLazarusEngine(seed=42)
+        # Per-owner Rust Kuramoto engines (when the compiled extension is
+        # present). Each owner's session steps its own engine, mirroring the
+        # owner-keyed Python phase vector — a single shared engine would leak
+        # one owner's live phase state into another's loop.
+        self._rust_engines: dict[str, Any] = {}
 
     @staticmethod
     def _key(owner: str | None) -> str:
         return _ANON_OWNER if owner is None else owner
+
+    @staticmethod
+    def _seed_for(key: str) -> int:
+        """A deterministic per-owner seed so each owner's Kuramoto engine starts
+        from its own reproducible phase configuration, independent of the rest."""
+        return zlib.crc32(key.encode()) & 0xFFFFFFFF
 
     @property
     def session(self) -> LazarusSession | None:
@@ -174,12 +183,19 @@ class LazarusEngine:
         self, target: str = "stress_reduction", owner: str | None = None
     ) -> LazarusSession:
         key = self._key(owner)
-        self._phases[key] = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
         session = LazarusSession(
             session_id=uuid.uuid4().hex[:16],
             target=HealingTarget(target),
             started_at=time.monotonic(),
         )
+        if _HAS_RUST:
+            rust = RustLazarusEngine(seed=self._seed_for(key))
+            self._rust_engines[key] = rust
+            # Mirror the engine's initial phases so the per-layer phase readout
+            # in update() stays consistent with the Rust state it now drives.
+            self._phases[key] = np.asarray(rust.phases(), dtype=np.float64)
+        else:
+            self._phases[key] = np.random.uniform(0, 2 * np.pi, self.N_LAYERS)
         self._sessions[key] = session
         return session
 
@@ -191,7 +207,7 @@ class LazarusEngine:
         if session is None:
             return {"error": "no active session"}
 
-        self._evolve_phases(dt, key)
+        self._evolve_phases(dt, key, biometric_coherence)
         phi = self._compute_phi(key)
         session.phi = phi
 
@@ -239,15 +255,21 @@ class LazarusEngine:
         }
         del self._sessions[key]
         self._phases.pop(key, None)
+        self._rust_engines.pop(key, None)
         return summary
 
-    def _evolve_phases(self, dt: float, key: str) -> None:
+    def _evolve_phases(self, dt: float, key: str, biometric_coherence: float) -> None:
         """Kuramoto step: dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n).
 
-        Delegates to Rust when available.
+        Delegates to the owner's Rust engine when available — stepping it and
+        mirroring the advanced phases back so the Python-side per-layer readout
+        stays in sync (``biometric_coherence`` is accepted for parity with the
+        Rust ``step`` signature; neither path uses it in the phase law).
         """
-        if self._rust_engine is not None:
-            # Rust engine handles stepping internally via .step() call
+        rust = self._rust_engines.get(key)
+        if rust is not None:
+            result = rust.step(dt, biometric_coherence)
+            self._phases[key] = np.asarray(result["phases"], dtype=np.float64)
             return
         phases = self._phases[key]
         diff = phases[np.newaxis, :] - phases[:, np.newaxis]
@@ -258,10 +280,11 @@ class LazarusEngine:
     def _compute_phi(self, key: str) -> float:
         """Global coherence order parameter R = |1/N Σ exp(iθ_n)|.
 
-        Delegates to Rust when available.
+        Delegates to the owner's Rust engine when available.
         """
-        if self._rust_engine is not None:
-            return float(self._rust_engine.compute_phi())
+        rust = self._rust_engines.get(key)
+        if rust is not None:
+            return float(rust.compute_phi())
         z = np.mean(np.exp(1j * self._phases[key]))
         return float(np.abs(z))
 

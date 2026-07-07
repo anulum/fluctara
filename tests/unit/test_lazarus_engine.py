@@ -26,16 +26,35 @@ def test_coupling_matrix_is_symmetric_16x16():
 
 
 def test_theurgic_mode_accelerates_healing():
-    # Force full phase synchronisation so Phi crosses the theurgic threshold and
-    # the 1.75x healing acceleration engages (the crown-jewel dynamic).
+    # The 16-layer Kuramoto system converges under its SCPN coupling; drive it
+    # until Phi crosses the theurgic threshold and confirm the 1.75x healing
+    # acceleration engages (the crown-jewel dynamic). Both the Python floor and
+    # the Rust engine reach Phi > 0.99 from random phases within this budget.
     eng = _eng()
     session = eng.create_session(HealingTarget.WOUND_HEALING)
-    eng._phases[eng._key(None)] = np.zeros(16)
-    result = eng.update(0.01, 0.9)
+    result: dict[str, object] = {}
+    for _ in range(3000):
+        result = eng.update(0.01, 0.9)
+        if session.theurgic_mode:
+            break
     assert session.phi >= 0.95
     assert result["theurgic_mode"] is True
     # Beyond the non-theurgic ceiling (1 + 0.8*phi <= 1.8) once the multiplier hits.
     assert session.alpha_heal > 1.8
+
+
+def test_update_advances_phi_toward_synchronisation():
+    # A frozen engine — the Rust-path bug where _evolve_phases never stepped —
+    # would leave Phi pinned at its initial value across every update. Driving
+    # the loop must move Phi up toward coherence, on both the Rust and Python
+    # paths.
+    eng = _eng()
+    session = eng.create_session(HealingTarget.IMMUNE_BOOST)
+    eng.update(0.01, 0.9)
+    phi_early = session.phi
+    for _ in range(500):
+        eng.update(0.01, 0.9)
+    assert session.phi > phi_early
 
 
 def test_create_session():
