@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Engine
-"""Advanced AI & Personalization engine.
+"""Advanced AI & Personalisation engine.
 
 Biorhythm, predictive recommendations, adaptive protocols, AI coaching.
 """
@@ -284,6 +284,23 @@ def _circadian_score(goal: str, hour: int) -> float:
     return 0.6
 
 
+def _numeric_hint(value: Any, field_name: str) -> float:
+    """Coerce a client-supplied adaptation hint to ``float``.
+
+    ``biometrics`` / ``current_state`` are free-form client ``dict[str, Any]``
+    fields (Pydantic does not coerce the dict values), yet the predictive and
+    protocol engines compare individual readings against numeric thresholds
+    (``hrv < 30``, ``stress_level > 7``). A non-numeric reading would make that
+    comparison raise ``TypeError`` and surface as a 500; raising ``ValueError``
+    here lets the route answer 400 instead. Absent keys never reach this — the
+    callers only coerce a value that was actually supplied.
+    """
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"'{field_name}' must be numeric") from exc
+
+
 class BiorhythmCalculator:
     @classmethod
     def calculate(cls, birth_date: date, target_date: date | None = None) -> BiorhythmState:
@@ -332,6 +349,10 @@ class PredictiveEngine:
         hour = datetime.now(UTC).hour
         candidate_goals = goals or list(_GOAL_TEMPLATES.keys())
 
+        # Coerce the one biometric reading we branch on once, up front, so a
+        # non-numeric client value rejects cleanly before any scoring work.
+        hrv = _numeric_hint(biometrics.get("hrv", 50), "hrv") if biometrics else None
+
         scores: dict[str, float] = {}
         for g in candidate_goals:
             base = _circadian_score(g, hour)
@@ -340,10 +361,8 @@ class PredictiveEngine:
                     base += 0.1
                 if g in ("relaxation", "sleep") and biorhythm.composite < -0.2:
                     base += 0.15
-            if biometrics:
-                hrv = biometrics.get("hrv", 50)
-                if hrv < 30 and g in ("relaxation", "coherence"):
-                    base += 0.2
+            if hrv is not None and hrv < 30 and g in ("relaxation", "coherence"):
+                base += 0.2
             scores[g] = base
 
         best_goal = max(scores, key=lambda g: scores[g])
@@ -390,11 +409,11 @@ class AdaptiveProtocolGenerator:
             adaptations.append("reduced modulation depth for low biorhythm day")
 
         if current_state:
-            stress = current_state.get("stress_level", 5)
+            stress = _numeric_hint(current_state.get("stress_level", 5), "stress_level")
             if stress > 7:
                 beat = max(1.0, beat - 2.0)
                 adaptations.append("beat frequency lowered for high-stress state")
-            fatigue = current_state.get("fatigue_level", 5)
+            fatigue = _numeric_hint(current_state.get("fatigue_level", 5), "fatigue_level")
             if fatigue > 7:
                 duration = min(duration + 10, 60)
                 adaptations.append("session duration extended for recovery")

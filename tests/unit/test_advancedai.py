@@ -11,6 +11,8 @@ from __future__ import annotations
 import time
 from datetime import date
 
+import pytest
+
 import fluctara.advancedai.engine as advancedai_module
 from fluctara.advancedai.engine import (
     AdaptiveProtocolGenerator,
@@ -19,6 +21,7 @@ from fluctara.advancedai.engine import (
     BiorhythmState,
     CoachingStyle,
     PredictiveEngine,
+    _numeric_hint,
     _optimal_activities,
     _ultradian_score,
     get_engine,
@@ -269,3 +272,49 @@ class TestAdvancedAIPerformance:
             eng.generate_protocol("focus", current_state={"stress_level": 8})
         elapsed = time.perf_counter() - start
         assert elapsed < 6.0, f"recommend+generate too slow: {elapsed:.3f}s"
+
+
+class TestNumericHintGuard:
+    """A free-form client biometric / state reading is coerced, not trusted.
+
+    ``biometrics`` and ``current_state`` are ``dict[str, Any]`` client fields,
+    so Pydantic leaves the values raw; a non-numeric reading must reject with a
+    ``ValueError`` the route turns into a 400 rather than a ``TypeError`` 500.
+    """
+
+    @pytest.mark.parametrize("good", [88, 88.5, "72", "99.5", True])
+    def test_numeric_hint_accepts_numeric_like(self, good: object) -> None:
+        assert _numeric_hint(good, "hrv") == float(good)
+
+    @pytest.mark.parametrize("bad", ["abc", None, [1, 2], {"x": 1}])
+    def test_numeric_hint_rejects_non_numeric(self, bad: object) -> None:
+        with pytest.raises(ValueError, match="'hrv' must be numeric"):
+            _numeric_hint(bad, "hrv")
+
+    @pytest.mark.parametrize("bad", ["fast", None, [1]])
+    def test_predict_rejects_non_numeric_hrv(self, bad: object) -> None:
+        pe = PredictiveEngine()
+        with pytest.raises(ValueError, match="'hrv' must be numeric"):
+            pe.predict_optimal_session("u1", biometrics={"hrv": bad}, goals=["relaxation"])
+
+    def test_predict_accepts_numeric_string_hrv(self) -> None:
+        pe = PredictiveEngine()
+        rec = pe.predict_optimal_session("u1", biometrics={"hrv": "20"}, goals=["relaxation"])
+        assert "current biometrics" in rec.personalization_factors
+
+    @pytest.mark.parametrize("bad", ["high", None, [1]])
+    def test_generate_rejects_non_numeric_stress(self, bad: object) -> None:
+        gen = AdaptiveProtocolGenerator()
+        with pytest.raises(ValueError, match="'stress_level' must be numeric"):
+            gen.generate("focus", current_state={"stress_level": bad})
+
+    def test_generate_rejects_non_numeric_fatigue(self) -> None:
+        gen = AdaptiveProtocolGenerator()
+        with pytest.raises(ValueError, match="'fatigue_level' must be numeric"):
+            gen.generate("focus", current_state={"fatigue_level": "tired"})
+
+    def test_generate_accepts_numeric_string_state(self) -> None:
+        gen = AdaptiveProtocolGenerator()
+        proto = gen.generate("focus", current_state={"stress_level": "9", "fatigue_level": "8"})
+        assert "beat frequency lowered for high-stress state" in proto.adaptations
+        assert "session duration extended for recovery" in proto.adaptations

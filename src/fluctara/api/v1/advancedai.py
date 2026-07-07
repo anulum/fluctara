@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Advancedai
-"""REST endpoints for Advanced AI & Personalization — ORM-backed."""
+"""REST endpoints for Advanced AI & Personalisation — ORM-backed."""
 
 from __future__ import annotations
 
@@ -120,7 +120,10 @@ def recommend(
 ) -> Any:
     from dataclasses import asdict
 
-    result = _get_inmem().get_recommendation(user_id, req.biometrics, req.goals)
+    try:
+        result = _get_inmem().get_recommendation(user_id, req.biometrics, req.goals)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return asdict(result)
 
 
@@ -131,7 +134,12 @@ def generate_protocol(
 ) -> Any:
     from dataclasses import asdict
 
-    result = _get_inmem().generate_protocol(req.goal, user_id, req.user_profile, req.current_state)
+    try:
+        result = _get_inmem().generate_protocol(
+            req.goal, user_id, req.user_profile, req.current_state
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return asdict(result)
 
 
