@@ -89,6 +89,46 @@ class TestAISession:
         )
         assert r.status_code == 400
 
+    @pytest.mark.parametrize("bad", ["abc", "", "not-a-number", None, [1, 2]])
+    def test_start_non_numeric_protocol_override_is_400_not_500(
+        self, client: TestClient, bad: object
+    ) -> None:
+        # ``initial_protocol`` is typed ``dict[str, Any]``: a client can put a
+        # non-numeric value on a real protocol key, which used to reach
+        # ``float(value)`` unguarded and surface as a 500. It must be a 400.
+        r = client.post(
+            "/api/v3/ai/session/start",
+            json={"user_id": "alice", "goal": "focus", "initial_protocol": {"volume": bad}},
+        )
+        assert r.status_code == 400
+        body = r.json()
+        assert isinstance(body, dict)
+        assert "volume" in body["detail"]
+        assert "numeric" in body["detail"]
+
+    def test_start_non_numeric_on_unknown_key_is_ignored(self, client: TestClient) -> None:
+        # A junk value on a key that is not in the default protocol never reaches
+        # ``float`` (the ``if key in protocol`` guard drops it), so it is a 200.
+        r = client.post(
+            "/api/v3/ai/session/start",
+            json={
+                "user_id": "alice",
+                "goal": "focus",
+                "initial_protocol": {"not_a_real_key": "abc"},
+            },
+        )
+        assert r.status_code == 200
+        assert "not_a_real_key" not in r.json()["initial_protocol"]
+
+    def test_start_numeric_string_override_is_coerced(self, client: TestClient) -> None:
+        # A numeric *string* is still a valid float and is accepted (200).
+        r = client.post(
+            "/api/v3/ai/session/start",
+            json={"user_id": "alice", "goal": "focus", "initial_protocol": {"volume": "0.42"}},
+        )
+        assert r.status_code == 200
+        assert r.json()["initial_protocol"]["volume"] == 0.42
+
     def test_update_session(self, client: TestClient) -> None:
         start = client.post(
             "/api/v3/ai/session/start",

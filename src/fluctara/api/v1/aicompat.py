@@ -287,7 +287,10 @@ def start_session(
     if request.initial_protocol:
         for key, value in request.initial_protocol.items():
             if key in protocol:
-                protocol[key] = float(value)
+                try:
+                    protocol[key] = float(value)
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(400, f"initial_protocol[{key!r}] must be numeric") from exc
     bio = request.initial_biometrics or BiometricInput.model_construct()
     _ensure_profile(user_id)
     entry = {

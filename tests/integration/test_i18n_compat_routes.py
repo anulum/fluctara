@@ -761,6 +761,28 @@ class TestFormatNumber:
         assert body["formatted"].startswith("£")
         assert body["currency_symbol"] == "£"
 
+    @pytest.mark.parametrize("bad", ["inf", "-inf", "nan", "Infinity", "NaN"])
+    def test_format_non_finite_number_is_400_not_500(self, client: TestClient, bad: str) -> None:
+        # A plain float query accepts inf/nan; ``int(inf)`` raises OverflowError
+        # and ``int(nan)`` raises ValueError, which used to surface as a 500.
+        # A non-finite value must be rejected as a 400 before ``int(number)``.
+        r = client.get(
+            "/api/v3/i18n/format/number",
+            params={"number": bad, "language": "en"},
+        )
+        assert r.status_code == 400
+        body = r.json()
+        assert isinstance(body, dict)
+        assert body["detail"] == "number must be a finite value"
+
+    def test_format_negative_number(self, client: TestClient) -> None:
+        # A finite negative value stays a 200 (the guard rejects only non-finite).
+        body = client.get(
+            "/api/v3/i18n/format/number",
+            params={"number": -1234.5, "language": "en"},
+        ).json()
+        assert body["formatted"] == "-1,234.50"
+
     def test_format_unsupported_language_400(self, client: TestClient) -> None:
         r = client.get(
             "/api/v3/i18n/format/number",

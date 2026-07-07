@@ -45,6 +45,7 @@ locale preferences, and locale-aware formatting.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -1128,6 +1129,11 @@ def format_number(
     language: str = Query("en"),
     currency: bool = Query(False),
 ) -> dict[str, Any]:
+    # A plain float query accepts inf/nan; int(inf) raises OverflowError and
+    # int(nan) raises ValueError, so reject a non-finite value as a 400 rather
+    # than letting it surface as an unhandled 500.
+    if not math.isfinite(number):
+        raise HTTPException(400, "number must be a finite value")
     with _LOCK:
         lang_config = _languages.get(language)
     if lang_config is None:

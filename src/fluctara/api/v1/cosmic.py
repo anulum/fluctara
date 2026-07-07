@@ -9,10 +9,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 from fluctara.cosmic.astrology import AstrologyEngine
 from fluctara.cosmic.catalogue import CosmicBodyType, CosmicCatalogue, get_catalogue
@@ -45,6 +48,24 @@ def _lazy_astro() -> AstrologyEngine:
     if _astro is None:
         _astro = AstrologyEngine()
     return _astro
+
+
+def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
+    """Build a birth/transit ``datetime``, answering 400 on an impossible moment.
+
+    The request bounds hold ``month`` in 1–12 and ``day`` in 1–31, but they
+    cannot reject a day that does not exist in that month (31 February) nor an
+    out-of-range or non-finite ``hour``. ``datetime`` raises ``ValueError`` for
+    a bad calendar date and either ``ValueError`` or ``OverflowError`` when the
+    coerced hour is out of range or non-finite — all of which must surface as a
+    400, never an unhandled 500.
+    """
+    from datetime import datetime
+
+    try:
+        return datetime(year, month, day, int(hour), int((hour % 1) * 60))
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid date/time: {exc}") from exc
 
 
 class ChartRequest(BaseModel):
@@ -119,9 +140,7 @@ def calculate_chart(req: ChartRequest) -> Any:
     Accepts ``whole_sign``, ``equal`` or ``placidus``; the response echoes the
     house system used and carries the experimental-use disclaimer.
     """
-    from datetime import datetime
-
-    dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
+    dt = _birth_moment(req.year, req.month, req.day, req.hour)
     chart = _lazy_astro().calculate_chart(
         dt, req.latitude, req.longitude, house_system=req.house_system
     )
@@ -145,11 +164,9 @@ def calculate_chart_for_frontend() -> Any:
 @router.post("/arabic-parts")
 def arabic_parts(req: ChartRequest) -> Any:
     """Arabic Parts (Lots) for a birth chart, with day/night sect applied."""
-    from datetime import datetime
-
     from fluctara.cosmic.arabic_parts import compute_all_parts
 
-    dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
+    dt = _birth_moment(req.year, req.month, req.day, req.hour)
     chart = _lazy_astro().calculate_chart(dt, req.latitude, req.longitude)
     parts = compute_all_parts(chart.ascendant, chart.positions, chart.houses)
     return {
@@ -173,18 +190,12 @@ def arabic_parts(req: ChartRequest) -> Any:
 @router.post("/transits")
 def transits(req: TransitRequest) -> Any:
     """Active aspects from transiting planets to the natal chart on a given date."""
-    from datetime import datetime
-
     from fluctara.cosmic.astrology import all_positions
     from fluctara.cosmic.transits import compute_transits
 
-    natal_dt = datetime(req.year, req.month, req.day, int(req.hour), int((req.hour % 1) * 60))
-    transit_dt = datetime(
-        req.transit_year,
-        req.transit_month,
-        req.transit_day,
-        int(req.transit_hour),
-        int((req.transit_hour % 1) * 60),
+    natal_dt = _birth_moment(req.year, req.month, req.day, req.hour)
+    transit_dt = _birth_moment(
+        req.transit_year, req.transit_month, req.transit_day, req.transit_hour
     )
     natal = all_positions(natal_dt)
     found = compute_transits(natal, transit_dt, req.orb_factor)
