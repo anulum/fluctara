@@ -13,8 +13,37 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1 import temporal as temporal_mod
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+
+class _FakeTemporalEngine:
+    """Deterministic stand-in for ``TemporalEngine`` so the per-user analysis
+    routes (patterns / rhythms / optimal / forecast) can exercise every branch
+    without crafting real signals that happen to yield cycles or a trend."""
+
+    def __init__(
+        self,
+        buffers: dict[str, object],
+        *,
+        cycles: list[dict[str, float]] | None = None,
+        trend: dict[str, object] | None = None,
+        prediction: dict[str, object] | None = None,
+    ) -> None:
+        self._buffers = buffers
+        self._cycles = cycles if cycles is not None else []
+        self._trend = trend if trend is not None else {"direction": "stable"}
+        self._prediction = prediction if prediction is not None else {}
+
+    def detect_cycles(self, channel, min_freq=0.001, max_freq=1.0):
+        return list(self._cycles)
+
+    def detect_trend(self, channel):
+        return dict(self._trend)
+
+    def predict(self, channel, horizon_s, n_points):
+        return dict(self._prediction)
 
 
 @pytest.fixture(scope="module")
@@ -397,6 +426,44 @@ class TestTemporalRoutes:
     def test_events_near(self, client):
         r = client.get("/api/v1/temporal/events/near?date=2024-01-15")
         assert r.status_code == 200
+        assert "events" in r.json()
+
+    def test_events_near_malformed_date_is_400_not_500(self, client):
+        # A malformed ``date`` used to reach ``datetime.fromisoformat`` unguarded
+        # and surface as a 500. It must now be a clean 400 with a detail object
+        # (never a two-element array, never a 500) across several bad shapes.
+        for bad in ("not-a-date", "2026-13-99", "2026-06-31", "29-06-2026", ""):
+            r = client.get("/api/v1/temporal/events/near", params={"date": bad})
+            assert r.status_code == 400, (bad, r.status_code)
+            body = r.json()
+            assert isinstance(body, dict), (bad, body)
+            assert body == {"detail": "Invalid date; expected ISO-8601"}, (bad, body)
+
+    def test_events_near_accepts_full_iso_datetime(self, client):
+        # The guard must not reject a legitimate ISO-8601 datetime (with time).
+        r = client.get(
+            "/api/v1/temporal/events/near",
+            params={"date": "2024-01-15T09:30:00"},
+        )
+        assert r.status_code == 200
+        assert "events" in r.json()
+
+    def test_cycles_uningested_channel_is_empty_not_error(self, client):
+        # A ``{channel}`` never ingested is a valid read of the shared namespace:
+        # graceful empty analysis, not a 404/500.
+        r = client.get("/api/v1/temporal/cycles/never_ingested_r88")
+        assert r.status_code == 200
+        assert r.json() == {"cycles": []}
+
+    def test_match_templates_uningested_channel_is_empty(self, client):
+        r = client.get("/api/v1/temporal/templates/match/never_ingested_r88")
+        assert r.status_code == 200
+        assert r.json() == {"matches": []}
+
+    def test_trend_uningested_channel_is_stable(self, client):
+        r = client.get("/api/v1/temporal/trend/never_ingested_r88")
+        assert r.status_code == 200
+        assert r.json()["direction"] == "stable"
 
     def test_patterns(self, client):
         r = client.get("/api/v1/temporal/patterns")
@@ -413,6 +480,76 @@ class TestTemporalRoutes:
     def test_forecast(self, client):
         r = client.get("/api/v1/temporal/forecast")
         assert r.status_code == 200
+
+
+class TestTemporalAnalysisBranches:
+    """Deterministic coverage of the per-user analysis branches via a fake
+    engine — each route reads the caller from the token and never a client id."""
+
+    def test_patterns_with_detected_cycles(self, client, monkeypatch):
+        fake = _FakeTemporalEngine(
+            {"hrv": object()}, cycles=[{"period_s": 3600.0, "amplitude": 1.0}]
+        )
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/patterns")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["patterns"] == [
+            {"channel": "hrv", "cycles": [{"period_s": 3600.0, "amplitude": 1.0}]}
+        ]
+
+    def test_rhythms_classifies_circadian_and_ultradian(self, client, monkeypatch):
+        fake = _FakeTemporalEngine(
+            {"hrv": object()},
+            cycles=[
+                {"period_s": 24 * 3600},  # circadian band
+                {"period_s": 2 * 3600},  # ultradian band
+                {"period_s": 30},  # neither → dropped
+            ],
+        )
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/rhythms")
+        assert r.status_code == 200
+        hrv = r.json()["hrv"]
+        assert hrv["circadian"] == [{"period_s": 24 * 3600}]
+        assert hrv["ultradian"] == [{"period_s": 2 * 3600}]
+
+    def test_optimal_rising_trend(self, client, monkeypatch):
+        fake = _FakeTemporalEngine({"hrv": object()}, trend={"direction": "rising"})
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/optimal")
+        assert r.status_code == 200
+        assert r.json()["recommendation"] == "now — rising trend"
+
+    def test_optimal_falling_trend(self, client, monkeypatch):
+        fake = _FakeTemporalEngine({"hrv": object()}, trend={"direction": "falling"})
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/optimal")
+        assert r.status_code == 200
+        assert r.json()["recommendation"] == "wait 2h — falling trend"
+
+    def test_optimal_stable_trend_keeps_default(self, client, monkeypatch):
+        fake = _FakeTemporalEngine({"hrv": object()}, trend={"direction": "stable"})
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/optimal")
+        assert r.status_code == 200
+        assert r.json()["recommendation"] == "anytime"
+
+    def test_forecast_no_channels_returns_empty(self, client, monkeypatch):
+        monkeypatch.setattr(temporal_mod, "_inmem", _FakeTemporalEngine({}))
+        r = client.get("/api/v1/temporal/forecast")
+        assert r.status_code == 200
+        assert r.json() == {"user_id": "test_user", "days": 7, "forecasts": []}
+
+    def test_forecast_with_channel_merges_prediction(self, client, monkeypatch):
+        fake = _FakeTemporalEngine({"hrv": object()}, prediction={"forecasts": [1.0, 2.0, 3.0]})
+        monkeypatch.setattr(temporal_mod, "_inmem", fake)
+        r = client.get("/api/v1/temporal/forecast", params={"days": 3})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["channel"] == "hrv"
+        assert body["days"] == 3
+        assert body["forecasts"] == [1.0, 2.0, 3.0]
 
 
 class TestPrivacyRoutes:

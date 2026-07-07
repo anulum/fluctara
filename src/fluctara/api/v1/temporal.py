@@ -5,7 +5,21 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Temporal
-"""REST endpoints for temporal pattern analysis."""
+"""REST endpoints for temporal pattern analysis.
+
+Authorisation (lead first)
+--------------------------
+Every route runs behind the global ``AuthMiddleware`` (anonymous ⇒ 401). The
+signal surface — ``ingest`` and the ``{channel}`` reads (cycles / trend /
+templates-match), plus ``predict`` / ``correlate`` / ``events/near`` — operates
+on the shared in-memory ``TemporalEngine``: a ``channel`` is a **global,
+un-owned namespace** (any authenticated caller may ingest to a named channel and
+read its analysis), not a per-user resource, so ``/cycles/{channel}`` is not an
+IDOR — there is no ownership model to bypass. The per-user surfaces
+(``patterns`` / ``rhythms`` / ``optimal`` / ``forecast``) bind the caller from
+the bearer token and never read a client-supplied id. ``events/near`` validates
+its ``date`` query and answers a malformed value with a 400, never a 500.
+"""
 
 from __future__ import annotations
 
@@ -13,15 +27,13 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.temporal.engine import TemporalEngine
-    from fluctara.temporal.orm_engine import ORMTemporalEngine
 
 router = APIRouter(prefix="/api/v1/temporal", tags=["temporal"])
 
@@ -36,12 +48,6 @@ def _get_inmem() -> TemporalEngine:
 
         _inmem = TemporalEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMTemporalEngine:
-    from fluctara.temporal.orm_engine import ORMTemporalEngine
-
-    return ORMTemporalEngine(db=db)
 
 
 class IngestRequest(BaseModel):
@@ -104,7 +110,10 @@ def match_templates(channel: str, threshold: float = 0.7) -> Any:
 
 @router.get("/events/near")
 def events_near(date: str, window_days: int = 30) -> Any:
-    dt = datetime.fromisoformat(date)
+    try:
+        dt = datetime.fromisoformat(date)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid date; expected ISO-8601") from exc
     return {"events": _get_inmem().get_events_near(dt, window_days)}
 
 
