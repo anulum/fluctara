@@ -390,6 +390,19 @@ def _interpolate(template: str, variables: dict[str, str] | None) -> str:
     return result
 
 
+def _owned_profile(profile_id: str, user_id: str) -> dict[str, Any]:
+    """Return the caller's own profile, or 404 for a missing OR foreign id.
+
+    Accessibility profiles are private to the user who created them (the create
+    route stamps ``user_id``). Resolving a foreign ``profile_id`` to the same 404
+    a missing one returns keeps ownership from leaking an existence oracle.
+    """
+    profile = _profiles.get(profile_id)
+    if profile is None or profile["user_id"] != user_id:
+        raise HTTPException(404, "Profile not found")
+    return profile
+
+
 def _serialise_profile(profile: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": profile["id"],
@@ -732,11 +745,12 @@ def create_accessibility_profile(
 
 
 @router.get("/accessibility/profiles/{profile_id}")
-def get_accessibility_profile(profile_id: str) -> dict[str, Any]:
+def get_accessibility_profile(
+    profile_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        profile = _profiles.get(profile_id)
-        if profile is None:
-            raise HTTPException(404, "Profile not found")
+        profile = _owned_profile(profile_id, user_id)
         return _serialise_profile(profile)
 
 
@@ -768,23 +782,24 @@ def _apply_profile_updates(
 
 @router.patch("/accessibility/profiles/{profile_id}")
 def update_accessibility_profile(
-    profile_id: str, request: AccessibilityProfileUpdateRequest
+    profile_id: str,
+    request: AccessibilityProfileUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        profile = _profiles.get(profile_id)
-        if profile is None:
-            raise HTTPException(404, "Profile not found")
+        profile = _owned_profile(profile_id, user_id)
         _apply_profile_updates(profile, request)
         profile["last_updated"] = _now_iso()
     return {"id": profile["id"], "message": "Profile updated successfully"}
 
 
 @router.get("/accessibility/profiles/{profile_id}/css")
-def get_accessibility_css(profile_id: str) -> dict[str, Any]:
+def get_accessibility_css(
+    profile_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     with _LOCK:
-        profile = _profiles.get(profile_id)
-        if profile is None:
-            raise HTTPException(404, "Profile not found")
+        profile = _owned_profile(profile_id, user_id)
         rules = [
             f"html {{ font-size: {profile['font_size_scale'] * 100}%; }}",
             f":focus {{ outline-color: {profile['focus_highlight_color']}; }}",
