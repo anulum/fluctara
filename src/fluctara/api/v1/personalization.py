@@ -314,7 +314,11 @@ async def submit_questionnaire(
 
 @router.get("/questionnaires/responses/{session_id}")
 async def get_session_responses(
-    session_id: str, mgr: ORMQuestionnaireManager = Depends(_questionnaire)
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    responses = mgr.list_responses(session_id=session_id)
+    # Scope to the caller's own responses — a foreign session_id filters down to an
+    # empty list (no 404 existence oracle), mirroring list_questionnaire_responses.
+    responses = mgr.list_responses(session_id=session_id, user_id=user_id)
     return [_questionnaire_response_payload(r) for r in responses]

@@ -424,9 +424,13 @@ class QuestionnaireResponseRecord(Base):
 
     id: Mapped[str] = mapped_column(String(16), primary_key=True, default=_gen_id)
     template_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    session_id: Mapped[str | None] = mapped_column(
-        String(16), ForeignKey("ent_sessions.id", ondelete="SET NULL")
-    )
+    # session_id is a soft correlation reference to the client-supplied session
+    # identifier, not an ent_sessions foreign key. No route populates ent_sessions
+    # (live sessions live in the raw `sessions` store), so an FK here could never be
+    # satisfied through the API and only ever raised IntegrityError on submit. Kept
+    # as a plain indexed nullable column, matching the session_id convention used
+    # elsewhere for soft references (e.g. clinical adverse_events).
+    session_id: Mapped[str | None] = mapped_column(String(16))
     user_id: Mapped[str | None] = mapped_column(
         String(16), ForeignKey("users.id", ondelete="SET NULL")
     )

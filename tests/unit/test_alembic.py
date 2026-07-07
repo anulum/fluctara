@@ -98,3 +98,41 @@ def test_generic_store_dedup_migration_keeps_newest_and_adds_unique_index() -> N
     assert len(rows) == 1
     assert "newest" in rows[0][0]
     assert "uq_gs_entity" in indexes
+
+
+def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
+    """The questionnaire migration drops the spurious session_id -> ent_sessions FK.
+
+    session_id becomes a soft correlation reference (no FK), so a submit carrying
+    an id that was never persisted as a session no longer raises IntegrityError.
+    The user_id -> users FK is retained (ensure_orm_user makes it satisfiable).
+    """
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", db_url)
+
+    # One revision before the FK drop: both FKs are present.
+    command.upgrade(cfg, "f6a7b8c9d0e1")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        before = {
+            r[2] for r in conn.execute(text("PRAGMA foreign_key_list(questionnaire_responses)"))
+        }
+    engine.dispose()
+
+    command.upgrade(cfg, "head")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        after = {
+            r[2] for r in conn.execute(text("PRAGMA foreign_key_list(questionnaire_responses)"))
+        }
+        indexes = {r[1] for r in conn.execute(text("PRAGMA index_list(questionnaire_responses)"))}
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+
+    assert before == {"ent_sessions", "users"}
+    assert after == {"users"}  # ent_sessions FK gone, user_id FK retained
+    assert "ix_qr_session" in indexes  # the session_id index survives the rebuild
