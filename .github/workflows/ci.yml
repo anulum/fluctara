@@ -21,7 +21,12 @@ jobs:
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
       - run: pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
-        timeout-minutes: 45
+        # The pure-Python matrix runs the full suite (~10.7k tests) without the
+        # Rust extension, so it lands ~43 min on a normal runner — right at the
+        # old 45 min wall, and it tipped over on a slow 3.12 runner (timed out at
+        # 36 %). 70 min gives headroom for runner variance; per-test --timeout=30
+        # still catches a genuinely hung test. python-with-rust stays fast (25).
+        timeout-minutes: 70
 
   mypy:
     runs-on: ubuntu-latest
