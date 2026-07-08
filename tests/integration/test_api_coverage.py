@@ -3156,21 +3156,8 @@ class TestSSGF:
         assert r5.status_code == 200
 
 
-# ======================================================================
-# CLOSEDLOOP
-# ======================================================================
-
-
-class TestClosedLoop:
-    def test_status(self, client):
-        r = client.get("/api/v1/closedloop/status")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_history(self, client):
-        r = client.get("/api/v1/closedloop/history")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# closedloop: dissolved into the dedicated real-e2e surface
+# tests/integration/test_closedloop_routes.py (compliance audit P0, 2026-07-08).
 
 
 # analytics: dissolved into the dedicated real-e2e surface
