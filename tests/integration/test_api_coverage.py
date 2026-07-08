@@ -3173,24 +3173,5 @@ class TestClosedLoop:
         assert isinstance(r.json(), (dict, list))
 
 
-# ======================================================================
-# ANALYTICS
-# ======================================================================
-
-
-class TestAnalytics:
-    def test_goals(self, client):
-        r = client.post(
-            "/api/v1/analytics/goals",
-            json={"user_id": "au1", "goal_type": "meditation", "target_value": 10},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/analytics/goals")
-        assert r2.status_code == 200
-
-    def test_insights(self, client):
-        r = client.get("/api/v1/analytics/insights")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# analytics: dissolved into the dedicated real-e2e surface
+# tests/integration/test_analytics_routes.py (compliance audit P0, 2026-07-08).
