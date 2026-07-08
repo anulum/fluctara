@@ -157,9 +157,9 @@ class TestXRSessionErrorPaths:
         # empty-analysis branch. Analysis now requires an owned session, so a
         # made-up session id is an indistinguishable 404 (see the authz suite);
         # the empty branch is exercised against a real session the caller owns.
-        sid = client.post(
-            "/api/v3/xr/session/start", json={"environment": "cosmic_drift"}
-        ).json()["session_id"]
+        sid = client.post("/api/v3/xr/session/start", json={"environment": "cosmic_drift"}).json()[
+            "session_id"
+        ]
         r = client.get(f"/api/v3/xr/eye-tracking/{sid}/analysis")
         assert r.status_code == 200
         body = r.json()

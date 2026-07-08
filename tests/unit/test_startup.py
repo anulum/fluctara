@@ -826,13 +826,16 @@ def test_cgmreports_defers_engine() -> None:
 
 
 def test_temporal_route_import_defers_engine_stack() -> None:
+    # temporal.py lazily imports the in-memory TemporalEngine on first ingest;
+    # the ORM engine stack (`_engine` / `fluctara.temporal.orm_engine`) was
+    # removed as dead code (R88, no route wired it), so only the in-memory
+    # engine remains to defer.
     script = (
         "import sys, json; "
-        "targets = ['fluctara.temporal.engine', 'fluctara.temporal.orm_engine']; "
+        "targets = ['fluctara.temporal.engine']; "
         "import fluctara.api.v1.temporal as mod; "
         "before = {name: name in sys.modules for name in targets}; "
         "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
-        "mod._engine(None); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )

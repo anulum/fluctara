@@ -151,9 +151,7 @@ class TestNotFoundAfterAuthorization:
     def test_rerole_of_an_unknown_member_is_404(self, app_clients: dict[str, TestClient]) -> None:
         owner = app_clients["owner"]
         tid = _make_tenant(owner)
-        assert (
-            owner.patch(f"/api/v1/tenants/{tid}/members/nope/role?role=admin").status_code == 404
-        )
+        assert owner.patch(f"/api/v1/tenants/{tid}/members/nope/role?role=admin").status_code == 404
 
     def test_a_stranger_is_blocked_even_when_the_tenant_has_other_members(
         self, app_clients: dict[str, TestClient]
