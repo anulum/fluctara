@@ -32,63 +32,11 @@ def client():
 # tests/integration/test_sync_routes.py (compliance audit P0, 2026-07-08).
 # spaceweather: dissolved into tests/integration/test_spaceweather_routes.py
 # (compliance audit P0 unit 21, 2026-07-09).
-
-
-# ======================================================================
-# CLINICALVALIDATION
-# ======================================================================
-
-
-class TestClinicalValidation:
-    def test_study_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/clinicalvalidation/studies/create",
-            json={
-                "title": "Test Study",
-                "arms": [{"name": "active"}, {"name": "control"}],
-                "primary_endpoints": ["pain_reduction"],
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/clinicalvalidation/studies")
-        assert r2.status_code == 200
-
-    def test_instruments(self, client):
-        r = client.get("/api/v1/clinicalvalidation/instruments")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_statistics(self, client):
-        r = client.post(
-            "/api/v1/clinicalvalidation/statistics/effect-size",
-            json={"group1": [1.0, 2.0, 3.0], "group2": [4.0, 5.0, 6.0]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post(
-            "/api/v1/clinicalvalidation/statistics/t-test",
-            json={"group1": [1.0, 2.0, 3.0], "group2": [4.0, 5.0, 6.0]},
-        )
-        assert r2.status_code == 200
-
-        r3 = client.post(
-            "/api/v1/clinicalvalidation/statistics/sample-size",
-            json={"effect_size": 0.5},
-        )
-        assert r3.status_code == 200
-
-    def test_randomization_methods(self, client):
-        r = client.get("/api/v1/clinicalvalidation/randomization/methods")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_dashboard(self, client):
-        r = client.get("/api/v1/clinicalvalidation/dashboard/overview")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# clinicalvalidation: owner-scoped BOLA guards in
+# tests/integration/test_clinicalvalidation_authz.py; the stateless reference
+# surface (statistics/scoring/randomisation) in
+# tests/integration/test_clinicalvalidation_routes.py (compliance audit P0 unit
+# 23, 2026-07-10).
 
 
 # ======================================================================

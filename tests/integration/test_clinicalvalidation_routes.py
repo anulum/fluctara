@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Clinical Validation Reference-Surface Contract Tests
+"""End-to-end contract tests for the stateless reference surface of
+``/api/v1/clinicalvalidation``.
+
+The owner-scoped study/participant/compliance BOLA guards, the dashboard, and the
+instrument *catalogue* are pinned in ``test_clinicalvalidation_authz.py``; that
+file's docstring defers "the pure statistics/randomisation/instrument helpers" to
+the contract suite — this is it. Drives the real ORM-backed HTTP surface through
+``TestClient`` on an isolated in-memory database (no mocks): the four statistics
+calculators (effect-size, independent + paired t-test, responder-rate,
+sample-size), instrument scoring, the randomisation-method catalogue, and the auth
+contract (non-exempt prefix -> 401 anonymous).
+
+Expected numbers are computed from the real ``StatisticalAnalyzer`` /
+``RandomizationType`` in ``fluctara.clinicalvalidation.engine`` and pinned exactly.
+NOTE (real contract, not a mock): the route ``POST /instruments/score`` runs the
+ORM engine, whose ``score_instrument`` is a degenerate ``sum(responses)`` stub —
+it echoes the id, omits interpretation/mcid/score_range, and does not validate the
+instrument id (unlike the richer in-memory ``InstrumentLibrary.score``). The tests
+pin that real, degraded behaviour; the divergence is logged as a finding.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/clinicalvalidation"
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
+
+
+@pytest.fixture
+def app() -> FastAPI:
+    return _app
+
+
+def _as(user_id: str = "cv-user") -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+class TestEffectSize:
+    def test_identical_groups_have_zero_effect(self, app: FastAPI) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/effect-size",
+                json={"group1": [2.0, 4.0, 6.0], "group2": [2.0, 4.0, 6.0]},
+            )
+            .json()
+        )
+        assert body["cohens_d"] == 0.0
+        # The 95% CI is symmetric about a null effect.
+        lo, hi = body["ci_95"]
+        assert lo == -hi
+
+    def test_separated_groups_pin_cohens_d(self, app: FastAPI) -> None:
+        # g1 mean 10, g2 mean 5, pooled sd sqrt(2.5) -> d = 5 / 1.58114 = 3.1623.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/effect-size",
+                json={
+                    "group1": [8.0, 9.0, 10.0, 11.0, 12.0],
+                    "group2": [3.0, 4.0, 5.0, 6.0, 7.0],
+                },
+            )
+            .json()
+        )
+        assert body["cohens_d"] == 3.1623
+        assert set(body) == {"cohens_d", "ci_95"}
+
+
+class TestTTest:
+    def test_independent_default(self, app: FastAPI) -> None:
+        # paired defaults to False -> independent two-sample t-test.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/t-test",
+                json={
+                    "group1": [8.0, 9.0, 10.0, 11.0, 12.0],
+                    "group2": [3.0, 4.0, 5.0, 6.0, 7.0],
+                },
+            )
+            .json()
+        )
+        assert body == {"t_statistic": 5.0, "df": 8, "mean_diff": 5.0}
+
+    def test_paired_branch(self, app: FastAPI) -> None:
+        # diffs [5, 6, 7]: mean 6, sd 1, se 1/sqrt(3) -> t = 6*sqrt(3) = 10.3923.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/t-test",
+                json={
+                    "group1": [10.0, 12.0, 14.0],
+                    "group2": [5.0, 6.0, 7.0],
+                    "paired": True,
+                },
+            )
+            .json()
+        )
+        assert body == {"t_statistic": 10.3923, "mean_diff": 6.0, "df": 2}
+
+
+class TestResponderRate:
+    def test_responders_by_mcid(self, app: FastAPI) -> None:
+        # pre-post drops: 10, 8, 1, 0; two clear the MCID of 5.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/responder-rate",
+                json={
+                    "pre_scores": [20.0, 18.0, 16.0, 14.0],
+                    "post_scores": [10.0, 10.0, 15.0, 14.0],
+                    "mcid": 5,
+                },
+            )
+            .json()
+        )
+        assert body == {"responder_rate": 0.5, "responders": 2, "total": 4, "mcid": 5}
+
+
+class TestSampleSize:
+    def test_defaults_alpha_power(self, app: FastAPI) -> None:
+        # z_alpha 1.96, z_beta 0.842, d 0.5 -> ceil(2*(2.802/0.5)^2) = 63 per arm.
+        body = _as().post(f"{_BASE}/statistics/sample-size", json={"effect_size": 0.5}).json()
+        assert body == {
+            "n_per_arm": 63,
+            "total_n": 126,
+            "effect_size": 0.5,
+            "alpha": 0.05,
+            "power": 0.80,
+        }
+
+    def test_stricter_alpha_and_power(self, app: FastAPI) -> None:
+        # Non-default z-scores: z_alpha 2.576, z_beta 1.282 -> ceil(2*(3.858/0.5)^2) = 120.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/sample-size",
+                json={"effect_size": 0.5, "alpha": 0.01, "power": 0.90},
+            )
+            .json()
+        )
+        assert body["n_per_arm"] == 120
+        assert body["total_n"] == 240
+
+
+class TestInstrumentScore:
+    def test_score_is_a_sum_only_stub(self, app: FastAPI) -> None:
+        # Real ORM contract: sum of responses, id echoed, no interpretation/mcid.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/instruments/score",
+                json={"instrument_id": "PHQ-9", "responses": [1, 1, 1, 1, 1, 1, 1, 1, 1]},
+            )
+            .json()
+        )
+        assert body == {"instrument_id": "PHQ-9", "score": 9}
+
+    def test_unknown_instrument_is_still_summed(self, app: FastAPI) -> None:
+        # The ORM stub does not validate the id — an unknown instrument still scores.
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/instruments/score",
+                json={"instrument_id": "not-a-real-instrument", "responses": [3, 3]},
+            )
+            .json()
+        )
+        assert body == {"instrument_id": "not-a-real-instrument", "score": 6}
+
+
+class TestRandomizationMethods:
+    def test_method_catalogue(self, app: FastAPI) -> None:
+        body = _as().get(f"{_BASE}/randomization/methods").json()
+        assert set(body["methods"]) == {
+            "simple",
+            "block",
+            "stratified",
+            "adaptive",
+            "minimization",
+        }
+
+
+class TestReferenceAuthContract:
+    def test_reference_surface_requires_authentication(self) -> None:
+        anon = TestClient(_app)
+        assert (
+            anon.post(
+                f"{_BASE}/statistics/effect-size",
+                json={"group1": [1.0], "group2": [2.0]},
+            ).status_code
+            == 401
+        )
+        assert (
+            anon.post(
+                f"{_BASE}/instruments/score",
+                json={"instrument_id": "PHQ-9", "responses": [1]},
+            ).status_code
+            == 401
+        )
+        assert anon.get(f"{_BASE}/randomization/methods").status_code == 401
