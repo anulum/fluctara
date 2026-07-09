@@ -50,69 +50,11 @@ def client():
 # tests/integration/test_advancedai_routes.py (compliance audit P0, 2026-07-08).
 
 
-# ======================================================================
-# PROTOCOLGEN
-# ======================================================================
-
-
-class TestProtocolGen:
-    def test_goals(self, client):
-        r = client.get("/api/v1/protocolgen/goals")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_blueprint_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/protocolgen/blueprints",
-            json={"goal": "focus"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        bid = r.json()["blueprint_id"]
-
-        r2 = client.get("/api/v1/protocolgen/blueprints")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/protocolgen/blueprints/{bid}")
-        assert r3.status_code == 200
-
-    def test_templates(self, client):
-        r = client.post(
-            "/api/v1/protocolgen/templates",
-            json={"name": "Calm Template", "goal": "relaxation", "stages": [{"name": "intro"}]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/protocolgen/templates")
-        assert r2.status_code == 200
-
-    def test_outcomes(self, client):
-        bp = client.post("/api/v1/protocolgen/blueprints", json={"goal": "sleep"}).json()
-        r = client.post(
-            "/api/v1/protocolgen/outcomes",
-            json={
-                "blueprint_id": bp["blueprint_id"],
-                "user_id": "pu1",
-                "completed": True,
-                "self_report_score": 8.0,
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/protocolgen/outcomes")
-        assert r2.status_code == 200
-
-    def test_efficacy(self, client):
-        r = client.get("/api/v1/protocolgen/efficacy/focus")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_recommendations(self, client):
-        r = client.get("/api/v1/protocolgen/recommendations")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# protocolgen: per-user blueprint owner confinement in
+# tests/integration/test_byid_owner_authz.py; the functional/catalogue surface
+# (goals/blueprints/templates/outcomes/efficacy/recommendations) in
+# tests/integration/test_protocolgen_routes.py (compliance audit P0 unit 25,
+# 2026-07-10). Dead ORM `_engine` factory removed from api/v1/protocolgen.py.
 
 
 # ======================================================================
