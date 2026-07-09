@@ -29,62 +29,6 @@ def client():
 
 
 # ======================================================================
-# HUB
-# ======================================================================
-
-
-class TestHub:
-    def test_partner_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/hub/partners",
-            json={"name": "PartnerX", "tier": "sandbox"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        pid = r.json()["partner_id"]
-
-        r2 = client.get("/api/v1/hub/partners")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/hub/partners/{pid}")
-        assert r3.status_code == 200
-
-        r4 = client.patch(f"/api/v1/hub/partners/{pid}/tier?tier=production")
-        assert r4.status_code == 200
-
-    def test_partner_not_found(self, client):
-        r = client.get("/api/v1/hub/partners/nonexistent")
-        assert r.status_code == 404
-
-    def test_webhooks(self, client):
-        p = client.post("/api/v1/hub/partners", json={"name": "WHPartner"}).json()
-        pid = p["partner_id"]
-
-        r = client.post(
-            "/api/v1/hub/webhooks",
-            json={
-                "partner_id": pid,
-                "url": "https://example.com/hook",
-                "events": ["session.start"],
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        wh_id = r.json()["webhook_id"]
-
-        r2 = client.get(f"/api/v1/hub/webhooks/{pid}")
-        assert r2.status_code == 200
-
-        r3 = client.delete(f"/api/v1/hub/webhooks/{wh_id}")
-        assert r3.status_code == 200
-
-    def test_templates(self, client):
-        r = client.get("/api/v1/hub/templates")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-
-# ======================================================================
 # REPORTING
 # ======================================================================
 

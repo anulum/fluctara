@@ -12,12 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from fluctara.db.deps import Session, get_db
 from fluctara.hub.engine import HubEngine
-from fluctara.hub.orm_engine import ORMHubEngine
 
 router = APIRouter(prefix="/api/v1/hub", tags=["hub"])
 
@@ -30,12 +28,6 @@ def _get_inmem() -> HubEngine:
     if _inmem is None:
         _inmem = HubEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMHubEngine:
-    return ORMHubEngine(db=db)
-
-    return _engine
 
 
 class RegisterPartnerRequest(BaseModel):
