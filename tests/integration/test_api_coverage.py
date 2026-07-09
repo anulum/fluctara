@@ -79,48 +79,10 @@ def client():
 # delete-after-extend (compliance audit P0 unit 28, 2026-07-10).
 
 
-# ======================================================================
-# IMMERSIVE
-# ======================================================================
-
-
-class TestImmersive:
-    def test_noise(self, client):
-        r = client.post("/api/v1/immersive/noise/generate", json={"color": "pink"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/immersive/noise/types")
-        assert r2.status_code == 200
-
-    def test_spatial(self, client):
-        r = client.post(
-            "/api/v1/immersive/spatial/compute",
-            json={"azimuth": 45.0, "elevation": 0.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_journeys(self, client):
-        r = client.get("/api/v1/immersive/journeys")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_sessions(self, client):
-        r = client.post("/api/v1/immersive/sessions/start", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["session_id"]
-
-        r2 = client.get("/api/v1/immersive/sessions")
-        assert r2.status_code == 200
-
-        r3 = client.post(f"/api/v1/immersive/sessions/{sid}/stop")
-        assert r3.status_code == 200
-
-    def test_stop_not_found(self, client):
-        r = client.post("/api/v1/immersive/sessions/nonexistent/stop")
-        assert r.status_code == 404
+# immersive: fully covered by the dedicated real-e2e surface
+# tests/integration/test_xr_native_authz.py (noise/spatial/journeys catalogues +
+# per-caller session owner confinement) — 100% standalone, so the bucket was
+# delete-only (compliance audit P0 unit 29, 2026-07-10).
 
 
 # ======================================================================
