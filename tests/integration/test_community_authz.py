@@ -147,6 +147,32 @@ class TestParticipantAccess:
         assert [m["content"] for m in final] == ["welcome", "hi all"]
 
 
+class TestSessionControlBranches:
+    """The host-only start/end and the missing-session join/leave error branches."""
+
+    def test_join_and_leave_missing_session_are_404(self) -> None:
+        alice = _as("alice")
+        assert alice.post(f"{_BASE}/sessions/nope/join").status_code == 404
+        assert alice.post(f"{_BASE}/sessions/nope/leave").status_code == 404
+
+    def test_leave_own_session(self) -> None:
+        alice, carol = _as("alice"), _as("carol")
+        sid = _host_session(alice)
+        assert carol.post(f"{_BASE}/sessions/{sid}/join").status_code == 200
+        assert carol.post(f"{_BASE}/sessions/{sid}/leave").status_code == 200
+
+    def test_start_and_end_require_the_host(self) -> None:
+        alice, mallory = _as("alice"), _as("mallory")
+        sid = _host_session(alice)
+        # a non-host (and a missing session) cannot start or end -> 403
+        assert mallory.post(f"{_BASE}/sessions/{sid}/start").status_code == 403
+        assert mallory.post(f"{_BASE}/sessions/{sid}/end").status_code == 403
+        assert alice.post(f"{_BASE}/sessions/nope/start").status_code == 403
+        # the host controls the lifecycle
+        assert alice.post(f"{_BASE}/sessions/{sid}/start").status_code == 200
+        assert alice.post(f"{_BASE}/sessions/{sid}/end").status_code == 200
+
+
 class TestUnauthenticated:
     def test_read_requires_authentication(self) -> None:
         alice = _as("alice")

@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Community Route Contract Tests
+"""End-to-end contract tests for the ``/api/v1/community`` catalogue surface.
+
+Drives the real ORM-backed community HTTP surface through ``TestClient`` on an
+isolated in-memory database (no mocks): profile create/read/update/badge bound
+to the caller, follow/unfollow, the expert directory (only profiles with
+specialties), the shared-protocol marketplace (share record, browse with
+goal/tag filters, get/download-counter/like-counter/running-average-rating, the
+caller's own library), challenges (create/join/progress/active/user lists), the
+public active/scheduled session lists, every 404 branch, and the auth contract
+(no exempt prefix -> 401 anonymous). Group-session transcript privacy
+(join/leave/start/end/messages membership) lives in ``test_community_authz.py``;
+this file pins the discovery/social contract.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
+
+
+@pytest.fixture
+def app() -> FastAPI:
+    return _app
+
+
+def _as(user_id: str) -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+def _share(client: TestClient, name: str = "Calm", goal: str = "meditation", **extra: Any) -> str:
+    r = client.post(
+        "/api/v1/community/marketplace/share",
+        json={"creator_name": "Alice", "name": name, "goal": goal, **extra},
+    )
+    assert r.status_code == 200, r.text
+    return str(r.json()["protocol_id"])
+
+
+class TestProfiles:
+    def test_create_get_update_badge(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        created = alice.post(
+            "/api/v1/community/profiles",
+            json={"display_name": "Alice", "bio": "hi", "specialties": ["hrv"]},
+        )
+        assert created.status_code == 200
+        body = created.json()
+        assert body["user_id"] == "alice"
+        assert body["display_name"] == "Alice"
+        assert body["specialties"] == ["hrv"]
+        assert body["badges"] == []
+        assert alice.get("/api/v1/community/profiles").json()["bio"] == "hi"
+        upd = alice.patch("/api/v1/community/profiles", json={"bio": "updated"})
+        assert upd.status_code == 200
+        assert upd.json()["bio"] == "updated"
+        badged = alice.post("/api/v1/community/profiles/badge", json={"badge": "pioneer"})
+        assert badged.status_code == 200
+        assert "pioneer" in badged.json()["badges"]
+
+    def test_missing_profile_reads_are_404(self, app: FastAPI) -> None:
+        bob = _as("bob")
+        assert bob.get("/api/v1/community/profiles").status_code == 404
+        assert bob.patch("/api/v1/community/profiles", json={"bio": "x"}).status_code == 404
+        assert bob.post("/api/v1/community/profiles/badge", json={"badge": "b"}).status_code == 404
+
+    def test_follow_and_unfollow(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        f = alice.post("/api/v1/community/profiles/follow", json={"target_id": "bob"})
+        assert f.status_code == 200
+        assert f.json()["status"] == "followed"
+        assert f.json()["target_id"] == "bob"
+        u = alice.post("/api/v1/community/profiles/unfollow", json={"target_id": "bob"})
+        assert u.json() == {"status": "unfollowed"}
+
+    def test_experts_only_lists_profiles_with_specialties(self, app: FastAPI) -> None:
+        _as("gen").post("/api/v1/community/profiles", json={"display_name": "Gen"})
+        _as("exp").post(
+            "/api/v1/community/profiles",
+            json={"display_name": "Exp", "specialties": ["clinical"]},
+        )
+        experts = _as("alice").get("/api/v1/community/experts").json()["experts"]
+        assert [e["user_id"] for e in experts] == ["exp"]
+
+
+class TestMarketplace:
+    def test_share_record_and_get(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        pid = _share(alice, "Deep Calm", "sleep", tags=["theta"])
+        got = alice.get(f"/api/v1/community/marketplace/{pid}")
+        assert got.status_code == 200
+        p = got.json()
+        assert p["name"] == "Deep Calm"
+        assert p["goal"] == "sleep"
+        assert p["creator_id"] == "alice"
+        assert (p["downloads"], p["likes"], p["rating"], p["rating_count"]) == (0, 0, 0.0, 0)
+
+    def test_browse_with_goal_and_tag_filters(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        _share(alice, "A", "sleep", tags=["theta"])
+        _share(alice, "B", "focus", tags=["beta"])
+        by_goal = alice.post("/api/v1/community/marketplace/browse", json={"goal": "focus"}).json()[
+            "protocols"
+        ]
+        assert [p["name"] for p in by_goal] == ["B"]
+        by_tag = alice.post(
+            "/api/v1/community/marketplace/browse", json={"tags": ["theta"]}
+        ).json()["protocols"]
+        assert [p["name"] for p in by_tag] == ["A"]
+
+    def test_download_like_rate_counters(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        pid = _share(alice)
+        assert alice.post(f"/api/v1/community/marketplace/{pid}/download").json()["downloads"] == 1
+        assert alice.post(f"/api/v1/community/marketplace/{pid}/like").json()["likes"] == 1
+        r1 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 4.0})
+        assert r1.json()["rating"] == 4.0
+        r2 = alice.post(f"/api/v1/community/marketplace/{pid}/rate", json={"rating": 2.0})
+        assert r2.json()["rating"] == 3.0  # running average (4 + 2) / 2
+        assert r2.json()["rating_count"] == 2
+
+    def test_marketplace_missing_ids_are_404(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        assert alice.get("/api/v1/community/marketplace/nope").status_code == 404
+        assert alice.post("/api/v1/community/marketplace/nope/download").status_code == 404
+        assert alice.post("/api/v1/community/marketplace/nope/like").status_code == 404
+        assert (
+            alice.post("/api/v1/community/marketplace/nope/rate", json={"rating": 3.0}).status_code
+            == 404
+        )
+
+    def test_user_library_is_caller_scoped(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        pid = _share(alice)
+        lib = alice.get("/api/v1/community/marketplace/user/library").json()["protocols"]
+        assert [p["protocol_id"] for p in lib] == [pid]
+        assert (
+            _as("bob").get("/api/v1/community/marketplace/user/library").json()["protocols"] == []
+        )
+
+
+class TestChallenges:
+    def test_create_join_progress(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        c = alice.post("/api/v1/community/challenges", json={"title": "7-day streak"})
+        assert c.status_code == 200
+        cid = c.json()["challenge_id"]
+        assert c.json()["status"] == "active"
+        assert c.json()["participants"] == []
+        joined = alice.post(f"/api/v1/community/challenges/{cid}/join")
+        assert joined.status_code == 200
+        assert "alice" in joined.json()["participants"]
+        prog = alice.post(f"/api/v1/community/challenges/{cid}/progress", json={"value": 3.0})
+        assert prog.status_code == 200
+        assert prog.json()["progress"]["alice"] == 3.0
+
+    def test_active_and_user_lists(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        cid = alice.post("/api/v1/community/challenges", json={"title": "T"}).json()["challenge_id"]
+        assert [
+            c["challenge_id"]
+            for c in alice.get("/api/v1/community/challenges/active").json()["challenges"]
+        ] == [cid]
+        assert alice.get("/api/v1/community/challenges/user").json()["challenges"] == []
+        alice.post(f"/api/v1/community/challenges/{cid}/join")
+        assert [
+            c["challenge_id"]
+            for c in alice.get("/api/v1/community/challenges/user").json()["challenges"]
+        ] == [cid]
+
+    def test_missing_challenge_join_and_progress_are_404(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        assert alice.post("/api/v1/community/challenges/nope/join").status_code == 404
+        assert (
+            alice.post(
+                "/api/v1/community/challenges/nope/progress", json={"value": 1.0}
+            ).status_code
+            == 404
+        )
+
+
+class TestSessionLists:
+    def test_active_and_scheduled_lists(self, app: FastAPI) -> None:
+        alice = _as("alice")
+        alice.post(
+            "/api/v1/community/sessions",
+            json={"host_name": "Alice", "title": "Circle", "scheduled_time": "2026-08-01"},
+        )
+        assert alice.get("/api/v1/community/sessions/active").status_code == 200
+        scheduled = alice.get("/api/v1/community/sessions/scheduled").json()["sessions"]
+        assert any(s["title"] == "Circle" for s in scheduled)
+
+
+class TestAuthContract:
+    def test_no_token_is_rejected(self, app: FastAPI) -> None:
+        anon = TestClient(_app)
+        assert anon.get("/api/v1/community/experts").status_code == 401
+        assert anon.get("/api/v1/community/challenges/active").status_code == 401
+        assert (
+            anon.post("/api/v1/community/profiles", json={"display_name": "X"}).status_code == 401
+        )
