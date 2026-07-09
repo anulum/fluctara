@@ -57,71 +57,10 @@ def client():
 # 2026-07-10). Dead ORM `_engine` factory removed from api/v1/protocolgen.py.
 
 
-# ======================================================================
-# CLINICALCERT
-# ======================================================================
-
-
-class TestClinicalCert:
-    def test_roadmap(self, client):
-        r = client.get("/api/v1/clinicalcert/roadmap")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_submission(self, client):
-        r = client.post(
-            "/api/v1/clinicalcert/regulatory/submissions",
-            json={
-                "region": "fda_usa",
-                "device_class": "class_ii",
-                "submission_type": "510k",
-                "product_code": "QMT",
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_checklist(self, client):
-        r = client.get("/api/v1/clinicalcert/regulatory/510k/checklist")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_ce_requirements(self, client):
-        r = client.get("/api/v1/clinicalcert/regulatory/ce/requirements")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_compliance_gap(self, client):
-        r = client.post(
-            "/api/v1/clinicalcert/regulatory/compliance-gap",
-            json={"completed_items": ["item1"]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_trials(self, client):
-        r = client.post(
-            "/api/v1/clinicalcert/trials",
-            json={"sponsor": "Fluctara", "principal_investigator": "Dr. X"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/clinicalcert/trials")
-        assert r2.status_code == 200
-
-    def test_insurance_codes(self, client):
-        r = client.get("/api/v1/clinicalcert/insurance/codes")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_reimbursement(self, client):
-        r = client.post(
-            "/api/v1/clinicalcert/insurance/reimbursement",
-            json={"code": "90834", "units": 1.0, "payer": "medicare"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# clinicalcert: fully covered by the dedicated real-e2e surface
+# tests/integration/test_clinicalcert_authz.py (submission + trial owner
+# confinement and the shared reference directory) — 100% standalone, so the
+# bucket was delete-only (compliance audit P0 unit 26, 2026-07-10).
 
 
 # ======================================================================
