@@ -77,7 +77,8 @@ def _report(client: TestClient, *, title: str = "Q3 audit", tenant: str = "acme"
         json={"report_type": "compliance", "title": title, "tenant_id": tenant},
     )
     assert r.status_code == 200, r.text
-    return r.json()
+    body: dict[str, Any] = r.json()
+    return body
 
 
 def _schedule(client: TestClient, *, tenant: str = "acme") -> dict[str, Any]:
@@ -86,7 +87,8 @@ def _schedule(client: TestClient, *, tenant: str = "acme") -> dict[str, Any]:
         json={"report_type": "compliance", "frequency": "monthly", "tenant_id": tenant},
     )
     assert r.status_code == 200, r.text
-    return r.json()
+    body: dict[str, Any] = r.json()
+    return body
 
 
 def _submission(
@@ -97,7 +99,8 @@ def _submission(
         json={"report_id": report_id, "authority": "FDA", "notes": notes},
     )
     assert r.status_code == 200, r.text
-    return r.json()
+    body: dict[str, Any] = r.json()
+    return body
 
 
 class TestReportConfinement:
@@ -157,6 +160,28 @@ class TestScheduleConfinement:
         assert toggled.json()["active"] is False
         assert alice.delete(f"/api/v1/reporting/schedules/{sid}").status_code == 200
         assert alice.get(f"/api/v1/reporting/schedules/{sid}").status_code == 404
+
+    def test_schedule_list_is_scoped_and_tenant_filter_applies(self) -> None:
+        alice, bob = _as("alice"), _as("bob")
+        acme = _schedule(alice, tenant="acme")["schedule_id"]
+        globex = _schedule(alice, tenant="globex")["schedule_id"]
+        mine = [
+            s["schedule_id"] for s in alice.get("/api/v1/reporting/schedules").json()["schedules"]
+        ]
+        assert set(mine) == {acme, globex}
+        assert bob.get("/api/v1/reporting/schedules").json()["schedules"] == []
+        filtered = alice.get("/api/v1/reporting/schedules", params={"tenant_id": "acme"}).json()[
+            "schedules"
+        ]
+        assert [s["schedule_id"] for s in filtered] == [acme]
+
+
+class TestTypesCatalogue:
+    def test_types_catalogue_is_exact(self) -> None:
+        alice = _as("alice")
+        r = alice.get("/api/v1/reporting/types")
+        assert r.status_code == 200
+        assert r.json() == {"types": ["summary", "compliance", "clinical", "operational"]}
 
 
 class TestSubmissionConfinement:
