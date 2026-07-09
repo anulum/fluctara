@@ -39,83 +39,11 @@ def client():
 # 23, 2026-07-10).
 
 
-# ======================================================================
-# RESEARCHCOLLAB
-# ======================================================================
-
-
-class TestResearchCollab:
-    def test_dsa_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/researchcollab/dsa",
-            json={"study_id": "s1", "title": "DSA1", "parties": ["A", "B"]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        dsa_id = r.json()["dsa_id"]
-
-        r2 = client.get("/api/v1/researchcollab/dsa")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/researchcollab/dsa/{dsa_id}")
-        assert r3.status_code == 200
-
-        r4 = client.post(f"/api/v1/researchcollab/dsa/{dsa_id}/activate")
-        assert r4.status_code == 200
-
-    def test_access_requests(self, client):
-        dsa = client.post(
-            "/api/v1/researchcollab/dsa",
-            json={"study_id": "s2", "title": "DSA2", "parties": ["X"]},
-        ).json()
-
-        r = client.post(
-            "/api/v1/researchcollab/access",
-            json={"dsa_id": dsa["dsa_id"], "requester": "user1", "justification": "Need data"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        req_id = r.json()["request_id"]
-
-        r2 = client.post(
-            f"/api/v1/researchcollab/access/{req_id}/review",
-            json={"approved": True, "reviewer": "admin"},
-        )
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/researchcollab/access")
-        assert r3.status_code == 200
-
-    def test_comments(self, client):
-        r = client.post(
-            "/api/v1/researchcollab/studies/study1/comments",
-            json={"author": "alice", "body": "Great progress"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/researchcollab/studies/study1/comments")
-        assert r2.status_code == 200
-
-    def test_sites(self, client):
-        r = client.post(
-            "/api/v1/researchcollab/sites",
-            json={"study_id": "s1", "name": "Site A", "institution": "MIT", "pi_name": "Dr. X"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        site_id = r.json()["site_id"]
-
-        r2 = client.get("/api/v1/researchcollab/sites")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/researchcollab/sites/{site_id}")
-        assert r3.status_code == 200
-
-    def test_activity(self, client):
-        r = client.get("/api/v1/researchcollab/activity")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# researchcollab: acting-identity write guards + architectural BFLA xfail in
+# tests/integration/test_researchcollab_authz.py; the functional/catalogue
+# surface (DSA/access/comments/datasets/sites/activity) in
+# tests/integration/test_researchcollab_routes.py (compliance audit P0 unit 24,
+# 2026-07-10).
 
 
 # advancedai: dissolved into the dedicated real-e2e surface
