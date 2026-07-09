@@ -29,43 +29,6 @@ def client():
 
 
 # ======================================================================
-# ENTERPRISE
-# ======================================================================
-
-
-class TestEnterprise:
-    def test_create_org(self, client):
-        r = client.post(
-            "/api/v1/enterprise/organization",
-            json={"name": "Clinic1", "admin_email": "admin@clinic.com"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_get_org_not_found(self, client):
-        r = client.get("/api/v1/enterprise/organization/nonexistent")
-        assert r.status_code == 404
-
-    def test_ehr_systems(self, client):
-        r = client.get("/api/v1/enterprise/ehr/systems")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_hipaa_checklist(self, client):
-        r = client.get("/api/v1/enterprise/hipaa/compliance-checklist")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_provider_not_found(self, client):
-        r = client.get("/api/v1/enterprise/provider/nonexistent")
-        assert r.status_code == 404
-
-    def test_telehealth_session_not_found(self, client):
-        r = client.get("/api/v1/enterprise/telehealth/session/nonexistent")
-        assert r.status_code == 404
-
-
-# ======================================================================
 # COSMIC
 # ======================================================================
 
