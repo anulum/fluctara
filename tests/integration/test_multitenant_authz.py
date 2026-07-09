@@ -142,6 +142,25 @@ class TestMemberRoleBoundary:
         assert member.patch(f"/api/v1/tenants/{tid}", json={"name": "Renamed"}).status_code == 200
 
 
+class TestMemberLifecycleSucceeds:
+    def test_owner_updates_role_and_removes_a_real_member(
+        self, app_clients: dict[str, TestClient]
+    ) -> None:
+        owner = app_clients["owner"]
+        tid = _make_tenant(owner)
+        added = owner.post(
+            f"/api/v1/tenants/{tid}/members", json={"user_id": "member-user", "role": "member"}
+        )
+        assert added.status_code == 200
+        member_id = added.json()["member_id"]
+        reroled = owner.patch(f"/api/v1/tenants/{tid}/members/{member_id}/role?role=admin")
+        assert reroled.status_code == 200
+        assert reroled.json() == {"user_id": "member-user", "role": "admin"}
+        removed = owner.delete(f"/api/v1/tenants/{tid}/members/{member_id}")
+        assert removed.status_code == 200
+        assert removed.json() == {"removed": True}
+
+
 class TestNotFoundAfterAuthorization:
     def test_removing_an_unknown_member_is_404(self, app_clients: dict[str, TestClient]) -> None:
         owner = app_clients["owner"]

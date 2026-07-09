@@ -29,65 +29,6 @@ def client():
 
 
 # ======================================================================
-# MULTITENANT
-# ======================================================================
-
-
-class TestMultitenant:
-    def test_tenant_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/tenants/",
-            json={"name": "Tenant1", "slug": "t1"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        tid = r.json()["tenant_id"]
-
-        r2 = client.get("/api/v1/tenants/")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/tenants/{tid}")
-        assert r3.status_code == 200
-
-        r4 = client.patch(f"/api/v1/tenants/{tid}", json={"name": "Updated"})
-        assert r4.status_code == 200
-
-        r5 = client.post(
-            f"/api/v1/tenants/{tid}/members",
-            json={"user_id": "mu1", "role": "admin"},
-        )
-        assert r5.status_code == 200
-        member_id = r5.json()["member_id"]
-
-        r6 = client.get(f"/api/v1/tenants/{tid}/members")
-        assert r6.status_code == 200
-
-        r8 = client.patch(f"/api/v1/tenants/{tid}/members/{member_id}/role?role=member")
-        assert r8.status_code == 200
-        assert r8.json()["role"] == "member"
-
-        r7 = client.delete(f"/api/v1/tenants/{tid}/members/{member_id}")
-        assert r7.status_code == 200
-
-    def test_usage(self, client):
-        t = client.post("/api/v1/tenants/", json={"name": "UsageTenant", "slug": "ut"}).json()
-        tid = t["tenant_id"]
-
-        r = client.post(f"/api/v1/tenants/{tid}/usage?metric=sessions&value=1")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get(f"/api/v1/tenants/{tid}/usage")
-        assert r2.status_code == 200
-
-    def test_audit(self, client):
-        t = client.post("/api/v1/tenants/", json={"name": "AuditTenant", "slug": "at"}).json()
-        r = client.get(f"/api/v1/tenants/{t['tenant_id']}/audit")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-
-# ======================================================================
 # SPACEWEATHER
 # ======================================================================
 
