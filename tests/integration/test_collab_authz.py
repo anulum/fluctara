@@ -150,6 +150,22 @@ class TestPrivateChannelIsConfidential:
         assert mallory.get(f"/api/v1/collab/channels/{cid}/typing").json()["users"] == []
         assert len(alice.get(f"/api/v1/collab/channels/{cid}/typing").json()["users"]) == 1
 
+    def test_listing_is_member_scoped(self) -> None:
+        # GET /channels lists only channels the caller is a MEMBER of — a public
+        # channel stays readable by id but does not appear until the caller joins,
+        # and a foreign private channel never appears.
+        alice, mallory = _as("alice"), _as("mallory")
+        private = _channel(alice, name="p", channel_type="private")["channel_id"]
+        public = _channel(alice, name="pub", channel_type="public")["channel_id"]
+        mine = [c["channel_id"] for c in alice.get("/api/v1/collab/channels").json()["channels"]]
+        assert private in mine and public in mine
+        assert mallory.get("/api/v1/collab/channels").json()["channels"] == []
+        mallory.post(f"/api/v1/collab/channels/{public}/join")
+        theirs = [
+            c["channel_id"] for c in mallory.get("/api/v1/collab/channels").json()["channels"]
+        ]
+        assert theirs == [public]
+
 
 class TestPublicChannelIsOpenButRoleGated:
     """A public channel is readable by all, but mutations need the right role."""
@@ -272,6 +288,11 @@ class TestNotFoundPaths:
         )
         assert alice.post("/api/v1/collab/messages/ghost/unpin").status_code == 404
         assert alice.request("DELETE", "/api/v1/collab/channels/ghost/typing").status_code == 404
+
+    def test_send_message_to_missing_channel_is_404(self) -> None:
+        alice = _as("alice")
+        r = alice.post("/api/v1/collab/messages", json={"channel_id": "ghost", "content": "hi"})
+        assert r.status_code == 404
 
 
 class TestPresenceScoping:
