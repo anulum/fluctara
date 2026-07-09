@@ -28,25 +28,10 @@ def client():
     return _make_client()
 
 
-# ======================================================================
-# SPACEWEATHER
-# ======================================================================
-
-
-class TestSpaceWeather:
-    def test_current(self, client):
-        r = client.get("/api/v1/spaceweather/current")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_recommendations(self, client):
-        r = client.get("/api/v1/spaceweather/recommendations")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-
 # sync: dissolved into the dedicated real-e2e surface
 # tests/integration/test_sync_routes.py (compliance audit P0, 2026-07-08).
+# spaceweather: dissolved into tests/integration/test_spaceweather_routes.py
+# (compliance audit P0 unit 21, 2026-07-09).
 
 
 # ======================================================================

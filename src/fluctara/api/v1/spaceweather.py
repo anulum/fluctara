@@ -33,17 +33,6 @@ def _lazy() -> SpaceWeatherEngine:
     return _engine
 
 
-def _record_snapshot() -> dict[str, Any]:
-    """Record current snapshot to history and return it."""
-    snap = asdict(_lazy().get_current())
-    snap["recorded_at"] = time.time()
-    _history.append(snap)
-    # Keep max 720 entries (~30 days at 1h intervals)
-    if len(_history) > 720:
-        _history.pop(0)
-    return snap
-
-
 def _correlation_payload(user_id: str) -> dict[str, Any]:
     eng = _lazy()
     snap = eng.get_current()
