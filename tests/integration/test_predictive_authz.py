@@ -141,6 +141,12 @@ class TestInterventionOwnerConfinement:
             == 0.8
         )
 
+    def test_owner_can_cancel_own_intervention(self, alice: TestClient) -> None:
+        iid = _make_intervention(alice)["intervention_id"]
+        r = alice.post(f"/api/v1/predictive/interventions/{iid}/cancel")
+        assert r.status_code == 200
+        assert r.json()["status"] == "cancelled"
+
     def test_unauthenticated_is_refused(self, alice: TestClient) -> None:
         iid = _make_intervention(alice)["intervention_id"]
         anon = TestClient(create_app())
