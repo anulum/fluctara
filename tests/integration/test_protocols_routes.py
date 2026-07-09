@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Clinical Protocol Route Contract Tests
+"""End-to-end contract tests for the generation / reference / calculator surface
+of ``/api/v1/protocols``.
+
+The pre-built audio-template CRUD and per-caller template-session lifecycle are
+pinned in ``tests/integration/test_protocol_template_audio_routes.py`` and
+``tests/integration/test_protocol_session_authz.py`` (which also cover the generic
+``/sessions`` owner scoping). This file pins the *residual* surface those leave
+uncovered (no mocks; the routes run the real numpy audio engine / iaf / theta-gamma
+/ ans / breath modules): the four audio generators (gamma/vagus/hrv/tinnitus), the
+``/types`` and ``/info/{type}`` catalogues, the IAF estimator (with and without a
+valid cognitive state) and EEG detector, theta-gamma PAC + mode catalogue, the ANS
+selector + catalogue, the breath pacer + pattern catalogue, the template error
+branches (unknown category / template / template-session / template-audio → 404),
+and the auth contract (non-exempt prefix -> 401 anonymous).
+
+Honest ceiling (finding): ``POST /templates/{id}/audio`` line 288 — the manual
+``bit_depth not in (16, 24, 32)`` 422 guard — is unreachable through the API, because
+``TemplateAudioRequest.bit_depth`` is a ``Literal[16, 24, 32]`` and Pydantic rejects
+any other value with a 422 before the handler runs. Pinned to the reachable maximum.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/protocols"
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
+
+
+@pytest.fixture
+def app() -> FastAPI:
+    return _app
+
+
+def _as(user_id: str = "pr-user") -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+class TestAudioGenerators:
+    def test_gamma_generate_shape(self, app: FastAPI) -> None:
+        # The gamma protocol is binaural: two channels with per-channel peaks.
+        body = _as().post(f"{_BASE}/gamma/generate", json={"duration_s": 1.0}).json()
+        assert body["duration_s"] == 1.0
+        assert body["samples"] > 0
+        assert body["channels"] == 2
+        assert {"samples", "duration_s", "channels", "peak_l", "peak_r", "rust_accelerated"} <= set(
+            body
+        )
+
+    def test_vagus_generate(self, app: FastAPI) -> None:
+        body = _as().post(f"{_BASE}/vagus/generate", json={"duration_s": 1.0}).json()
+        assert body["duration_s"] == 1.0
+        assert body["samples"] > 0
+
+    def test_hrv_generate(self, app: FastAPI) -> None:
+        body = _as().post(f"{_BASE}/hrv/generate", json={"duration_s": 1.0}).json()
+        assert body["duration_s"] == 1.0
+        assert body["samples"] > 0
+
+    def test_tinnitus_generate(self, app: FastAPI) -> None:
+        body = _as().post(f"{_BASE}/tinnitus/generate", json={"duration_s": 1.0}).json()
+        assert body["duration_s"] == 1.0
+        assert body["samples"] > 0
+
+
+class TestReferenceCatalogues:
+    def test_types(self, app: FastAPI) -> None:
+        body = _as().get(f"{_BASE}/types").json()
+        assert set(body["types"]) == {
+            "gamma",
+            "vagus",
+            "hrv",
+            "tinnitus",
+            "iaf",
+            "theta_gamma",
+            "ans",
+            "breath_pacer",
+        }
+
+    def test_info_for_gamma(self, app: FastAPI) -> None:
+        body = _as().get(f"{_BASE}/info/gamma").json()
+        assert "Gamma" in body["name"]
+        assert body["duration_minutes"] == 60
+
+    def test_theta_gamma_modes(self, app: FastAPI) -> None:
+        modes = _as().get(f"{_BASE}/theta-gamma/modes").json()["modes"]
+        assert {"memory_encoding", "attention", "creativity"} <= set(modes)
+        assert modes["memory_encoding"]["theta_hz"] == 6.0
+
+    def test_ans_protocols(self, app: FastAPI) -> None:
+        protocols = _as().get(f"{_BASE}/ans/protocols").json()["protocols"]
+        assert protocols
+        sample = next(iter(protocols.values()))
+        assert {"primary_hz", "carrier_hz", "breathing_rate_bpm", "description"} <= set(sample)
+
+    def test_breath_patterns(self, app: FastAPI) -> None:
+        patterns = _as().get(f"{_BASE}/breath/patterns").json()["patterns"]
+        assert {"coherence", "box"} <= set(patterns)
+        assert patterns["coherence"]["freq_hz"] == 0.1
+
+
+class TestCalculators:
+    def test_iaf_estimate_invalid_state_yields_no_recommendation(self, app: FastAPI) -> None:
+        # The default cognitive_state "resting" is not a CognitiveState -> recommendation None.
+        body = _as().post(f"{_BASE}/iaf/estimate", json={"age": 30}).json()
+        assert 7.0 <= body["iaf_hz"] <= 13.0
+        assert "bands" in body
+        assert body["recommendation"] is None
+
+    def test_iaf_estimate_valid_state_yields_recommendation(self, app: FastAPI) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/iaf/estimate",
+                json={"age": 30, "cognitive_state": "focus", "meditation_experience": True},
+            )
+            .json()
+        )
+        assert body["recommendation"] is not None
+        assert isinstance(body["recommendation"], dict)
+
+    def test_iaf_from_eeg(self, app: FastAPI) -> None:
+        signal = [0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5] * 32
+        body = (
+            _as()
+            .post(f"{_BASE}/iaf/from-eeg", json={"signal": signal, "sample_rate": 256.0})
+            .json()
+        )
+        assert {"iaf_hz", "bands", "confidence"} <= set(body)
+
+    def test_theta_gamma_pac(self, app: FastAPI) -> None:
+        signal = [0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5] * 64
+        body = (
+            _as()
+            .post(f"{_BASE}/theta-gamma/pac", json={"signal": signal, "sample_rate": 256.0})
+            .json()
+        )
+        assert {
+            "modulation_index",
+            "preferred_phase",
+            "coupling_strength",
+            "theta_power",
+            "gamma_power",
+        } <= set(body)
+
+    def test_ans_select(self, app: FastAPI) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/ans/select",
+                json={"rmssd_ms": 40.0, "sdnn_ms": 50.0, "lf_power": 0.4, "hf_power": 0.3},
+            )
+            .json()
+        )
+        assert {
+            "mode",
+            "primary_hz",
+            "carrier_hz",
+            "breathing_rate_bpm",
+            "duration_min",
+            "description",
+        } <= set(body)
+
+
+class TestBreathPacer:
+    def test_breath_start(self, app: FastAPI) -> None:
+        body = _as().post(f"{_BASE}/breath/start", json={"pattern": "box"}).json()
+        assert isinstance(body, dict)
+        assert body
+
+
+class TestTemplateErrorBranches:
+    def test_unknown_category_is_404(self, app: FastAPI) -> None:
+        assert _as().get(f"{_BASE}/templates/category/not-a-category").status_code == 404
+
+    def test_unknown_template_is_404(self, app: FastAPI) -> None:
+        assert _as().get(f"{_BASE}/templates/not-a-template").status_code == 404
+
+    def test_known_template_is_returned_by_id(self, app: FastAPI) -> None:
+        listed = _as().get(f"{_BASE}/templates").json()["protocols"]
+        assert listed
+        tid = listed[0]["id"]
+        got = _as().get(f"{_BASE}/templates/{tid}")
+        assert got.status_code == 200
+        assert got.json()["id"] == tid
+
+    def test_unknown_template_session_start_is_404(self, app: FastAPI) -> None:
+        r = _as().post(f"{_BASE}/templates/not-a-template/session/start")
+        assert r.status_code == 404
+
+    def test_unknown_template_audio_is_404(self, app: FastAPI) -> None:
+        r = _as().post(
+            f"{_BASE}/templates/not-a-template/audio", json={"sample_rate": 44100, "bit_depth": 16}
+        )
+        assert r.status_code == 404
+
+
+class TestAuthContract:
+    def test_surface_requires_authentication(self) -> None:
+        anon = TestClient(_app)
+        assert anon.get(f"{_BASE}/types").status_code == 401
+        assert anon.post(f"{_BASE}/gamma/generate", json={"duration_s": 1.0}).status_code == 401
+        assert anon.get(f"{_BASE}/breath/patterns").status_code == 401

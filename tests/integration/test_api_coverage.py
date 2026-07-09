@@ -85,85 +85,12 @@ def client():
 # delete-only (compliance audit P0 unit 29, 2026-07-10).
 
 
-# ======================================================================
-# PROTOCOLS
-# ======================================================================
-
-
-class TestProtocols:
-    def test_types(self, client):
-        r = client.get("/api/v1/protocols/types")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_gamma_generate(self, client):
-        r = client.post("/api/v1/protocols/gamma/generate", json={"duration_s": 1.0})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_vagus_generate(self, client):
-        r = client.post("/api/v1/protocols/vagus/generate", json={"duration_s": 1.0})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_hrv_generate(self, client):
-        r = client.post("/api/v1/protocols/hrv/generate", json={"duration_s": 1.0})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_tinnitus_generate(self, client):
-        r = client.post("/api/v1/protocols/tinnitus/generate", json={"duration_s": 1.0})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_info(self, client):
-        r = client.get("/api/v1/protocols/info/gamma")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_iaf_estimate(self, client):
-        r = client.post("/api/v1/protocols/iaf/estimate", json={"age": 30})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_theta_gamma_modes(self, client):
-        r = client.get("/api/v1/protocols/theta-gamma/modes")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_ans_protocols(self, client):
-        r = client.get("/api/v1/protocols/ans/protocols")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_ans_select(self, client):
-        r = client.post(
-            "/api/v1/protocols/ans/select",
-            json={"rmssd_ms": 40.0, "sdnn_ms": 50.0, "lf_power": 0.4, "hf_power": 0.3},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_breath_patterns(self, client):
-        r = client.get("/api/v1/protocols/breath/patterns")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_breath_start(self, client):
-        r = client.post("/api/v1/protocols/breath/start", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_sessions(self, client):
-        r = client.post(
-            "/api/v1/protocols/sessions/start",
-            json={"protocol_type": "gamma"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/protocols/sessions")
-        assert r2.status_code == 200
+# protocols: generation/reference/calculator surface in
+# tests/integration/test_protocols_routes.py; template CRUD/audio in
+# test_protocol_template_audio_routes.py; generic-session owner scoping in
+# test_protocol_session_authz.py — 99% standalone (the one residual, the
+# bit_depth 422 guard at protocols.py:288, is unreachable behind the Literal
+# type). Bucket delete-after-build (compliance audit P0 unit 30, 2026-07-10).
 
 
 # ======================================================================
