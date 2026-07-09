@@ -15,12 +15,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.db.deps import Session, get_db
 from fluctara.globalexp.engine import GlobalExpEngine
-from fluctara.globalexp.orm_engine import ORMGlobalExpEngine
 
 router = APIRouter(prefix="/api/v1/globalexp", tags=["globalexp"])
 
@@ -33,12 +31,6 @@ def _get_inmem() -> GlobalExpEngine:
     if _inmem is None:
         _inmem = GlobalExpEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMGlobalExpEngine:
-    return ORMGlobalExpEngine(db=db)
-
-    return _engine
 
 
 class ResidencyPolicyBody(BaseModel):

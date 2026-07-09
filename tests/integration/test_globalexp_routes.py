@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Global Expansion Route Contract Tests
+"""End-to-end contract tests for the ``/api/v1/globalexp`` route module.
+
+Drives the real global-expansion HTTP surface through ``TestClient`` against the
+live in-memory ``GlobalExpEngine`` (no mocks): the region and compliance-
+framework catalogues (found + 404), the residency-policy / partner / regulatory-
+document / regional-deployment create-list-get lifecycles with their region
+filters, partner certification, deployment activation (pending -> active), every
+404 branch, and the auth contract (no exempt prefix -> 401 anonymous). Engine
+logic (region metadata, framework requirements) lives in
+``tests/unit/test_globalexp.py``; this file pins the HTTP route contract.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.globalexp as gx_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(scope="module")
+def app() -> FastAPI:
+    return create_app()
+
+
+@pytest.fixture(autouse=True)
+def reset_engine() -> Iterator[None]:
+    """Each test starts from a fresh in-memory global-expansion engine."""
+    gx_module._inmem = None
+    yield
+
+
+def _as(app: FastAPI, uid: str = "gx-user") -> TestClient:
+    c = TestClient(app)
+    c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    return c
+
+
+class TestRegionsAndFrameworks:
+    def test_regions_catalogue(self, app: FastAPI) -> None:
+        regions = _as(app).get("/api/v1/globalexp/regions").json()["regions"]
+        ids = {r["region"] for r in regions}
+        assert {"na_east", "eu_west", "uk", "asia_east"} <= ids
+        assert len(regions) == 12
+        eu = next(r for r in regions if r["region"] == "eu_west")
+        assert "gdpr" in eu["frameworks"]
+
+    def test_get_region_found_and_missing(self, app: FastAPI) -> None:
+        cm = _as(app)
+        r = cm.get("/api/v1/globalexp/regions/uk")
+        assert r.status_code == 200
+        assert r.json()["region"] == "uk"
+        assert cm.get("/api/v1/globalexp/regions/atlantis").status_code == 404
+
+    def test_region_frameworks_list(self, app: FastAPI) -> None:
+        r = _as(app).get("/api/v1/globalexp/regions/eu_west/frameworks")
+        assert r.status_code == 200
+        assert isinstance(r.json()["frameworks"], list)
+
+    def test_frameworks_catalogue(self, app: FastAPI) -> None:
+        frameworks = _as(app).get("/api/v1/globalexp/frameworks").json()["frameworks"]
+        ids = {f["framework"] for f in frameworks}
+        assert {"gdpr", "hipaa", "pipeda", "lgpd", "pipa", "pdpa"} == ids
+
+    def test_get_framework_found_and_missing(self, app: FastAPI) -> None:
+        cm = _as(app)
+        r = cm.get("/api/v1/globalexp/frameworks/gdpr")
+        assert r.status_code == 200
+        assert r.json()["framework"] == "gdpr"
+        assert cm.get("/api/v1/globalexp/frameworks/nope").status_code == 404
+
+
+class TestResidency:
+    def test_create_list_get_with_region_filter(self, app: FastAPI) -> None:
+        cm = _as(app)
+        eu = cm.post(
+            "/api/v1/globalexp/residency", json={"region": "eu_west", "tier": "regional"}
+        ).json()
+        assert eu["region"] == "eu_west"
+        assert eu["tier"] == "regional"
+        assert eu["storage_location"] == "eu_west-primary"
+        cm.post("/api/v1/globalexp/residency", json={"region": "uk"})
+        assert len(cm.get("/api/v1/globalexp/residency").json()["policies"]) == 2
+        filtered = cm.get("/api/v1/globalexp/residency", params={"region": "eu_west"}).json()[
+            "policies"
+        ]
+        assert [p["policy_id"] for p in filtered] == [eu["policy_id"]]
+        got = cm.get(f"/api/v1/globalexp/residency/{eu['policy_id']}")
+        assert got.status_code == 200
+        assert got.json()["policy_id"] == eu["policy_id"]
+
+    def test_get_missing_policy_is_404(self, app: FastAPI) -> None:
+        assert _as(app).get("/api/v1/globalexp/residency/nope").status_code == 404
+
+
+class TestPartners:
+    def test_add_list_certify_and_get(self, app: FastAPI) -> None:
+        cm = _as(app)
+        p = cm.post(
+            "/api/v1/globalexp/partners", json={"region": "na_east", "name": "PartnerCo"}
+        ).json()
+        assert p["region"] == "na_east"
+        assert p["certified"] is False
+        assert p["certification_date"] is None
+        pid = p["partner_id"]
+        assert [
+            x["partner_id"] for x in cm.get("/api/v1/globalexp/partners").json()["partners"]
+        ] == [pid]
+        cert = cm.post(f"/api/v1/globalexp/partners/{pid}/certify")
+        assert cert.status_code == 200
+        assert cert.json()["certified"] is True
+        assert cert.json()["certification_date"] is not None
+        assert cm.get(f"/api/v1/globalexp/partners/{pid}").json()["certified"] is True
+
+    def test_missing_partner_get_and_certify_are_404(self, app: FastAPI) -> None:
+        cm = _as(app)
+        assert cm.get("/api/v1/globalexp/partners/nope").status_code == 404
+        assert cm.post("/api/v1/globalexp/partners/nope/certify").status_code == 404
+
+
+class TestDocuments:
+    def test_create_list_filter_and_get(self, app: FastAPI) -> None:
+        cm = _as(app)
+        d = cm.post(
+            "/api/v1/globalexp/documents",
+            json={"region": "uk", "doc_type": "privacy_policy", "title": "PP v1"},
+        ).json()
+        assert d["region"] == "uk"
+        assert d["doc_type"] == "privacy_policy"
+        assert d["version"] == "1.0"
+        assert d["effective_date"]  # defaulted to today
+        did = d["doc_id"]
+        by_type = cm.get(
+            "/api/v1/globalexp/documents", params={"doc_type": "privacy_policy"}
+        ).json()["documents"]
+        assert [x["doc_id"] for x in by_type] == [did]
+        assert cm.get(f"/api/v1/globalexp/documents/{did}").json()["doc_id"] == did
+
+    def test_missing_document_is_404(self, app: FastAPI) -> None:
+        assert _as(app).get("/api/v1/globalexp/documents/nope").status_code == 404
+
+
+class TestDeployments:
+    def test_create_list_get_activate(self, app: FastAPI) -> None:
+        cm = _as(app)
+        d = cm.post(
+            "/api/v1/globalexp/deployments", json={"region": "eu_west", "version": "1.0.0"}
+        ).json()
+        assert d["region"] == "eu_west"
+        assert d["status"] == "pending"
+        assert d["endpoint"] == "https://eu_west.fluctara.io"
+        did = d["deployment_id"]
+        filtered = cm.get("/api/v1/globalexp/deployments", params={"region": "eu_west"}).json()[
+            "deployments"
+        ]
+        assert [x["deployment_id"] for x in filtered] == [did]
+        assert cm.get(f"/api/v1/globalexp/deployments/{did}").json()["status"] == "pending"
+        act = cm.post(f"/api/v1/globalexp/deployments/{did}/activate")
+        assert act.status_code == 200
+        assert act.json()["status"] == "active"
+        assert act.json()["deployed_at"] is not None
+
+    def test_missing_deployment_get_and_activate_are_404(self, app: FastAPI) -> None:
+        cm = _as(app)
+        assert cm.get("/api/v1/globalexp/deployments/nope").status_code == 404
+        assert cm.post("/api/v1/globalexp/deployments/nope/activate").status_code == 404
+
+
+class TestAuthContract:
+    def test_no_token_is_rejected(self, app: FastAPI) -> None:
+        anon = TestClient(app)
+        assert anon.get("/api/v1/globalexp/regions").status_code == 401
+        assert anon.get("/api/v1/globalexp/frameworks").status_code == 401
+        assert anon.post("/api/v1/globalexp/residency", json={"region": "uk"}).status_code == 401
