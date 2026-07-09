@@ -18,6 +18,7 @@ catalogue and stateless audio-parameter calculator stay intentionally shared.
 from __future__ import annotations
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.expansion as expansion_module
@@ -26,18 +27,18 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(scope="module")
-def app() -> object:
+def app() -> FastAPI:
     return create_app()
 
 
 @pytest.fixture(scope="module")
-def alice(app: object) -> TestClient:
+def alice(app: FastAPI) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     return c
 
 
-def _as(app: object, uid: str) -> TestClient:
+def _as(app: FastAPI, uid: str) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return c
@@ -52,16 +53,16 @@ def reset_engine() -> None:
 def _start(client: TestClient, protocol: str = "ptsd_bilateral") -> str:
     r = client.post("/api/v1/expansion/sessions/start", json={"protocol": protocol})
     assert r.status_code == 200, r.text
-    return r.json()["session_id"]
+    return str(r.json()["session_id"])
 
 
 class TestSessionOwnerConfinement:
-    def test_owner_bound_from_token(self, app: object, alice: TestClient) -> None:
+    def test_owner_bound_from_token(self, app: FastAPI, alice: TestClient) -> None:
         r = alice.post("/api/v1/expansion/sessions/start", json={"protocol": "pain_gate"})
         assert r.status_code == 200
         assert r.json()["user_id"] == "alice"
 
-    def test_foreign_read_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_read_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start(alice)
         bob = _as(app, "bob")
         assert bob.get(f"/api/v1/expansion/sessions/{sid}").status_code == 404
@@ -71,7 +72,7 @@ class TestSessionOwnerConfinement:
         assert owner.status_code == 200
         assert owner.json()["user_id"] == "alice"
 
-    def test_foreign_score_writes_are_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_score_writes_are_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start(alice)
         bob = _as(app, "bob")
         assert (
@@ -96,7 +97,7 @@ class TestSessionOwnerConfinement:
             == 200
         )
 
-    def test_foreign_stop_is_not_found(self, app: object, alice: TestClient) -> None:
+    def test_foreign_stop_is_not_found(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start(alice)
         bob = _as(app, "bob")
         assert (
@@ -111,7 +112,7 @@ class TestSessionOwnerConfinement:
         assert stopped.status_code == 200
         assert stopped.json()["outcome_notes"] == "done"
 
-    def test_listing_scoped_to_owner(self, app: object, alice: TestClient) -> None:
+    def test_listing_scoped_to_owner(self, app: FastAPI, alice: TestClient) -> None:
         sid = _start(alice)
         bob = _as(app, "bob")
         assert bob.get("/api/v1/expansion/sessions").json()["sessions"] == []
@@ -122,19 +123,58 @@ class TestSessionOwnerConfinement:
 class TestSharedProtocolCatalogue:
     """The protocol catalogue and the audio-parameter calculator are shared."""
 
-    def test_catalogue_and_calculator_shared(self, app: object) -> None:
+    def test_catalogue_lists_all_six_protocols(self, app: FastAPI) -> None:
         bob = _as(app, "bob")
-        assert bob.get("/api/v1/expansion/protocols").status_code == 200
-        assert bob.get("/api/v1/expansion/protocols/pain_gate").status_code == 200
+        r = bob.get("/api/v1/expansion/protocols")
+        assert r.status_code == 200
+        protocols = r.json()["protocols"]
+        assert {p["id"] for p in protocols} == {
+            "pain_gate",
+            "psychedelic_support",
+            "addiction_recovery",
+            "ptsd_bilateral",
+            "autism_sensory",
+            "parkinson_gait",
+        }
+        # Every catalogue entry carries the full PROTOCOL_INFO record.
+        pain = next(p for p in protocols if p["id"] == "pain_gate")
+        assert pain["name"] == "Pain Gate Protocol"
+        assert pain["frequency_range"] == [4.0, 10.0]
+        assert pain["duration_minutes"] == 25
+        assert "Melzack & Wall, Science 1965" in pain["references"]
+
+    def test_get_protocol_found_and_missing(self, app: FastAPI) -> None:
+        bob = _as(app, "bob")
+        r = bob.get("/api/v1/expansion/protocols/parkinson_gait")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["id"] == "parkinson_gait"
+        assert body["name"] == "Parkinson Gait Entrainment"
+        assert body["frequency_range"] == [1.5, 3.0]
         assert bob.get("/api/v1/expansion/protocols/nonexistent").status_code == 404
-        assert (
-            bob.post("/api/v1/expansion/protocols/pain_gate/params?intensity=0.5").status_code
-            == 200
-        )
+
+    def test_audio_params_computed_from_protocol_range(self, app: FastAPI) -> None:
+        bob = _as(app, "bob")
+        r = bob.post("/api/v1/expansion/protocols/pain_gate/params?intensity=0.5")
+        assert r.status_code == 200
+        # target = low + (high - low) * intensity = 4.0 + 6.0 * 0.5
+        assert r.json() == {
+            "protocol": "pain_gate",
+            "target_frequency_hz": 7.0,
+            "carrier_frequency_hz": 200.0,
+            "intensity": 0.5,
+            "duration_minutes": 25,
+        }
+
+    def test_audio_params_unknown_protocol_reports_error(self, app: FastAPI) -> None:
+        bob = _as(app, "bob")
+        r = bob.post("/api/v1/expansion/protocols/nonexistent/params?intensity=0.5")
+        assert r.status_code == 200
+        assert r.json() == {"error": "unknown protocol"}
 
 
 class TestAuth:
-    def test_scoped_routes_require_a_token(self, app: object) -> None:
+    def test_scoped_routes_require_a_token(self, app: FastAPI) -> None:
         anon = TestClient(app)
         assert (
             anon.post(

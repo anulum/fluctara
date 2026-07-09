@@ -29,66 +29,6 @@ def client():
 
 
 # ======================================================================
-# EXPANSION
-# ======================================================================
-
-
-class TestExpansion:
-    def test_list_protocols(self, client):
-        r = client.get("/api/v1/expansion/protocols")
-        assert r.status_code == 200
-        assert "protocols" in r.json()
-
-    def test_get_protocol_not_found(self, client):
-        r = client.get("/api/v1/expansion/protocols/nonexistent")
-        assert r.status_code == 404
-
-    def test_audio_params(self, client):
-        protos = client.get("/api/v1/expansion/protocols").json()["protocols"]
-        pid = protos[0]["id"] if protos else "pain_management"
-        r = client.post(f"/api/v1/expansion/protocols/{pid}/params?intensity=0.5")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_session_lifecycle(self, client):
-        protos = client.get("/api/v1/expansion/protocols").json()["protocols"]
-        pid = protos[0]["id"] if protos else "pain_management"
-        r = client.post("/api/v1/expansion/sessions/start", json={"protocol": pid})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["session_id"]
-
-        r2 = client.get(f"/api/v1/expansion/sessions/{sid}")
-        assert r2.status_code == 200
-
-        r3 = client.post(f"/api/v1/expansion/sessions/{sid}/pain", json={"score": 5.0})
-        assert r3.status_code == 200
-
-        r4 = client.post(f"/api/v1/expansion/sessions/{sid}/anxiety", json={"score": 3.0})
-        assert r4.status_code == 200
-
-        r5 = client.post(f"/api/v1/expansion/sessions/{sid}/stop")
-        assert r5.status_code == 200
-
-    def test_list_sessions(self, client):
-        r = client.get("/api/v1/expansion/sessions")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_get_session_not_found(self, client):
-        r = client.get("/api/v1/expansion/sessions/nonexistent")
-        assert r.status_code == 404
-
-    def test_pain_not_found(self, client):
-        r = client.post("/api/v1/expansion/sessions/nonexistent/pain", json={"score": 5.0})
-        assert r.status_code == 404
-
-    def test_stop_not_found(self, client):
-        r = client.post("/api/v1/expansion/sessions/nonexistent/stop")
-        assert r.status_code == 404
-
-
-# ======================================================================
 # FEDERATED
 # ======================================================================
 
