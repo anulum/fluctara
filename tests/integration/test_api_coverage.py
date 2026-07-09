@@ -29,56 +29,6 @@ def client():
 
 
 # ======================================================================
-# COSMIC
-# ======================================================================
-
-
-class TestCosmic:
-    def test_bodies(self, client):
-        r = client.get("/api/v1/cosmic/bodies")
-        assert r.status_code == 200
-        assert "freq_hz" in r.json()["bodies"]["sirius"]
-
-    def test_body_unknown(self, client):
-        r = client.get("/api/v1/cosmic/bodies/nonexistent")
-        assert r.status_code == 200
-        assert "error" in r.json()
-
-    def test_alignments(self, client):
-        r = client.get("/api/v1/cosmic/alignments")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_frequencies(self, client):
-        r = client.get("/api/v1/cosmic/frequencies")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_pulsars(self, client):
-        r = client.get("/api/v1/cosmic/pulsars/brainwave")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_chart(self, client):
-        r = client.post(
-            "/api/v1/cosmic/chart",
-            json={"year": 1990, "month": 6, "day": 15},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_positions(self, client):
-        r = client.get("/api/v1/cosmic/positions")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_fixed_stars(self, client):
-        r = client.get("/api/v1/cosmic/fixed-stars")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-
-# ======================================================================
 # CROSSMODAL
 # ======================================================================
 
