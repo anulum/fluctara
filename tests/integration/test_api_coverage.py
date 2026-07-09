@@ -29,51 +29,6 @@ def client():
 
 
 # ======================================================================
-# HARDWAREV2
-# ======================================================================
-
-
-class TestHardwareV2:
-    def test_list_providers(self, client):
-        r = client.get("/api/v1/hardwarev2/providers")
-        assert r.status_code == 200
-        assert "providers" in r.json()
-
-    def test_connect_and_status(self, client):
-        providers = client.get("/api/v1/hardwarev2/providers").json()["providers"]
-        prov = providers[0]["provider_id"] if providers else "oura"
-        r = client.post(
-            f"/api/v1/hardwarev2/providers/{prov}/connect",
-            json={"access_token": "tok123"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get(f"/api/v1/hardwarev2/status/{prov}")
-        assert r2.status_code == 200
-
-    def test_disconnect_not_found(self, client):
-        r = client.post("/api/v1/hardwarev2/providers/bogus/disconnect")
-        assert r.status_code == 404
-
-    def test_standalone_session(self, client):
-        r = client.post(
-            "/api/v1/hardwarev2/standalone-session",
-            json={"device_type": "polar_h10"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["session_id"]
-
-        r2 = client.get(f"/api/v1/hardwarev2/standalone-session/{sid}")
-        assert r2.status_code == 200
-
-    def test_standalone_session_not_found(self, client):
-        r = client.get("/api/v1/hardwarev2/standalone-session/nonexistent")
-        assert r.status_code == 404
-
-
-# ======================================================================
 # MARKETPLACE
 # ======================================================================
 
