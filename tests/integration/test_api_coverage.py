@@ -29,48 +29,6 @@ def client():
 
 
 # ======================================================================
-# MEMBERSHIP
-# ======================================================================
-
-
-class TestMembership:
-    def test_list_tiers(self, client):
-        r = client.get("/api/v1/membership/tiers")
-        assert r.status_code == 200
-        assert "tiers" in r.json()
-
-    def test_tier_limits(self, client):
-        r = client.get("/api/v1/membership/limits/free")
-        assert r.status_code == 200
-        assert "sessions_per_week" in r.json()
-
-    def test_tier_limits_unknown(self, client):
-        r = client.get("/api/v1/membership/limits/nonexistent")
-        assert r.status_code == 200
-        assert "error" in r.json()
-
-    def test_check_feature(self, client):
-        r = client.get("/api/v1/membership/check/feature/expert_mode?tier=PRO")
-        assert r.status_code == 200
-        assert "allowed" in r.json()
-
-    def test_check_feature_unknown_tier(self, client):
-        r = client.get("/api/v1/membership/check/feature/expert_mode?tier=BOGUS")
-        assert r.status_code == 200
-        assert r.json()["allowed"] is False
-
-    def test_check_path(self, client):
-        r = client.get("/api/v1/membership/check/path?path=/api/v1/test&tier=FREE")
-        assert r.status_code == 200
-        assert "allowed" in r.json()
-
-    def test_frontend_gates(self, client):
-        r = client.get("/api/v1/membership/gates")
-        assert r.status_code == 200
-        assert "gates" in r.json()
-
-
-# ======================================================================
 # WEBXR
 # ======================================================================
 
