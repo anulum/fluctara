@@ -63,81 +63,12 @@ def client():
 # bucket was delete-only (compliance audit P0 unit 26, 2026-07-10).
 
 
-# ======================================================================
-# FNIRS
-# ======================================================================
-
-
-class TestFNIRS:
-    def test_device_operations(self, client):
-        r = client.post("/api/v1/fnirs/device/connect", json={"device": "generic"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/fnirs/device/list")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/fnirs/device/supported")
-        assert r3.status_code == 200
-
-    def test_session(self, client):
-        r = client.post("/api/v1/fnirs/session/start", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/fnirs/session/active")
-        assert r2.status_code in (200, 404)
-
-    def test_analysis(self, client):
-        r = client.post(
-            "/api/v1/fnirs/analyze/signal-quality",
-            json={"raw_data": [1.0] * 100},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post(
-            "/api/v1/fnirs/analyze/activation",
-            json={"baseline": 1.0, "current": 3.0},
-        )
-        assert r2.status_code == 200
-
-        r3 = client.post(
-            "/api/v1/fnirs/analyze/laterality",
-            json={"left": 2.0, "right": 1.0},
-        )
-        assert r3.status_code == 200
-
-    def test_protocols(self, client):
-        r = client.get("/api/v1/fnirs/protocols")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_fusion_validate(self, client):
-        r = client.post(
-            "/api/v1/fnirs/fusion/validate",
-            json={"fnirs": {"hbo": 0.5}, "eeg": {"alpha": 10}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_mapping(self, client):
-        r = client.post(
-            "/api/v1/fnirs/mapping/activation",
-            json={"channel_values": {"ch1": 0.5, "ch2": 0.3}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_regions(self, client):
-        r = client.get("/api/v1/fnirs/regions")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_info(self, client):
-        r = client.get("/api/v1/fnirs/info")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# fnirs: per-user device/session/training owner confinement + shared
+# calculators/catalogues in tests/integration/test_fnirs_authz.py; the residual
+# stateless surface (signal-quality/laterality/fusion-validate/wavelengths/status/
+# protocols-by-id/heatmap + frontend GET aliases) in
+# tests/integration/test_fnirs_routes.py (compliance audit P0 unit 27,
+# 2026-07-10). Dead ORM `_engine` factory removed from api/v1/fnirs.py.
 
 
 # ======================================================================

@@ -31,7 +31,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 from fluctara.fnirs.engine import (
     _DEVICE_CONFIGS,
     _PROTOCOL_CONFIGS,
@@ -40,7 +39,6 @@ from fluctara.fnirs.engine import (
     FNIRSEngine,
     NeurofeedbackProtocol,
 )
-from fluctara.fnirs.orm_engine import ORMFNIRSEngine
 
 router = APIRouter(prefix="/api/v1/fnirs", tags=["fnirs"])
 
@@ -53,12 +51,6 @@ def _get_inmem() -> FNIRSEngine:
     if _inmem is None:
         _inmem = FNIRSEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMFNIRSEngine:
-    return ORMFNIRSEngine(db=db)
-
-    return _engine
 
 
 class ConnectDeviceRequest(BaseModel):

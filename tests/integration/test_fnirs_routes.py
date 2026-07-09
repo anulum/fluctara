@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — fNIRS Reference-Surface Route Contract Tests
+"""End-to-end contract tests for the stateless surface of ``/api/v1/fnirs``.
+
+The per-user owner confinement of devices, sessions and trainings (owner bound
+from the token; every by-id read/mutation and listing is 404 for a foreigner)
+lives in ``tests/integration/test_fnirs_authz.py``, which also pins the shared
+hemodynamics/activation calculators, ``fusion/analyze``, ``mapping/activation``
+(POST) and the protocols/regions/info/device-supported catalogues. This file pins
+the *residual* stateless surface that file leaves uncovered (no mocks; the
+analysis/mapping routes run the real ``FNIRSEngine`` analyzer/mapper on the
+in-memory singleton, reset per test): the signal-quality and laterality
+calculators (POST + the frontend GET aliases), the activation/hemodynamics GET
+aliases, ``fusion/validate``, the wavelengths/status catalogues, the plural
+``devices/supported`` alias, ``protocols/{id}`` (+ 404), the heatmap builder
+(POST + GET alias), and the auth contract (non-exempt prefix -> 401 anonymous).
+
+The dead ORM ``_engine`` factory was removed from ``api/v1/fnirs.py`` in the same
+unit (no route depended on it — every route uses the in-memory ``_get_inmem()``;
+logged as a finding, mirroring protocolgen/hub/globalexp).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.fnirs as fnirs_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/fnirs"
+
+_app = create_app()
+
+
+@pytest.fixture(autouse=True)
+def _reset_engine() -> Iterator[None]:
+    fnirs_module._inmem = None
+    yield
+    fnirs_module._inmem = None
+
+
+def _as(user_id: str = "fn-user") -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+class TestSignalQualityAndLaterality:
+    def test_signal_quality_of_a_flat_signal_is_excellent(self) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/analyze/signal-quality",
+                json={"raw_data": [1.0] * 100, "sampling_rate": 10.0},
+            )
+            .json()
+        )
+        # A perfectly flat signal has zero coefficient of variation.
+        assert body == {"quality": "excellent"}
+
+    def test_signal_quality_frontend_alias(self) -> None:
+        body = _as().get(f"{_BASE}/analyze/signal-quality").json()
+        assert body["quality"] == "excellent"
+
+    def test_laterality_left_dominant(self) -> None:
+        body = _as().post(f"{_BASE}/analyze/laterality", json={"left": 2.0, "right": 1.0}).json()
+        assert body["laterality_index"] == 0.3333
+        assert body["dominant"] == "left"
+
+    def test_laterality_frontend_alias_is_bilateral(self) -> None:
+        # left 0.6 / right 0.4 -> LI 0.2, at the boundary -> bilateral.
+        body = _as().get(f"{_BASE}/analyze/laterality").json()
+        assert body["laterality_index"] == 0.2
+        assert body["dominant"] == "bilateral"
+
+
+class TestActivationAndHemodynamicsAliases:
+    def test_activation_frontend_alias_activated(self) -> None:
+        body = _as().get(f"{_BASE}/analyze/activation").json()
+        # baseline 1.0 -> current 1.5 gives z = 5.0 > threshold 2.0.
+        assert body["activated"] is True
+        assert body["delta"] == 0.5
+
+    def test_hemodynamics_frontend_alias_shape(self) -> None:
+        body = _as().get(f"{_BASE}/analyze/hemodynamics").json()
+        assert {"hbo", "hbr", "hbt", "coe"} <= set(body)
+
+
+class TestFusionValidate:
+    def test_two_modalities_is_medium(self) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/fusion/validate",
+                json={"fnirs": {"hbo": 0.5}, "eeg": {"alpha": 10}},
+            )
+            .json()
+        )
+        assert body == {
+            "valid": True,
+            "modalities_present": 2,
+            "fnirs": True,
+            "eeg": True,
+            "hrv": False,
+            "fusion_quality": "medium",
+        }
+
+    def test_single_modality_without_fnirs_is_invalid(self) -> None:
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/fusion/validate",
+                json={"fnirs": {}, "eeg": {"alpha": 10}},
+            )
+            .json()
+        )
+        assert body["valid"] is False
+        assert body["modalities_present"] == 1
+        assert body["fusion_quality"] == "single"
+
+
+class TestCatalogues:
+    def test_wavelengths(self) -> None:
+        body = _as().get(f"{_BASE}/wavelengths").json()
+        assert body["wavelengths_nm"] == [760, 850]
+        assert body["absorption_targets"] == ["HbO2", "HbR"]
+
+    def test_status(self) -> None:
+        body = _as().get(f"{_BASE}/status").json()
+        assert body["phase"] == 32
+        assert body["available"] is True
+        assert body["supported_devices"]
+
+    def test_devices_supported_plural_alias(self) -> None:
+        body = _as().get(f"{_BASE}/devices/supported").json()
+        assert body["devices"]
+        assert all({"id", "name", "config"} == set(d) for d in body["devices"])
+
+    def test_protocol_by_id_and_missing(self) -> None:
+        cm = _as()
+        assert cm.get(f"{_BASE}/protocols/focus_training").json()["id"] == "focus_training"
+        assert cm.get(f"{_BASE}/protocols/not-a-protocol").status_code == 404
+
+
+class TestMapping:
+    def test_activation_map_frontend_alias_peak(self) -> None:
+        body = _as().get(f"{_BASE}/mapping/activation").json()
+        # channel_values {ch1: 0.5, ch2: 0.7} -> ch2 is the peak.
+        assert body["peak_region"] == "ch2"
+        assert set(body["regions"]) == {"ch1", "ch2"}
+
+    def test_heatmap_post_and_alias(self) -> None:
+        cm = _as()
+        built = cm.post(
+            f"{_BASE}/mapping/heatmap",
+            json={"activation_map": {"regions": {}}, "resolution": 20},
+        ).json()
+        assert built["resolution"] == 20
+        assert len(built["grid"]) == 20
+        assert built["min"] == -1.0 and built["max"] == 1.0
+        # The frontend GET alias uses a fixed 50-cell grid.
+        assert cm.get(f"{_BASE}/mapping/heatmap").json()["resolution"] == 50
+
+
+class TestAuthContract:
+    def test_stateless_surface_still_requires_authentication(self) -> None:
+        anon = TestClient(_app)
+        assert anon.get(f"{_BASE}/wavelengths").status_code == 401
+        assert anon.get(f"{_BASE}/status").status_code == 401
+        assert (
+            anon.post(
+                f"{_BASE}/analyze/signal-quality", json={"raw_data": [1.0, 1.0, 1.0, 1.0]}
+            ).status_code
+            == 401
+        )
