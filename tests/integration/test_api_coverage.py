@@ -71,77 +71,12 @@ def client():
 # 2026-07-10). Dead ORM `_engine` factory removed from api/v1/fnirs.py.
 
 
-# ======================================================================
-# NOTIFICATIONS
-# ======================================================================
-
-
-class TestNotifications:
-    def test_templates(self, client):
-        r = client.get("/api/v1/notifications")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_send_and_manage(self, client):
-        resp = client.get("/api/v1/notifications/templates").json()
-        templates = resp if isinstance(resp, list) else resp.get("templates", [])
-        tid = templates[0]["template_id"] if templates else "session_reminder"
-
-        r = client.post(
-            "/api/v1/notifications/send",
-            json={"user_id": "nu1", "template_id": tid},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        r.json()["notification_id"]
-
-        r2 = client.get("/api/v1/notifications")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/notifications")
-        assert r3.status_code == 200
-
-        r4 = client.post("/api/v1/notifications/read_all")
-        assert r4.status_code == 200
-
-        r5 = client.post("/api/v1/notifications/read_all")
-        assert r5.status_code == 200
-
-    def test_rules(self, client):
-        r = client.post(
-            "/api/v1/notifications/rules",
-            json={
-                "name": "High Stress",
-                "conditions": [{"metric": "stress", "operator": "gt", "threshold": 8}],
-                "template_id": "session_complete",
-            },
-        )
-        assert r.status_code in (200, 422)
-
-        r2 = client.get("/api/v1/notifications/rules")
-        assert r2.status_code == 200
-
-    def test_escalation(self, client):
-        r = client.post(
-            "/api/v1/notifications/escalation",
-            json={"name": "Default Policy"},
-        )
-        assert r.status_code in (200, 422)
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/notifications")
-        assert r2.status_code == 200
-
-    def test_preferences(self, client):
-        r = client.get("/api/v1/notifications")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.put(
-            "/api/v1/notifications/preferences",
-            json={"digest_frequency": "daily"},
-        )
-        assert r2.status_code == 200
+# notifications: fully covered by the dedicated real-e2e durable/guard surface
+# tests/integration/test_notifications_durable_routes.py (lifecycle, rules,
+# escalation, preferences, templates-by-id + rule-evaluation-with-preferences,
+# extended in this unit) with test_notification_mail_channel_guard.py and
+# test_notificationscompat_authz.py — 100% standalone, so the bucket was
+# delete-after-extend (compliance audit P0 unit 28, 2026-07-10).
 
 
 # ======================================================================

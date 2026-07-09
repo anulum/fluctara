@@ -341,3 +341,51 @@ def test_notification_escalation_policies_are_durable_and_user_scoped(
 
     durable_client.headers["Authorization"] = f"Bearer {create_token('other_user', _AUTH_SECRET)}"
     assert durable_client.get("/api/v1/notifications/escalation").json() == {"policies": []}
+
+
+def test_template_is_readable_by_id_and_missing_is_404(durable_client: TestClient) -> None:
+    """A legacy notification template is readable by id; an unknown id is 404."""
+    listed = durable_client.get("/api/v1/notifications/templates")
+    assert listed.status_code == 200, listed.text
+    templates = listed.json()["templates"]
+    assert templates, listed.text
+    tid = templates[0]["template_id"]
+
+    got = durable_client.get(f"/api/v1/notifications/templates/{tid}")
+    assert got.status_code == 200, got.text
+    assert got.json()["template_id"] == tid
+
+    missing = durable_client.get("/api/v1/notifications/templates/not-a-template")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "Template not found"
+
+
+def test_rule_evaluation_applies_configured_preferences(durable_client: TestClient) -> None:
+    """A fired rule honours the user's configured preferences (muted category -> no channels)."""
+    # Configuring preferences makes get_configured_preferences non-None, so the
+    # evaluate path applies them; muting the 'alert' category (rules fire as alerts)
+    # zeroes the delivery channels of the fired notification.
+    durable_client.put(
+        "/api/v1/notifications/preferences",
+        json={"enabled_channels": ["in_app"], "muted_categories": ["alert"]},
+    )
+    durable_client.post(
+        "/api/v1/notifications/rules",
+        json={
+            "name": "Muted alert",
+            "conditions": [{"metric": "score", "operator": "gt", "threshold": 10}],
+            "template_id": "evs_milestone",
+            "channels": ["in_app"],
+        },
+    )
+
+    fired = durable_client.post(
+        "/api/v1/notifications/rules/evaluate",
+        json={"metrics": {"score": 11}},
+    )
+    assert fired.status_code == 200, fired.text
+    payload = fired.json()["fired"]
+    assert len(payload) == 1
+    assert payload[0]["category"] == "alert"
+    # The muted category drops every delivery channel while the rule still fires.
+    assert payload[0]["channels"] == []
