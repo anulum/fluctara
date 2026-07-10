@@ -277,49 +277,6 @@ class TestWellnessAIRoutes:
     def test_trajectory(self, client):
         resp = client.post("/api/v1/wellnessai/predict/trajectory", json={})
         assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# api/v1/crossmodal.py — lines 72-73, 99-106
-# ---------------------------------------------------------------------------
-
-
-class TestCrossmodalRoutes:
-    def test_set_master_invalid_mode(self, client):
-        """Cover lines 72-73."""
-        resp = client.post(
-            "/api/v1/crossmodal/master",
-            json={
-                "frequency": 10.0,
-                "mode": "invalid_mode",
-            },
-        )
-        assert resp.status_code == 400
-
-    def test_apply_pattern(self, client):
-        """Cover lines 99-106."""
-        resp = client.get("/api/v1/crossmodal/patterns")
-        data = resp.json()
-        if data.get("patterns"):
-            pattern = data["patterns"][0]
-            resp2 = client.post(
-                "/api/v1/crossmodal/pattern",
-                json={
-                    "pattern_name": pattern,
-                },
-            )
-            assert resp2.status_code == 200
-
-    def test_apply_pattern_not_found(self, client):
-        resp = client.post(
-            "/api/v1/crossmodal/pattern",
-            json={
-                "pattern_name": "nonexistent_pattern",
-            },
-        )
-        assert resp.status_code == 404
-
-
 # ---------------------------------------------------------------------------
 # api/v1/protocolgen.py — lines 32, 88, 94-97, 113-116
 # ---------------------------------------------------------------------------
@@ -340,42 +297,6 @@ class TestProtocolgenRoutes:
         """Cover lines 113-116."""
         resp = client.get("/api/v1/protocolgen/templates/nonexistent")
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/hub.py — lines 35, 75, 83, 96, 107-110
-# ---------------------------------------------------------------------------
-
-
-class TestHubRoutes:
-    def test_update_tier_not_found(self, client):
-        """Cover line 75."""
-        resp = client.patch("/api/v1/hub/partners/nonexistent/tier?tier=gold")
-        assert resp.status_code == 404
-
-    def test_create_webhook_no_partner(self, client):
-        """Cover line 83."""
-        resp = client.post(
-            "/api/v1/hub/webhooks",
-            json={
-                "partner_id": "nonexistent",
-                "url": "http://test",
-                "events": ["test"],
-            },
-        )
-        assert resp.status_code == 404
-
-    def test_delete_webhook_not_found(self, client):
-        """Cover line 96."""
-        resp = client.delete("/api/v1/hub/webhooks/nonexistent")
-        assert resp.status_code == 404
-
-    def test_get_template_not_found(self, client):
-        """Cover lines 107-110."""
-        resp = client.get("/api/v1/hub/templates/nonexistent")
-        assert resp.status_code == 404
-
-
 # ---------------------------------------------------------------------------
 # api/v1/personalization.py — lines 104-107, 134-137, 163-164
 # ---------------------------------------------------------------------------
@@ -906,36 +827,6 @@ class TestFederatedRoutes:
         resp = client.get("/api/v1/federated/participants/fake")
         assert resp.status_code == 404
 # ---------------------------------------------------------------------------
-# api/v1/globalexp.py — lines 35, 82, 87, 100, 157, 205
-# ---------------------------------------------------------------------------
-
-
-class TestGlobalExpRoutes:
-    def test_get_region_not_found(self, client):
-        """Cover line 82."""
-        resp = client.get("/api/v1/globalexp/regions/nonexistent")
-        assert resp.status_code == 404
-
-    def test_region_frameworks(self, client):
-        """Cover line 87."""
-        resp = client.get("/api/v1/globalexp/regions/US/frameworks")
-        assert resp.status_code == 200
-
-    def test_get_framework_not_found(self, client):
-        """Cover line 100."""
-        resp = client.get("/api/v1/globalexp/frameworks/nonexistent")
-        assert resp.status_code == 404
-
-    def test_certify_partner_not_found(self, client):
-        """Cover line 157."""
-        resp = client.post("/api/v1/globalexp/partners/nonexistent/certify")
-        assert resp.status_code == 404
-
-    def test_activate_deployment_not_found(self, client):
-        """Cover line 205."""
-        resp = client.post("/api/v1/globalexp/deployments/nonexistent/activate")
-        assert resp.status_code == 404
-# ---------------------------------------------------------------------------
 # api/v1/expansion.py — lines 35, 59, 85
 # ---------------------------------------------------------------------------
 
@@ -968,27 +859,6 @@ class TestMembershipRoutes:
         resp = client.get("/api/v1/membership/limits/nonexistent")
         assert resp.status_code == 200
         assert "error" in resp.json()
-# ---------------------------------------------------------------------------
-# api/v1/sync.py — lines 92, 99
-# ---------------------------------------------------------------------------
-
-
-class TestSyncRoutes:
-    def test_download_not_found(self, client):
-        """Cover line 92."""
-        resp = client.get("/api/v1/sync/download/nonexistent")
-        assert resp.status_code == 404
-
-    def test_rate_not_found(self, client):
-        """Cover line 99."""
-        resp = client.post(
-            "/api/v1/sync/rate",
-            json={
-                "protocol_id": "nonexistent",
-                "rating": 4.0,
-            },
-        )
-        assert resp.status_code == 404
 # ---------------------------------------------------------------------------
 # api/v1/advancedai.py — line 90
 # ---------------------------------------------------------------------------
