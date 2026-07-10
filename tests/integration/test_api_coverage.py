@@ -377,47 +377,16 @@ def client():
 # ======================================================================
 
 
-class TestDataCollection:
-    def test_consent(self, client):
-        r = client.post(
-            "/api/v1/data/consent/grant",
-            json={"purpose": "research"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/data/consent")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/data/consent/check/research")
-        assert r3.status_code == 200
-
-    def test_outcomes(self, client):
-        r = client.post(
-            "/api/v1/data/outcomes",
-            json={"user_id": "du1", "session_id": "s1", "protocol_id": "p1"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/data/outcomes")
-        assert r2.status_code == 200
-
-    def test_reports(self, client):
-        r = client.post(
-            "/api/v1/data/reports",
-            json={"user_id": "du1", "mood": 7},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/data/reports")
-        assert r2.status_code == 200
-
-    def test_export(self, client):
-        r = client.get("/api/v1/data/export")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# DATACOLLECTION — dissolved into tests/integration/test_datacollection_routes.py
+# (11 tests, real e2e against create_app() on a tmp sqlite; 100% branch on
+# api/v1/datacollection.py). Native module is datacollection.py at /api/v1/data
+# (ORM-backed via the generic store, owner-scoped by the JWT subject). The bucket's
+# weak isinstance smoke checks (and the client-supplied user_id the routes ignore in
+# favour of the token) are replaced by the full contract: consent grant/list/check,
+# revoke (including the 404 when no active consent exists — the module's only branch),
+# outcomes, self-reports, the aggregate export (default JSON + alternate format tag),
+# DELETE /user erasure, per-subject isolation, and the 401 auth gate. Engine unit
+# coverage stays in tests/unit/test_datacollection{,_orm}.py.
 
 
 # ======================================================================
