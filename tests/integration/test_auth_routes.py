@@ -105,6 +105,14 @@ def test_me_without_token_returns_401() -> None:
     assert r.status_code == 401
 
 
+def test_me_with_invalid_token_returns_401() -> None:
+    # A syntactically-present but undecodable Bearer token reaches the handler's
+    # own extraction fallback (the middleware leaves it for the route to reject).
+    client = _fresh_client()
+    r = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer garbage.token"})
+    assert r.status_code == 401
+
+
 def test_update_preferences() -> None:
     client = _fresh_client()
     _create_verified_user()
