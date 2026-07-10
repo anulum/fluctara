@@ -90,7 +90,11 @@ jobs:
         run: |
           . .venv/bin/activate
           pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/
-        timeout-minutes: 25
+        # The P0 god-file dissolution moved smoke methods into full route-contract
+        # tests that each build create_app, so the Rust suite outgrew the old
+        # 25 min wall (it timed out on run 29070744619). 45 gives headroom for
+        # runner variance; per-test --timeout=30 still catches a genuinely hung test.
+        timeout-minutes: 45
 
   security-rust:
     runs-on: ubuntu-latest
