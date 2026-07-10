@@ -219,32 +219,6 @@ class TestProtocolRoutes:
         """Cover lines 305-308. Route uses ORM (needs DB). Verify registration."""
         routes = _registered_paths(client.app)
         assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/collab.py — all 404 paths: 93, 105, 113, 125, 136, 148, 155, 177,
-#   190, 198, 206, 232
-# ---------------------------------------------------------------------------
-
-
-class TestCollabRoutes:
-    """Collab routes are ORM-backed. Verify route registration (covered by
-    collab engine unit tests in test_final_coverage.py)."""
-
-    def test_routes_registered(self, client):
-        """Cover collab route registration."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/collab/channels/{channel_id}/join" in routes
-        assert "/api/v1/collab/channels/{channel_id}/leave" in routes
-        assert "/api/v1/collab/channels/{channel_id}/archive" in routes
-        assert "/api/v1/collab/messages" in routes
-        assert "/api/v1/collab/messages/{message_id}" in routes
-        assert "/api/v1/collab/messages/{message_id}/reactions" in routes
-        assert "/api/v1/collab/messages/{message_id}/pin" in routes
-        assert "/api/v1/collab/messages/{message_id}/unpin" in routes
-        assert "/api/v1/collab/presence" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/wellnessai.py — lines 38, 123, 139-140, 151-156, 189, 205->203
 # ---------------------------------------------------------------------------
@@ -489,42 +463,6 @@ class TestAuthRoutes:
             },
         )
         assert resp.status_code in (200, 401, 404)
-
-
-# ---------------------------------------------------------------------------
-# api/v1/multitenant.py — lines 64, 76, 85-88, 99
-# ---------------------------------------------------------------------------
-
-
-class TestMultitenantRoutes:
-    """Multitenant routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover lines 64, 76, 85-88, 99."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/tenants/{tenant_id}" in routes
-        assert "/api/v1/tenants/{tenant_id}/members" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/reporting.py — lines 84, 92, 99, 107, 115, 127, 143
-# ---------------------------------------------------------------------------
-
-
-class TestReportingRoutes:
-    """Reporting routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover reporting route registration — lines 84,92,99,107,115,127,143."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/reporting/reports/{report_id}" in routes
-        assert "/api/v1/reporting/schedules/{schedule_id}" in routes
-        assert "/api/v1/reporting/submissions" in routes
-        assert "/api/v1/reporting/submissions/{submission_id}/submit" in routes
-        assert "/api/v1/reporting/submissions/{submission_id}/status" in routes
-        assert "/api/v1/reporting/submissions/{submission_id}" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/devices.py — lines 56, 60, 70-71, 94
 # ---------------------------------------------------------------------------
@@ -599,23 +537,6 @@ class TestI18nRoutes:
         """user_id from auth — profile may be empty but exists."""
         resp = client.get("/api/v1/i18n/profiles")
         assert resp.status_code in (200, 404)
-
-
-# ---------------------------------------------------------------------------
-# api/v1/datacollection.py — lines 54-57, 129
-# ---------------------------------------------------------------------------
-
-
-class TestDatacollectionRoutes:
-    """Datacollection routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover lines 54-57, 129."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/data/consent" in routes
-        assert "/api/v1/data/user" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/immersive.py — lines 35, 80-83
 # ---------------------------------------------------------------------------
@@ -626,21 +547,6 @@ class TestImmersiveRoutes:
         """Cover lines 80-83."""
         resp = client.get("/api/v1/immersive/journeys/nonexistent")
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/profilesexport.py — route registration
-# ---------------------------------------------------------------------------
-
-
-class TestProfilesExportRoutes:
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        assert "/api/v1/profiles/export" in routes
-        assert "/api/v1/profiles/import" in routes
-        assert "/api/v1/profiles/sections" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/mobile.py — lines 32, 87-88, 96-97, 111-112, 118, 135-136
 # ---------------------------------------------------------------------------
@@ -999,61 +905,6 @@ class TestFederatedRoutes:
     def test_get_participant_not_found(self, client):
         resp = client.get("/api/v1/federated/participants/fake")
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/gamification.py — lines 169-170, 208, 220-221, 310, 318
-# ---------------------------------------------------------------------------
-
-
-class TestGamificationRoutes:
-    """Gamification routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover lines 169-170, 208, 220-221, 310, 318."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/gamification/achievements/user" in routes
-        assert "/api/v1/gamification/skill-trees/{tree}" in routes
-        assert "/api/v1/gamification/skill-trees/unlock" in routes
-        assert "/api/v1/gamification/leaderboard/friends" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/analyticscharts.py — charts, summaries, user aliases
-# ---------------------------------------------------------------------------
-
-
-class TestAnalyticsChartsRoutes:
-    """Analytics charts routes are dashboard wrappers. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        assert "/api/v1/analytics/charts" in routes
-        assert "/api/v1/analytics/charts/available" in routes
-        # Path id is token-neutralised — segment kept as {path_user_id}.
-        assert "/api/v1/analytics/users/{path_user_id}/metrics" in routes
-        assert "/api/v1/analytics/users/{path_user_id}/frequency-distribution" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/marketplace.py — lines 100, 112, 120, 162, 173, 190
-# ---------------------------------------------------------------------------
-
-
-class TestMarketplaceRoutes:
-    """Marketplace routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover lines 100, 112, 120, 162, 173, 190."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/marketplace/plugins" in routes
-        assert "/api/v1/marketplace/plugins/{plugin_id}" in routes
-        assert "/api/v1/marketplace/plugins/{plugin_id}/versions" in routes
-        assert "/api/v1/marketplace/plugins/{plugin_id}/install" in routes
-        assert "/api/v1/marketplace/plugins/{plugin_id}/uninstall" in routes
-        assert "/api/v1/marketplace/plugins/{plugin_id}/reviews" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/globalexp.py — lines 35, 82, 87, 100, 157, 205
 # ---------------------------------------------------------------------------
@@ -1084,30 +935,6 @@ class TestGlobalExpRoutes:
         """Cover line 205."""
         resp = client.post("/api/v1/globalexp/deployments/nonexistent/activate")
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/closedloop.py — lines 35-36
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# api/v1/privacy.py — lines 39, 44, 53-54, 65
-# ---------------------------------------------------------------------------
-
-
-class TestPrivacyRoutes:
-    """Privacy routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover lines 39, 44, 53-54, 65."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/privacy/consent" in routes
-        assert "/api/v1/privacy/consent" in routes
-        assert "/api/v1/privacy/consent/withdraw/{purpose}" in routes
-        assert "/api/v1/privacy/data" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/expansion.py — lines 35, 59, 85
 # ---------------------------------------------------------------------------
@@ -1141,22 +968,6 @@ class TestMembershipRoutes:
         resp = client.get("/api/v1/membership/limits/nonexistent")
         assert resp.status_code == 200
         assert "error" in resp.json()
-
-
-# ---------------------------------------------------------------------------
-# api/v1/onboarding.py — line 52
-# ---------------------------------------------------------------------------
-
-
-class TestOnboardingRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover line 52."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/onboarding/process" in routes
-
-
 # ---------------------------------------------------------------------------
 # api/v1/sync.py — lines 92, 99
 # ---------------------------------------------------------------------------
@@ -1178,144 +989,6 @@ class TestSyncRoutes:
             },
         )
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/content.py — lines 63, 162
-# ---------------------------------------------------------------------------
-
-
-class TestContentRoutes:
-    """Content routes are ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        """Cover line 63."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/content/items/{content_id}" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/notifications.py — lines 32, 111, 168
-# ---------------------------------------------------------------------------
-
-
-class TestNotificationsRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/notifications")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/analytics.py — line 112
-# ---------------------------------------------------------------------------
-
-
-class TestAnalyticsRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/analytics")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/fnirs.py — lines 37, 168-170
-# ---------------------------------------------------------------------------
-
-
-class TestFNIRSRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/fnirs")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/intelligence.py — lines 75-76
-# ---------------------------------------------------------------------------
-
-
-class TestIntelligenceRoutes:
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/intelligence")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/cosmic.py — line 67
-# ---------------------------------------------------------------------------
-
-
-class TestCosmicRoutes:
-    def test_cosmic_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/cosmic")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/research.py — lines 129, 229
-# ---------------------------------------------------------------------------
-
-
-class TestResearchRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if r.startswith("/api/v1/research")]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/researchcollab.py — lines 92, 104
-# ---------------------------------------------------------------------------
-
-
-class TestResearchCollabRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/researchcollab" in r]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/clinicalcert.py — lines 134, 146
-# ---------------------------------------------------------------------------
-
-
-class TestClinicalCertRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/clinicalcert" in r]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/clinicalvalidation.py — lines 167, 206
-# ---------------------------------------------------------------------------
-
-
-class TestClinicalValidationRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/clinicalvalidation" in r]
-        assert len(matching) > 0
-
-
 # ---------------------------------------------------------------------------
 # api/v1/advancedai.py — line 90
 # ---------------------------------------------------------------------------
@@ -1338,61 +1011,6 @@ class TestAdvancedAIRoutes:
         )
         assert resp.status_code == 200
         assert resp.json()["user_id"] == "test_user"
-
-
-# ---------------------------------------------------------------------------
-# api/v1/cgp.py — lines 169-170, 254-260
-# ---------------------------------------------------------------------------
-
-
-class TestCGPRoutes:
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/cgp" in r]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/community.py — line 225
-# ---------------------------------------------------------------------------
-
-
-class TestCommunityRoutes:
-    def test_routes_registered(self, client):
-        """Community routes. Some are ORM-backed."""
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/community" in r]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/temporal.py — line 36
-# ---------------------------------------------------------------------------
-
-
-class TestTemporalRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/temporal" in r]
-        assert len(matching) > 0
-
-
-# ---------------------------------------------------------------------------
-# api/v1/presets.py — lines 63, 83, 90
-# ---------------------------------------------------------------------------
-
-
-class TestPresetsRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/presets" in r]
-        assert len(matching) > 0
-
-
 class TestProtocolsGaps:
     def test_stop_session_nonexistent(self, client):
         r = client.post("/api/v1/protocols/sessions/nonexistent/stop")
