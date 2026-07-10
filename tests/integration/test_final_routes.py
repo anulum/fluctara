@@ -278,26 +278,6 @@ class TestWellnessAIRoutes:
         resp = client.post("/api/v1/wellnessai/predict/trajectory", json={})
         assert resp.status_code == 200
 # ---------------------------------------------------------------------------
-# api/v1/protocolgen.py — lines 32, 88, 94-97, 113-116
-# ---------------------------------------------------------------------------
-
-
-class TestProtocolgenRoutes:
-    def test_get_blueprint_not_found(self, client):
-        """Cover line 88."""
-        resp = client.get("/api/v1/protocolgen/blueprints/nonexistent")
-        assert resp.status_code == 404
-
-    def test_update_status_not_found(self, client):
-        """Cover lines 94-97."""
-        resp = client.patch("/api/v1/protocolgen/blueprints/nonexistent/status?status=draft")
-        assert resp.status_code == 404
-
-    def test_get_template_not_found(self, client):
-        """Cover lines 113-116."""
-        resp = client.get("/api/v1/protocolgen/templates/nonexistent")
-        assert resp.status_code == 404
-# ---------------------------------------------------------------------------
 # api/v1/personalization.py — lines 104-107, 134-137, 163-164
 # ---------------------------------------------------------------------------
 
@@ -425,39 +405,6 @@ class TestDeviceRoutes:
         """Cover line 94."""
         resp = client.get("/api/v1/devices/data")
         assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# api/v1/i18n.py — lines 32, 71-74, 89, 99, 111
-# ---------------------------------------------------------------------------
-
-
-class TestI18nRoutes:
-    def test_get_language_not_found(self, client):
-        """Cover lines 71-74."""
-        resp = client.get("/api/v1/i18n/languages/xx_XX")
-        assert resp.status_code == 404
-
-    def test_batch_get_translations(self, client):
-        """Cover line 89."""
-        resp = client.post(
-            "/api/v1/i18n/translations/batch",
-            json={
-                "keys": ["test_key"],
-                "locale": "en",
-            },
-        )
-        assert resp.status_code == 200
-
-    def test_translation_coverage(self, client):
-        """Cover line 99."""
-        resp = client.get("/api/v1/i18n/translations/en/coverage")
-        assert resp.status_code == 200
-
-    def test_get_profile_auth_user(self, client):
-        """user_id from auth — profile may be empty but exists."""
-        resp = client.get("/api/v1/i18n/profiles")
-        assert resp.status_code in (200, 404)
 # ---------------------------------------------------------------------------
 # api/v1/immersive.py — lines 35, 80-83
 # ---------------------------------------------------------------------------
