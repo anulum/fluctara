@@ -316,22 +316,12 @@ def client():
 # ======================================================================
 
 
-class TestCGM:
-    def test_summary(self, client):
-        r = client.post(
-            "/api/v1/cgm/summary",
-            json={"readings": [{"value_mg_dl": 100}, {"value_mg_dl": 110}]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_hourly(self, client):
-        r = client.post(
-            "/api/v1/cgm/hourly",
-            json={"readings": [{"value_mg_dl": 100}]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# CGM — dissolved into a dedicated real-e2e route contract (compliance audit P0
+# unit 49, 2026-07-10) → tests/integration/test_cgm_routes.py (glucose-adaptation
+# across all three glucose bands x trend windows via a deterministic random seed,
+# demo-reading generator, summary with-readings + no-readings error, hourly
+# profile, CSV export; 100% branch on api/v1/cgmreports.py). Native module is
+# cgmreports.py at /api/v1/cgm; the /api/v2 cgm* modules are separate compat files.
 
 
 # ======================================================================
