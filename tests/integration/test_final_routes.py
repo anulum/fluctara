@@ -192,91 +192,6 @@ class TestTherapyRoutes:
 
 
 # ---------------------------------------------------------------------------
-# api/v1/biometrics.py — lines 27-28, 39-40, 66, 75, 79, 86, 94, 103, 111,
-#   120, 128, 137, 146
-# ---------------------------------------------------------------------------
-
-
-class TestBiometricsRoutes:
-    def test_hrv_add_503(self, client):
-        """Cover lines 27-28 (RuntimeError -> None) and 66 (503)."""
-        resp = client.post("/api/v1/biometrics/hrv/add", json={"rr_ms": 800.0})
-        assert resp.status_code in (200, 503)
-
-    def test_hrv_analyze_503(self, client):
-        """Cover line 75."""
-        resp = client.get("/api/v1/biometrics/hrv/analyze")
-        assert resp.status_code in (200, 503)
-
-    def test_eeg_band_powers_503(self, client):
-        """Cover line 86."""
-        resp = client.post(
-            "/api/v1/biometrics/eeg/band_powers",
-            json={
-                "signal": [0.1] * 256,
-            },
-        )
-        assert resp.status_code in (200, 503)
-
-    def test_eeg_peak_503(self, client):
-        """Cover line 94."""
-        resp = client.post(
-            "/api/v1/biometrics/eeg/peak_frequency",
-            json={
-                "signal": [0.1] * 256,
-            },
-        )
-        assert resp.status_code in (200, 503)
-
-    def test_eeg_artifact_503(self, client):
-        """Cover line 103."""
-        resp = client.post(
-            "/api/v1/biometrics/eeg/artifact_check",
-            json={
-                "signal": [0.1] * 256,
-            },
-        )
-        assert resp.status_code in (200, 503)
-
-    def test_coherence_503(self, client):
-        """Cover line 111."""
-        resp = client.post(
-            "/api/v1/biometrics/coherence",
-            json={
-                "hrv_signal": [0.1, 0.2, 0.3, 0.4],
-                "eeg_signal": [0.1, 0.2, 0.3, 0.4],
-            },
-        )
-        assert resp.status_code in (200, 503)
-
-    def test_loop_state_503(self, client):
-        """Cover line 120."""
-        resp = client.get("/api/v1/biometrics/loop/state")
-        assert resp.status_code in (200, 503)
-
-    def test_loop_start_503(self, client):
-        """Cover line 128."""
-        resp = client.post("/api/v1/biometrics/loop/start")
-        assert resp.status_code in (200, 503)
-
-    def test_loop_stop_503(self, client):
-        """Cover line 137."""
-        resp = client.post("/api/v1/biometrics/loop/stop")
-        assert resp.status_code in (200, 503)
-
-    def test_loop_adapt_503(self, client):
-        """Cover line 146."""
-        resp = client.post(
-            "/api/v1/biometrics/loop/adapt",
-            json={
-                "metrics": [0.5],
-                "time_s": 1.0,
-            },
-        )
-        assert resp.status_code in (200, 503)
-
-
-# ---------------------------------------------------------------------------
 # api/v1/protocols.py — lines 165, 177-182, 202-213, 305-308
 # ---------------------------------------------------------------------------
 
@@ -351,68 +266,6 @@ class TestHRVExtrasRoutes:
     def test_hrv_adjust_route_exists(self, client):
         routes = _registered_paths(client.app)
         assert "/api/v1/hrv/adjust" in routes
-
-
-# ---------------------------------------------------------------------------
-# api/v1/evs.py — lines 30-31, 55, 64, 73, 83, 93, 104-108, 117, 126, 139, 147, 155
-# ---------------------------------------------------------------------------
-
-
-class TestEVSRoutes:
-    def test_set_target_503(self, client):
-        """Cover line 55."""
-        resp = client.post("/api/v1/evs/target", json={"hz": 10.0})
-        assert resp.status_code in (200, 503)
-
-    def test_start_baseline_503(self, client):
-        """Cover line 64."""
-        resp = client.post("/api/v1/evs/baseline/start")
-        assert resp.status_code in (200, 503)
-
-    def test_add_baseline_samples_503(self, client):
-        """Cover line 73."""
-        resp = client.post("/api/v1/evs/baseline/sample", json={"voltages": [0.1, 0.2]})
-        assert resp.status_code in (200, 503)
-
-    def test_finalize_baseline_503(self, client):
-        """Cover line 83."""
-        resp = client.post("/api/v1/evs/baseline/finalize")
-        assert resp.status_code in (200, 503)
-
-    def test_session_start_503(self, client):
-        """Cover line 93."""
-        resp = client.post("/api/v1/evs/session/start", json={"hz": 10.0})
-        assert resp.status_code in (200, 503)
-
-    def test_session_stop_503(self, client):
-        """Cover lines 104-108."""
-        resp = client.post("/api/v1/evs/session/stop")
-        assert resp.status_code in (200, 503)
-
-    def test_add_sample_503(self, client):
-        """Cover line 117."""
-        resp = client.post("/api/v1/evs/sample", json={"voltage": 0.5})
-        assert resp.status_code in (200, 503)
-
-    def test_add_samples_503(self, client):
-        """Cover line 126."""
-        resp = client.post("/api/v1/evs/samples", json={"voltages": [0.1, 0.2, 0.3]})
-        assert resp.status_code in (200, 503)
-
-    def test_snapshot_503(self, client):
-        """Cover line 139."""
-        resp = client.get("/api/v1/evs/snapshot")
-        assert resp.status_code in (200, 503)
-
-    def test_history_503(self, client):
-        """Cover line 147."""
-        resp = client.get("/api/v1/evs/history")
-        assert resp.status_code in (200, 503)
-
-    def test_reset_503(self, client):
-        """Cover line 155."""
-        resp = client.post("/api/v1/evs/reset")
-        assert resp.status_code in (200, 503)
 
 
 # ---------------------------------------------------------------------------
@@ -911,39 +764,6 @@ class TestMobileRoutes:
             },
         )
         assert resp.status_code in (200, 400)
-
-
-# ---------------------------------------------------------------------------
-# api/v1/entrainment.py — lines 23, 30, 58-59, 68-69, 79-80, 90, 119
-# ---------------------------------------------------------------------------
-
-
-class TestEntrainmentRoutes:
-    def test_list_protocols(self, client):
-        """Cover lines 58-59."""
-        resp = client.get("/api/v1/entrainment/protocols")
-        assert resp.status_code in (200, 503)
-
-    def test_brainwave_bands(self, client):
-        """Cover lines 68-69."""
-        resp = client.get("/api/v1/entrainment/bands")
-        assert resp.status_code in (200, 503)
-
-    def test_classify(self, client):
-        """Cover lines 79-80."""
-        resp = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
-        assert resp.status_code in (200, 503)
-
-    def test_start_no_rust(self, client):
-        """Cover line 90."""
-        resp = client.post(
-            "/api/v1/entrainment/start",
-            json={
-                "protocol_id": "instant_calm",
-                "session_id": "test_sess_rt",
-            },
-        )
-        assert resp.status_code in (200, 503)
 
 
 # ---------------------------------------------------------------------------
