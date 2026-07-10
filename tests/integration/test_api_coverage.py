@@ -235,21 +235,14 @@ def client():
 # ======================================================================
 
 
-class TestCGP:
-    def test_score(self, client):
-        r = client.get("/api/v1/cgp/score")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_temporal(self, client):
-        r = client.get("/api/v1/cgp/temporal?hours=2&step=1")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_transits(self, client):
-        r = client.get("/api/v1/cgp/transits")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# CGP — dissolved into a dedicated real-e2e residual + helper file (compliance
+# audit P0 unit 43, 2026-07-10) → tests/integration/test_cgp_routes.py (score /
+# temporal series / transits scalar reads + realtime-lunar phase, plus the pure
+# helpers _moon_phase_name (8 phase buckets), _match_aspect (major/minor/none) and
+# _now_utc). The temporal chart/transit/progression/return + realtime routes stay
+# in test_cgp_verified_temporal.py / test_cgp_realtime.py / test_cgp_cosmic_influence.py.
+# Combined 98% branch on api/v1/cgp.py — the residual is the dead full_moon arm of
+# _significant_dates (:258, filtered out by the local-minimum guard), an E2E finding.
 
 
 # ======================================================================
