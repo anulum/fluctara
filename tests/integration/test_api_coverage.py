@@ -149,36 +149,14 @@ def client():
 # ======================================================================
 
 
-class TestContent:
-    def test_rate_content(self, client):
-        r = client.post("/api/v1/content/items/nonexistent/rate", json={"rating": 5})
-        assert r.status_code == 404
-
-    def test_play(self, client):
-        r = client.post(
-            "/api/v1/content/play",
-            json={"user_id": "cu1", "content_id": "c1"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_history(self, client):
-        r = client.get("/api/v1/content/history")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_favorites(self, client):
-        r = client.post("/api/v1/content/favorites/test_item_1")
-        assert r.status_code in (200, 404)
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/content/favorites")
-        assert r2.status_code == 200
-
-    def test_recommendations(self, client):
-        r = client.get("/api/v1/content/recommendations")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# CONTENT — dissolved into a dedicated real-e2e route contract (compliance audit
+# P0 unit 37, 2026-07-10). Catalogue + per-user surfaces (by-id read/404,
+# categories, featured, rate/404, play + history, favourites toggle/list,
+# recommendations, playlist listing + public filter) →
+# tests/integration/test_content_routes.py (real ORMContentLibrary on an isolated
+# StaticPool db). Playlist owner-scoping BOLA (create / read-by-id / add, foreign
+# -> 404, public readable) → tests/integration/test_byid_owner_authz.py. Combined
+# 100% branch on api/v1/content.py.
 
 
 # ======================================================================
