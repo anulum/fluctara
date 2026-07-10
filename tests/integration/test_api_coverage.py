@@ -411,21 +411,15 @@ def client():
 # ======================================================================
 
 
-class TestDevices:
-    def test_catalog(self, client):
-        r = client.get("/api/v1/devices/catalog")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_status(self, client):
-        r = client.get("/api/v1/devices/status")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_data(self, client):
-        r = client.get("/api/v1/devices/data")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# DEVICES — dissolved (DELETE-ONLY). The bucket's catalog/status/data GET smoke
+# checks were fully subsumed by the dedicated route surfaces
+# tests/integration/test_device_routes.py (9 tests) + test_devices_authz.py (19
+# tests, owner-scoped two-token BOLA), which together reach 100% branch on
+# api/v1/devices.py (58 stmts, 8 branches) — covering connect (unknown-type 400,
+# synthetic EEG/HR config, connect-error 400), disconnect (404), status, the
+# latest-data present-vs-empty branches, and the catalog, all against the real
+# DeviceManager with synthetic devices. Adapter/manager/catalog unit coverage lives
+# in tests/unit/test_device_{adapters,manager,catalog,remaining}.py + test_synthetic_device.py.
 
 
 # ======================================================================
