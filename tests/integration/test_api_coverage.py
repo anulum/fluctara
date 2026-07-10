@@ -277,11 +277,12 @@ def client():
 # ======================================================================
 
 
-class TestEducation:
-    def test_lessons(self, client):
-        r = client.get("/api/v1/education/lessons")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# EDUCATION — DELETE-ONLY dissolution (compliance audit P0 unit 46, 2026-07-10).
+# The lesson catalogue + per-user progress/next/completion surface (including the
+# user-path compat variants and the cross-user boundary) is already pinned to 100%
+# branch on api/v1/educational.py by tests/integration/test_educational_authz.py;
+# the bucket's single lessons-list smell-test was fully subsumed, so this slice was
+# removed with no replacement.
 
 
 # ======================================================================
