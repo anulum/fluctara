@@ -478,27 +478,16 @@ def client():
 # ======================================================================
 
 
-class TestSCPN:
-    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-    def test_init_step_state(self, client):
-        r = client.post("/api/v1/scpn/init")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post("/api/v1/scpn/step")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/scpn/state")
-        assert r3.status_code == 200
-
-        r4 = client.get("/api/v1/scpn/audio")
-        assert r4.status_code == 200
-
-        r5 = client.get("/api/v1/scpn/sec")
-        assert r5.status_code == 200
-
-        r6 = client.post("/api/v1/scpn/reset")
-        assert r6.status_code == 200
+# SCPN — dissolved (DELETE-ONLY). The bucket's single Rust-gated smoke method
+# (init/step/state/audio/sec/reset, all under `skipif(not _HAS_RUST)`) is a strict
+# subset of the dedicated route surface: tests/integration/test_scpn_routes.py
+# (module-level `pytestmark = skipif(not _HAS_RUST)`, 6 tests) drives the exact same
+# six routes on the Rust bridge, and tests/integration/test_scpn_routes_python_fallback.py
+# (4 tests) drives init/step/state/audio/sec on the PythonSCPNLiveEngine fallback so
+# the surface is exercised even without the Rust engine built. Frequency catalogues
+# (solfeggio/schumann/layer-band) are covered by test_scpn_frequency_routes.py; bridge
+# + live-engine internals by tests/unit/test_scpn_{bridges,live_engine,parameters}.py.
+# The bucket adds nothing the dedicated surface does not already own on both paths.
 
 
 # ======================================================================
