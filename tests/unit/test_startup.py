@@ -487,14 +487,16 @@ def test_immersive_route_import_defers_engine_stack() -> None:
 
 
 def test_mobile_route_import_defers_engine_stack() -> None:
+    # The dead ORM factory (never wired to any route) was removed, so the mobile
+    # route no longer touches fluctara.mobile.orm_engine; only the in-memory
+    # engine import is deferred until a route runs.
     script = (
         "import sys, json; "
-        "targets = ['fluctara.mobile.engine', 'fluctara.mobile.orm_engine']; "
+        "target = 'fluctara.mobile.engine'; "
         "import fluctara.api.v1.mobile as mod; "
-        "before = {name: name in sys.modules for name in targets}; "
+        "before = target in sys.modules; "
         "mod.register_device(mod.RegisterDeviceRequest(user_id='u1', platform='ios')); "
-        "mod._engine(None); "
-        "after = {name: name in sys.modules for name in targets}; "
+        "after = target in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
     result = subprocess.run(
@@ -505,18 +507,20 @@ def test_mobile_route_import_defers_engine_stack() -> None:
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
-    assert all(not value for value in loaded["before"].values())
-    assert all(loaded["after"].values())
+    assert loaded["before"] is False
+    assert loaded["after"] is True
 
 
 def test_voiceai_route_import_defers_engine_stack() -> None:
+    # The dead ORM factory was removed; the voiceai route no longer touches
+    # fluctara.voiceai.orm_engine, only the deferred in-memory engine.
     script = (
         "import sys, json; "
-        "targets = ['fluctara.voiceai.engine', 'fluctara.voiceai.orm_engine']; "
+        "target = 'fluctara.voiceai.engine'; "
         "import fluctara.api.v1.voiceai as mod; "
-        "before = {name: name in sys.modules for name in targets}; "
-        "mod.analyze_voice(mod.AnalyzeRequest()); mod._engine(None); "
-        "after = {name: name in sys.modules for name in targets}; "
+        "before = target in sys.modules; "
+        "mod.analyze_voice(mod.AnalyzeRequest()); "
+        "after = target in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
     result = subprocess.run(
@@ -527,8 +531,8 @@ def test_voiceai_route_import_defers_engine_stack() -> None:
     )
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
-    assert all(not value for value in loaded["before"].values())
-    assert all(loaded["after"].values())
+    assert loaded["before"] is False
+    assert loaded["after"] is True
 
 
 def test_advancedai_route_import_defers_engine_stack() -> None:
