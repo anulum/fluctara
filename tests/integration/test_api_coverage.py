@@ -264,27 +264,12 @@ def client():
 # ======================================================================
 
 
-class TestGroupSessions:
-    def test_room_lifecycle(self, client):
-        r = client.post(
-            "/api/v1/sessions/group/rooms",
-            json={"host_user_id": "host1"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        room_id = r.json()["room_id"]
-
-        r2 = client.post(
-            f"/api/v1/sessions/group/rooms/{room_id}/join",
-            json={"user_id": "u1", "display_name": "User1"},
-        )
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/sessions/group/rooms/{room_id}")
-        assert r3.status_code == 200
-
-        r4 = client.get(f"/api/v1/sessions/group/rooms/{room_id}/evs")
-        assert r4.status_code == 200
+# GROUP SESSIONS — DELETE-ONLY dissolution (compliance audit P0 unit 45,
+# 2026-07-10). The room lifecycle (create / join / start / end / get / event
+# stream) is already pinned to 100% branch on api/v1/groupsessions.py by the
+# owner-scoping file tests/integration/test_group_room_authz.py; the bucket's
+# lifecycle smell-test was fully subsumed, so this slice was removed with no
+# replacement.
 
 
 # ======================================================================
