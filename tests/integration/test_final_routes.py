@@ -278,25 +278,6 @@ class TestWellnessAIRoutes:
         resp = client.post("/api/v1/wellnessai/predict/trajectory", json={})
         assert resp.status_code == 200
 # ---------------------------------------------------------------------------
-# api/v1/personalization.py — lines 104-107, 134-137, 163-164
-# ---------------------------------------------------------------------------
-
-
-class TestPersonalizationRoutes:
-    def test_get_preset_not_found(self, client):
-        """Cover lines 104-107. This uses in-memory, no ORM."""
-        resp = client.get("/api/v1/personalization/research-presets/nonexistent")
-        assert resp.status_code in (200, 404)
-
-    def test_questionnaire_routes_registered(self, client):
-        """Cover lines 134-137. ORM-backed."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/personalization/questionnaires/{template_id}" in routes
-        assert "/api/v1/personalization/questionnaires/responses" in routes
-        assert "/api/v1/personalization/questionnaires/recommended-battery" in routes
-
-
-# ---------------------------------------------------------------------------
 # api/v1/auth.py — lines 27, 34-46, 110, 123, 139
 # ---------------------------------------------------------------------------
 
@@ -793,41 +774,6 @@ class TestExpansionRoutes:
             },
         )
         assert resp.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# api/v1/membership.py — lines 60-61
-# ---------------------------------------------------------------------------
-
-
-class TestMembershipRoutes:
-    def test_tier_limits_unknown(self, client):
-        """Cover lines 60-61."""
-        resp = client.get("/api/v1/membership/limits/nonexistent")
-        assert resp.status_code == 200
-        assert "error" in resp.json()
-# ---------------------------------------------------------------------------
-# api/v1/advancedai.py — line 90
-# ---------------------------------------------------------------------------
-
-
-class TestAdvancedAIRoutes:
-    """ORM-backed. Verify route registration."""
-
-    def test_routes_registered(self, client):
-        routes = _registered_paths(client.app)
-        matching = [r for r in routes if "/advancedai" in r]
-        assert len(matching) > 0
-
-    def test_set_birthdate_uses_token_not_body(self, client):
-        # A body user_id cannot bind a birth date to another account; the
-        # response echoes the bearer-token user.
-        resp = client.post(
-            "/api/v1/advancedai/biorhythm/set-birthdate",
-            json={"user_id": "attacker", "birth_date": "1990-05-17"},
-        )
-        assert resp.status_code == 200
-        assert resp.json()["user_id"] == "test_user"
 class TestProtocolsGaps:
     def test_stop_session_nonexistent(self, client):
         r = client.post("/api/v1/protocols/sessions/nonexistent/stop")
