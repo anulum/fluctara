@@ -357,42 +357,19 @@ def client():
 # ======================================================================
 
 
-class TestPrivacy:
-    def test_consent_lifecycle(self, client):
-        try:
-            r = client.post(
-                "/api/v1/privacy/consent",
-                json={"user_id": "pru1", "purpose": "analytics", "granted": True},
-            )
-        except Exception:
-            pytest.skip("Privacy consent FK constraint")
-            return
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/privacy/consent")
-        assert r2.status_code == 200
-
-        r3 = client.post("/api/v1/privacy/consent/withdraw/analytics")
-        assert r3.status_code == 200
-
-    def test_export(self, client):
-        r = client.get("/api/v1/privacy/export")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_anonymize(self, client):
-        r = client.post(
-            "/api/v1/privacy/anonymize",
-            json={"record": {"name": "Test", "email": "a@b.com"}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_audit(self, client):
-        r = client.get("/api/v1/privacy/audit")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# PRIVACY — dissolved into tests/integration/test_privacy_routes.py (10 tests,
+# real e2e against create_app() with a tmp sqlite + auth stack; 100% branch on
+# api/v1/privacy.py). Native module is privacy.py at /api/v1/privacy (ORM-backed,
+# owner-scoped by the JWT subject). The bucket's consent smoke test swallowed a
+# real FK violation with `pytest.skip("Privacy consent FK constraint")` — the
+# consent record has a foreign key to the user row, and the bucket posted with a
+# bogus token subject and no user, so the insert failed. The dedicated suite does
+# it correctly: it seeds a real user first, then drives the full contract — record
+# + withdraw consent (grant flips to denied), the data-subject export scoped to the
+# JWT subject (not client-supplied id), DELETE /data erasure, the audit log
+# (consent_recorded/consent_withdrawn entries + the limit query), and anonymize at
+# all three levels (identified passthrough, pseudonymized 12-char HMAC of PII only,
+# anonymized [REDACTED]). Engine unit coverage stays in tests/unit/test_privacy_orm.py.
 
 
 # ======================================================================

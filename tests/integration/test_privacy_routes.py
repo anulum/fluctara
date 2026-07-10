@@ -119,3 +119,77 @@ def test_delete_data_erases_own_consents_over_http(privacy_app: Any) -> None:
     assert deleted.json()["consents"] == 1
     # The consent ledger is empty afterwards.
     assert client.get("/api/v1/privacy/consent").json() == []
+
+
+def test_withdraw_consent_flips_the_grant_and_reports_true(privacy_app: Any) -> None:
+    user_id = _seed_user()
+    client = _client(privacy_app, user_id)
+    client.post("/api/v1/privacy/consent", json={"purpose": "analytics", "granted": True})
+    withdrawn = client.post("/api/v1/privacy/consent/withdraw/analytics")
+    assert withdrawn.status_code == 200
+    assert withdrawn.json() == {"withdrawn": True}
+    # The consent ledger dedups to the most recent record for the purpose, now denied.
+    consents = client.get("/api/v1/privacy/consent").json()
+    analytics = [c for c in consents if c["purpose"] == "analytics"]
+    assert len(analytics) == 1
+    assert analytics[0]["granted"] is False
+
+
+def test_withdraw_unknown_consent_reports_false(privacy_app: Any) -> None:
+    user_id = _seed_user()
+    client = _client(privacy_app, user_id)
+    # Nothing was ever granted for this purpose — withdrawal is a no-op.
+    resp = client.post("/api/v1/privacy/consent/withdraw/never-granted")
+    assert resp.status_code == 200
+    assert resp.json() == {"withdrawn": False}
+
+
+def test_audit_log_records_consent_actions_and_honours_limit(privacy_app: Any) -> None:
+    user_id = _seed_user()
+    client = _client(privacy_app, user_id)
+    client.post("/api/v1/privacy/consent", json={"purpose": "analytics", "granted": True})
+    client.post("/api/v1/privacy/consent/withdraw/analytics")
+    entries = client.get("/api/v1/privacy/audit").json()
+    actions = [e["action"] for e in entries]
+    assert "consent_recorded" in actions
+    assert "consent_withdrawn" in actions
+    recorded = next(e for e in entries if e["action"] == "consent_recorded")
+    assert recorded["user_id"] == user_id
+    assert recorded["resource_type"] == "consent"
+    assert recorded["resource_id"] == "analytics"
+    # The limit query is honoured (validated 1..1000 by the route).
+    assert len(client.get("/api/v1/privacy/audit?limit=1").json()) == 1
+
+
+def test_anonymize_pseudonymizes_pii_and_preserves_other_fields(privacy_app: Any) -> None:
+    # /anonymize is not owner-scoped (no user row needed) but is behind auth.
+    client = _client(privacy_app, "any-subject")
+    record = {"email": "subject@x.com", "display_name": "Ada", "note": "keep me"}
+    body = client.post("/api/v1/privacy/anonymize", json={"record": record}).json()
+    # Default level is pseudonymized: PII becomes a 12-char keyed HMAC digest.
+    assert body["email"] != "subject@x.com"
+    assert len(body["email"]) == 12
+    int(body["email"], 16)  # a hex digest
+    assert body["display_name"] != "Ada"
+    # Non-PII fields pass through untouched.
+    assert body["note"] == "keep me"
+
+
+def test_anonymize_redacts_pii_at_the_anonymized_level(privacy_app: Any) -> None:
+    client = _client(privacy_app, "any-subject")
+    body = client.post(
+        "/api/v1/privacy/anonymize",
+        json={"record": {"email": "subject@x.com", "note": "keep me"}, "level": "anonymized"},
+    ).json()
+    assert body["email"] == "[REDACTED]"
+    assert body["note"] == "keep me"
+
+
+def test_anonymize_identified_level_returns_the_record_unchanged(privacy_app: Any) -> None:
+    client = _client(privacy_app, "any-subject")
+    record = {"email": "subject@x.com", "note": "keep me"}
+    body = client.post(
+        "/api/v1/privacy/anonymize",
+        json={"record": record, "level": "identified"},
+    ).json()
+    assert body == record
