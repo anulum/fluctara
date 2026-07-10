@@ -177,65 +177,13 @@ def client():
 # ======================================================================
 
 
-class TestI18n:
-    def test_languages(self, client):
-        r = client.get("/api/v1/i18n/languages")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_translations(self, client):
-        r = client.post(
-            "/api/v1/i18n/translations",
-            json={"key": "hello", "locale": "en", "value": "Hello"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/i18n/translations/en/hello")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/i18n/translations/en")
-        assert r3.status_code == 200
-
-    def test_profiles(self, client):
-        r = client.post(
-            "/api/v1/i18n/profiles",
-            json={"settings": {"locale": "en", "font_size": 16}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/i18n/profiles")
-        assert r2.status_code == 200
-
-    def test_audit(self, client):
-        r = client.post("/api/v1/i18n/audit", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/i18n/audits")
-        assert r2.status_code == 200
-
-    def test_aria(self, client):
-        r = client.get("/api/v1/i18n/aria")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_color_blind(self, client):
-        r = client.get("/api/v1/i18n/color-blind-modes")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_contrast(self, client):
-        r = client.get("/api/v1/i18n/contrast-modes")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post(
-            "/api/v1/i18n/contrast-check",
-            json={"foreground": "#000000", "background": "#ffffff"},
-        )
-        assert r2.status_code == 200
+# I18N — dissolved into a dedicated real-e2e route contract (compliance audit P0
+# unit 39, 2026-07-10) → tests/integration/test_i18n_routes.py (language catalogue
+# + by-code/404, translations set/get/fallback/missing/batch/list, per-user
+# accessibility profile set/read/default, WCAG audit run+list, ARIA, colour-blind
+# + contrast catalogues, contrast-ratio, anon 401; 99% branch on api/v1/i18n.py —
+# residual is the shadowed /translations/{locale}/coverage route, an E2E finding).
+# Dead ORM `_engine` factory (never wired as a Depends) removed from the module.
 
 
 # ======================================================================

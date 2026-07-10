@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — i18n / Accessibility Route Contract Tests
+"""Route-level contract for i18n & accessibility at ``/api/v1/i18n``.
+
+Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
+is pinned from the real in-memory :class:`I18nEngine`. The surface covers the
+language catalogue (list + by-code success/404), translations (set, get with
+found / fallback / missing shapes, batch, per-locale list), the per-user
+accessibility profile (set, read-when-set, default-when-unset), the WCAG audit
+(run + list), the ARIA descriptor, the colour-blind / contrast mode catalogues,
+the contrast-ratio computation, and the anonymous auth contract.
+
+Honest ceiling: the ``GET /translations/{locale}/coverage`` route is registered
+after ``GET /translations/{locale}/{key}`` and is therefore shadowed by it —
+``/translations/en/coverage`` resolves to ``get_translation`` with
+``key="coverage"``, so the ``translation_coverage`` handler body is unreachable
+over HTTP. The shadow is pinned below and logged as an E2E finding; the handler
+line is the documented residual.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+import fluctara.api.v1.i18n as i18n_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/i18n"
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('i18n-user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def _reset_engine() -> None:
+    # Rebuild the in-memory i18n engine so translations/profiles/audits do not leak.
+    i18n_module._inmem = None
+
+
+class TestLanguages:
+    def test_language_catalogue(self, client: TestClient) -> None:
+        langs = client.get(f"{_BASE}/languages").json()["languages"]
+        codes = {lang["code"] for lang in langs}
+        assert {"en", "ar", "sk"} <= codes
+        assert all({"code", "name", "native", "dir"} <= set(lang) for lang in langs)
+
+    def test_get_language_success_and_missing(self, client: TestClient) -> None:
+        ok = client.get(f"{_BASE}/languages/ar")
+        assert ok.status_code == 200
+        assert ok.json()["dir"] == "rtl"
+
+        missing = client.get(f"{_BASE}/languages/zz")
+        assert missing.status_code == 404
+
+
+class TestTranslations:
+    def test_set_then_get_translation(self, client: TestClient) -> None:
+        created = client.post(
+            f"{_BASE}/translations",
+            json={"key": "hello", "locale": "en", "value": "Hello"},
+        )
+        assert created.status_code == 200
+        assert created.json()["value"] == "Hello"
+
+        fetched = client.get(f"{_BASE}/translations/en/hello")
+        assert fetched.status_code == 200
+        assert fetched.json()["value"] == "Hello"
+
+    def test_missing_translation_is_flagged(self, client: TestClient) -> None:
+        r = client.get(f"{_BASE}/translations/en/never-set")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["_missing"] is True
+        assert body["value"] == "never-set"
+
+    def test_fallback_translation_is_flagged(self, client: TestClient) -> None:
+        client.post(
+            f"{_BASE}/translations",
+            json={"key": "greet", "locale": "en", "value": "Hi"},
+        )
+        r = client.get(f"{_BASE}/translations/es/greet?fallback=en")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["_fallback"] is True
+        assert body["value"] == "Hi"
+
+    def test_batch_get(self, client: TestClient) -> None:
+        client.post(f"{_BASE}/translations", json={"key": "a", "locale": "en", "value": "A"})
+        r = client.post(
+            f"{_BASE}/translations/batch",
+            json={"keys": ["a", "b"], "locale": "en"},
+        )
+        assert r.status_code == 200
+        translations = r.json()["translations"]
+        assert [t["key"] for t in translations] == ["a", "b"]
+        assert translations[0]["value"] == "A"
+        assert translations[1]["_missing"] is True
+
+    def test_list_translations_for_locale(self, client: TestClient) -> None:
+        client.post(f"{_BASE}/translations", json={"key": "k1", "locale": "de", "value": "1"})
+        client.post(f"{_BASE}/translations", json={"key": "k2", "locale": "de", "value": "2"})
+        r = client.get(f"{_BASE}/translations/de")
+        assert r.status_code == 200
+        assert {t["key"] for t in r.json()["translations"]} == {"k1", "k2"}
+
+    def test_coverage_route_is_shadowed_by_the_key_route(self, client: TestClient) -> None:
+        # Documented E2E finding: GET /translations/{locale}/coverage is registered
+        # after GET /translations/{locale}/{key}, so it resolves to get_translation
+        # with key="coverage" rather than the coverage handler.
+        r = client.get(f"{_BASE}/translations/en/coverage")
+        assert r.status_code == 200
+        assert r.json() == {
+            "key": "coverage",
+            "locale": "en",
+            "value": "coverage",
+            "_missing": True,
+        }
+
+
+class TestAccessibilityProfile:
+    def test_default_profile_when_unset(self, client: TestClient) -> None:
+        # A fresh user has no stored profile — the route returns the default
+        # accessibility profile rather than a 404.
+        fresh = TestClient(create_app())
+        fresh.headers["Authorization"] = f"Bearer {create_token('unset-user', _AUTH_SECRET)}"
+        r = fresh.get(f"{_BASE}/profiles")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["user_id"] == "unset-user"
+        assert body["profile_id"] == ""
+        assert body["font_scale"] == 1.0
+
+    def test_set_then_read_profile(self, client: TestClient) -> None:
+        setter = client.post(
+            f"{_BASE}/profiles",
+            json={"settings": {"high_contrast": True, "font_scale": 1.5}},
+        )
+        assert setter.status_code == 200
+        assert setter.json()["high_contrast"] is True
+
+        stored = client.get(f"{_BASE}/profiles")
+        assert stored.status_code == 200
+        body = stored.json()
+        assert body["high_contrast"] is True
+        assert body["font_scale"] == 1.5
+        assert body["profile_id"] != ""
+
+
+class TestAudit:
+    def test_run_then_list_audit(self, client: TestClient) -> None:
+        run = client.post(f"{_BASE}/audit", json={"target_level": "AA"})
+        assert run.status_code == 200
+        body = run.json()
+        assert body["target_level"] == "AA"
+        assert 0.0 <= body["score"] <= 100.0
+        assert isinstance(body["violations"], list)
+
+        audits = client.get(f"{_BASE}/audits").json()["audits"]
+        assert len(audits) == 1
+        assert audits[0]["audit_id"] == body["audit_id"]
+
+
+class TestAccessibilityDescriptors:
+    def test_aria_config(self, client: TestClient) -> None:
+        r = client.get(f"{_BASE}/aria")
+        assert r.status_code == 200
+        assert r.json()["live_regions"] is True
+
+    def test_color_blind_modes(self, client: TestClient) -> None:
+        modes = client.get(f"{_BASE}/color-blind-modes").json()["modes"]
+        names = {m["mode"] for m in modes}
+        assert {"none", "protanopia", "deuteranopia", "tritanopia", "achromat"} == names
+
+    def test_contrast_modes(self, client: TestClient) -> None:
+        modes = client.get(f"{_BASE}/contrast-modes").json()["modes"]
+        assert {m["mode"] for m in modes} == {"normal", "enhanced", "high_contrast"}
+
+    def test_contrast_check_black_on_white_is_maximal(self, client: TestClient) -> None:
+        r = client.post(
+            f"{_BASE}/contrast-check",
+            json={"foreground": "#000000", "background": "#ffffff"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ratio"] == 21.0
+        assert body["passes_aa"] is True
+        assert body["passes_aaa"] is True
+
+
+class TestUnauthenticated:
+    def test_routes_require_a_token(self) -> None:
+        anon = TestClient(create_app())
+        assert anon.get(f"{_BASE}/languages").status_code == 401
+        assert anon.get(f"{_BASE}/profiles").status_code == 401
