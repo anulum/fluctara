@@ -101,41 +101,12 @@ def client():
 # (compliance audit P0 unit 31, 2026-07-10).
 
 
-# ======================================================================
-# INTELLIGENCE
-# ======================================================================
-
-
-class TestIntelligence:
-    def test_recommend(self, client):
-        r = client.get("/api/v1/intelligence/recommend")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_optimize(self, client):
-        r = client.post("/api/v1/intelligence/optimize", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_effectiveness(self, client):
-        r = client.post("/api/v1/intelligence/effectiveness", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_monitor(self, client):
-        r = client.post("/api/v1/intelligence/monitor/start")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["session_id"]
-
-        r2 = client.get(f"/api/v1/intelligence/monitor/state/{sid}")
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/intelligence/monitor/trends/{sid}")
-        assert r3.status_code == 200
-
-        r4 = client.post(f"/api/v1/intelligence/monitor/stop/{sid}")
-        assert r4.status_code == 200
+# intelligence: monitor/insights per-user BOLA in
+# tests/integration/test_intelligence_authz.py; the durable optimiser in
+# test_intelligence_optimizer_durability.py; the recommend / effectiveness /
+# optimize-adapt surface in tests/integration/test_intelligence_routes.py — 100%
+# standalone, so the bucket was delete-after-build (compliance audit P0 unit 32,
+# 2026-07-10).
 
 
 # ======================================================================
