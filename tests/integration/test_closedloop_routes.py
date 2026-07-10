@@ -8,8 +8,10 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.biometrics.engine import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import set_coordinator
 from fluctara.platform.auth import create_token
@@ -36,6 +38,13 @@ def test_rest_and_ws_share_one_coordinator():
     assert rest_closedloop._lazy_coordinator() is get_coordinator()
 
 
+@pytest.mark.skipif(
+    not _HAS_RUST,
+    reason="closedloop /start wires into the Rust biometrics engine; without a "
+    "compiled extension the route returns its by-design 503 (asserted by the "
+    "companion test_post_start_returns_503_without_rust), so the 200 success "
+    "path only exists in a Rust build.",
+)
 def test_post_start_succeeds_with_rust():
     client = _fresh_client()
     r = client.post("/api/v1/closedloop/start")
