@@ -122,84 +122,12 @@ def client():
 # the bucket was delete-after-build (compliance audit P0 unit 34, 2026-07-10).
 
 
-# ======================================================================
-# THERAPY
-# ======================================================================
-
-
-class TestTherapy:
-    def test_session(self, client):
-        r = client.post("/api/v1/therapy/session/start", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["id"]
-
-        r2 = client.post(f"/api/v1/therapy/session/{sid}/message", json={"text": "Hello"})
-        assert r2.status_code == 200
-
-        r3 = client.get(f"/api/v1/therapy/session/{sid}")
-        assert r3.status_code == 200
-
-        r4 = client.post(f"/api/v1/therapy/session/{sid}/end")
-        assert r4.status_code == 200
-
-    def test_analyze_text(self, client):
-        r = client.post("/api/v1/therapy/analyze/text", json={"text": "I feel anxious"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_exercises(self, client):
-        r = client.get("/api/v1/therapy/exercises")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/therapy/exercises/categories")
-        assert r2.status_code == 200
-
-    def test_content(self, client):
-        r = client.post("/api/v1/therapy/content/affirmation", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post("/api/v1/therapy/content/journaling", json={})
-        assert r2.status_code == 200
-
-        r3 = client.post("/api/v1/therapy/content/meditation", json={})
-        assert r3.status_code == 200
-
-    def test_assessments(self, client):
-        r = client.get("/api/v1/therapy/assessments")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_mood(self, client):
-        r = client.post("/api/v1/therapy/mood/entry", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/therapy/mood/entries")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/therapy/mood/summary")
-        assert r3.status_code == 200
-
-    def test_profile(self, client):
-        r = client.get("/api/v1/therapy/profile")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.patch("/api/v1/therapy/profile", json={"goals": ["reduce_anxiety"]})
-        assert r2.status_code == 200
-
-    def test_frameworks(self, client):
-        r = client.get("/api/v1/therapy/frameworks")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_crisis_resources(self, client):
-        r = client.get("/api/v1/therapy/crisis-resources")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# THERAPY — dissolved into dedicated real-e2e surfaces (compliance audit P0 unit 35,
+# 2026-07-10). Route contract (analysis, interventions, exercise + assessment
+# catalogues, content generation, profile, mood, frameworks, crisis resources) →
+# tests/integration/test_therapy_routes.py (combined 100% branch on api/v1/therapy.py).
+# Session-ownership BOLA → tests/integration/test_therapy_session_authz.py; by-id
+# catalogue success reads → tests/integration/test_therapy_catalogue_reads.py.
 
 
 # ======================================================================
