@@ -463,28 +463,14 @@ def client():
 # ======================================================================
 
 
-class TestClinical:
-    def test_record(self, client):
-        r = client.post(
-            "/api/v1/clinical/record",
-            json={"protocol_id": "focus", "duration_s": 300.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_outcomes(self, client):
-        r = client.get("/api/v1/clinical/outcomes")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_compliance(self, client):
-        r = client.get("/api/v1/clinical/compliance")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_fhir_not_found(self, client):
-        r = client.get("/api/v1/clinical/fhir/nonexistent")
-        assert r.status_code == 404
+# CLINICAL — dissolved (DELETE-ONLY). The bucket's record/outcomes/compliance smoke
+# checks + the fhir-not-found 404 were fully subsumed by the dedicated route surfaces
+# tests/integration/test_clinical_routes.py (6 tests) + test_clinical_authz.py (6
+# tests, owner-scoped two-token BOLA), which together reach 100% branch on
+# api/v1/clinical.py (41 stmts, 4 branches) — covering record (owner from token),
+# the caller-scoped outcome list + compliance summary, and the FHIR observation read
+# through the owner (foreign/missing session_id refused byte-identically, no
+# existence oracle). OutcomeTracker unit coverage lives in tests/unit/test_clinical_reports.py.
 
 
 # ======================================================================
