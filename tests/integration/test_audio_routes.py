@@ -179,3 +179,92 @@ def test_generative_renders_wav_when_model_available(client, monkeypatch):
     monkeypatch.setenv("FLUCTARA_GENERATIVE_MODEL_PATH", "/srv/models/soundscape.onnx")
     resp = client.post("/api/v1/audio/generative", json={"duration_s": 0.1})
     _assert_wav(resp)
+
+
+def test_chaos_returns_wav(client):
+    # The Lorenz attractor has a NumPy floor, so this renders a real WAV with or
+    # without the Rust extension.
+    resp = client.post("/api/v1/audio/chaos", json={"duration_s": 0.1})
+    _assert_wav(resp)
+
+
+def test_binaural_chaos_returns_wav(client):
+    resp = client.post("/api/v1/audio/binaural/chaos", json={"duration_s": 0.1})
+    _assert_wav(resp)
+
+
+def test_isochronic_chaos_returns_wav(client):
+    resp = client.post("/api/v1/audio/isochronic/chaos", json={"duration_s": 0.1})
+    _assert_wav(resp)
+
+
+def test_multichannel_returns_zip(client):
+    # A fully specified carrier yields a non-empty channel map, so the route zips
+    # one WAV stem per channel. Real engine (Rust or the NumPy floor) — no mock.
+    resp = client.post(
+        "/api/v1/audio/multichannel",
+        json={
+            "duration_s": 0.1,
+            "carriers": [
+                {"type": "binaural", "carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/zip"
+    assert resp.content[:2] == b"PK"  # zip local-file-header / EOCD signature
+
+
+def test_lazy_engine_reports_503_when_engine_construction_fails(client, monkeypatch):
+    """A failed engine construction surfaces as 503, not an unhandled 500.
+
+    ``AudioEngine.__init__`` normally never raises (it falls back to NumPy when the
+    Rust extension is absent), so ``_lazy_engine``'s ``except RuntimeError`` guard is
+    a defence against a catastrophic native-init failure. Force that real failure by
+    patching the real constructor to raise — the same fault-injection style as
+    ``test_generative_reports_503`` — and confirm the route answers 503.
+    """
+    from fluctara.audio.engine import AudioEngine
+
+    def _boom(self, *args, **kwargs):
+        raise RuntimeError("fluctara_engine failed to initialise")
+
+    monkeypatch.setattr(AudioEngine, "__init__", _boom)
+    resp = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1})
+    assert resp.status_code == 503
+
+
+def test_chaos_reports_503_when_engine_fails(client, monkeypatch):
+    """``/chaos`` surfaces an engine ``RuntimeError`` as 503 (defensive guard)."""
+    from fluctara.audio.engine import AudioEngine
+
+    def _boom(self, *args, **kwargs):
+        raise RuntimeError("fluctara_engine not available")
+
+    monkeypatch.setattr(AudioEngine, "generate_chaos", _boom)
+    resp = client.post("/api/v1/audio/chaos", json={"duration_s": 0.1})
+    assert resp.status_code == 503
+
+
+def test_binaural_chaos_reports_503_when_engine_fails(client, monkeypatch):
+    """``/binaural/chaos`` surfaces an engine ``RuntimeError`` as 503."""
+    from fluctara.audio.engine import AudioEngine
+
+    def _boom(self, *args, **kwargs):
+        raise RuntimeError("fluctara_engine not available")
+
+    monkeypatch.setattr(AudioEngine, "binaural_chaos", _boom)
+    resp = client.post("/api/v1/audio/binaural/chaos", json={"duration_s": 0.1})
+    assert resp.status_code == 503
+
+
+def test_isochronic_chaos_reports_503_when_engine_fails(client, monkeypatch):
+    """``/isochronic/chaos`` surfaces an engine ``RuntimeError`` as 503."""
+    from fluctara.audio.engine import AudioEngine
+
+    def _boom(self, *args, **kwargs):
+        raise RuntimeError("fluctara_engine not available")
+
+    monkeypatch.setattr(AudioEngine, "isochronic_chaos", _boom)
+    resp = client.post("/api/v1/audio/isochronic/chaos", json={"duration_s": 0.1})
+    assert resp.status_code == 503

@@ -122,58 +122,6 @@ class TestEnterpriseRoutes:
 
 
 # ---------------------------------------------------------------------------
-# api/v1/audio.py — lines 64-65, 89-100, 105-110, 115-124
-# ---------------------------------------------------------------------------
-
-
-class TestAudioRoutes:
-    def _mock_engine(self):
-        from unittest.mock import MagicMock
-
-        import numpy as np
-
-        eng = MagicMock()
-        short = np.zeros(100, dtype=np.float32)
-        eng.binaural.return_value = (short, short)
-        eng.isochronic.return_value = short
-        eng.noise.return_value = short
-        eng.mix.return_value = (short, short)
-        return eng
-
-    def test_binaural_mocked(self, client, monkeypatch):
-        eng = self._mock_engine()
-        monkeypatch.setattr("fluctara.api.v1.audio._lazy_engine", lambda sr: eng)
-        resp = client.post("/api/v1/audio/binaural", json={"duration_s": 0.1})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "audio/wav"
-
-    def test_isochronic_mocked(self, client, monkeypatch):
-        eng = self._mock_engine()
-        monkeypatch.setattr("fluctara.api.v1.audio._lazy_engine", lambda sr: eng)
-        resp = client.post("/api/v1/audio/isochronic", json={"duration_s": 0.1})
-        assert resp.status_code == 200
-        assert resp.headers["content-type"] == "audio/wav"
-
-    def test_noise_mocked(self, client, monkeypatch):
-        eng = self._mock_engine()
-        monkeypatch.setattr("fluctara.api.v1.audio._lazy_engine", lambda sr: eng)
-        resp = client.post("/api/v1/audio/noise", json={"duration_s": 0.1})
-        assert resp.status_code == 200
-
-    def test_mix_mocked(self, client, monkeypatch):
-        eng = self._mock_engine()
-        monkeypatch.setattr("fluctara.api.v1.audio._lazy_engine", lambda sr: eng)
-        resp = client.post(
-            "/api/v1/audio/mix",
-            json={
-                "duration_s": 0.1,
-                "carriers": [],
-            },
-        )
-        assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
 # api/v1/therapy.py — lines 39, 129-130, 137-138, 178, 233-236, 241-245
 # ---------------------------------------------------------------------------
 
