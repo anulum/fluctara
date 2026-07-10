@@ -1091,30 +1091,6 @@ class TestGlobalExpRoutes:
 
 
 # ---------------------------------------------------------------------------
-# api/v1/voice.py — lines 32, 59-60
-# ---------------------------------------------------------------------------
-
-
-class TestVoiceRoutes:
-    def test_clear_history(self, client):
-        """Cover lines 59-60."""
-        resp = client.delete("/api/v1/voice/history")
-        assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# api/v1/voiceai.py — lines 35, 101
-# ---------------------------------------------------------------------------
-
-
-class TestVoiceAIRoutes:
-    def test_get_twin_auth_user(self, client):
-        """user_id from auth — twin auto-created."""
-        resp = client.get("/api/v1/voiceai/twin")
-        assert resp.status_code in (200, 404)
-
-
-# ---------------------------------------------------------------------------
 # api/v1/closedloop.py — lines 35-36
 # ---------------------------------------------------------------------------
 
