@@ -116,57 +116,10 @@ def client():
 # 2026-07-10).
 
 
-# ======================================================================
-# TEMPORAL
-# ======================================================================
-
-
-class TestTemporal:
-    def test_ingest(self, client):
-        r = client.post("/api/v1/temporal/ingest", json={"channel": "test", "value": 1.0})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_ingest_batch(self, client):
-        r = client.post(
-            "/api/v1/temporal/ingest/batch",
-            json=[
-                {"channel": "test", "value": 1.0},
-                {"channel": "test", "value": 2.0},
-            ],
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_cycles(self, client):
-        r = client.get("/api/v1/temporal/cycles/test")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_trend(self, client):
-        r = client.get("/api/v1/temporal/trend/test")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_predict(self, client):
-        r = client.post("/api/v1/temporal/predict", json={"channel": "test"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_correlate(self, client):
-        r = client.post("/api/v1/temporal/correlate", json={"channels": ["test"]})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_templates_match(self, client):
-        r = client.get("/api/v1/temporal/templates/match/test")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_events_near(self, client):
-        r = client.get("/api/v1/temporal/events/near?date=2025-06-01")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# temporal: full pattern-analysis surface (ingest/cycles/trend/predict/correlate/
+# templates-match/events-near + the per-user patterns/rhythms/optimal/forecast
+# derivations) in tests/integration/test_temporal_routes.py — 100% standalone, so
+# the bucket was delete-after-build (compliance audit P0 unit 34, 2026-07-10).
 
 
 # ======================================================================
