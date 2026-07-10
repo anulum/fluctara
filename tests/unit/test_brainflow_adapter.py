@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test BrainFlow Neuro Adapter
+"""Unit tests for the BrainFlow EEG adapter (devices/neuro/brainflow_adapter).
+
+The BrainFlow SDK and board hardware are unavailable in CI, so the adapter's
+board interaction is fault-injected by swapping the module-level HAS_BRAINFLOW
+flag and BoardShim/BrainFlowInputParams symbols for mocks.
+"""
+
+from __future__ import annotations
+
+import time
+from unittest.mock import MagicMock, Mock
+
+import pytest
+
+from fluctara.devices.catalog import DeviceCategory, DeviceInfo, DeviceType
+
+
+def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw) -> DeviceInfo:
+    defaults = {
+        "device_type": dtype,
+        "category": DeviceCategory.EEG,
+        "board_id": 0,
+        "sample_rate": 250,
+        "eeg_channels": (1, 2, 3, 4),
+        "display_name": "Test Device",
+    }
+    defaults.update(kw)
+    return DeviceInfo(**defaults)
+
+
+# ===================================================================
+# 1. BrainFlowAdapter
+# ===================================================================
+
+
+class TestBrainFlowAdapter:
+    def test_connect_raises_without_brainflow(self):
+        from fluctara.devices.neuro import brainflow_adapter
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        original = brainflow_adapter.HAS_BRAINFLOW
+        try:
+            brainflow_adapter.HAS_BRAINFLOW = False
+            adapter = BrainFlowAdapter(_make_info())
+            with pytest.raises(RuntimeError, match="brainflow not installed"):
+                adapter.connect()
+        finally:
+            brainflow_adapter.HAS_BRAINFLOW = original
+
+    def test_initial_properties(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        assert adapter.is_connected is False
+        assert adapter.is_streaming is False
+        assert adapter.samples_received == 0
+
+    def test_disconnect_when_not_connected(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        # disconnect should not raise even when not connected
+        adapter.disconnect()
+        assert adapter.is_connected is False
+        assert adapter._board is None
+
+    def test_disconnect_stops_stream_and_releases(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        mock_board = MagicMock()
+        adapter._board = mock_board
+        adapter._connected = True
+        adapter._streaming = True
+        adapter._stop_event.clear()
+
+        adapter.disconnect()
+        assert adapter.is_connected is False
+        assert adapter._board is None
+        mock_board.release_session.assert_called_once()
+
+    def test_stop_stream_when_not_streaming(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        # stop_stream should not raise
+        adapter.stop_stream()
+        assert adapter.is_streaming is False
+
+    def test_stop_stream_with_board_and_thread(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        mock_board = MagicMock()
+        adapter._board = mock_board
+        adapter._streaming = True
+        mock_thread = MagicMock()
+        adapter._thread = mock_thread
+
+        adapter.stop_stream()
+        mock_thread.join.assert_called_once_with(timeout=2.0)
+        mock_board.stop_stream.assert_called_once()
+        assert adapter._thread is None
+        assert adapter.is_streaming is False
+
+    def test_start_stream_raises_when_not_connected(self):
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+
+        adapter = BrainFlowAdapter(_make_info())
+        with pytest.raises(RuntimeError, match="Not connected"):
+            adapter.start_stream(lambda d: None)
+
+    def test_connect_with_mocked_brainflow(self):
+        from fluctara.devices.neuro import brainflow_adapter
+
+        mock_params_cls = MagicMock()
+        mock_params_instance = MagicMock()
+        mock_params_cls.return_value = mock_params_instance
+
+        mock_board_cls = MagicMock()
+        mock_board_instance = MagicMock()
+        mock_board_cls.return_value = mock_board_instance
+
+        original_has = brainflow_adapter.HAS_BRAINFLOW
+        original_params = getattr(brainflow_adapter, "BrainFlowInputParams", None)
+        original_board = getattr(brainflow_adapter, "BoardShim", None)
+
+        try:
+            brainflow_adapter.HAS_BRAINFLOW = True
+            brainflow_adapter.BrainFlowInputParams = mock_params_cls
+            brainflow_adapter.BoardShim = mock_board_cls
+
+            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+            adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
+
+            assert adapter.is_connected is True
+            assert mock_params_instance.serial_port is not None
+            mock_board_instance.prepare_session.assert_called_once()
+        finally:
+            brainflow_adapter.HAS_BRAINFLOW = original_has
+            if original_params is not None:
+                brainflow_adapter.BrainFlowInputParams = original_params
+            if original_board is not None:
+                brainflow_adapter.BoardShim = original_board
+
+    def test_start_stream_and_poll_loop(self):
+        """Test start_stream launches a thread that calls _poll_loop."""
+        import numpy as np
+
+        from fluctara.devices.neuro import brainflow_adapter
+
+        info = _make_info(eeg_channels=(0, 1))
+        adapter = brainflow_adapter.BrainFlowAdapter(info)
+
+        mock_board = MagicMock()
+        data_array = np.random.randn(4, 10)
+        mock_board.get_board_data = MagicMock(return_value=data_array)
+        mock_board.start_stream = MagicMock()
+        mock_board.stop_stream = MagicMock()
+
+        adapter._board = mock_board
+        adapter._connected = True
+
+        received = []
+        adapter.start_stream(lambda d: received.append(d))
+        time.sleep(0.3)
+        adapter.stop_stream()
+
+        assert len(received) > 0
+        assert "eeg_channels" in received[0]
+        assert adapter.samples_received > 0
+
+    def test_poll_loop_no_samples(self):
+        """When board returns empty data, callback should not fire for that iteration."""
+        import numpy as np
+
+        from fluctara.devices.neuro import brainflow_adapter
+
+        info = _make_info(eeg_channels=(0, 1))
+        adapter = brainflow_adapter.BrainFlowAdapter(info)
+
+        mock_board = MagicMock()
+        empty_data = np.array([])
+        mock_board.get_board_data = MagicMock(return_value=empty_data)
+        mock_board.start_stream = MagicMock()
+        mock_board.stop_stream = MagicMock()
+
+        adapter._board = mock_board
+        adapter._connected = True
+
+        cb = Mock()
+        adapter.start_stream(cb)
+        time.sleep(0.25)
+        adapter.stop_stream()
+
+        # With 1-D empty array, ndim==1, so n_samples == 0, callback not called
+        cb.assert_not_called()

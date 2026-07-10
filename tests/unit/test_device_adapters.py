@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
+import sys
 import time
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -28,6 +29,31 @@ def _make_info(dtype: DeviceType = DeviceType.SYNTHETIC_EEG, **kw) -> DeviceInfo
     }
     defaults.update(kw)
     return DeviceInfo(**defaults)
+
+
+def _mock_aiohttp_session(resp_status=200, resp_json=None):
+    """Return a mock aiohttp module whose ClientSession works with async-with."""
+    if resp_json is None:
+        resp_json = {}
+
+    mock_resp = AsyncMock()
+    mock_resp.status = resp_status
+    mock_resp.json = AsyncMock(return_value=resp_json)
+    mock_resp.raise_for_status = Mock()
+
+    mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
+    mock_resp.__aexit__ = AsyncMock(return_value=False)
+
+    mock_session = AsyncMock()
+    mock_session.post = Mock(return_value=mock_resp)
+    mock_session.get = Mock(return_value=mock_resp)
+    mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_session.__aexit__ = AsyncMock(return_value=False)
+
+    mock_aiohttp = MagicMock()
+    mock_aiohttp.ClientSession = Mock(return_value=mock_session)
+
+    return mock_aiohttp, mock_resp
 
 
 # ---------------------------------------------------------------------------
@@ -773,3 +799,152 @@ class TestWearableAdapterBase:
         assert w._callback is cb
         w.stop_stream()
         assert w._callback is None
+
+
+# ===================================================================
+# 7. OAuthClient — exchange_code, api_get, _refresh
+# ===================================================================
+
+
+class TestOAuthClientAsync:
+    @pytest.mark.asyncio
+    async def test_exchange_code(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(
+            200,
+            {
+                "access_token": "acc_tok",
+                "refresh_token": "ref_tok",
+                "expires_in": 7200,
+            },
+        )
+
+        class TestOAuth(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            TOKEN_URL = "https://example.com/token"
+            API_BASE = "https://api.example.com"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        c = TestOAuth()
+        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
+            creds = await c.exchange_code("auth_code_123", "http://localhost/cb")
+
+        assert creds.access_token == "acc_tok"
+        assert creds.refresh_token == "ref_tok"
+        assert creds.expires_at > time.time()
+
+    @pytest.mark.asyncio
+    async def test_api_get_with_valid_token(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"result": "data"})
+
+        class TestOAuth(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            TOKEN_URL = "https://example.com/token"
+            API_BASE = "https://api.example.com"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        c = TestOAuth()
+        c.credentials.access_token = "valid_token"
+        c.credentials.expires_at = time.time() + 3600
+
+        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
+            result = await c.api_get("/v1/data")
+
+        assert result == {"result": "data"}
+
+    @pytest.mark.asyncio
+    async def test_api_get_triggers_refresh_when_expired(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        # First call is refresh (POST), second is the actual GET
+        mock_aiohttp_mod, mock_resp = _mock_aiohttp_session(
+            200,
+            {
+                "access_token": "new_token",
+                "refresh_token": "new_ref",
+                "expires_in": 3600,
+            },
+        )
+
+        class TestOAuth(OAuthClient):
+            AUTH_URL = "https://example.com/auth"
+            TOKEN_URL = "https://example.com/token"
+            API_BASE = "https://api.example.com"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        c = TestOAuth()
+        c.credentials.access_token = "old_token"
+        c.credentials.refresh_token = "old_ref"
+        c.credentials.expires_at = time.time() - 100  # expired
+
+        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp_mod}):
+            await c.api_get("/v1/data")
+
+        assert c.credentials.access_token == "new_token"
+
+    @pytest.mark.asyncio
+    async def test_refresh_no_refresh_token_raises(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        c = OAuthClient()
+        c.credentials.refresh_token = ""
+        with pytest.raises(RuntimeError, match="No refresh token"):
+            await c._refresh()
+
+    @pytest.mark.asyncio
+    async def test_refresh_success(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(
+            200,
+            {
+                "access_token": "refreshed_tok",
+                "expires_in": 1800,
+            },
+        )
+
+        class TestOAuth(OAuthClient):
+            TOKEN_URL = "https://example.com/token"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        c = TestOAuth()
+        c.credentials.access_token = "old"
+        c.credentials.refresh_token = "ref_tok"
+        c.credentials.expires_at = time.time() - 10
+
+        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
+            await c._refresh()
+
+        assert c.credentials.access_token == "refreshed_tok"
+        # refresh_token stays same when not returned
+        assert c.credentials.refresh_token == "ref_tok"
+        assert c.credentials.expires_at > time.time()
+
+    @pytest.mark.asyncio
+    async def test_refresh_with_new_refresh_token(self):
+        from fluctara.devices.oauth import OAuthClient
+
+        mock_aiohttp, mock_resp = _mock_aiohttp_session(
+            200,
+            {
+                "access_token": "new_acc",
+                "refresh_token": "new_ref",
+                "expires_in": 3600,
+            },
+        )
+
+        class TestOAuth(OAuthClient):
+            TOKEN_URL = "https://example.com/token"
+            ENV_PREFIX = "TEST_OAUTH"
+
+        c = TestOAuth()
+        c.credentials.access_token = "old"
+        c.credentials.refresh_token = "old_ref"
+
+        with patch.dict(sys.modules, {"aiohttp": mock_aiohttp}):
+            await c._refresh()
+
+        assert c.credentials.refresh_token == "new_ref"
