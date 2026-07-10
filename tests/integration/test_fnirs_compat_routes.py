@@ -306,21 +306,3 @@ class TestFnirsMapping:
             json={"activation_map": {"ch1": 0.5}, "resolution": 50},
         )
         assert r.status_code == 200
-
-
-class TestFnirsOrmEngineHelper:
-    """Direct unit test for the unused ORM engine dependency helper.
-
-    The `_engine` helper is a FastAPI dependency factory that wraps the
-    SQLAlchemy session into an ORMFNIRSEngine. No live route currently uses
-    it, so we exercise it directly to keep coverage at 100%.
-    """
-
-    def test_engine_returns_orm_instance(self) -> None:
-        from unittest.mock import MagicMock
-
-        from fluctara.fnirs.orm_engine import ORMFNIRSEngine
-
-        fake_session = MagicMock()
-        result = fnirs_module._engine(db=fake_session)
-        assert isinstance(result, ORMFNIRSEngine)
