@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Sleep Circadian / Reference Route Contract Tests
+"""End-to-end contract tests for the circadian + stage-reference surface of
+``/api/v1/sleep``.
+
+The per-user owner confinement of sleep sessions and dream sessions (start/stop/
+stage/list, foreign id -> 404) is pinned in
+``tests/integration/test_byid_owner_authz.py``. This file pins the residual
+caller-scoped circadian surface and the static stage catalogue those leave
+uncovered (no mocks; the routes run the real ORM sleep engine on an isolated
+in-memory database): the circadian profile round-trip (null before set; derived
+nap window / melatonin estimate after), the time-of-day recommendation, the sleep
+-stage frequency catalogue, and the auth contract (non-exempt prefix -> 401
+anonymous).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/sleep"
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
+
+
+@pytest.fixture
+def app() -> FastAPI:
+    return _app
+
+
+def _as(user_id: str = "sleep-user") -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+class TestStageCatalogue:
+    def test_stages_reference(self, app: FastAPI) -> None:
+        stages = _as().get(f"{_BASE}/stages").json()["stages"]
+        assert stages
+        sample = next(iter(stages.values()))
+        assert {"low_hz", "high_hz"} == set(sample)
+
+
+class TestCircadian:
+    def test_profile_round_trip(self, app: FastAPI) -> None:
+        cm = _as("alice")
+        # No profile yet -> read returns null.
+        assert cm.get(f"{_BASE}/circadian").json() is None
+        created = cm.post(
+            f"{_BASE}/circadian/profile",
+            json={"chronotype": "intermediate", "wake_time": "07:00", "sleep_time": "23:00"},
+        ).json()
+        assert created["user_id"] == "alice"
+        assert created["chronotype"] == "intermediate"
+        # Derived fields: nap window 7 hours after wake; melatonin 2 hours before sleep.
+        assert created["optimal_nap_window"] == "14:00-15:30"
+        assert created["melatonin_onset_est"] == "21:30"
+        stored = cm.get(f"{_BASE}/circadian").json()
+        assert stored["wake_time"] == "07:00"
+
+    def test_recommendation_by_hour(self, app: FastAPI) -> None:
+        cm = _as("bob")
+        # Default hour 12 with a 07:00 wake time -> the midday productivity block.
+        midday = cm.get(f"{_BASE}/circadian/recommend").json()
+        assert midday["phase"] == "midday"
+        assert midday["protocol"] == "focus-deep-work-001"
+        assert midday["frequency"] == 14.0
+        # A small-hours request folds into the deep-sleep delta protocol.
+        night = cm.get(f"{_BASE}/circadian/recommend", params={"hour": 2}).json()
+        assert night["phase"] == "night"
+        assert night["protocol"] == "sleep-deep-delta-001"
+
+
+class TestAuthContract:
+    def test_surface_requires_authentication(self) -> None:
+        anon = TestClient(_app)
+        assert anon.get(f"{_BASE}/stages").status_code == 401
+        assert anon.get(f"{_BASE}/circadian").status_code == 401
+        assert (
+            anon.post(f"{_BASE}/circadian/profile", json={"chronotype": "intermediate"}).status_code
+            == 401
+        )

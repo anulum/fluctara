@@ -109,45 +109,11 @@ def client():
 # 2026-07-10).
 
 
-# ======================================================================
-# SLEEP
-# ======================================================================
-
-
-class TestSleep:
-    def test_stages(self, client):
-        r = client.get("/api/v1/sleep/stages")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_circadian(self, client):
-        r = client.post(
-            "/api/v1/sleep/circadian/profile",
-            json={"chronotype": "intermediate"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/sleep/circadian")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/sleep/circadian")
-        assert r3.status_code == 200
-
-    def test_dreams(self, client):
-        r = client.post("/api/v1/sleep/dreams/start")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        sid = r.json()["session_id"]
-
-        r2 = client.post(f"/api/v1/sleep/dreams/{sid}/cue")
-        assert r2.status_code == 200
-
-        r3 = client.post(f"/api/v1/sleep/dreams/{sid}/stop", json={"dream_report": "Vivid dream"})
-        assert r3.status_code == 200
-
-        r4 = client.get("/api/v1/sleep/dreams")
-        assert r4.status_code == 200
+# sleep: per-user session + dream owner confinement in
+# tests/integration/test_byid_owner_authz.py; the circadian profile/recommendation
+# + stage-frequency catalogue in tests/integration/test_sleep_routes.py — 100%
+# standalone, so the bucket was delete-after-build (compliance audit P0 unit 33,
+# 2026-07-10).
 
 
 # ======================================================================
