@@ -204,89 +204,15 @@ def client():
 # ======================================================================
 
 
-class TestGamification:
-    def test_xp_and_progress(self, client):
-        r = client.post("/api/v1/gamification/xp/add", json={"user_id": "gu1"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/gamification/progress")
-        assert r2.status_code == 200
-
-    def test_coins(self, client):
-        r = client.post("/api/v1/gamification/coins/add", json={"user_id": "gu1"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_streak(self, client):
-        r = client.post("/api/v1/gamification/streak/update", json={"user_id": "gu1"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_levels(self, client):
-        r = client.get("/api/v1/gamification/levels")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_achievements(self, client):
-        r = client.post(
-            "/api/v1/gamification/achievements/check",
-            json={"user_id": "gu1", "stats": {"sessions_completed": 5}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/gamification/achievements/all")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/gamification/achievements/categories")
-        assert r3.status_code == 200
-
-        r4 = client.get("/api/v1/gamification/achievements/rarities")
-        assert r4.status_code == 200
-
-    def test_skill_trees(self, client):
-        r = client.get("/api/v1/gamification/skill-trees")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_challenges(self, client):
-        r = client.post(
-            "/api/v1/gamification/challenges/create",
-            json={"name": "Weekly Focus"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/gamification/challenges/active")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/gamification/challenges/templates")
-        assert r3.status_code == 200
-
-    def test_leaderboard(self, client):
-        r = client.post(
-            "/api/v1/gamification/leaderboard/update",
-            json={"user_id": "gu1", "value": 100.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/gamification/leaderboard/global")
-        assert r2.status_code == 200
-
-    def test_rewards(self, client):
-        r = client.get("/api/v1/gamification/rewards/unlockables")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/gamification/rewards/partners")
-        assert r2.status_code == 200
-
-    def test_summary(self, client):
-        r = client.get("/api/v1/gamification/summary")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# GAMIFICATION — dissolved into a dedicated real-e2e route contract (compliance
+# audit P0 unit 41, 2026-07-10) → tests/integration/test_gamification_routes.py
+# (progression xp/coins/streak/progress/levels, achievements check/user/all +
+# category/rarity catalogues, skill trees list/by-id/unlock, challenges
+# create/get/join/progress/active/templates + not-found paths, leaderboard
+# update/global/friends, rewards unlockables/purchase-404/partners/redeem, summary,
+# anon 401; real ORMGamificationEngine on an isolated StaticPool db, 97% branch on
+# api/v1/gamification.py — the 3 residual lines are two ORM-stub-unreachable 404
+# arcs, logged as E2E findings). gamification.py is genuinely ORM-wired.
 
 
 # ======================================================================
