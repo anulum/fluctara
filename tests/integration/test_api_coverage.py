@@ -324,76 +324,15 @@ def client():
 # cgmreports.py at /api/v1/cgm; the /api/v2 cgm* modules are separate compat files.
 
 
-# ======================================================================
-# RESEARCH
-# ======================================================================
-
-
-class TestResearch:
-    def test_institutions(self, client):
-        r = client.post(
-            "/api/v1/research/institutions",
-            json={"name": "MIT", "country": "US"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/research/institutions")
-        assert r2.status_code == 200
-
-    def test_researchers(self, client):
-        inst = client.post(
-            "/api/v1/research/institutions",
-            json={"name": "Stanford", "country": "US"},
-        ).json()
-
-        r = client.post(
-            "/api/v1/research/researchers",
-            json={"name": "Dr. A", "email": "a@a.com", "institution_id": inst["institution_id"]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/research/researchers")
-        assert r2.status_code == 200
-
-    def test_study_lifecycle(self, client):
-        inst = client.post(
-            "/api/v1/research/institutions", json={"name": "UCSF", "country": "US"}
-        ).json()
-        res = client.post(
-            "/api/v1/research/researchers",
-            json={"name": "Dr. B", "email": "b@b.com", "institution_id": inst["institution_id"]},
-        ).json()
-
-        r = client.post(
-            "/api/v1/research/studies",
-            json={
-                "title": "Study1",
-                "pi_id": res["researcher_id"],
-                "institution_id": inst["institution_id"],
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/research/studies")
-        assert r2.status_code == 200
-
-    def test_templates(self, client):
-        r = client.get("/api/v1/research/templates")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_publications(self, client):
-        r = client.get("/api/v1/research/publications")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_dashboard(self, client):
-        r = client.get("/api/v1/research/dashboard")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# RESEARCH — dissolved into tests/integration/test_research_authz.py (18 tests,
+# real two-token e2e against create_app(); 100% branch on api/v1/research.py).
+# Native module is research.py at /api/v1/research (ORM-backed, owner-scoped —
+# the R69 owner-confinement fix). The weak isinstance smoke checks here were fully
+# subsumed by the authz surface; the one residual (a successful IRB set on an
+# owned study, the module's line 213) was added there as
+# test_owner_sets_irb_on_own_study, pinning the real return and documenting that
+# set_irb accepts but drops expiry_date. Engine-level unit coverage lives in
+# tests/unit/test_research{,_orm,_params}.py.
 
 
 # ======================================================================
