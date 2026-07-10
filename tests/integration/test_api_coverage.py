@@ -250,19 +250,13 @@ def client():
 # ======================================================================
 
 
-class TestSpaceWeatherAlerts:
-    def test_evaluate(self, client):
-        r = client.get("/api/v1/spaceweather/alerts/evaluate?kp=5.0")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_hrv_correlation(self, client):
-        r = client.post(
-            "/api/v1/spaceweather/alerts/hrv-correlation",
-            json={"readings": [[60.0, 3.0], [55.0, 4.0], [50.0, 5.0]]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# SPACEWEATHER ALERTS — DELETE-ONLY dissolution (compliance audit P0 unit 44,
+# 2026-07-10). The evaluate + hrv-correlation routes (both branches: correlation
+# result and insufficient-data error, plus the malformed-row filter) are already
+# pinned to 100% branch on api/v1/spaceweatheralerts.py by
+# tests/integration/test_cgp_split_modules.py (+ test_spaceweather_routes.py); the
+# bucket's two smell-tests were fully subsumed, so this slice was removed with no
+# replacement.
 
 
 # ======================================================================
