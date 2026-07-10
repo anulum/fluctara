@@ -394,44 +394,16 @@ def client():
 # ======================================================================
 
 
-class TestCymatics:
-    def test_chladni(self, client):
-        r = client.post("/api/v1/cymatics/chladni", json={"m": 3, "n": 5})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_faraday(self, client):
-        r = client.post("/api/v1/cymatics/faraday")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_lissajous(self, client):
-        r = client.post("/api/v1/cymatics/lissajous", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_oscilloscope(self, client):
-        r = client.post(
-            "/api/v1/cymatics/oscilloscope",
-            json={"frequencies": [440.0]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_spectrum(self, client):
-        r = client.post("/api/v1/cymatics/spectrum", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_scpn_pattern(self, client):
-        r = client.get("/api/v1/cymatics/scpn/1")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_types(self, client):
-        r = client.get("/api/v1/cymatics/types")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# CYMATICS — dissolved into tests/integration/test_cymatics_routes.py (13 tests,
+# real e2e against create_app(); 100% branch on api/v1/cymatics.py). Native module
+# is cymatics.py at /api/v1/cymatics — pure-compute visualisation over the real
+# CymaticsEngine (lazy singleton at resolution 128; /chladni builds a fresh engine
+# at the requested resolution). The engine has a Rust fast path and a NumPy
+# reference path returning the same envelope, so the dedicated file pins structure +
+# physics invariants (grid dims, sample counts, bounded amplitudes, the FFT peak of
+# a pure tone) that hold on both paths, plus the lazy-accessor memoisation branch
+# and the 401 auth gate — far beyond the bucket's isinstance smoke checks. Engine
+# numerics stay unit-tested in tests/unit/test_cymatics.py.
 
 
 # ======================================================================

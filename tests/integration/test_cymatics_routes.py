@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Cymatics Visualisation Route Contract Tests
+"""Route-level contract for the cymatics surface at ``/api/v1/cymatics``.
+
+Real end-to-end tests against ``create_app()`` — no mocks; the routes run the real
+``CymaticsEngine`` (Chladni/Faraday plate patterns, Lissajous curve, oscilloscope
+trace, FFT spectrum, and the SCPN-layer mapping). The engine has a Rust fast path
+and a NumPy reference path that return the *same envelope shape* but slightly
+different sample values, so these tests pin the structure and the physics
+invariants that hold on both paths (grid dimensions, sample counts, bounded
+amplitudes, the FFT peak of a pure tone), not path-specific sample values. The
+per-method numerics are pinned at unit level in ``tests/unit/test_cymatics.py``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1 import cymatics as cymatics_module
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v1/cymatics"
+
+
+@pytest.fixture(scope="module")
+def client() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('cymatics-user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(autouse=True)
+def _reset_engine() -> Iterator[None]:
+    # The module memoises a lazy singleton engine (resolution 128); reset it so
+    # each test starts from a clean lazy state.
+    cymatics_module._engine = None
+    yield
+    cymatics_module._engine = None
+
+
+class TestChladni:
+    def test_default_grid_matches_the_requested_resolution(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/chladni", json={"m": 3, "n": 5}).json()
+        assert body["type"] == "chladni"
+        assert body["m"] == 3
+        assert body["n"] == 5
+        assert body["frequency"] == 440.0
+        assert body["resolution"] == 64  # ChladniRequest default
+        assert len(body["data"]) == 64
+        assert len(body["data"][0]) == 64
+        assert 0.0 <= body["nodal_fraction"] <= 1.0
+
+    def test_custom_resolution_is_honoured(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/chladni", json={"m": 2, "n": 3, "resolution": 32}).json()
+        assert body["resolution"] == 32
+        assert len(body["data"]) == 32
+        assert len(body["data"][0]) == 32
+
+
+class TestFaraday:
+    def test_default_faraday_grid(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/faraday").json()
+        assert body["type"] == "faraday"
+        assert body["frequency"] == 80.0
+        assert body["amplitude"] == 0.8
+        assert body["resolution"] == 128  # the lazy singleton's default resolution
+        assert len(body["data"]) == 128
+        assert len(body["data"][0]) == 128
+
+    def test_query_params_override_defaults(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/faraday", params={"frequency": 100.0, "amplitude": 0.5}).json()
+        assert body["frequency"] == 100.0
+        assert body["amplitude"] == 0.5
+
+
+class TestLissajous:
+    def test_default_curve_is_bounded(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/lissajous", json={}).json()
+        assert body["type"] == "lissajous"
+        assert body["freq_x"] == 3.0
+        assert body["freq_y"] == 4.0
+        assert body["phase"] == 0.0
+        assert len(body["x"]) == len(body["y"]) == 1000
+        # A Lissajous figure of two sinusoids stays within the unit square.
+        assert all(-1.01 <= v <= 1.01 for v in body["x"])
+        assert all(-1.01 <= v <= 1.01 for v in body["y"])
+
+    def test_n_points_is_honoured(self, client: TestClient) -> None:
+        body = client.post(
+            f"{_BASE}/lissajous",
+            json={"freq_x": 5.0, "freq_y": 2.0, "n_points": 500},
+        ).json()
+        assert len(body["x"]) == len(body["y"]) == 500
+
+    def test_lazy_engine_is_memoised_across_calls(self, client: TestClient) -> None:
+        # The first request builds the singleton engine; the second reuses it
+        # (the memoised arc of the lazy accessor). Both must return a valid curve.
+        first = client.post(f"{_BASE}/lissajous", json={}).json()
+        second = client.post(f"{_BASE}/lissajous", json={}).json()
+        assert first["type"] == second["type"] == "lissajous"
+        assert len(first["x"]) == len(second["x"]) == 1000
+
+
+class TestOscilloscope:
+    def test_single_tone_trace(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/oscilloscope", json={"frequencies": [440.0]}).json()
+        assert body["type"] == "oscilloscope"
+        assert body["frequencies"] == [440.0]
+        # 50 ms at 44.1 kHz = 2205 samples.
+        assert body["samples"] == 2205
+        assert len(body["data"]) == 2205
+        assert body["peak"] > 0.0
+        assert body["rms"] > 0.0
+        assert body["peak"] >= body["rms"]
+
+
+class TestSpectrum:
+    def test_pure_tone_peaks_at_its_frequency(self, client: TestClient) -> None:
+        body = client.post(f"{_BASE}/spectrum", json={"frequencies": [440.0]}).json()
+        assert body["type"] == "spectrum"
+        assert len(body["frequency_bins"]) == len(body["magnitude_db"])
+        assert all(f <= 20000 for f in body["frequency_bins"])
+        # A 440 Hz sine's spectrum peaks at 440 Hz, normalised to 0 dB.
+        assert body["peak_frequency"] == pytest.approx(440.0, abs=1.0)
+        assert body["peak_magnitude_db"] == pytest.approx(0.0, abs=1e-6)
+
+
+class TestScpnMapping:
+    def test_layer_one_maps_to_its_chladni_mode(self, client: TestClient) -> None:
+        body = client.get(f"{_BASE}/scpn/1").json()
+        # layer 1 -> (m=2, n=3, base=1.0) chladni pattern via the singleton engine.
+        assert body["type"] == "chladni"
+        assert body["m"] == 2
+        assert body["n"] == 3
+        assert body["resolution"] == 128
+        assert body["scpn_layer"] == 1
+        assert body["phase"] == 0.0
+
+    def test_unknown_layer_falls_back_to_the_default_mode(self, client: TestClient) -> None:
+        body = client.get(f"{_BASE}/scpn/99").json()
+        assert body["m"] == 3
+        assert body["n"] == 5
+        assert body["scpn_layer"] == 99
+
+
+class TestTypesAndAuth:
+    def test_types_lists_the_five_pattern_kinds(self, client: TestClient) -> None:
+        body = client.get(f"{_BASE}/types").json()
+        assert body == {"types": ["chladni", "faraday", "lissajous", "oscilloscope", "spectrum"]}
+
+    def test_routes_require_authentication(self) -> None:
+        anon = TestClient(create_app())
+        assert anon.get(f"{_BASE}/types").status_code == 401
+        assert anon.post(f"{_BASE}/chladni", json={"m": 3, "n": 5}).status_code == 401
