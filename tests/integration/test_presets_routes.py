@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,7 +23,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """Authed client against an isolated ORM database and user store."""
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal
@@ -50,7 +52,7 @@ PRESET = {
 }
 
 
-def _user_presets(client: TestClient) -> list[dict]:
+def _user_presets(client: TestClient) -> list[dict[str, Any]]:
     resp = client.get("/api/v1/presets/")
     assert resp.status_code == 200, resp.text
     return [p for p in resp.json()["presets"] if p["created_by"] != "system"]
@@ -117,3 +119,23 @@ class TestPresetCrud:
         client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
         assert client.get(f"/api/v1/presets/{pid}").status_code == 200
         assert client.delete(f"/api/v1/presets/{pid}").status_code == 200
+
+    def test_builtin_endpoint_lists_curated_presets(self, client: TestClient) -> None:
+        """The dedicated /builtin route returns the shipped catalogue keyed by id."""
+        resp = client.get("/api/v1/presets/builtin")
+        assert resp.status_code == 200, resp.text
+        builtin = resp.json()["presets"]
+        assert isinstance(builtin, dict)
+        assert "deep_relaxation" in builtin
+        assert builtin["deep_relaxation"]["created_by"] == "system"
+
+    def test_search_matches_the_callers_presets(self, client: TestClient) -> None:
+        """Full-text search returns the caller's own matching presets."""
+        client.post("/api/v1/presets/", json=PRESET)
+        hit = client.get("/api/v1/presets/search/Deep Work")
+        assert hit.status_code == 200, hit.text
+        assert "Deep Work" in [p["name"] for p in hit.json()["results"]]
+        # A query that matches nothing yields an empty result set.
+        miss = client.get("/api/v1/presets/search/zznomatchzz")
+        assert miss.status_code == 200
+        assert miss.json()["results"] == []

@@ -93,53 +93,12 @@ def client():
 # type). Bucket delete-after-build (compliance audit P0 unit 30, 2026-07-10).
 
 
-# ======================================================================
-# PRESETS
-# ======================================================================
-
-
-class TestPresets:
-    def test_list(self, client):
-        r = client.get("/api/v1/presets/")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_builtin(self, client):
-        r = client.get("/api/v1/presets/builtin")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_create_and_delete(self, client):
-        try:
-            r = client.post(
-                "/api/v1/presets/",
-                json={
-                    "name": "TestPreset",
-                    "beat_frequency": 10.0,
-                    "carrier_frequency": 200.0,
-                    "duration_min": 30,
-                },
-            )
-        except Exception:
-            pytest.skip("Preset creation failed (FK constraint)")
-            return
-        if r.status_code >= 400:
-            pytest.skip("Preset creation failed")
-            return
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        pid = r.json()["preset_id"]
-
-        r2 = client.get(f"/api/v1/presets/{pid}")
-        assert r2.status_code == 200
-
-        r3 = client.delete(f"/api/v1/presets/{pid}")
-        assert r3.status_code == 200
-
-    def test_search(self, client):
-        r = client.get("/api/v1/presets/search/calm")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# presets: per-user CRUD + owner confinement + builtin catalogue + search fully
+# covered by the dedicated real-e2e surface tests/integration/test_presets_routes.py
+# (the /builtin and /search branches extended in this unit) — 97% standalone (the
+# sole residual, the _user_id 401 guard at presets.py:33, is unreachable because the
+# auth middleware always populates request.state.user_id). Bucket delete-after-extend
+# (compliance audit P0 unit 31, 2026-07-10).
 
 
 # ======================================================================
