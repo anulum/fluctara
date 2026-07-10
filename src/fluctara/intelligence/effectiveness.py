@@ -227,7 +227,7 @@ def neural_efficiency(evs_score: float, audio_power_rms: float, duration_s: floa
     (power × duration below 1e-10) yields 0.0.
 
     Higher = user needs less stimulus for the same effect. Should
-    improve with entrainment practice. Unprecedented metric.
+    improve with entrainment practice.
 
     Returns value typically in range 0–100 (unitless, normalised).
     """

@@ -275,7 +275,7 @@ class SleepDebtTracker:
 
     Maintains running deficit relative to target hours per night.
     Affects entrainment response — sleep-deprived users need different
-    protocols. Unprecedented in consumer entrainment.
+    protocols.
     """
 
     def __init__(self, target_hours: float = 8.0, decay_rate: float = 0.1) -> None:

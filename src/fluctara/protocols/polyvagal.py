@@ -12,8 +12,8 @@ Distinguishes three autonomic states from HRV patterns:
 - Sympathetic (fight/flight): low RMSSD, high LF/HF, elevated HR
 - Dorsal vagal (freeze/shutdown): very low RMSSD, low total power, bradycardia
 
-Game-changing for protocol selection — only Porges' lab does this in
-research. Unprecedented in consumer products.
+Used for protocol selection: the classified autonomic state gates which
+entrainment approach is appropriate.
 """
 
 from __future__ import annotations
