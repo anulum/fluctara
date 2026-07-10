@@ -220,74 +220,14 @@ def client():
 # ======================================================================
 
 
-class TestMobile:
-    def test_device_register(self, client):
-        r = client.post(
-            "/api/v1/mobile/device/register",
-            json={"user_id": "mu1", "platform": "ios"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-        dev_id = r.json()["device_id"]
-
-        r2 = client.get("/api/v1/mobile/device/user")
-        assert r2.status_code == 200
-
-        r3 = client.patch(
-            f"/api/v1/mobile/device/{dev_id}/push-token",
-            json={"push_token": "tok123"},
-        )
-        assert r3.status_code == 200
-
-    def test_sync(self, client):
-        dev = client.post(
-            "/api/v1/mobile/device/register",
-            json={"user_id": "mu2", "platform": "android"},
-        ).json()
-
-        r = client.post(
-            "/api/v1/mobile/sync/queue",
-            json={
-                "device_id": dev["device_id"],
-                "resource_type": "session",
-                "resource_id": "s1",
-            },
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get(f"/api/v1/mobile/sync/status/{dev['device_id']}")
-        assert r2.status_code == 200
-
-    def test_notification(self, client):
-        r = client.post(
-            "/api/v1/mobile/notifications/send",
-            json={"title": "Test", "body": "Hello"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_healthkit(self, client):
-        r = client.post(
-            "/api/v1/mobile/healthkit/authorize",
-            json={"types": ["heart_rate"]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.post(
-            "/api/v1/mobile/healthkit/sync",
-            json={"session_data": {"hr": 70}},
-        )
-        assert r2.status_code == 200
-
-    def test_googlefit(self, client):
-        r = client.post(
-            "/api/v1/mobile/googlefit/connect",
-            json={"oauth_token": "tok456"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# MOBILE — dissolved into a dedicated real-e2e route contract (compliance audit
+# P0 unit 42, 2026-07-10) → tests/integration/test_mobile_routes.py (device
+# register success + bad-platform 400, device listing, push-token update, offline
+# sync queue/batch/status + invalid-action 400, notifications, healthkit
+# authorize+sync + unknown-type 400, googlefit connect, anon 401; real in-memory
+# MobileEngine). Cross-user device BOLA (push-token/sync-status/queue on a foreign
+# device -> 404/400) → tests/integration/test_byid_owner_authz.py. Combined 100%
+# branch on api/v1/mobile.py. Dead ORM `_engine` factory removed from the module.
 
 
 # ======================================================================

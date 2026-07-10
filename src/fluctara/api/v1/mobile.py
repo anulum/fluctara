@@ -16,11 +16,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.mobile.engine import MobileEngine
-    from fluctara.mobile.orm_engine import ORMMobileEngine
 
 router = APIRouter(prefix="/api/v1/mobile", tags=["mobile"])
 
@@ -35,12 +33,6 @@ def _get_inmem() -> MobileEngine:
 
         _inmem = MobileEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMMobileEngine:
-    from fluctara.mobile.orm_engine import ORMMobileEngine
-
-    return ORMMobileEngine(db=db)
 
 
 class RegisterDeviceRequest(BaseModel):
