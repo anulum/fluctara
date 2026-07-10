@@ -148,3 +148,57 @@ def test_v1_scpn_without_rust_or_python_codebase_returns_503(
 
     assert response.status_code == 503
     assert "SCPN engine unavailable" in response.json()["detail"]
+
+
+def test_v1_scpn_reset_reinitialises_python_live_engine(client: TestClient) -> None:
+    client.post("/api/v1/scpn/init", params={"dt": 0.02})
+    client.post("/api/v1/scpn/step", params={"n_steps": 5})
+    assert client.get("/api/v1/scpn/state").json()["step_count"] == 5
+
+    response = client.post("/api/v1/scpn/reset")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "reset"
+    # Re-initialisation resets the live engine's step counter to zero.
+    assert client.get("/api/v1/scpn/state").json()["step_count"] == 0
+
+
+def test_v1_scpn_python_engine_load_failure_returns_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scpn_module._bridge = None
+    scpn_module._bridge_source = None
+    monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
+    monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
+
+    def _raise(_path: str) -> Any:
+        raise RuntimeError("codebase load failed")
+
+    monkeypatch.setattr(scpn_module, "load_python_scpn_engine", _raise)
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
+
+    response = c.get("/api/v1/scpn/state")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "codebase load failed"
+
+
+def test_v1_scpn_init_with_non_engine_backend_returns_500(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scpn_module._bridge = None
+    scpn_module._bridge_source = None
+    monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
+    monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
+    monkeypatch.setattr(scpn_module, "load_python_scpn_engine", lambda _path: object())
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
+
+    try:
+        response = c.post("/api/v1/scpn/init")
+        assert response.status_code == 500
+        assert response.json()["detail"] == "Unexpected SCPN bridge backend"
+    finally:
+        scpn_module._bridge = None
+        scpn_module._bridge_source = None
