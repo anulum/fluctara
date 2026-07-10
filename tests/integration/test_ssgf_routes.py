@@ -71,3 +71,19 @@ def test_ssgf_reset():
     resp = client.post("/api/v1/ssgf/reset")
     assert resp.status_code == 200
     assert resp.json()["status"] == "reset"
+
+
+def test_state_lazily_constructs_bridge_when_uninitialised():
+    # A read endpoint hit before /init (fresh-process state: the module
+    # singleton is None) exercises the lazy _get_bridge() branch that builds a
+    # default bridge on first use rather than 500-ing.
+    import fluctara.api.v1.ssgf as ssgf_routes
+
+    ssgf_routes._bridge = None
+    client = _fresh_client()
+    resp = client.get("/api/v1/ssgf/state")
+    assert resp.status_code == 200
+    assert ssgf_routes._bridge is not None
+    data = resp.json()
+    assert "r_global" in data
+    assert "step_count" in data

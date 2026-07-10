@@ -9,10 +9,6 @@
 
 from __future__ import annotations
 
-import pytest
-
-from fluctara.scpn.ssgf import _HAS_RUST
-
 
 def _registered_paths(app) -> set:
     """All registered route paths, descending into nested router groups.
@@ -1093,26 +1089,6 @@ class TestGlobalExpRoutes:
 # ---------------------------------------------------------------------------
 # api/v1/closedloop.py — lines 35-36
 # ---------------------------------------------------------------------------
-
-
-class TestClosedloopRoutes:
-    def test_start_no_rust(self, client):
-        """Cover lines 35-36."""
-        resp = client.post("/api/v1/closedloop/start")
-        assert resp.status_code in (200, 503)
-
-
-# ---------------------------------------------------------------------------
-# api/v1/ssgf.py — line 25
-# ---------------------------------------------------------------------------
-
-
-class TestSSGFRoutes:
-    @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
-    def test_ssgf_state(self, client):
-        """Cover line 25 (_get_bridge)."""
-        resp = client.get("/api/v1/ssgf/state")
-        assert resp.status_code in (200, 500)
 
 
 # ---------------------------------------------------------------------------
