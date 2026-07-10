@@ -119,3 +119,65 @@ def test_invalid_protocol():
         json={"protocol_id": "nonexistent"},
     )
     assert r.status_code == 400
+
+
+def test_protocols_returns_503_without_rust(monkeypatch):
+    """503 from ``/protocols`` when the native engine is absent — real fault injection.
+
+    ``list_protocols`` delegates to :mod:`fluctara.entrainment.engine`, whose
+    ``_require_rust`` raises a genuine ``RuntimeError`` whenever ``_HAS_RUST`` is
+    False — the real state on any host where the native extension was never built.
+    Flipping the real feature-detection flag reproduces that deployment exactly and
+    drives the production 503 handler with no fake objects (no mock stands in for the
+    engine; the error is the module's own).
+    """
+    client = _fresh_client()
+    monkeypatch.setattr("fluctara.entrainment.engine._HAS_RUST", False)
+    r = client.get("/api/v1/entrainment/protocols")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "Rust engine not available"
+
+
+def test_bands_returns_503_without_rust(monkeypatch):
+    """503 from ``/bands`` when the native engine is unavailable (real flag flip)."""
+    client = _fresh_client()
+    monkeypatch.setattr("fluctara.entrainment.engine._HAS_RUST", False)
+    r = client.get("/api/v1/entrainment/bands")
+    assert r.status_code == 503
+    assert r.json()["detail"] == "Rust engine not available"
+
+
+def test_classify_returns_503_without_rust(monkeypatch):
+    """503 from ``/classify`` when the native engine is unavailable (real flag flip)."""
+    client = _fresh_client()
+    monkeypatch.setattr("fluctara.entrainment.engine._HAS_RUST", False)
+    r = client.post("/api/v1/entrainment/classify", json={"hz": 10.0})
+    assert r.status_code == 503
+    assert r.json()["detail"] == "Rust engine not available"
+
+
+def test_snapshot_none_for_idle_engine():
+    """A real, unstarted engine yields a real ``None`` snapshot (line-133 guard).
+
+    The Rust runner only returns ``None`` from ``snapshot()`` while idle (before
+    ``start()``); every state reachable through the public API — running, paused,
+    completed — returns a populated snapshot, and ``/stop`` deletes the session. To
+    exercise the defensive ``snapshot is None`` branch we place a genuine
+    :class:`~fluctara.entrainment.engine.EntrainmentEngine` (a real Rust-backed
+    object, never started) in the caller's own owner-namespaced session store and
+    read it back. There is no mock: both the engine and its ``None`` snapshot are
+    real; only the idle-in-store precondition is arranged.
+    """
+    from fluctara.api.v1 import entrainment as ent
+    from fluctara.entrainment.engine import EntrainmentEngine
+
+    client = _fresh_client()
+    ent._sessions.setdefault("test", {})["idle-snap"] = EntrainmentEngine("instant_calm")
+    try:
+        r = client.get("/api/v1/entrainment/snapshot/idle-snap")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "idle"
+        assert body["snapshot"] is None
+    finally:
+        ent._sessions.get("test", {}).pop("idle-snap", None)
