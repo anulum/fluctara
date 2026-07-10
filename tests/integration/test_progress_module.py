@@ -5,9 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Progress Module Tests
-"""Integration tests for the progress compatibility router."""
+"""End-to-end contract for the progress compatibility router at ``/api/v1/progress``.
+
+Real e2e (no mocks); the routes assemble their payload from the real ORM
+gamification + analytics engines. Covered: the summary / achievements / level
+reads (all token-bound — a query ``user_id`` is ignored), and the exact
+level-boundary case where a whole level of XP leaves zero remaining to the next.
+"""
 
 from typing import Any
+
+from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
 
 
 def test_progress_summary_route(client: Any) -> None:
@@ -39,3 +50,15 @@ def test_progress_level_route(client: Any) -> None:
     assert "level" in body
     assert "xp" in body
     assert "xp_to_next_level" in body
+
+
+def test_progress_level_at_exact_boundary_is_zero_to_next() -> None:
+    # Awarding exactly one full level of XP (1000) lands the user on a level
+    # boundary, so xp_to_next_level collapses from a full 1000 to 0.
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('progress_boundary', _AUTH_SECRET)}"
+    c.post("/api/v1/gamification/xp/add", json={"amount": 1000})
+    body = c.get("/api/v1/progress/level").json()
+    assert body["xp"] == 1000
+    assert body["xp_to_next_level"] == 0
+    assert body["level"] == 2
