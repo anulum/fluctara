@@ -16,11 +16,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.voiceai.engine import VoiceAIEngine
-    from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
 
 router = APIRouter(prefix="/api/v1/voiceai", tags=["voiceai"])
 
@@ -35,12 +33,6 @@ def _get_inmem() -> VoiceAIEngine:
 
         _inmem = VoiceAIEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMVoiceAIEngine:
-    from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
-
-    return ORMVoiceAIEngine(db=db)
 
 
 class AnalyzeRequest(BaseModel):

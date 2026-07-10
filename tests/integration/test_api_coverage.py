@@ -191,32 +191,12 @@ def client():
 # ======================================================================
 
 
-class TestVoiceAI:
-    def test_analyze(self, client):
-        r = client.post("/api/v1/voiceai/voice/analyze", json={"user_id": "vu1"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_history(self, client):
-        r = client.get("/api/v1/voiceai/voice/history")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_soundscape(self, client):
-        r = client.post("/api/v1/voiceai/soundscape/generate", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/voiceai/soundscape/types")
-        assert r2.status_code == 200
-
-    def test_twin(self, client):
-        r = client.post("/api/v1/voiceai/twin", json={"stress": 0.3, "energy": 0.7})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/voiceai/twin")
-        assert r2.status_code == 200
+# VOICEAI — dissolved into a dedicated real-e2e route contract (compliance audit
+# P0 unit 40, 2026-07-10) → tests/integration/test_voiceai_routes.py (voice
+# biomarker analysis short-buffer + real-audio + history, soundscape generate +
+# type catalogue, digital-twin update/read/null-when-unset + user-path compat
+# variants, anon 401; 100% branch on api/v1/voiceai.py). Dead ORM `_engine`
+# factory (never wired as a Depends) removed from the module.
 
 
 # ======================================================================
