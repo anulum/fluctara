@@ -164,36 +164,12 @@ def client():
 # ======================================================================
 
 
-class TestVoice:
-    def test_command(self, client):
-        r = client.post("/api/v1/voice/command", json={"text": "start session"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_detect_wake(self, client):
-        r = client.post("/api/v1/voice/detect-wake", json={"text": "hey fluctara"})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_history(self, client):
-        r = client.get("/api/v1/voice/history")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_intents(self, client):
-        r = client.get("/api/v1/voice/intents")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_categories(self, client):
-        r = client.get("/api/v1/voice/categories")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_suggest(self, client):
-        r = client.get("/api/v1/voice/suggest")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# VOICE — dissolved into a dedicated real-e2e route contract (compliance audit
+# P0 unit 38, 2026-07-10) → tests/integration/test_voice_routes.py (command
+# processing matched/unknown/params, wake-word detection, history read + clear,
+# intent/category catalogues, suggestions GET + frontend POST alias, anon 401;
+# 100% branch on api/v1/voice.py). Dead ORM `_engine` factory (never wired as a
+# Depends; every route uses the in-memory engine) removed from the module.
 
 
 # ======================================================================

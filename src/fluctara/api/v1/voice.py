@@ -12,12 +12,10 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from fluctara.db.deps import Session, get_db
 from fluctara.voice.engine import VoiceEngine
-from fluctara.voice.orm_engine import ORMVoiceEngine
 
 router = APIRouter(prefix="/api/v1/voice", tags=["voice"])
 
@@ -30,12 +28,6 @@ def _get_inmem() -> VoiceEngine:
     if _inmem is None:
         _inmem = VoiceEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMVoiceEngine:
-    return ORMVoiceEngine(db=db)
-
-    return _engine
 
 
 class CommandRequest(BaseModel):
