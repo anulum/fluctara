@@ -5,7 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test LIF Module
-"""Integration tests for the LIF parity module."""
+"""End-to-end contract for the LIF entrainment surface at ``/api/v1/lif``.
+
+Real e2e against ``create_app()`` (no mocks); the routes run the real
+leaky-integrate-and-fire model. Covered: the entrainment simulation (shape +
+noise path), every phase-locking quality tier pinned from the deterministic model
+— ``strong`` (0.1 Hz → PLV≈0.98), ``moderate`` (10 Hz), ``weak`` (34.9 Hz) — and
+the matching route recommendations, the ≤1-spike short-simulation path, the
+frequency-response curve, the brainwave-band ranking, and the lazy-import
+deferral.
+
+Honest ceiling: ``get_lif_frequency_response`` line 186 (the ``steps == 1``
+single-point branch) is unreachable through the API — the ``steps`` query is
+``Query(ge=5)``, so Pydantic rejects any value below 5 before the handler runs.
+"""
 
 from __future__ import annotations
 
@@ -63,6 +76,60 @@ def test_brainwave_entrainment_ranking_covers_standard_bands(client: TestClient)
     bands = [entry["band"] for entry in payload["effectiveness_ranking"]]
     assert set(bands) == {"delta", "theta", "alpha", "beta", "gamma"}
     assert len(payload["brainwave_entrainment_analysis"]) == 5
+
+
+def test_simulate_with_noise_exercises_the_stochastic_path(client: TestClient) -> None:
+    # noise_std > 0 activates the Gaussian membrane-noise term; the outcome is
+    # non-deterministic, so only the contract shape is asserted.
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 10.0, "duration_s": 0.5, "noise_std": 0.3},
+    )
+    assert response.status_code == 200
+    assert "phase_locking_value" in response.json()["simulation"]
+
+
+def test_simulate_strong_entrainment(client: TestClient) -> None:
+    # 0.1 Hz drives near-perfect phase-locking in the deterministic model.
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 0.1, "amplitude": 0.5, "duration_s": 1.0, "noise_std": 0.0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["simulation"]["entrainment_quality"] == "strong"
+    assert payload["simulation"]["phase_locking_value"] > 0.7
+    assert payload["recommendations"] == ["Strong entrainment achieved - excellent phase-locking"]
+
+
+def test_simulate_weak_entrainment(client: TestClient) -> None:
+    # 34.9 Hz phase-locks poorly, landing below the 0.4 PLV threshold.
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 34.9, "amplitude": 0.5, "duration_s": 1.0, "noise_std": 0.0},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["simulation"]["entrainment_quality"] == "weak"
+    assert payload["simulation"]["phase_locking_value"] < 0.4
+    assert payload["recommendations"] == [
+        "Increase stimulus amplitude for stronger entrainment",
+        "Consider longer exposure duration",
+    ]
+
+
+def test_simulate_low_spike_count_skips_plv(client: TestClient) -> None:
+    # A tiny low-amplitude window fires at most once, so the PLV branch that
+    # needs >1 spike time is skipped and the value stays 0.0.
+    response = client.post(
+        "/api/v1/lif/simulate-entrainment",
+        json={"entrainment_freq_hz": 0.1, "amplitude": 0.1, "duration_s": 0.1, "noise_std": 0.0},
+    )
+    assert response.status_code == 200
+    sim = response.json()["simulation"]
+    assert sim["spike_count"] <= 1
+    assert sim["phase_locking_value"] == 0.0
+    assert sim["entrainment_quality"] == "weak"
 
 
 def test_module_import_defers_numpy_stack() -> None:

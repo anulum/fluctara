@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -40,10 +39,6 @@ class HRVScanRequest(BaseModel):
 class HRVAdjustRequest(BaseModel):
     samples: list[HRVPairInput] = Field(..., min_length=3)
     solar_wind_speed: float = Field(400.0, ge=0.0, le=1500.0)
-
-
-def _mean(values: Sequence[float]) -> float:
-    return sum(values) / len(values) if values else 0.0
 
 
 def _report_payload(report: HRVGeomagReport) -> dict[str, Any]:

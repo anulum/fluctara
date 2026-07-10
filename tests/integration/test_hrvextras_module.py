@@ -5,7 +5,22 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test HRV Extras Module
-"""Integration tests for the HRV extras parity module."""
+"""End-to-end contract for the standalone HRV scan/adjust surface at ``/api/v1/hrv``.
+
+Real e2e against ``create_app()`` (no mocks); the scan/adjust routes run the real
+``HRVGeomagCorrelator``. Covered: token-bound identity (a body ``user_id`` cannot
+redirect a scan), min-3-samples validation, the report round-trip, and every
+geomagnetic-adjustment recommendation branch pinned from real correlator output —
+``calming_alpha`` (strong rmssd↔kp anti-correlation), ``parasympathetic_recovery``
+(low rmssd), ``grounding`` (high solar wind), ``balanced`` (quiet) — plus the
+info/warning/alert severity tiers, the lazy spaceweather-import deferral, and a
+per-request performance budget.
+
+Honest ceiling: ``_build_report`` line 85 (the ``report is None`` → 422 guard) is
+unreachable through the API — the request model requires ``min_length=3`` samples,
+each contributing one aligned HRV+geomag pair, so ``correlator.analyze`` always
+returns a report (verified: even identical/zero-variance samples yield one).
+"""
 
 from __future__ import annotations
 
@@ -110,6 +125,77 @@ def test_adjust_rejects_too_few_samples(client: TestClient) -> None:
         },
     )
     assert response.status_code == 422
+
+
+def _flat_samples() -> list[dict[str, float]]:
+    # rmssd roughly flat across rising kp → weak correlation, so the strong
+    # anti-correlation first branch does not fire and the rmssd / solar-wind
+    # branches of _recommendation are reached.
+    return [
+        {"kp_index": 1.0, "rmssd_ms": 30.0, "timestamp": 1.0},
+        {"kp_index": 2.0, "rmssd_ms": 31.0, "timestamp": 2.0},
+        {"kp_index": 3.0, "rmssd_ms": 30.5, "timestamp": 3.0},
+    ]
+
+
+def _low_rmssd_samples() -> list[dict[str, float]]:
+    return [
+        {"kp_index": 1.0, "rmssd_ms": 15.0, "timestamp": 1.0},
+        {"kp_index": 2.0, "rmssd_ms": 16.0, "timestamp": 2.0},
+        {"kp_index": 3.0, "rmssd_ms": 15.5, "timestamp": 3.0},
+    ]
+
+
+def _high_kp_samples() -> list[dict[str, float]]:
+    return [
+        {"kp_index": 7.0, "rmssd_ms": 30.0, "timestamp": 1.0},
+        {"kp_index": 8.0, "rmssd_ms": 31.0, "timestamp": 2.0},
+        {"kp_index": 9.0, "rmssd_ms": 30.5, "timestamp": 3.0},
+    ]
+
+
+def test_adjust_low_rmssd_recommends_parasympathetic(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/hrv/adjust",
+        json={"samples": _low_rmssd_samples(), "solar_wind_speed": 300.0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["recommended_protocol"] == "parasympathetic_recovery"
+    assert body["severity"] == "info"
+
+
+def test_adjust_flat_hrv_high_wind_recommends_grounding(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/hrv/adjust",
+        json={"samples": _flat_samples(), "solar_wind_speed": 700.0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["recommended_protocol"] == "grounding"
+    assert body["severity"] == "warning"
+
+
+def test_adjust_flat_hrv_calm_recommends_balanced(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/hrv/adjust",
+        json={"samples": _flat_samples(), "solar_wind_speed": 300.0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["recommended_protocol"] == "balanced"
+    assert body["severity"] == "info"
+
+
+def test_adjust_high_kp_is_alert(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/hrv/adjust",
+        json={"samples": _high_kp_samples(), "solar_wind_speed": 300.0},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["severity"] == "alert"
+    assert body["mean_kp"] == 8.0
 
 
 def test_module_import_defers_spaceweather_stack() -> None:
