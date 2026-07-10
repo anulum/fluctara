@@ -16,14 +16,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.db.deps import Session, get_db
 from fluctara.wellnessai.engine import (
     PredictionType,
     RecommendationType,
     RiskLevel,
     WellnessAIEngine,
 )
-from fluctara.wellnessai.orm_engine import ORMWellnessAIEngine
 
 router = APIRouter(prefix="/api/v1/wellnessai", tags=["wellnessai"])
 
@@ -36,12 +34,6 @@ def _get_inmem() -> WellnessAIEngine:
     if _inmem is None:
         _inmem = WellnessAIEngine()
     return _inmem
-
-
-def _engine(db: Session = Depends(get_db)) -> ORMWellnessAIEngine:
-    return ORMWellnessAIEngine(db=db)
-
-    return _engine
 
 
 class RecordDataRequest(BaseModel):

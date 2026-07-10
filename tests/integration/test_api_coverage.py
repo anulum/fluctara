@@ -135,104 +135,13 @@ def client():
 # ======================================================================
 
 
-class TestWellnessAI:
-    def test_record_data(self, client):
-        r = client.post(
-            "/api/v1/wellnessai/data/record",
-            json={"metric": "mood", "value": 7.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_batch(self, client):
-        r = client.post(
-            "/api/v1/wellnessai/data/batch",
-            json={"data_points": [{"metric": "stress", "value": 3.0}]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_history(self, client):
-        r = client.get("/api/v1/wellnessai/data/history")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_predict(self, client):
-        r = client.post("/api/v1/wellnessai/predict", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_predict_types(self, client):
-        r = client.get("/api/v1/wellnessai/predict/types")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_risk(self, client):
-        r = client.post("/api/v1/wellnessai/risk/assess", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/wellnessai/risk/types")
-        assert r2.status_code == 200
-
-    def test_recommendations(self, client):
-        r = client.post("/api/v1/wellnessai/recommendations", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/wellnessai/recommendations/goals")
-        assert r2.status_code == 200
-
-        r3 = client.get("/api/v1/wellnessai/recommendations/interventions")
-        assert r3.status_code == 200
-
-    def test_trends(self, client):
-        seeded = client.post(
-            "/api/v1/wellnessai/data/batch",
-            json={
-                "user_id": "coverage-trends",
-                "data_points": [
-                    {"metric": "mood", "value": 6.0, "timestamp": None},
-                    {"metric": "mood", "value": 7.0, "timestamp": None},
-                ],
-            },
-        )
-        assert seeded.status_code == 200
-        r = client.post(
-            "/api/v1/wellnessai/trends",
-            json={"user_id": "coverage-trends", "metrics": ["mood"]},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_insights(self, client):
-        r = client.post("/api/v1/wellnessai/insights/daily", json={})
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-        r2 = client.get("/api/v1/wellnessai/insights/summary")
-        assert r2.status_code == 200
-
-    def test_dashboard(self, client):
-        seeded = client.post(
-            "/api/v1/wellnessai/data/batch",
-            json={
-                "user_id": "coverage-dashboard",
-                "data_points": [
-                    {"metric": "mood", "value": 6.0, "timestamp": None},
-                    {"metric": "stress", "value": 3.0, "timestamp": None},
-                ],
-            },
-        )
-        assert seeded.status_code == 200
-        r = client.get("/api/v1/wellnessai/dashboard")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_model_info(self, client):
-        r = client.get("/api/v1/wellnessai/model/info")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# WELLNESSAI — dissolved into a dedicated real-e2e route contract (compliance
+# audit P0 unit 36, 2026-07-10) → tests/integration/test_wellnessai_routes.py
+# (data ingestion, predictions + trajectory, risk assess/monitor, recommendations,
+# trends/patterns, insights + summary, dashboard, user-path compat reads, model
+# info; 99% branch on api/v1/wellnessai.py, the 2 residual arcs are the
+# structurally-unreachable `if vals:` guards in the two insights-summary routes).
+# Dead ORM `_engine` factory (never wired as a Depends) removed from the module.
 
 
 # ======================================================================
