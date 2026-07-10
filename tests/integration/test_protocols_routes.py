@@ -242,6 +242,41 @@ class TestTemplateErrorBranches:
         assert r.status_code == 404
 
 
+class TestProtocolSessions:
+    """The generic per-caller session lifecycle: POST /sessions/start,
+    GET /sessions, POST /sessions/{id}/stop (own → 200, foreign/unknown → 404)."""
+
+    def test_start_lists_and_stops_own_session(self, app: FastAPI) -> None:
+        c = _as("session-owner")
+        started = c.post(f"{_BASE}/sessions/start", json={"protocol_type": "gamma"})
+        assert started.status_code == 200
+        body = started.json()
+        sid = body["session_id"]
+        assert body["protocol_type"] == "gamma"
+        assert body["ended_at"] is None
+
+        listed = c.get(f"{_BASE}/sessions").json()["sessions"]
+        assert any(s["session_id"] == sid for s in listed)
+
+        stopped = c.post(f"{_BASE}/sessions/{sid}/stop")
+        assert stopped.status_code == 200
+        assert stopped.json()["session_id"] == sid
+
+    def test_stop_unknown_session_is_404(self, app: FastAPI) -> None:
+        r = _as().post(f"{_BASE}/sessions/nonexistent/stop")
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Session not found"
+
+    def test_stop_foreign_session_is_404(self, app: FastAPI) -> None:
+        # A session is owner-scoped: another caller cannot stop it (reads as
+        # not-found rather than leaking its existence).
+        owner = _as("alice-protocols")
+        sid = owner.post(f"{_BASE}/sessions/start", json={"protocol_type": "gamma"}).json()[
+            "session_id"
+        ]
+        assert _as("mallory-protocols").post(f"{_BASE}/sessions/{sid}/stop").status_code == 404
+
+
 class TestAuthContract:
     def test_surface_requires_authentication(self) -> None:
         anon = TestClient(_app)

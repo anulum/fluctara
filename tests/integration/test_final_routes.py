@@ -33,38 +33,6 @@ def _registered_paths(app) -> set:
     walk(app.routes)
     return paths
 # ---------------------------------------------------------------------------
-# api/v1/protocols.py — lines 165, 177-182, 202-213, 305-308
-# ---------------------------------------------------------------------------
-
-
-class TestProtocolRoutes:
-    def test_protocol_info_route_exists(self, client):
-        """Cover line 165 (delegates to ORM). Verify registration."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/protocols/info/{protocol_type}" in routes
-
-    def test_iaf_from_eeg(self, client):
-        """Cover lines 177-182."""
-        resp = client.post(
-            "/api/v1/protocols/iaf/from-eeg",
-            json={
-                "signal": [0.5] * 256,
-                "sample_rate": 256.0,
-            },
-        )
-        assert resp.status_code == 200
-
-    def test_pac_measure_route_exists(self, client):
-        """Cover lines 202-213. Route has a known signature mismatch.
-        Just verify the route is registered."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/protocols/theta-gamma/pac" in routes
-
-    def test_sessions_stop_route_exists(self, client):
-        """Cover lines 305-308. Route uses ORM (needs DB). Verify registration."""
-        routes = _registered_paths(client.app)
-        assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
-# ---------------------------------------------------------------------------
 # api/v1/sdk.py — lines 28, 99, 107, 117, 132, 147, 157, 172, 194, 226
 # ---------------------------------------------------------------------------
 
@@ -141,45 +109,6 @@ class TestSDKRoutes:
         """Cover line 226."""
         resp = client.get("/api/v1/sdk/widgets/fake/embed")
         assert resp.status_code == 404
-class TestProtocolsGaps:
-    def test_stop_session_nonexistent(self, client):
-        r = client.post("/api/v1/protocols/sessions/nonexistent/stop")
-        assert r.status_code == 404
-
-    def test_iaf_from_eeg_with_signal(self, client):
-        import math
-
-        signal = [math.sin(2 * math.pi * 10 * t / 256) for t in range(512)]
-        r = client.post(
-            "/api/v1/protocols/iaf/from-eeg",
-            json={"signal": signal, "sample_rate": 256.0},
-        )
-        assert r.status_code == 200
-        assert "iaf_hz" in r.json()
-
-    def test_theta_gamma_pac(self, client):
-        import math
-
-        signal = [
-            math.sin(2 * math.pi * 6 * t / 256) + math.sin(2 * math.pi * 40 * t / 256)
-            for t in range(512)
-        ]
-        r = client.post(
-            "/api/v1/protocols/theta-gamma/pac",
-            json={"signal": signal, "sample_rate": 256.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_iaf_estimate_invalid_state(self, client):
-        r = client.post(
-            "/api/v1/protocols/iaf/estimate",
-            json={"age": 30, "cognitive_state": "invalid_state"},
-        )
-        assert r.status_code == 200
-        assert r.json()["recommendation"] is None
-
-
 class TestSDKLifecycle:
     def test_full_lifecycle(self, client):
         # Register org
