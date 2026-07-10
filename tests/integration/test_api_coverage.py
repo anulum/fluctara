@@ -446,40 +446,16 @@ def client():
 # ======================================================================
 
 
-class TestPersonalization:
-    def test_personalize(self, client):
-        r = client.post(
-            "/api/v1/personalization/personalize",
-            json={"intent": "relaxation"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_research_presets(self, client):
-        r = client.get("/api/v1/personalization/research-presets")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_validate(self, client):
-        r = client.post(
-            "/api/v1/personalization/validate",
-            json={"carrier_hz": 200.0, "beat_hz": 10.0},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_contraindications(self, client):
-        r = client.post(
-            "/api/v1/personalization/contraindications",
-            json={"conditions": {"has_epilepsy": False}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_questionnaires(self, client):
-        r = client.get("/api/v1/personalization/questionnaires")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# PERSONALIZATION — dissolved (DELETE-ONLY). The bucket's five isinstance smoke
+# checks (personalize / research-presets / validate / contraindications /
+# questionnaires) were fully subsumed by the dedicated route surfaces
+# tests/integration/test_personalization_routes.py (28 tests) +
+# test_questionnaire_session_authz.py (8 tests, session-scoped BOLA), which together
+# reach 100% branch on api/v1/personalization.py (144 stmts, 22 branches) — covering
+# the in-memory personalisation engine (profile/recommend/preferences/validate/
+# personalize with the hasattr fallbacks) and the ORM questionnaire manager (templates,
+# submit + ensure_orm_user, session-scoped responses, recommended battery, 404s), well
+# beyond the smoke subset. Engine unit coverage lives in tests/unit/test_personalization_engine.py.
 
 
 # ======================================================================
