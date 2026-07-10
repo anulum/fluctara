@@ -290,16 +290,12 @@ def client():
 # ======================================================================
 
 
-class TestKnowledge:
-    def test_search(self, client):
-        r = client.get("/api/v1/knowledge/search?q=brainwave")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_categories(self, client):
-        r = client.get("/api/v1/knowledge/categories")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# KNOWLEDGE — DELETE-ONLY dissolution (compliance audit P0 unit 47, 2026-07-10).
+# The knowledge base (GET/POST search with empty/unknown/limit cases, categories,
+# and by-id get for found + not-found) is already pinned to 100% branch on
+# api/v1/knowledgebase.py by the kb_* cases in tests/integration/test_cgp_split_modules.py;
+# the bucket's search + categories smell-tests were fully subsumed, so this slice
+# was removed with no replacement.
 
 
 # ======================================================================
