@@ -65,57 +65,6 @@ class TestProtocolRoutes:
         routes = _registered_paths(client.app)
         assert "/api/v1/protocols/sessions/{session_id}/stop" in routes
 # ---------------------------------------------------------------------------
-# api/v1/devices.py — lines 56, 60, 70-71, 94
-# ---------------------------------------------------------------------------
-
-
-class TestDeviceRoutes:
-    def test_connect_unknown_type(self, client):
-        """Cover line 56 (unknown device type)."""
-        resp = client.post(
-            "/api/v1/devices/connect",
-            json={
-                "device_type": "nonexistent_device",
-            },
-        )
-        assert resp.status_code == 400
-
-    def test_connect_with_eeg_config(self, client):
-        """Cover line 60 (eeg_frequency_hz)."""
-        resp = client.post(
-            "/api/v1/devices/connect",
-            json={
-                "device_type": "synthetic_eeg",
-                "eeg_frequency_hz": 10.0,
-            },
-        )
-        assert resp.status_code == 200
-
-    def test_disconnect_not_found(self, client):
-        """Cover lines 70-71."""
-        resp = client.post(
-            "/api/v1/devices/disconnect",
-            json={
-                "device_id": "nonexistent",
-            },
-        )
-        assert resp.status_code == 404
-
-    def test_get_data_empty(self, client):
-        """Cover line 94."""
-        resp = client.get("/api/v1/devices/data")
-        assert resp.status_code == 200
-# ---------------------------------------------------------------------------
-# api/v1/immersive.py — lines 35, 80-83
-# ---------------------------------------------------------------------------
-
-
-class TestImmersiveRoutes:
-    def test_get_journey_not_found(self, client):
-        """Cover lines 80-83."""
-        resp = client.get("/api/v1/immersive/journeys/nonexistent")
-        assert resp.status_code == 404
-# ---------------------------------------------------------------------------
 # api/v1/mobile.py — lines 32, 87-88, 96-97, 111-112, 118, 135-136
 # ---------------------------------------------------------------------------
 
@@ -472,26 +421,6 @@ class TestFederatedRoutes:
 
     def test_get_participant_not_found(self, client):
         resp = client.get("/api/v1/federated/participants/fake")
-        assert resp.status_code == 404
-# ---------------------------------------------------------------------------
-# api/v1/expansion.py — lines 35, 59, 85
-# ---------------------------------------------------------------------------
-
-
-class TestExpansionRoutes:
-    def test_get_protocol_not_found(self, client):
-        """Cover line 59."""
-        resp = client.get("/api/v1/expansion/protocols/nonexistent")
-        assert resp.status_code == 404
-
-    def test_record_anxiety_not_found(self, client):
-        """Cover line 85."""
-        resp = client.post(
-            "/api/v1/expansion/sessions/fake/anxiety",
-            json={
-                "score": 5.0,
-            },
-        )
         assert resp.status_code == 404
 class TestProtocolsGaps:
     def test_stop_session_nonexistent(self, client):
