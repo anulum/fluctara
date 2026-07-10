@@ -427,33 +427,18 @@ def client():
 # ======================================================================
 
 
-class TestOnboarding:
-    def test_process(self, client):
-        try:
-            r = client.post(
-                "/api/v1/onboarding/process",
-                json={"user_id": "ou1", "goals": ["focus"], "accepts_terms": True},
-            )
-        except Exception:
-            pytest.skip("Onboarding FK constraint")
-            return
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_goals(self, client):
-        r = client.get("/api/v1/onboarding/goals")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_contraindications(self, client):
-        r = client.get("/api/v1/onboarding/contraindications")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_experience_levels(self, client):
-        r = client.get("/api/v1/onboarding/experience-levels")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# ONBOARDING — dissolved into tests/integration/test_onboarding_routes.py (7 tests,
+# real e2e against create_app() on a tmp sqlite; 100% branch on api/v1/onboarding.py).
+# Native module is onboarding.py at /api/v1/onboarding. The bucket's process smoke
+# test swallowed a stale `pytest.skip("Onboarding FK constraint")`: the profile FKs
+# to a user row, but the module now calls ensure_orm_user() to anchor the auth-store
+# user in the ORM database first, so the FK resolves and process succeeds — the skip
+# was obsolete. The dedicated suite drives the real workflow: goal-filtering (valid
+# goals kept, unknown dropped), completed vs terms-not-accepted outcomes, an epilepsy
+# contraindication swapping out the gamma preset with its safety warnings, real
+# persistence to the Profile row, and the three exempt reference-data reads
+# (goals/contraindications/experience-levels) reachable without auth. Workflow logic
+# stays unit-tested in tests/unit/test_orm_onboarding.py.
 
 
 # ======================================================================
