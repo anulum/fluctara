@@ -340,30 +340,16 @@ def client():
 # ======================================================================
 
 
-class TestProfileIO:
-    def test_export(self, client):
-        r = client.post(
-            "/api/v1/profile/export",
-            json={"profile_data": {"name": "Test"}},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_import(self, client):
-        import json
-
-        data = json.dumps({"name": "Test"})
-        r = client.post(
-            "/api/v1/profile/import",
-            json={"data": data, "format": "json", "mode": "merge"},
-        )
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
-
-    def test_sections(self, client):
-        r = client.get("/api/v1/profile/sections")
-        assert r.status_code == 200
-        assert isinstance(r.json(), (dict, list))
+# PROFILEIO — dissolved into tests/integration/test_profileio_routes.py (9 tests,
+# real e2e against create_app(); 100% branch on api/v1/profileio.py). Native module
+# is profileio.py at /api/v1/profile — a thin wrapper over the pure platform helpers
+# fluctara.platform.profile_io (export/import). The bucket's three weak isinstance
+# smoke checks (POST /export, POST /import, GET /sections) are replaced by a real
+# contract: JSON + portable export (gzip/base64 round-trip), the empty frontend
+# GET /export alias the smoke test never touched, merge/replace import with an
+# existing profile, an unknown-section warning, a reported parse error, the shared
+# section catalogue, and the 401 auth gate. Pure export/import logic (checksum,
+# structure validation) stays unit-tested in tests/unit/test_profile_io.py.
 
 
 # ======================================================================
