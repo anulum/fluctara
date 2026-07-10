@@ -303,11 +303,12 @@ def client():
 # ======================================================================
 
 
-class TestCoach:
-    def test_start(self, client):
-        r = client.post("/api/v1/coach/start", json={"user_id": "cu1"})
-        assert r.status_code == 200
-        assert "session_id" in r.json()
+# COACH — DELETE-ONLY dissolution (compliance audit P0 unit 48, 2026-07-10). The
+# brain-coach session surface (start / message / debrief POST + GET, with the
+# not-found paths) is already pinned to 100% branch on api/v1/braincoach.py by
+# tests/integration/test_monitor_coach_session_authz.py (session owner-scoping) +
+# the coach cases in test_cgp_split_modules.py; the bucket's single start
+# smell-test was fully subsumed, so this slice was removed with no replacement.
 
 
 # ======================================================================
