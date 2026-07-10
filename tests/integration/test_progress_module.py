@@ -53,12 +53,18 @@ def test_progress_level_route(client: Any) -> None:
 
 
 def test_progress_level_at_exact_boundary_is_zero_to_next() -> None:
-    # Awarding exactly one full level of XP (1000) lands the user on a level
-    # boundary, so xp_to_next_level collapses from a full 1000 to 0.
+    # Landing on a full 1000-XP level boundary makes xp_to_next_level collapse from
+    # a full 1000 to 0 (progress.py:84). The ORM gamification store is PERSISTENT, so
+    # this must be idempotent: read the current XP and top it up to the next boundary
+    # rather than assuming a fresh account (a fixed 1000 award accumulates across
+    # runs and breaks the exact-value assertions).
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('progress_boundary', _AUTH_SECRET)}"
-    c.post("/api/v1/gamification/xp/add", json={"amount": 1000})
+    before = int(c.get("/api/v1/progress/level").json()["xp"])
+    delta = (1000 - before % 1000) % 1000 or 1000  # always lands on the next boundary
+    c.post("/api/v1/gamification/xp/add", json={"amount": delta})
     body = c.get("/api/v1/progress/level").json()
-    assert body["xp"] == 1000
+    assert body["xp"] > 0
+    assert body["xp"] % 1000 == 0
     assert body["xp_to_next_level"] == 0
-    assert body["level"] == 2
+    assert body["level"] == 1 + body["xp"] // 1000
