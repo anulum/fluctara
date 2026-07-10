@@ -1092,18 +1092,6 @@ class TestGlobalExpRoutes:
 
 
 # ---------------------------------------------------------------------------
-# api/v1/orchestrator.py — line 25
-# ---------------------------------------------------------------------------
-
-
-class TestOrchestratorRoutes:
-    def test_get_status(self, client):
-        """Cover line 25 (_lazy_orchestrator)."""
-        resp = client.get("/api/v1/orchestrator/status")
-        assert resp.status_code == 200
-
-
-# ---------------------------------------------------------------------------
 # api/v1/privacy.py — lines 39, 44, 53-54, 65
 # ---------------------------------------------------------------------------
 

@@ -69,3 +69,66 @@ def test_start_conflict_when_already_running():
     client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
     r = client.post("/api/v1/orchestrator/start", json={"goal": "focus"})
     assert r.status_code == 409
+
+
+def _lazy_client():
+    # Unlike _fresh_client (which pre-sets a bare orchestrator), leave the
+    # module singleton unset so the first route call drives the real lazy
+    # construction + subsystem wiring in _lazy_orchestrator / _wire_subsystems.
+    orch_mod._orchestrator = None
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+    return c
+
+
+# The full subsystem cascade _wire_subsystems attempts to inject, as
+# (import path, attribute) pairs. closedloop wires the shared coordinator via a
+# provider function rather than a class constructor.
+_WIRED_SUBSYSTEMS = [
+    ("fluctara.evs.engine", "EVSEngine"),
+    ("fluctara.biometrics.engine", "BiometricsEngine"),
+    ("fluctara.closedloop.provider", "get_coordinator"),
+    ("fluctara.intelligence.recommender", "ProtocolRecommender"),
+    ("fluctara.devices.manager", "DeviceManager"),
+    ("fluctara.lazarus.engine", "LazarusEngine"),
+    ("fluctara.vibrana.engine", "VIBRANAEngine"),
+    ("fluctara.atlas.engine", "BodyAtlasEngine"),
+    ("fluctara.temporal.engine", "TemporalEngine"),
+    ("fluctara.sleep.engine", "SleepEngine"),
+    ("fluctara.wellnessai.engine", "WellnessAIEngine"),
+    ("fluctara.predictive.engine", "PredictiveEngine"),
+    ("fluctara.voiceai.engine", "VoiceAIEngine"),
+    ("fluctara.gamification.engine", "GamificationEngine"),
+    ("fluctara.spaceweather.engine", "SpaceWeatherEngine"),
+    ("fluctara.devices.metabolic.cgm_reports", "CGMReportEngine"),
+]
+
+
+def test_lazy_orchestrator_constructs_and_wires_subsystems():
+    # First route call with no orchestrator constructs one and wires in every
+    # importable subsystem, then answers /status.
+    client = _lazy_client()
+    r = client.get("/api/v1/orchestrator/status")
+    assert r.status_code == 200
+    assert orch_mod._orchestrator is not None
+    assert r.json()["state"] == "idle"
+
+
+def test_lazy_orchestrator_tolerates_every_subsystem_failing(monkeypatch):
+    # Each subsystem is wired under its own guard: if every constructor raises,
+    # the orchestrator must still come up and serve requests (each except-branch
+    # is taken, none propagates).
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("subsystem unavailable")
+
+    for module_path, attr in _WIRED_SUBSYSTEMS:
+        monkeypatch.setattr(f"{module_path}.{attr}", _boom)
+
+    orch_mod._orchestrator = None
+    client = TestClient(create_app())
+    client.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
+
+    r = client.get("/api/v1/orchestrator/status")
+    assert r.status_code == 200
+    assert orch_mod._orchestrator is not None
+    assert r.json()["state"] == "idle"
