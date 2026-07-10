@@ -9,6 +9,15 @@
 
 Named protocol wrapping 40 Hz gamma stimulation with cognitive battery
 pre/post assessment. Based on MIT Picower Institute research.
+
+Authorisation (lead first)
+--------------------------
+Every route runs behind the global ``AuthMiddleware`` (anonymous ⇒ 401). The
+static ``/protocol`` and ``/tests`` catalogues hold no per-user state; the
+assessment and per-test scoring routes bind the subject from the bearer token
+(``get_current_user_id``) and never a client-supplied id, so results are always
+attributed to — and read back by — the caller (no IDOR). The shared in-memory
+``CognitiveBattery`` accumulates each caller's results under their own token id.
 """
 
 from __future__ import annotations
@@ -62,7 +71,8 @@ class CognitiveScoreRequest(BaseModel):
     errors: int | None = None
     version: str | None = None
     word_count: int | None = None
-    response_ms: float | None = None
+    congruent_time_s: float | None = None
+    incongruent_time_s: float | None = None
     is_match: bool | None = None
     hits: int | None = None
     misses: int | None = None
@@ -82,11 +92,13 @@ class CognitiveTestRequest(BaseModel):
 
 @router.get("/protocol")
 def get_protocol() -> Any:
+    """Return the static GENUS 40 Hz protocol descriptor."""
     return GENUS_PROTOCOL
 
 
 @router.get("/tests")
 def list_tests() -> Any:
+    """List the cognitive-battery test types the protocol scores."""
     return {"tests": [t.value for t in TestType]}
 
 
@@ -95,6 +107,7 @@ def pre_assessment(
     req: CognitiveTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Record the caller's pre-stimulation digit-span baseline."""
     battery = _get_battery()
     result = battery.score_digit_span(user_id, max_span=7, direction="forward")
     return {"phase": "pre", "user_id": user_id, "result": result}
@@ -105,6 +118,7 @@ def post_assessment(
     req: CognitiveTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Record the caller's post-stimulation digit-span score."""
     battery = _get_battery()
     result = battery.score_digit_span(user_id, max_span=7, direction="forward")
     return {"phase": "post", "user_id": user_id, "result": result}
@@ -112,6 +126,7 @@ def post_assessment(
 
 @router.get("/results")
 def get_results(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return all cognitive-battery results recorded for the caller."""
     battery = _get_battery()
     from dataclasses import asdict
 
@@ -123,6 +138,7 @@ def score_face_name(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the face-name associative memory test."""
     b = _get_battery()
     return b.score_face_name(user_id, req.correct or 0, req.total or 8)
 
@@ -132,6 +148,7 @@ def score_trail_making(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the trail-making test (version A or B) from completion time."""
     b = _get_battery()
     return b.score_trail_making(user_id, req.time_s or 0.0, req.errors or 0, req.version or "A")
 
@@ -141,6 +158,7 @@ def score_verbal_fluency(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the verbal-fluency test from the word count."""
     b = _get_battery()
     return b.score_verbal_fluency(user_id, req.word_count or 0)
 
@@ -150,8 +168,14 @@ def score_stroop(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the Stroop colour-word test from congruent vs incongruent times."""
     b = _get_battery()
-    return b.score_stroop(user_id, req.response_ms or 0.0, req.errors or 0)
+    return b.score_stroop(
+        user_id,
+        req.congruent_time_s or 0.0,
+        req.incongruent_time_s or 0.0,
+        req.errors or 0,
+    )
 
 
 @router.post("/score/n-back")
@@ -159,6 +183,7 @@ def score_n_back(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the N-back working-memory task via a d-prime sensitivity metric."""
     b = _get_battery()
     return b.score_n_back(
         user_id,
@@ -175,6 +200,7 @@ def score_clock_drawing(
     req: CognitiveScoreRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
+    """Score the clock-drawing test on the Shulman 6-point criteria."""
     b = _get_battery()
     return b.score_clock_drawing(
         user_id,
