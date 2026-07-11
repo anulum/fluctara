@@ -4,8 +4,10 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Unprecedented Integration
-"""Integration tests for unprecedented features — cross-module flows."""
+# Fluctara — Cross-Module Integration Flows
+"""Integration tests for cross-module flows: each verifies one module's output
+feeds correctly into the next (discovery→recommendation, dose→washout,
+polyvagal→protocol, sleep-debt→readiness, reproducibility→rotation, IAF→beat)."""
 
 from __future__ import annotations
 
