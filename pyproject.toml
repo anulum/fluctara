@@ -99,10 +99,6 @@ extend-exclude = ["src/fluctara/db/migrations/versions/"]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["B008"]  # Depends() in FastAPI defaults is standard pattern
 
-[tool.ruff.lint.per-file-ignores]
-"tests/unit/test_engine_coverage.py" = ["E402"]
-"tests/unit/test_remaining_engines.py" = ["E402"]
-
 [tool.bandit]
 # Security static-analysis baseline (P3, reviewed 2026-07-12). The CI security
 # gate runs at MEDIUM+ severity (`bandit -r src --severity-level medium`), which
