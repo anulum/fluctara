@@ -88,3 +88,94 @@ def test_get_results():
     bat.score_digit_span("u1", 6, "forward")
     assert len(bat.get_results("u1")) == 2
     assert len(bat.get_results("u2")) == 0
+
+
+class TestStroop:
+    def test_normal_performance(self):
+        bat = _battery()
+        r = bat.score_stroop("u1", congruent_time_s=20.0, incongruent_time_s=30.0)
+        assert r.test_type == TestType.STROOP
+        # 10s interference < 12s mean → above average
+        assert r.normalized_score > 50.0
+        assert "excellent" in r.interpretation or "good" in r.interpretation
+
+    def test_high_interference(self):
+        bat = _battery()
+        r = bat.score_stroop("u1", congruent_time_s=20.0, incongruent_time_s=45.0)
+        # 25s interference, well above 12s mean
+        assert r.normalized_score < 50.0
+
+    def test_errors_reduce_score(self):
+        bat = _battery()
+        r1 = bat.score_stroop("u1", 20.0, 30.0, errors=0)
+        r2 = bat.score_stroop("u2", 20.0, 30.0, errors=5)
+        assert r2.normalized_score < r1.normalized_score
+
+
+class TestNBack:
+    def test_good_performance(self):
+        bat = _battery()
+        r = bat.score_n_back("u1", hits=18, misses=2, false_alarms=1, n_level=2)
+        assert r.test_type == TestType.N_BACK
+        assert r.normalized_score > 50.0
+        assert "2-back" in r.interpretation
+
+    def test_chance_performance(self):
+        bat = _battery()
+        r = bat.score_n_back("u1", hits=10, misses=10, false_alarms=10)
+        assert r.normalized_score < 50.0
+
+    def test_raw_is_d_prime(self):
+        bat = _battery()
+        r = bat.score_n_back("u1", hits=20, misses=0, false_alarms=0)
+        assert r.raw_score > 3.0  # d' should be high
+
+
+class TestClockDrawing:
+    def test_perfect_score(self):
+        bat = _battery()
+        r = bat.score_clock_drawing("u1", True, True, True, True, True, True)
+        assert r.test_type == TestType.CLOCK_DRAWING
+        assert r.raw_score == 6.0
+        assert r.normalized_score == 100.0
+        assert r.interpretation == "normal"
+
+    def test_impaired(self):
+        bat = _battery()
+        r = bat.score_clock_drawing("u1", True, True, False, False, True, False)
+        assert r.raw_score == 3.0
+        assert "mild impairment" in r.interpretation
+
+
+class TestADASCog:
+    def test_normal_cognition(self):
+        bat = _battery()
+        r = bat.score_adas_cog("u1", 1, 0, 0, 1, 0, 0, 1)
+        assert r.test_type == TestType.ADAS_COG
+        assert r.raw_score == 3.0
+        assert "normal" in r.interpretation
+
+    def test_severe(self):
+        bat = _battery()
+        r = bat.score_adas_cog("u1", 10, 8, 5, 7, 6, 8, 10)
+        assert r.raw_score == 54.0
+        assert "severe" in r.interpretation
+
+    def test_inverted_normalization(self):
+        bat = _battery()
+        r = bat.score_adas_cog("u1", 0, 0, 0, 0, 0, 0, 0)
+        assert r.normalized_score == 100.0
+
+
+class TestCDRSB:
+    def test_no_impairment(self):
+        bat = _battery()
+        r = bat.score_cdr_sb("u1", 0, 0, 0, 0, 0, 0)
+        assert r.raw_score == 0.0
+        assert r.interpretation == "no impairment"
+
+    def test_mild(self):
+        bat = _battery()
+        r = bat.score_cdr_sb("u1", 1.0, 1.0, 1.0, 1.0, 1.0, 0.5)
+        assert r.raw_score == 5.5
+        assert "mild" in r.interpretation
