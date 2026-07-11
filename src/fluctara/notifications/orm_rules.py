@@ -84,7 +84,7 @@ class ORMNotificationRuleStore:
         now = datetime.now(UTC)
         rows = (
             self._db.query(NotificationRule)
-            .filter(NotificationRule.user_id == user_id, NotificationRule.active == True)  # noqa: E712
+            .filter(NotificationRule.user_id == user_id, NotificationRule.active.is_(True))
             .order_by(NotificationRule.created_at.asc())
             .all()
         )

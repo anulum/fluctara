@@ -108,6 +108,7 @@ def get_biorhythm_forecast(user_id: str, days: int = 7) -> dict[str, Any]:
         raise HTTPException(400, "Days must be between 1 and 30")
     birth = _require_birth(user_id)
     today = datetime.now(UTC).date()
+    # Late-bind _optimal_activities via package to allow monkeypatching in tests.
     import fluctara.api.v1.advancedaicompat as _pkg  # noqa: PLC0415
 
     forecast: list[dict[str, Any]] = []

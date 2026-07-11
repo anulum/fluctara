@@ -119,7 +119,7 @@ class ResearchExporter:
     def available_formats(self) -> list[str]:
         fmts = ["csv", "json"]
         try:
-            import h5py  # noqa: F401
+            import h5py  # noqa: F401 — optional-dependency availability probe
 
             fmts.append("hdf5")
         except ImportError:

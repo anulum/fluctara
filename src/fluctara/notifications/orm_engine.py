@@ -88,7 +88,7 @@ class ORMNotificationEngine:
             self._db.query(NotifORM)
             .filter(
                 NotifORM.user_id == user_id,
-                NotifORM.is_read == False,  # noqa: E712
+                NotifORM.is_read.is_(False),
                 NotifORM.status == "delivered",
             )
             .count()

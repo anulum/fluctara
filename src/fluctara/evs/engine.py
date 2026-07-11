@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from fluctara_engine import RustEVSEngine  # noqa: F401
+    from fluctara_engine import RustEVSEngine  # noqa: F401 — Rust-backend availability probe
 
     _HAS_RUST = True
 except ImportError:

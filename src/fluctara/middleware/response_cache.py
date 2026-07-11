@@ -49,7 +49,7 @@ class ResponseCacheMiddleware(BaseHTTPMiddleware):
                 chunk = chunk.encode()
             body += chunk
 
-        etag = hashlib.md5(body).hexdigest()[:16]  # noqa: S324
+        etag = hashlib.md5(body, usedforsecurity=False).hexdigest()[:16]
         response.headers["ETag"] = f'"{etag}"'
 
         scope = "private" if self._private else "public"
