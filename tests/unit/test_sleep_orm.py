@@ -64,6 +64,14 @@ class TestORMSleepSessions:
         assert eng.update_stage("bad", "n3") is None
         assert eng.end_sleep_session("bad") is None
 
+    def test_owner_scoped_session_load(self):
+        # An owner-scoped session loads for its owner and folds a foreign owner
+        # into the same None a missing id returns (foreign == missing).
+        eng = _engine()
+        sid = eng.start_sleep_session("n3", owner="u1")["session_id"]
+        assert eng.get_sleep_session(sid, owner="u1") is not None
+        assert eng.get_sleep_session(sid, owner="stranger") is None
+
 
 class TestORMSleepCircadian:
     def test_profile_and_recommendation(self):

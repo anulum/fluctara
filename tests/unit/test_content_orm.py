@@ -127,6 +127,18 @@ class TestPlaylists:
         pl = eng.create_playlist("u1", "Temp")
         assert eng.delete_playlist(pl["playlist_id"]) is True
 
+    def test_get_playlist_owner_scoped(self):
+        # A private playlist reads for its owner but folds a foreign owner into
+        # the same None a missing id returns (no cross-tenant existence oracle).
+        eng = _eng()
+        pl = eng.create_playlist("owner_a", "Secret", is_public=False)
+        pid = pl["playlist_id"]
+        assert eng.get_playlist(pid, owner="owner_a")["title"] == "Secret"
+        assert eng.get_playlist(pid, owner="owner_b") is None
+        # A public playlist stays readable by anyone even when owner-scoped.
+        pub = eng.create_playlist("owner_a", "Open", is_public=True)
+        assert eng.get_playlist(pub["playlist_id"], owner="owner_b") is not None
+
 
 class TestHistoryAndFavorites:
     def test_record_and_get_history(self):

@@ -158,6 +158,14 @@ class TestORMPredictiveInterventions:
         assert eng.complete_intervention("bad", 0.5) is None
         assert eng.cancel_intervention("bad") is None
 
+    def test_get_intervention_owner_scoped(self):
+        # A route passes the authenticated caller, so an owner-scoped read
+        # returns the row for the owner and folds a foreign caller into None.
+        eng = _engine()
+        iid = eng.create_intervention("u1", "Owned")["intervention_id"]
+        assert eng.get_intervention(iid, user_id="u1") is not None
+        assert eng.get_intervention(iid, user_id="stranger") is None
+
 
 class TestORMPredictiveForecast:
     def test_forecast_with_data(self):
