@@ -129,3 +129,98 @@ def test_dashboard_metrics():
     assert metrics["total_reports"] == 2
     assert metrics["pass_rate"] > 0
     assert metrics["active_schedules"] == 1
+
+
+# ---------------------------------------------------------------------------
+# get_submission / list_schedules / edge-case report generation
+# Relocated from the dissolved test_coverage_final.py bucket: the base
+# ReportingEngine (non-persistent reference; production routes use
+# ORMReportingEngine) has no other cover for these methods, so this file is the
+# sole cover of reporting/engine.py get_submission (302-303) and the
+# tenant-filtered list_schedules (239-242).
+# ---------------------------------------------------------------------------
+
+
+def test_get_submission_exists():
+    eng = ReportingEngine()
+    report = eng.generate_report("soc2")
+    sub = eng.create_submission(report.report_id, "SEC", notes="Annual audit")
+    result = eng.get_submission(sub.submission_id)
+    assert result is not None
+    assert result["authority"] == "SEC"
+    assert result["notes"] == "Annual audit"
+    assert result["status"] == "draft"
+
+
+def test_get_submission_nonexistent():
+    eng = ReportingEngine()
+    assert eng.get_submission("no-such-id") is None
+
+
+def test_dashboard_metrics_empty():
+    """Dashboard with no data at all."""
+    eng = ReportingEngine()
+    m = eng.dashboard_metrics()
+    assert m["total_reports"] == 0
+    assert m["pass_rate"] == 0.0
+    assert m["pending_submissions"] == 0
+
+
+def test_dashboard_metrics_counts_pending_submissions():
+    """Pending submissions include draft, submitted, under_review."""
+    eng = ReportingEngine()
+    r = eng.generate_report("soc2")
+    s1 = eng.create_submission(r.report_id, "SEC")
+    eng.submit(s1.submission_id)
+    s2 = eng.create_submission(r.report_id, "FDA")
+    eng.update_submission_status(s2.submission_id, "under_review")
+    _ = eng.create_submission(r.report_id, "EMA")  # stays draft
+    m = eng.dashboard_metrics()
+    assert m["pending_submissions"] == 3
+
+
+def test_list_schedules_filtered():
+    eng = ReportingEngine()
+    eng.create_schedule("soc2", "monthly", "t1")
+    eng.create_schedule("hipaa", "weekly", "t2")
+    result = eng.list_schedules(tenant_id="t1")
+    assert len(result) == 1
+    assert result[0]["tenant_id"] == "t1"
+
+
+def test_generate_data_residency_report():
+    eng = ReportingEngine()
+    r = eng.generate_report("data_residency", tenant_id="eu-west")
+    assert r.report_type == "data_residency"
+    assert len(r.checks) == 3
+
+
+def test_generate_custom_report_no_rules():
+    eng = ReportingEngine()
+    r = eng.generate_report("custom", title="Custom Audit")
+    assert r.title == "Custom Audit"
+    assert len(r.checks) == 0
+    assert r.summary["pass_rate"] == 0.0
+
+
+def test_toggle_schedule_nonexistent_returns_none():
+    eng = ReportingEngine()
+    assert eng.toggle_schedule("no-such-id") is None
+
+
+def test_submit_nonexistent_returns_none():
+    eng = ReportingEngine()
+    assert eng.submit("no-such-id") is None
+
+
+def test_update_submission_status_nonexistent_returns_none():
+    eng = ReportingEngine()
+    assert eng.update_submission_status("no-such-id", "approved") is None
+
+
+def test_list_schedules_unfiltered_returns_all():
+    eng = ReportingEngine()
+    eng.create_schedule("soc2", "monthly", "t1")
+    eng.create_schedule("hipaa", "weekly", "t2")
+    result = eng.list_schedules()
+    assert len(result) == 2
