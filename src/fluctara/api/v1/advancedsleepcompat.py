@@ -12,10 +12,11 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.sleep.advanced_sleep_compat import (
     AdvancedSleepCompatService,
     get_advanced_sleep_compat_service,
@@ -62,12 +63,15 @@ def _bad_request(exc: Exception) -> HTTPException:
 
 
 @router.get("/status")
-def advanced_sleep_status() -> dict[str, Any]:
+def advanced_sleep_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"available": True, "status": _service().get_status()}
 
 
 @router.post("/induction")
-def generate_sleep_induction(request: SleepInductionRequest) -> StreamingResponse:
+def generate_sleep_induction(
+    request: SleepInductionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_sleep_induction_wav(
         request.duration_minutes,
         request.start_stage,
@@ -78,7 +82,10 @@ def generate_sleep_induction(request: SleepInductionRequest) -> StreamingRespons
 
 
 @router.post("/chronotype/assess")
-def assess_chronotype(request: ChronotypeAssessmentRequest) -> dict[str, Any]:
+def assess_chronotype(
+    request: ChronotypeAssessmentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _service().assess_chronotype(request.meq_score)
 
 
@@ -86,6 +93,7 @@ def assess_chronotype(request: ChronotypeAssessmentRequest) -> dict[str, Any]:
 def get_chronotype_protocol(
     chronotype: str = Query(...),
     goal: str = Query("sleep"),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     try:
         return _service().get_chronotype_protocol(chronotype, goal)
@@ -96,6 +104,7 @@ def get_chronotype_protocol(
 @router.post("/dream/rem-enhancement")
 def generate_rem_enhancement(
     duration_minutes: float = Query(60, ge=30, le=120),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_rem_enhancement_wav(duration_minutes)
     filename = f"rem_enhancement_{duration_minutes}min.wav"
@@ -106,6 +115,7 @@ def generate_rem_enhancement(
 def generate_lucid_dream_audio(
     wake_duration: int = Query(30, ge=15, le=60),
     return_duration: int = Query(60, ge=30, le=120),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_wake_back_to_bed_wav(wake_duration, return_duration)
     filename = f"wbtb_lucid_{wake_duration}_{return_duration}min.wav"
@@ -115,6 +125,7 @@ def generate_lucid_dream_audio(
 @router.post("/polyphasic/power-nap")
 def generate_power_nap(
     duration_minutes: int = Query(20, ge=10, le=30),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_power_nap_wav(duration_minutes)
     filename = f"power_nap_{duration_minutes}min.wav"
@@ -122,7 +133,10 @@ def generate_power_nap(
 
 
 @router.post("/session")
-def generate_sleep_session(request: SleepSessionRequest) -> StreamingResponse:
+def generate_sleep_session(
+    request: SleepSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     try:
         wav_bytes = _service().generate_sleep_session_wav(
             request.session_type,
@@ -136,5 +150,8 @@ def generate_sleep_session(request: SleepSessionRequest) -> StreamingResponse:
 
 
 @router.post("/debt/calculate")
-def calculate_sleep_debt(sleep_history: list[dict[str, Any]] = Body(...)) -> dict[str, Any]:
+def calculate_sleep_debt(
+    sleep_history: list[dict[str, Any]] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _service().calculate_sleep_debt(sleep_history)
