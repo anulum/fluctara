@@ -19,7 +19,7 @@ from uuid import uuid4
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.engine import AudioEngine, BinauralParams, stereo_to_wav_bytes
+from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
 
 
 @dataclass(frozen=True)
@@ -489,7 +489,7 @@ def render_protocol_template_wav(
         raise ValueError("duration_s must be positive")
 
     n_samples = max(1, int(duration_s * sample_rate))
-    engine = AudioEngine(sample_rate=sample_rate)
+    engine = AudioSynthesizer(sample_rate=sample_rate)
     left_parts: list[npt.NDArray[np.float32]] = []
     right_parts: list[npt.NDArray[np.float32]] = []
     for phase, count in zip(

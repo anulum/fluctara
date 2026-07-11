@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Audio synthesis engine facade.
+# Fluctara — Audio Synthesizer
+"""Audio synthesizer facade.
 
 Rust/PyO3 generators are used when available. Core user-facing synthesis
 also has a NumPy backend so deployments without a local Rust extension still
@@ -218,7 +218,7 @@ def _carrier_value(carrier: dict[str, Any], *names: str, default: float) -> floa
     return default
 
 
-class AudioEngine:
+class AudioSynthesizer:
     """Facade for Rust-accelerated and NumPy audio generators."""
 
     def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE):

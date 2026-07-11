@@ -336,8 +336,8 @@ def _real_send_allowed() -> bool:
 
 
 def _generate(args: argparse.Namespace) -> int:
-    from fluctara.audio.engine import (
-        AudioEngine,
+    from fluctara.audio.synthesizer import (
+        AudioSynthesizer,
         BinauralParams,
         NoiseParams,
         stereo_to_wav_bytes,
@@ -350,7 +350,7 @@ def _generate(args: argparse.Namespace) -> int:
         return 1
 
     duration = args.duration
-    engine = AudioEngine(sample_rate=args.sample_rate)
+    engine = AudioSynthesizer(sample_rate=args.sample_rate)
 
     left, right = engine.binaural(
         BinauralParams(carrier_hz=args.carrier, beat_hz=args.beat, amplitude=args.amplitude),

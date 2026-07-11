@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.engine import mono_to_wav_bytes
+from fluctara.audio.synthesizer import mono_to_wav_bytes
 from fluctara.voiceai.engine import VoiceAIEngine
 
 try:

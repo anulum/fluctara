@@ -42,7 +42,7 @@ def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
     # The chaos modulator now has a NumPy floor, so without the Rust extension
     # the route returns real audio instead of 503. Force the no-Rust path so this
     # is deterministic whether or not the extension is installed.
-    import fluctara.audio.engine as audio_engine_module
+    import fluctara.audio.synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
     resp = client.post("/api/v1/audio/chaos", json={"attractor_type": "lorenz", "duration_s": 0.1})

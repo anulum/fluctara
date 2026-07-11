@@ -115,7 +115,7 @@ def get_state() -> Any:
 
 @router.post("/audio")
 def generate_vibrana_audio(req: VibranaAudioRequest) -> Response:
-    from fluctara.audio.engine import stereo_to_wav_bytes
+    from fluctara.audio.synthesizer import stereo_to_wav_bytes
 
     engine = _get_engine()
     left, right = engine.generate_audio(req.duration_s, req.sample_rate)

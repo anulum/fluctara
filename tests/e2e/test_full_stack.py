@@ -77,7 +77,7 @@ def test_session_lifecycle(client):
 
 
 def test_audio_binaural_endpoint(client, monkeypatch):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
@@ -92,7 +92,7 @@ def test_audio_binaural_endpoint(client, monkeypatch):
 
 
 def test_audio_multichannel_endpoint_python_backend_returns_wav_zip(client, monkeypatch):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 

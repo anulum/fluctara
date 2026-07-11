@@ -7,8 +7,8 @@
 # Fluctara — Init
 """Audio synthesis — binaural, isochronic, noise, spatial, mixing."""
 
-from fluctara.audio.engine import (
-    AudioEngine,
+from fluctara.audio.synthesizer import (
+    AudioSynthesizer,
     BinauralParams,
     IsochronicParams,
     MixerParams,
@@ -17,7 +17,7 @@ from fluctara.audio.engine import (
 )
 
 __all__ = [
-    "AudioEngine",
+    "AudioSynthesizer",
     "BinauralParams",
     "IsochronicParams",
     "MixerParams",

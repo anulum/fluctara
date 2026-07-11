@@ -133,7 +133,7 @@ def test_protocol_template_audio_generates_phase_scheduled_wav(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 

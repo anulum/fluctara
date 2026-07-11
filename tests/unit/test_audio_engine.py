@@ -15,9 +15,9 @@ import time
 import numpy as np
 import pytest
 
-from fluctara.audio import engine as audio_engine_module
-from fluctara.audio.engine import (
-    AudioEngine,
+from fluctara.audio import synthesizer as audio_engine_module
+from fluctara.audio.synthesizer import (
+    AudioSynthesizer,
     BinauralParams,
     ChaosParams,
     GenerativeParams,
@@ -255,12 +255,12 @@ def test_stereo_to_wav_bytes_invalid_bit_depth():
 
 
 def test_audio_engine_python_binaural_backend_generates_true_beat(monkeypatch: pytest.MonkeyPatch):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
     sample_rate = 8000
-    engine = AudioEngine(sample_rate=sample_rate)
+    engine = AudioSynthesizer(sample_rate=sample_rate)
     left, right = engine.binaural(
         BinauralParams(carrier_hz=440.0, beat_hz=12.0, amplitude=0.5),
         duration_s=1.0,
@@ -291,7 +291,7 @@ def test_audio_engine_monaural_is_physical_beat():
     # A monaural beat sums both carriers into one channel, so the beat envelope
     # is physically present: carrier ≈ carrier_hz + beat/2, envelope ≈ beat_hz.
     sample_rate = 8000
-    engine = AudioEngine(sample_rate=sample_rate)
+    engine = AudioSynthesizer(sample_rate=sample_rate)
     mono = engine.monaural(
         MonauralParams(carrier_hz=200.0, beat_hz=8.0, amplitude=0.8), duration_s=2.0
     )
@@ -305,11 +305,11 @@ def test_audio_engine_monaural_is_physical_beat():
 
 
 def test_audio_engine_python_monaural_backend(monkeypatch: pytest.MonkeyPatch):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
     sample_rate = 8000
-    engine = AudioEngine(sample_rate=sample_rate)
+    engine = AudioSynthesizer(sample_rate=sample_rate)
     mono = engine.monaural(
         MonauralParams(carrier_hz=180.0, beat_hz=6.0, amplitude=0.5), duration_s=2.0
     )
@@ -321,11 +321,11 @@ def test_audio_engine_python_monaural_backend(monkeypatch: pytest.MonkeyPatch):
 def test_audio_engine_python_isochronic_backend_has_duty_gaps(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
-    engine = AudioEngine(sample_rate=8000)
+    engine = AudioSynthesizer(sample_rate=8000)
     mono = engine.isochronic(
         IsochronicParams(
             carrier_hz=400.0,
@@ -346,11 +346,11 @@ def test_audio_engine_python_isochronic_backend_has_duty_gaps(
 def test_audio_engine_python_noise_backend_is_seed_reproducible(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
-    engine = AudioEngine(sample_rate=8000)
+    engine = AudioSynthesizer(sample_rate=8000)
     first = engine.noise(NoiseParams(color="pink", amplitude=0.2, seed=123), duration_s=0.25)
     second = engine.noise(NoiseParams(color="pink", amplitude=0.2, seed=123), duration_s=0.25)
 
@@ -364,12 +364,12 @@ def test_audio_engine_python_noise_backend_is_seed_reproducible(
 def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
     sample_rate = 8000
-    engine = AudioEngine(sample_rate=sample_rate)
+    engine = AudioSynthesizer(sample_rate=sample_rate)
     channels = engine.mix_multichannel(
         MixerParams(
             carriers=[
@@ -406,10 +406,10 @@ def test_audio_engine_python_multichannel_backend_returns_discrete_channels(
 def test_audio_engine_generate_chaos_has_numpy_floor(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-    engine = AudioEngine(8000)
+    engine = AudioSynthesizer(8000)
 
     # generate_chaos used to require Rust; it now has a NumPy floor.
     signal = engine.generate_chaos(ChaosParams(), 0.1)
@@ -495,13 +495,13 @@ class TestPythonHelpers:
         assert _carrier_value({}, "amplitude", default=0.4) == 0.4
 
 
-class TestAudioEngineRustPath:
+class TestAudioSynthesizerRustPath:
     """Rust-backed generators (the extension is loaded in this environment)."""
 
     def setup_method(self):
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
-        self.engine = AudioEngine(sample_rate=8000)
+        self.engine = AudioSynthesizer(sample_rate=8000)
 
     def test_binaural_rust(self):
         left, right = self.engine.binaural(BinauralParams(carrier_hz=300.0, beat_hz=8.0), 0.1)
@@ -583,12 +583,12 @@ class TestAudioEngineRustPath:
         assert out
 
 
-class TestAudioEnginePythonFallbackExtra:
+class TestAudioSynthesizerPythonFallbackExtra:
     """NumPy fallback paths not reached by the existing fallback tests."""
 
     def test_spatialize_python_fallback(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine(sample_rate=8000)
+        engine = AudioSynthesizer(sample_rate=8000)
         left, right = engine.spatialize(np.ones(400, np.float32), SpatialParams(azimuth=30.0))
         assert left.dtype == np.float32
         assert len(left) == 400
@@ -596,12 +596,12 @@ class TestAudioEnginePythonFallbackExtra:
 
     def test_noise_python_brown(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine(sample_rate=8000)
+        engine = AudioSynthesizer(sample_rate=8000)
         assert engine.noise(NoiseParams(color="brown", amplitude=0.2), 0.1).shape == (800,)
 
     def test_mix_python_fallback(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine(sample_rate=8000)
+        engine = AudioSynthesizer(sample_rate=8000)
         left, right = engine.mix(
             MixerParams(
                 carriers=[{"carrier_hz": 200.0, "beat_hz": 8.0, "amplitude": 0.5}],
@@ -615,27 +615,27 @@ class TestAudioEnginePythonFallbackExtra:
 
     def test_mix_python_fallback_default_carrier(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine(sample_rate=8000)
+        engine = AudioSynthesizer(sample_rate=8000)
         # Empty carriers fall through to the built-in 400/10 carrier.
         left, right = engine.mix(MixerParams(carriers=[], ramp_seconds=0.0), 0.1)
         assert len(left) == 800
         assert len(right) == 800
 
 
-class TestAudioEngineGuards:
+class TestAudioSynthesizerGuards:
     """Constructor and duration validation, plus the Rust-exclusive guard."""
 
     def test_sample_rate_must_be_positive(self):
         with pytest.raises(ValueError, match="sample_rate must be positive"):
-            AudioEngine(sample_rate=0)
+            AudioSynthesizer(sample_rate=0)
 
     def test_num_samples_rejects_zero_duration(self):
         with pytest.raises(ValueError, match="positive finite"):
-            AudioEngine(sample_rate=8000).binaural(BinauralParams(), 0.0)
+            AudioSynthesizer(sample_rate=8000).binaural(BinauralParams(), 0.0)
 
     def test_num_samples_rejects_infinite_duration(self):
         with pytest.raises(ValueError, match="positive finite"):
-            AudioEngine(sample_rate=8000).binaural(BinauralParams(), float("inf"))
+            AudioSynthesizer(sample_rate=8000).binaural(BinauralParams(), float("inf"))
 
     def test_require_rust_noop_when_available(self):
         if not audio_engine_module._HAS_RUST:
@@ -651,7 +651,7 @@ class TestAudioEngineGuards:
         # binaural/isochronic chaos now run on the NumPy floor; only the ONNX
         # generative soundscape remains Rust-exclusive.
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine(8000)
+        engine = AudioSynthesizer(8000)
         left, right = engine.binaural_chaos(BinauralParams(), ChaosParams(), 0.5, 0.1)
         assert len(left) == 800 and len(right) == 800
         mono = engine.isochronic_chaos(IsochronicParams(), ChaosParams(), 0.5, 0.1)
@@ -659,7 +659,7 @@ class TestAudioEngineGuards:
 
     def test_ai_soundscape_still_requires_rust(self, monkeypatch):
         monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
-        engine = AudioEngine()
+        engine = AudioSynthesizer()
         with pytest.raises(RuntimeError, match="fluctara_engine not available"):
             engine.ai_soundscape(GenerativeParams(model_path="x"), 400.0, 10.0, 0.1)
 
@@ -674,7 +674,7 @@ class TestWavMonoAndPerformance:
     def test_generation_budget(self):
         if not audio_engine_module._HAS_RUST:
             pytest.skip("Rust engine not built")
-        engine = AudioEngine(sample_rate=44100)
+        engine = AudioSynthesizer(sample_rate=44100)
         start = time.perf_counter()
         for _ in range(50):
             left, right = engine.binaural(BinauralParams(), 0.1)

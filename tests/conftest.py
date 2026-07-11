@@ -24,7 +24,7 @@ if str(SRC_PATH) not in sys.path:
     # Keep tests importable even if the repo was moved after the venv was created.
     sys.path.insert(0, str(SRC_PATH))
 
-import fluctara.audio.engine as _audio_engine  # noqa: E402
+import fluctara.audio.synthesizer as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
 from fluctara.server import create_app  # noqa: E402
 
@@ -33,7 +33,7 @@ def _test_token() -> str:
     return create_token("test_user", get_auth_secret())
 
 
-# Some legacy coverage tests swap fluctara.audio.engine's module-level Rust
+# Some legacy coverage tests swap fluctara.audio.synthesizer's module-level Rust
 # generator classes with fakes and restore only _HAS_RUST — leaving the fakes in
 # place leaks into later tests (e.g. the chaos routes, whose Rust path then hits a
 # fake lacking generate_chaos_modulated). Snapshot the import-time hooks once and

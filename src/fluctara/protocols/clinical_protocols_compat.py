@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.engine import mono_to_wav_bytes, stereo_to_wav_bytes
+from fluctara.audio.synthesizer import mono_to_wav_bytes, stereo_to_wav_bytes
 
 _SAMPLE_RATE = 44_100
 _GENUS_TARGET_AGE = 55

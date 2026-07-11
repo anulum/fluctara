@@ -9,9 +9,9 @@
 import numpy as np
 import pytest
 
-from fluctara.audio.engine import (
+from fluctara.audio.synthesizer import (
     _HAS_RUST,
-    AudioEngine,
+    AudioSynthesizer,
     BinauralParams,
     ChaosParams,
     IsochronicParams,
@@ -26,7 +26,7 @@ def test_chaos_params_default():
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos():
-    engine = AudioEngine(44100)
+    engine = AudioSynthesizer(44100)
     params = ChaosParams(attractor_type="lorenz", dt=0.01)
     duration = 0.1
     signal = engine.generate_chaos(params, duration)
@@ -39,7 +39,7 @@ def test_audio_engine_generate_chaos():
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_generate_chaos_all_types():
-    engine = AudioEngine(44100)
+    engine = AudioSynthesizer(44100)
     duration = 0.01
     types = ["lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "thomas", "aizawa"]
 
@@ -51,7 +51,7 @@ def test_audio_engine_generate_chaos_all_types():
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_binaural_chaos():
-    engine = AudioEngine(44100)
+    engine = AudioSynthesizer(44100)
     p = BinauralParams(400, 10, 0.8)
     c = ChaosParams("lorenz")
     left, right = engine.binaural_chaos(p, c, 0.5, 0.1)
@@ -61,7 +61,7 @@ def test_audio_engine_binaural_chaos():
 
 @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not available")
 def test_audio_engine_isochronic_chaos():
-    engine = AudioEngine(44100)
+    engine = AudioSynthesizer(44100)
     p = IsochronicParams(340, 40, 0.6)
     c = ChaosParams("rossler")
     mono = engine.isochronic_chaos(p, c, 0.5, 0.1)
@@ -73,10 +73,10 @@ _ALL_ATTRACTORS = ["lorenz", "rossler", "chen", "sprott", "chua", "halvorsen", "
 
 def test_chaos_floor_runs_without_rust(monkeypatch):
     # The chaos modulators have a NumPy floor; they no longer require Rust.
-    import fluctara.audio.engine as engine_module
+    import fluctara.audio.synthesizer as engine_module
 
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
-    engine = AudioEngine(8000)
+    engine = AudioSynthesizer(8000)
     mod = engine.generate_chaos(ChaosParams("lorenz", 0.01, (1.0, 1.0, 1.0)), 0.5)
     assert len(mod) == 4000
     assert np.max(np.abs(mod)) == pytest.approx(1.0, abs=1e-3)  # min-max normalised
@@ -89,10 +89,10 @@ def test_chaos_floor_runs_without_rust(monkeypatch):
 
 
 def test_chaos_floor_all_attractors_finite(monkeypatch):
-    import fluctara.audio.engine as engine_module
+    import fluctara.audio.synthesizer as engine_module
 
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
-    engine = AudioEngine(8000)
+    engine = AudioSynthesizer(8000)
     for attractor in _ALL_ATTRACTORS:
         signal = engine.generate_chaos(ChaosParams(attractor, 0.01, (0.1, 0.1, 0.1)), 0.1)
         assert len(signal) == 800
@@ -100,20 +100,20 @@ def test_chaos_floor_all_attractors_finite(monkeypatch):
 
 
 def test_chaos_floor_unknown_attractor_raises(monkeypatch):
-    import fluctara.audio.engine as engine_module
+    import fluctara.audio.synthesizer as engine_module
 
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
     with pytest.raises(ValueError, match="unknown attractor"):
-        AudioEngine(8000).generate_chaos(ChaosParams("not_an_attractor"), 0.1)
+        AudioSynthesizer(8000).generate_chaos(ChaosParams("not_an_attractor"), 0.1)
 
 
 @pytest.mark.skipif(not _HAS_RUST, reason="parity needs both Rust and NumPy paths")
 def test_chaos_floor_matches_rust(monkeypatch):
     # The NumPy floor reproduces the Rust kernel's normalised modulation.
-    import fluctara.audio.engine as engine_module
+    import fluctara.audio.synthesizer as engine_module
 
     params = ChaosParams("lorenz", 0.01, (1.0, 1.0, 1.0))
-    rust = AudioEngine(8000).generate_chaos(params, 0.5)
+    rust = AudioSynthesizer(8000).generate_chaos(params, 0.5)
     monkeypatch.setattr(engine_module, "_HAS_RUST", False)
-    floor = AudioEngine(8000).generate_chaos(params, 0.5)
+    floor = AudioSynthesizer(8000).generate_chaos(params, 0.5)
     assert np.max(np.abs(rust - floor)) < 1e-4

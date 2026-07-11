@@ -153,9 +153,9 @@ class VIBRANAEngine:
 
     def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[Any, Any]:
         """Generate mode-specific sacred geometry audio."""
-        from fluctara.audio.engine import AudioEngine, BinauralParams, MixerParams
+        from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, MixerParams
 
-        engine = AudioEngine(sample_rate)
+        engine = AudioSynthesizer(sample_rate)
         mode = self._state.mode
         freqs = MODE_FREQUENCIES[mode]
         base = freqs["base"]

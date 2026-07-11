@@ -4,7 +4,7 @@ Audio Synthesis
 Fluctara's audio pipeline generates binaural beats, isochronic tones,
 noise layers, and spatial audio in real time. The compute core is Rust
 (``fluctara-rs/crates/fluctara-audio/``); the Python layer
-(``src/fluctara/audio/engine.py``) provides a facade for the API and
+(``src/fluctara/audio/synthesizer.py``) provides a facade for the API and
 CLI.
 
 Binaural Beats
@@ -228,7 +228,7 @@ Source Files
    * - Spatial processing (Rust)
      - ``fluctara-rs/crates/fluctara-audio/src/spatial.rs``
    * - Audio engine (Python facade)
-     - ``src/fluctara/audio/engine.py``
+     - ``src/fluctara/audio/synthesizer.py``
    * - Cymatics engine
      - ``src/fluctara/cymatics/engine.py``
    * - Audio API routes

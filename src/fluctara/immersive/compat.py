@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-from fluctara.audio.engine import stereo_to_wav_bytes
+from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.immersive.engine import ImmersiveEngine
 
 try:

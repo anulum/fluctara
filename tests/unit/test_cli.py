@@ -56,7 +56,7 @@ def test_generate_bad_directory(tmp_path):
 
 
 def test_generate_wav_honours_sample_rate_bit_depth_and_amplitude(tmp_path, monkeypatch):
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 
@@ -109,7 +109,7 @@ def test_serve_builds_app_and_starts_uvicorn(monkeypatch):
 
 def test_generate_mixes_background_noise(tmp_path, monkeypatch, capsys):
     """generate --noise adds a coloured-noise buffer to both channels."""
-    from fluctara.audio import engine as audio_engine_module
+    from fluctara.audio import synthesizer as audio_engine_module
 
     monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
 

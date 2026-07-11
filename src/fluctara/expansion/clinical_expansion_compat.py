@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.engine import stereo_to_wav_bytes
+from fluctara.audio.synthesizer import stereo_to_wav_bytes
 
 try:
     from fluctara_engine import RustBiquadFilter, RustNoiseGenerator
