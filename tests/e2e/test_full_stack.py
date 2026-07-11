@@ -22,7 +22,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 try:
-    import fluctara_engine  # noqa: F401
+    import fluctara_engine  # noqa: F401 — Rust availability probe
 
     _HAS_RUST = True
 except ImportError:

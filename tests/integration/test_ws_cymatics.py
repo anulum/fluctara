@@ -14,7 +14,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 try:
-    import numpy  # noqa: F401
+    import numpy  # noqa: F401 — numpy availability probe
 
     HAS_NUMPY = True
 except ImportError:

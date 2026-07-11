@@ -51,7 +51,7 @@ def test_ssgf_step_log_fields():
 
 def test_scpn_bridge_requires_rust():
     try:
-        from fluctara_engine import RustUPDEStepper  # noqa: F401
+        from fluctara_engine import RustUPDEStepper  # noqa: F401 — Rust availability probe
 
         pytest.skip("Rust module available")
     except ImportError:
@@ -62,7 +62,7 @@ def test_scpn_bridge_requires_rust():
 
 def test_ssgf_bridge_requires_rust():
     try:
-        from fluctara_engine import RustSSGFEngine  # noqa: F401
+        from fluctara_engine import RustSSGFEngine  # noqa: F401 — Rust availability probe
 
         pytest.skip("Rust module available")
     except ImportError:

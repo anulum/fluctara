@@ -53,7 +53,7 @@ def test_chaos_returns_wav_on_numpy_floor(client, monkeypatch):
 
 def test_chaos_returns_wav_with_rust(client):
     try:
-        from fluctara_engine import RustChaosEngine  # noqa: F401
+        from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
         import pytest
 
@@ -67,7 +67,7 @@ def test_chaos_returns_wav_with_rust(client):
 
 def test_binaural_chaos_route(client):
     try:
-        from fluctara_engine import RustChaosEngine  # noqa: F401
+        from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
         import pytest
 
@@ -82,7 +82,7 @@ def test_binaural_chaos_route(client):
 
 def test_isochronic_chaos_route(client):
     try:
-        from fluctara_engine import RustChaosEngine  # noqa: F401
+        from fluctara_engine import RustChaosEngine  # noqa: F401 — Rust availability probe
     except ImportError:
         import pytest
 

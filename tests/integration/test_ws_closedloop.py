@@ -17,7 +17,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 try:  # the closed-loop biometrics + adaptation engines are Rust-backed
-    import fluctara_engine  # noqa: F401
+    import fluctara_engine  # noqa: F401 — Rust availability probe
 
     _HAS_RUST = True
 except ImportError:  # pragma: no cover - exercised only in no-Rust CI jobs

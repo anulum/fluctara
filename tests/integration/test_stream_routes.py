@@ -31,14 +31,14 @@ def _isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def authed(app) -> Iterator[TestClient]:  # noqa: ANN001
+def authed(app) -> Iterator[TestClient]:  # noqa: ANN001 — fixture param, mirrors suite style
     client = TestClient(app)
     client.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     yield client
 
 
 @pytest.fixture
-def anon(app) -> Iterator[TestClient]:  # noqa: ANN001
+def anon(app) -> Iterator[TestClient]:  # noqa: ANN001 — fixture param, mirrors suite style
     yield TestClient(app)
 
 

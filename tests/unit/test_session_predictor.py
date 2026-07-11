@@ -140,7 +140,7 @@ class TestSessionPredictor:
         # Mirror mismatch: aware session_time, naive stored created_at. The naive
         # side is coerced so the subtraction still resolves to a real span.
         aware_now = datetime.now(UTC)
-        naive_past = datetime.now().replace(microsecond=0) - timedelta(days=4)  # noqa: DTZ005
+        naive_past = datetime.now().replace(microsecond=0) - timedelta(days=4)  # noqa: DTZ005 — deliberately naive to mirror callers
         history = [
             {"protocol_id": "gamma", "evs_avg": 66.0, "created_at": naive_past.isoformat()},
         ]
