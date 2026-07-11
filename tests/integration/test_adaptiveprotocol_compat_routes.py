@@ -4,13 +4,21 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 14 and Space-Weather Compatibility Tests
-"""Focused coverage for standalone adaptive and space-weather compatibility routes."""
+# Fluctara — Adaptive Protocol Compat Routes Tests
+"""Integration tests for the /api/v2/phase14/adaptive/* standalone-compat routes.
+
+Exercise the adaptive protocol family served by
+``fluctara.api.v1.adaptiveprotocolcompat`` end to end: profile retrieval,
+session recording with the modality EMA, insights, protocol optimisation,
+modality recommendation, custom generation, and profile export/import. Identity
+comes from the bearer token, so a body/path user_id cannot target another
+account — the whole flow stays scoped to the token user.
+"""
 
 from __future__ import annotations
 
 
-def test_phase14_adaptive_profile_record_and_optimize_flow(client):
+def test_adaptive_profile_record_and_optimize_flow(client):
     profile = client.get("/api/v2/phase14/adaptive/profile/adaptive_user")
     assert profile.status_code == 200
     assert profile.json()["profile"]["response_pattern"] == "multimodal"
@@ -83,7 +91,7 @@ def test_phase14_adaptive_profile_record_and_optimize_flow(client):
     assert "modality" in recommendation_items[0]
 
 
-def test_phase14_adaptive_generate_export_and_import_flow(client):
+def test_adaptive_generate_export_and_import_flow(client):
     # Identity comes from the bearer token; a body/path user_id cannot target
     # another account, so the whole flow stays scoped to the token user.
     generated = client.post(
@@ -118,31 +126,3 @@ def test_phase14_adaptive_generate_export_and_import_flow(client):
     profile = client.get("/api/v2/phase14/adaptive/profile/ignored")
     assert profile.status_code == 200
     assert profile.json()["profile"]["intensity_preference"] == 0.77
-
-
-def test_space_weather_standalone_compat_routes(client):
-    current = client.get("/api/v2/space-weather/current")
-    assert current.status_code == 200
-    current_data = current.json()
-    assert current_data["source"] == "simulated"
-    assert "kp_index" in current_data
-    assert "schumann_resonance" in current_data
-    assert "consciousness_correlation" in current_data
-
-    kp = client.get("/api/v2/space-weather/kp")
-    assert kp.status_code == 200
-    kp_data = kp.json()
-    assert "kp_value" in kp_data
-    assert kp_data["source"] == "simulated"
-
-    schumann = client.get("/api/v2/space-weather/schumann")
-    assert schumann.status_code == 200
-    schumann_data = schumann.json()
-    assert schumann_data["frequency_hz"] > 0
-    assert "deviation_percent" in schumann_data
-
-    recommendations = client.get("/api/v2/space-weather/recommendations")
-    assert recommendations.status_code == 200
-    recommendations_data = recommendations.json()
-    assert "recommended_frequencies" in recommendations_data
-    assert "geomagnetic_activity" in recommendations_data

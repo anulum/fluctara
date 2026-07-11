@@ -4,12 +4,14 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase Status Aliases (Batch A)
-"""Standalone-compatible phase status alias routes.
+# Fluctara — Feature Availability Status Aliases (Batch A)
+"""Standalone-compatible feature-availability status alias routes.
 
 These short alias routes map to the existing FLUCTARA compat services so
-the standalone client can probe per-phase availability without depending
-on the larger compat router contracts.
+the standalone client can probe per-feature availability without depending
+on the larger compat router contracts. The route paths retain their
+published ``/api/v3/...`` epoch labels; the module name describes the
+routed capability.
 """
 
 from __future__ import annotations

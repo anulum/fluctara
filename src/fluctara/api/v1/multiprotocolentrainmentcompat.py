@@ -4,14 +4,17 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 14 Multi-Protocol Standalone Compatibility (Batch C)
+# Fluctara — Multi-Protocol Entrainment Standalone Compatibility (Batch C)
 """Standalone-compatible /api/v2/phase14/* routes (Batch C expansion).
 
 Adds the 17 multi-protocol entrainment, session lifecycle, cross-modal
 sync, biofeedback, intensity, and status routes exposed by
 `add_phase14_endpoints.py` in the CCW standalone application. The
-existing `fluctara.api.v1.phase14` router already provides the adaptive
-protocol family; this sibling compat router completes the surface.
+sibling `fluctara.api.v1.adaptiveprotocolcompat` router provides the
+adaptive protocol family; this router completes the surface with the
+multi-protocol entrainment and cross-modal sync capabilities. The
+`/api/v2/phase14` URL prefix is retained as the client's published API
+epoch; the module name describes the routed capability.
 """
 
 from __future__ import annotations

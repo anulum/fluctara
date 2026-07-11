@@ -4,9 +4,9 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase Status Compat Routes Tests
-"""Integration tests for the /api/v3 phase-status alias compat routes
-(``phasestatuscompat``).
+# Fluctara — Feature Availability Status Compat Routes Tests
+"""Integration tests for the /api/v3 feature-availability status alias compat
+routes (``featurestatuscompat``).
 
 Relocated from the dissolved test_batch_a_compat_routes.py bucket, which was the
 sole cover of the global-status, phases-36-40, phase6a-d and phase13 aliases.
@@ -28,7 +28,7 @@ def client() -> TestClient:
     return c
 
 
-class TestPhaseStatusAliases:
+class TestFeatureStatusAliases:
     def test_global_status(self, client: TestClient) -> None:
         r = client.get("/api/v3/status")
         assert r.status_code == 200

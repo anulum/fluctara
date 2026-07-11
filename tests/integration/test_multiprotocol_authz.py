@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 14 Compat Cross-User Authorisation Tests
+# Fluctara — Multi-Protocol Entrainment Compat Cross-User Authorisation Tests
 """Two-token authorisation tests for /api/v2/phase14/*.
 
 The entrainment session and cross-modal sync state are process-global behind
@@ -24,7 +24,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.phase14compat as phase14_module
+import fluctara.api.v1.multiprotocolentrainmentcompat as entrainment_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -38,8 +38,8 @@ def app_client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    phase14_module._sessions.clear()
-    phase14_module._syncs.clear()
+    entrainment_module._sessions.clear()
+    entrainment_module._syncs.clear()
 
 
 def _auth(uid: str) -> dict[str, str]:

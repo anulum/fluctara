@@ -4,15 +4,20 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase14 Compat Routes Tests
-"""Integration tests for the 17 /api/v2/phase14/* standalone-compat routes."""
+# Fluctara — Multi-Protocol Entrainment Compat Routes Tests
+"""Integration tests for the 17 /api/v2/phase14/* standalone-compat routes.
+
+These exercise the multi-protocol entrainment, session lifecycle, cross-modal
+sync, biofeedback, intensity, and status routes served by
+``fluctara.api.v1.multiprotocolentrainmentcompat``.
+"""
 
 from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.phase14compat as phase14_module
+import fluctara.api.v1.multiprotocolentrainmentcompat as entrainment_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -29,8 +34,8 @@ def reset_state() -> None:
     # Session and sync state are now owner-namespaced (user_id -> state); a
     # fresh caller lazily gets a clean default, so clearing the stores between
     # tests restores the idle baseline the contract assertions expect.
-    phase14_module._sessions.clear()
-    phase14_module._syncs.clear()
+    entrainment_module._sessions.clear()
+    entrainment_module._syncs.clear()
 
 
 class TestProtocolsAndStartup:

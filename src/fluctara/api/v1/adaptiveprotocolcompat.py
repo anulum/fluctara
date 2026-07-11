@@ -4,8 +4,15 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 14 Compatibility
-"""CCW Standalone Phase 14 adaptive compatibility routes."""
+# Fluctara — Adaptive Protocol Standalone Compatibility
+"""Standalone-compatible adaptive protocol optimisation routes.
+
+Exposes the adaptive protocol family — profile and insights retrieval,
+protocol optimisation and custom generation, modality recommendation,
+session recording, and profile export/import — used by the CCW standalone
+client. The ``/api/v2/phase14`` URL prefix is retained as the client's
+published API epoch; the module name describes the routed capability.
+"""
 
 from __future__ import annotations
 
