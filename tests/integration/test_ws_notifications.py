@@ -157,3 +157,36 @@ def test_ws_notifications_unknown_action() -> None:
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# guard paths relocated from the dissolved test_ws_coverage.py bucket — the
+# only cover of the forbidden-user and missing-notification_id error branches
+# (ws/notifications.py:71-72, 111-112, 123-124).
+# ---------------------------------------------------------------------------
+
+
+def test_ws_notifications_subscribe_rejects_different_user() -> None:
+    """A socket cannot subscribe to a different authenticated user ID."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json({"action": "subscribe", "user_id": "first_user"})
+        resp = ws.receive_json()
+        assert resp == {"type": "error", "msg": "forbidden user_id"}
+
+
+def test_ws_notifications_mark_read_requires_notification_id() -> None:
+    """mark_read without a notification_id is a client error."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json({"action": "mark_read"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "notification_id" in resp["msg"]
+
+
+def test_ws_notifications_dismiss_requires_notification_id() -> None:
+    """dismiss without a notification_id is a client error."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/notifications")) as ws:
+        ws.send_json({"action": "dismiss"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "notification_id" in resp["msg"]

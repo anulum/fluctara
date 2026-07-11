@@ -79,3 +79,103 @@ def test_ws_cymatics_unknown_action():
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# faraday / lissajous / oscilloscope / spectrum visualisation modes
+# Relocated from the dissolved test_ws_coverage.py bucket — the only cover of
+# these four cymatics_stream action branches (ws/cymatics.py:47-94).
+# ---------------------------------------------------------------------------
+
+
+def test_ws_cymatics_faraday() -> None:
+    """Engine auto-created when not pre-configured."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "faraday"})
+        resp = ws.receive_json()
+        assert resp["type"] == "faraday"
+        assert "data" in resp
+
+
+def test_ws_cymatics_faraday_with_params() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "configure", "resolution": 32})
+        ws.receive_json()
+        ws.send_json(
+            {
+                "action": "faraday",
+                "frequency": 60.0,
+                "amplitude": 0.5,
+                "viscosity": 0.2,
+            }
+        )
+        resp = ws.receive_json()
+        assert resp["type"] == "faraday"
+
+
+def test_ws_cymatics_lissajous() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "lissajous"})
+        resp = ws.receive_json()
+        assert resp["type"] == "lissajous"
+
+
+def test_ws_cymatics_lissajous_with_params() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "configure", "resolution": 32})
+        ws.receive_json()
+        ws.send_json(
+            {
+                "action": "lissajous",
+                "freq_x": 5.0,
+                "freq_y": 7.0,
+                "phase": 1.57,
+            }
+        )
+        resp = ws.receive_json()
+        assert resp["type"] == "lissajous"
+
+
+def test_ws_cymatics_oscilloscope() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "oscilloscope"})
+        resp = ws.receive_json()
+        assert resp["type"] == "oscilloscope"
+
+
+def test_ws_cymatics_oscilloscope_with_params() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "configure", "resolution": 32})
+        ws.receive_json()
+        ws.send_json(
+            {
+                "action": "oscilloscope",
+                "frequencies": [20.0, 40.0],
+                "duration_ms": 50.0,
+                "sample_rate": 8000,
+            }
+        )
+        resp = ws.receive_json()
+        assert resp["type"] == "oscilloscope"
+
+
+def test_ws_cymatics_spectrum() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "spectrum"})
+        resp = ws.receive_json()
+        assert resp["type"] == "spectrum"
+
+
+def test_ws_cymatics_spectrum_with_frequencies() -> None:
+    with _fresh_client().websocket_connect(_ws_url("/ws/cymatics")) as ws:
+        ws.send_json({"action": "configure", "resolution": 32})
+        ws.receive_json()
+        ws.send_json(
+            {
+                "action": "spectrum",
+                "frequencies": [10.0, 20.0, 30.0],
+                "sample_rate": 8000,
+            }
+        )
+        resp = ws.receive_json()
+        assert resp["type"] == "spectrum"

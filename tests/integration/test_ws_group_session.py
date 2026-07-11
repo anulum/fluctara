@@ -182,3 +182,93 @@ def test_ws_group_unknown_action():
         ws.send_json({"action": "bogus"})
         resp = ws.receive_json()
         assert resp["type"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# in-room / validation guard paths relocated from the dissolved
+# test_ws_coverage.py bucket — the only cover of the not-in-a-room, text-
+# required, evs_score-required and cannot-start branches
+# (ws/group_session.py:126-133, 138-143, 158-163, 198-199).
+# ---------------------------------------------------------------------------
+
+
+def test_ws_group_chat_empty_text_error() -> None:
+    """Chat with empty text is rejected with 'text required'."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "create"})
+        ws.receive_json()
+        ws.send_json({"action": "chat", "text": ""})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "text required" in resp["msg"]
+
+
+def test_ws_group_chat_missing_text_key() -> None:
+    """A chat with no text key hits the same 'text required' guard."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "create"})
+        ws.receive_json()
+        ws.send_json({"action": "chat"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "text required" in resp["msg"]
+
+
+def test_ws_group_evs_update_no_score() -> None:
+    """evs_update without an evs_score is rejected."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "create"})
+        ws.receive_json()
+        ws.send_json({"action": "evs_update"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "evs_score" in resp["msg"]
+
+
+def test_ws_group_evs_update_not_in_room() -> None:
+    """evs_update before joining a room is rejected."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "evs_update", "evs_score": 0.5})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "not in a room" in resp["msg"]
+
+
+def test_ws_group_start_not_in_room() -> None:
+    """start before joining a room is rejected."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "start"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "not in a room" in resp["msg"]
+
+
+def test_ws_group_end_not_in_room() -> None:
+    """end before joining a room is rejected."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "end"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "not in a room" in resp["msg"]
+
+
+def test_ws_group_chat_not_in_room() -> None:
+    """chat before joining a room is rejected."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "chat", "text": "hello"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "not in a room" in resp["msg"]
+
+
+def test_ws_group_start_already_active() -> None:
+    """Starting an already-active room is rejected with 'cannot start'."""
+    with _fresh_client().websocket_connect(_ws_url("/ws/group")) as ws:
+        ws.send_json({"action": "create"})
+        ws.receive_json()
+        ws.send_json({"action": "start"})
+        ws.receive_json()  # session_started
+        ws.send_json({"action": "start"})
+        resp = ws.receive_json()
+        assert resp["type"] == "error"
+        assert "cannot start" in resp["msg"]
