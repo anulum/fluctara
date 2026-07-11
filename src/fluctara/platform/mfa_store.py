@@ -254,9 +254,9 @@ class MFAStore:
         conn = self._conn()
         # {column} is validated against {"secret", "pending"} above, so the
         # interpolation is a fixed allowlist, not user input.
+        set_clause = f"{column}_sealed = ?, {column}_version = ?"
         conn.execute(
-            f"UPDATE mfa SET {column}_sealed = ?, "  # nosec B608
-            f"{column}_version = ? WHERE user_id = ?",
+            f"UPDATE mfa SET {set_clause} WHERE user_id = ?",  # nosec B608
             (_seal(raw_secret), MFA_SECRET_VERSION, user_id),
         )
         conn.commit()
