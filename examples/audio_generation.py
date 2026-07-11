@@ -12,8 +12,8 @@ Usage:
     python examples/audio_generation.py
 """
 
-from fluctara.audio.engine import (
-    AudioEngine,
+from fluctara.audio.synthesizer import (
+    AudioSynthesizer,
     BinauralParams,
     IsochronicParams,
     MixerParams,
@@ -22,7 +22,7 @@ from fluctara.audio.engine import (
     stereo_to_wav_bytes,
 )
 
-engine = AudioEngine(sample_rate=44100)
+engine = AudioSynthesizer(sample_rate=44100)
 duration = 10.0
 
 # --- Binaural beats ---

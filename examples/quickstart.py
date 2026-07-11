@@ -14,9 +14,9 @@ Usage:
 
 from pathlib import Path
 
-from fluctara.audio.engine import AudioEngine, BinauralParams, stereo_to_wav_bytes
+from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
 
-engine = AudioEngine()
+engine = AudioSynthesizer()
 left, right = engine.binaural(BinauralParams(carrier_hz=400, beat_hz=10), duration_s=30.0)
 wav = stereo_to_wav_bytes(left, right)
 

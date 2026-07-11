@@ -14,8 +14,8 @@ from __future__ import annotations
 import pytest
 
 try:
-    from fluctara.audio.engine import (
-        AudioEngine,
+    from fluctara.audio.synthesizer import (
+        AudioSynthesizer,
         BinauralParams,
         IsochronicParams,
         NoiseParams,
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")
 
 @pytest.fixture(scope="module")
 def engine():
-    return AudioEngine()
+    return AudioSynthesizer()
 
 
 def test_bench_binaural_1s(benchmark, engine):

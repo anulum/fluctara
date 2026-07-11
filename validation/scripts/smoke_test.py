@@ -34,13 +34,13 @@ def test_python_import():
 
 
 def test_rust_engine():
-    import fluctara_engine  # noqa: F401
+    import fluctara_engine  # noqa: F401 — Rust availability probe
 
 
 def test_audio_generation():
-    from fluctara.audio.engine import AudioEngine, BinauralParams, stereo_to_wav_bytes
+    from fluctara.audio.synthesizer import AudioSynthesizer, BinauralParams, stereo_to_wav_bytes
 
-    engine = AudioEngine()
+    engine = AudioSynthesizer()
     left, right = engine.binaural(BinauralParams(), duration_s=1.0)
     assert len(left) == 44100
     wav = stereo_to_wav_bytes(left, right)
