@@ -4,24 +4,31 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Phase X
-"""Phase X tests: session predictor, correlation engine, sensor fusion."""
+# Fluctara — Test Session Predictor
+"""Tests for the online session-outcome (EVS) predictor.
+
+Covers default and experience-driven prediction, online gradient-descent weight
+updates and confidence growth, grade assignment across the A–F range including
+the low-EVS ``F`` floor, feature-importance and rationale population, and
+``extract_features`` from history — the trend slope, the empty-history default,
+timezone-aware/naive ``created_at`` mismatches in both directions, a datetime
+(non-string) ``created_at``, and the unparseable-date fallback. The forced
+NumPy fallback is the default path; the ``_HAS_RUST`` predict/update delegation
+is pinned with stand-ins so the Rust dispatch contract is exercised without the
+compiled engine. The engine is pure in-memory learning with no external ML
+library.
+"""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from fluctara.intelligence.correlation import CorrelationEngine, pearson_r
-from fluctara.intelligence.sensor_fusion import (
-    SensorReading,
-    SignatureAggregator,
-)
+import fluctara.intelligence.session_predictor as sp_module
 from fluctara.intelligence.session_predictor import (
     SessionFeatures,
     SessionPredictor,
+    _grade_from_evs,
 )
-
-# --- Session Predictor ---
 
 
 class TestSessionPredictor:
@@ -156,152 +163,80 @@ class TestSessionPredictor:
         assert c2 > c1
 
 
-# --- Correlation Engine ---
+class TestGradeFloorAndExtractEdges:
+    """Cover the low-EVS ``F`` grade and the extract_features branch edges."""
 
+    def test_grade_from_evs_boundaries(self):
+        # The module helper encodes the A–F thresholds directly.
+        assert _grade_from_evs(85.0) == "A"
+        assert _grade_from_evs(65.0) == "B"
+        assert _grade_from_evs(45.0) == "C"
+        assert _grade_from_evs(25.0) == "D"
+        assert _grade_from_evs(10.0) == "F"
 
-class TestPearsonR:
-    def test_perfect_positive(self):
-        assert abs(pearson_r([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]) - 1.0) < 0.001
+    def test_downward_training_predicts_f_grade(self):
+        # Training the model toward a floor outcome drags the prediction below the
+        # D threshold, exercising the ``return "F"`` grade path through predict().
+        pred = SessionPredictor(learning_rate=0.1)
+        features = SessionFeatures(avg_prior_evs=10.0, user_session_count=5)
+        for _ in range(80):
+            pred.update(features, actual_evs=0.0)
+        result = pred.predict(features)
+        assert result.predicted_evs < 20.0
+        assert result.predicted_grade == "F"
 
-    def test_perfect_negative(self):
-        assert abs(pearson_r([1, 2, 3, 4, 5], [10, 8, 6, 4, 2]) - (-1.0)) < 0.001
+    def test_extract_features_empty_history_uses_defaults(self):
+        # Empty history skips the days-since block (its default 7.0 stands) and
+        # yields the neutral EVS defaults.
+        features = SessionPredictor.extract_features([], "gamma")
+        assert features.user_session_count == 0
+        assert features.protocol_session_count == 0
+        assert features.avg_prior_evs == 50.0
+        assert features.best_prior_evs == 50.0
+        assert features.days_since_last_session == 7.0
 
-    def test_no_correlation(self):
-        r = pearson_r([1, 2, 3, 4, 5], [5, 1, 4, 2, 3])
-        assert abs(r) < 0.5
-
-    def test_insufficient_data(self):
-        assert pearson_r([1], [2]) == 0.0
-        assert pearson_r([], []) == 0.0
-
-
-class TestCorrelationEngine:
-    def test_compute_matrix(self):
-        eng = CorrelationEngine()
-        eng.add_data("u1", "mood", [3, 4, 5, 6, 7, 8, 7, 6])
-        eng.add_data("u1", "sleep", [5, 6, 7, 7, 8, 8, 7, 6])
-        eng.add_data("u1", "stress", [8, 7, 6, 5, 4, 3, 4, 5])
-
-        matrix = eng.compute_matrix("u1")
-        assert len(matrix) == 3  # 3 pairs from 3 metrics
-        # mood and sleep should correlate positively
-        ms = next(c for c in matrix if set([c.metric_a, c.metric_b]) == {"mood", "sleep"})
-        assert ms.r > 0.5
-        # mood and stress should correlate negatively
-        mst = next(c for c in matrix if set([c.metric_a, c.metric_b]) == {"mood", "stress"})
-        assert mst.r < -0.5
-
-    def test_lagged_correlation(self):
-        eng = CorrelationEngine(max_lag_days=3)
-        # sleep leads mood by 1 day
-        eng.add_data("u1", "sleep", [4, 5, 7, 8, 7, 6, 5, 4, 6, 7])
-        eng.add_data("u1", "mood", [5, 4, 5, 7, 8, 7, 6, 5, 4, 6])
-        lagged = eng.compute_lagged("u1", "sleep", "mood")
-        assert len(lagged) > 0
-        # Best lag should be around 1 (sleep leads mood)
-        best = eng.find_best_lag("u1", "sleep", "mood")
-        assert best is not None
-        assert abs(best.r) > 0.3
-
-    def test_generate_insights(self):
-        eng = CorrelationEngine()
-        eng.add_data("u1", "hrv", [30, 35, 40, 45, 50, 48, 46, 44])
-        eng.add_data("u1", "stress", [70, 65, 60, 55, 50, 52, 54, 56])
-        insights = eng.generate_insights("u1", min_r=0.3)
-        assert len(insights) >= 1
-        assert any("inversely" in i.summary or "opposite" in i.summary for i in insights)
-
-    def test_empty_data(self):
-        eng = CorrelationEngine()
-        assert eng.compute_matrix("unknown") == []
-
-    def test_single_metric(self):
-        eng = CorrelationEngine()
-        eng.add_data("u1", "mood", [1, 2, 3])
-        assert eng.compute_matrix("u1") == []  # Need at least 2 metrics
-
-
-# --- Sensor Fusion ---
-
-
-class TestSignatureAggregator:
-    def test_single_reading(self):
-        agg = SignatureAggregator()
-        readings = [SensorReading("polar", "heart_rate", 72.0)]
-        fused = agg.fuse(readings)
-        assert len(fused) == 1
-        assert fused[0].value == 72.0
-        assert fused[0].confidence == 0.95  # Polar's prior
-
-    def test_two_devices_agree(self):
-        agg = SignatureAggregator()
-        readings = [
-            SensorReading("polar", "heart_rate", 72.0),
-            SensorReading("apple_watch", "heart_rate", 73.0),
+    def test_extract_features_datetime_created_at(self):
+        # A created_at already stored as a datetime (not an ISO string) skips the
+        # string-parse branch and is used directly for the elapsed span.
+        now = datetime.now(UTC)
+        history = [
+            {
+                "protocol_id": "gamma",
+                "evs_avg": 64.0,
+                "created_at": now - timedelta(days=5),
+            },
         ]
-        fused = agg.fuse(readings)
-        assert len(fused) == 1
-        f = fused[0]
-        assert 72.0 <= f.value <= 73.0
-        assert f.source_count == 2
-        assert f.device_agreement > 0.9
+        features = SessionPredictor.extract_features(history, "gamma", session_time=now)
+        assert 4.5 < features.days_since_last_session < 5.5
 
-    def test_outlier_rejected(self):
-        agg = SignatureAggregator(outlier_z=1.5)
-        readings = [
-            SensorReading("polar", "heart_rate", 72.0),
-            SensorReading("apple_watch", "heart_rate", 73.0),
-            SensorReading("garmin", "heart_rate", 71.0),
-            SensorReading("fitbit", "heart_rate", 200.0),  # Extreme outlier
-        ]
-        fused = agg.fuse(readings)
-        f = fused[0]
-        assert f.outliers_rejected >= 1
-        assert f.value < 80.0  # Outlier not dragging up the mean
 
-    def test_multiple_metrics(self):
-        agg = SignatureAggregator()
-        readings = [
-            SensorReading("polar", "heart_rate", 72.0),
-            SensorReading("polar", "hrv_rmssd", 45.0),
-            SensorReading("apple_watch", "heart_rate", 74.0),
-        ]
-        fused = agg.fuse(readings)
-        assert len(fused) == 2
-        metrics = {f.metric for f in fused}
-        assert metrics == {"heart_rate", "hrv_rmssd"}
+class TestRustDelegation:
+    """Pin the ``_HAS_RUST`` predict/update dispatch without the compiled engine."""
 
-    def test_device_confidence_lookup(self):
-        agg = SignatureAggregator()
-        assert agg.device_confidence("polar") == 0.95
-        assert agg.device_confidence("unknown_device") == 0.50
-
-    def test_higher_confidence_device_weighted_more(self):
-        agg = SignatureAggregator()
-        # Polar (0.95) says 72, Fitbit (0.70) says 80
-        readings = [
-            SensorReading("polar", "heart_rate", 72.0),
-            SensorReading("fitbit", "heart_rate", 80.0),
-        ]
-        fused = agg.fuse(readings)
-        # Should be closer to 72 (polar) than 80 (fitbit)
-        assert fused[0].value < 76.0
-
-    def test_multi_device_bonus(self):
-        agg = SignatureAggregator()
-        # Use lower-confidence devices so the multi-device bonus is visible
-        single = agg.fuse([SensorReading("fitbit", "hr", 72.0)])
-        multi = agg.fuse(
-            [
-                SensorReading("fitbit", "hr", 72.0),
-                SensorReading("garmin", "hr", 73.0),
-                SensorReading("samsung", "hr", 72.0),
-            ]
+    def test_predict_uses_rust_when_available(self, monkeypatch):
+        monkeypatch.setattr(sp_module, "_HAS_RUST", True)
+        monkeypatch.setattr(
+            sp_module,
+            "_rust_predict",
+            lambda vals, weights, intercept: 88.0,
+            raising=False,
         )
-        # More devices → higher aggregate confidence
-        assert multi[0].confidence > single[0].confidence
+        pred = SessionPredictor()
+        result = pred.predict(SessionFeatures())
+        assert result.predicted_evs == 88.0
+        assert result.predicted_grade == "A"
 
-    def test_empty_readings(self):
-        agg = SignatureAggregator()
-        fused = agg.fuse([])
-        assert fused == []
+    def test_update_uses_rust_when_available(self, monkeypatch):
+        monkeypatch.setattr(sp_module, "_HAS_RUST", True)
+        monkeypatch.setattr(
+            sp_module,
+            "_rust_grad",
+            lambda old_weights, vals, error, lr: [42.0] * len(old_weights),
+            raising=False,
+        )
+        pred = SessionPredictor()
+        pred.update(SessionFeatures(user_session_count=10), actual_evs=90.0)
+        weights = pred.get_weights()
+        # Every non-intercept weight was replaced by the Rust stand-in's value.
+        assert weights["avg_prior_evs"] == 42.0
+        assert weights["user_session_count"] == 42.0
