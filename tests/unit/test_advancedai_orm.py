@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test AdvancedAI ORM
+"""Unit tests for the persistent ORMAdvancedAIEngine.
+
+Relocated from the dissolved test_orm_batch4.py bucket (the only cover of this ORM
+engine — there was no test_advancedai_orm.py) and extended to exercise the reader
+methods the bucket left untested (get_training_run, list_model_configs).
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+from fluctara.db.models import Base
+
+
+def _db() -> Session:
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return sessionmaker(bind=engine)()
+
+
+def test_advancedai_training_run():
+    db = _db()
+    eng = ORMAdvancedAIEngine(db=db)
+    r = eng.log_training_run("predictor_v2", 50, metrics={"loss": 0.03})
+    assert r["model_name"] == "predictor_v2"
+    assert r["epochs"] == 50
+    runs = eng.list_training_runs()
+    assert len(runs) == 1
+    db.close()
+
+
+def test_advancedai_get_training_run():
+    db = _db()
+    eng = ORMAdvancedAIEngine(db=db)
+    r = eng.log_training_run("predictor_v3", 10)
+    run_id = r.get("run_id") or r.get("id")
+    loaded = eng.get_training_run(run_id)
+    assert loaded is not None
+    assert eng.get_training_run("no-such-run") is None
+    db.close()
+
+
+def test_advancedai_model_config():
+    db = _db()
+    eng = ORMAdvancedAIEngine(db=db)
+    c = eng.save_model_config("predictor", "2.0", {"layers": 3, "units": 128})
+    assert c["name"] == "predictor"
+    cid = c.get("config_id") or c.get("id")
+    loaded = eng.get_model_config(cid)
+    assert loaded is not None
+    db.close()
+
+
+def test_advancedai_list_model_configs():
+    db = _db()
+    eng = ORMAdvancedAIEngine(db=db)
+    eng.save_model_config("predictor", "1.0", {"layers": 2})
+    eng.save_model_config("classifier", "1.0", {"layers": 4})
+    configs = eng.list_model_configs()
+    assert len(configs) == 2
+    db.close()
