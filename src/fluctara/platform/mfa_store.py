@@ -252,8 +252,11 @@ class MFAStore:
         if column not in {"secret", "pending"}:
             raise ValueError("unknown MFA secret column")
         conn = self._conn()
+        # {column} is validated against {"secret", "pending"} above, so the
+        # interpolation is a fixed allowlist, not user input.
         conn.execute(
-            f"UPDATE mfa SET {column}_sealed = ?, {column}_version = ? WHERE user_id = ?",
+            f"UPDATE mfa SET {column}_sealed = ?, "  # nosec B608
+            f"{column}_version = ? WHERE user_id = ?",
             (_seal(raw_secret), MFA_SECRET_VERSION, user_id),
         )
         conn.commit()

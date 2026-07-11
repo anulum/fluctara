@@ -163,7 +163,7 @@ DEV_CORS_ORIGINS = [
 @dataclass
 class FluctaraConfig:
     sample_rate: int = 44100
-    server_host: str = "0.0.0.0"
+    server_host: str = "0.0.0.0"  # nosec B104 — deploy bind; override via FLUCTARA_HOST
     server_port: int = 8000
     db_path: str = "fluctara.db"
     auth_db_path: str = "auth.db"
@@ -195,7 +195,7 @@ def load_config() -> FluctaraConfig:
 
     return FluctaraConfig(
         sample_rate=int(os.environ.get("FLUCTARA_SAMPLE_RATE", "44100")),
-        server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),
+        server_host=os.environ.get("FLUCTARA_HOST", "0.0.0.0"),  # nosec B104
         server_port=int(os.environ.get("FLUCTARA_PORT", "8000")),
         db_path=db_path(),
         auth_db_path=auth_db_path(),

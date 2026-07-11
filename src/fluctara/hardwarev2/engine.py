@@ -124,7 +124,10 @@ class HardwareV2Engine:
     def get_oura_readiness(self, user_id: str) -> dict[str, Any]:
         self._require_connection("oura", user_id)
         seed = int(
-            hashlib.md5(f"oura:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
+            hashlib.md5(
+                f"oura:{user_id}:{datetime.now(UTC).date()}".encode(), usedforsecurity=False
+            ).hexdigest(),
+            16,
         )
         score = 65 + (seed % 30)
         return {
@@ -141,7 +144,10 @@ class HardwareV2Engine:
     def get_whoop_recovery(self, user_id: str) -> dict[str, Any]:
         self._require_connection("whoop", user_id)
         seed = int(
-            hashlib.md5(f"whoop:{user_id}:{datetime.now(UTC).date()}".encode()).hexdigest(), 16
+            hashlib.md5(
+                f"whoop:{user_id}:{datetime.now(UTC).date()}".encode(), usedforsecurity=False
+            ).hexdigest(),
+            16,
         )
         pct = 40 + (seed % 55)
         return {

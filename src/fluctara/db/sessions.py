@@ -358,7 +358,7 @@ class SessionStore:
                 return None
             conn.execute(
                 # Column fragments are fixed literals; all values are ?-parameterised.
-                f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608  # nosec B608
                 vals,
             )
             conn.commit()
