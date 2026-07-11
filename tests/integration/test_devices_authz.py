@@ -8,7 +8,7 @@
 """Two-token authorisation tests for the device surfaces (R43).
 
 Behind the global ``AuthMiddleware`` the native ``/api/v1/devices/*`` REST +
-``/ws/devices`` WebSocket surfaces (over the ``DeviceManager`` singleton) and
+``/ws/devices`` WebSocket surfaces (over the ``DeviceOrchestrator`` singleton) and
 the ``devicescompat`` ``/api/v1`` + ``/api/v3`` shim drove every device by id
 with no caller identity: one authenticated account could read another's live
 EEG/HR stream, enumerate their devices, and disconnect them (DoS). These tests
@@ -28,7 +28,7 @@ import fluctara.api.v1.devices as native_mod
 import fluctara.api.v1.devicescompat as compat_mod
 import fluctara.ws.devices as ws_mod
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.manager import DeviceConnection, DeviceManager
+from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -38,8 +38,8 @@ _MALLORY = create_token("mallory", _AUTH_SECRET)
 
 @pytest.fixture
 def app_client() -> TestClient:
-    native_mod._manager = DeviceManager()
-    ws_mod._manager = DeviceManager()
+    native_mod._manager = DeviceOrchestrator()
+    ws_mod._manager = DeviceOrchestrator()
     compat_mod._devices.clear()
     compat_mod._streaming.clear()
     compat_mod._device_owner.clear()

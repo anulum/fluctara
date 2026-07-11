@@ -19,24 +19,24 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fluctara.ws.auth import authenticate_ws
 
 if TYPE_CHECKING:
-    from fluctara.devices.manager import DeviceManager
+    from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter()
 
-_manager: DeviceManager | None = None
+_manager: DeviceOrchestrator | None = None
 
 
-def _lazy_manager() -> DeviceManager:
+def _lazy_manager() -> DeviceOrchestrator:
     global _manager
     if _manager is None:
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceManager()
+        _manager = DeviceOrchestrator()
     return _manager
 
 
 def _handle_action(
-    mgr: DeviceManager,
+    mgr: DeviceOrchestrator,
     user_id: str,
     msg: dict[str, Any],
     owned_device_ids: set[str],

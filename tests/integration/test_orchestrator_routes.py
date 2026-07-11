@@ -89,7 +89,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.biometrics.engine", "BiometricsEngine"),
     ("fluctara.closedloop.provider", "get_coordinator"),
     ("fluctara.intelligence.recommender", "ProtocolRecommender"),
-    ("fluctara.devices.manager", "DeviceManager"),
+    ("fluctara.devices.orchestrator", "DeviceOrchestrator"),
     ("fluctara.lazarus.engine", "LazarusEngine"),
     ("fluctara.vibrana.engine", "VIBRANAEngine"),
     ("fluctara.atlas.engine", "BodyAtlasEngine"),

@@ -15,10 +15,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.manager import DeviceConnection, DeviceManager
+from fluctara.devices.orchestrator import DeviceConnection, DeviceOrchestrator
 
 
-def _insert(mgr: DeviceManager, device_id: str, owner: str | None) -> None:
+def _insert(mgr: DeviceOrchestrator, device_id: str, owner: str | None) -> None:
     """Insert a thread-free connection so owner scoping is deterministic."""
     info = DEVICE_CATALOG[DeviceType.SYNTHETIC_HR]
     mgr._connections[device_id] = DeviceConnection(
@@ -27,7 +27,7 @@ def _insert(mgr: DeviceManager, device_id: str, owner: str | None) -> None:
 
 
 def test_list_catalog_returns_all():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     catalog = mgr.list_catalog()
     types = {d["device_type"] for d in catalog}
     for dt in DeviceType:
@@ -35,7 +35,7 @@ def test_list_catalog_returns_all():
 
 
 def test_connect_disconnect_synthetic():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     result = mgr.connect(DeviceType.SYNTHETIC_EEG)
     assert result["status"] == "connected"
     assert "device_id" in result
@@ -45,13 +45,13 @@ def test_connect_disconnect_synthetic():
 
 
 def test_disconnect_unknown_raises():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     with pytest.raises(KeyError):
         mgr.disconnect("nonexistent_id")
 
 
 def test_status_empty_then_populated():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     assert mgr.status()["connections"] == {}
 
     result = mgr.connect(DeviceType.SYNTHETIC_EEG)
@@ -61,7 +61,7 @@ def test_status_empty_then_populated():
 
 
 def test_data_routing_to_evs_engine():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     mock_evs = MagicMock()
     mock_evs.add_sample = MagicMock(return_value=None)
     mgr.set_evs_engine(mock_evs)
@@ -74,7 +74,7 @@ def test_data_routing_to_evs_engine():
 
 
 def test_data_routing_to_biometrics_engine():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={})
     mock_bio.add_rr_interval = MagicMock()
@@ -89,7 +89,7 @@ def test_data_routing_to_biometrics_engine():
 
 
 def test_disconnect_foreign_owner_raises_like_missing():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     with pytest.raises(KeyError):
         mgr.disconnect("dev_alice", owner="mallory")
@@ -98,14 +98,14 @@ def test_disconnect_foreign_owner_raises_like_missing():
 
 
 def test_disconnect_owner_match_removes():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     mgr.disconnect("dev_alice", owner="alice")
     assert "dev_alice" not in mgr.status()["connections"]
 
 
 def test_disconnect_none_owner_is_trusted():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     # the trusted in-process path disconnects regardless of owner
     mgr.disconnect("dev_alice")
@@ -113,7 +113,7 @@ def test_disconnect_none_owner_is_trusted():
 
 
 def test_status_scoped_by_owner():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     _insert(mgr, "dev_bob", owner="bob")
     assert set(mgr.status(owner="alice")["connections"]) == {"dev_alice"}
@@ -123,7 +123,7 @@ def test_status_scoped_by_owner():
 
 
 def test_latest_data_scoped_by_owner():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     _insert(mgr, "dev_bob", owner="bob")
     mgr._on_device_data("dev_alice", {"hr_rr_ms": 800.0})
@@ -137,14 +137,14 @@ def test_latest_data_scoped_by_owner():
 
 
 def test_owner_of():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_alice", owner="alice")
     assert mgr.owner_of("dev_alice") == "alice"
     assert mgr.owner_of("nonexistent") is None
 
 
 def test_on_device_data_unowned_skips_owner_map():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_trusted", owner=None)
     mgr._on_device_data("dev_trusted", {"hr_rr_ms": 750.0})
     # global blob is updated; no per-owner entry accrues for an unowned device
@@ -153,7 +153,7 @@ def test_on_device_data_unowned_skips_owner_map():
 
 
 def test_on_device_data_unknown_device_ignored():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     mgr._on_device_data("ghost", {"hr_rr_ms": 1.0})
     assert mgr.latest_data() is None
 
@@ -163,10 +163,10 @@ def test_on_device_data_unknown_device_ignored():
 
 def test_connect_disconnect_hardware_adapter(monkeypatch):
     """A non-synthetic device drives the BrainFlow adapter branch."""
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     fake_adapter = MagicMock()
     monkeypatch.setattr(
-        "fluctara.devices.manager.BrainFlowAdapter",
+        "fluctara.devices.orchestrator.BrainFlowAdapter",
         MagicMock(return_value=fake_adapter),
     )
     result = mgr.connect(DeviceType.MUSE_2, serial_port="/dev/ttyUSB0", owner="alice")
@@ -180,7 +180,7 @@ def test_connect_disconnect_hardware_adapter(monkeypatch):
 
 
 def test_on_device_data_full_window_drives_band_powers():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={})
     mgr.set_biometrics_engine(mock_bio)
@@ -191,7 +191,7 @@ def test_on_device_data_full_window_drives_band_powers():
 
 
 def test_on_device_data_listener_full_then_inner_error_is_swallowed():
-    mgr = DeviceManager()
+    mgr = DeviceOrchestrator()
     _insert(mgr, "dev_x", owner=None)
 
     class _BadQueue:
@@ -208,39 +208,39 @@ def test_on_device_data_listener_full_then_inner_error_is_swallowed():
 
 
 # ===================================================================
-# 16. DeviceManager — additional coverage
+# 16. DeviceOrchestrator — additional coverage
 # ===================================================================
 
 
-class TestDeviceManagerExtended:
+class TestDeviceOrchestratorExtended:
     def test_set_coordinator(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_coord = MagicMock()
         mgr.set_coordinator(mock_coord)
         assert mgr._coordinator is mock_coord
 
     def test_set_evs_engine(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_evs = MagicMock()
         mgr.set_evs_engine(mock_evs)
         assert mgr._evs_engine is mock_evs
 
     def test_set_biometrics_engine(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_bio = MagicMock()
         mgr.set_biometrics_engine(mock_bio)
         assert mgr._biometrics_engine is mock_bio
 
     def test_add_remove_listener(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         q = Queue(maxsize=10)
         mgr.add_listener(q)
         assert q in mgr._listeners
@@ -248,40 +248,40 @@ class TestDeviceManagerExtended:
         assert q not in mgr._listeners
 
     def test_remove_listener_not_present(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         q = Queue(maxsize=10)
         # Should not raise even if not present
         mgr.remove_listener(q)
 
     def test_latest_data_initially_none(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         assert mgr.latest_data() is None
 
     def test_connect_unknown_device_raises(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         # Create a fake DeviceType value that won't be in catalog
         with pytest.raises(ValueError, match="Unknown device type"):
             mgr.connect("totally_fake_device")
 
     def test_connect_synthetic_hr(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         result = mgr.connect(DeviceType.SYNTHETIC_HR)
         assert result["status"] == "connected"
         assert result["device_type"] == "synthetic_hr"
         mgr.disconnect(result["device_id"])
 
     def test_on_device_data_routes_to_listeners(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         result = mgr.connect(DeviceType.SYNTHETIC_EEG)
         q = Queue(maxsize=5)
         mgr.add_listener(q)
@@ -293,9 +293,9 @@ class TestDeviceManagerExtended:
         assert not q.empty()
 
     def test_on_device_data_with_coordinator(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_coord = MagicMock()
         mgr.set_coordinator(mock_coord)
 
@@ -306,17 +306,17 @@ class TestDeviceManagerExtended:
         assert mock_coord.on_data.call_count > 0
 
     def test_on_device_data_unknown_id_returns_early(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         # Call _on_device_data with unknown device_id — should return early
         mgr._on_device_data("nonexistent", {"eeg_channels": [[1.0, 2.0]]})
         assert mgr.latest_data() is None
 
     def test_status_shows_connected_devices(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         r1 = mgr.connect(DeviceType.SYNTHETIC_EEG)
         r2 = mgr.connect(DeviceType.SYNTHETIC_HR)
 
@@ -333,9 +333,9 @@ class TestDeviceManagerExtended:
         mgr.disconnect(r2["device_id"])
 
     def test_on_device_data_hr_rr_to_biometrics(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_bio = MagicMock()
         mgr.set_biometrics_engine(mock_bio)
 
@@ -348,9 +348,9 @@ class TestDeviceManagerExtended:
             assert mock_bio.add_rr_interval.call_count >= 1
 
     def test_listener_full_queue_drops_and_retries(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         q = Queue(maxsize=1)
         q.put("old_data")  # Fill queue
         mgr.add_listener(q)
@@ -364,9 +364,9 @@ class TestDeviceManagerExtended:
         assert not q.empty()
 
     def test_disconnect_synthetic_device(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         result = mgr.connect(DeviceType.SYNTHETIC_EEG)
         did = result["device_id"]
 
@@ -377,9 +377,9 @@ class TestDeviceManagerExtended:
         assert did not in mgr.status()["connections"]
 
     def test_connect_real_device_fails_without_hardware(self):
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         # If brainflow is installed, connecting without hardware raises BrainFlowError.
         # If not installed, it raises RuntimeError. Either is expected.
         try:
@@ -393,9 +393,9 @@ class TestDeviceManagerExtended:
 
     def test_on_device_data_eeg_to_biometrics_engine_band_powers(self):
         """When eeg data has >= 256 samples, biometrics engine gets band powers."""
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        mgr = DeviceManager()
+        mgr = DeviceOrchestrator()
         mock_bio = MagicMock()
         mock_bio.eeg_band_powers = MagicMock(return_value={})
         mgr.set_biometrics_engine(mock_bio)

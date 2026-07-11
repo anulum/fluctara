@@ -93,7 +93,7 @@ Actions
 -----------
 
 Controls device connections (EEG headbands, HR monitors) and streams
-real-time data via the ``DeviceManager``. Once a device is connected,
+real-time data via the ``DeviceOrchestrator``. Once a device is connected,
 the server pushes ``eeg_data`` frames continuously as they arrive from
 the device adapter.
 

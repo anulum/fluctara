@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Manager
+# Fluctara — Device Orchestrator
 """Central device orchestrator — routes data to EVS + biometrics pipelines."""
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class DeviceConnection:
     owner: str | None = None
 
 
-class DeviceManager:
+class DeviceOrchestrator:
     def __init__(self) -> None:
         self._connections: dict[str, DeviceConnection] = {}
         self._lock = threading.Lock()

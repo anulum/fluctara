@@ -17,19 +17,19 @@ from pydantic import BaseModel
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.devices.manager import DeviceManager
+    from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
 
-_manager: DeviceManager | None = None
+_manager: DeviceOrchestrator | None = None
 
 
-def _lazy_manager() -> DeviceManager:
+def _lazy_manager() -> DeviceOrchestrator:
     global _manager
     if _manager is None:
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceManager()
+        _manager = DeviceOrchestrator()
     return _manager
 
 

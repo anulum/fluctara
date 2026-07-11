@@ -14,7 +14,7 @@ sessions.
 **Prefix:** ``/api/v1/devices``
 
 Manages the lifecycle of biometric input devices (EEG headsets, HR
-monitors, fNIRS sensors, synthetic test sources). The ``DeviceManager``
+monitors, fNIRS sensors, synthetic test sources). The ``DeviceOrchestrator``
 singleton maintains active connections and streams data to consumers.
 
 REST Endpoints
@@ -251,8 +251,8 @@ Source Files
      - ``src/fluctara/api/v1/hardwarev2.py``
    * - Device WebSocket
      - ``src/fluctara/ws/devices.py``
-   * - Device manager
-     - ``src/fluctara/devices/manager.py``
+   * - Device orchestrator
+     - ``src/fluctara/devices/orchestrator.py``
    * - Device catalog
      - ``src/fluctara/devices/catalog.py``
    * - Hardware v2 engine

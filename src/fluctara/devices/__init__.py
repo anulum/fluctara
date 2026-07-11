@@ -12,12 +12,12 @@ from fluctara.devices.catalog import (
     DeviceInfo,
     DeviceType,
 )
-from fluctara.devices.manager import DeviceManager
+from fluctara.devices.orchestrator import DeviceOrchestrator
 
 __all__ = [
     "DEVICE_CATALOG",
     "DeviceCategory",
     "DeviceInfo",
-    "DeviceManager",
+    "DeviceOrchestrator",
     "DeviceType",
 ]

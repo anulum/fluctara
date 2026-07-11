@@ -66,9 +66,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.devices.manager import DeviceManager
+        from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        kwargs["device_manager"] = DeviceManager()
+        kwargs["device_manager"] = DeviceOrchestrator()
     except Exception:
         pass
 

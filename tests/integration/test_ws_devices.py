@@ -13,7 +13,7 @@ import time
 from fastapi.testclient import TestClient
 
 import fluctara.ws.devices as ws_devices_mod
-from fluctara.devices.manager import DeviceManager
+from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -29,7 +29,7 @@ def _ws_url(path: str) -> str:
 
 def _fresh_client():
     global _token
-    ws_devices_mod._manager = DeviceManager()
+    ws_devices_mod._manager = DeviceOrchestrator()
     c = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)
