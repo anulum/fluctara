@@ -23,7 +23,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.sessions.orm_group import ORMGroupSessionManager
+from fluctara.sessions.orm_group import ORMGroupRoomManager
 
 
 def _db() -> Session:
@@ -34,47 +34,47 @@ def _db() -> Session:
 
 class TestORMGroupSession:
     def test_create_room_defaults_to_waiting(self):
-        room = ORMGroupSessionManager(db=_db()).create_room("u1", "p1")
+        room = ORMGroupRoomManager(db=_db()).create_room("u1", "p1")
         assert room["host_user_id"] == "u1"
         assert room["protocol_id"] == "p1"
         assert room["status"] == "waiting"
 
     def test_full_lifecycle(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         rid = mgr.create_room("u1", "p1")["room_id"]
         assert mgr.start_room(rid, "u1") is True
         assert mgr.get_room(rid)["status"] == "active"
         assert mgr.end_room(rid)["status"] == "ended"
 
     def test_start_room_not_found(self):
-        assert ORMGroupSessionManager(db=_db()).start_room("bad", "u") is False
+        assert ORMGroupRoomManager(db=_db()).start_room("bad", "u") is False
 
     def test_start_room_wrong_host(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         room = mgr.create_room("u1")
         assert mgr.start_room(room["room_id"], "u2") is False
 
     def test_start_room_not_waiting(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         room = mgr.create_room("u1")
         mgr.start_room(room["room_id"], "u1")
         assert mgr.start_room(room["room_id"], "u1") is False
 
     def test_end_room_not_found(self):
-        assert ORMGroupSessionManager(db=_db()).end_room("bad") is None
+        assert ORMGroupRoomManager(db=_db()).end_room("bad") is None
 
     def test_get_room_not_found(self):
-        assert ORMGroupSessionManager(db=_db()).get_room("bad") is None
+        assert ORMGroupRoomManager(db=_db()).get_room("bad") is None
 
     def test_get_room_details(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         room = mgr.create_room("u1", "p1", max_participants=5)
         details = mgr.get_room(room["room_id"])
         assert details["max_participants"] == 5
         assert details["created_at"] is not None
 
     def test_list_active_excludes_ended(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         waiting = mgr.create_room("u1")
         active = mgr.create_room("u2")
         mgr.start_room(active["room_id"], "u2")
@@ -87,7 +87,7 @@ class TestORMGroupSession:
         assert ended["room_id"] not in ids
 
     def test_list_active_respects_limit(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         for i in range(5):
             mgr.create_room(f"u{i}")
         assert len(mgr.list_active(limit=3)) == 3
@@ -97,7 +97,7 @@ class TestORMGroupPerformance:
     """Room creation and lookup persist to SQLAlchemy on the live-session path."""
 
     def test_create_and_query_budget(self):
-        mgr = ORMGroupSessionManager(db=_db())
+        mgr = ORMGroupRoomManager(db=_db())
         start = time.perf_counter()
         for i in range(300):
             room = mgr.create_room(f"u{i}", "p1")

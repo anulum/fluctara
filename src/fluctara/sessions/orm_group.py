@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Orm Group
-"""ORM-backed group session manager — persists to SQLAlchemy GroupSession model."""
+"""ORM-backed group room manager — persists to SQLAlchemy GroupSession model."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.models import GroupSession as GroupORM
 
 
-class ORMGroupSessionManager:
+class ORMGroupRoomManager:
     def __init__(self, db: Session):
         self._db = db
 

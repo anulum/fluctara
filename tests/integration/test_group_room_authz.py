@@ -17,7 +17,7 @@ exactly as a missing room is (the ``{"error": "Room not found"}`` body / a null
 average), so membership is not turned into an existence oracle.
 
 These use two real bearer tokens against one app so the shared in-memory
-``GroupSessionManager`` is exercised across accounts; each test hosts a fresh
+``GroupRoomManager`` is exercised across accounts; each test hosts a fresh
 room (unguessable id) so the module-global manager cannot leak state between
 tests.
 """

@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.sessions.group import GroupSessionManager, RoomStatus
+from fluctara.sessions.group import GroupRoomManager, RoomStatus
 
 
 def _mgr():
-    return GroupSessionManager()
+    return GroupRoomManager()
 
 
 def test_create_room():

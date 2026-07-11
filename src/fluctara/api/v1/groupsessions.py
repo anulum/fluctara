@@ -22,7 +22,7 @@ list by room id or terminate a live session it never joined. A non-member and
 a missing room are answered identically (the room's "not found" body / a null
 average), so membership is not turned into an existence oracle.
 
-The `GroupSessionManager` engine is imported lazily inside
+The `GroupRoomManager` engine is imported lazily inside
 `_get_group_mgr` so merely importing this module stays lightweight —
 the lazy-load contract is covered by
 `tests/unit/test_startup.py::test_groupsessions_defers_engine`.
@@ -39,19 +39,19 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.sessions.group import GroupSessionManager
+    from fluctara.sessions.group import GroupRoomManager
 
 
 group_router = APIRouter(prefix="/api/v1/sessions/group", tags=["group_sessions"])
-_group_mgr: GroupSessionManager | None = None
+_group_mgr: GroupRoomManager | None = None
 
 
-def _get_group_mgr() -> GroupSessionManager:
+def _get_group_mgr() -> GroupRoomManager:
     global _group_mgr
     if _group_mgr is None:
-        from fluctara.sessions.group import GroupSessionManager
+        from fluctara.sessions.group import GroupRoomManager
 
-        _group_mgr = GroupSessionManager()
+        _group_mgr = GroupRoomManager()
     return _group_mgr
 
 

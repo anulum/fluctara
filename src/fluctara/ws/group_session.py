@@ -13,19 +13,19 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.sessions.group import GroupSessionManager
+from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_manager: GroupSessionManager | None = None
+_manager: GroupRoomManager | None = None
 _room_clients: dict[str, dict[str, WebSocket]] = {}  # room_id -> {user_id: ws}
 
 
-def _lazy_manager() -> GroupSessionManager:
+def _lazy_manager() -> GroupRoomManager:
     global _manager
     if _manager is None:
-        _manager = GroupSessionManager()
+        _manager = GroupRoomManager()
     return _manager
 
 

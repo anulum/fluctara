@@ -55,7 +55,7 @@ class GroupRoom:
         return self.host_user_id == user_id or any(p.user_id == user_id for p in self.participants)
 
 
-class GroupSessionManager:
+class GroupRoomManager:
     def __init__(self) -> None:
         self._rooms: dict[str, GroupRoom] = {}
 

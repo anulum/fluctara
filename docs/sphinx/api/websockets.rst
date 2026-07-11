@@ -570,7 +570,7 @@ Real-time group session synchronization. Multiple clients join a shared
 room, start synchronized entrainment sessions, exchange EVS scores, and
 chat. The host creates the room and controls session start/end.
 
-The ``GroupSessionManager`` manages room lifecycle: WAITING → ACTIVE →
+The ``GroupRoomManager`` manages room lifecycle: WAITING → ACTIVE →
 ENDED. Participants join while the room is waiting or active. EVS updates
 are broadcast to all room members with a running group average.
 
