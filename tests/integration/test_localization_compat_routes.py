@@ -135,3 +135,101 @@ class TestUserLocale:
             json={"locale": "zz"},
         )
         assert r.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# batch translation, cultural profiles, ARIA labels, voice guidance & narration
+# Relocated from the dissolved test_batch_a_compat_routes.py bucket — the only
+# cover of these localizationcompat handlers (translate/batch, cultural/{region},
+# accessibility/aria/{key}, voice-guidance/{lang}/{key}, voice-guidance/narration).
+# ---------------------------------------------------------------------------
+
+
+class TestLocalizationTranslateBatchAndCultural:
+    def test_translate_batch(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/localization/translate/batch",
+            json={"keys": ["session.start", "session.stop"], "language": "sk"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["translations"]["session.start"] == "Spustiť reláciu"
+
+    def test_cultural(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/cultural/CH")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["currency"] == "CHF"
+
+    def test_cultural_unknown(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/cultural/XX")
+        assert r.status_code == 404
+
+
+class TestLocalizationAccessibilityGuidance:
+    def test_aria(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/accessibility/aria/play_button")
+        assert r.status_code == 200
+        assert r.json()["label"] == "Start session"
+
+    def test_aria_with_value(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/accessibility/aria/volume_slider?value=75")
+        assert r.status_code == 200
+        assert "75" in r.json()["label"]
+
+    def test_voice_guidance(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/voice-guidance/de/session_starting")
+        assert r.status_code == 200
+        assert "beginnt" in r.json()["text"]
+
+    def test_narration(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/localization/voice-guidance/narration",
+            json={"text": "Hello world", "language": "en"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "queued"
+
+
+class TestLocalizationTranslateSuccess:
+    def test_translate_found_key(self, client: TestClient) -> None:
+        r = client.post(
+            "/api/v3/localization/translate",
+            json={"key": "session.start", "language": "de"},
+        )
+        assert r.status_code == 200
+        assert r.json()["translation"] == "Sitzung starten"
+
+    def test_translate_coverage_known_language(self, client: TestClient) -> None:
+        r = client.get("/api/v3/localization/translate/coverage/de")
+        assert r.status_code == 200
+        assert r.json()["coverage_percent"] >= 0
+
+
+class TestLocalizationProfileUpdate:
+    def test_accessibility_profile_create_get_update(self, client: TestClient) -> None:
+        # create (identity comes from the token, not the body/path)
+        r = client.post(
+            "/api/v3/localization/accessibility/profile",
+            json={"user_id": "u1", "mode": "high_contrast", "preferences": {"font_size": "large"}},
+        )
+        assert r.status_code == 200
+        # get
+        r = client.get("/api/v3/localization/accessibility/profile/u1")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["mode"] == "high_contrast"
+        assert body["color_scheme"] == "high_contrast"
+        # update (mode-only — exercises the no-preferences branch)
+        r = client.put(
+            "/api/v3/localization/accessibility/profile/u1",
+            json={"mode": "screen_reader"},
+        )
+        assert r.status_code == 200
+        assert r.json()["mode"] == "screen_reader"
+        # update (preferences-only — exercises the no-mode branch)
+        r = client.put(
+            "/api/v3/localization/accessibility/profile/u1",
+            json={"preferences": {"font_size": "x-large"}},
+        )
+        assert r.status_code == 200
