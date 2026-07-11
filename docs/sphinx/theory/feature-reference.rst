@@ -1,10 +1,10 @@
-Unprecedented Features
-======================
+Feature Reference
+=================
 
-Features present in Fluctara that exist in no competing consumer audio
-entrainment product. Each is either absent from the commercial landscape
-(Brain.fm, NeoRhythm, Muse, Endel) or exists only in research
-laboratories.
+Reference for the signal-processing, audio, entrainment and intelligence
+features implemented across Fluctara. Each entry states the module, what
+the feature does, its mathematical formulation where applicable, and the
+peer-reviewed literature it is grounded in.
 
 .. contents:: Feature index
    :local:
@@ -198,8 +198,8 @@ Real-Time Closed-Loop Frequency Adaptation
 
 **Module:** ``closedloop/frequency_controller.py``
 
-No consumer entrainment product adjusts frequency mid-session from
-measured biometrics. ``FrequencyController`` implements:
+``FrequencyController`` adjusts the beat frequency mid-session from
+measured biometrics:
 
 1. Measure HRV coherence (0–1) every 5 seconds
 2. Compute error: ``target_coherence − measured``
@@ -238,10 +238,10 @@ Adverse Event Tracking
 
 **Module:** ``clinical/outcomes.py``
 
-No entrainment platform tracks adverse events. ``AdverseEventTracker``
-records symptoms (headache, dizziness, nausea, tinnitus), severity
-(mild/moderate/severe), and session association. ``rate()`` computes
-event rate per N sessions and severity distribution.
+``AdverseEventTracker`` records adverse events — symptoms (headache,
+dizziness, nausea, tinnitus), severity (mild/moderate/severe), and session
+association. ``rate()`` computes event rate per N sessions and severity
+distribution.
 
 Critical for:
 
@@ -446,8 +446,8 @@ Discovery Engine
 
 **Module:** ``intelligence/discovery.py``
 
-Automated cross-domain correlation analysis. No entrainment platform
-searches for patterns across these five dimensions simultaneously:
+Automated cross-domain correlation analysis across five dimensions
+simultaneously:
 
 1. **Session spacing × benefit** — applies learning science's spacing
    effect (Cepeda et al. 2006) to entrainment. Finds optimal
@@ -562,7 +562,7 @@ Summary: Feature Count by Wave
      - Discovery Engine, Session Context
      - 4 Rust + 12 Python
    * - **Total**
-     - **27** (26 unprecedented)
+     - **27**
      - 14 Rust features
      - 13 Python features
      - **~135 new tests**

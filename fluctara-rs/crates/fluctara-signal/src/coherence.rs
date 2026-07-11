@@ -173,8 +173,8 @@ impl CoherenceEngine {
 /// locks to stimulus phase. Range 0–1. PLV=1 means perfect sync.
 ///
 /// This IS the direct entrainment measurement — more direct than
-/// power ratios. Used in MEG/EEG research but unprecedented in
-/// consumer products.
+/// power ratios. Used in MEG/EEG research and rarely in consumer
+/// products.
 ///
 /// Input: instantaneous phase arrays (radians) of EEG and stimulus.
 pub fn phase_locking_value(eeg_phase: &[f64], stimulus_phase: &[f64]) -> f64 {

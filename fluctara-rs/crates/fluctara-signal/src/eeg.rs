@@ -183,7 +183,7 @@ impl EEGProcessor {
     ///
     /// Low values indicate ordered (entrained) brain states; high values
     /// indicate complex (conscious, task-active) states. Used in BIS
-    /// anaesthesia monitors but unprecedented in consumer entrainment.
+    /// anaesthesia monitors and rarely in consumer entrainment.
     ///
     /// Returns value in [0, log₂(N)] where N = number of frequency bins.
     pub fn spectral_entropy(&self, signal: &[f64]) -> f64 {
@@ -236,7 +236,7 @@ impl EEGProcessor {
 /// Permutation entropy (Bandt & Pompe 2002): ordinal pattern complexity.
 ///
 /// More robust than spectral entropy to noise and amplitude changes.
-/// Used in epilepsy detection — unprecedented in consumer entrainment.
+/// Used in epilepsy detection; rare in consumer entrainment.
 ///
 /// `order`: embedding dimension (typically 3–5). `delay`: time lag.
 /// Returns normalised entropy in [0, 1].

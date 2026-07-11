@@ -218,7 +218,7 @@ Coverage gate: 90% minimum (enforced in CI).
 | Section | Pages | Covers |
 |---------|------:|--------|
 | Getting Started | 3 | Installation, quickstart, first session |
-| Theory & Science | 7 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis, unprecedented features |
+| Theory & Science | 7 | SCPN, clinical protocols, EVS, SSGF, consciousness gates, audio synthesis, feature reference |
 | Architecture | 6 | Overview, Rust crates, Python packages, database, middleware, lazy registry |
 | API Reference | 28 | 175 REST routers + 15 WebSocket routers |
 | User Guides | 4 | CLI, configuration, devices, protocols |
