@@ -22,7 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.platform.orm_presets import ORMPresetManager
+from fluctara.platform.orm_presets import ORMPresetLibrary
 from fluctara.platform.presets import PresetCategory
 
 
@@ -32,11 +32,11 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _manager() -> ORMPresetManager:
-    return ORMPresetManager(db=_db())
+def _manager() -> ORMPresetLibrary:
+    return ORMPresetLibrary(db=_db())
 
 
-class TestORMPresetManager:
+class TestORMPresetLibrary:
     def test_builtins_and_lookup(self):
         mgr = _manager()
         builtins = mgr.get_builtin()
@@ -108,7 +108,7 @@ class TestORMPresetManager:
         from fluctara.db.models import Preset as PresetModel
 
         db = _db()
-        mgr = ORMPresetManager(db=db)
+        mgr = ORMPresetLibrary(db=db)
         row = PresetModel(
             user_id="u1", name="Broken", carrier_hz=200.0, beat_hz=10.0, params_json="{invalid"
         )

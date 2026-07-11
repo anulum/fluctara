@@ -17,14 +17,14 @@ from pydantic import BaseModel, Field
 
 from fluctara.db.deps import Session, get_db
 from fluctara.platform.orm_identity import ensure_orm_user
-from fluctara.platform.orm_presets import ORMPresetManager
+from fluctara.platform.orm_presets import ORMPresetLibrary
 from fluctara.platform.presets import PresetCategory
 
 router = APIRouter(prefix="/api/v1/presets", tags=["presets"])
 
 
-def _mgr(db: Session = Depends(get_db)) -> ORMPresetManager:
-    return ORMPresetManager(db)
+def _mgr(db: Session = Depends(get_db)) -> ORMPresetLibrary:
+    return ORMPresetLibrary(db)
 
 
 def _user_id(request: Request) -> str:
@@ -48,7 +48,7 @@ class CreatePresetRequest(BaseModel):
 @router.get("/", summary="List the caller's presets")
 def list_presets(
     category: str | None = None,
-    mgr: ORMPresetManager = Depends(_mgr),
+    mgr: ORMPresetLibrary = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
     """Return every preset owned by the caller."""
@@ -57,7 +57,7 @@ def list_presets(
 
 
 @router.get("/builtin", summary="List built-in presets")
-def list_builtin(mgr: ORMPresetManager = Depends(_mgr)) -> Any:
+def list_builtin(mgr: ORMPresetLibrary = Depends(_mgr)) -> Any:
     """Return the curated built-in presets shipped with Fluctara."""
     return {"presets": {k: asdict(v) for k, v in mgr.get_builtin().items()}}
 
@@ -65,7 +65,7 @@ def list_builtin(mgr: ORMPresetManager = Depends(_mgr)) -> Any:
 @router.get("/{preset_id}", summary="Get a preset")
 def get_preset(
     preset_id: str,
-    mgr: ORMPresetManager = Depends(_mgr),
+    mgr: ORMPresetLibrary = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
     """Fetch one preset by id (404 if missing or not owned)."""
@@ -79,7 +79,7 @@ def get_preset(
 def create_preset(
     req: CreatePresetRequest,
     db: Session = Depends(get_db),
-    mgr: ORMPresetManager = Depends(_mgr),
+    mgr: ORMPresetLibrary = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
     """Save a new preset for the caller."""
@@ -103,7 +103,7 @@ def create_preset(
 @router.delete("/{preset_id}", summary="Delete a preset")
 def delete_preset(
     preset_id: str,
-    mgr: ORMPresetManager = Depends(_mgr),
+    mgr: ORMPresetLibrary = Depends(_mgr),
     uid: str = Depends(_user_id),
 ) -> Any:
     """Delete one of the caller's presets."""
@@ -114,7 +114,7 @@ def delete_preset(
 
 @router.get("/search/{query}", summary="Search presets")
 def search_presets(
-    query: str, mgr: ORMPresetManager = Depends(_mgr), uid: str = Depends(_user_id)
+    query: str, mgr: ORMPresetLibrary = Depends(_mgr), uid: str = Depends(_user_id)
 ) -> Any:
     """Full-text search across the caller's presets."""
     return {"results": [asdict(p) for p in mgr.search(query, user_id=uid)]}

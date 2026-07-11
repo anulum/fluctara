@@ -5,16 +5,16 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Presets
-"""Unit tests for the built-in preset catalogue and PresetManager CRUD/search.
+"""Unit tests for the built-in preset catalogue and PresetLibrary CRUD/search.
 
 Relocated from the dissolved test_platform_extended.py bucket, which was the only
-cover of the base PresetManager (the ORM preset store is tested separately in
+cover of the base PresetLibrary (the ORM preset store is tested separately in
 test_orm_presets.py).
 """
 
 from __future__ import annotations
 
-from fluctara.platform.presets import BUILT_IN, PresetManager
+from fluctara.platform.presets import BUILT_IN, PresetLibrary
 
 
 def test_builtin_presets():
@@ -23,7 +23,7 @@ def test_builtin_presets():
 
 
 def test_preset_manager_crud():
-    mgr = PresetManager()
+    mgr = PresetLibrary()
     p = mgr.create_user_preset("My Beat", 10.0, 200.0, 20)
     assert mgr.get_preset(p.preset_id) is not None
     assert mgr.delete_user_preset(p.preset_id)
@@ -31,20 +31,20 @@ def test_preset_manager_crud():
 
 
 def test_preset_search():
-    mgr = PresetManager()
+    mgr = PresetLibrary()
     results = mgr.search("relaxation")
     assert len(results) > 0
 
 
 def test_get_builtin_returns_catalogue_copy():
-    mgr = PresetManager()
+    mgr = PresetLibrary()
     builtin = mgr.get_builtin()
     assert "deep_relaxation" in builtin
     assert builtin is not BUILT_IN  # a copy, so callers cannot mutate the catalogue
 
 
 def test_list_all_with_and_without_category_filter():
-    mgr = PresetManager()
+    mgr = PresetLibrary()
     mgr.create_user_preset("Custom", 8.0, 180.0, 15)
     unfiltered = mgr.list_all()
     assert len(unfiltered) >= len(mgr.get_builtin()) + 1

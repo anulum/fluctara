@@ -131,7 +131,7 @@ BUILT_IN: dict[str, Preset] = {
 }
 
 
-class PresetManager:
+class PresetLibrary:
     def __init__(self) -> None:
         self._user_presets: dict[str, Preset] = {}
 

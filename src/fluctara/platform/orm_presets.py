@@ -18,8 +18,8 @@ from fluctara.db.models import Preset as PresetModel
 from fluctara.platform.presets import BUILT_IN, Preset, PresetCategory
 
 
-class ORMPresetManager:
-    """Preset manager that reads/writes user presets via SQLAlchemy."""
+class ORMPresetLibrary:
+    """Preset library that reads/writes user presets via SQLAlchemy."""
 
     def __init__(self, db: Session):
         self._db = db
