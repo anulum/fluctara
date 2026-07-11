@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -171,3 +173,50 @@ def test_all_tables_created(db: Session):
         "clinical_outcomes",
     }
     assert expected.issubset(tables)
+
+
+def test_profile_personalization_columns(db: Session):
+    """The personalisation and contraindication columns persist and reload."""
+    user = User(email="pers@test.com", display_name="Pers", password_hash="h")
+    db.add(user)
+    db.commit()
+    p = Profile(
+        user_id=user.id,
+        dosha="vata",
+        experience_level="intermediate",
+        sound_sensitivity=0.3,
+        has_epilepsy=True,
+        has_pacemaker=False,
+        has_heart_condition=False,
+        is_pregnant=False,
+        has_psychiatric_condition=False,
+        goals_json=json.dumps(["sleep", "relaxation"]),
+        onboarding_completed=True,
+    )
+    db.add(p)
+    db.commit()
+
+    loaded = db.query(Profile).filter(Profile.user_id == user.id).one()
+    assert loaded.dosha == "vata"
+    assert loaded.experience_level == "intermediate"
+    assert loaded.sound_sensitivity == 0.3
+    assert loaded.has_epilepsy is True
+    assert loaded.has_pacemaker is False
+    assert loaded.onboarding_completed is True
+    assert json.loads(loaded.goals_json) == ["sleep", "relaxation"]
+
+
+def test_profile_contraindication_defaults(db: Session):
+    """A bare Profile defaults every contraindication off and onboarding incomplete."""
+    user = User(email="def@test.com", display_name="Def", password_hash="h")
+    db.add(user)
+    db.commit()
+    p = Profile(user_id=user.id)
+    db.add(p)
+    db.commit()
+
+    loaded = db.query(Profile).filter(Profile.user_id == user.id).one()
+    assert loaded.has_epilepsy is False
+    assert loaded.has_pacemaker is False
+    assert loaded.onboarding_completed is False
+    assert loaded.dosha is None

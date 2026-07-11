@@ -91,6 +91,18 @@ class TestORMPresetManager:
         results = mgr.search("focus")
         assert isinstance(results, list)
 
+    def test_tags_and_frequencies_round_trip(self):
+        # User tags and the beat frequency survive the create → persist → fetch
+        # round-trip.
+        mgr = _manager()
+        p = mgr.create_user_preset(
+            "Tagged", 12.0, 220.0, 20, "u1", category="focus", tags=["work", "concentration"]
+        )
+        assert p.beat_frequency == 12.0
+        fetched = mgr.get_preset(p.preset_id)
+        assert fetched is not None
+        assert fetched.tags == ["work", "concentration"]
+
     def test_corrupt_params_json_falls_back_to_custom(self):
         # A row with malformed params_json exercises both JSON-decode fallbacks.
         from fluctara.db.models import Preset as PresetModel

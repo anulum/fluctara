@@ -15,10 +15,12 @@ accepted). Each test runs against a fresh in-memory SQLite database.
 
 from __future__ import annotations
 
+import json
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.db.models import Base, Profile
+from fluctara.db.models import AuditEntry, Base, Profile
 from fluctara.platform.onboarding import ExperienceLevel, OnboardingProfile, UserGoal
 from fluctara.platform.orm_onboarding import process_and_persist_onboarding
 
@@ -67,3 +69,39 @@ class TestORMOnboarding:
         result = process_and_persist_onboarding(_profile([], accepts_terms=False), db)
         assert not result.completed
         assert db.query(Profile).filter(Profile.user_id == "u1").first() is None
+
+    def test_audit_trail_records_recommended_preset(self):
+        # A completed onboarding writes an audit row whose details carry the
+        # protocol recommendation (a meditation goal → theta_meditation).
+        db = _db()
+        profile = OnboardingProfile(
+            user_id="u1",
+            goals=[UserGoal.MEDITATION],
+            experience=ExperienceLevel.INTERMEDIATE,
+            accepts_terms=True,
+        )
+        process_and_persist_onboarding(profile, db)
+        audit = db.query(AuditEntry).filter(AuditEntry.user_id == "u1").one()
+        assert audit.action == "onboarding_completed"
+        details = json.loads(audit.details_json)
+        assert details["recommended_preset"] == "theta_meditation"
+
+    def test_update_preserves_existing_fields_and_persists_goals(self):
+        # Updating an existing profile keeps unrelated fields (iaf_hz) and stores
+        # the onboarding goals as JSON.
+        db = _db()
+        db.add(Profile(user_id="u1", iaf_hz=10.5))
+        db.commit()
+        profile = OnboardingProfile(
+            user_id="u1",
+            goals=[UserGoal.SLEEP, UserGoal.RELAXATION],
+            experience=ExperienceLevel.ADVANCED,
+            accepts_terms=True,
+        )
+        process_and_persist_onboarding(profile, db)
+
+        updated = db.query(Profile).filter(Profile.user_id == "u1").one()
+        assert updated.iaf_hz == 10.5  # preserved across the update
+        assert updated.experience_level == ExperienceLevel.ADVANCED.value
+        assert updated.onboarding_completed is True
+        assert json.loads(updated.goals_json) == ["sleep", "relaxation"]
