@@ -22,7 +22,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import parseaddr
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from fluctara.mail.inbound_store import SQLiteInboundMailStore
 from fluctara.mail.sqlite_store import SQLiteMailStore
@@ -278,7 +278,9 @@ def _classify_message(message: InboundMailMessage) -> InboundClassification:
         return "bounce"
     role = _normalise_role(message.mailbox_role)
     if role in ROLE_CLASSIFICATIONS:
-        return role  # type: ignore[return-value]
+        # Guarded by the frozenset membership test above: every member of
+        # ROLE_CLASSIFICATIONS is also an InboundClassification literal.
+        return cast(InboundClassification, role)
     return "unknown"
 
 

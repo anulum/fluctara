@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 from queue import Full, Queue
 from typing import Any
 
@@ -116,13 +117,13 @@ class DeviceOrchestrator:
                 eeg_config = None
             conn.synthetic = SyntheticDevice(eeg_config=eeg_config, hr_config=hr_config)
             cb_did: str = conn.device_id
-            conn.synthetic.start(lambda data, did=cb_did: self._on_device_data(did, data))  # type: ignore[misc]
+            conn.synthetic.start(partial(self._on_device_data, cb_did))
         else:
             adapter = BrainFlowAdapter(info)
             adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
             stream_did: str = conn.device_id
-            adapter.start_stream(lambda data, did=stream_did: self._on_device_data(did, data))  # type: ignore[misc]
+            adapter.start_stream(partial(self._on_device_data, stream_did))
 
         with self._lock:
             self._connections[conn.device_id] = conn

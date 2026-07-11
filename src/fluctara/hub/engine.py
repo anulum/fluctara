@@ -78,28 +78,28 @@ TIER_LIMITS = {
 }
 
 _DEFAULT_TEMPLATES = [
-    dict(
+    IntegrationTemplate(
         template_id="tpl-sleep-tracker",
         name="Sleep Tracker Integration",
         description="Connect sleep data from wearables to Fluctara sessions",
         category="health",
         example_code="POST /api/v1/hub/sync {sleep_data: {...}}",
     ),
-    dict(
+    IntegrationTemplate(
         template_id="tpl-ehr-bridge",
         name="EHR/FHIR Bridge",
         description="Export session outcomes as FHIR Observations",
         category="clinical",
         example_code="GET /api/v1/clinical/fhir/{session_id}",
     ),
-    dict(
+    IntegrationTemplate(
         template_id="tpl-research-export",
         name="Research Data Export",
         description="Batch export anonymized session data for research",
         category="research",
         example_code="POST /api/v1/hub/export/research",
     ),
-    dict(
+    IntegrationTemplate(
         template_id="tpl-webhook-alerts",
         name="Webhook Alert System",
         description="Real-time notifications for EVS thresholds and milestones",
@@ -114,8 +114,7 @@ class HubEngine:
         self._partners: dict[str, Partner] = {}
         self._webhooks: dict[str, Webhook] = {}
         self._templates: dict[str, IntegrationTemplate] = {
-            t["template_id"]: IntegrationTemplate(**t)  # type: ignore[arg-type]
-            for t in _DEFAULT_TEMPLATES
+            t.template_id: t for t in _DEFAULT_TEMPLATES
         }
 
     def register_partner(

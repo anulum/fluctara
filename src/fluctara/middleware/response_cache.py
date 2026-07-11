@@ -44,6 +44,8 @@ class ResponseCacheMiddleware(BaseHTTPMiddleware):
             return response
 
         body = b""
+        # body_iterator is present on StreamingResponse at runtime but is not
+        # declared on the base Response type that Starlette annotates here.
         async for chunk in response.body_iterator:  # type: ignore[attr-defined]
             if isinstance(chunk, str):
                 chunk = chunk.encode()

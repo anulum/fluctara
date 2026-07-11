@@ -126,6 +126,8 @@ def _legacy_mix_request(
         carriers=carriers,
         duration_s=_duration_seconds(duration_minutes),
         sample_rate=sample_rate,
+        # bit_depth arrives as a plain int from the legacy request; the Pydantic
+        # MixRequest validates it against Literal[16, 24, 32] at construction.
         bit_depth=bit_depth,  # type: ignore[arg-type]
         master_amplitude=master_amplitude,
         ramp_seconds=ramp_seconds,

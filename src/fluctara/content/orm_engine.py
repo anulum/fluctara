@@ -103,7 +103,7 @@ class ORMContentLibrary(PersistentEngineMixin):
         if not cats:
             return [asdict(i) for i in self._items.values() if i.featured][:limit]
 
-        top_cat = max(cats, key=cats.get)  # type: ignore[arg-type]
+        top_cat = max(cats, key=cats.__getitem__)
         recs = [
             i
             for i in self._items.values()
