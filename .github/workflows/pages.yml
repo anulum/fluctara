@@ -20,7 +20,8 @@ jobs:
           python-version: "3.12"
       - name: Generate OpenAPI JSON
         run: |
-          pip install -e ".[all]" --quiet
+          pip install --require-hashes -r requirements-ci-py3.12.txt --quiet
+          pip install -e . --no-deps --quiet
           python -c "
           from fluctara.server import create_app
           import json
