@@ -1,0 +1,93 @@
+# Fluctara Threat Model
+
+Scope: the Fluctara backend — Python API (`src/fluctara/`), Rust workspace
+(`fluctara-rs/`), CI/CD (`.github/workflows/`), and the Hetzner production
+deployment described in `deploy/README.md`. The SvelteKit frontend lives in a
+separate repository with its own policy.
+
+## Known gaps first (open risk register)
+
+These are accepted, tracked, and owner-gated — not silently absent:
+
+| # | Gap | Severity | Status |
+| --- | --- | --- | --- |
+| G1 | **Compat-surface mock-PHI in process memory.** `therapycompat`, `healthanalyticscompat`, `clinicalcorecompat` (plus smaller stores in devices/clinical/apollo/cgm-report compat) hold clinical-shaped data in unencrypted in-process dicts — no persistence, no encryption at rest, no audit trail, lost on restart. | High for real-PHI use; the platform is NOT cleared for real patient data (see README disclaimer) | Architectural capstone pending owner design decision |
+| G2 | **Complete API schema is public.** GitHub Pages of this private repo serves `fluctara.com/openapi.json` — the full route map and model schemas republish on every push. Discloses the feature map, not data. | Medium (IP/recon) | Owner decision pending (keep / curated subset / drop) |
+| G3 | **Unauthenticated org-admin writes** on `globalcompat` (documents/compliance/deployments/regions), `partnerscompat POST`, `notificationscompat POST /templates`; collaborative reads by id (`webxr` room state, `hub` sandbox resources); marketplace write-abuse (`helpful` votes, collections); `collabmsgcompat GET /presence/{user_id}`. | Medium | General-hardening lane, each needs a product call (public-by-design vs gate) |
+| G4 | `scipcompat` is an intentionally PHI-insecure contract shim (documented in its module docstring). | High if misused | Do not deploy for real patient data; inherited caveat |
+| G5 | Server bind default is `0.0.0.0` (deploy default; reviewed bandit B104 with reason). Production fronting is nginx+TLS on the same host. | Low | Accepted with nosec reason |
+| G6 | No release provenance/attestations yet — nothing is released to any registry (verified: PyPI 404, crates.io 0 results). | Low today | Policy in [provenance.md](provenance.md) activates with the first release |
+
+## Assets
+
+1. **User data**: accounts (SQLite via SQLAlchemy ORM at `/var/lib/fluctara`),
+   session/biometric-shaped research data, questionnaire outcomes (PHQ-9,
+   GAD-7, ISI — research collection only).
+2. **Secrets**: JWT auth secret, role-mailbox SMTP credentials, Stripe keys,
+   Terra webhook signing secret — all environment-only, root-owned
+   `/etc/fluctara/fluctara.env` on the host; never in the repo (grep-gated at
+   commit time).
+3. **Proprietary engine**: the 16-crate Rust workspace (audio synthesis, SCPN
+   physics, EVS scoring) — private, unpublished.
+4. **Availability** of the production API (`api.fluctara.com`).
+
+## Adversaries and controls
+
+### A1 — Anonymous internet caller
+Controls: per-handler identity (`Depends(get_current_user_id)` /
+`_user_id` / `request.state.user_id`) across the platform — the 2026-07
+E2E authz campaign verified every per-user/PHI surface anonymously returns
+401 (evidence: `tests/integration/test_*_authz.py`, 19 commits);
+`RateLimiterMiddleware` on the auth prefix with trusted-proxy awareness;
+`InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`
+(HSTS on); TLS via nginx+certbot.
+
+### A2 — Authenticated cross-tenant abuser (BOLA/IDOR)
+Controls: owner-scoped reads/writes (foreign or unknown ids are
+indistinguishable 404s), per-caller namespaces for caller-chosen ids (keyed
+`(user_id, resource_id)` — kills squatting and existence oracles), OAuth
+callbacks return no token material. Regression-pinned by dedicated authz
+suites per module. Residual: G3 candidates above.
+
+### A3 — Webhook forger / machine ingress
+Controls: Terra webhook is fail-closed — absent signing secret raises
+`WebhookConfigurationError` → 503 (server misconfig), present secret
+requires a matching HMAC-SHA256 or the payload is rejected 400 before any
+processing. Pinned by unit + integration tests with genuine HMACs.
+
+### A4 — Supply-chain (compromised dependency or action)
+Controls: every GitHub Action SHA-pinned (tag-resolved and verified at
+source); CI installs are hash-locked (`requirements-ci-py3.{11,12,13}.txt`,
+`--require-hashes`); `Cargo.lock` committed; `pip-audit` + `cargo audit` +
+`bandit` (medium+ gate) in CI; Dependabot majors are migrated, not
+auto-merged; fleet Tier-0 rule: version pins/digests verified at source
+before landing.
+
+### A5 — Network MitM
+Controls: TLS enforced (HSTS), certbot-managed certificates, webhook HMAC
+independent of transport. Internal traffic is same-host (uvicorn behind
+nginx).
+
+### A6 — Host compromise / operational failure
+Controls: root-only env file for secrets, non-root service user
+(`fluctara`), pre-deploy SQLite backups + staging migration rehearsal +
+smoke test before live migration (`deploy/update.sh`), mail delivery
+sink-gated until an evidence-backed readiness report exists (no accidental
+live mail). Residual: single-host deployment — availability is best-effort
+(CX22, no HA), accepted at this stage.
+
+### A7 — Malicious or careless contributor
+Controls: trunk-based with local gate chain (`tools/preflight.py` mirrors
+CI: pre-commit, ruff, mypy src-strict, bandit, pytest, cargo
+fmt/clippy/test), pre-commit-audit rules (SPDX headers, no unreasoned
+suppressions, no credentials in diffs), commit-time fabrication gate for
+digests/CVEs/pins.
+
+## Out of scope
+Frontend repo, user-device security, third-party device-cloud breaches
+(Terra/Dexcom/…: we hold OAuth tokens server-side and strip them from
+response bodies; their upstream compromise is their perimeter).
+
+## Review cadence
+Re-review on: any new ingress (webhook/OAuth provider), any change to auth
+middleware or deps, the mock-PHI capstone landing, first public release.

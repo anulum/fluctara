@@ -26,3 +26,8 @@ Do **not** open a public issue for security vulnerabilities.
 - Static site (`docs/site/`)
 
 Out of scope: the SvelteKit frontend (`fluctara.com` repo) has its own security policy.
+
+## Trust Bundle
+
+Threat model, data-flow map, claim registry, provenance policy, and
+CycloneDX SBOMs live in [`docs/trust/`](docs/trust/README.md).
