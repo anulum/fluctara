@@ -143,7 +143,10 @@ def generate_sleep_session(
             request.duration_minutes,
             **request.additional_params,
         )
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
+        # additional_params is free-form; a non-numeric/null value fed to a
+        # numeric coercion inside the service (e.g. wbtb wake_duration,
+        # reality_check interval) raises TypeError/ValueError — a client error.
         raise _bad_request(exc) from exc
     filename = f"{request.session_type}_{request.duration_minutes}min.wav"
     return _wav_response(wav_bytes, filename)
@@ -154,4 +157,12 @@ def calculate_sleep_debt(
     sleep_history: list[dict[str, Any]] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    return _service().calculate_sleep_debt(sleep_history)
+    try:
+        return _service().calculate_sleep_debt(sleep_history)
+    except (ValueError, TypeError) as exc:
+        # Each entry's hours/quality are coerced with float(); a non-numeric
+        # string (ValueError) or null (TypeError) is a client error, not a 500.
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid sleep_history: 'hours' and 'quality' must be numeric",
+        ) from exc

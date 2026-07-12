@@ -82,3 +82,36 @@ def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client):
     assert debt_data["debt"]["debt_hours"] == 7.7
     assert debt_data["debt"]["debt_severity"] == "moderate"
     assert debt_data["recovery_plan"][0]["recommended_sleep"] == 10.0
+
+
+def test_debt_calculate_rejects_non_numeric_hours(client):
+    # 'hours' is coerced with float(); a non-numeric string must be a client
+    # error (400), never an unhandled 500.
+    r = client.post(
+        "/api/v3/advanced-sleep/debt/calculate",
+        json=[{"date": "2026-01-30", "hours": "not-a-number", "quality": 0.8}],
+    )
+    assert r.status_code == 400
+
+
+def test_debt_calculate_rejects_null_quality(client):
+    # A null 'quality' raises TypeError inside float(); it must be a 400, not a 500.
+    r = client.post(
+        "/api/v3/advanced-sleep/debt/calculate",
+        json=[{"date": "2026-01-30", "hours": 6, "quality": None}],
+    )
+    assert r.status_code == 400
+
+
+def test_session_rejects_null_additional_param(client):
+    # wbtb coerces wake_duration with int(); a null value raises TypeError, which
+    # must surface as a 400 rather than a 500.
+    r = client.post(
+        "/api/v3/advanced-sleep/session",
+        json={
+            "session_type": "wbtb",
+            "duration_minutes": 15,
+            "additional_params": {"wake_duration": None},
+        },
+    )
+    assert r.status_code == 400
