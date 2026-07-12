@@ -86,12 +86,15 @@ def _bad_request(exc: Exception) -> HTTPException:
 
 
 @router.get("/status")
-def clinical_protocols_status() -> dict[str, Any]:
+def clinical_protocols_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"available": True, "status": _service().get_status()}
 
 
 @router.post("/gamma")
-def generate_gamma_protocol(request: GammaProtocolRequest) -> StreamingResponse:
+def generate_gamma_protocol(
+    request: GammaProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_gamma_wav(
         duration_minutes=request.duration_minutes,
         frequency=request.frequency,
@@ -102,7 +105,10 @@ def generate_gamma_protocol(request: GammaProtocolRequest) -> StreamingResponse:
 
 
 @router.post("/vagus")
-def generate_vagus_stimulation(request: VagusStimulationRequest) -> StreamingResponse:
+def generate_vagus_stimulation(
+    request: VagusStimulationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_vagus_wav(
         duration_minutes=request.duration_minutes,
         protocol=request.protocol,
@@ -113,7 +119,10 @@ def generate_vagus_stimulation(request: VagusStimulationRequest) -> StreamingRes
 
 
 @router.post("/hrv-coherence")
-def generate_hrv_coherence(request: HRVCoherenceRequest) -> StreamingResponse:
+def generate_hrv_coherence(
+    request: HRVCoherenceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_hrv_wav(
         duration_minutes=request.duration_minutes,
         breathing_rate=request.breathing_rate,
@@ -124,7 +133,10 @@ def generate_hrv_coherence(request: HRVCoherenceRequest) -> StreamingResponse:
 
 
 @router.post("/tinnitus")
-def generate_tinnitus_protocol(request: TinnitusProtocolRequest) -> StreamingResponse:
+def generate_tinnitus_protocol(
+    request: TinnitusProtocolRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_tinnitus_wav(
         duration_minutes=request.duration_minutes,
         tinnitus_frequency=request.tinnitus_frequency,
@@ -135,18 +147,22 @@ def generate_tinnitus_protocol(request: TinnitusProtocolRequest) -> StreamingRes
 
 
 @router.get("/genus/prevention/info")
-def get_genus_prevention_info() -> dict[str, Any]:
+def get_genus_prevention_info(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return _service().get_prevention_info()
 
 
 @router.post("/genus/prevention/assess")
-def assess_genus_prevention_eligibility(request: GENUSPreventionRequest) -> dict[str, Any]:
+def assess_genus_prevention_eligibility(
+    request: GENUSPreventionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _service().assess_prevention_eligibility(request.user_age, request.conditions)
 
 
 @router.post("/genus/prevention/start", response_model=None)
 def start_genus_prevention_session(
     request: GENUSPreventionRequest,
+    user_id: str = Depends(get_current_user_id),
 ) -> Any:
     eligibility = _service().assess_prevention_eligibility(request.user_age, request.conditions)
     if not eligibility["eligible"]:
