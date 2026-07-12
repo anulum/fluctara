@@ -99,9 +99,16 @@ def _reading_timestamp(reading: dict[str, Any]) -> datetime:
     if "timestamp" not in reading:
         raise HTTPException(400, "reading is missing 'timestamp'")
     try:
-        return datetime.fromisoformat(reading["timestamp"])
+        parsed = datetime.fromisoformat(reading["timestamp"])
     except (TypeError, ValueError) as exc:
         raise HTTPException(400, "reading 'timestamp' must be an ISO-8601 datetime") from exc
+    # Normalise to UTC-aware so a mix of offset-naive and offset-aware timestamps
+    # across readings can still be ordered (max/min in _readings_span_days) without
+    # a "can't compare offset-naive and offset-aware datetimes" TypeError → 500;
+    # a naive timestamp is taken as UTC.
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed
 
 
 def _compute_stats(readings: list[dict[str, Any]]) -> dict[str, Any]:

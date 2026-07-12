@@ -140,6 +140,23 @@ class TestGenerateFromData:
         assert body["statistics"]["count"] == 10
         assert body["statistics"]["mean_mg_dl"] > 0
 
+    def test_generate_from_data_mixed_naive_and_aware_timestamps(self, client: TestClient) -> None:
+        # A mix of offset-naive and offset-aware ISO timestamps must not raise a
+        # "can't compare offset-naive and offset-aware datetimes" TypeError → 500;
+        # the span computation normalises every timestamp to UTC.
+        readings = [
+            {"timestamp": "2026-01-01T10:00:00", "glucose_mg_dl": 120.0, "provider": "t"},
+            {"timestamp": "2026-01-01T10:05:00+00:00", "glucose_mg_dl": 122.0, "provider": "t"},
+            {"timestamp": "2026-01-02T09:00:00", "glucose_mg_dl": 118.0, "provider": "t"},
+        ]
+        r = client.post(
+            "/api/v2/cgm-report/generate-from-data",
+            json=readings,
+            params={"format": "json"},
+        )
+        assert r.status_code == 200
+        assert r.json()["statistics"]["count"] == 3
+
     def test_generate_from_data_recommendations(self, client: TestClient) -> None:
         # Provide elevated glucose readings → expect "elevated" rec
         body = client.post(
