@@ -150,3 +150,23 @@ class TestAggregateExposesNoRows:
             "total_outcomes",
             "measurement_distribution",
         }
+
+
+class TestAggregatesRequireIdentity:
+    """`/status`, `/statistics` and `/population/statistics` returned process-global
+    counts (users with consent, total outcomes) to any caller. Each now requires
+    identity; a token-less request is refused before it can read that state."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [f"{_E}/status", f"{_E}/statistics", f"{_E}/population/statistics"],
+    )
+    def test_anonymous_is_401(self, app_client: TestClient, path: str) -> None:
+        assert app_client.get(path).status_code == 401
+
+    @pytest.mark.parametrize(
+        "path",
+        [f"{_E}/status", f"{_E}/statistics", f"{_E}/population/statistics"],
+    )
+    def test_authenticated_is_200(self, app_client: TestClient, path: str) -> None:
+        assert app_client.get(path, headers=_auth("someone")).status_code == 200

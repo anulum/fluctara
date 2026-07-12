@@ -105,7 +105,7 @@ def _has_active_consent(user_id: str, consent_type: ConsentType) -> bool:
 
 
 @router.get("/status")
-def data_status() -> dict[str, Any]:
+def data_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         users_with_consent = len(_consents)
         total_outcomes = sum(len(v) for v in _outcomes.values())
@@ -224,7 +224,7 @@ def get_outcomes(
 
 
 @router.get("/statistics")
-def get_population_stats() -> dict[str, Any]:
+def get_population_stats(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         total_users = len(_outcomes)
         total_outcomes = sum(len(v) for v in _outcomes.values())
@@ -299,7 +299,7 @@ def delete_user_data(
 
 
 @router.get("/population/statistics")
-def population_statistics() -> dict[str, Any]:
+def population_statistics(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         total_users = len(_outcomes)
         total_outcomes = sum(len(v) for v in _outcomes.values())
