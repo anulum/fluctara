@@ -75,6 +75,14 @@ def set_translation(req: TranslationRequest) -> Any:
     return asdict(_get_inmem().set_translation(req.key, req.locale, req.value, req.context))
 
 
+# Static segment BEFORE the dynamic {key} route — registered later, this
+# handler was unreachable (".../coverage" matched {key}="coverage"); same
+# static-before-dynamic ordering the compat module uses for /languages/rtl.
+@router.get("/translations/{locale}/coverage")
+def translation_coverage(locale: str) -> Any:
+    return _get_inmem().get_translation_coverage(locale)
+
+
 @router.get("/translations/{locale}/{key}")
 def get_translation(locale: str, key: str, fallback: str = "en") -> Any:
     return _get_inmem().get_translation(key, locale, fallback)
@@ -88,11 +96,6 @@ def batch_get(req: BatchTranslationRequest) -> Any:
 @router.get("/translations/{locale}")
 def list_translations(locale: str) -> Any:
     return {"translations": _get_inmem().list_translations(locale)}
-
-
-@router.get("/translations/{locale}/coverage")
-def translation_coverage(locale: str) -> Any:
-    return _get_inmem().get_translation_coverage(locale)
 
 
 @router.post("/profiles")

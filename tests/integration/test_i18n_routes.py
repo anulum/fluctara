@@ -15,12 +15,11 @@ accessibility profile (set, read-when-set, default-when-unset), the WCAG audit
 (run + list), the ARIA descriptor, the colour-blind / contrast mode catalogues,
 the contrast-ratio computation, and the anonymous auth contract.
 
-Honest ceiling: the ``GET /translations/{locale}/coverage`` route is registered
-after ``GET /translations/{locale}/{key}`` and is therefore shadowed by it —
-``/translations/en/coverage`` resolves to ``get_translation`` with
-``key="coverage"``, so the ``translation_coverage`` handler body is unreachable
-over HTTP. The shadow is pinned below and logged as an E2E finding; the handler
-line is the documented residual.
+The ``GET /translations/{locale}/coverage`` route was historically shadowed by
+``GET /translations/{locale}/{key}`` (registered earlier, matching
+``key="coverage"``); the router now registers coverage static-before-dynamic,
+so the handler is live — the coverage payload and the genuine-key lookup are
+both pinned below.
 """
 
 from __future__ import annotations
@@ -114,18 +113,29 @@ class TestTranslations:
         assert r.status_code == 200
         assert {t["key"] for t in r.json()["translations"]} == {"k1", "k2"}
 
-    def test_coverage_route_is_shadowed_by_the_key_route(self, client: TestClient) -> None:
-        # Documented E2E finding: GET /translations/{locale}/coverage is registered
-        # after GET /translations/{locale}/{key}, so it resolves to get_translation
-        # with key="coverage" rather than the coverage handler.
-        r = client.get(f"{_BASE}/translations/en/coverage")
+    def test_coverage_route_reaches_the_coverage_handler(self, client: TestClient) -> None:
+        # Regression pin for the resolved shadow: /translations/{locale}/coverage
+        # is registered BEFORE /translations/{locale}/{key}, so ".../coverage"
+        # returns the coverage payload, not a get_translation lookup with
+        # key="coverage".
+        client.post(f"{_BASE}/translations", json={"key": "hello", "locale": "en", "value": "Hi"})
+        client.post(f"{_BASE}/translations", json={"key": "hello", "locale": "sk", "value": "Ahoj"})
+        r = client.get(f"{_BASE}/translations/sk/coverage")
         assert r.status_code == 200
-        assert r.json() == {
-            "key": "coverage",
-            "locale": "en",
-            "value": "coverage",
-            "_missing": True,
-        }
+        body = r.json()
+        assert body["locale"] == "sk"
+        assert body["total_keys"] == 1
+        assert body["translated"] == 1
+        assert body["coverage_pct"] == 100.0
+        assert body["missing_keys"] == []
+
+    def test_key_route_still_resolves_genuine_keys_after_the_reorder(
+        self, client: TestClient
+    ) -> None:
+        client.post(f"{_BASE}/translations", json={"key": "greet2", "locale": "en", "value": "Yo"})
+        r = client.get(f"{_BASE}/translations/en/greet2")
+        assert r.status_code == 200
+        assert r.json()["value"] == "Yo"
 
 
 class TestAccessibilityProfile:
