@@ -265,7 +265,7 @@ def _linear_trend(values: list[float]) -> tuple[float, str]:
 
 
 @router.get("/status")
-def status_route() -> dict[str, Any]:
+def status_route(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         total_metrics = sum(len(v) for v in _metrics.values())
         total_users = len(_metrics)
@@ -364,7 +364,7 @@ def assess_risk(
 
 
 @router.get("/risk/distribution")
-def risk_distribution() -> dict[str, Any]:
+def risk_distribution(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         profiles = list(_risk_profiles.values())
     distribution: dict[str, int] = {level.value: 0 for level in RiskLevel}
@@ -627,7 +627,7 @@ def get_user_forecasts(
 
 
 @router.get("/population/summary")
-def population_summary() -> dict[str, Any]:
+def population_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     with _LOCK:
         total_users = len(_metrics)
         total_metrics = sum(len(v) for v in _metrics.values())

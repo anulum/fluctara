@@ -65,6 +65,39 @@ def attacker() -> TestClient:
     return _as("outsider_bob")
 
 
+# -----------------------------------------------------------------------------
+# The tenant-wide aggregate routes require identity
+# -----------------------------------------------------------------------------
+
+
+class TestAggregateRoutesRequireIdentity:
+    """`/status`, `/risk/distribution` and `/population/summary` reported
+    process-global counts and population risk statistics (total users, metric
+    counts, risk distribution, mean score) to any caller. Each now takes
+    `Depends(get_current_user_id)`; an anonymous request is refused before it can
+    read that tenant-wide state. These stay deliberately global for an
+    authenticated caller — the gate adds identity, not per-user scoping."""
+
+    AGGREGATE_ROUTES = (
+        "/api/v3/health-analytics/status",
+        "/api/v3/health-analytics/risk/distribution",
+        "/api/v3/health-analytics/population/summary",
+    )
+
+    @pytest.fixture
+    def anon(self) -> TestClient:
+        # Explicitly token-less — the two-token fixtures above always carry a token.
+        return TestClient(create_app())
+
+    @pytest.mark.parametrize("route", AGGREGATE_ROUTES)
+    def test_anonymous_is_401(self, anon: TestClient, route: str) -> None:
+        assert anon.get(route).status_code == 401
+
+    @pytest.mark.parametrize("route", AGGREGATE_ROUTES)
+    def test_authenticated_is_200(self, owner: TestClient, route: str) -> None:
+        assert owner.get(route).status_code == 200
+
+
 def _create_cohort(client: TestClient) -> str:
     return client.post(
         "/api/v3/health-analytics/cohorts",
