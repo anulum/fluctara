@@ -120,7 +120,7 @@ def _make_device(device_type: str, model: str, owner: str, **extra: Any) -> dict
 
 
 @router_v1.post("/scan")
-def scan_v1() -> dict[str, Any]:
+def scan_v1(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "found": [
             {"name": "FocusCalm", "address": "AA:BB:CC:DD:EE:01", "rssi": -42},
@@ -279,7 +279,7 @@ def stream_stop_v1(
 
 
 @router_v3.get("/available")
-def available_v3() -> dict[str, Any]:
+def available_v3(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "categories": {
             "eeg": [d["name"] for d in _SUPPORTED_EEG],
@@ -289,12 +289,12 @@ def available_v3() -> dict[str, Any]:
 
 
 @router_v3.get("/eeg/supported")
-def eeg_supported() -> dict[str, Any]:
+def eeg_supported(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"devices": _SUPPORTED_EEG}
 
 
 @router_v3.get("/ble/scan")
-def ble_scan() -> dict[str, Any]:
+def ble_scan(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "devices": [
             {"address": "AA:BB:CC:DD:EE:10", "name": "Polar H10", "rssi": -45},
@@ -395,7 +395,7 @@ def stream_stop_v3(
 
 
 @router_v3.get("/data/current")
-def current_data() -> dict[str, Any]:
+def current_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     t = time.time()
     return {
         "timestamp": t,
@@ -408,7 +408,7 @@ def current_data() -> dict[str, Any]:
 
 
 @router_v3.get("/data/eeg")
-def eeg_data() -> dict[str, Any]:
+def eeg_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     t = time.time()
     return {
         "timestamp": t,
@@ -417,7 +417,7 @@ def eeg_data() -> dict[str, Any]:
 
 
 @router_v3.get("/data/hrv")
-def hrv_data() -> dict[str, Any]:
+def hrv_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     t = time.time()
     return {
         "timestamp": t,
@@ -427,7 +427,7 @@ def hrv_data() -> dict[str, Any]:
 
 
 @router_v3.get("/data/heart-rate")
-def heart_rate_data() -> dict[str, Any]:
+def heart_rate_data(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     t = time.time()
     return {"timestamp": t, "bpm": round(65 + 8 * math.sin(t / 4), 1)}
 
@@ -449,7 +449,10 @@ def status_v3(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
 
 
 @router_v3.post("/calibrate")
-def calibrate_device(request: CalibrateRequest) -> dict[str, Any]:
+def calibrate_device(
+    request: CalibrateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return {
         "calibration_id": f"cal_{uuid.uuid4().hex[:10]}",
         "device_id": request.device_id or "all",
@@ -463,7 +466,7 @@ def calibrate_device(request: CalibrateRequest) -> dict[str, Any]:
 
 
 @router_v3.get("/libraries/status")
-def libraries_status() -> dict[str, Any]:
+def libraries_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "libraries": {
             "brainflow": {"installed": True, "version": "5.12.0"},
@@ -473,7 +476,7 @@ def libraries_status() -> dict[str, Any]:
 
 
 @router_v3.get("/serial-ports")
-def serial_ports() -> dict[str, Any]:
+def serial_ports(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "ports": [
             {"path": "/dev/ttyUSB0", "description": "USB Serial"},

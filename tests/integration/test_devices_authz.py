@@ -51,6 +51,44 @@ def _auth(client: TestClient, token: str) -> dict[str, str]:
 
 
 # ===========================================================================
+# Catalog / synthetic-scan / synthetic-biosignal routes require identity
+# ===========================================================================
+
+
+class TestUnauthenticatedCompatRoutes:
+    """The device catalogue, synthetic BLE/EEG scans and synthetic biosignal
+    reads (`/data/current`, `/data/eeg`, `/data/hrv`, `/data/heart-rate`) plus
+    `/calibrate` answered any caller — the biosignal routes handed EEG/PPG/HRV
+    samples to an anonymous request. Each now takes `Depends(get_current_user_id)`;
+    an anonymous call is refused before it returns anything."""
+
+    ANON_ROUTES = [
+        ("post", "/api/v1/devices/scan"),
+        ("get", "/api/v3/devices/available"),
+        ("get", "/api/v3/devices/eeg/supported"),
+        ("get", "/api/v3/devices/ble/scan"),
+        ("get", "/api/v3/devices/data/current"),
+        ("get", "/api/v3/devices/data/eeg"),
+        ("get", "/api/v3/devices/data/hrv"),
+        ("get", "/api/v3/devices/data/heart-rate"),
+        ("post", "/api/v3/devices/calibrate"),
+        ("get", "/api/v3/devices/libraries/status"),
+        ("get", "/api/v3/devices/serial-ports"),
+    ]
+
+    @pytest.mark.parametrize(("method", "path"), ANON_ROUTES)
+    def test_anonymous_is_401(self, app_client: TestClient, method: str, path: str) -> None:
+        kwargs = {"json": {}} if method == "post" else {}
+        assert app_client.request(method.upper(), path, **kwargs).status_code == 401
+
+    @pytest.mark.parametrize(("method", "path"), ANON_ROUTES)
+    def test_authenticated_is_200(self, app_client: TestClient, method: str, path: str) -> None:
+        kwargs = {"json": {}} if method == "post" else {}
+        r = app_client.request(method.upper(), path, headers=_auth(app_client, _ALICE), **kwargs)
+        assert r.status_code == 200
+
+
+# ===========================================================================
 # Native REST /api/v1/devices/*
 # ===========================================================================
 
