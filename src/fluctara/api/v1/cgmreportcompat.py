@@ -237,7 +237,7 @@ def generate_report_from_data(
 
 
 @cgm_report_router.get("/status")
-def cgm_report_status() -> dict[str, Any]:
+def cgm_report_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "status": "operational",
         "pdf_available": False,

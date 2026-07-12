@@ -45,6 +45,12 @@ class TestStatus:
         assert "html" in body["supported_formats"]
         assert "json" in body["supported_formats"]
 
+    def test_status_requires_identity(self) -> None:
+        # The status route was reachable without a token while the sibling
+        # generate routes gated; a token-less client is now refused with 401.
+        anon = TestClient(create_app())
+        assert anon.get("/api/v2/cgm-report/status").status_code == 401
+
 
 class TestGenerateDemo:
     def test_generate_html_default(self, client: TestClient) -> None:
