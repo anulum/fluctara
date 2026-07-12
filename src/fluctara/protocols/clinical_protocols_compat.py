@@ -169,6 +169,17 @@ class GenusConsistencyTracker:
         modality: str = "audiovisual",
         date_value: str | None = None,
     ) -> GenusSessionRecord:
+        if date_value is not None:
+            # Validate the ISO date BEFORE the record is stored: an unvalidated
+            # bad date would be persisted and then poison every later read that
+            # parses it (get_streak / get_efficacy_metrics call date.fromisoformat),
+            # turning one bad request into a permanent 500 on the metrics routes.
+            try:
+                date.fromisoformat(date_value)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid session date '{date_value}': expected ISO format YYYY-MM-DD"
+                ) from exc
         session_date = date_value or _today_str()
         timestamp = _now().isoformat()
         record = GenusSessionRecord(

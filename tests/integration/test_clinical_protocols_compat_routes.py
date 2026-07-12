@@ -143,3 +143,23 @@ def test_genus_consistency_routes_track_streaks_metrics_and_recommendations(clie
     assert "build_streak" in rec_types
     assert "try_audiovisual" in rec_types
     assert "increase_duration" not in rec_types
+
+
+def test_record_session_rejects_bad_date_without_poisoning(client):
+    # A non-ISO date must be rejected at record time (400) and must NOT be stored;
+    # otherwise it would poison every later metrics read (which parses the stored
+    # date with date.fromisoformat) into a permanent 500.
+    bad = client.post(
+        "/api/v3/clinical-protocols/genus/record-session",
+        json={
+            "session_id": "bad-date-session",
+            "duration_minutes": 60,
+            "completed": True,
+            "modality": "audio_only",
+            "date": "not-a-date",
+        },
+    )
+    assert bad.status_code == 400
+    # A subsequent metrics read still succeeds — the bad record was never stored.
+    consistency = client.get("/api/v3/clinical-protocols/genus/consistency/whoever")
+    assert consistency.status_code == 200
