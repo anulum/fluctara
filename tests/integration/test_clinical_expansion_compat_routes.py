@@ -111,3 +111,13 @@ def test_clinical_expansion_routes_support_addiction_and_generic_session(client,
     assert generic.headers["content-type"] == "audio/wav"
     assert "filename=sensory_regulation.wav" in generic.headers["content-disposition"]
     assert len(generic.content) > 44
+
+
+def test_clinical_session_rejects_null_param(client):
+    # params is free-form; a null value fed to float() inside the service raises
+    # TypeError, which must surface as a 400 rather than an unhandled 500.
+    r = client.post(
+        "/api/v3/clinical-expansion/session",
+        json={"clinical_type": "pain_management", "params": {"duration_minutes": None}},
+    )
+    assert r.status_code == 400

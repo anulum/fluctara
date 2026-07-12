@@ -219,6 +219,9 @@ def generate_clinical_session(
             request.clinical_type,
             request.params,
         )
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
+        # params is free-form; a null/non-numeric value fed to a float()/int()
+        # coercion in the service (e.g. duration_minutes, intensity) raises
+        # TypeError/ValueError — a client error, not a 500.
         raise _bad_request(exc) from exc
     return _wav_response(wav_bytes, f"{request.clinical_type}.wav")
