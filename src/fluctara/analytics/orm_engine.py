@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from fluctara.analytics.engine import Goal, SessionRecord
+from fluctara.analytics.engine import Goal, Insight, SessionRecord
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -34,7 +35,64 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
     def record_session(self, rec: SessionRecord) -> dict[str, Any]:
         data = asdict(rec)
         self._store("session", rec.session_id, data, user_id=rec.user_id)
+        self._generate_insights(rec)
         return {"recorded": True, "session_id": rec.session_id}
+
+    def _generate_insights(self, rec: SessionRecord) -> None:
+        """Derive and PERSIST the insights the in-memory twin generates.
+
+        Mirrors ``AnalyticsEngine._generate_insights``: a milestone insight
+        at 5/10/25/50/100 recorded sessions, and a completion-drop warning
+        when the three most recent sessions are all incomplete. Without this
+        the ORM-wired production routes never had any insight to serve —
+        ``GET /insights`` was always empty and the dismiss success branch was
+        dead (round-3 finding, api/v1/analytics.py:212).
+        """
+        count = self._count_entities("session", user_id=rec.user_id)
+        if count in (5, 10, 25, 50, 100):
+            self._store_insight(
+                rec.user_id,
+                insight_type="milestone",
+                title=f"{count} Sessions Milestone",
+                description=f"You've completed {count} sessions!",
+                action_items=["Keep your streak going"],
+            )
+        if count >= 3:
+            # _list_entities orders newest-first on the DB path but
+            # insertion-order in the in-memory fallback — sort on the
+            # server-stamped started_at so "most recent three" is
+            # deterministic on both paths.
+            sessions = self._list_entities("session", user_id=rec.user_id, limit=1000)
+            recent = sorted(sessions, key=lambda s: s.get("started_at") or "", reverse=True)[:3]
+            if all(not s.get("completed") for s in recent):
+                self._store_insight(
+                    rec.user_id,
+                    insight_type="warning",
+                    title="Completion dropping",
+                    description="Last 3 sessions incomplete. Try shorter protocols.",
+                    action_items=["Try a 10-minute session", "Reduce distractions"],
+                )
+
+    def _store_insight(
+        self,
+        user_id: str,
+        *,
+        insight_type: str,
+        title: str,
+        description: str,
+        action_items: list[str],
+    ) -> None:
+        insight = Insight(
+            insight_id=uuid.uuid4().hex[:12],
+            user_id=user_id,
+            insight_type=insight_type,
+            title=title,
+            description=description,
+            priority="high",
+            action_items=action_items,
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        self._store("insight", insight.insight_id, asdict(insight), user_id=user_id)
 
     def get_sessions(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         return self._list_entities("session", user_id=user_id, limit=limit)
@@ -113,7 +171,9 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
     def update_goal(
         self, user_id: str, goal_id: str, current_value: float
     ) -> dict[str, Any] | None:
-        goal = self._load("goal", goal_id)
+        # Owner-scoped: a foreign or unknown goal_id is indistinguishable
+        # (None -> 404 at the route), never a cross-account write.
+        goal = self._load_owned("goal", goal_id, user_id)
         if not goal:
             return None
         goal["current_value"] = current_value
@@ -125,4 +185,6 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
         return self._list_entities("insight", user_id=user_id, limit=limit)
 
     def dismiss_insight(self, user_id: str, insight_id: str) -> bool:
-        return self._delete("insight", insight_id)
+        # Owner-scoped: dismissing a foreign insight id returns False (404),
+        # identical to a nonexistent one.
+        return self._delete_owned("insight", insight_id, user_id)

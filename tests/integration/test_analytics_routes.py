@@ -9,7 +9,12 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
+
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET
 
 
 def test_record_session(client: TestClient) -> None:
@@ -136,7 +141,57 @@ def test_update_unknown_goal_is_404(client: TestClient) -> None:
 
 
 def test_dismiss_unknown_insight_is_404(client: TestClient) -> None:
-    # The ORM analytics surface never persists an insight (no route creates one),
-    # so the only reachable dismiss outcome through the real surface is 404.
     r = client.post("/api/v1/analytics/insights/does-not-exist/dismiss")
     assert r.status_code == 404
+
+
+def _as(client: TestClient, user_id: str) -> TestClient:
+    c = TestClient(client.app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+def test_insights_generate_and_dismiss_through_the_route(client: TestClient) -> None:
+    # End-to-end life of an insight: five recorded sessions trigger the
+    # milestone insight in the ORM engine, the caller lists it, a FOREIGN
+    # caller cannot dismiss it (404, indistinguishable from nonexistent),
+    # the owner dismisses it (the previously-dead success branch,
+    # api/v1/analytics.py:212), and a repeat dismiss is 404.
+    # uuid-fresh user: the ORM store persists across runs.
+    owner = _as(client, f"insight_owner_{uuid4().hex[:8]}")
+    for _ in range(5):
+        r = owner.post(
+            "/api/v1/analytics/sessions/record",
+            json={"protocol_type": "instant_calm", "duration_seconds": 600},
+        )
+        assert r.status_code == 200
+
+    insights = owner.get("/api/v1/analytics/insights").json()["insights"]
+    assert len(insights) == 1
+    assert insights[0]["title"] == "5 Sessions Milestone"
+    insight_id = insights[0]["insight_id"]
+
+    intruder = _as(client, f"intruder_{uuid4().hex[:8]}")
+    assert intruder.post(f"/api/v1/analytics/insights/{insight_id}/dismiss").status_code == 404
+    assert len(owner.get("/api/v1/analytics/insights").json()["insights"]) == 1
+
+    r = owner.post(f"/api/v1/analytics/insights/{insight_id}/dismiss")
+    assert r.status_code == 200
+    assert r.json() == {"dismissed": True}
+    assert owner.get("/api/v1/analytics/insights").json()["insights"] == []
+    assert owner.post(f"/api/v1/analytics/insights/{insight_id}/dismiss").status_code == 404
+
+
+def test_update_foreign_goal_is_404(client: TestClient) -> None:
+    owner = _as(client, f"goal_owner_{uuid4().hex[:8]}")
+    goal = owner.post(
+        "/api/v1/analytics/goals",
+        json={"goal_type": "focus", "target_value": 10.0},
+    ).json()
+
+    intruder = _as(client, f"intruder_{uuid4().hex[:8]}")
+    r = intruder.patch(f"/api/v1/analytics/goals/{goal['goal_id']}", params={"current": 9.0})
+    assert r.status_code == 404
+    # the owner's goal is untouched
+    goals = owner.get("/api/v1/analytics/goals").json()["goals"]
+    assert goals[0]["current_value"] == 0.0

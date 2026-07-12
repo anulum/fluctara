@@ -208,3 +208,84 @@ def test_analytics_dismiss_insight_nonexistent():
     eng = ORMAnalyticsEngine(db=db)
     assert eng.dismiss_insight("u1", "no-such-insight") is False
     db.close()
+
+
+def _record_at(
+    eng: ORMAnalyticsEngine,
+    session_id: str,
+    started_at: str,
+    *,
+    completed: bool = True,
+    user_id: str = "u1",
+) -> None:
+    eng.record_session(
+        SessionRecord(
+            session_id=session_id,
+            user_id=user_id,
+            protocol_type="focus",
+            started_at=started_at,
+            duration_seconds=600,
+            completed=completed,
+        )
+    )
+
+
+def test_analytics_milestone_insight_persisted_at_five_sessions():
+    # The ORM twin must GENERATE insights like the in-memory engine — before
+    # this, production (ORM-wired) never had an insight to serve and the
+    # route's dismiss success branch was dead (api/v1/analytics.py:212).
+    db = _db()
+    eng = ORMAnalyticsEngine(db=db)
+    for i in range(5):
+        _record_at(eng, f"s{i}", f"2026-03-25T10:0{i}:00Z")
+    insights = eng.get_insights("u1")
+    assert len(insights) == 1
+    milestone = insights[0]
+    assert milestone["insight_type"] == "milestone"
+    assert milestone["title"] == "5 Sessions Milestone"
+    assert milestone["priority"] == "high"
+    assert milestone["dismissed"] is False
+    # a sixth session is not a milestone count — nothing new
+    _record_at(eng, "s5", "2026-03-25T10:05:00Z")
+    assert len(eng.get_insights("u1")) == 1
+    db.close()
+
+
+def test_analytics_completion_warning_when_three_most_recent_incomplete():
+    db = _db()
+    eng = ORMAnalyticsEngine(db=db)
+    for i in range(3):
+        _record_at(eng, f"s{i}", f"2026-03-25T10:0{i}:00Z", completed=False)
+    warnings = [i for i in eng.get_insights("u1") if i["insight_type"] == "warning"]
+    assert len(warnings) == 1
+    assert warnings[0]["title"] == "Completion dropping"
+    # a completed session becomes the most recent — no second warning
+    _record_at(eng, "s3", "2026-03-25T10:03:00Z", completed=True)
+    warnings = [i for i in eng.get_insights("u1") if i["insight_type"] == "warning"]
+    assert len(warnings) == 1
+    db.close()
+
+
+def test_analytics_dismiss_insight_owner_scoped():
+    db = _db()
+    eng = ORMAnalyticsEngine(db=db)
+    for i in range(5):
+        _record_at(eng, f"s{i}", f"2026-03-25T10:0{i}:00Z")
+    insight_id = eng.get_insights("u1")[0]["insight_id"]
+    # a foreign caller cannot dismiss (indistinguishable from nonexistent)
+    assert eng.dismiss_insight("intruder", insight_id) is False
+    assert len(eng.get_insights("u1")) == 1
+    # the owner can
+    assert eng.dismiss_insight("u1", insight_id) is True
+    assert eng.get_insights("u1") == []
+    db.close()
+
+
+def test_analytics_update_goal_foreign_user_is_none():
+    db = _db()
+    eng = ORMAnalyticsEngine(db=db)
+    goal = eng.create_goal("u1", "focus", 10.0)
+    # a foreign caller's update is None (404 at the route), not a write
+    assert eng.update_goal("intruder", goal["goal_id"], 9.0) is None
+    assert eng.get_goals("u1")[0]["current_value"] == 0.0
+    db.close()
