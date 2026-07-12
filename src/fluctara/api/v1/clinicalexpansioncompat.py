@@ -12,10 +12,11 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.expansion.clinical_expansion_compat import (
     ClinicalExpansionCompatService,
     get_clinical_expansion_compat_service,
@@ -89,12 +90,15 @@ def _bad_request(exc: Exception) -> HTTPException:
 
 
 @router.get("/status")
-def clinical_expansion_status() -> dict[str, Any]:
+def clinical_expansion_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"available": True, "status": _service().get_status()}
 
 
 @router.post("/pain-management")
-def generate_pain_management(request: PainManagementRequest) -> StreamingResponse:
+def generate_pain_management(
+    request: PainManagementRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     try:
         wav_bytes = _service().generate_pain_management_wav(
             request.duration_minutes,
@@ -111,6 +115,7 @@ def generate_pain_management(request: PainManagementRequest) -> StreamingRespons
 @router.post("/endorphin-release")
 def generate_endorphin_release(
     duration_minutes: float = Query(20, ge=10, le=45),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_endorphin_release_wav(duration_minutes)
     filename = f"endorphin_release_{duration_minutes}min.wav"
@@ -118,7 +123,10 @@ def generate_endorphin_release(
 
 
 @router.post("/psychedelic-session")
-def generate_psychedelic_session(request: PsychedelicSessionRequest) -> StreamingResponse:
+def generate_psychedelic_session(
+    request: PsychedelicSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     try:
         wav_bytes = _service().generate_psychedelic_session_wav(
             request.substance,
@@ -135,6 +143,7 @@ def generate_psychedelic_session(request: PsychedelicSessionRequest) -> Streamin
 @router.post("/psychedelic-integration")
 def generate_psychedelic_integration(
     duration_minutes: float = Query(30, ge=15, le=60),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_psychedelic_integration_wav(duration_minutes)
     filename = f"integration_{duration_minutes}min.wav"
@@ -142,7 +151,10 @@ def generate_psychedelic_integration(
 
 
 @router.post("/addiction-support")
-def generate_addiction_support(request: AddictionSupportRequest) -> StreamingResponse:
+def generate_addiction_support(
+    request: AddictionSupportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     try:
         wav_bytes = _service().generate_addiction_support_wav(
             request.duration_minutes,
@@ -156,7 +168,10 @@ def generate_addiction_support(request: AddictionSupportRequest) -> StreamingRes
 
 
 @router.post("/ptsd-support")
-def generate_ptsd_support(request: PTSDSupportRequest) -> StreamingResponse:
+def generate_ptsd_support(
+    request: PTSDSupportRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     protocol = "grounding" if request.protocol != "vagal_toning" else request.protocol
     wav_bytes = _service().generate_ptsd_support_wav(
         request.duration_minutes,
@@ -171,6 +186,7 @@ def generate_ptsd_support(request: PTSDSupportRequest) -> StreamingResponse:
 def generate_autism_sensory_support(
     state: str = Query("overstimulated"),
     duration_minutes: float = Query(15, ge=5, le=30),
+    user_id: str = Depends(get_current_user_id),
 ) -> StreamingResponse:
     wav_bytes = _service().generate_autism_sensory_wav(state, duration_minutes)
     filename = f"sensory_{state}_{duration_minutes}min.wav"
@@ -178,7 +194,10 @@ def generate_autism_sensory_support(
 
 
 @router.post("/parkinson-gait")
-def generate_parkinson_gait(request: GaitEntrainmentRequest) -> StreamingResponse:
+def generate_parkinson_gait(
+    request: GaitEntrainmentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     wav_bytes = _service().generate_parkinson_gait_wav(
         request.duration_minutes,
         request.target_cadence,
@@ -191,7 +210,10 @@ def generate_parkinson_gait(request: GaitEntrainmentRequest) -> StreamingRespons
 
 
 @router.post("/session")
-def generate_clinical_session(request: ClinicalSessionRequest) -> StreamingResponse:
+def generate_clinical_session(
+    request: ClinicalSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> StreamingResponse:
     try:
         wav_bytes = _service().generate_clinical_session_wav(
             request.clinical_type,
