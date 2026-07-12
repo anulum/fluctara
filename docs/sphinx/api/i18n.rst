@@ -227,4 +227,4 @@ WCAG Compliance Levels
 
 The engine supports audit targets at WCAG A, AA, and AAA levels. The
 accessibility profile system tracks per-user preferences for color blind
-mode, contrast mode, font scaling, and screen reader optimization.
+mode, contrast mode, font scaling, and screen reader optimisation.

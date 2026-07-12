@@ -8,7 +8,7 @@ The protocols API generates clinically referenced audio stimulation and
 manages protocol sessions. It covers eight protocol types: gamma
 entrainment (40 Hz), vagus nerve stimulation (SSP-inspired), HRV
 biofeedback breathing guides, tinnitus therapy (notched music, residual
-inhibition), individual alpha frequency (IAF) personalization,
+inhibition), individual alpha frequency (IAF) personalisation,
 theta-gamma coupling, autonomic nervous system (ANS) protocol selection,
 and breath pacing.
 

@@ -19,7 +19,7 @@
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-06-30)._
 
-Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalized binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 2,075 versioned REST operations and 25 real-time WebSocket endpoints.
+Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalised binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 2,075 versioned REST operations and 25 real-time WebSocket endpoints.
 
 ## Feature Highlights
 
@@ -35,7 +35,7 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **API Surface** | 175 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 37 SQLAlchemy-backed engines, Alembic migrations, repository pattern |
 | **Test Coverage** | 9,474 tests (8,929 Python + 545 Rust), 90% coverage gate in CI |
-| **Unprecedented (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
+| **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
 

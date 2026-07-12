@@ -93,7 +93,7 @@ HRV–Geomagnetic Correlation
 
 The ``HRVGeomagCorrelator`` discovers statistical relationships between
 a user's heart rate variability (HRV) metrics and concurrent geomagnetic
-conditions. This enables personalized session scheduling based on each
+conditions. This enables personalised session scheduling based on each
 user's individual sensitivity to space weather.
 
 Data Collection
@@ -142,7 +142,7 @@ The correlator accumulates two data streams:
      - Schumann resonance fundamental frequency.
    * - ``cosmic_ray_flux``
      - float
-     - Normalized cosmic ray flux (0–1).
+     - Normalised cosmic ray flux (0–1).
    * - ``timestamp``
      - float
      - Unix epoch timestamp.
@@ -171,7 +171,7 @@ Calling ``analyze(user_id)`` performs:
 4. **Confidence** — based on sample count: ``low`` (< 10), ``moderate``
    (10–29), ``high`` (≥ 30).
 
-5. **Recommendations** — personalized session scheduling advice:
+5. **Recommendations** — personalised session scheduling advice:
 
    - Negative RMSSD–Kp correlation → schedule during quiet periods (Kp < 3)
    - Elevated mean Kp (≥ 5) → grounding protocols recommended
@@ -193,7 +193,7 @@ Usage
    correlator.add_hrv("user_abc", HRVSample(rmssd=42.0, sdnn=55.0, lf_hf_ratio=1.3, timestamp=t))
    correlator.add_geomag(GeomagSample(kp=2.5, schumann_hz=7.83, cosmic_ray_flux=0.75, timestamp=t))
 
-   # Analyze when sufficient data is available (≥3 aligned pairs)
+   # Analyse when sufficient data is available (≥3 aligned pairs)
    report = correlator.analyze("user_abc")
    if report:
        for corr in report.correlations:
@@ -222,7 +222,7 @@ HRVGeomagReport Fields
      - Five ``CorrelationResult`` objects (see above)
    * - ``recommendations``
      - list[str]
-     - Personalized session scheduling recommendations
+     - Personalised session scheduling recommendations
    * - ``mean_rmssd``
      - float
      - Mean RMSSD across the analysis window (ms)

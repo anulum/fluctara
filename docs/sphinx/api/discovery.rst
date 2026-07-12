@@ -1,7 +1,7 @@
 Discovery API
 =============
 
-Unprecedented intelligence endpoints — cross-domain correlation
+Cross-domain intelligence endpoints — cross-domain correlation
 analysis, session readiness, dose-response modelling, washout tracking,
 reproducibility, polyvagal classification.
 

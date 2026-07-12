@@ -105,7 +105,7 @@ Supported ``level`` values:
    :widths: 25 75
 
    * - Level
-     - Behavior
+     - Behaviour
    * - ``pseudonymized``
      - Replace direct identifiers (name, email, user_id) with
        deterministic pseudonyms. Data remains linkable via a

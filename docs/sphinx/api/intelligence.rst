@@ -1,8 +1,8 @@
-Intelligence, Advanced AI, Personalization & Predictive Health
+Intelligence, Advanced AI, Personalisation & Predictive Health
 ===============================================================
 
 Four API groups covering protocol intelligence, AI-driven coaching,
-user personalization, and predictive health analytics.
+user personalisation, and predictive health analytics.
 
 ``/api/v1/intelligence`` — Protocol Intelligence
 ---------------------------------------------------
@@ -10,7 +10,7 @@ user personalization, and predictive health analytics.
 **Module:** ``src/fluctara/api/v1/intelligence.py``
 **Prefix:** ``/api/v1/intelligence``
 
-Protocol recommendations, session insights, Bayesian optimization,
+Protocol recommendations, session insights, Bayesian optimisation,
 effectiveness scoring, and continuous biometric monitoring. Combines
 the ``ProtocolRecommender``, ``ProtocolOptimizer``, effectiveness
 scorer, and ``ContinuousMonitor``.
@@ -42,7 +42,7 @@ REST Endpoints
    * - POST
      - ``/optimize``
      - ``OptimizeRequest``
-     - Run Bayesian optimization to find optimal protocol parameters for
+     - Run Bayesian optimisation to find optimal protocol parameters for
        a user and goal. ``goal`` values include
        ``"maximize_entrainment"``, ``"minimize_stress"``,
        ``"optimize_sleep"``. Returns optimized parameter set with
@@ -57,7 +57,7 @@ REST Endpoints
    * - POST
      - ``/optimize/outcome``
      - ``OutcomeRequest``
-     - Record an optimization outcome for reinforcement learning. Provide
+     - Record an optimisation outcome for reinforcement learning. Provide
        the ``params`` used, the ``reward`` achieved (>= 0), and optional
        ``biometric_state``. Trains the optimizer's surrogate model.
    * - POST
@@ -532,7 +532,7 @@ Source Files
      - ``src/fluctara/api/v1/intelligence.py``
    * - Protocol recommender
      - ``src/fluctara/intelligence/recommender.py``
-   * - Protocol optimizer
+   * - Protocol optimiser
      - ``src/fluctara/intelligence/optimizer.py``
    * - Effectiveness scorer
      - ``src/fluctara/intelligence/effectiveness.py``
@@ -544,9 +544,9 @@ Source Files
      - ``src/fluctara/advancedai/engine.py``
    * - Advanced AI ORM engine
      - ``src/fluctara/advancedai/orm_engine.py``
-   * - Personalization routes
+   * - Personalisation routes
      - ``src/fluctara/api/v1/personalization.py``
-   * - Personalization engine
+   * - Personalisation engine
      - ``src/fluctara/personalization/engine.py``
    * - Questionnaire manager
      - ``src/fluctara/personalization/questionnaire.py``

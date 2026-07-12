@@ -427,7 +427,7 @@ UPDE snapshot data
 Real-time SSGF (Symmetry-Selected Geometry Flow) evolution streaming.
 The client initializes an SSGF bridge with geometry parameters, then
 steps the simulation and receives step logs with Ricci curvature,
-geodesic data, and PGBO (Physics-Guided Bayesian Optimization) updates.
+geodesic data, and PGBO (Physics-Guided Bayesian Optimisation) updates.
 
 For the theory behind SSGF, see :doc:`../theory/ssgf`.
 
@@ -654,7 +654,7 @@ is broadcast to remaining room members.
 /ws/cymatics
 ------------
 
-Streams cymatics visualization data — Chladni plate patterns, Faraday
+Streams cymatics visualisation data — Chladni plate patterns, Faraday
 waves, Lissajous curves, oscilloscope waveforms, and frequency spectra.
 The ``CymaticsEngine`` generates high-resolution pattern data using
 NumPy, with optional Rust acceleration for Chladni/Faraday calculations.

@@ -3,7 +3,7 @@ Fluctara Documentation
 
 **Consciousness-grade audio entrainment engine with SCPN physics.**
 
-Fluctara generates personalized binaural and isochronic audio protocols
+Fluctara generates personalised binaural and isochronic audio protocols
 driven by a 16-layer coupled oscillator model (SCPN), real-time biometric
 feedback, and clinically referenced protocols. The compute core is Rust;
 the API layer is Python/FastAPI.
