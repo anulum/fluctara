@@ -9,8 +9,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -95,6 +96,106 @@ def test_record_and_charts_use_token_not_body(client: Any) -> None:
     )
     assert mine.status_code == 200
     assert sum(mine.json()["datasets"][0]["data"]) >= 1
+
+
+def test_chart_time_ranges_include_fresh_sessions(client: Any) -> None:
+    # The record route stamps started_at server-side (analytics.py), so route
+    # tests cannot plant old timestamps — every window must therefore contain
+    # both fresh sessions (a window that excluded "now" would return 0). The
+    # old-session EXCLUSION arc is pinned by the direct helper test below with
+    # a 40-day-old timestamp.
+    # fresh user each run: the ORM store persists across runs
+    user = _as(client, f"range_user_{uuid4().hex[:8]}")
+    for _ in range(2):
+        user.post(
+            "/api/v1/analytics/sessions/record",
+            json={"protocol_type": "instant_calm", "duration_seconds": 600},
+        )
+    for time_range in ("today", "week", "month"):
+        resp = user.post(
+            "/api/v1/analytics/charts",
+            json={"metric": "session_count", "time_range": time_range},
+        )
+        assert resp.status_code == 200
+        assert sum(resp.json()["datasets"][0]["data"]) == 2, time_range
+
+
+def test_chart_duration_and_completion_metrics(client: Any) -> None:
+    # Two same-day sessions (600s completed, 1200s not) pin each metric branch.
+    # fresh user each run: the ORM store persists across runs
+    user = _as(client, f"metric_user_{uuid4().hex[:8]}")
+    day = datetime.now(UTC).isoformat()
+    for duration, completed in ((600, True), (1200, False)):
+        user.post(
+            "/api/v1/analytics/sessions/record",
+            json={
+                "protocol_type": "instant_calm",
+                "duration_seconds": duration,
+                "completed": completed,
+                "started_at": day,
+            },
+        )
+    expected = {"total_duration": 30.0, "avg_duration": 15.0, "completion_rate": 0.5}
+    for metric, value in expected.items():
+        resp = user.post(
+            "/api/v1/analytics/charts",
+            json={"metric": metric, "time_range": "all"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["datasets"][0]["data"] == [value]
+
+
+def test_filter_and_bucket_helpers_skip_malformed_timestamps() -> None:
+    # Arcs unreachable through the route: non-string / unparsable / naive
+    # started_at in the filter, and datetime-instance / missing / unparsable
+    # started_at plus the defensive unknown-metric 0.0 in the bucketer
+    # (pydantic's pattern blocks unknown metrics at the route).
+    from fluctara.api.v1 import analyticscharts as mod
+
+    now = datetime.now(UTC)
+    naive_recent = now.replace(tzinfo=None).isoformat()
+    sessions = [
+        {"started_at": None},  # non-string -> skipped
+        {"started_at": "not-a-date"},  # ValueError -> skipped
+        {"started_at": naive_recent},  # naive -> treated as UTC, kept
+        {"started_at": (now - timedelta(days=40)).isoformat()},  # too old -> dropped
+    ]
+    kept = mod._filter_sessions(sessions, "week")
+    assert kept == [{"started_at": naive_recent}]
+
+    chart = mod._chart_from_sessions(
+        [
+            {"started_at": now, "duration_seconds": 60},  # datetime instance
+            {"started_at": "not-a-date"},  # ValueError -> skipped
+            {"started_at": None},  # missing -> skipped
+        ],
+        metric="mystery_metric",
+        chart_type="line",
+        time_range="all",
+    )
+    assert chart["labels"] == [now.date().isoformat()]
+    assert chart["datasets"][0]["data"] == [0.0]  # defensive unknown-metric arm
+
+
+def test_alias_insights_and_export(client: Any) -> None:
+    user = _as(client, f"alias_user_{uuid4().hex[:8]}")
+    user.post(
+        "/api/v1/analytics/sessions/record",
+        json={"protocol_type": "instant_calm", "duration_seconds": 600},
+    )
+    insights = user.get("/api/v1/analytics/users/anyone/insights", params={"limit": 5})
+    assert insights.status_code == 200
+    body = insights.json()
+    assert body["user_id"].startswith("alias_user_")
+    assert body["count"] == len(body["insights"])
+
+    export = user.get("/api/v1/analytics/users/anyone/export", params={"format": "json"})
+    assert export.status_code == 200
+    body = export.json()
+    assert body["user_id"].startswith("alias_user_")
+    assert body["format"] == "json"
+    assert {"metrics", "sessions", "goals", "insights"} <= set(body)
+    assert len(body["sessions"]) >= 1
 
 
 def test_user_alias_path_id_is_ignored(client: Any) -> None:
