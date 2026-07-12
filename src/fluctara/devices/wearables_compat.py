@@ -549,17 +549,15 @@ class WearablesCompatibilityService:
         record.simulated = False
         record.auth_state = "authenticated"
         record.connected_at = _now()
+        # The OAuth tokens are held server-side (record.client.credentials) and used
+        # on the caller's behalf; they are never returned in the response. The caller
+        # gets the connection outcome and non-secret session metadata only.
         return {
             "status": "authenticated",
             "provider": provider,
             "user_id": user_id,
-            "credentials": {
-                "access_token": record.client.credentials.access_token,
-                "refresh_token": record.client.credentials.refresh_token,
-                "expires_at": record.client.credentials.expires_at,
-                "redirect_uri": redirect_uri,
-                "state": state,
-            },
+            "scopes": record.client.credentials.scopes,
+            "expires_at": record.client.credentials.expires_at,
         }
 
     def wearable_connection_status(self, user_id: str) -> dict[str, Any]:
@@ -769,17 +767,14 @@ class WearablesCompatibilityService:
             auth_state="authenticated",
         )
         self._huawei[user_id] = record
+        # OAuth tokens are held server-side (client.credentials) and never returned;
+        # the caller gets the connection outcome and non-secret session metadata only.
         return {
             "status": "authenticated",
             "provider": "huawei",
             "user_id": user_id,
-            "credentials": {
-                "access_token": client.credentials.access_token,
-                "refresh_token": client.credentials.refresh_token,
-                "expires_at": client.credentials.expires_at,
-                "redirect_uri": redirect_uri,
-                "state": state,
-            },
+            "scopes": client.credentials.scopes,
+            "expires_at": client.credentials.expires_at,
         }
 
     def huawei_heart_rate(self, user_id: str, days_back: int) -> dict[str, Any]:

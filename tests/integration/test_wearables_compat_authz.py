@@ -30,6 +30,8 @@ owner's own access is unaffected.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlparse
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,6 +95,56 @@ class TestStatusRoutesRequireIdentity:
     def test_authenticated_status_is_200(self, owner: TestClient, route: str) -> None:
         # The gate does not disturb an authenticated caller's own read.
         assert owner.get(route).status_code == 200
+
+
+# -----------------------------------------------------------------------------
+# OAuth callbacks must not echo the raw access / refresh tokens
+# -----------------------------------------------------------------------------
+
+
+class TestOAuthCallbackNoCredentialLeak:
+    """Completing a wearable / Huawei OAuth callback stored the tokens server-side
+    but also returned `access_token`, `refresh_token` and `expires_at` in the
+    response body. The tokens are the server's to hold and use on the caller's
+    behalf; the callback now returns only the connection outcome and non-secret
+    session metadata (scopes, expiry)."""
+
+    def test_wearable_callback_does_not_leak_tokens(self, owner: TestClient) -> None:
+        auth_url = owner.get(
+            "/api/v2/wearables/auth-url",
+            params={"provider": "garmin", "redirect_uri": "https://example.com/cb"},
+        ).json()["auth_url"]
+        state = parse_qs(urlparse(auth_url).query)["state"][0]
+        r = owner.post(
+            "/api/v2/wearables/auth/callback",
+            json={
+                "provider": "garmin",
+                "code": "abc12345",
+                "redirect_uri": "https://example.com/cb",
+                "state": state,
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "authenticated"
+        assert "credentials" not in body
+        assert "access_token" not in r.text
+        assert "refresh_token" not in r.text
+        # Non-secret session metadata is still surfaced.
+        assert "scopes" in body
+
+    def test_huawei_callback_does_not_leak_tokens(self, owner: TestClient) -> None:
+        r = owner.post(
+            "/api/v2/huawei/auth/callback",
+            json={"code": "hwcode12", "redirect_uri": "https://example.com/cb", "state": "s1"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["status"] == "authenticated"
+        assert "credentials" not in body
+        assert "access_token" not in r.text
+        assert "refresh_token" not in r.text
+        assert "scopes" in body
 
 
 # -----------------------------------------------------------------------------
