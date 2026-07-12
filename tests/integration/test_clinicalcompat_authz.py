@@ -333,3 +333,48 @@ class TestOwnerAccessUnaffected:
             json={"study_id": sid, "jurisdiction": "US"},
         )
         assert r.status_code == 200
+
+
+# -----------------------------------------------------------------------------
+# The stateless calculator / catalogue routes require identity
+# -----------------------------------------------------------------------------
+
+
+class TestCalculatorRoutesRequireIdentity:
+    """The instrument catalogue/scorer, the statistics calculators and the
+    randomisation-method reference answered any caller. Each now takes
+    `Depends(get_current_user_id)`; an anonymous call with an otherwise-valid body
+    is refused 401 (the authenticated 200 paths are covered by the routes suite)."""
+
+    ANON_CASES = [
+        ("get", "/api/v3/clinical/instruments", None),
+        ("get", "/api/v3/clinical/instruments/PHQ-9", None),
+        ("post", "/api/v3/clinical/instruments/PHQ-9/score", [1, 2, 3]),
+        (
+            "post",
+            "/api/v3/clinical/statistics/effect-size",
+            {"treatment_scores": [1.0, 2.0], "control_scores": [3.0, 4.0]},
+        ),
+        (
+            "post",
+            "/api/v3/clinical/statistics/t-test",
+            {"group1": [1.0, 2.0], "group2": [3.0, 4.0]},
+        ),
+        (
+            "post",
+            "/api/v3/clinical/statistics/responder-rate",
+            {"baseline_scores": [10.0], "endpoint_scores": [5.0], "mcid": 2.0},
+        ),
+        ("post", "/api/v3/clinical/statistics/sample-size", {"effect_size": 0.5}),
+        ("get", "/api/v3/clinical/randomization/methods", None),
+    ]
+
+    @pytest.fixture
+    def anon(self) -> TestClient:
+        # Explicitly token-less — the `_as()`/owner/attacker clients all carry a token.
+        return TestClient(create_app())
+
+    @pytest.mark.parametrize(("method", "path", "body"), ANON_CASES)
+    def test_anonymous_is_401(self, anon: TestClient, method: str, path: str, body: object) -> None:
+        kwargs = {"json": body} if body is not None else {}
+        assert anon.request(method.upper(), path, **kwargs).status_code == 401

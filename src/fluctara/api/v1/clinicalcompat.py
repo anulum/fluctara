@@ -491,7 +491,10 @@ def record_assessment(
 
 
 @router.get("/instruments")
-def list_instruments(domain: str | None = Query(None)) -> dict[str, Any]:
+def list_instruments(
+    domain: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     instruments = list(_INSTRUMENTS.values())
     if domain is not None:
         instruments = [i for i in instruments if i["domain"] == domain]
@@ -499,7 +502,10 @@ def list_instruments(domain: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.get("/instruments/{instrument_id}")
-def get_instrument(instrument_id: str) -> dict[str, Any]:
+def get_instrument(
+    instrument_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     instrument = _INSTRUMENTS.get(instrument_id)
     if instrument is None:
         raise HTTPException(404, "Instrument not found")
@@ -507,7 +513,11 @@ def get_instrument(instrument_id: str) -> dict[str, Any]:
 
 
 @router.post("/instruments/{instrument_id}/score")
-def score_instrument(instrument_id: str, responses: list[int] = Body(...)) -> dict[str, Any]:
+def score_instrument(
+    instrument_id: str,
+    responses: list[int] = Body(...),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     instrument = _INSTRUMENTS.get(instrument_id)
     if instrument is None:
         raise HTTPException(400, "Unknown instrument")
@@ -677,7 +687,10 @@ def get_audit_trail(
 
 
 @router.post("/statistics/effect-size")
-def calculate_effect_size(request: StatisticalAnalysisRequest) -> dict[str, Any]:
+def calculate_effect_size(
+    request: StatisticalAnalysisRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _cohens_d(request.treatment_scores, request.control_scores)
 
 
@@ -686,6 +699,7 @@ def perform_t_test(
     group1: list[float] = Body(..., min_length=2),
     group2: list[float] = Body(..., min_length=2),
     paired: bool = Body(False),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     if paired:
         return _paired_t_test(group1, group2)
@@ -698,6 +712,7 @@ def calculate_responder_rate(
     endpoint_scores: list[float] = Body(...),
     mcid: float = Body(...),
     response_threshold: float = Body(0.5),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     if len(baseline_scores) != len(endpoint_scores):
         raise HTTPException(400, "baseline and endpoint scores must match length")
@@ -717,7 +732,10 @@ def calculate_responder_rate(
 
 
 @router.post("/statistics/sample-size")
-def calculate_sample_size(request: SampleSizeRequest) -> dict[str, Any]:
+def calculate_sample_size(
+    request: SampleSizeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     # Normal-approximation sample size: n = (z_alpha/2 + z_beta)^2 * 2 / d^2
     # For alpha=0.05 (two-sided) z=1.96, power=0.80 z=0.84
     z_alpha = 1.96
@@ -739,7 +757,7 @@ def calculate_sample_size(request: SampleSizeRequest) -> dict[str, Any]:
 
 
 @router.get("/randomization/methods")
-def get_randomization_methods() -> dict[str, Any]:
+def get_randomization_methods(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "methods": [
             {
