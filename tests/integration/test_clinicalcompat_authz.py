@@ -47,7 +47,6 @@ def reset_state() -> None:
     cc_module._compliance_records.clear()
     cc_module._audit_trail.clear()
     cc_module._study_owners.clear()
-    cc_module._compliance_owners.clear()
 
 
 @pytest.fixture
@@ -229,19 +228,47 @@ class TestComplianceOwnership:
         sid, _ = _seed_trial(owner)
         assert attacker.get(f"/api/v3/clinical/compliance/{sid}/audit-trail").status_code == 404
 
-    def test_attacker_cannot_clobber_foreign_compliance_registration(
+    def test_attacker_cannot_clobber_or_read_foreign_compliance(
         self, owner: TestClient, attacker: TestClient
     ) -> None:
         sid, _ = _seed_trial(owner)
-        # Re-registering a study_id owned by someone else is refused, so the
-        # attacker cannot wipe the owner's regulatory record.
+        # The compliance namespace is per-caller, so the attacker registering the
+        # same study_id writes into their OWN namespace (200) — it neither clobbers
+        # nor reveals the owner's record.
         r = attacker.post(
             "/api/v3/clinical/compliance/register",
             json={"study_id": sid, "jurisdiction": "US"},
         )
-        assert r.status_code == 400
+        assert r.status_code == 200
         # The owner's record is intact and still reads EU.
         assert owner.get(f"/api/v3/clinical/compliance/{sid}/report").json()["jurisdiction"] == "EU"
+        # The attacker only ever sees their own record for the id, never the owner's.
+        assert (
+            attacker.get(f"/api/v3/clinical/compliance/{sid}/report").json()["jurisdiction"] == "US"
+        )
+
+    def test_attacker_cannot_squat_a_study_id_before_the_owner(
+        self, owner: TestClient, attacker: TestClient
+    ) -> None:
+        # The attacker registers a compliance id first; because the namespace is
+        # per-caller this cannot deny the owner the same id.
+        attacker.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "shared-id", "jurisdiction": "US"},
+        )
+        r = owner.post(
+            "/api/v3/clinical/compliance/register",
+            json={"study_id": "shared-id", "jurisdiction": "EU"},
+        )
+        assert r.status_code == 200
+        # Each caller reads only their own record for the shared id.
+        assert (
+            owner.get("/api/v3/clinical/compliance/shared-id/report").json()["jurisdiction"] == "EU"
+        )
+        assert (
+            attacker.get("/api/v3/clinical/compliance/shared-id/report").json()["jurisdiction"]
+            == "US"
+        )
 
 
 # -----------------------------------------------------------------------------

@@ -169,16 +169,19 @@ _LOCK = RLock()
 _studies: dict[str, dict[str, Any]] = {}
 _participants: dict[str, dict[str, Any]] = {}
 _adverse_events: list[dict[str, Any]] = []
-_compliance_records: dict[str, dict[str, Any]] = {}
+# Compliance records live in a per-caller namespace: the key is (owner, study_id),
+# so a caller-chosen study_id is scoped to whoever registers it. One caller can
+# neither squat another's id (denying its use) nor probe which ids exist across the
+# tenant through a collision. Audit-trail entries carry the owner alongside the id.
+_compliance_records: dict[tuple[str, str], dict[str, Any]] = {}
 _audit_trail: list[dict[str, Any]] = []
 
-# Ownership side-tables. The standalone is single-user, so the ported records
-# carry no owner field; binding each study / compliance record to its creating
-# account here keeps the wire contract byte-identical (no response redaction)
-# while confining a trial's participant PII, baseline clinical assessments,
-# adverse events and regulatory metadata to the investigator who created it.
+# Ownership side-table. The standalone is single-user, so the ported records carry
+# no owner field; binding each study to its creating account here keeps the wire
+# contract byte-identical (no response redaction) while confining a trial's
+# participant PII, baseline clinical assessments, adverse events and regulatory
+# metadata to the investigator who created it.
 _study_owners: dict[str, str] = {}
-_compliance_owners: dict[str, str] = {}
 
 
 def _now_iso() -> str:
@@ -588,13 +591,10 @@ def register_study_compliance(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        # Compliance records are keyed by a free-form study_id namespace shared
-        # across callers; bind the first registrant as owner and refuse a
-        # re-registration by anyone else so one caller cannot clobber another's
-        # regulatory record.
-        existing_owner = _compliance_owners.get(study_id)
-        if existing_owner is not None and existing_owner != user_id:
-            raise HTTPException(400, "Compliance record already registered")
+        # The record is scoped to the caller under (user_id, study_id): a caller
+        # only ever registers into their own namespace, so another caller cannot
+        # squat this study_id (nor learn it is taken), and re-registering your own
+        # id overwrites it.
         record = {
             "study_id": study_id,
             "jurisdiction": jurisdiction,
@@ -604,10 +604,10 @@ def register_study_compliance(
             "requirements": {},
             "registered_at": _now_iso(),
         }
-        _compliance_records[study_id] = record
-        _compliance_owners[study_id] = user_id
+        _compliance_records[(user_id, study_id)] = record
         _audit_trail.append(
             {
+                "user_id": user_id,
                 "study_id": study_id,
                 "action": "register",
                 "timestamp": _now_iso(),
@@ -622,8 +622,8 @@ def update_compliance_status(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        record = _compliance_records.get(request.study_id)
-        if record is None or _compliance_owners.get(request.study_id) != user_id:
+        record = _compliance_records.get((user_id, request.study_id))
+        if record is None:
             raise HTTPException(400, "Compliance record not found")
         record["requirements"][request.requirement] = {
             "status": request.status,
@@ -632,6 +632,7 @@ def update_compliance_status(
         }
         _audit_trail.append(
             {
+                "user_id": user_id,
                 "study_id": request.study_id,
                 "action": "update",
                 "requirement": request.requirement,
@@ -648,9 +649,8 @@ def get_compliance_report(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        record = _compliance_records.get(study_id)
-        owner = _compliance_owners.get(study_id)
-    if record is None or owner != user_id:
+        record = _compliance_records.get((user_id, study_id))
+    if record is None:
         raise HTTPException(404, "Compliance record not found")
     return record
 
@@ -661,9 +661,13 @@ def get_audit_trail(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     with _LOCK:
-        if _compliance_owners.get(study_id) != user_id:
+        if (user_id, study_id) not in _compliance_records:
             raise HTTPException(404, "Compliance record not found")
-        trail = [entry for entry in _audit_trail if entry["study_id"] == study_id]
+        trail = [
+            entry
+            for entry in _audit_trail
+            if entry["study_id"] == study_id and entry.get("user_id") == user_id
+        ]
     return {"study_id": study_id, "entries_count": len(trail), "audit_trail": trail}
 
 
@@ -775,7 +779,7 @@ def get_clinical_dashboard(
         aes = [ae for ae in _adverse_events if ae["study_id"] in owned_ids]
         total_aes = len(aes)
         serious_aes = sum(1 for ae in aes if ae["seriousness"] == "serious")
-        registered = sum(1 for owner in _compliance_owners.values() if owner == user_id)
+        registered = sum(1 for owner_id, _sid in _compliance_records if owner_id == user_id)
     return {
         "summary": {
             "total_studies": len(studies),
@@ -803,7 +807,7 @@ def get_evidence_summary(
         completed = [s for s in studies if s["phase"] == "completed"]
         total_participants = sum(1 for p in _participants.values() if p["study_id"] in owned_ids)
         owned_compliance = [
-            r for sid, r in _compliance_records.items() if _compliance_owners.get(sid) == user_id
+            r for (owner_id, _sid), r in _compliance_records.items() if owner_id == user_id
         ]
     return {
         "total_studies_completed": len(completed),

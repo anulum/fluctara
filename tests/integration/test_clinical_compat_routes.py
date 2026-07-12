@@ -32,7 +32,6 @@ def reset_state() -> None:
     cc_module._compliance_records.clear()
     cc_module._audit_trail.clear()
     cc_module._study_owners.clear()
-    cc_module._compliance_owners.clear()
 
 
 class TestStudies:
