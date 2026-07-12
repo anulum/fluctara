@@ -348,22 +348,31 @@ def export_study_data(
 
 
 @router.get("/templates")
-def list_study_templates() -> dict[str, Any]:
+def list_study_templates(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"templates": list(_STUDY_TEMPLATES)}
 
 
 @router.post("/analysis/ttest")
-def run_ttest(request: TTestRequest) -> dict[str, Any]:
+def run_ttest(
+    request: TTestRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _paired_ttest(request.pre_data, request.post_data)
 
 
 @router.post("/analysis/anova")
-def run_anova(request: AnovaRequest) -> dict[str, Any]:
+def run_anova(
+    request: AnovaRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return _one_way_anova(request.groups)
 
 
 @router.post("/publication/generate-abstract")
-def generate_abstract(request: AbstractRequest) -> dict[str, Any]:
+def generate_abstract(
+    request: AbstractRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     abstract = (
         f"**{request.title}**\n\n"
         f"**Methods:** {request.methods}\n\n"

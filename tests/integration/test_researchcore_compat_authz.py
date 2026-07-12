@@ -132,3 +132,21 @@ class TestStatusScoping:
         alice_status = client.get("/api/v3/research-core/status", headers=ALICE).json()
         assert alice_status["total_studies"] == 1
         assert alice_status["total_participants"] == 1
+
+
+class TestCalculatorsRequireIdentity:
+    """The study-template catalogue and the t-test / ANOVA / abstract-generation
+    reference routes answered any caller. Each now requires identity; a token-less
+    call is refused 401 (the authenticated 200 paths are covered by the routes suite)."""
+
+    CASES = [
+        ("get", "/api/v3/research-core/templates"),
+        ("post", "/api/v3/research-core/analysis/ttest"),
+        ("post", "/api/v3/research-core/analysis/anova"),
+        ("post", "/api/v3/research-core/publication/generate-abstract"),
+    ]
+
+    @pytest.mark.parametrize(("method", "path"), CASES)
+    def test_anonymous_is_401(self, client: TestClient, method: str, path: str) -> None:
+        kwargs = {"json": {}} if method == "post" else {}
+        assert client.request(method.upper(), path, **kwargs).status_code == 401
