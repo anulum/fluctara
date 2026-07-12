@@ -112,7 +112,7 @@ class TerraWebhookRequest(BaseModel):
 
 
 @apple_watch_router.get("/status")
-def get_apple_watch_status() -> dict[str, Any]:
+def get_apple_watch_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return get_wearables_compat_service().apple_status()
 
 
@@ -215,7 +215,7 @@ def get_daily_summary(
 
 
 @wearable_router.get("/status")
-def get_wearable_status() -> dict[str, Any]:
+def get_wearable_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return get_wearables_compat_service().wearable_status()
 
 
@@ -319,7 +319,7 @@ def get_readiness_score(user_id: str = Depends(get_current_user_id)) -> dict[str
 
 
 @terra_router.get("/status")
-def get_terra_status() -> dict[str, Any]:
+def get_terra_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return get_wearables_compat_service().terra_status()
 
 
@@ -496,7 +496,7 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
 
 
 @huawei_router.get("/status")
-def get_huawei_status() -> dict[str, Any]:
+def get_huawei_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return get_wearables_compat_service().huawei_status()
 
 

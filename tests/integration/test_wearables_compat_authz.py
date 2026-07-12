@@ -61,6 +61,41 @@ def attacker() -> TestClient:
 
 
 # -----------------------------------------------------------------------------
+# Status routes require identity — they leaked tenant-wide counts to anonymous callers
+# -----------------------------------------------------------------------------
+
+
+class TestStatusRoutesRequireIdentity:
+    """The four service ``/status`` routes returned process-global aggregates
+    (registered devices, active sessions, connected accounts, ``api_configured``)
+    to any caller. Each now takes ``Depends(get_current_user_id)``; a request with
+    no bearer token is refused before it can read that state."""
+
+    STATUS_ROUTES = (
+        "/api/v2/apple-watch/status",
+        "/api/v2/wearables/status",
+        "/api/v2/terra/status",
+        "/api/v2/huawei/status",
+    )
+
+    @pytest.fixture
+    def anon(self) -> TestClient:
+        # An explicitly token-less client — the shared ``client`` fixture injects a
+        # bearer token, so it would never exercise the missing-identity path.
+        return TestClient(create_app())
+
+    @pytest.mark.parametrize("route", STATUS_ROUTES)
+    def test_anonymous_status_is_401(self, anon: TestClient, route: str) -> None:
+        r = anon.get(route)
+        assert r.status_code == 401
+
+    @pytest.mark.parametrize("route", STATUS_ROUTES)
+    def test_authenticated_status_is_200(self, owner: TestClient, route: str) -> None:
+        # The gate does not disturb an authenticated caller's own read.
+        assert owner.get(route).status_code == 200
+
+
+# -----------------------------------------------------------------------------
 # Apple Watch sessions are confined to the user who started them
 # -----------------------------------------------------------------------------
 
