@@ -925,7 +925,10 @@ def effectiveness_analysis(
 
 
 @router.get("/analytics/rwe/report/{report_id}")
-def rwe_report(report_id: str) -> dict[str, Any]:
+def rwe_report(
+    report_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return {
         "report_id": report_id,
         "title": "Real-world evidence summary",
@@ -935,12 +938,15 @@ def rwe_report(report_id: str) -> dict[str, Any]:
 
 
 @router.get("/analytics/rwe/history")
-def rwe_history() -> dict[str, Any]:
+def rwe_history(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"reports": [], "total": 0}
 
 
 @router.get("/analytics/rwe/{protocol}")
-def rwe_protocol(protocol: str) -> dict[str, Any]:
+def rwe_protocol(
+    protocol: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return {
         "protocol": protocol,
         "rwe_score": 0.71,
@@ -1121,7 +1127,10 @@ def quality_latest(user_id: str = Depends(get_current_user_id)) -> dict[str, Any
 
 
 @router.get("/quality/reports/{report_id}")
-def quality_by_id(report_id: str) -> dict[str, Any]:
+def quality_by_id(
+    report_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     return {
         "report_id": report_id,
         "quality_score": 0.9,
@@ -1131,7 +1140,7 @@ def quality_by_id(report_id: str) -> dict[str, Any]:
 
 
 @router.get("/errors/catalog")
-def errors_catalog() -> dict[str, Any]:
+def errors_catalog(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "errors": [
             {

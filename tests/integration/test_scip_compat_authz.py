@@ -298,3 +298,23 @@ class TestQualityScoping:
         alice_view = client.get("/api/v3/scip/quality/reports/latest", headers=ALICE).json()
         assert alice_view["patient_count"] == 1
         assert alice_view["session_count"] == 1
+
+
+class TestReferenceRoutesRequireIdentity:
+    """The RWE report/history/protocol routes, the quality-report-by-id route and
+    the error catalogue answered any caller. They return synthetic/static data
+    (they echo the id but read no per-account state, so no BOLA), but every other
+    route on this router gates; each now requires identity. A token-less call is
+    refused 401."""
+
+    ROUTES = [
+        "/api/v3/scip/analytics/rwe/report/some-id",
+        "/api/v3/scip/analytics/rwe/history",
+        "/api/v3/scip/analytics/rwe/some-protocol",
+        "/api/v3/scip/quality/reports/some-id",
+        "/api/v3/scip/errors/catalog",
+    ]
+
+    @pytest.mark.parametrize("path", ROUTES)
+    def test_anonymous_is_401(self, client: TestClient, path: str) -> None:
+        assert client.get(path).status_code == 401
