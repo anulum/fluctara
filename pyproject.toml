@@ -80,7 +80,7 @@ e2e = [
     "playwright>=1.61.0",
 ]
 rust = [
-    "maturin>=1.7.0",
+    "maturin==1.12.6",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
 ]
 
 [project.scripts]
