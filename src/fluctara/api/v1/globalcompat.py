@@ -11,6 +11,14 @@ Mirrors the contract surface of CCW Standalone `add_phase54_endpoints.py`
 — regions, compliance frameworks, residency policies, regional
 partners, regulatory documents, and per-region deployment records.
 
+**Authorisation (lead first):**
+- Every route requires a bearer identity (``get_current_user_id``) —
+  an anonymous caller is 401 before validation. Records are
+  tenant-global operator configuration, NOT per-user resources, so
+  the gate is identity, not ownership; write routes mutate shared
+  org state and were previously reachable anonymously (E2E
+  general-hardening finding, closed 2026-07-13).
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real region orchestration, NO
   cloud provider integration, NO real compliance audit trail, NO real
@@ -29,8 +37,10 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/global", tags=["global-expansion"])
 
@@ -188,7 +198,8 @@ class CreateDeploymentRequest(BaseModel):
 
 
 @router.get("/status")
-def expansion_status() -> dict[str, Any]:
+def expansion_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return aggregate counts and supported enums for the expansion engine."""
     with _LOCK:
         return {
             "status": "healthy",
@@ -212,7 +223,11 @@ def expansion_status() -> dict[str, Any]:
 
 
 @router.post("/regions")
-def register_region(request: RegisterRegionRequest) -> dict[str, Any]:
+def register_region(
+    request: RegisterRegionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Register a deployment region and return the stored record."""
     region_enum = _parse_enum(request.region, Region, "region")
     region_id = f"reg_{uuid.uuid4().hex[:12]}"
     record = {
@@ -233,20 +248,30 @@ def register_region(request: RegisterRegionRequest) -> dict[str, Any]:
 
 
 @router.get("/regions")
-def list_regions(active_only: bool = Query(False)) -> dict[str, Any]:
+def list_regions(
+    active_only: bool = Query(False),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List registered regions, optionally only the active ones."""
     with _LOCK:
         items = [dict(r) for r in _regions.values() if not active_only or r["active"]]
     return {"regions": items, "count": len(items)}
 
 
 @router.get("/regions/{region_id}")
-def get_region(region_id: str) -> dict[str, Any]:
+def get_region(region_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return one region record or 404."""
     with _LOCK:
         return dict(_require_region(region_id))
 
 
 @router.put("/regions/{region_id}")
-def update_region(region_id: str, request: UpdateRegionRequest) -> dict[str, Any]:
+def update_region(
+    region_id: str,
+    request: UpdateRegionRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Apply the non-null request fields to a region record."""
     updates = request.model_dump(exclude_none=True)
     with _LOCK:
         region = _require_region(region_id)
@@ -260,7 +285,11 @@ def update_region(region_id: str, request: UpdateRegionRequest) -> dict[str, Any
 
 
 @router.post("/compliance")
-def add_compliance(request: AddComplianceRequest) -> dict[str, Any]:
+def add_compliance(
+    request: AddComplianceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Attach a compliance requirement to a region."""
     framework = _parse_enum(request.framework, ComplianceFramework, "framework")
     with _LOCK:
         _require_region(request.region_id)
@@ -283,7 +312,9 @@ def add_compliance(request: AddComplianceRequest) -> dict[str, Any]:
 def list_compliance(
     region_id: str | None = Query(None),
     framework: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List compliance requirements, filterable by region and framework."""
     fw = _parse_enum(framework, ComplianceFramework, "framework").value if framework else None
     with _LOCK:
         items = [
@@ -296,7 +327,12 @@ def list_compliance(
 
 
 @router.post("/compliance/{req_id}/satisfy")
-def satisfy_compliance(req_id: str, request: SatisfyComplianceRequest) -> dict[str, Any]:
+def satisfy_compliance(
+    req_id: str,
+    request: SatisfyComplianceRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Mark a requirement satisfied and store its evidence."""
     with _LOCK:
         req = _compliance.get(req_id)
         if req is None:
@@ -308,7 +344,8 @@ def satisfy_compliance(req_id: str, request: SatisfyComplianceRequest) -> dict[s
 
 
 @router.get("/compliance/{region_id}/check")
-def check_compliance(region_id: str) -> dict[str, Any]:
+def check_compliance(region_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Summarise a region's requirement satisfaction and mandatory gaps."""
     with _LOCK:
         items = [c for c in _compliance.values() if c["region_id"] == region_id]
         total = len(items)
@@ -330,7 +367,11 @@ def check_compliance(region_id: str) -> dict[str, Any]:
 
 
 @router.post("/residency")
-def set_residency(request: SetResidencyRequest) -> dict[str, Any]:
+def set_residency(
+    request: SetResidencyRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Create a data-residency policy for a region."""
     tier = _parse_enum(request.tier, ResidencyTier, "tier")
     with _LOCK:
         _require_region(request.region_id)
@@ -351,7 +392,11 @@ def set_residency(request: SetResidencyRequest) -> dict[str, Any]:
 
 
 @router.get("/residency")
-def list_residency(region_id: str | None = Query(None)) -> dict[str, Any]:
+def list_residency(
+    region_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List residency policies, filterable by region."""
     with _LOCK:
         items = [
             dict(p) for p in _residency.values() if region_id is None or p["region_id"] == region_id
@@ -365,7 +410,11 @@ def list_residency(region_id: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.post("/partners/regional")
-def register_partner(request: RegisterPartnerRequest) -> dict[str, Any]:
+def register_partner(
+    request: RegisterPartnerRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Register a regional partner (uncertified until certified)."""
     with _LOCK:
         _require_region(request.region_id)
         partner_id = f"prt_{uuid.uuid4().hex[:12]}"
@@ -385,7 +434,11 @@ def register_partner(request: RegisterPartnerRequest) -> dict[str, Any]:
 
 
 @router.get("/partners/regional")
-def list_partners(region_id: str | None = Query(None)) -> dict[str, Any]:
+def list_partners(
+    region_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List regional partners, filterable by region."""
     with _LOCK:
         items = [
             dict(p) for p in _partners.values() if region_id is None or p["region_id"] == region_id
@@ -394,7 +447,12 @@ def list_partners(region_id: str | None = Query(None)) -> dict[str, Any]:
 
 
 @router.post("/partners/{partner_id}/certify")
-def certify_partner(partner_id: str, request: CertifyPartnerRequest) -> dict[str, Any]:
+def certify_partner(
+    partner_id: str,
+    request: CertifyPartnerRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Certify a partner against validated compliance frameworks."""
     # Validate framework names
     frameworks = [
         _parse_enum(f, ComplianceFramework, "framework").value for f in request.frameworks
@@ -415,7 +473,11 @@ def certify_partner(partner_id: str, request: CertifyPartnerRequest) -> dict[str
 
 
 @router.post("/documents")
-def create_document(request: CreateDocumentRequest) -> dict[str, Any]:
+def create_document(
+    request: CreateDocumentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Store a localised regulatory document for a region."""
     doc_type = _parse_enum(request.doc_type, DocumentType, "doc_type")
     with _LOCK:
         _require_region(request.region_id)
@@ -438,7 +500,9 @@ def create_document(request: CreateDocumentRequest) -> dict[str, Any]:
 def list_documents(
     region_id: str | None = Query(None),
     doc_type: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List regulatory documents, filterable by region and type."""
     dt = _parse_enum(doc_type, DocumentType, "doc_type").value if doc_type else None
     with _LOCK:
         items = [
@@ -451,7 +515,8 @@ def list_documents(
 
 
 @router.get("/documents/{doc_id}")
-def get_document(doc_id: str) -> dict[str, Any]:
+def get_document(doc_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return one regulatory document or 404."""
     with _LOCK:
         doc = _documents.get(doc_id)
     if doc is None:
@@ -465,7 +530,11 @@ def get_document(doc_id: str) -> dict[str, Any]:
 
 
 @router.post("/deployments")
-def create_deployment(request: CreateDeploymentRequest) -> dict[str, Any]:
+def create_deployment(
+    request: CreateDeploymentRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Record a per-region deployment (endpoint, CDN/WAF flags)."""
     with _LOCK:
         _require_region(request.region_id)
         dep_id = f"dep_{uuid.uuid4().hex[:12]}"
@@ -484,7 +553,11 @@ def create_deployment(request: CreateDeploymentRequest) -> dict[str, Any]:
 
 
 @router.get("/deployments")
-def list_deployments(region_id: str | None = Query(None)) -> dict[str, Any]:
+def list_deployments(
+    region_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List deployment records, filterable by region."""
     with _LOCK:
         items = [
             dict(d)
