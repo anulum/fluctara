@@ -54,6 +54,35 @@ def attacker() -> TestClient:
     return _as("attacker_bob")
 
 
+# -----------------------------------------------------------------------------
+# The stateless scan / catalogue / recommendation routes require identity
+# -----------------------------------------------------------------------------
+
+
+class TestUnauthenticatedReferenceRoutes:
+    """The device scan, the vibe catalogue and the recommendation route answered
+    any caller. Each now takes `Depends(get_current_user_id)`; an anonymous call
+    with an otherwise-valid query is refused 401."""
+
+    @pytest.fixture
+    def anon(self) -> TestClient:
+        # Explicitly token-less — the `_as()`/owner/attacker clients carry a token.
+        return TestClient(create_app())
+
+    def test_scan_requires_identity(self, anon: TestClient) -> None:
+        assert anon.post("/api/v1/apollo/scan").status_code == 401
+
+    def test_vibes_requires_identity(self, anon: TestClient) -> None:
+        assert anon.get("/api/v1/apollo/vibes").status_code == 401
+
+    def test_recommend_requires_identity(self, anon: TestClient) -> None:
+        r = anon.get(
+            "/api/v1/apollo/recommend",
+            params={"state": "stressed", "time_of_day": "morning"},
+        )
+        assert r.status_code == 401
+
+
 def _connect(client: TestClient) -> str:
     return client.post("/api/v1/apollo/connect", json={}).json()["device_id"]
 

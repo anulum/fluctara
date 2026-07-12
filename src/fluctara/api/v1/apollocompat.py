@@ -93,7 +93,7 @@ class ApolloIntensityRequest(BaseModel):
 
 
 @router.post("/scan")
-def scan_apollo_devices() -> dict[str, Any]:
+def scan_apollo_devices(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {
         "devices": [
             {
@@ -145,7 +145,7 @@ def disconnect_apollo(
 
 
 @router.get("/vibes")
-def get_apollo_vibes() -> dict[str, Any]:
+def get_apollo_vibes(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"vibes": [{"id": vid, **payload} for vid, payload in _VIBES.items()]}
 
 
@@ -215,6 +215,7 @@ def get_apollo_recommendation(
     time_of_day: str = Query(..., description="Time: morning, afternoon, evening, night"),
     hrv: float | None = None,
     stress: float | None = None,
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     vibe_id = _RECOMMENDATIONS.get((state, time_of_day), "clear_focused")
     vibe = _VIBES[vibe_id]
