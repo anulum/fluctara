@@ -28,8 +28,8 @@ usage, and tier limits.
   NOT cryptographically derived from any seed and are NOT validated
   by any middleware. Production deployments must NOT trust these
   keys for authentication.
-- The catalogue is a static placeholder list of three example
-  endpoints — it does NOT introspect the real fluctara router tree.
+- The catalogue introspects the registry's router tree (through
+  nested includes), but it lists shape metadata only.
 - Tests verify SHAPE only (key set, types, status codes, tier
   enforcement, 404 paths).
 """
@@ -37,6 +37,7 @@ usage, and tier limits.
 from __future__ import annotations
 
 import secrets
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
@@ -163,6 +164,25 @@ def _describe_route(route: APIRoute, method: str) -> dict[str, Any]:
     }
 
 
+def _leaf_routes(container: Any) -> Iterator[APIRoute]:
+    """Yield every APIRoute reachable from a router, through nested includes.
+
+    FastAPI 0.139 stopped flattening ``include_router`` — an including
+    router's ``.routes`` may now hold wrapper entries (not ``APIRoute``)
+    whose real routes sit behind ``.routes`` or ``.original_router.routes``
+    (e.g. the wearables-compat provider sub-routers). Walk duck-typed so the
+    catalogue stays complete on both the flattened and the wrapped layout.
+    """
+    for route in getattr(container, "routes", []) or []:
+        if isinstance(route, APIRoute):
+            yield route
+            continue
+        for owner in (route, getattr(route, "original_router", None)):
+            if owner is not None and getattr(owner, "routes", None):
+                yield from _leaf_routes(owner)
+                break
+
+
 def _build_catalogue() -> list[dict[str, Any]]:
     from fluctara.api.v1.registry import ROUTERS
 
@@ -170,9 +190,7 @@ def _build_catalogue() -> list[dict[str, Any]]:
 
     for lazy_router in ROUTERS:
         router = lazy_router.load()
-        for route in getattr(router, "routes", []):
-            if not isinstance(route, APIRoute):
-                continue
+        for route in _leaf_routes(router):
             methods = sorted((route.methods or set()) - {"HEAD", "OPTIONS"})
             for method in methods:
                 entry = _describe_route(route, method)

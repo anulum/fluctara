@@ -131,6 +131,43 @@ class TestKeys:
 
 
 class TestCatalogueInternals:
+    def test_catalogue_includes_nested_include_router_subtrees(self, client: TestClient) -> None:
+        """The wearables provider sub-routers reach the catalogue.
+
+        wearablescompat composes six provider routers via nested
+        ``router.include_router``; FastAPI 0.139 stopped flattening those,
+        so a plain isinstance walk over ``.routes`` silently drops the
+        whole subtree. Pins the recursive walker on both layouts.
+        """
+        body = client.get("/api/v3/developer/catalogue").json()
+        paths = {entry["path"] for entry in body["endpoints"]}
+        for prefix in ("/api/v2/terra", "/api/v2/apple-watch", "/api/v2/dexcom"):
+            assert any(path.startswith(prefix) for path in paths), prefix
+
+    def test_leaf_routes_walks_wrapped_layouts(self) -> None:
+        """_leaf_routes reaches APIRoutes behind wrapper objects (fastapi>=0.139 shape)."""
+        from types import SimpleNamespace
+
+        from fastapi import APIRouter
+
+        inner = APIRouter()
+
+        @inner.get("/wrapped-leaf")
+        def _leaf() -> dict:  # pragma: no cover - route body never invoked
+            return {}
+
+        # Wrapper exposing routes only through original_router (0.139 shape).
+        container = SimpleNamespace(routes=[SimpleNamespace(original_router=inner)])
+        assert [r.path for r in dev_module._leaf_routes(container)] == ["/wrapped-leaf"]
+
+        # Wrapper exposing .routes directly (plain nested-container shape).
+        container = SimpleNamespace(routes=[SimpleNamespace(routes=inner.routes)])
+        assert [r.path for r in dev_module._leaf_routes(container)] == ["/wrapped-leaf"]
+
+        # An entry with no reachable routes contributes nothing.
+        container = SimpleNamespace(routes=[SimpleNamespace()])
+        assert list(dev_module._leaf_routes(container)) == []
+
     def test_guess_category_without_tags_falls_back_to_path(self) -> None:
         # No tags → the path-shape fallback (all real routes carry tags, so
         # this arc is otherwise unreached).
