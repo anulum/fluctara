@@ -33,6 +33,17 @@ from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
 
 
+class WebhookConfigurationError(RuntimeError):
+    """A webhook cannot be processed because the server is not configured to verify it.
+
+    Raised when an inbound machine-to-machine webhook arrives but the signing secret
+    needed to authenticate it is absent from the environment. This is a server-side
+    misconfiguration, not a client error, so the route maps it to 503 rather than 400.
+    The service refuses to process the webhook (fail-closed) rather than trusting an
+    unverifiable payload.
+    """
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -1243,12 +1254,12 @@ class WearablesCompatibilityService:
         if not payload.strip():
             raise ValueError("Invalid Terra webhook payload")
         signing_secret = os.getenv("FLUCTARA_TERRA_SIGNING_SECRET")
-        signature_verified = not signing_secret or self._terra_verify_signature(
-            payload,
-            signature,
-            signing_secret,
-        )
-        if not signature_verified:
+        if not signing_secret:
+            raise WebhookConfigurationError(
+                "Terra webhook signing secret is not configured; refusing to process "
+                "an unverifiable webhook"
+            )
+        if not self._terra_verify_signature(payload, signature, signing_secret):
             raise ValueError("Invalid webhook signature")
         try:
             data = json.loads(payload)
@@ -1294,7 +1305,9 @@ class WearablesCompatibilityService:
             "provider": provider if provider != "UNKNOWN" else user.get("provider"),
             "data_type": data.get("type"),
             "processed_at": _iso(timestamp),
-            "signature_verified": signature_verified,
+            # Reaching here means both the secret and the signature checks passed
+            # (either raises otherwise), so the payload is always verified.
+            "signature_verified": True,
         }
 
     def _ensure_apple_adapter(self, user_id: str) -> AppleWatchAdapter:

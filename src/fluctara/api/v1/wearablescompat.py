@@ -34,7 +34,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.devices.wearables_compat import get_wearables_compat_service
+from fluctara.devices.wearables_compat import (
+    WebhookConfigurationError,
+    get_wearables_compat_service,
+)
 
 router = APIRouter()
 wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
@@ -486,6 +489,8 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
             request.payload,
             request.signature,
         )
+    except WebhookConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 

@@ -24,6 +24,7 @@ import pytest
 from fluctara.devices import wearables_compat as wc
 from fluctara.devices.wearables_compat import (
     WearablesCompatibilityService,
+    WebhookConfigurationError,
     _masked_username,
     _mean,
     _numeric_sample_value,
@@ -204,3 +205,32 @@ class TestTerraSignatureVerification:
 
     def test_wrong_digest_is_false(self, service: WearablesCompatibilityService) -> None:
         assert service._terra_verify_signature("payload", "deadbeef", "secret") is False
+
+
+class TestTerraWebhookFailClosed:
+    """The webhook processor refuses an unverifiable payload rather than trusting it."""
+
+    SECRET = "unit-terra-secret"
+
+    def test_missing_secret_raises_configuration_error(
+        self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("FLUCTARA_TERRA_SIGNING_SECRET", raising=False)
+        with pytest.raises(WebhookConfigurationError, match="signing secret is not configured"):
+            service.terra_process_webhook('{"type":"ping"}', "any-signature")
+
+    def test_bad_signature_raises_value_error(
+        self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", self.SECRET)
+        with pytest.raises(ValueError, match="Invalid webhook signature"):
+            service.terra_process_webhook('{"type":"ping"}', "wrong")
+
+    def test_valid_signature_is_processed(
+        self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", self.SECRET)
+        payload = '{"type":"ping"}'
+        signature = hmac.new(self.SECRET.encode(), payload.encode(), sha256).hexdigest()
+        result = service.terra_process_webhook(payload, signature)
+        assert result["event_type"] == "ping"

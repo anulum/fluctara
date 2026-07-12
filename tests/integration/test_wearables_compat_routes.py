@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 from datetime import date
 from urllib.parse import parse_qs, urlparse
@@ -18,6 +19,17 @@ from fastapi.testclient import TestClient
 
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
+
+TERRA_WEBHOOK_SECRET = "terra-webhook-test-secret"
+
+
+def _terra_signature(payload: str, secret: str = TERRA_WEBHOOK_SECRET) -> str:
+    """Compute the HMAC-SHA256 signature the Terra webhook route expects for ``payload``.
+
+    Mirrors ``WearablesCompatibilityService._terra_verify_signature`` so tests can send a
+    genuinely valid signature now that the webhook fails closed on an unverifiable payload.
+    """
+    return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), "sha256").hexdigest()
 
 
 @pytest.fixture(scope="module")
@@ -195,7 +207,8 @@ def test_generic_wearable_routes_support_auth_metrics_and_readiness(client):
     assert "whoop_recovery" in readiness.json()["components"]
 
 
-def test_terra_routes_support_widget_connections_data_and_webhooks(client):
+def test_terra_routes_support_widget_connections_data_and_webhooks(client, monkeypatch):
+    monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
     status = client.get("/api/v2/terra/status")
     assert status.status_code == 200
     assert status.json()["service"] == "TerraUnifiedAPI"
@@ -281,24 +294,25 @@ def test_terra_routes_support_widget_connections_data_and_webhooks(client):
     assert comprehensive.json()["activity"]["count"] >= 1
     assert comprehensive.json()["body"]["count"] >= 1
 
+    webhook_payload = json.dumps(
+        {
+            "type": "auth",
+            "user": {
+                "user_id": "terra_webhook_user",
+                "provider": "GARMIN",
+                # reference_id is the owning Fluctara account (the caller
+                # here); a Terra connection is disconnected only by its
+                # owner, so this must match the bearer-token subject.
+                "reference_id": "test_user",
+                "scopes": ["daily", "sleep"],
+            },
+        }
+    )
     webhook = client.post(
         "/api/v2/terra/webhook",
         json={
-            "payload": json.dumps(
-                {
-                    "type": "auth",
-                    "user": {
-                        "user_id": "terra_webhook_user",
-                        "provider": "GARMIN",
-                        # reference_id is the owning Fluctara account (the caller
-                        # here); a Terra connection is disconnected only by its
-                        # owner, so this must match the bearer-token subject.
-                        "reference_id": "test_user",
-                        "scopes": ["daily", "sleep"],
-                    },
-                }
-            ),
-            "signature": "simulated",
+            "payload": webhook_payload,
+            "signature": _terra_signature(webhook_payload),
         },
     )
     assert webhook.status_code == 200
@@ -739,12 +753,28 @@ class TestHuaweiConnectedPaths:
 class TestTerraWebhook:
     URL = "/api/v2/terra/webhook"
 
+    @pytest.fixture(autouse=True)
+    def _signing_secret(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The webhook fails closed without a configured signing secret, so every
+        # verified-path case in this class needs one present.
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
+
+    def test_missing_secret_is_503(self, client, monkeypatch: pytest.MonkeyPatch) -> None:
+        # Fail-closed: an unconfigured signing secret is a server misconfiguration,
+        # not a client error, so an otherwise well-formed webhook is refused with 503
+        # rather than silently accepted.
+        monkeypatch.delenv("FLUCTARA_TERRA_SIGNING_SECRET", raising=False)
+        payload = json.dumps({"type": "ping"})
+        r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
+        assert r.status_code == 503
+
     def test_empty_payload_is_400(self, client) -> None:
         r = client.post(self.URL, json={"payload": "   ", "signature": "x"})
         assert r.status_code == 400
 
     def test_invalid_json_payload_is_400(self, client) -> None:
-        r = client.post(self.URL, json={"payload": "not-json{", "signature": "x"})
+        payload = "not-json{"
+        r = client.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
         assert r.status_code == 400
 
     def test_auth_event_registers_user(self, make_client) -> None:
@@ -760,7 +790,7 @@ class TestTerraWebhook:
                 },
             }
         )
-        r = c.post(self.URL, json={"payload": payload, "signature": "unchecked"})
+        r = c.post(self.URL, json={"payload": payload, "signature": _terra_signature(payload)})
         assert r.status_code == 200
         assert r.json()["event_type"] == "auth"
 
@@ -772,13 +802,13 @@ class TestTerraWebhook:
             "reference_id": "r92_terra_wh2",
         }
         auth = json.dumps({"type": "auth", "user": base_user})
-        c.post(self.URL, json={"payload": auth, "signature": "x"})
+        c.post(self.URL, json={"payload": auth, "signature": _terra_signature(auth)})
         # A non-auth/non-deauth event for the known user updates its timestamp.
         update = json.dumps({"type": "data_update", "user": base_user})
-        r_update = c.post(self.URL, json={"payload": update, "signature": "x"})
+        r_update = c.post(self.URL, json={"payload": update, "signature": _terra_signature(update)})
         assert r_update.status_code == 200
         deauth = json.dumps({"type": "deauth", "user": base_user})
-        r_deauth = c.post(self.URL, json={"payload": deauth, "signature": "x"})
+        r_deauth = c.post(self.URL, json={"payload": deauth, "signature": _terra_signature(deauth)})
         assert r_deauth.status_code == 200
         assert r_deauth.json()["event_type"] == "deauth"
 
@@ -842,10 +872,14 @@ class TestWearablesBranchMopUp:
         r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "wrong-sig"})
         assert r.status_code == 400
 
-    def test_webhook_without_user_id(self, make_client) -> None:
+    def test_webhook_without_user_id(self, make_client, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
         c = make_client("r92_terra_nouser")
         payload = json.dumps({"type": "ping"})
-        r = c.post("/api/v2/terra/webhook", json={"payload": payload, "signature": "x"})
+        r = c.post(
+            "/api/v2/terra/webhook",
+            json={"payload": payload, "signature": _terra_signature(payload)},
+        )
         assert r.status_code == 200
 
     def test_emotibit_snapshot_returns_cached_when_not_streaming(self, make_client) -> None:
