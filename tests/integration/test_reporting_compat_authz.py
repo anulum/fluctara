@@ -193,3 +193,21 @@ class TestAggregateScoping:
         assert bob_status["total_reports"] == 1
         assert bob_status["total_schedules"] == 0
         assert bob_status["total_submissions"] == 0
+
+
+class TestReferenceRoutesRequireIdentity:
+    """The compliance-check runner/scorer and the template catalogue/lookup
+    answered any caller. Each now requires identity; a token-less call is refused
+    401 (the authenticated 200 paths are covered by the routes suite)."""
+
+    CASES = [
+        ("post", "/api/v3/reporting/checks/run?template_key=x"),
+        ("get", "/api/v3/reporting/checks/score"),
+        ("get", "/api/v3/reporting/templates"),
+        ("get", "/api/v3/reporting/templates/some-key"),
+    ]
+
+    @pytest.mark.parametrize(("method", "path"), CASES)
+    def test_anonymous_is_401(self, client: TestClient, method: str, path: str) -> None:
+        kwargs = {"json": {}} if method == "post" else {}
+        assert client.request(method.upper(), path, **kwargs).status_code == 401

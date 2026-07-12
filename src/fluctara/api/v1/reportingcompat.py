@@ -316,6 +316,7 @@ def expire_report(report_id: str, user_id: str = Depends(get_current_user_id)) -
 def run_compliance_check(
     template_key: str = Query(...),
     tenant_id: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     checks = _run_checks(template_key)
     if not checks:
@@ -324,7 +325,10 @@ def run_compliance_check(
 
 
 @router.get("/checks/score")
-def compliance_score(template_key: str | None = Query(None)) -> dict[str, Any]:
+def compliance_score(
+    template_key: str | None = Query(None),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     if template_key is not None:
         template = _TEMPLATES.get(template_key)
         if template is None:
@@ -550,12 +554,15 @@ def dashboard_metrics(
 
 
 @router.get("/templates")
-def list_templates() -> dict[str, Any]:
+def list_templates(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     return {"templates": list(_TEMPLATES.values()), "count": len(_TEMPLATES)}
 
 
 @router.get("/templates/{key}")
-def get_template(key: str) -> dict[str, Any]:
+def get_template(
+    key: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
     template = _TEMPLATES.get(key)
     if template is None:
         raise HTTPException(404, "Template not found")
