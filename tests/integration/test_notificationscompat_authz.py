@@ -5,19 +5,25 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Notification & Alerting Compat Route Authorisation Tests
-"""Per-owner authorisation for the /api/v3/notifications/* alert-rule routes.
+"""Authentication + per-owner authorisation for /api/v3/notifications/*.
 
-Alert rules record an ``owner_id`` (the token that created them), but the
-read/list/pause/resume/evaluate routes originally acted on any rule by id with
-no ownership check: an attacker could enumerate every rule, read a victim's
-conditions, pause a victim's alerting (a denial of service), or evaluate a
-victim's rule to inject alert notifications into their inbox. These tests drive
-two distinct authenticated callers — an owner and an attacker — and confirm the
-attacker is refused on each rule route (a non-owned rule reads as missing:
-404 for get/evaluate, the conflated 400 for pause/resume), while the owner's own
-operations are unaffected. The notification inbox itself is ORM-scoped by
-``user_id`` and covered by the contract suite; these tests focus on the
-in-memory alert-rule surface that the fix changed.
+Two closures are pinned here:
+
+- **Identity gate** on the tenant-global operator surface (status aggregate,
+  templates, escalation policies). Ported from the single-user CCW standalone,
+  these answered any caller with no bearer token, so an anonymous caller could
+  plant notification templates or escalation policies (E2E general-hardening,
+  closed 2026-07-13). ``TestTenantGlobalRoutesRequireIdentity`` pins them 401.
+- **Per-owner alert rules.** Rules record an ``owner_id`` (the token that
+  created them), but the read/list/pause/resume/evaluate routes originally
+  acted on any rule by id with no ownership check: an attacker could enumerate
+  every rule, read a victim's conditions, pause a victim's alerting (a denial
+  of service), or evaluate a victim's rule to inject alert notifications into
+  their inbox. The owner/attacker tests confirm the attacker is refused on each
+  rule route (a non-owned rule reads as missing: 404 for get/evaluate, the
+  conflated 400 for pause/resume), while the owner's own operations are
+  unaffected. The notification inbox itself is ORM-scoped by ``user_id`` and
+  covered by the contract suite.
 """
 
 from __future__ import annotations
@@ -35,6 +41,32 @@ from fluctara.server import _AUTH_SECRET, create_app
 @pytest.fixture(scope="module")
 def app() -> TestClient:
     return TestClient(create_app())
+
+
+@pytest.fixture
+def anon() -> TestClient:
+    # An explicitly token-less client — the routes-suite ``client`` fixture
+    # injects a bearer token, so it would never exercise the 401 path.
+    return TestClient(create_app())
+
+
+# (method, path) for every tenant-global operator route. POST bodies are sent
+# empty: the identity gate refuses before any body validation runs.
+_TENANT_GLOBAL_ROUTES = [
+    ("get", "/api/v3/notifications/status"),
+    ("post", "/api/v3/notifications/templates"),
+    ("get", "/api/v3/notifications/templates"),
+    ("get", "/api/v3/notifications/templates/tpl_x"),
+    ("post", "/api/v3/notifications/escalation"),
+    ("get", "/api/v3/notifications/escalation"),
+]
+
+
+class TestTenantGlobalRoutesRequireIdentity:
+    @pytest.mark.parametrize(("method", "path"), _TENANT_GLOBAL_ROUTES)
+    def test_anonymous_is_401(self, anon: TestClient, method: str, path: str) -> None:
+        kwargs = {"json": {}} if method == "post" else {}
+        assert anon.request(method.upper(), path, **kwargs).status_code == 401
 
 
 def _as(app: TestClient, user_id: str) -> TestClient:

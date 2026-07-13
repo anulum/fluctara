@@ -12,6 +12,17 @@ Mirrors the contract surface of CCW Standalone `add_phase59_endpoints.py`
 with conditions and evaluation, escalation policies, and per-user
 preferences.
 
+**Authorisation (lead first):**
+- Every route requires a bearer identity (``get_current_user_id``) —
+  an anonymous caller is 401. Per-user routes (send, inbox, prefs) are
+  scoped to the caller's token; alert RULES are owner-scoped (a
+  foreign rule reads as missing). Templates, escalation policies and
+  the status aggregate are tenant-global operator configuration, so
+  they take an identity gate (not ownership) — they were previously
+  reachable anonymously, letting any caller plant notification
+  templates or escalation policies (E2E general-hardening, closed
+  2026-07-13).
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real delivery channel (email,
   push, SMS, webhook). Notifications are stored in-memory and
@@ -196,7 +207,11 @@ class SetPrefsRequest(BaseModel):
 
 
 @router.get("/status")
-def status(db: Session = Depends(get_db)) -> dict[str, Any]:
+def status(
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return aggregate counts and the supported delivery channels."""
     with _LOCK:
         total_templates = len(_templates)
         total_rules = len(_rules)
@@ -220,7 +235,11 @@ def status(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 
 @router.post("/templates")
-def create_template(request: CreateTemplateRequest) -> dict[str, Any]:
+def create_template(
+    request: CreateTemplateRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Store a tenant-global notification template."""
     channels = _parse_channels(request.channels)
     priority = _parse_enum(request.priority, NotifPriority, "priority").value
     template_id = f"tpl_{uuid.uuid4().hex[:12]}"
@@ -240,13 +259,18 @@ def create_template(request: CreateTemplateRequest) -> dict[str, Any]:
 
 
 @router.get("/templates")
-def list_templates() -> dict[str, Any]:
+def list_templates(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List all stored notification templates."""
     with _LOCK:
         return {"templates": [dict(t) for t in _templates.values()]}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str) -> dict[str, Any]:
+def get_template(
+    template_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return one notification template or 404."""
     with _LOCK:
         tpl = _templates.get(template_id)
     if tpl is None:
@@ -617,7 +641,11 @@ def evaluate_alert(
 
 
 @router.post("/escalation")
-def create_escalation(request: CreateEscalationRequest) -> dict[str, Any]:
+def create_escalation(
+    request: CreateEscalationRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Store a tenant-global escalation policy."""
     pol_id = f"esc_{uuid.uuid4().hex[:12]}"
     record = {
         "id": pol_id,
@@ -631,7 +659,8 @@ def create_escalation(request: CreateEscalationRequest) -> dict[str, Any]:
 
 
 @router.get("/escalation")
-def list_escalation() -> dict[str, Any]:
+def list_escalation(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List all stored escalation policies."""
     with _LOCK:
         return {"policies": [dict(p) for p in _escalations.values()]}
 
