@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Social & Community engine: protocol marketplace, group sessions, challenges, user profiles."""
+# Fluctara — Community Suite
+"""Social & community suite: protocol marketplace, group sessions, challenges, user profiles."""
 
 from __future__ import annotations
 
@@ -466,7 +466,9 @@ class ChallengeManager:
         return [asdict(c) for c in self._challenges.values() if user_id in c.participants]
 
 
-class CommunityManager:
+class CommunitySuite:
+    """Facade over the protocol marketplace, group sessions, challenges and profiles."""
+
     def __init__(self) -> None:
         self._profiles: dict[str, UserProfile] = {}
         self._following: dict[str, set[str]] = {}
@@ -537,11 +539,11 @@ class CommunityManager:
         return [asdict(e) for e in sorted(experts, key=lambda x: x.followers, reverse=True)]
 
 
-_instance: CommunityManager | None = None
+_instance: CommunitySuite | None = None
 
 
-def get_engine() -> CommunityManager:
+def get_suite() -> CommunitySuite:
     global _instance
     if _instance is None:
-        _instance = CommunityManager()
+        _instance = CommunitySuite()
     return _instance

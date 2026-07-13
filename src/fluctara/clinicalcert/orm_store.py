@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed clinical certification engine — submissions, trials, insurance codes."""
+# Fluctara — ORM Certification Store
+"""ORM-backed certification store — submissions, trials, insurance codes."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMClinicalCertEngine(PersistentEngineMixin):
+class ORMCertificationStore(PersistentEngineMixin):
+    """Persistent certification store: submissions, trials, participants, insurance codes."""
+
     _engine_name = "clinicalcert"
 
     def __init__(self, db: Session | None = None):

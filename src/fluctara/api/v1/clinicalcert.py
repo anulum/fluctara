@@ -31,15 +31,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.clinicalcert.engine import DeviceClass, RegulatoryRegion
-from fluctara.clinicalcert.orm_engine import ORMClinicalCertEngine
+from fluctara.clinicalcert.orm_store import ORMCertificationStore
+from fluctara.clinicalcert.suite import DeviceClass, RegulatoryRegion
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/clinicalcert", tags=["clinicalcert"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMClinicalCertEngine:
-    return ORMClinicalCertEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMCertificationStore:
+    return ORMCertificationStore(db=db)
 
 
 class CreateSubmissionRequest(BaseModel):
@@ -82,14 +82,14 @@ class ReimbursementRequest(BaseModel):
 
 
 @router.get("/roadmap")
-def get_roadmap(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
+def get_roadmap(eng: ORMCertificationStore = Depends(_engine)) -> Any:
     return eng.get_roadmap()
 
 
 @router.post("/regulatory/submissions")
 def create_submission(
     req: CreateSubmissionRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     return eng.create_submission(
@@ -104,7 +104,7 @@ def create_submission(
 @router.get("/regulatory/submissions/{submission_id}")
 def get_submission(
     submission_id: str,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     result = eng.get_submission(submission_id, user_id=user_id)
@@ -114,19 +114,19 @@ def get_submission(
 
 
 @router.get("/regulatory/510k/checklist")
-def get_510k_checklist(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
+def get_510k_checklist(eng: ORMCertificationStore = Depends(_engine)) -> Any:
     return {"checklist": eng.get_510k_checklist()}
 
 
 @router.get("/regulatory/ce/requirements")
-def get_ce_requirements(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
+def get_ce_requirements(eng: ORMCertificationStore = Depends(_engine)) -> Any:
     return {"requirements": eng.get_ce_requirements()}
 
 
 @router.post("/regulatory/compliance-gap")
 def assess_compliance_gap(
     req: ComplianceGapRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
 ) -> Any:
     return eng.assess_compliance_gap(req.completed_items)
 
@@ -134,7 +134,7 @@ def assess_compliance_gap(
 @router.post("/trials")
 def create_trial(
     req: CreateTrialRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     return eng.register_trial(
@@ -148,7 +148,7 @@ def create_trial(
 
 @router.get("/trials")
 def list_trials(
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     return {"trials": eng.list_trials(user_id=user_id)}
@@ -157,7 +157,7 @@ def list_trials(
 @router.get("/trials/{trial_id}")
 def get_trial(
     trial_id: str,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     result = eng.get_trial(trial_id, user_id=user_id)
@@ -170,7 +170,7 @@ def get_trial(
 def enroll_participant(
     trial_id: str,
     req: EnrollParticipantRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     result = eng.enroll_participant(trial_id, req.model_dump(), user_id=user_id)
@@ -183,7 +183,7 @@ def enroll_participant(
 def report_adverse_event(
     trial_id: str,
     req: AdverseEventRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     result = eng.report_adverse_event(trial_id, req.model_dump(), user_id=user_id)
@@ -195,7 +195,7 @@ def report_adverse_event(
 @router.get("/trials/{trial_id}/metrics")
 def get_trial_metrics(
     trial_id: str,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
     result = eng.get_trial_metrics(trial_id, user_id=user_id)
@@ -205,12 +205,12 @@ def get_trial_metrics(
 
 
 @router.get("/insurance/codes")
-def get_all_codes(eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
+def get_all_codes(eng: ORMCertificationStore = Depends(_engine)) -> Any:
     return {"codes": eng.list_insurance_codes()}
 
 
 @router.get("/insurance/codes/{service_type}")
-def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends(_engine)) -> Any:
+def get_applicable_codes(service_type: str, eng: ORMCertificationStore = Depends(_engine)) -> Any:
     codes = eng.list_insurance_codes()
     return {"codes": [c for c in codes if c.get("category") == service_type]}
 
@@ -218,6 +218,6 @@ def get_applicable_codes(service_type: str, eng: ORMClinicalCertEngine = Depends
 @router.post("/insurance/reimbursement")
 def calculate_reimbursement(
     req: ReimbursementRequest,
-    eng: ORMClinicalCertEngine = Depends(_engine),
+    eng: ORMCertificationStore = Depends(_engine),
 ) -> Any:
     return eng.calculate_reimbursement(req.code, req.units, req.payer)

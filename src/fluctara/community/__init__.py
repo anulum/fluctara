@@ -7,13 +7,13 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.community.engine import (
+from fluctara.community.suite import (
     Challenge,
     ChallengeManager,
     ChallengeType,
     ChatMessage,
-    CommunityManager,
     CommunityRole,
+    CommunitySuite,
     GroupSession,
     GroupSessionManager,
     ProtocolMarketplace,
@@ -21,7 +21,7 @@ from fluctara.community.engine import (
     SessionMode,
     SharedProtocol,
     UserProfile,
-    get_engine,
+    get_suite,
 )
 
 __all__ = [
@@ -29,7 +29,7 @@ __all__ = [
     "ChallengeManager",
     "ChallengeType",
     "ChatMessage",
-    "CommunityManager",
+    "CommunitySuite",
     "CommunityRole",
     "GroupSession",
     "GroupSessionManager",
@@ -38,5 +38,5 @@ __all__ = [
     "SessionMode",
     "SharedProtocol",
     "UserProfile",
-    "get_engine",
+    "get_suite",
 ]

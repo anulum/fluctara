@@ -6,7 +6,7 @@ Community & Social
 
 Social features: user profiles with badges, protocol marketplace,
 group entrainment sessions, and community challenges. All endpoints are
-backed by the ``ORMCommunityEngine``.
+backed by the ``ORMCommunityStore``.
 
 Profiles
 --------
@@ -341,7 +341,7 @@ Source Files
      - Location
    * - Community REST routes
      - ``src/fluctara/api/v1/community.py``
-   * - Community engine (in-memory)
-     - ``src/fluctara/community/engine.py``
+   * - Community suite (in-memory)
+     - ``src/fluctara/community/suite.py``
    * - Community ORM engine
-     - ``src/fluctara/community/orm_engine.py``
+     - ``src/fluctara/community/orm_store.py``

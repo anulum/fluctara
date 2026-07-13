@@ -27,19 +27,19 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.community.engine import (
+from fluctara.community.orm_store import ORMCommunityStore
+from fluctara.community.suite import (
     ChallengeType,
     ProtocolVisibility,
     SessionMode,
 )
-from fluctara.community.orm_engine import ORMCommunityEngine
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/community", tags=["community"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMCommunityEngine:
-    return ORMCommunityEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMCommunityStore:
+    return ORMCommunityStore(db=db)
 
 
 # --- Request models ---
@@ -124,7 +124,7 @@ class AwardBadgeRequest(BaseModel):
 def create_profile(
     req: CreateProfileRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return eng.create_profile(
         user_id,
@@ -140,7 +140,7 @@ def create_profile(
 @router.get("/profiles")
 def get_profile(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     p = eng.get_profile(user_id)
     if not p:
@@ -152,7 +152,7 @@ def get_profile(
 def update_profile(
     req: UpdateProfileRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
 
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
@@ -166,7 +166,7 @@ def update_profile(
 def follow_user(
     req: FollowRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return eng.follow_user(user_id, req.target_id)
 
@@ -175,7 +175,7 @@ def follow_user(
 def unfollow_user(
     req: FollowRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return eng.unfollow_user(user_id, req.target_id)
 
@@ -184,7 +184,7 @@ def unfollow_user(
 def award_badge(
     req: AwardBadgeRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.award_badge(user_id, req.badge)
     if not result:
@@ -193,7 +193,7 @@ def award_badge(
 
 
 @router.get("/experts")
-def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> Any:
+def get_experts(eng: ORMCommunityStore = Depends(_engine)) -> Any:
     return {"experts": eng.get_experts()}
 
 
@@ -204,7 +204,7 @@ def get_experts(eng: ORMCommunityEngine = Depends(_engine)) -> Any:
 def share_protocol(
     req: ShareProtocolRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
     creator_name = data.pop("creator_name")
@@ -214,7 +214,7 @@ def share_protocol(
 @router.post("/marketplace/browse")
 def browse_protocols(
     req: BrowseRequest,
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {
         "protocols": eng.browse_protocols(req.goal, req.tags, req.sort_by, req.limit, req.offset)
@@ -224,7 +224,7 @@ def browse_protocols(
 @router.get("/marketplace/{protocol_id}")
 def get_protocol(
     protocol_id: str,
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     p = eng.get_shared_protocol(protocol_id)
     if not p:
@@ -236,7 +236,7 @@ def get_protocol(
 def download_protocol(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.download_protocol(protocol_id, user_id)
     if not result:
@@ -247,7 +247,7 @@ def download_protocol(
 @router.post("/marketplace/{protocol_id}/like")
 def like_protocol(
     protocol_id: str,
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.like_protocol(protocol_id)
     if not result:
@@ -259,7 +259,7 @@ def like_protocol(
 def rate_protocol(
     protocol_id: str,
     req: RateRequest,
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.rate_protocol(protocol_id, req.rating)
     if not result:
@@ -270,7 +270,7 @@ def rate_protocol(
 @router.get("/marketplace/user/library")
 def get_user_library(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"protocols": eng.get_user_library(user_id)}
 
@@ -282,7 +282,7 @@ def get_user_library(
 def create_session(
     req: CreateSessionRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
     host_name = data.pop("host_name")
@@ -293,7 +293,7 @@ def create_session(
 def join_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.join_group_session(session_id, user_id)
     if result is None:
@@ -305,7 +305,7 @@ def join_session(
 def leave_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.leave_group_session(session_id, user_id)
     if not result:
@@ -317,7 +317,7 @@ def leave_session(
 def start_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.start_group_session(session_id, user_id)
     if not result:
@@ -329,7 +329,7 @@ def start_session(
 def end_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.end_group_session(session_id, user_id)
     if not result:
@@ -342,7 +342,7 @@ def send_message(
     session_id: str,
     req: SendMessageRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.send_message(session_id, user_id, req.user_name, req.content)
     if not result:
@@ -355,21 +355,21 @@ def get_messages(
     session_id: str,
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"messages": eng.get_messages(session_id, user_id, limit)}
 
 
 @router.get("/sessions/active")
 def list_active_sessions(
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"sessions": eng.list_active_sessions()}
 
 
 @router.get("/sessions/scheduled")
 def list_scheduled_sessions(
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"sessions": eng.list_scheduled_sessions()}
 
@@ -381,7 +381,7 @@ def list_scheduled_sessions(
 def create_challenge(
     req: CreateChallengeRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     data = req.model_dump()
     return eng.create_challenge(user_id, data)
@@ -391,7 +391,7 @@ def create_challenge(
 def join_challenge(
     challenge_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.join_challenge(challenge_id, user_id)
     if not result:
@@ -404,7 +404,7 @@ def update_progress(
     challenge_id: str,
     req: UpdateProgressRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     result = eng.update_progress(challenge_id, user_id, req.value)
     if not result:
@@ -414,7 +414,7 @@ def update_progress(
 
 @router.get("/challenges/active")
 def get_active_challenges(
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"challenges": eng.get_active_challenges()}
 
@@ -422,6 +422,6 @@ def get_active_challenges(
 @router.get("/challenges/user")
 def get_user_challenges(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCommunityEngine = Depends(_engine),
+    eng: ORMCommunityStore = Depends(_engine),
 ) -> Any:
     return {"challenges": eng.get_user_challenges(user_id)}

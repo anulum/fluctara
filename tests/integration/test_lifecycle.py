@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
-from fluctara.community.orm_engine import ORMCommunityEngine
+from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
@@ -124,7 +124,7 @@ def test_group_session_flow():
     """Create group → participants join → gamification rewards."""
     db = _shared_db()
 
-    community = ORMCommunityEngine(db=db)
+    community = ORMCommunityStore(db=db)
     group = community.create_group_session("host1", "host1", {"title": "focus_protocol"})
     community.join_group_session(group["session_id"], "u2")
     community.join_group_session(group["session_id"], "u3")

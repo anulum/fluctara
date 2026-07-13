@@ -51,7 +51,7 @@ class PersistentEngineMixin:
     # Bounded lock striping for atomic read-modify-write. The array is a class
     # attribute so every engine instance (one is built per request) shares the
     # same locks within the process; the key includes ``_engine_name`` so the
-    # gamification and community engines do not collide on identifiers. Distinct
+    # gamification and community stores do not collide on identifiers. Distinct
     # keys may share a stripe (harmless extra serialisation), but a given key
     # always maps to one lock, which is what serialises its mutations.
     _MUTATION_STRIPES: int = 64

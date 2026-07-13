@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed community engines — protocols, group sessions, challenges, social."""
+# Fluctara — ORM Community Store
+"""ORM-backed community store — protocols, group sessions, challenges, social."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMCommunityEngine(PersistentEngineMixin):
-    """Unified community engine with persistent storage."""
+class ORMCommunityStore(PersistentEngineMixin):
+    """Unified community store with persistent storage."""
 
     _engine_name = "community"
 

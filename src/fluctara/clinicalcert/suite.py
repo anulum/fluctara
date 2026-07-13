@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Clinical Certification engine.
+# Fluctara — Clinical Certification Suite
+"""Clinical certification suite.
 
 FDA/CE regulatory pathways, clinical trials, insurance reimbursement.
 """
@@ -442,7 +442,9 @@ class InsuranceCodeManager:
         return [asdict(ic) for ic in _INSURANCE_CODES.values()]
 
 
-class ClinicalCertificationManager:
+class ClinicalCertificationSuite:
+    """Facade over regulatory pathways, clinical trials and insurance codes."""
+
     def __init__(self) -> None:
         self.regulatory = RegulatoryPathwayManager()
         self.trials = ClinicalTrialManager()
@@ -460,11 +462,11 @@ class ClinicalCertificationManager:
         }
 
 
-_instance: ClinicalCertificationManager | None = None
+_instance: ClinicalCertificationSuite | None = None
 
 
-def get_engine() -> ClinicalCertificationManager:
+def get_suite() -> ClinicalCertificationSuite:
     global _instance
     if _instance is None:
-        _instance = ClinicalCertificationManager()
+        _instance = ClinicalCertificationSuite()
     return _instance

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Community ORM Engine
-"""Tests for the ORM-backed community engine.
+"""Tests for the ORM-backed community store.
 
 Covers profiles with update, follow/unfollow, badges and the experts filter;
 the protocol marketplace with sharing, goal and tag browsing, download, like
@@ -27,7 +27,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
-from fluctara.community.orm_engine import ORMCommunityEngine
+from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.db.models import Base
 
 
@@ -37,8 +37,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMCommunityEngine:
-    return ORMCommunityEngine(db=_db())
+def _engine() -> ORMCommunityStore:
+    return ORMCommunityStore(db=_db())
 
 
 def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
@@ -247,46 +247,46 @@ class TestORMCommunityConcurrency:
     def test_capacity_holds_under_concurrent_joins(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
         cap = 5
-        sid = ORMCommunityEngine(db=maker()).create_group_session(
+        sid = ORMCommunityStore(db=maker()).create_group_session(
             "host", "Host", {"title": "T", "max_participants": cap}
         )["session_id"]
 
         def work(i: int) -> None:
-            ORMCommunityEngine(db=maker()).join_group_session(sid, f"u{i}")
+            ORMCommunityStore(db=maker()).join_group_session(sid, f"u{i}")
 
         _run_concurrently(20, work)
-        participants = ORMCommunityEngine(db=maker())._load("group_session", sid)["participants"]
+        participants = ORMCommunityStore(db=maker())._load("group_session", sid)["participants"]
         assert len(participants) == cap  # host + (cap - 1) joiners, never overfilled
 
     def test_concurrent_messages_are_all_kept(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
-        sid = ORMCommunityEngine(db=maker()).create_group_session(
+        sid = ORMCommunityStore(db=maker()).create_group_session(
             "host", "Host", {"title": "T", "max_participants": 100}
         )["session_id"]
         workers, msgs = 12, 8
 
         def work(i: int) -> None:
-            eng = ORMCommunityEngine(db=maker())
+            eng = ORMCommunityStore(db=maker())
             eng.join_group_session(sid, f"u{i}")
             for j in range(msgs):
                 eng.send_message(sid, f"u{i}", f"U{i}", f"m{i}-{j}")
 
         _run_concurrently(workers, work)
-        stored = ORMCommunityEngine(db=maker())._load("group_session", sid)["messages"]
+        stored = ORMCommunityStore(db=maker())._load("group_session", sid)["messages"]
         assert len(stored) == workers * msgs
 
     def test_concurrent_downloads_count_exactly(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
-        pid = ORMCommunityEngine(db=maker()).share_protocol("u1", "A", {"name": "P"})["protocol_id"]
+        pid = ORMCommunityStore(db=maker()).share_protocol("u1", "A", {"name": "P"})["protocol_id"]
         workers, hits = 16, 10
 
         def work(_i: int) -> None:
-            eng = ORMCommunityEngine(db=maker())
+            eng = ORMCommunityStore(db=maker())
             for _ in range(hits):
                 eng.download_protocol(pid, "viewer")
 
         _run_concurrently(workers, work)
-        final = ORMCommunityEngine(db=maker())._load("shared_protocol", pid)
+        final = ORMCommunityStore(db=maker())._load("shared_protocol", pid)
         assert final["downloads"] == workers * hits
 
 

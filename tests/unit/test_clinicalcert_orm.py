@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Clinical Cert ORM
-"""Tests for the persistence-backed clinical certification engine.
+"""Tests for the persistence-backed certification store.
 
 Covers submission creation, lookup and listing, trial registration, lookup and
 listing, insurance code registration and listing, participant enrolment,
@@ -17,11 +17,11 @@ path.
 
 from __future__ import annotations
 
-from fluctara.clinicalcert.orm_engine import ORMClinicalCertEngine
+from fluctara.clinicalcert.orm_store import ORMCertificationStore
 
 
-def _eng() -> ORMClinicalCertEngine:
-    return ORMClinicalCertEngine(db=None)
+def _eng() -> ORMCertificationStore:
+    return ORMCertificationStore(db=None)
 
 
 class TestSubmissions:

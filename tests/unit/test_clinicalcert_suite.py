@@ -4,13 +4,13 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Clinicalcert Engine
-"""Tests for clinical certification engine: regulatory, trials, insurance, roadmap."""
+# Fluctara — Test Clinical Certification Suite
+"""Tests for the clinical certification suite: regulatory, trials, insurance, roadmap."""
 
 from __future__ import annotations
 
-from fluctara.clinicalcert.engine import (
-    ClinicalCertificationManager,
+from fluctara.clinicalcert.suite import (
+    ClinicalCertificationSuite,
     ClinicalTrialManager,
     DeviceClass,
     InsuranceCodeManager,
@@ -178,7 +178,7 @@ def test_insurance_get_all_codes():
 
 
 def test_certification_manager_roadmap():
-    mgr = ClinicalCertificationManager()
+    mgr = ClinicalCertificationSuite()
     roadmap = mgr.get_certification_roadmap()
     assert len(roadmap["phases"]) == 5
     assert roadmap["recommended_device_class"] == "class_ii"
@@ -187,7 +187,7 @@ def test_certification_manager_roadmap():
 
 
 def test_certification_manager_subengines():
-    mgr = ClinicalCertificationManager()
+    mgr = ClinicalCertificationSuite()
     assert isinstance(mgr.regulatory, RegulatoryPathwayManager)
     assert isinstance(mgr.trials, ClinicalTrialManager)
     assert isinstance(mgr.insurance, InsuranceCodeManager)

@@ -7,8 +7,8 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.clinicalcert.engine import (
-    ClinicalCertificationManager,
+from fluctara.clinicalcert.suite import (
+    ClinicalCertificationSuite,
     ClinicalTrial,
     ClinicalTrialManager,
     ClinicalTrialPhase,
@@ -19,11 +19,11 @@ from fluctara.clinicalcert.engine import (
     RegulatoryRegion,
     RegulatorySubmission,
     TrialStatus,
-    get_engine,
+    get_suite,
 )
 
 __all__ = [
-    "ClinicalCertificationManager",
+    "ClinicalCertificationSuite",
     "ClinicalTrial",
     "ClinicalTrialManager",
     "ClinicalTrialPhase",
@@ -34,5 +34,5 @@ __all__ = [
     "RegulatoryRegion",
     "RegulatorySubmission",
     "TrialStatus",
-    "get_engine",
+    "get_suite",
 ]
