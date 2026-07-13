@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test AdvancedAI ORM
-"""Unit tests for the persistent ORMAdvancedAIEngine.
+"""Unit tests for the persistent ORMModelStore.
 
 Relocated from the dissolved test_orm_batch4.py bucket (the only cover of this ORM
 engine — there was no test_advancedai_orm.py) and extended to exercise the reader
@@ -17,7 +17,7 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+from fluctara.advancedai.orm_models import ORMModelStore
 from fluctara.db.models import Base
 
 
@@ -29,7 +29,7 @@ def _db() -> Session:
 
 def test_advancedai_training_run():
     db = _db()
-    eng = ORMAdvancedAIEngine(db=db)
+    eng = ORMModelStore(db=db)
     r = eng.log_training_run("predictor_v2", 50, metrics={"loss": 0.03})
     assert r["model_name"] == "predictor_v2"
     assert r["epochs"] == 50
@@ -40,7 +40,7 @@ def test_advancedai_training_run():
 
 def test_advancedai_get_training_run():
     db = _db()
-    eng = ORMAdvancedAIEngine(db=db)
+    eng = ORMModelStore(db=db)
     r = eng.log_training_run("predictor_v3", 10)
     run_id = r.get("run_id") or r.get("id")
     loaded = eng.get_training_run(run_id)
@@ -51,7 +51,7 @@ def test_advancedai_get_training_run():
 
 def test_advancedai_model_config():
     db = _db()
-    eng = ORMAdvancedAIEngine(db=db)
+    eng = ORMModelStore(db=db)
     c = eng.save_model_config("predictor", "2.0", {"layers": 3, "units": 128})
     assert c["name"] == "predictor"
     cid = c.get("config_id") or c.get("id")
@@ -62,7 +62,7 @@ def test_advancedai_model_config():
 
 def test_advancedai_list_model_configs():
     db = _db()
-    eng = ORMAdvancedAIEngine(db=db)
+    eng = ORMModelStore(db=db)
     eng.save_model_config("predictor", "1.0", {"layers": 2})
     eng.save_model_config("classifier", "1.0", {"layers": 4})
     configs = eng.list_model_configs()

@@ -13,18 +13,18 @@ from datetime import date
 
 import pytest
 
-import fluctara.advancedai.engine as advancedai_module
-from fluctara.advancedai.engine import (
+import fluctara.advancedai.suite as advancedai_module
+from fluctara.advancedai.suite import (
     AdaptiveProtocolGenerator,
-    AdvancedAIEngine,
+    AdvancedAISuite,
     BiorhythmCalculator,
     BiorhythmState,
     CoachingStyle,
-    PredictiveEngine,
+    SessionRecommender,
     _numeric_hint,
     _optimal_activities,
     _ultradian_score,
-    get_engine,
+    get_suite,
 )
 
 
@@ -47,7 +47,7 @@ def test_biorhythm_forecast():
 
 
 def test_set_and_get_biorhythm():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     assert eng.get_biorhythm("u1") is None
     eng.set_user_birth_date("u1", date(1985, 3, 20))
     state = eng.get_biorhythm("u1")
@@ -56,7 +56,7 @@ def test_set_and_get_biorhythm():
 
 
 def test_get_biorhythm_forecast():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     assert eng.get_biorhythm_forecast("u1") is None
     eng.set_user_birth_date("u1", date(1990, 1, 1))
     fc = eng.get_biorhythm_forecast("u1", 5)
@@ -65,7 +65,7 @@ def test_get_biorhythm_forecast():
 
 
 def test_get_recommendation():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     rec = eng.get_recommendation("u1")
     assert rec.recommended_goal
     assert rec.confidence >= 0.5
@@ -73,13 +73,13 @@ def test_get_recommendation():
 
 
 def test_get_recommendation_with_goals():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     rec = eng.get_recommendation("u1", goals=["sleep", "focus"])
     assert rec.recommended_goal in ("sleep", "focus")
 
 
 def test_generate_protocol():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     proto = eng.generate_protocol("focus")
     assert proto.beat_frequency > 0
     assert proto.session_duration > 0
@@ -87,7 +87,7 @@ def test_generate_protocol():
 
 
 def test_generate_protocol_adapts_to_stress():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     normal = eng.generate_protocol("focus")
     stressed = eng.generate_protocol(
         "focus",
@@ -97,7 +97,7 @@ def test_generate_protocol_adapts_to_stress():
 
 
 def test_generate_protocol_beginner():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     proto = eng.generate_protocol(
         "meditation",
         user_profile={"experience_level": "beginner"},
@@ -106,7 +106,7 @@ def test_generate_protocol_beginner():
 
 
 def test_record_session_and_patterns():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     eng.record_session_outcome("u1", "focus", "focus", 0.8, 25)
     eng.record_session_outcome("u1", "focus", "focus", 0.9, 30)
     eng.record_session_outcome("u1", "sleep", "sleep", 0.7, 45)
@@ -116,13 +116,13 @@ def test_record_session_and_patterns():
 
 
 def test_user_patterns_empty():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     patterns = eng.get_user_patterns("u1")
     assert patterns["sessions"] == 0
 
 
 def test_chat_stressed():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     resp = eng.chat("u1", "I'm feeling very stressed", CoachingStyle.ENCOURAGING)
     assert resp.mood_detected == "stressed"
     assert resp.style_used == "encouraging"
@@ -130,21 +130,21 @@ def test_chat_stressed():
 
 
 def test_chat_analytical():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     resp = eng.chat("u1", "I feel tired and exhausted", CoachingStyle.ANALYTICAL)
     assert resp.mood_detected == "tired"
     assert resp.style_used == "analytical"
 
 
 def test_chat_neutral():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     resp = eng.chat("u1", "Hello", CoachingStyle.MEDITATIVE)
     assert resp.mood_detected == "neutral"
     assert resp.message
 
 
 def test_all_coaching_styles():
-    eng = AdvancedAIEngine()
+    eng = AdvancedAISuite()
     for style in CoachingStyle:
         resp = eng.chat("u1", "stressed and anxious", style)
         assert resp.style_used == style.value
@@ -154,10 +154,10 @@ class TestAdvancedAI:
     """Generator adaptations, user patterns, the singleton and coaching moods."""
 
     def test_biorhythm_no_birthdate(self):
-        assert AdvancedAIEngine().get_biorhythm("u1") is None
+        assert AdvancedAISuite().get_biorhythm("u1") is None
 
     def test_biorhythm_forecast_no_birthdate(self):
-        assert AdvancedAIEngine().get_biorhythm_forecast("u1") is None
+        assert AdvancedAISuite().get_biorhythm_forecast("u1") is None
 
     def test_generate_protocol_high_stress(self):
         result = AdaptiveProtocolGenerator().generate("focus", current_state={"stress_level": 9})
@@ -187,20 +187,20 @@ class TestAdvancedAI:
         assert not any("beginner" in a.lower() for a in result.adaptations)
 
     def test_get_user_patterns(self):
-        eng = AdvancedAIEngine()
+        eng = AdvancedAISuite()
         assert eng.get_user_patterns("u1")["sessions"] == 0
         eng.record_session_outcome("u1", "focus", "deep_focus", 0.8, 30)
         assert eng.get_user_patterns("u1")["sessions"] == 1
 
     def test_singleton(self):
         advancedai_module._instance = None
-        e1 = get_engine()
-        e2 = get_engine()
+        e1 = get_suite()
+        e2 = get_suite()
         assert e1 is e2
         advancedai_module._instance = None
 
     def test_coaching_styles(self):
-        eng = AdvancedAIEngine()
+        eng = AdvancedAISuite()
         assert (
             eng.chat("u1", "I feel stressed", CoachingStyle.SCIENTIFIC).mood_detected == "stressed"
         )
@@ -234,11 +234,11 @@ class TestHelperFunctions:
         assert "creative work" in acts
 
 
-class TestPredictiveEngineInternals:
+class TestSessionRecommenderInternals:
     """The biorhythm- and biometric-aware scoring branches and personalisation factors."""
 
     def test_predict_uses_biorhythm_factors(self):
-        pe = PredictiveEngine()
+        pe = SessionRecommender()
         br = BiorhythmState(
             physical=0.0, emotional=0.0, intellectual=0.5, intuitive=0.0, composite=-0.3
         )
@@ -246,14 +246,14 @@ class TestPredictiveEngineInternals:
         assert "biorhythm state" in rec.personalization_factors
 
     def test_predict_uses_biometric_factors(self):
-        pe = PredictiveEngine()
+        pe = SessionRecommender()
         rec = pe.predict_optimal_session(
             "u1", biometrics={"hrv": 20}, goals=["relaxation", "focus"]
         )
         assert "current biometrics" in rec.personalization_factors
 
     def test_predict_confidence_grows_with_history(self):
-        pe = PredictiveEngine()
+        pe = SessionRecommender()
         base = pe.predict_optimal_session("u1", goals=["focus"]).confidence
         for _ in range(5):
             pe.record_session("u1", {"goal": "focus"})
@@ -264,7 +264,7 @@ class TestAdvancedAIPerformance:
     """Recommendation and protocol generation run on each coaching turn."""
 
     def test_recommend_and_generate_budget(self):
-        eng = AdvancedAIEngine()
+        eng = AdvancedAISuite()
         eng.set_user_birth_date("u1", date(1990, 1, 1))
         start = time.perf_counter()
         for _ in range(2_000):
@@ -293,12 +293,12 @@ class TestNumericHintGuard:
 
     @pytest.mark.parametrize("bad", ["fast", None, [1]])
     def test_predict_rejects_non_numeric_hrv(self, bad: object) -> None:
-        pe = PredictiveEngine()
+        pe = SessionRecommender()
         with pytest.raises(ValueError, match="'hrv' must be numeric"):
             pe.predict_optimal_session("u1", biometrics={"hrv": bad}, goals=["relaxation"])
 
     def test_predict_accepts_numeric_string_hrv(self) -> None:
-        pe = PredictiveEngine()
+        pe = SessionRecommender()
         rec = pe.predict_optimal_session("u1", biometrics={"hrv": "20"}, goals=["relaxation"])
         assert "current biometrics" in rec.personalization_factors
 

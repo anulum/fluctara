@@ -557,7 +557,7 @@ def test_voiceai_route_import_defers_engine_stack() -> None:
 def test_advancedai_route_import_defers_engine_stack() -> None:
     script = (
         "import sys, json; "
-        "targets = ['fluctara.advancedai.engine', 'fluctara.advancedai.orm_engine']; "
+        "targets = ['fluctara.advancedai.suite', 'fluctara.advancedai.orm_models']; "
         "import fluctara.api.v1.advancedai as mod; "
         "before = {name: name in sys.modules for name in targets}; "
         "mod.recommend(mod.RecommendRequest(user_id='u1')); mod._engine(None); "

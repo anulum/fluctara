@@ -158,8 +158,8 @@ Request Models
 **Prefix:** ``/api/v1/advancedai``
 
 Biorhythm analysis, AI-driven protocol generation, session learning, and
-conversational coaching. Combines the in-memory ``AdvancedAIEngine`` with
-the ORM-backed ``ORMAdvancedAIEngine`` for persistence.
+conversational coaching. Combines the in-memory ``AdvancedAISuite`` with
+the ORM-backed ``ORMModelStore`` for persistence.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -540,10 +540,10 @@ Source Files
      - ``src/fluctara/intelligence/monitor.py``
    * - Advanced AI routes
      - ``src/fluctara/api/v1/advancedai.py``
-   * - Advanced AI engine
-     - ``src/fluctara/advancedai/engine.py``
-   * - Advanced AI ORM engine
-     - ``src/fluctara/advancedai/orm_engine.py``
+   * - Advanced AI suite
+     - ``src/fluctara/advancedai/suite.py``
+   * - Advanced AI ORM model store
+     - ``src/fluctara/advancedai/orm_models.py``
    * - Personalisation routes
      - ``src/fluctara/api/v1/personalization.py``
    * - Resonance profile builder

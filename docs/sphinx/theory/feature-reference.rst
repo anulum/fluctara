@@ -253,7 +253,7 @@ Critical for:
 Ultradian BRAC Attention Cycles
 ---------------------------------
 
-**Module:** ``advancedai/engine.py``
+**Module:** ``advancedai/suite.py``
 
 Replaces Fliess biorhythm (23/28/33-day cycles, pseudoscience) with the
 Basic Rest-Activity Cycle (BRAC, Kleitman 1982) — validated 90–120

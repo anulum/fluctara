@@ -20,8 +20,8 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
-    from fluctara.advancedai.engine import AdvancedAIEngine
-    from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+    from fluctara.advancedai.orm_models import ORMModelStore
+    from fluctara.advancedai.suite import AdvancedAISuite
 
 router = APIRouter(prefix="/api/v1/advancedai", tags=["advancedai"])
 
@@ -34,22 +34,22 @@ class CoachingStyleRequest(StrEnum):
     HOLISTIC = "holistic"
 
 
-_inmem: AdvancedAIEngine | None = None
+_inmem: AdvancedAISuite | None = None
 
 
-def _get_inmem() -> AdvancedAIEngine:
+def _get_inmem() -> AdvancedAISuite:
     global _inmem
     if _inmem is None:
-        from fluctara.advancedai.engine import AdvancedAIEngine
+        from fluctara.advancedai.suite import AdvancedAISuite
 
-        _inmem = AdvancedAIEngine()
+        _inmem = AdvancedAISuite()
     return _inmem
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMAdvancedAIEngine:
-    from fluctara.advancedai.orm_engine import ORMAdvancedAIEngine
+def _engine(db: Session = Depends(get_db)) -> ORMModelStore:
+    from fluctara.advancedai.orm_models import ORMModelStore
 
-    return ORMAdvancedAIEngine(db=db)
+    return ORMModelStore(db=db)
 
 
 class BirthDateRequest(BaseModel):
@@ -147,7 +147,7 @@ def generate_protocol(
 def record_session(
     req: SessionLearnRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAdvancedAIEngine = Depends(_engine),
+    eng: ORMModelStore = Depends(_engine),
 ) -> Any:
     _get_inmem().record_session_outcome(
         user_id, req.goal, req.protocol, req.effectiveness, req.duration
@@ -168,7 +168,7 @@ def coach_chat(
 ) -> Any:
     from dataclasses import asdict
 
-    from fluctara.advancedai.engine import CoachingStyle
+    from fluctara.advancedai.suite import CoachingStyle
 
     result = _get_inmem().chat(
         user_id,

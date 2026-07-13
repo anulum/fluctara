@@ -7,30 +7,30 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.advancedai.engine import (
+from fluctara.advancedai.suite import (
     AdaptiveProtocol,
     AdaptiveProtocolGenerator,
-    AdvancedAIEngine,
-    AICoachEngine,
+    AdvancedAISuite,
+    AICoach,
     BiorhythmCalculator,
     BiorhythmState,
     CoachingResponse,
     CoachingStyle,
-    PredictiveEngine,
     PredictiveRecommendation,
-    get_engine,
+    SessionRecommender,
+    get_suite,
 )
 
 __all__ = [
     "AdaptiveProtocol",
     "AdaptiveProtocolGenerator",
-    "AdvancedAIEngine",
-    "AICoachEngine",
+    "AdvancedAISuite",
+    "AICoach",
     "BiorhythmCalculator",
     "BiorhythmState",
     "CoachingResponse",
     "CoachingStyle",
-    "PredictiveEngine",
+    "SessionRecommender",
     "PredictiveRecommendation",
-    "get_engine",
+    "get_suite",
 ]

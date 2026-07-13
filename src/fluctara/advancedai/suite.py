@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Advanced AI & Personalisation engine.
+# Fluctara — Advanced AI Suite
+"""Advanced AI & personalisation suite.
 
 Biorhythm, predictive recommendations, adaptive protocols, AI coaching.
 """
@@ -329,7 +329,9 @@ class BiorhythmCalculator:
         ]
 
 
-class PredictiveEngine:
+class SessionRecommender:
+    """Records session history and predicts the optimal next session/goal."""
+
     def __init__(self) -> None:
         self._history: dict[str, list[dict[str, Any]]] = {}
 
@@ -440,7 +442,9 @@ class AdaptiveProtocolGenerator:
         )
 
 
-class AICoachEngine:
+class AICoach:
+    """Style- and mood-aware coaching responses."""
+
     def get_coaching_response(
         self,
         user_id: str,
@@ -472,13 +476,15 @@ class AICoachEngine:
         )
 
 
-class AdvancedAIEngine:
+class AdvancedAISuite:
+    """Facade composing biorhythm, session recommendation, adaptive protocols and coaching."""
+
     def __init__(self) -> None:
         self._birth_dates: dict[str, date] = {}
         self._biorhythm = BiorhythmCalculator()
-        self._predictive = PredictiveEngine()
+        self._predictive = SessionRecommender()
         self._protocol_gen = AdaptiveProtocolGenerator()
-        self._coach = AICoachEngine()
+        self._coach = AICoach()
 
     def set_user_birth_date(self, user_id: str, birth_date: date) -> None:
         self._birth_dates[user_id] = birth_date
@@ -552,11 +558,11 @@ class AdvancedAIEngine:
         return self._coach.get_coaching_response(user_id, message, style, context)
 
 
-_instance: AdvancedAIEngine | None = None
+_instance: AdvancedAISuite | None = None
 
 
-def get_engine() -> AdvancedAIEngine:
+def get_suite() -> AdvancedAISuite:
     global _instance
     if _instance is None:
-        _instance = AdvancedAIEngine()
+        _instance = AdvancedAISuite()
     return _instance
