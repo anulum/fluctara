@@ -13,7 +13,7 @@ These are accepted, tracked, and owner-gated — not silently absent:
 | --- | --- | --- | --- |
 | G1 | **Compat-surface mock-PHI in process memory.** `therapycompat`, `healthanalyticscompat`, `clinicalcorecompat` (plus smaller stores in devices/clinical/apollo/cgm-report compat) hold clinical-shaped data in unencrypted in-process dicts — no persistence, no encryption at rest, no audit trail, lost on restart. | High for real-PHI use; the platform is NOT cleared for real patient data (see README disclaimer) | Architectural capstone pending owner design decision |
 | G2 | **Complete API schema is public.** GitHub Pages of this private repo serves `fluctara.com/openapi.json` — the full route map and model schemas republish on every push. Discloses the feature map, not data. | Medium (IP/recon) | Owner decision pending (keep / curated subset / drop) |
-| G3 | **Unauthenticated org-admin writes** on `globalcompat` (documents/compliance/deployments/regions), `partnerscompat POST`, `notificationscompat POST /templates`; collaborative reads by id (`webxr` room state, `hub` sandbox resources); marketplace write-abuse (`helpful` votes, collections); `collabmsgcompat GET /presence/{user_id}`. | Medium | General-hardening lane, each needs a product call (public-by-design vs gate) |
+| G3 | **Cross-tenant authorisation (BOLA)** on per-object compat surfaces keyed by a caller-supplied id — an *authenticated* caller acting on another tenant's object. The global `AuthMiddleware` authenticates every non-exempt route (so none of these are anonymously reachable — verified), but it does NOT check ownership. Confirmed + fixed: `partnerscompat` (any authed caller could rotate another partner's API key — owner-scoped 2026-07-13). Candidates still under review: `marketplacecompat` write-abuse (`helpful` votes / collections), `collabmsgcompat GET /presence/{user_id}`. NOT gaps: tenant-global operator config (`globalcompat`, `notificationscompat` templates/escalation) is authenticated-by-design and shared; `webxr`/`hub` rooms are intentionally shared among authenticated holders of the opaque id (documented contract). | Medium (authenticated BOLA only) | Owner-scope the confirmed per-object surfaces; identity-only surfaces need no further gate |
 | G4 | `scipcompat` is an intentionally PHI-insecure contract shim (documented in its module docstring). | High if misused | Do not deploy for real patient data; inherited caveat |
 | G5 | Server bind default is `0.0.0.0` (deploy default; reviewed bandit B104 with reason). Production fronting is nginx+TLS on the same host. | Low | Accepted with nosec reason |
 | G6 | No release provenance/attestations yet — nothing is released to any registry (verified: PyPI 404, crates.io 0 results). | Low today | Policy in [provenance.md](provenance.md) activates with the first release |
@@ -34,10 +34,15 @@ These are accepted, tracked, and owner-gated — not silently absent:
 ## Adversaries and controls
 
 ### A1 — Anonymous internet caller
-Controls: per-handler identity (`Depends(get_current_user_id)` /
-`_user_id` / `request.state.user_id`) across the platform — the 2026-07
-E2E authz campaign verified every per-user/PHI surface anonymously returns
-401 (evidence: `tests/integration/test_*_authz.py`, 19 commits);
+Controls: the global `AuthMiddleware` rejects any request to a non-exempt
+path without a valid bearer/cookie token with 401 before it reaches a
+handler — the primary control (exempt set is small and deliberate: health,
+auth, signed audio stream, Stripe webhook, a few public reference
+catalogues, docs). Per-handler identity (`Depends(get_current_user_id)` /
+`_user_id` / `request.state.user_id`) is layered on top as defence-in-depth
+and to make the requirement explicit in the public OpenAPI schema; the
+2026-07 E2E authz campaign verified every per-user/PHI surface returns 401
+to an anonymous caller (evidence: `tests/integration/test_*_authz.py`);
 `RateLimiterMiddleware` on the auth prefix with trusted-proxy awareness;
 `InputValidatorMiddleware` (1 MiB body cap); `SecurityHeadersMiddleware`
 (HSTS on); TLS via nginx+certbot.

@@ -13,15 +13,17 @@ with conditions and evaluation, escalation policies, and per-user
 preferences.
 
 **Authorisation (lead first):**
-- Every route requires a bearer identity (``get_current_user_id``) —
-  an anonymous caller is 401. Per-user routes (send, inbox, prefs) are
-  scoped to the caller's token; alert RULES are owner-scoped (a
-  foreign rule reads as missing). Templates, escalation policies and
-  the status aggregate are tenant-global operator configuration, so
-  they take an identity gate (not ownership) — they were previously
-  reachable anonymously, letting any caller plant notification
-  templates or escalation policies (E2E general-hardening, closed
-  2026-07-13).
+- Authentication is enforced by the global ``AuthMiddleware`` (this
+  prefix is not exempt), so an anonymous request is 401 before any
+  handler runs. On top of that: per-user routes (send, inbox, prefs)
+  are scoped to the caller's token, and alert RULES are owner-scoped
+  (a foreign rule reads as an indistinguishable missing rule — the
+  one genuine authorisation control here, since the middleware only
+  authenticates). Templates, escalation policies and the status
+  aggregate are tenant-global operator configuration (identity, not
+  ownership); their per-handler ``get_current_user_id`` is
+  defence-in-depth over the middleware and makes the requirement
+  explicit in the publicly-served OpenAPI schema.
 
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real delivery channel (email,

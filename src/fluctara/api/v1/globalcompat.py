@@ -12,12 +12,16 @@ Mirrors the contract surface of CCW Standalone `add_phase54_endpoints.py`
 partners, regulatory documents, and per-region deployment records.
 
 **Authorisation (lead first):**
-- Every route requires a bearer identity (``get_current_user_id``) —
-  an anonymous caller is 401 before validation. Records are
-  tenant-global operator configuration, NOT per-user resources, so
-  the gate is identity, not ownership; write routes mutate shared
-  org state and were previously reachable anonymously (E2E
-  general-hardening finding, closed 2026-07-13).
+- Authentication is enforced by the global ``AuthMiddleware`` — this
+  prefix is not in ``EXEMPT_PREFIXES``, so an anonymous request is 401
+  before it ever reaches a handler (empirically verified). The
+  per-handler ``Depends(get_current_user_id)`` on every route is
+  therefore defence-in-depth, not the sole protection: it makes the
+  auth requirement explicit in the OpenAPI schema (which is served
+  publicly on GitHub Pages) and keeps this surface consistent with the
+  rest of the platform's per-handler gating. Records are tenant-global
+  operator configuration, NOT per-user resources, so the requirement
+  is identity, not ownership.
 
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real region orchestration, NO

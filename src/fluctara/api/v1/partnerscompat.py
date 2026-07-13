@@ -19,18 +19,23 @@ the catalogue of partner tiers and webhook events conceptually but
 do NOT share state — each is self-contained.
 
 **Authorisation (lead first):**
-- Every route requires a bearer identity (``get_current_user_id``) —
-  an anonymous caller is 401 before body validation.
-- Partner records are per-caller: registration binds the record to
-  the authenticated ``owner``, and every subsequent read/mutation
-  (get, tier, key regeneration, webhooks, history, usage, rate-limit)
-  resolves the partner only when the caller owns it. A foreign or
-  unknown ``partner_id`` is an indistinguishable 404, so neither
-  partner existence nor another tenant's API key is disclosed across
-  accounts (previously any authenticated caller could rotate another
-  partner's key by id — an E2E general-hardening BOLA, closed
-  2026-07-13). The ``owner`` field is stored inline and never
-  serialised into any response, so the wire shape is unchanged.
+- Authentication is enforced by the global ``AuthMiddleware`` (this
+  prefix is not exempt), so an anonymous request is 401 before any
+  handler runs; the per-handler ``get_current_user_id`` is
+  defence-in-depth over that and makes the requirement explicit in the
+  public OpenAPI schema.
+- The GENUINE authorisation control here is per-caller ownership,
+  which the middleware does NOT provide (it only authenticates):
+  registration binds the record to the authenticated ``owner``, and
+  every subsequent read/mutation (get, tier, key regeneration,
+  webhooks, history, usage, rate-limit) resolves the partner only when
+  the caller owns it. Before this, any *authenticated* caller could
+  read or mutate ANY partner by id — worst of all rotate its API key,
+  locking out the real partner (an E2E general-hardening BOLA, closed
+  2026-07-13). A foreign or unknown ``partner_id`` is now an
+  indistinguishable 404, so neither partner existence nor another
+  tenant's API key is disclosed. The ``owner`` field is stored inline
+  and never serialised, so the wire shape is unchanged.
 
 **Caveats (lead first):**
 - Closed-form stubs only — there is NO real partner billing, NO real
