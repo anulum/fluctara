@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Hardware Integration v2: Oura, WHOOP, Apple Watch, Garmin, Polar."""
+# Fluctara — Wearable Integration Suite
+"""Wearable integrations (hardware v2): Oura, WHOOP, Apple Watch, Garmin, Polar."""
 
 from __future__ import annotations
 
@@ -78,7 +78,9 @@ _PROVIDERS: dict[str, DeviceProvider] = {
 }
 
 
-class HardwareV2Engine:
+class WearableIntegrationSuite:
+    """In-memory wearable integrations: provider connections, readiness/recovery, sessions."""
+
     def __init__(self) -> None:
         self._connections: dict[str, DeviceConnection] = {}
         self._sessions: dict[str, dict[str, Any]] = {}

@@ -1,17 +1,17 @@
 White-Label SDK & Developer Portal
 ====================================
 
-This page covers two API groups: the white-label SDK engine for clinician
+This page covers two API groups: the white-label SDK suite for clinician
 platforms, and the developer portal for API key management, usage tracking,
 and sandbox testing.
 
-SDK Engine
+SDK Suite
 ----------
 
 **Module:** ``src/fluctara/api/v1/sdk.py``
 **Prefix:** ``/api/v1/sdk``
 
-The SDK engine enables third-party organizations to embed Fluctara
+The SDK suite enables third-party organizations to embed Fluctara
 capabilities into their own clinical or wellness platforms. Supports
 tiered licensing, clinician/patient management, and embeddable widgets.
 

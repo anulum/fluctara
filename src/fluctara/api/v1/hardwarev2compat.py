@@ -7,7 +7,7 @@
 # Fluctara — Hardware-v2 Standalone Compatibility (Phase 24)
 """Standalone-compatible /api/v3/hardware-v2/* routes.
 
-These delegate to the existing HardwareV2Engine but expose the exact path
+These delegate to the existing WearableIntegrationSuite but expose the exact path
 shape the standalone client expects (/api/v3/hardware-v2 prefix, /connect
 without /providers/, DELETE for disconnect, root /status).
 
@@ -26,17 +26,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.hardwarev2.engine import HardwareV2Engine
+from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 
 router = APIRouter(prefix="/api/v3/hardware-v2", tags=["hardware-v2"])
 
-_inmem: HardwareV2Engine | None = None
+_inmem: WearableIntegrationSuite | None = None
 
 
-def _get_engine() -> HardwareV2Engine:
+def _get_engine() -> WearableIntegrationSuite:
     global _inmem
     if _inmem is None:
-        _inmem = HardwareV2Engine()
+        _inmem = WearableIntegrationSuite()
     return _inmem
 
 

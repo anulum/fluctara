@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test HardwareV2 Engine
+# Fluctara — Test Wearable Integration Suite
 """Tests for the wearable hardware integration engine.
 
 Covers the five provider catalogue, OAuth token masking with the
@@ -24,12 +24,12 @@ import time
 
 import pytest
 
-from fluctara.hardwarev2.engine import DeviceConnection, HardwareV2Engine
+from fluctara.hardwarev2.wearables import DeviceConnection, WearableIntegrationSuite
 
 
-class TestHardwareV2Engine:
+class TestWearableIntegrationSuite:
     def setup_method(self):
-        self.engine = HardwareV2Engine()
+        self.engine = WearableIntegrationSuite()
 
     def test_list_providers(self):
         providers = self.engine.list_providers()
@@ -139,7 +139,7 @@ class TestHardwareV2SessionOwnership:
     """The by-id session read scopes to its owner when a caller is supplied."""
 
     def setup_method(self):
-        self.engine = HardwareV2Engine()
+        self.engine = WearableIntegrationSuite()
         self.session = self.engine.start_standalone_session("alice", "oura", {})
         self.sid = self.session["session_id"]
 
@@ -161,14 +161,14 @@ class TestHardwareV2Workflow:
     """Connection state transitions and both WHOOP recommendation branches."""
 
     def test_connect_status_disconnect_status(self):
-        engine = HardwareV2Engine()
+        engine = WearableIntegrationSuite()
         engine.connect("polar", "u9", "abcd1234efgh5678")
         assert engine.get_status("polar", "u9")["status"] == "connected"
         engine.disconnect("polar", "u9")
         assert engine.get_status("polar", "u9")["status"] == "disconnected"
 
     def test_whoop_recovery_covers_both_recommendations(self):
-        engine = HardwareV2Engine()
+        engine = WearableIntegrationSuite()
         recommendations = set()
         for i in range(50):
             uid = f"user-{i}"
@@ -181,7 +181,7 @@ class TestHardwareV2Performance:
     """Connect and status checks sit on the device-pairing path; keep them cheap."""
 
     def test_connect_and_status_budget(self):
-        engine = HardwareV2Engine()
+        engine = WearableIntegrationSuite()
         start = time.perf_counter()
         for i in range(10_000):
             uid = f"u{i}"

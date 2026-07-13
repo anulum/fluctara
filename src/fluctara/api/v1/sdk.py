@@ -25,9 +25,9 @@ the caller's own organisations; ``/validate-key`` stays a pure capability check
 (possession of the raw ``sdk_`` secret is the credential); ``/widget-types``
 and ``/protocols`` are static reference data.
 
-The store is the in-memory ``SDKEngine`` singleton (:func:`_get_inmem`); the
+The store is the in-memory ``SDKSuite`` singleton (:func:`_get_inmem`); the
 surface is a closed-form stub with no persistence, per the module caveats.
-Persistent ORM backing (via ``fluctara.sdk.orm_engine``) is a pending
+Persistent ORM backing (via ``fluctara.sdk.orm_store``) is a pending
 architectural task and is not wired here.
 """
 
@@ -38,21 +38,21 @@ from typing import Any, cast
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from fluctara.sdk.engine import Clinician, Patient, SDKEngine, SDKLicense, WidgetConfig
+from fluctara.sdk.suite import Clinician, Patient, SDKLicense, SDKSuite, WidgetConfig
 
 router = APIRouter(prefix="/api/v1/sdk", tags=["sdk"])
 
-_inmem: SDKEngine | None = None
+_inmem: SDKSuite | None = None
 
 # org_id -> owning platform account (request.state.user_id). Held beside the
 # engine so the serialised Organization record stays wire-identical.
 _org_owner: dict[str, str] = {}
 
 
-def _get_inmem() -> SDKEngine:
+def _get_inmem() -> SDKSuite:
     global _inmem
     if _inmem is None:
-        _inmem = SDKEngine()
+        _inmem = SDKSuite()
     return _inmem
 
 

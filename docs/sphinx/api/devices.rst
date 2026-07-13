@@ -255,7 +255,7 @@ Source Files
      - ``src/fluctara/devices/orchestrator.py``
    * - Device catalog
      - ``src/fluctara/devices/catalog.py``
-   * - Hardware v2 engine
-     - ``src/fluctara/hardwarev2/engine.py``
+   * - Wearable integration suite
+     - ``src/fluctara/hardwarev2/wearables.py``
    * - Hardware v2 ORM engine
-     - ``src/fluctara/hardwarev2/orm_engine.py``
+     - ``src/fluctara/hardwarev2/orm_devices.py``

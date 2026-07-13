@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test SDK ORM
-"""Tests for the persistence-backed SDK engine.
+"""Tests for the persistence-backed SDK store.
 
 Covers API key creation (secret returned once, only the prefix stored), lookup
 with the not-found return, revocation with the not-found return and per-user
@@ -15,11 +15,11 @@ no Rust path.
 
 from __future__ import annotations
 
-from fluctara.sdk.orm_engine import ORMSDKEngine
+from fluctara.sdk.orm_store import ORMSDKStore
 
 
-def _eng() -> ORMSDKEngine:
-    return ORMSDKEngine(db=None)
+def _eng() -> ORMSDKStore:
+    return ORMSDKStore(db=None)
 
 
 class TestApiKeys:

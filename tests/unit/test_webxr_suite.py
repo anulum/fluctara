@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test WebXR Engine
-"""Tests for the WebXR/VR engine.
+# Fluctara — Test WebXR Suite
+"""Tests for the WebXR/VR suite.
 
 Covers the XR session lifecycle, the ten environment presets, the
 visualisation catalogue, multi-user rooms with join/leave/state, hand,
@@ -23,16 +23,16 @@ import time
 
 import pytest
 
-from fluctara.webxr.engine import (
+from fluctara.webxr.suite import (
     ENVIRONMENT_PRESETS,
-    WebXREngine,
+    WebXRSuite,
     XRSession,
 )
 
 
-class TestWebXREngine:
+class TestWebXRSuite:
     def setup_method(self):
-        self.engine = WebXREngine()
+        self.engine = WebXRSuite()
 
     def test_list_environments(self):
         envs = self.engine.list_environments()
@@ -212,7 +212,7 @@ class TestWebXRRoomWorkflow:
     """Two sessions sharing a room: join, observe state, leave, and end-cleanup."""
 
     def test_multi_user_room_join_state_leave_end(self):
-        engine = WebXREngine()
+        engine = WebXRSuite()
         a = engine.create_session()
         b = engine.create_session()
         room = engine.create_room("group")
@@ -231,7 +231,7 @@ class TestWebXRRoomWorkflow:
         assert a.session_id not in engine.get_room_state(room["room_id"])["users"]
 
     def test_end_session_skips_rooms_without_member(self):
-        engine = WebXREngine()
+        engine = WebXRSuite()
         s = engine.create_session()
         room_with = engine.create_room("with")
         engine.create_room("without")
@@ -242,7 +242,7 @@ class TestWebXRRoomWorkflow:
         assert s.session_id not in engine.get_room_state(room_with["room_id"])["users"]
 
     def test_get_room_state_skips_unknown_member(self):
-        engine = WebXREngine()
+        engine = WebXRSuite()
         room = engine.create_room("ghosts")
         # join_room records the id without requiring a live session; state
         # assembly must skip ids that resolve to no session.
@@ -256,7 +256,7 @@ class TestSpatialAudioGeneration:
     """The eight spatial sources sit on the unit circle with a rising harmonic series."""
 
     def test_spatial_sources_form_unit_ring(self):
-        engine = WebXREngine()
+        engine = WebXRSuite()
         s = engine.create_session({"spatial_audio": True})
         sources = engine.get_audio_sources(s.session_id)
         assert len(sources) == 8
@@ -272,7 +272,7 @@ class TestWebXRPerformance:
     """create_session generates the spatial ring each call; keep it cheap."""
 
     def test_create_session_budget(self):
-        engine = WebXREngine()
+        engine = WebXRSuite()
         start = time.perf_counter()
         for _ in range(3_000):
             engine.create_session({"spatial_audio": True})

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""WebXR/VR engine: XR sessions, environments, multi-user rooms, spatial audio, visualizations."""
+# Fluctara — WebXR Suite
+"""WebXR/VR suite: XR sessions, environments, multi-user rooms, spatial audio, visualizations."""
 
 from __future__ import annotations
 
@@ -182,7 +182,9 @@ ENVIRONMENT_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
-class WebXREngine:
+class WebXRSuite:
+    """In-memory WebXR suite: XR sessions, environments, rooms, spatial audio, tracking."""
+
     def __init__(self) -> None:
         self._sessions: dict[str, XRSession] = {}
         self._rooms: dict[str, list[str]] = {}

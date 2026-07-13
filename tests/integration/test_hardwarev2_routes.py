@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/hardwarev2`` route module.
 
 Drives the real hardware-integration HTTP surface through ``TestClient``
-against the live in-memory ``HardwareV2Engine`` (no mocks): the five-provider
+against the live in-memory ``WearableIntegrationSuite`` (no mocks): the five-provider
 catalogue with exact records, the connect/disconnect/status lifecycle keyed to
 the bearer token (token masking, unknown provider -> 404, disconnect flips the
 stored status), the connection-gated Oura readiness / WHOOP recovery reads

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test WebXR ORM
-"""Tests for the persistence-backed WebXR engine.
+"""Tests for the persistence-backed XR session store.
 
 Covers room creation, lookup with the not-found return, listing and deletion,
 and session start and end with the not-found return. Uses the in-memory backend
@@ -14,11 +14,11 @@ and session start and end with the not-found return. Uses the in-memory backend
 
 from __future__ import annotations
 
-from fluctara.webxr.orm_engine import ORMWebXREngine
+from fluctara.webxr.orm_sessions import ORMXRSessionStore
 
 
-def _eng() -> ORMWebXREngine:
-    return ORMWebXREngine(db=None)
+def _eng() -> ORMXRSessionStore:
+    return ORMXRSessionStore(db=None)
 
 
 class TestRooms:

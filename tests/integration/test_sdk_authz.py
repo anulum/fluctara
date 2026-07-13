@@ -8,7 +8,7 @@
 """Two-token authorisation tests for the /api/v1/sdk/* white-label surface.
 
 These reproduce the cross-tenant BOLA/IDOR defect and prove its closure: the
-in-memory SDK engine held organisations, licences, clinicians, patients, usage
+in-memory SDK suite held organisations, licences, clinicians, patients, usage
 and widgets with no owner concept, so any authenticated caller could — by id —
 read and mutate another tenant's organisation, escalate its licence tier,
 enumerate and disclose its patients (PHI identifiers), tamper with its

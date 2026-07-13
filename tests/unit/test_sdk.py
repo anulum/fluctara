@@ -8,18 +8,18 @@
 
 from __future__ import annotations
 
-from fluctara.sdk.engine import SDKEngine
+from fluctara.sdk.suite import SDKSuite
 
 
 def test_register_organization():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("Clinic A", "a@a.com", tier="basic")
     assert org.org_id
     assert org.license_id
 
 
 def test_get_organization():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     result = eng.get_organization(org.org_id)
     assert result is not None
@@ -28,14 +28,14 @@ def test_get_organization():
 
 
 def test_list_organizations():
-    eng = SDKEngine()
+    eng = SDKSuite()
     eng.register_organization("A", "a@a.com")
     eng.register_organization("B", "b@b.com")
     assert len(eng.list_organizations()) == 2
 
 
 def test_update_branding():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     result = eng.update_branding(org.org_id, {"primary_color": "#ff0000"})
     assert result is not None
@@ -44,7 +44,7 @@ def test_update_branding():
 
 
 def test_get_license():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="professional")
     lic = eng.get_license(org.org_id)
     assert lic is not None
@@ -53,7 +53,7 @@ def test_get_license():
 
 
 def test_upgrade_license():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="trial")
     new_lic = eng.upgrade_license(org.org_id, "enterprise")
     assert new_lic is not None
@@ -64,7 +64,7 @@ def test_upgrade_license():
 
 
 def test_validate_api_key():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     lic = eng.get_license(org.org_id)
     result = eng.validate_api_key(lic["api_key"])
@@ -75,7 +75,7 @@ def test_validate_api_key():
 
 
 def test_add_clinician():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com", "neurology")
     assert c is not None
@@ -84,14 +84,14 @@ def test_add_clinician():
 
 
 def test_clinician_limit():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="trial")
     eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     assert eng.add_clinician(org.org_id, "Dr. B", "b@x.com") is None
 
 
 def test_list_clinicians():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     eng.add_clinician(org.org_id, "Dr. B", "b@x.com")
@@ -99,7 +99,7 @@ def test_list_clinicians():
 
 
 def test_deactivate_clinician():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     deactivated = eng.deactivate_clinician(c.clinician_id)
@@ -108,7 +108,7 @@ def test_deactivate_clinician():
 
 
 def test_get_clinician_org():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     assert eng.get_clinician_org(c.clinician_id) == org.org_id
@@ -116,7 +116,7 @@ def test_get_clinician_org():
 
 
 def test_add_patient():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
@@ -126,7 +126,7 @@ def test_add_patient():
 
 
 def test_list_patients():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     eng.add_patient(org.org_id, c.clinician_id, "PT-001")
@@ -138,7 +138,7 @@ def test_list_patients():
 
 
 def test_assign_protocol():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
@@ -149,7 +149,7 @@ def test_assign_protocol():
 
 
 def test_get_patient_org():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
     c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     p = eng.add_patient(org.org_id, c.clinician_id, "PT-001")
@@ -158,7 +158,7 @@ def test_get_patient_org():
 
 
 def test_record_usage_and_summary():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     eng.record_usage(org.org_id, "session_start")
     eng.record_usage(org.org_id, "session_start")
@@ -169,7 +169,7 @@ def test_record_usage_and_summary():
 
 
 def test_create_widget():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player", title="Player")
     assert w is not None
@@ -178,7 +178,7 @@ def test_create_widget():
 
 
 def test_list_widgets():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     eng.create_widget(org.org_id, "session_player")
     eng.create_widget(org.org_id, "progress_tracker")
@@ -186,7 +186,7 @@ def test_list_widgets():
 
 
 def test_get_widget_org():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player")
     assert eng.get_widget_org(w.widget_id) == org.org_id
@@ -194,7 +194,7 @@ def test_get_widget_org():
 
 
 def test_generate_embed_code():
-    eng = SDKEngine()
+    eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
     w = eng.create_widget(org.org_id, "session_player")
     embed = eng.generate_embed_code(w.widget_id)
@@ -205,7 +205,7 @@ def test_generate_embed_code():
 
 
 def test_get_widget_types():
-    eng = SDKEngine()
+    eng = SDKSuite()
     types = eng.get_widget_types()
     assert len(types) == 8
     names = [t["type"] for t in types]
@@ -213,7 +213,7 @@ def test_get_widget_types():
 
 
 def test_list_protocols():
-    eng = SDKEngine()
+    eng = SDKSuite()
     protocols = eng.list_protocols()
     assert len(protocols) == 6
     result = eng.get_protocol("proto-focus")

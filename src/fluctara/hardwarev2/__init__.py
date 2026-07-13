@@ -5,6 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
-from fluctara.hardwarev2.engine import DeviceConnection, DeviceProvider, HardwareV2Engine
+from fluctara.hardwarev2.wearables import DeviceConnection, DeviceProvider, WearableIntegrationSuite
 
-__all__ = ["HardwareV2Engine", "DeviceProvider", "DeviceConnection"]
+__all__ = ["WearableIntegrationSuite", "DeviceProvider", "DeviceConnection"]

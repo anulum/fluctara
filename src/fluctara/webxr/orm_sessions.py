@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed WebXR engine — rooms, sessions."""
+# Fluctara — ORM XR Session Store
+"""ORM-backed XR session store — rooms and sessions."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMWebXREngine(PersistentEngineMixin):
+class ORMXRSessionStore(PersistentEngineMixin):
+    """Persistent XR session store: rooms and sessions."""
+
     _engine_name = "webxr"
 
     def __init__(self, db: Session | None = None):

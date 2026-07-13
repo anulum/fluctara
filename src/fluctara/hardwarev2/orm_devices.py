@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed hardware v2 engine — devices, calibrations."""
+# Fluctara — ORM Wearable Device Store
+"""ORM-backed wearable device store — devices and calibrations."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMHardwareV2Engine(PersistentEngineMixin):
+class ORMWearableDeviceStore(PersistentEngineMixin):
+    """Persistent wearable device store: devices and calibrations."""
+
     _engine_name = "hardwarev2"
 
     def __init__(self, db: Session | None = None):

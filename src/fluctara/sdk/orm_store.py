@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed SDK engine — API keys, usage logs."""
+# Fluctara — ORM SDK Store
+"""ORM-backed SDK store — API keys and usage logs."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMSDKEngine(PersistentEngineMixin):
+class ORMSDKStore(PersistentEngineMixin):
+    """Persistent SDK store: API keys and usage logs."""
+
     _engine_name = "sdk"
 
     def __init__(self, db: Session | None = None):

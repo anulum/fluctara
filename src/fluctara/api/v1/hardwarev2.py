@@ -15,18 +15,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.hardwarev2.engine import HardwareV2Engine
+from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 
 router = APIRouter(prefix="/api/v1/hardwarev2", tags=["hardwarev2"])
 
 
-_inmem: HardwareV2Engine | None = None
+_inmem: WearableIntegrationSuite | None = None
 
 
-def _get_inmem() -> HardwareV2Engine:
+def _get_inmem() -> WearableIntegrationSuite:
     global _inmem
     if _inmem is None:
-        _inmem = HardwareV2Engine()
+        _inmem = WearableIntegrationSuite()
     return _inmem
 
 

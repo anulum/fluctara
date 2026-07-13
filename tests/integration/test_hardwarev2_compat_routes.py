@@ -91,7 +91,7 @@ class TestHardwareV2Compat:
 
 class TestHardwareV2HappyPaths:
     """Cover the success branches of connect/disconnect/complication via real
-    HardwareV2Engine. The engine accepts arbitrary tokens for stub providers."""
+    WearableIntegrationSuite. The engine accepts arbitrary tokens for stub providers."""
 
     def test_connect_known_provider(self, client: TestClient) -> None:
         r = client.post(
@@ -142,7 +142,7 @@ class TestHardwareV2HappyPaths:
         assert r.status_code in (400, 403)
 
 
-class TestHardwareV2EngineMocked:
+class TestWearableIntegrationSuiteMocked:
     """Cover the ValueError → 400 branch deterministically by patching the engine."""
 
     def test_complication_value_error_returns_400(

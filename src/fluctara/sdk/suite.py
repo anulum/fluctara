@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""White-label SDK engine: organizations, licenses, clinicians, patients, widgets."""
+# Fluctara — SDK Suite
+"""White-label SDK suite: organizations, licenses, clinicians, patients, widgets."""
 
 from __future__ import annotations
 
@@ -173,7 +173,9 @@ _DEFAULT_PROTOCOLS = [
 ]
 
 
-class SDKEngine:
+class SDKSuite:
+    """In-memory white-label SDK: organizations, licences, clinicians, patients, widgets."""
+
     def __init__(self) -> None:
         self._organizations: dict[str, Organization] = {}
         self._licenses: dict[str, SDKLicense] = {}
