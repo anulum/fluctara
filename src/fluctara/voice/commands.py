@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Voice command engine: regex pattern matching, wake word detection, command history.
+# Fluctara — Voice Commands
+"""Voice command parser: regex pattern matching, wake word detection, command history.
 
 Rust path: _match → py_voice_match (686µs/32 patterns, Rust regex crate)."""
 
@@ -295,7 +295,7 @@ def _strip_wake_word(text: str) -> str:
     return text.strip()
 
 
-class VoiceEngine:
+class VoiceCommandParser:
     def __init__(self) -> None:
         self._history: list[VoiceCommand] = []
 

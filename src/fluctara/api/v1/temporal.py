@@ -12,7 +12,7 @@ Authorisation (lead first)
 Every route runs behind the global ``AuthMiddleware`` (anonymous ⇒ 401). The
 signal surface — ``ingest`` and the ``{channel}`` reads (cycles / trend /
 templates-match), plus ``predict`` / ``correlate`` / ``events/near`` — operates
-on the shared in-memory ``TemporalEngine``: a ``channel`` is a **global,
+on the shared in-memory ``TemporalAnalyzer``: a ``channel`` is a **global,
 un-owned namespace** (any authenticated caller may ingest to a named channel and
 read its analysis), not a per-user resource, so ``/cycles/{channel}`` is not an
 IDOR — there is no ownership model to bypass. The per-user surfaces
@@ -33,20 +33,20 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.temporal.engine import TemporalEngine
+    from fluctara.temporal.analyzer import TemporalAnalyzer
 
 router = APIRouter(prefix="/api/v1/temporal", tags=["temporal"])
 
 
-_inmem: TemporalEngine | None = None
+_inmem: TemporalAnalyzer | None = None
 
 
-def _get_inmem() -> TemporalEngine:
+def _get_inmem() -> TemporalAnalyzer:
     global _inmem
     if _inmem is None:
-        from fluctara.temporal.engine import TemporalEngine
+        from fluctara.temporal.analyzer import TemporalAnalyzer
 
-        _inmem = TemporalEngine()
+        _inmem = TemporalAnalyzer()
     return _inmem
 
 

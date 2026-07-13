@@ -15,11 +15,11 @@ Rust path.
 
 from __future__ import annotations
 
-from fluctara.temporal.orm_engine import ORMTemporalEngine
+from fluctara.temporal.orm_timelines import ORMTimelineStore
 
 
-def _eng() -> ORMTemporalEngine:
-    return ORMTemporalEngine(db=None)
+def _eng() -> ORMTimelineStore:
+    return ORMTimelineStore(db=None)
 
 
 class TestTimelines:

@@ -7,7 +7,7 @@
 # Fluctara — Temporal Pattern Route Contract Tests
 """End-to-end contract tests for the ``/api/v1/temporal`` surface.
 
-Drives the real in-memory ``TemporalEngine`` through ``TestClient`` (no mocks; the
+Drives the real in-memory ``TemporalAnalyzer`` through ``TestClient`` (no mocks; the
 engine singleton is reset per test): signal ingestion (single + batch), the
 per-channel analysis reads (cycles / trend / template-match), prediction and
 cross-channel correlation, the date-validated ``events/near`` lookup (+ its 400),

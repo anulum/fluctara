@@ -93,7 +93,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.coherencehealing.simulator", "CoherenceHealingSimulator"),
     ("fluctara.sacredgeometry.visualizer", "SacredGeometryVisualizer"),
     ("fluctara.atlas.body_atlas", "BodyAtlas"),
-    ("fluctara.temporal.engine", "TemporalEngine"),
+    ("fluctara.temporal.analyzer", "TemporalAnalyzer"),
     ("fluctara.sleep.engine", "SleepEngine"),
     ("fluctara.wellnessai.engine", "WellnessAIEngine"),
     ("fluctara.predictive.engine", "PredictiveEngine"),

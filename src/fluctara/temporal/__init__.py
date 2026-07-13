@@ -11,14 +11,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from fluctara.temporal.engine import TemporalEngine
+    from fluctara.temporal.analyzer import TemporalAnalyzer
 
-__all__ = ["TemporalEngine"]
+__all__ = ["TemporalAnalyzer"]
 
 
 def __getattr__(name: str) -> Any:
-    if name == "TemporalEngine":
-        from fluctara.temporal.engine import TemporalEngine
+    if name == "TemporalAnalyzer":
+        from fluctara.temporal.analyzer import TemporalAnalyzer
 
-        return TemporalEngine
+        return TemporalAnalyzer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -849,13 +849,13 @@ def test_cgmreports_defers_engine() -> None:
 
 
 def test_temporal_route_import_defers_engine_stack() -> None:
-    # temporal.py lazily imports the in-memory TemporalEngine on first ingest;
-    # the ORM engine stack (`_engine` / `fluctara.temporal.orm_engine`) was
+    # temporal.py lazily imports the in-memory TemporalAnalyzer on first ingest;
+    # the ORM engine stack (`_engine` / `fluctara.temporal.orm_timelines`) was
     # removed as dead code (R88, no route wired it), so only the in-memory
     # engine remains to defer.
     script = (
         "import sys, json; "
-        "targets = ['fluctara.temporal.engine']; "
+        "targets = ['fluctara.temporal.analyzer']; "
         "import fluctara.api.v1.temporal as mod; "
         "before = {name: name in sys.modules for name in targets}; "
         "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
@@ -878,16 +878,16 @@ def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
     script = (
         "import sys, json; "
         "before = {"
-        "'engine': 'fluctara.temporal.engine' in sys.modules, "
-        "'orm': 'fluctara.temporal.orm_engine' in sys.modules"
+        "'engine': 'fluctara.temporal.analyzer' in sys.modules, "
+        "'orm': 'fluctara.temporal.orm_timelines' in sys.modules"
         "}; "
-        "from fluctara.temporal.orm_engine import ORMTemporalEngine; "
+        "from fluctara.temporal.orm_timelines import ORMTimelineStore; "
         "after = {"
-        "'engine': 'fluctara.temporal.engine' in sys.modules, "
-        "'orm': 'fluctara.temporal.orm_engine' in sys.modules"
+        "'engine': 'fluctara.temporal.analyzer' in sys.modules, "
+        "'orm': 'fluctara.temporal.orm_timelines' in sys.modules"
         "}; "
         "print(json.dumps({'before': before, 'after': after, "
-        "'name': ORMTemporalEngine.__name__}, sort_keys=True))"
+        "'name': ORMTimelineStore.__name__}, sort_keys=True))"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -899,7 +899,7 @@ def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
     loaded = json.loads(result.stdout)
     assert loaded["before"] == {"engine": False, "orm": False}
     assert loaded["after"] == {"engine": False, "orm": True}
-    assert loaded["name"] == "ORMTemporalEngine"
+    assert loaded["name"] == "ORMTimelineStore"
 
 
 def test_registry_load_produces_all_routers() -> None:

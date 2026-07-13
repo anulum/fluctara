@@ -14,13 +14,13 @@ from datetime import datetime
 import numpy as np
 
 from fluctara.immersive.engine import ImmersiveEngine, NoiseColor
-from fluctara.temporal.engine import TemporalEngine
+from fluctara.temporal.analyzer import TemporalAnalyzer
 
-# --- TemporalEngine ---
+# --- TemporalAnalyzer ---
 
 
 def test_temporal_ingest_and_buffer_size():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     assert eng.buffer_size("hrv") == 0
     for i in range(100):
         eng.ingest("hrv", float(i), timestamp=float(i))
@@ -28,7 +28,7 @@ def test_temporal_ingest_and_buffer_size():
 
 
 def test_temporal_detect_trend_rising():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", float(i) * 2.0, timestamp=float(i))
     trend = eng.detect_trend("signal")
@@ -37,7 +37,7 @@ def test_temporal_detect_trend_rising():
 
 
 def test_temporal_detect_trend_falling():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", 100.0 - float(i) * 2.0, timestamp=float(i))
     trend = eng.detect_trend("signal")
@@ -45,7 +45,7 @@ def test_temporal_detect_trend_falling():
 
 
 def test_temporal_detect_trend_stable():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(50):
         eng.ingest("signal", 50.0, timestamp=float(i))
     trend = eng.detect_trend("signal")
@@ -53,7 +53,7 @@ def test_temporal_detect_trend_stable():
 
 
 def test_temporal_detect_trend_insufficient_data():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(5):
         eng.ingest("signal", float(i))
     trend = eng.detect_trend("signal")
@@ -62,7 +62,7 @@ def test_temporal_detect_trend_insufficient_data():
 
 
 def test_temporal_detect_cycles():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     sr = 10.0
     for i in range(200):
         t = i / sr
@@ -73,14 +73,14 @@ def test_temporal_detect_cycles():
 
 
 def test_temporal_detect_cycles_insufficient():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
     assert eng.detect_cycles("short") == []
 
 
 def test_temporal_predict():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(100):
         eng.ingest("pred", float(i) * 0.5 + np.sin(i * 0.1), timestamp=float(i))
     result = eng.predict("pred", horizon_s=10.0, n_points=20)
@@ -89,7 +89,7 @@ def test_temporal_predict():
 
 
 def test_temporal_predict_insufficient():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
     result = eng.predict("short", horizon_s=5.0)
@@ -98,7 +98,7 @@ def test_temporal_predict_insufficient():
 
 
 def test_temporal_correlate():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(100):
         eng.ingest("a", float(np.sin(i * 0.1)), timestamp=float(i))
         eng.ingest("b", float(np.sin(i * 0.1 + 0.5)), timestamp=float(i))
@@ -108,7 +108,7 @@ def test_temporal_correlate():
 
 
 def test_temporal_correlate_insufficient():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("x", float(i))
         eng.ingest("y", float(i))
@@ -116,7 +116,7 @@ def test_temporal_correlate_insufficient():
 
 
 def test_temporal_match_templates():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     # Feed circadian-like pattern
     for i in range(200):
         eng.ingest("circ", float(np.sin(2 * np.pi * i / 100)), timestamp=float(i))
@@ -127,21 +127,21 @@ def test_temporal_match_templates():
 
 
 def test_temporal_match_templates_insufficient():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(10):
         eng.ingest("short", float(i))
     assert eng.match_templates("short") == []
 
 
 def test_temporal_get_events_near():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     date = datetime(2020, 3, 15)
     events = eng.get_events_near(date, window_days=30)
     assert any(e["id"] == "PAN_2020" for e in events)
 
 
 def test_temporal_get_events_anniversary():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     date = datetime(2025, 9, 15)
     events = eng.get_events_near(date, window_days=5)
     anniversaries = [e for e in events if e.get("anniversary")]

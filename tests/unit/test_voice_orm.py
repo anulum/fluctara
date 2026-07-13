@@ -14,11 +14,11 @@ the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.voice.orm_engine import ORMVoiceEngine
+from fluctara.voice.orm_recordings import ORMVoiceRecordingStore
 
 
-def _eng() -> ORMVoiceEngine:
-    return ORMVoiceEngine(db=None)
+def _eng() -> ORMVoiceRecordingStore:
+    return ORMVoiceRecordingStore(db=None)
 
 
 class TestRecordings:

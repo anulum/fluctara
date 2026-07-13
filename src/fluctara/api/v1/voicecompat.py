@@ -14,17 +14,17 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
-from fluctara.voice.engine import VoiceEngine
+from fluctara.voice.commands import VoiceCommandParser
 
 router = APIRouter(prefix="/api/v3/voice", tags=["voice"])
 
-_engine: VoiceEngine | None = None
+_engine: VoiceCommandParser | None = None
 
 
-def _get_engine() -> VoiceEngine:
+def _get_engine() -> VoiceCommandParser:
     global _engine
     if _engine is None:
-        _engine = VoiceEngine()
+        _engine = VoiceCommandParser()
     return _engine
 
 

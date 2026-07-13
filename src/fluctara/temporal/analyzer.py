@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Temporal intelligence — signal analysis, cycle detection, trajectory prediction.
+# Fluctara — Temporal Analyzer
+"""Temporal analyzer — signal analysis, cycle detection, trajectory prediction.
 
 Consolidates Babylon temporal system (macro-scale forecasting, historical
 event correlation) and temporal pattern intelligence (signal-level FFT,
@@ -121,7 +121,7 @@ class SignalBuffer:
     timestamps: deque[float] = field(default_factory=lambda: deque(maxlen=10000))
 
 
-class TemporalEngine:
+class TemporalAnalyzer:
     """Signal-level temporal intelligence: cycle detection, prediction, correlation."""
 
     def __init__(self) -> None:

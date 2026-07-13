@@ -1223,14 +1223,14 @@ class TestRouteCompleteness:
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.orchestrator import SessionOrchestrator
-        from fluctara.temporal.engine import TemporalEngine
+        from fluctara.temporal.analyzer import TemporalAnalyzer
 
         orch = SessionOrchestrator()
         orch.configure(
             lazarus=CoherenceHealingSimulator(),
             vibrana=SacredGeometryVisualizer(),
             atlas=BodyAtlas(),
-            temporal=TemporalEngine(),
+            temporal=TemporalAnalyzer(),
         )
         assert orch._lazarus is not None
         assert orch._vibrana is not None

@@ -32,12 +32,12 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-from fluctara.temporal import engine as temporal_engine
-from fluctara.temporal.engine import TemporalEngine, _classify_timescale
+from fluctara.temporal import analyzer as temporal_engine
+from fluctara.temporal.analyzer import TemporalAnalyzer, _classify_timescale
 
 
 def test_ingest_and_buffer():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     for i in range(100):
         eng.ingest("test", float(i), time.time() + i)
     buf = eng._buffers["test"]
@@ -45,7 +45,7 @@ def test_ingest_and_buffer():
 
 
 def test_ingest_default_timestamp_uses_monotonic():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     eng.ingest("nots", 1.0)
     buf = eng._buffers["nots"]
     assert len(buf.timestamps) == 1
@@ -53,7 +53,7 @@ def test_ingest_default_timestamp_uses_monotonic():
 
 
 def test_detect_cycles_sinusoidal():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     now = time.time()
     for i in range(200):
         eng.ingest("sine", math.sin(2 * math.pi * i / 20), now + i)
@@ -62,7 +62,7 @@ def test_detect_cycles_sinusoidal():
 
 
 def test_detect_trend_linear():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     now = time.time()
     for i in range(50):
         eng.ingest("linear", 2.0 * i + 1.0, now + i)
@@ -72,7 +72,7 @@ def test_detect_trend_linear():
 
 
 def test_predict_returns_values():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     now = time.time()
     for i in range(60):
         eng.ingest("pred", math.sin(2 * math.pi * i / 30), now + i)
@@ -81,7 +81,7 @@ def test_predict_returns_values():
 
 
 def test_correlate_identical_signals():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     now = time.time()
     for i in range(50):
         v = math.sin(2 * math.pi * i / 10)
@@ -93,7 +93,7 @@ def test_correlate_identical_signals():
 
 
 def test_match_templates():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     now = time.time()
     for i in range(200):
         eng.ingest("circ", math.sin(2 * math.pi * i / 168), now + i)
@@ -102,20 +102,20 @@ def test_match_templates():
 
 
 def test_get_events_near():
-    events = TemporalEngine().get_events_near(datetime(2020, 3, 15), 30)
+    events = TemporalAnalyzer().get_events_near(datetime(2020, 3, 15), 30)
     assert isinstance(events, list)
 
 
 def test_empty_channel_returns_gracefully():
-    eng = TemporalEngine()
+    eng = TemporalAnalyzer()
     assert eng.detect_cycles("nonexistent") == []
 
 
-class TestTemporalEngine:
+class TestTemporalAnalyzer:
     """Behavioural coverage of the public engine surface on the Rust path."""
 
     def test_detect_trend_volatile(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         rng = np.random.default_rng(42)
         for i in range(100):
             eng.ingest("sig", float(rng.normal(0, 10)), float(i))
@@ -123,7 +123,7 @@ class TestTemporalEngine:
         assert trend["direction"] in ("volatile", "stable", "rising", "falling")
 
     def test_predict_with_cycles(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(200):
             val = np.sin(2 * np.pi * i / 50) + i * 0.01
             eng.ingest("sig", float(val), float(i))
@@ -132,7 +132,7 @@ class TestTemporalEngine:
         assert 0.2 <= result["confidence"] <= 0.9
 
     def test_correlate(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(100):
             eng.ingest("a", float(np.sin(i * 0.1)), float(i))
             eng.ingest("b", float(np.sin(i * 0.1 + 0.1)), float(i))
@@ -142,7 +142,7 @@ class TestTemporalEngine:
     def test_correlate_weak_dropped(self):
         if not temporal_engine._HAS_RUST:
             pytest.skip("Rust engine not built")
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         rng = np.random.default_rng(11)
         a, b = rng.normal(size=200), rng.normal(size=200)
         for i in range(200):
@@ -152,14 +152,14 @@ class TestTemporalEngine:
         assert eng.correlate(["a", "b"], max_lag=2) == []
 
     def test_match_templates(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(200):
             eng.ingest("sig", float(np.sin(2 * np.pi * i / 100)), float(i))
         matches = eng.match_templates("sig", threshold=0.5)
         assert isinstance(matches, list)
 
     def test_get_events_near_anniversary(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         target = datetime(2026, 9, 15)
         events = eng.get_events_near(target, window_days=1)
         assert isinstance(events, list)
@@ -180,7 +180,7 @@ class TestTemporalNumpyFallback:
 
     def test_detect_cycles_numpy(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(200):
             eng.ingest("sine", math.sin(2 * math.pi * i / 20), float(i))
         cycles = eng.detect_cycles("sine")
@@ -192,7 +192,7 @@ class TestTemporalNumpyFallback:
 
     def test_detect_cycles_numpy_empty_mask(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(200):
             eng.ingest("slow", math.sin(2 * math.pi * i / 20), float(i))
         # min_freq above the Nyquist limit (~0.5 Hz) leaves the mask empty.
@@ -200,7 +200,7 @@ class TestTemporalNumpyFallback:
 
     def test_detect_trend_numpy_rising(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(50):
             eng.ingest("up", 2.0 * i + 1.0, float(i))
         trend = eng.detect_trend("up")
@@ -209,14 +209,14 @@ class TestTemporalNumpyFallback:
 
     def test_detect_trend_numpy_falling(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(50):
             eng.ingest("down", -3.0 * i + 100.0, float(i))
         assert eng.detect_trend("down")["direction"] == "falling"
 
     def test_detect_trend_numpy_stable(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for _ in range(50):
             eng.ingest("flat", 5.0, None)
         trend = eng.detect_trend("flat")
@@ -225,7 +225,7 @@ class TestTemporalNumpyFallback:
 
     def test_detect_trend_numpy_volatile(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         # A symmetric ±100 square wave: near-zero slope (low strength) but huge
         # spread around a zero mean (high volatility) → the volatile branch.
         for i in range(60):
@@ -234,7 +234,7 @@ class TestTemporalNumpyFallback:
 
     def test_correlate_weak_dropped_numpy(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         rng = np.random.default_rng(11)
         a, b = rng.normal(size=200), rng.normal(size=200)
         for i in range(200):
@@ -245,7 +245,7 @@ class TestTemporalNumpyFallback:
 
     def test_correlate_numpy(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(120):
             v = math.sin(2 * math.pi * i / 15)
             eng.ingest("a", v, float(i))
@@ -258,7 +258,7 @@ class TestTemporalNumpyFallback:
 
     def test_welch_psd_numpy_returns_none(self, monkeypatch):
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(600):
             eng.ingest("p", math.sin(2 * math.pi * i / 16), float(i))
         assert eng.welch_psd("p", segment_len=256) is None
@@ -275,11 +275,11 @@ class TestRustPythonParity:
     def test_detect_trend_full_parity(self, monkeypatch):
         if not temporal_engine._HAS_RUST:
             pytest.skip("Rust engine not built")
-        rust = TemporalEngine()
+        rust = TemporalAnalyzer()
         self._fill(rust, "lin", lambda i: 2.0 * i + 1.0, 60)
         out_rust = rust.detect_trend("lin")
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        py = TemporalEngine()
+        py = TemporalAnalyzer()
         self._fill(py, "lin", lambda i: 2.0 * i + 1.0, 60)
         out_py = py.detect_trend("lin")
         assert out_rust["direction"] == out_py["direction"] == "rising"
@@ -289,11 +289,11 @@ class TestRustPythonParity:
     def test_detect_cycles_shared_fields_parity(self, monkeypatch):
         if not temporal_engine._HAS_RUST:
             pytest.skip("Rust engine not built")
-        rust = TemporalEngine()
+        rust = TemporalAnalyzer()
         self._fill(rust, "s", lambda i: math.sin(2 * math.pi * i / 20), 200)
         out_rust = rust.detect_cycles("s")
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        py = TemporalEngine()
+        py = TemporalAnalyzer()
         self._fill(py, "s", lambda i: math.sin(2 * math.pi * i / 20), 200)
         out_py = py.detect_cycles("s")
         assert out_rust and out_py
@@ -305,14 +305,14 @@ class TestRustPythonParity:
     def test_correlate_coefficient_parity_lag_differs(self, monkeypatch):
         if not temporal_engine._HAS_RUST:
             pytest.skip("Rust engine not built")
-        rust = TemporalEngine()
+        rust = TemporalAnalyzer()
         for i in range(120):
             v = math.sin(2 * math.pi * i / 15)
             rust.ingest("a", v, float(i))
             rust.ingest("b", v, float(i))
         out_rust = rust.correlate(["a", "b"])
         monkeypatch.setattr(temporal_engine, "_HAS_RUST", False)
-        py = TemporalEngine()
+        py = TemporalAnalyzer()
         for i in range(120):
             v = math.sin(2 * math.pi * i / 15)
             py.ingest("a", v, float(i))
@@ -327,47 +327,47 @@ class TestTemporalGuards:
     """Early returns for undersized or missing buffers."""
 
     def test_detect_cycles_too_few_samples(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(30):
             eng.ingest("tiny", float(i), float(i))
         assert eng.detect_cycles("tiny") == []
 
     def test_detect_trend_too_few_samples(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(5):
             eng.ingest("tiny", float(i), float(i))
         assert eng.detect_trend("tiny") == {"direction": "stable", "strength": 0.0}
 
     def test_detect_trend_missing_signal(self):
-        assert TemporalEngine().detect_trend("ghost") == {"direction": "stable", "strength": 0.0}
+        assert TemporalAnalyzer().detect_trend("ghost") == {"direction": "stable", "strength": 0.0}
 
     def test_predict_too_few_samples(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(10):
             eng.ingest("tiny", float(i), float(i))
         assert eng.predict("tiny", 5.0) == {"values": [], "confidence": 0.0}
 
     def test_correlate_missing_signal_skipped(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(60):
             eng.ingest("present", float(i), float(i))
         assert eng.correlate(["present", "absent"]) == []
 
     def test_correlate_too_few_samples_skipped(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(20):
             eng.ingest("a", float(i), float(i))
             eng.ingest("b", float(i), float(i))
         assert eng.correlate(["a", "b"]) == []
 
     def test_match_templates_too_few_samples(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(50):
             eng.ingest("tiny", float(i), float(i))
         assert eng.match_templates("tiny") == []
 
     def test_buffer_size_reports_and_defaults_zero(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         assert eng.buffer_size("never") == 0
         for i in range(7):
             eng.ingest("seven", float(i), float(i))
@@ -378,7 +378,7 @@ class TestPredictAndMatch:
     """The compute-heavy prediction and template-matching paths."""
 
     def test_predict_overlays_cycles(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(200):
             eng.ingest("sig", math.sin(2 * math.pi * i / 20) + i * 0.01, float(i))
         result = eng.predict("sig", 30.0, 40)
@@ -387,7 +387,7 @@ class TestPredictAndMatch:
         assert all(isinstance(v, float) for v in result["values"])
 
     def test_match_templates_detects_recovery(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         recovery = 1 - np.exp(-np.linspace(0, 4, 200))
         for i, v in enumerate(recovery):
             eng.ingest("rec", float(v), float(i))
@@ -395,7 +395,7 @@ class TestPredictAndMatch:
         assert any(m["template"] == "recovery" for m in matches)
 
     def test_match_templates_high_threshold_yields_none(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         rng = np.random.default_rng(3)
         for i in range(200):
             eng.ingest("rnd", float(rng.normal()), float(i))
@@ -406,24 +406,24 @@ class TestTemporalEvents:
     """Historical-event proximity and anniversary matching."""
 
     def test_event_within_window(self):
-        events = TemporalEngine().get_events_near(datetime(2020, 3, 13), window_days=5)
+        events = TemporalAnalyzer().get_events_near(datetime(2020, 3, 13), window_days=5)
         ids = {e["id"] for e in events}
         assert "PAN_2020" in ids
         assert all(e["distance_days"] <= 5 for e in events if not e.get("anniversary"))
 
     def test_anniversary_match_flagged(self):
-        events = TemporalEngine().get_events_near(datetime(2030, 9, 16), window_days=2)
+        events = TemporalAnalyzer().get_events_near(datetime(2030, 9, 16), window_days=2)
         ann = [e for e in events if e.get("anniversary")]
         assert any(e["id"] == "EC_2008" for e in ann)
 
     def test_no_events_far_from_any(self):
-        assert TemporalEngine().get_events_near(datetime(2050, 5, 1), window_days=1) == []
+        assert TemporalAnalyzer().get_events_near(datetime(2050, 5, 1), window_days=1) == []
 
     def test_timezone_aware_date_is_normalised(self):
         from datetime import UTC
 
         aware = datetime(2020, 3, 13, tzinfo=UTC)
-        events = TemporalEngine().get_events_near(aware, window_days=5)
+        events = TemporalAnalyzer().get_events_near(aware, window_days=5)
         assert any(e["id"] == "PAN_2020" for e in events)
 
 
@@ -431,7 +431,7 @@ class TestWelchPsd:
     """Welch periodogram — Rust-only, with an undersized-buffer guard."""
 
     def test_welch_psd_guard_returns_none(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(100):
             eng.ingest("short", math.sin(i), float(i))
         assert eng.welch_psd("short", segment_len=256) is None
@@ -439,7 +439,7 @@ class TestWelchPsd:
     def test_welch_psd_rust_path(self):
         if not temporal_engine._HAS_RUST:
             pytest.skip("Rust engine not built")
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         for i in range(600):
             eng.ingest("p", math.sin(2 * math.pi * i / 16), float(i))
         psd = eng.welch_psd("p", segment_len=256)
@@ -477,7 +477,7 @@ class TestTemporalPerformance:
     """Ingest sits on the per-sample hot path; cycle detection runs per query."""
 
     def test_ingest_and_detect_budget(self):
-        eng = TemporalEngine()
+        eng = TemporalAnalyzer()
         start = time.perf_counter()
         for i in range(10_000):
             eng.ingest("hot", math.sin(2 * math.pi * i / 32), float(i))

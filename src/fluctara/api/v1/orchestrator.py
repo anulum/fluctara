@@ -95,9 +95,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.temporal.engine import TemporalEngine
+        from fluctara.temporal.analyzer import TemporalAnalyzer
 
-        kwargs["temporal"] = TemporalEngine()
+        kwargs["temporal"] = TemporalAnalyzer()
     except Exception:
         pass
 

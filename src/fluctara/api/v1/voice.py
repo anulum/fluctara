@@ -15,18 +15,18 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from fluctara.voice.engine import VoiceEngine
+from fluctara.voice.commands import VoiceCommandParser
 
 router = APIRouter(prefix="/api/v1/voice", tags=["voice"])
 
 
-_inmem: VoiceEngine | None = None
+_inmem: VoiceCommandParser | None = None
 
 
-def _get_inmem() -> VoiceEngine:
+def _get_inmem() -> VoiceCommandParser:
     global _inmem
     if _inmem is None:
-        _inmem = VoiceEngine()
+        _inmem = VoiceCommandParser()
     return _inmem
 
 

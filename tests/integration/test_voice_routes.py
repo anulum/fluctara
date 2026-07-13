@@ -8,7 +8,7 @@
 """Route-level contract for the voice command surface at ``/api/v1/voice``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
-is pinned from the real in-memory :class:`VoiceEngine`. The surface covers
+is pinned from the real in-memory :class:`VoiceCommandParser`. The surface covers
 command processing (matched intent + unknown fallback), wake-word detection,
 command history (read + clear), the intent / category catalogues, the suggestion
 list (GET and the frontend POST alias), and the anonymous auth contract.
