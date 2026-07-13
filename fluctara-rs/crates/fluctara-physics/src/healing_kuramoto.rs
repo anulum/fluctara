@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
-// Fluctara — Lazarus Kuramoto Engine
+// Fluctara — Healing Kuramoto (public brand: Lazarus Protocol)
 
 //! Lazarus Protocol: 16-layer Kuramoto phase synchronisation for
 //! consciousness-mediated healing. Computes global coherence order
@@ -21,9 +21,9 @@ const PHI_THRESHOLD: f64 = 0.95;
 const ALPHA_HEAL_MAX: f64 = 1.80;
 const THEURGIC_MULTIPLIER: f64 = 1.75;
 
-/// Result of a single Lazarus evolution step.
+/// Result of a single healing-Kuramoto evolution step.
 #[derive(Debug, Clone)]
-pub struct LazarusStepResult {
+pub struct HealingStepResult {
     pub phi: f64,
     pub alpha_heal: f64,
     pub theurgic_mode: bool,
@@ -32,14 +32,14 @@ pub struct LazarusStepResult {
     pub layer_coherences: Vec<f64>,
 }
 
-/// Lazarus Kuramoto engine — 16-layer phase synchronisation.
-pub struct LazarusKuramoto {
+/// Healing Kuramoto — 16-layer phase synchronisation (Lazarus Protocol surface).
+pub struct HealingKuramoto {
     phases: [f64; N_LAYERS],
     knm: [[f64; N_LAYERS]; N_LAYERS],
     target_weights: [f64; N_LAYERS],
 }
 
-impl LazarusKuramoto {
+impl HealingKuramoto {
     /// Create with uniform target weights.
     pub fn new() -> Self {
         Self {
@@ -68,7 +68,7 @@ impl LazarusKuramoto {
 
     /// Evolve phases by dt using Kuramoto model:
     /// dθ_n/dt = ω_n + Σ_m K_nm sin(θ_m - θ_n)
-    pub fn step(&mut self, dt: f64, _biometric_coherence: f64) -> LazarusStepResult {
+    pub fn step(&mut self, dt: f64, _biometric_coherence: f64) -> HealingStepResult {
         let mut coupling = [0.0f64; N_LAYERS];
         for (i, c) in coupling.iter_mut().enumerate() {
             let mut sum = 0.0;
@@ -100,7 +100,7 @@ impl LazarusKuramoto {
             .map(|i| phi * self.target_weights[i] / max_w)
             .collect();
 
-        LazarusStepResult {
+        HealingStepResult {
             phi,
             alpha_heal: alpha,
             theurgic_mode: theurgic,
@@ -125,7 +125,7 @@ impl LazarusKuramoto {
     }
 }
 
-impl Default for LazarusKuramoto {
+impl Default for HealingKuramoto {
     fn default() -> Self {
         Self::new()
     }
@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn test_initial_phi() {
-        let mut engine = LazarusKuramoto::new();
+        let mut engine = HealingKuramoto::new();
         engine.randomise_phases(42);
         let phi = engine.compute_phi();
         assert!((0.0..=1.0).contains(&phi));
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn test_step_returns_valid() {
-        let mut engine = LazarusKuramoto::new();
+        let mut engine = HealingKuramoto::new();
         engine.randomise_phases(42);
         let result = engine.step(0.01, 0.5);
         assert!((0.0..=1.0).contains(&result.phi));
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn test_convergence_over_time() {
-        let engine = LazarusKuramoto::new();
+        let engine = HealingKuramoto::new();
         // Start from same phase = max coherence
         // phases already [0.0; 16]
         let phi = engine.compute_phi();
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn test_target_weights() {
-        let mut engine = LazarusKuramoto::new();
+        let mut engine = HealingKuramoto::new();
         engine.set_target_weights(&[2.0; 16]);
         let result = engine.step(0.01, 0.0);
         assert_eq!(result.layer_coherences.len(), 16);

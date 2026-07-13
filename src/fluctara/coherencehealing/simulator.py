@@ -4,12 +4,20 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Lazarus Protocol — consciousness-mediated healing across 16 SCPN layers.
+# Fluctara — Coherence Healing Simulator
+"""Coherence-healing simulator — 16-layer Kuramoto sessions (Lazarus Protocol).
 
 Core mechanics: Kuramoto phase synchronization → global coherence order
 parameter Phi → theurgic mode (Phi > 0.95 → 1.75x healing acceleration).
 Coupling matrix Knm encodes inter-layer interactions from SCPN theory.
+
+This subsystem is marketed as the **Lazarus Protocol**: the public HTTP
+surface (`/api/v1/lazarus`), the `/ws/lazarus` stream, payload keys
+(`vibrana_strength`, `theurgic_mode`, ...), the orchestrator's `lazarus`
+event key and the static lazarus page keep that brand as a frozen
+external contract. Internally the code is named by content (P2 rename,
+2026-07-13): package `coherencehealing`, class
+`CoherenceHealingSimulator`, Rust twin `HealingKuramoto`.
 """
 
 from __future__ import annotations
@@ -26,7 +34,7 @@ import numpy as np
 import numpy.typing as npt
 
 try:
-    from fluctara_engine import RustLazarusEngine
+    from fluctara_engine import RustCoherenceHealingSimulator
 
     _HAS_RUST = True
 except ImportError:
@@ -39,7 +47,7 @@ THEURGIC_MULTIPLIER = 1.75
 # Reserved owner key for the default (owner=None) slot used by direct in-process
 # callers. A NUL byte cannot appear in an authenticated token subject, so this
 # never collides with a real owner id.
-_ANON_OWNER = "\x00lazarus-anon"
+_ANON_OWNER = "\x00coherencehealing-anon"
 
 # Natural frequencies per SCPN layer (L1–L16, rad/s)
 LAYER_FREQUENCIES = np.array(
@@ -117,7 +125,7 @@ class LayerState:
 
 
 @dataclass
-class LazarusSession:
+class HealingSession:
     session_id: str = ""
     target: HealingTarget = HealingTarget.STRESS_REDUCTION
     phi: float = 0.0
@@ -130,7 +138,7 @@ class LazarusSession:
     epigenetic_markers: dict[str, float] = field(default_factory=dict)
 
 
-class LazarusEngine:
+class CoherenceHealingSimulator:
     """Consciousness-mediated healing sessions, scoped to their owner.
 
     A session carries live biometric-driven healing state — the coherence order
@@ -150,7 +158,7 @@ class LazarusEngine:
 
     def __init__(self) -> None:
         self._Knm = build_coupling_matrix(self.N_LAYERS)
-        self._sessions: dict[str, LazarusSession] = {}
+        self._sessions: dict[str, HealingSession] = {}
         self._phases: dict[str, npt.NDArray[np.float64]] = {}
         # Per-owner Rust Kuramoto engines (when the compiled extension is
         # present). Each owner's session steps its own engine, mirroring the
@@ -169,10 +177,10 @@ class LazarusEngine:
         return zlib.crc32(key.encode()) & 0xFFFFFFFF
 
     @property
-    def session(self) -> LazarusSession | None:
+    def session(self) -> HealingSession | None:
         return self.session_of(None)
 
-    def session_of(self, owner: str | None = None) -> LazarusSession | None:
+    def session_of(self, owner: str | None = None) -> HealingSession | None:
         return self._sessions.get(self._key(owner))
 
     @property
@@ -181,15 +189,15 @@ class LazarusEngine:
 
     def create_session(
         self, target: str = "stress_reduction", owner: str | None = None
-    ) -> LazarusSession:
+    ) -> HealingSession:
         key = self._key(owner)
-        session = LazarusSession(
+        session = HealingSession(
             session_id=uuid.uuid4().hex[:16],
             target=HealingTarget(target),
             started_at=time.monotonic(),
         )
         if _HAS_RUST:
-            rust = RustLazarusEngine(seed=self._seed_for(key))
+            rust = RustCoherenceHealingSimulator(seed=self._seed_for(key))
             self._rust_engines[key] = rust
             # Mirror the engine's initial phases so the per-layer phase readout
             # in update() stays consistent with the Rust state it now drives.
@@ -288,7 +296,7 @@ class LazarusEngine:
         z = np.mean(np.exp(1j * self._phases[key]))
         return float(np.abs(z))
 
-    def _update_epigenetics(self, session: LazarusSession, phi: float, bio: float) -> None:
+    def _update_epigenetics(self, session: HealingSession, phi: float, bio: float) -> None:
         markers = session.epigenetic_markers
         markers["telomerase_activation"] = min(
             1.0, markers.get("telomerase_activation", 0) + 0.001 * phi

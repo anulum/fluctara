@@ -8,7 +8,7 @@
 """Two-token authorisation for the Lazarus healing protocol (REST + WebSocket).
 
 Both ``/api/v1/lazarus/*`` and ``/ws/lazarus/{session_id}`` drive a process-global
-``LazarusEngine`` that carries live biometric-driven healing state — the coherence
+``CoherenceHealingSimulator`` that carries live biometric-driven healing state — the coherence
 order parameter Phi, per-layer activation and accumulating epigenetic markers —
 under an opaque session id. Without owner-scoping any authenticated user could
 read, mutate or stop another user's session on either surface. Each test opens two

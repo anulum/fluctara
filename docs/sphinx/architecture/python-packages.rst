@@ -251,8 +251,8 @@ Experimental
      - Space weather integration: Kp index, Schumann resonance,
        solar wind, cosmic ray flux correlation (experimental,
        unvalidated)
-   * - ``lazarus``
-     - Kuramoto healing engine (16-layer architecture)
+   * - ``coherencehealing``
+     - Kuramoto coherence-healing simulator, 16-layer architecture (public surface branded Lazarus Protocol)
    * - ``webxr``
      - WebXR/AR/VR support for immersive entrainment
    * - ``expansion``

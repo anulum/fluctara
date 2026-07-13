@@ -1220,14 +1220,14 @@ class TestRouteCompleteness:
     def test_orchestrator_full_wiring(self):
         """Verify orchestrator accepts ALL subsystems including temporal."""
         from fluctara.atlas.engine import BodyAtlasEngine
-        from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.orchestrator import SessionOrchestrator
         from fluctara.temporal.engine import TemporalEngine
 
         orch = SessionOrchestrator()
         orch.configure(
-            lazarus=LazarusEngine(),
+            lazarus=CoherenceHealingSimulator(),
             vibrana=SacredGeometryVisualizer(),
             atlas=BodyAtlasEngine(),
             temporal=TemporalEngine(),
@@ -1251,12 +1251,12 @@ class TestRouteCompleteness:
 
     def test_lazarus_in_entraining_tick(self):
         """Verify Lazarus evolves during orchestrator entraining tick."""
-        from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sessions.models import SessionState
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
-        laz = LazarusEngine()
+        laz = CoherenceHealingSimulator()
         laz.create_session("stress_reduction")
         orch.configure(lazarus=laz)
 

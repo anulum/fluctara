@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Lazarus
-"""REST endpoints for the Lazarus healing protocol."""
+"""REST endpoints for the Lazarus healing protocol surface.
+
+Lazarus Protocol is the public brand: the `/api/v1/lazarus` URL prefix,
+tags and payload shapes are a frozen external contract. The
+implementation lives in the content-named `fluctara.coherencehealing`
+package (`CoherenceHealingSimulator`) — P2 rename 2026-07-13.
+"""
 
 from __future__ import annotations
 
@@ -15,17 +21,17 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.lazarus.engine import LazarusEngine
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 
 router = APIRouter(prefix="/api/v1/lazarus", tags=["lazarus"])
 
-_engine: LazarusEngine | None = None
+_engine: CoherenceHealingSimulator | None = None
 
 
-def _get_engine() -> LazarusEngine:
+def _get_engine() -> CoherenceHealingSimulator:
     global _engine
     if _engine is None:
-        _engine = LazarusEngine()
+        _engine = CoherenceHealingSimulator()
     return _engine
 
 
@@ -80,6 +86,6 @@ def get_session(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.get("/targets")
 def list_targets() -> Any:
-    from fluctara.lazarus.engine import HealingTarget
+    from fluctara.coherencehealing.simulator import HealingTarget
 
     return {"targets": [t.value for t in HealingTarget]}

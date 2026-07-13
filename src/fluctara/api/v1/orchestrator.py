@@ -74,9 +74,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
 
     # Healing + visualization subsystems
     try:
-        from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 
-        kwargs["lazarus"] = LazarusEngine()
+        kwargs["lazarus"] = CoherenceHealingSimulator()
     except Exception:
         pass
 

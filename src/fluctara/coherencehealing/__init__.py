@@ -6,6 +6,6 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.lazarus.engine import LazarusEngine
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 
-__all__ = ["LazarusEngine"]
+__all__ = ["CoherenceHealingSimulator"]

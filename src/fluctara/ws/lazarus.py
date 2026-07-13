@@ -5,24 +5,29 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Lazarus WebSocket
-"""Lazarus protocol WebSocket — real-time phase evolution and healing state."""
+"""Lazarus protocol WebSocket — real-time phase evolution and healing state.
+
+The `/ws/lazarus` path is a frozen external contract (Lazarus Protocol =
+public brand); the implementation is the content-named
+`fluctara.coherencehealing.CoherenceHealingSimulator` (P2 rename 2026-07-13).
+"""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.lazarus.engine import LazarusEngine
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_engine: LazarusEngine | None = None
+_engine: CoherenceHealingSimulator | None = None
 
 
-def _get_engine() -> LazarusEngine:
+def _get_engine() -> CoherenceHealingSimulator:
     global _engine
     if _engine is None:
-        _engine = LazarusEngine()
+        _engine = CoherenceHealingSimulator()
     return _engine
 
 

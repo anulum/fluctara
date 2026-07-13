@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from fluctara.lazarus.engine import HealingTarget, LazarusEngine
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator, HealingTarget
 
 
 def _eng():
-    return LazarusEngine()
+    return CoherenceHealingSimulator()
 
 
 def test_coupling_matrix_is_symmetric_16x16():

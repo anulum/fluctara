@@ -2555,19 +2555,19 @@ fn py_welch_psd(
     fluctara_signal::welch_psd(&signal, sample_rate, segment_len, overlap)
 }
 
-// ─── Lazarus Kuramoto ──────────────────────────────────────────────
+// ─── Healing Kuramoto (Lazarus Protocol) ──────────────────────────────────────────────
 
-#[pyclass(name = "RustLazarusEngine")]
-struct PyLazarusEngine {
-    inner: fluctara_physics::LazarusKuramoto,
+#[pyclass(name = "RustHealingKuramoto")]
+struct PyHealingKuramoto {
+    inner: fluctara_physics::HealingKuramoto,
 }
 
 #[pymethods]
-impl PyLazarusEngine {
+impl PyHealingKuramoto {
     #[new]
     #[pyo3(signature = (seed = 42))]
     fn new(seed: u64) -> Self {
-        let mut engine = fluctara_physics::LazarusKuramoto::new();
+        let mut engine = fluctara_physics::HealingKuramoto::new();
         engine.randomise_phases(seed);
         Self { inner: engine }
     }
@@ -3052,8 +3052,8 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_heart_brain_coherence, m)?)?;
     m.add_function(wrap_pyfunction!(py_classify_artifact, m)?)?;
     m.add_function(wrap_pyfunction!(py_welch_psd, m)?)?;
-    // Lazarus Kuramoto engine
-    m.add_class::<PyLazarusEngine>()?;
+    // Healing Kuramoto (Lazarus Protocol)
+    m.add_class::<PyHealingKuramoto>()?;
     m.add_class::<PyFederatedAggregator>()?;
     m.add_class::<PyProtocolWeights>()?;
     m.add_class::<PyStochasticSCPN>()?;

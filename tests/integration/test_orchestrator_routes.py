@@ -90,7 +90,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.closedloop.provider", "get_coordinator"),
     ("fluctara.intelligence.recommender", "ProtocolRecommender"),
     ("fluctara.devices.orchestrator", "DeviceOrchestrator"),
-    ("fluctara.lazarus.engine", "LazarusEngine"),
+    ("fluctara.coherencehealing.simulator", "CoherenceHealingSimulator"),
     ("fluctara.sacredgeometry.visualizer", "SacredGeometryVisualizer"),
     ("fluctara.atlas.engine", "BodyAtlasEngine"),
     ("fluctara.temporal.engine", "TemporalEngine"),
