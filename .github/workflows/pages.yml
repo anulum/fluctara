@@ -1,8 +1,12 @@
-name: Deploy Site + OpenAPI Docs
+name: Deploy Site
 on:
   push:
     branches: [main]
-    paths: ['docs/site/**', 'src/fluctara/**', '.github/workflows/pages.yml']
+    # The full OpenAPI schema is deliberately NOT published (it would expose the
+    # complete private API surface — routes, model shapes — of an unreleased
+    # product). This workflow now deploys only the static marketing site under
+    # docs/site/, so it no longer needs a src/fluctara/** trigger or Python.
+    paths: ['docs/site/**', '.github/workflows/pages.yml']
 permissions:
   contents: read
   pages: write
@@ -15,21 +19,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7 (aligned with ci.yml, was floating v6)
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.12"
-      - name: Generate OpenAPI JSON
-        run: |
-          pip install --require-hashes -r requirements-ci-py3.12.txt --quiet
-          pip install -e . --no-deps --quiet
-          python -c "
-          from fluctara.server import create_app
-          import json
-          app = create_app()
-          schema = app.openapi()
-          with open('docs/site/openapi.json', 'w') as f:
-              json.dump(schema, f, indent=2)
-          "
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
