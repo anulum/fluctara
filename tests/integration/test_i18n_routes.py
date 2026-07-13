@@ -8,7 +8,7 @@
 """Route-level contract for i18n & accessibility at ``/api/v1/i18n``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
-is pinned from the real in-memory :class:`I18nEngine`. The surface covers the
+is pinned from the real in-memory :class:`I18nAccessibilitySuite`. The surface covers the
 language catalogue (list + by-code success/404), translations (set, get with
 found / fallback / missing shapes, batch, per-locale list), the per-user
 accessibility profile (set, read-when-set, default-when-unset), the WCAG audit
@@ -43,7 +43,7 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _reset_engine() -> None:
-    # Rebuild the in-memory i18n engine so translations/profiles/audits do not leak.
+    # Rebuild the in-memory i18n suite so translations/profiles/audits do not leak.
     i18n_module._inmem = None
 
 

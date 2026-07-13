@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
-from fluctara.immersive.engine import ImmersiveEngine
+from fluctara.immersive.suite import ImmersiveSuite
 
 try:
     from fluctara_engine import RustNoiseGenerator
@@ -32,11 +32,11 @@ _JOURNEY_THEMES = ("forest", "ocean", "space", "temple", "cave", "mountain")
 
 
 class ImmersiveCompatService:
-    """Phase 38 immersive compat service backed by ImmersiveEngine and Rust noise."""
+    """Phase 38 immersive compat service backed by ImmersiveSuite and Rust noise."""
 
     def __init__(self, sample_rate: int = 44_100) -> None:
         self._sample_rate = sample_rate
-        self._engine = ImmersiveEngine()
+        self._engine = ImmersiveSuite()
 
     def status(self) -> dict[str, Any]:
         return {

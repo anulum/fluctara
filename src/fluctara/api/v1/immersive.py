@@ -22,8 +22,8 @@ own experience configuration (journey / spatial / noise), not sensitive data, so
 the exposure closed here is cross-caller session enumeration and stop
 (tamper/DoS), but the ownership boundary is enforced regardless.
 
-The store is the in-memory ``ImmersiveEngine`` singleton (:func:`_get_inmem`);
-persistent ORM backing (via ``fluctara.immersive.orm_engine``) is a pending
+The store is the in-memory ``ImmersiveSuite`` singleton (:func:`_get_inmem`);
+persistent ORM backing (via ``fluctara.immersive.orm_scenes``) is a pending
 architectural task and is not wired here.
 """
 
@@ -38,24 +38,24 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.immersive.engine import ImmersiveEngine, ImmersiveSession
+    from fluctara.immersive.suite import ImmersiveSession, ImmersiveSuite
 
 router = APIRouter(prefix="/api/v1/immersive", tags=["immersive"])
 
 
-_inmem: ImmersiveEngine | None = None
+_inmem: ImmersiveSuite | None = None
 
 # session_id -> owning account (request.state.user_id). Held beside the engine
 # so the serialised ImmersiveSession record stays wire-identical.
 _session_owner: dict[str, str] = {}
 
 
-def _get_inmem() -> ImmersiveEngine:
+def _get_inmem() -> ImmersiveSuite:
     global _inmem
     if _inmem is None:
-        from fluctara.immersive.engine import ImmersiveEngine
+        from fluctara.immersive.suite import ImmersiveSuite
 
-        _inmem = ImmersiveEngine()
+        _inmem = ImmersiveSuite()
     return _inmem
 
 

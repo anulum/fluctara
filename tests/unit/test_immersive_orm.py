@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Immersive ORM
-"""Tests for the persistence-backed immersive engine.
+"""Tests for the persistence-backed immersive scene store.
 
 Covers scene creation, lookup with the not-found return and listing, and
 session start, end with the not-found return and per-user listing. Uses the
@@ -14,11 +14,11 @@ in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.immersive.orm_engine import ORMImmersiveEngine
+from fluctara.immersive.orm_scenes import ORMImmersiveSceneStore
 
 
-def _eng() -> ORMImmersiveEngine:
-    return ORMImmersiveEngine(db=None)
+def _eng() -> ORMImmersiveSceneStore:
+    return ORMImmersiveSceneStore(db=None)
 
 
 class TestScenes:

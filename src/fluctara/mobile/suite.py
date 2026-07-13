@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Native Mobile Platform engine: device registration, offline sync, push, HealthKit."""
+# Fluctara — Mobile Suite
+"""Native mobile platform suite: device registration, offline sync, push, HealthKit."""
 
 from __future__ import annotations
 
@@ -83,7 +83,9 @@ class OfflineQueueItem:
     error_message: str | None = None
 
 
-class MobileEngine:
+class MobileSuite:
+    """In-memory mobile suite: device registry, offline sync queue, push, health platforms."""
+
     def __init__(self) -> None:
         self._devices: dict[str, DeviceRegistration] = {}
         self._user_devices: dict[str, list[str]] = {}

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Immersive experience engine: spatial audio, colored noise, ASMR, 3D journeys."""
+# Fluctara — Immersive Suite
+"""Immersive experience suite: spatial audio, colored noise, ASMR, 3D journeys."""
 
 from __future__ import annotations
 
@@ -133,7 +133,9 @@ _DEFAULT_JOURNEYS: list[dict[str, Any]] = [
 ]
 
 
-class ImmersiveEngine:
+class ImmersiveSuite:
+    """In-memory immersive suite: coloured-noise generation, spatial audio, journeys, sessions."""
+
     def __init__(self, sample_rate: int = 44100) -> None:
         self._sr = sample_rate
         self._journeys: dict[str, Journey] = {}

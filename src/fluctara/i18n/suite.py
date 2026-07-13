@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""i18n & accessibility engine: translations, accessibility profiles, WCAG audit, ARIA."""
+# Fluctara — I18n Accessibility Suite
+"""i18n & accessibility suite: translations, accessibility profiles, WCAG audit, ARIA."""
 
 from __future__ import annotations
 
@@ -150,7 +150,9 @@ DEFAULT_ARIA_CONFIG = {
 }
 
 
-class I18nEngine:
+class I18nAccessibilitySuite:
+    """In-memory i18n & accessibility suite: translations, profiles, WCAG audits, ARIA."""
+
     def __init__(self) -> None:
         self._translations: dict[str, dict[str, Translation]] = {}
         self._profiles: dict[str, AccessibilityProfile] = {}

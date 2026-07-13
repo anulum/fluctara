@@ -24,7 +24,7 @@ from starlette.testclient import TestClient
 
 from fluctara.api.v1 import mobile, protocolgen
 from fluctara.content.orm_library import ORMContentLibrary
-from fluctara.mobile.engine import MobileEngine
+from fluctara.mobile.suite import MobileSuite
 from fluctara.platform.auth import create_token
 from fluctara.protocolgen.engine import ProtocolGenEngine
 from fluctara.server import _AUTH_SECRET, create_app
@@ -255,7 +255,7 @@ class TestServiceOwnerScoping:
         assert eng.record_outcome(bid, "alice", True, 5.0, owner="alice").goal == "focus"
 
     def test_mobile_owner_and_legacy(self) -> None:
-        eng = MobileEngine()
+        eng = MobileSuite()
         did = eng.register_device("alice", "ios").device_id
         for call in (
             lambda: eng.update_push_token(did, "x", owner="bob"),

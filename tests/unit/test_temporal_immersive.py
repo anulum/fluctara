@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Temporal Immersive
-"""Tests for temporal engine and immersive engine."""
+"""Tests for the temporal analyzer and immersive suite."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from datetime import datetime
 
 import numpy as np
 
-from fluctara.immersive.engine import ImmersiveEngine, NoiseColor
+from fluctara.immersive.suite import ImmersiveSuite, NoiseColor
 from fluctara.temporal.analyzer import TemporalAnalyzer
 
 # --- TemporalAnalyzer ---
@@ -148,11 +148,11 @@ def test_temporal_get_events_anniversary():
     assert any(e["id"] == "EC_2008" for e in anniversaries)
 
 
-# --- ImmersiveEngine ---
+# --- ImmersiveSuite ---
 
 
 def test_immersive_generate_noise_pink():
-    eng = ImmersiveEngine(sample_rate=8000)
+    eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("pink", duration_s=1.0, amplitude=0.5)
     assert result["color"] == "pink"
     assert result["samples"] == 8000
@@ -160,46 +160,46 @@ def test_immersive_generate_noise_pink():
 
 
 def test_immersive_generate_noise_white():
-    eng = ImmersiveEngine(sample_rate=8000)
+    eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("white", duration_s=0.5)
     assert result["samples"] == 4000
 
 
 def test_immersive_generate_noise_brown():
-    eng = ImmersiveEngine(sample_rate=8000)
+    eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("brown", duration_s=0.5)
     assert result["color"] == "brown"
 
 
 def test_immersive_generate_noise_blue():
-    eng = ImmersiveEngine(sample_rate=8000)
+    eng = ImmersiveSuite(sample_rate=8000)
     result = eng.generate_noise("blue", duration_s=0.5)
     assert result["color"] == "blue"
 
 
 def test_immersive_compute_spatial_center():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     s = eng.compute_spatial(azimuth=0.0)
     assert abs(s["itd_us"]) < 1.0
     assert abs(s["ild_db"]) < 1.0
 
 
 def test_immersive_compute_spatial_left():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     s = eng.compute_spatial(azimuth=90.0)
     assert s["itd_us"] > 0
     assert s["gain_l"] < s["gain_r"]
 
 
 def test_immersive_compute_spatial_distance():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     near = eng.compute_spatial(azimuth=0.0, distance=1.0)
     far = eng.compute_spatial(azimuth=0.0, distance=5.0)
     assert near["gain_l"] > far["gain_l"]
 
 
 def test_immersive_list_journeys():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     journeys = eng.list_journeys()
     assert len(journeys) == 4
     themes = {j["theme"] for j in journeys}
@@ -207,7 +207,7 @@ def test_immersive_list_journeys():
 
 
 def test_immersive_get_journey():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     journeys = eng.list_journeys()
     jid = journeys[0]["journey_id"]
     j = eng.get_journey(jid)
@@ -217,7 +217,7 @@ def test_immersive_get_journey():
 
 
 def test_immersive_start_and_stop_session():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     session = eng.start_session()
     assert session.session_id
     assert session.started_at
@@ -229,12 +229,12 @@ def test_immersive_start_and_stop_session():
 
 
 def test_immersive_stop_unknown_session_returns_none():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     assert eng.stop_session("does-not-exist") is None
 
 
 def test_immersive_list_sessions():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     eng.start_session()
     eng.start_session()
     sessions = eng.list_sessions()
@@ -242,7 +242,7 @@ def test_immersive_list_sessions():
 
 
 def test_immersive_list_sessions_owner_ids_filter():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     a = eng.start_session().session_id
     b = eng.start_session().session_id
     eng.start_session()  # a third, not in the filter
@@ -253,7 +253,7 @@ def test_immersive_list_sessions_owner_ids_filter():
 
 
 def test_immersive_get_noise_types():
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     types = eng.get_noise_types()
     assert len(types) == len(NoiseColor)
     colors = {t["color"] for t in types}
@@ -262,7 +262,7 @@ def test_immersive_get_noise_types():
 
 def test_immersive_generate_noise_falls_back_to_white_spectrum():
     # violet / grey have no dedicated shaping branch and use the white fallback.
-    eng = ImmersiveEngine()
+    eng = ImmersiveSuite()
     out = eng.generate_noise("violet", duration_s=0.05, amplitude=0.2)
     assert out["color"] == "violet"
     assert out["samples"] > 0

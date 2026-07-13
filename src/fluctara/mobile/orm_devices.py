@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed mobile engine — devices, push tokens."""
+# Fluctara — ORM Mobile Device Store
+"""ORM-backed mobile device store — devices and push tokens."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMMobileEngine(PersistentEngineMixin):
+class ORMMobileDeviceStore(PersistentEngineMixin):
+    """Persistent mobile device store: devices and push tokens."""
+
     _engine_name = "mobile"
 
     def __init__(self, db: Session | None = None):

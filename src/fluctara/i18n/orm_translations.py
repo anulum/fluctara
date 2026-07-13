@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed i18n engine — translations, locales."""
+# Fluctara — ORM Translation Store
+"""ORM-backed translation store — translations and locales."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMI18nEngine(PersistentEngineMixin):
+class ORMTranslationStore(PersistentEngineMixin):
+    """Persistent translation store: translations and locales."""
+
     _engine_name = "i18n"
 
     def __init__(self, db: Session | None = None):

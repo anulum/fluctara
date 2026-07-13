@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Mobile ORM
-"""Tests for the persistence-backed mobile engine.
+"""Tests for the persistence-backed mobile device store.
 
 Covers device registration, lookup with the not-found return and per-user
 listing, and push-token registration, lookup with the not-found return and
@@ -14,11 +14,11 @@ revocation. Uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.mobile.orm_engine import ORMMobileEngine
+from fluctara.mobile.orm_devices import ORMMobileDeviceStore
 
 
-def _eng() -> ORMMobileEngine:
-    return ORMMobileEngine(db=None)
+def _eng() -> ORMMobileDeviceStore:
+    return ORMMobileDeviceStore(db=None)
 
 
 class TestDevices:

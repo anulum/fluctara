@@ -18,20 +18,20 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.mobile.engine import MobileEngine
+    from fluctara.mobile.suite import MobileSuite
 
 router = APIRouter(prefix="/api/v1/mobile", tags=["mobile"])
 
 
-_inmem: MobileEngine | None = None
+_inmem: MobileSuite | None = None
 
 
-def _get_inmem() -> MobileEngine:
+def _get_inmem() -> MobileSuite:
     global _inmem
     if _inmem is None:
-        from fluctara.mobile.engine import MobileEngine
+        from fluctara.mobile.suite import MobileSuite
 
-        _inmem = MobileEngine()
+        _inmem = MobileSuite()
     return _inmem
 
 

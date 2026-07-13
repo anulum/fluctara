@@ -1,10 +1,10 @@
 Internationalization & Accessibility
 =====================================
 
-**Module:** ``src/fluctara/i18n/engine.py``
+**Module:** ``src/fluctara/i18n/suite.py``
 **API Prefix:** ``/api/v1/i18n``
 
-The i18n engine provides translation management, accessibility profiles,
+The i18n suite provides translation management, accessibility profiles,
 WCAG audit capabilities, and ARIA label generation. The locale data lives
 in JSON files under ``src/fluctara/i18n/locales/``.
 
@@ -204,7 +204,7 @@ Adding a New Locale
 Accessibility
 -------------
 
-The i18n engine includes accessibility support:
+The i18n suite includes accessibility support:
 
 Color Blind Modes
 ~~~~~~~~~~~~~~~~~

@@ -16,17 +16,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.i18n.engine import AccessibilityProfile, I18nEngine
+from fluctara.i18n.suite import AccessibilityProfile, I18nAccessibilitySuite
 
 router = APIRouter(prefix="/api/v1/i18n", tags=["i18n"])
 
-_inmem: I18nEngine | None = None
+_inmem: I18nAccessibilitySuite | None = None
 
 
-def _get_inmem() -> I18nEngine:
+def _get_inmem() -> I18nAccessibilitySuite:
     global _inmem
     if _inmem is None:
-        _inmem = I18nEngine()
+        _inmem = I18nAccessibilitySuite()
     return _inmem
 
 

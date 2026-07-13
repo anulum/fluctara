@@ -11,7 +11,7 @@ The cross-user device boundary (push-token / sync-status / sync-queue on a
 foreign device -> 404/400, no existence oracle) is pinned in
 ``tests/integration/test_byid_owner_authz.py``. This file pins the residual
 functional surface those leave uncovered — no mocks; the routes run the real
-in-memory :class:`MobileEngine`: device registration (success + bad-platform 400)
+in-memory :class:`MobileSuite`: device registration (success + bad-platform 400)
 and the user's device listing, push-token update, offline sync (queue success +
 invalid-action 400, batch, status), push notifications, the HealthKit authorise
 (success + unknown-type 400) / sync flow, the Google Fit connect, and the
@@ -42,7 +42,7 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _reset_engine() -> None:
-    # Rebuild the in-memory mobile engine so devices/queues do not leak.
+    # Rebuild the in-memory mobile suite so devices/queues do not leak.
     mobile_module._inmem = None
 
 

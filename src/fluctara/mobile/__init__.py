@@ -5,12 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
-from fluctara.mobile.engine import (
+from fluctara.mobile.suite import (
     DeviceRegistration,
-    MobileEngine,
     MobilePlatform,
+    MobileSuite,
     OfflineQueueItem,
     SyncStatus,
 )
 
-__all__ = ["MobileEngine", "MobilePlatform", "SyncStatus", "DeviceRegistration", "OfflineQueueItem"]
+__all__ = ["MobileSuite", "MobilePlatform", "SyncStatus", "DeviceRegistration", "OfflineQueueItem"]

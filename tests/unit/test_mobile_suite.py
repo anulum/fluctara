@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Mobile Engine
+# Fluctara — Test Mobile Suite
 """Tests for the native-mobile platform engine.
 
 Covers device registration per platform with capability assignment,
@@ -23,17 +23,17 @@ import time
 
 import pytest
 
-from fluctara.mobile.engine import (
+from fluctara.mobile.suite import (
     DeviceRegistration,
-    MobileEngine,
+    MobileSuite,
     OfflineQueueItem,
     SyncStatus,
 )
 
 
-class TestMobileEngine:
+class TestMobileSuite:
     def setup_method(self):
-        self.engine = MobileEngine()
+        self.engine = MobileSuite()
 
     def test_register_device_ios(self):
         reg = self.engine.register_device("u1", "ios", {"push_token": "tok123"})
@@ -206,7 +206,7 @@ class TestMobileSyncWorkflow:
     """Drive register → queue offline edits → process batch → read status as one chain."""
 
     def test_offline_sync_roundtrip_marks_only_update_conflicts(self):
-        engine = MobileEngine()
+        engine = MobileSuite()
         reg = engine.register_device("worker", "android", {"push_token": "tok"})
 
         engine.queue_sync_action(reg.device_id, "create", "session", "sess-1")
@@ -230,7 +230,7 @@ class TestMobileSyncWorkflow:
         assert by_id["c"] == SyncStatus.SYNCED
 
     def test_multi_device_notification_then_token_update(self):
-        engine = MobileEngine()
+        engine = MobileSuite()
         phone = engine.register_device("u", "ios", {"push_token": "p"})
         engine.register_device("u", "web")  # no push token → undeliverable
 
@@ -247,7 +247,7 @@ class TestMobilePerformance:
     """Registration and batch processing run on the request path; keep them cheap."""
 
     def test_register_and_batch_budget(self):
-        engine = MobileEngine()
+        engine = MobileSuite()
         start = time.perf_counter()
         for i in range(2_000):
             reg = engine.register_device(f"user-{i}", "ios", {"push_token": f"t{i}"})

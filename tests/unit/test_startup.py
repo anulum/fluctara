@@ -483,10 +483,10 @@ def test_immersive_route_import_defers_engine_stack() -> None:
     # The immersive route defers the in-memory engine import until a route runs.
     # (The dead ORM dependency — never wired to any route — was removed; the
     # persistent ORM backing is a pending architectural task, see the module
-    # docstring, so the route no longer touches fluctara.immersive.orm_engine.)
+    # docstring, so the route no longer touches fluctara.immersive.orm_scenes.)
     script = (
         "import sys, json; "
-        "target = 'fluctara.immersive.engine'; "
+        "target = 'fluctara.immersive.suite'; "
         "import fluctara.api.v1.immersive as mod; "
         "before = target in sys.modules; "
         "mod.generate_noise(mod.NoiseRequest()); "
@@ -507,11 +507,11 @@ def test_immersive_route_import_defers_engine_stack() -> None:
 
 def test_mobile_route_import_defers_engine_stack() -> None:
     # The dead ORM factory (never wired to any route) was removed, so the mobile
-    # route no longer touches fluctara.mobile.orm_engine; only the in-memory
+    # route no longer touches fluctara.mobile.orm_devices; only the in-memory
     # engine import is deferred until a route runs.
     script = (
         "import sys, json; "
-        "target = 'fluctara.mobile.engine'; "
+        "target = 'fluctara.mobile.suite'; "
         "import fluctara.api.v1.mobile as mod; "
         "before = target in sys.modules; "
         "mod.register_device(mod.RegisterDeviceRequest(user_id='u1', platform='ios')); "

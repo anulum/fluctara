@@ -8,7 +8,7 @@
 """Standalone-compatible Phase 6C spatial visual scene routes.
 
 These routes back the standalone /api/v3/spatial/* contract using FLUCTARA's
-existing immersive engine substrate where possible, with a thin in-memory
+existing immersive suite substrate where possible, with a thin in-memory
 scene cache for the standalone scene-id workflow.
 
 Authorisation (lead first)

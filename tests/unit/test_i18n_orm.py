@@ -14,11 +14,11 @@ the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.i18n.orm_engine import ORMI18nEngine
+from fluctara.i18n.orm_translations import ORMTranslationStore
 
 
-def _eng() -> ORMI18nEngine:
-    return ORMI18nEngine(db=None)
+def _eng() -> ORMTranslationStore:
+    return ORMTranslationStore(db=None)
 
 
 class TestLocales:
