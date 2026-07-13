@@ -12,9 +12,9 @@ inhibition), individual alpha frequency (IAF) personalisation,
 theta-gamma coupling, autonomic nervous system (ANS) protocol selection,
 and breath pacing.
 
-Audio generation delegates to the NumPy-based ``ClinicalProtocolEngine``;
+Audio generation delegates to the NumPy-based ``ClinicalProtocolGenerator``;
 session lifecycle management uses the ORM-backed
-``ORMClinicalProtocolEngine``.
+``ORMProtocolSessionStore``.
 
 For the underlying clinical evidence and protocol design rationale, see
 :doc:`../theory/clinical-protocols`.

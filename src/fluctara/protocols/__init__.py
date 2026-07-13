@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.protocols.engine import ClinicalProtocolEngine
+from fluctara.protocols.generator import ClinicalProtocolGenerator
 from fluctara.protocols.polyvagal import PolyvagalClassifier, PolyvagalState
 
-__all__ = ["ClinicalProtocolEngine", "PolyvagalClassifier", "PolyvagalState"]
+__all__ = ["ClinicalProtocolGenerator", "PolyvagalClassifier", "PolyvagalState"]

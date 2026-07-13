@@ -26,7 +26,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.genus import GENUS_PROTOCOL
-from fluctara.protocols.engine import ClinicalProtocolEngine, GammaConfig
+from fluctara.protocols.generator import ClinicalProtocolGenerator, GammaConfig
 
 _GAMMA_PRESETS: dict[str, dict[str, Any]] = {
     "genus_40hz": {
@@ -132,7 +132,7 @@ class GammaSessionRecord:
 class GammaCompatibilityService:
     def __init__(self) -> None:
         self._lock = RLock()
-        self._engine = ClinicalProtocolEngine()
+        self._engine = ClinicalProtocolGenerator()
         self._active_session: GammaSessionRecord | None = None
         self._history: list[dict[str, Any]] = []
 

@@ -335,8 +335,8 @@ def test_protocols_route_import_defers_protocol_engine() -> None:
     script = (
         "import sys, json; "
         "targets = ["
-        "'fluctara.protocols.engine', "
-        "'fluctara.protocols.orm_engine'"
+        "'fluctara.protocols.generator', "
+        "'fluctara.protocols.orm_sessions'"
         "]; "
         "import fluctara.api.v1.protocols as mod; "
         "before = {name: name in sys.modules for name in targets}; "
@@ -353,10 +353,10 @@ def test_protocols_route_import_defers_protocol_engine() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded["before"] == {
-        "fluctara.protocols.engine": False,
-        "fluctara.protocols.orm_engine": False,
+        "fluctara.protocols.generator": False,
+        "fluctara.protocols.orm_sessions": False,
     }
-    assert loaded["after"]["fluctara.protocols.engine"] is True
+    assert loaded["after"]["fluctara.protocols.generator"] is True
 
 
 def test_chakra_route_import_defers_atlas_engine() -> None:
@@ -532,10 +532,10 @@ def test_mobile_route_import_defers_engine_stack() -> None:
 
 def test_voiceai_route_import_defers_engine_stack() -> None:
     # The dead ORM factory was removed; the voiceai route no longer touches
-    # fluctara.voiceai.orm_engine, only the deferred in-memory engine.
+    # fluctara.voiceai.orm_store, only the deferred in-memory engine.
     script = (
         "import sys, json; "
-        "target = 'fluctara.voiceai.engine'; "
+        "target = 'fluctara.voiceai.suite'; "
         "import fluctara.api.v1.voiceai as mod; "
         "before = target in sys.modules; "
         "mod.analyze_voice(mod.AnalyzeRequest()); "

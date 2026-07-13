@@ -8,7 +8,7 @@
 """Route-level contract for the predictive wellness AI at ``/api/v1/wellnessai``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every
-value is pinned from the real in-memory :class:`WellnessAIEngine`. The surface
+value is pinned from the real in-memory :class:`WellnessAI`. The surface
 covers data ingestion (record / batch / history), predictions (point +
 trajectory + type catalogue), risk (assess / types / monitor-all), personalised
 recommendations (by-goal + goal/intervention catalogues), trend and pattern

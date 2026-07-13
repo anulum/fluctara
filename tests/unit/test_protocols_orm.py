@@ -15,11 +15,11 @@ the unknown fallback. Uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
 
-def _eng() -> ORMClinicalProtocolEngine:
-    return ORMClinicalProtocolEngine(db=None)
+def _eng() -> ORMProtocolSessionStore:
+    return ORMProtocolSessionStore(db=None)
 
 
 class TestLegacySessions:

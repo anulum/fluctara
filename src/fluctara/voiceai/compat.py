@@ -20,7 +20,7 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.synthesizer import mono_to_wav_bytes
-from fluctara.voiceai.engine import VoiceAIEngine
+from fluctara.voiceai.suite import VoiceAI
 
 try:
     from fluctara_engine import RustBiquadFilter, RustNoiseGenerator
@@ -136,7 +136,7 @@ def _pink_noise(n_samples: int, seed: int) -> npt.NDArray[np.float32]:
 class AIVoiceCompatService:
     def __init__(self, sample_rate: int = 2_000) -> None:
         self._sample_rate = sample_rate
-        self._engine = VoiceAIEngine(sample_rate=16_000)
+        self._engine = VoiceAI(sample_rate=16_000)
         self._profiles: dict[str, TwinProfile] = {}
 
     def get_status(self) -> dict[str, Any]:

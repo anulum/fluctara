@@ -7,19 +7,19 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.wellnessai.engine import (
+from fluctara.wellnessai.suite import (
     PersonalizedRecommendation,
     PredictionResult,
     PredictionType,
     RecommendationType,
     RiskAssessment,
     RiskLevel,
-    WellnessAIEngine,
+    WellnessAI,
     WellnessDataPoint,
 )
 
 __all__ = [
-    "WellnessAIEngine",
+    "WellnessAI",
     "PredictionType",
     "RiskLevel",
     "RecommendationType",

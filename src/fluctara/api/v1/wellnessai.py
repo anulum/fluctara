@@ -16,23 +16,23 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.wellnessai.engine import (
+from fluctara.wellnessai.suite import (
     PredictionType,
     RecommendationType,
     RiskLevel,
-    WellnessAIEngine,
+    WellnessAI,
 )
 
 router = APIRouter(prefix="/api/v1/wellnessai", tags=["wellnessai"])
 
 
-_inmem: WellnessAIEngine | None = None
+_inmem: WellnessAI | None = None
 
 
-def _get_inmem() -> WellnessAIEngine:
+def _get_inmem() -> WellnessAI:
     global _inmem
     if _inmem is None:
-        _inmem = WellnessAIEngine()
+        _inmem = WellnessAI()
     return _inmem
 
 
@@ -183,7 +183,7 @@ def available_goals() -> Any:
 
 @router.get("/recommendations/interventions")
 def list_interventions() -> Any:
-    from fluctara.wellnessai.engine import _INTERVENTION_LIBRARY
+    from fluctara.wellnessai.suite import _INTERVENTION_LIBRARY
 
     return {"interventions": _INTERVENTION_LIBRARY}
 
@@ -288,7 +288,7 @@ def get_patterns_for_user(
 
 @router.get("/model/info")
 def model_info() -> Any:
-    from fluctara.wellnessai.engine import _FEATURE_WEIGHTS
+    from fluctara.wellnessai.suite import _FEATURE_WEIGHTS
 
     return {
         "prediction_types": list(_FEATURE_WEIGHTS.keys()),

@@ -23,7 +23,7 @@ from fluctara.predictive.orm_engine import ORMPredictiveEngine
 from fluctara.reporting.orm_engine import ORMReportingEngine
 from fluctara.sleep.orm_engine import ORMSleepEngine
 from fluctara.therapy.orm_engine import ORMTherapyEngine
-from fluctara.wellnessai.orm_engine import ORMWellnessAIEngine
+from fluctara.wellnessai.orm_store import ORMWellnessStore
 
 
 def _shared_db() -> Session:
@@ -86,7 +86,7 @@ def test_sleep_to_wellness_flow():
     assert result["total_deep_min"] == 45.0
 
     # Record wellness data
-    wellness = ORMWellnessAIEngine(db=db)
+    wellness = ORMWellnessStore(db=db)
     wellness.create_record("u1", "sleep_quality", 8.5, notes="Deep sleep achieved")
     records = wellness.list_records("u1")
     assert len(records) == 1
@@ -179,7 +179,7 @@ def test_cross_engine_user_isolation():
     db = _shared_db()
 
     analytics = ORMSessionAnalytics(db=db)
-    wellness = ORMWellnessAIEngine(db=db)
+    wellness = ORMWellnessStore(db=db)
 
     for uid in ["alice", "bob"]:
         rec = SessionRecord(

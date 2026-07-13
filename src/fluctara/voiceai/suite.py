@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Voice & AI engine: voice biomarkers, generative soundscapes, digital twin."""
+# Fluctara — Voice AI Suite
+"""Voice AI suite: voice biomarkers, generative soundscapes, digital twin."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ class DigitalTwinState:
     last_updated: str = ""
 
 
-class VoiceAIEngine:
+class VoiceAI:
     def __init__(self, sample_rate: int = 44100):
         self._sr = sample_rate
         self._biomarkers: dict[str, list[VoiceBiomarkerResult]] = {}

@@ -109,9 +109,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.wellnessai.engine import WellnessAIEngine
+        from fluctara.wellnessai.suite import WellnessAI
 
-        kwargs["wellnessai"] = WellnessAIEngine()
+        kwargs["wellnessai"] = WellnessAI()
     except Exception:
         pass
 
@@ -123,9 +123,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.voiceai.engine import VoiceAIEngine
+        from fluctara.voiceai.suite import VoiceAI
 
-        kwargs["voiceai"] = VoiceAIEngine()
+        kwargs["voiceai"] = VoiceAI()
     except Exception:
         pass
 

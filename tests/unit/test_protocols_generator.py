@@ -21,9 +21,9 @@ import time
 
 import pytest
 
-from fluctara.protocols import engine
-from fluctara.protocols.engine import (
-    ClinicalProtocolEngine,
+from fluctara.protocols import generator as engine
+from fluctara.protocols.generator import (
+    ClinicalProtocolGenerator,
     CoherenceLevel,
     GammaConfig,
     GammaProtocolType,
@@ -36,17 +36,17 @@ from fluctara.protocols.engine import (
 )
 
 
-def _numpy_engine(sample_rate: int = 4410) -> ClinicalProtocolEngine:
+def _numpy_engine(sample_rate: int = 4410) -> ClinicalProtocolGenerator:
     """An engine with the Rust generators disabled, forcing the NumPy path."""
-    eng = ClinicalProtocolEngine(sample_rate=sample_rate)
+    eng = ClinicalProtocolGenerator(sample_rate=sample_rate)
     eng._rust_binaural = None
     eng._rust_isochronic = None
     return eng
 
 
-class TestClinicalProtocolEngine:
+class TestClinicalProtocolGenerator:
     def setup_method(self):
-        self.engine = ClinicalProtocolEngine(sample_rate=4410)
+        self.engine = ClinicalProtocolGenerator(sample_rate=4410)
 
     def test_generate_gamma_default(self):
         result = self.engine.generate_gamma(1.0)
@@ -238,7 +238,7 @@ class TestNumpyFallbackPath:
 
     @pytest.mark.skipif(not engine._HAS_RUST, reason="requires the Rust extension")
     def test_rust_and_numpy_share_structure(self):
-        rust = ClinicalProtocolEngine(sample_rate=4410).generate_gamma(0.2)
+        rust = ClinicalProtocolGenerator(sample_rate=4410).generate_gamma(0.2)
         numpy_result = _numpy_engine().generate_gamma(0.2)
         assert rust["channels"] == numpy_result["channels"]
         assert set(numpy_result) <= set(rust) | {"rust_accelerated"}

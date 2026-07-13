@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed wellness AI engine — records, recommendations."""
+# Fluctara — ORM Wellness Store
+"""ORM-backed wellness store — persists data records and recommendations."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMWellnessAIEngine(PersistentEngineMixin):
+class ORMWellnessStore(PersistentEngineMixin):
     _engine_name = "wellnessai"
 
     def __init__(self, db: Session | None = None):

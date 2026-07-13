@@ -18,20 +18,20 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.voiceai.engine import VoiceAIEngine
+    from fluctara.voiceai.suite import VoiceAI
 
 router = APIRouter(prefix="/api/v1/voiceai", tags=["voiceai"])
 
 
-_inmem: VoiceAIEngine | None = None
+_inmem: VoiceAI | None = None
 
 
-def _get_inmem() -> VoiceAIEngine:
+def _get_inmem() -> VoiceAI:
     global _inmem
     if _inmem is None:
-        from fluctara.voiceai.engine import VoiceAIEngine
+        from fluctara.voiceai.suite import VoiceAI
 
-        _inmem = VoiceAIEngine()
+        _inmem = VoiceAI()
     return _inmem
 
 
@@ -71,7 +71,7 @@ def voice_history(user_id: str = Depends(get_current_user_id), limit: int = 20) 
 
 @router.post("/soundscape/generate")
 def generate_soundscape(req: SoundscapeRequest) -> Any:
-    from fluctara.voiceai.engine import SoundscapeConfig
+    from fluctara.voiceai.suite import SoundscapeConfig
 
     cfg = SoundscapeConfig(
         soundscape_type=req.soundscape_type,

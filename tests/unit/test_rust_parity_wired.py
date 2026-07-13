@@ -427,12 +427,12 @@ class TestAnalyticsPipeline:
 
 class TestWellnessRiskPipeline:
     def test_quick_risk_score(self) -> None:
-        from fluctara.wellnessai.engine import RiskAssessor
+        from fluctara.wellnessai.suite import RiskAssessor
 
         assert 0.0 <= RiskAssessor.quick_risk_score([0.5, 0.3], [0.6, 0.4]) <= 1.0
 
     def test_quick_risk_level(self) -> None:
-        from fluctara.wellnessai.engine import RiskAssessor
+        from fluctara.wellnessai.suite import RiskAssessor
 
         assert RiskAssessor.quick_risk_level(0.9) in ("critical", "Critical")
         assert RiskAssessor.quick_risk_level(0.1) in ("low", "Low")

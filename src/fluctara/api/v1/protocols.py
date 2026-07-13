@@ -19,27 +19,27 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
-    from fluctara.protocols.engine import ClinicalProtocolEngine
-    from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+    from fluctara.protocols.generator import ClinicalProtocolGenerator
+    from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
-_audio_engine: ClinicalProtocolEngine | None = None
+_audio_engine: ClinicalProtocolGenerator | None = None
 
 
-def _lazy_audio() -> ClinicalProtocolEngine:
+def _lazy_audio() -> ClinicalProtocolGenerator:
     global _audio_engine
     if _audio_engine is None:
-        from fluctara.protocols.engine import ClinicalProtocolEngine
+        from fluctara.protocols.generator import ClinicalProtocolGenerator
 
-        _audio_engine = ClinicalProtocolEngine()
+        _audio_engine = ClinicalProtocolGenerator()
     return _audio_engine
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMClinicalProtocolEngine:
-    from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+def _engine(db: Session = Depends(get_db)) -> ORMProtocolSessionStore:
+    from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
-    return ORMClinicalProtocolEngine(db=db)
+    return ORMProtocolSessionStore(db=db)
 
 
 class GammaRequest(BaseModel):
@@ -85,7 +85,7 @@ class TemplateAudioRequest(BaseModel):
 @router.post("/gamma/generate", summary="Generate a 40 Hz gamma protocol")
 def generate_gamma(req: GammaRequest) -> Any:
     """Generate a 40 Hz gamma-entrainment protocol."""
-    from fluctara.protocols.engine import GammaConfig
+    from fluctara.protocols.generator import GammaConfig
 
     cfg = GammaConfig(
         carrier_frequency=req.carrier_frequency,
@@ -98,7 +98,7 @@ def generate_gamma(req: GammaRequest) -> Any:
 @router.post("/vagus/generate", summary="Generate a vagus-nerve protocol")
 def generate_vagus(req: VagusRequest) -> Any:
     """Generate a vagal / parasympathetic stimulation protocol."""
-    from fluctara.protocols.engine import VagusConfig, VagusMode
+    from fluctara.protocols.generator import VagusConfig, VagusMode
 
     cfg = VagusConfig(mode=VagusMode(req.mode), intensity=req.intensity)
     return _lazy_audio().generate_vagus(req.duration_s, cfg)
@@ -107,7 +107,7 @@ def generate_vagus(req: VagusRequest) -> Any:
 @router.post("/hrv/generate", summary="Generate an HRV-coherence protocol")
 def generate_hrv(req: HRVRequest) -> Any:
     """Generate a heart-rate-variability coherence breathing protocol."""
-    from fluctara.protocols.engine import HRVConfig
+    from fluctara.protocols.generator import HRVConfig
 
     cfg = HRVConfig(breathing_rate=req.breathing_rate)
     return _lazy_audio().generate_hrv_guide(req.duration_s, cfg)
@@ -116,7 +116,7 @@ def generate_hrv(req: HRVRequest) -> Any:
 @router.post("/tinnitus/generate", summary="Generate a tinnitus protocol")
 def generate_tinnitus(req: TinnitusRequest) -> Any:
     """Generate a notched-audio tinnitus-relief protocol."""
-    from fluctara.protocols.engine import TinnitusConfig, TinnitusProtocol
+    from fluctara.protocols.generator import TinnitusConfig, TinnitusProtocol
 
     cfg = TinnitusConfig(
         protocol=TinnitusProtocol(req.protocol),
@@ -132,7 +132,7 @@ def generate_tinnitus(req: TinnitusRequest) -> Any:
 @router.get("/info/{protocol_type}", summary="Get protocol info")
 def protocol_info(
     protocol_type: str,
-    eng: ORMClinicalProtocolEngine = Depends(_engine),
+    eng: ORMProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """Return metadata for one built-in protocol type."""
     return eng.get_protocol_info(protocol_type)
@@ -469,7 +469,7 @@ def breath_patterns() -> Any:
 def start_session(
     req: SessionStartRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalProtocolEngine = Depends(_engine),
+    eng: ORMProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """Start a generic protocol session owned by the caller."""
     return eng.start_session(req.protocol_type, req.config, owner=user_id)
@@ -479,7 +479,7 @@ def start_session(
 def stop_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalProtocolEngine = Depends(_engine),
+    eng: ORMProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """Stop the caller's own protocol session (a foreign id reads as not found)."""
     s = eng.stop_session(session_id, owner=user_id)
@@ -492,7 +492,7 @@ def stop_session(
 def list_sessions(
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalProtocolEngine = Depends(_engine),
+    eng: ORMProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """List the caller's protocol sessions."""
     return {"sessions": eng.list_sessions(limit, owner=user_id)}

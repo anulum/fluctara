@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test VoiceAI ORM
-"""Unit tests for the persistent ORMVoiceAIEngine.
+"""Unit tests for the persistent ORMVoiceAIStore.
 
 Relocated from the dissolved test_orm_batch5.py bucket (the only cover of this ORM
 engine — there was no test_voiceai_orm.py) and extended to cover list_soundscapes
@@ -18,7 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.voiceai.orm_engine import ORMVoiceAIEngine
+from fluctara.voiceai.orm_store import ORMVoiceAIStore
 
 
 def _db() -> Session:
@@ -28,7 +28,7 @@ def _db() -> Session:
 
 
 def test_voiceai_soundscape():
-    eng = ORMVoiceAIEngine(db=_db())
+    eng = ORMVoiceAIStore(db=_db())
     s = eng.create_soundscape("Rain Forest", layers=["rain", "birds"])
     assert s["name"] == "Rain Forest"
     sid = s.get("soundscape_id") or s.get("id")
@@ -37,7 +37,7 @@ def test_voiceai_soundscape():
 
 
 def test_voiceai_analysis():
-    eng = ORMVoiceAIEngine(db=_db())
+    eng = ORMVoiceAIStore(db=_db())
     a = eng.create_analysis("u1", "rec_1", results={"stress": 0.3})
     assert a is not None
     aid = a.get("analysis_id") or a.get("id")
@@ -46,7 +46,7 @@ def test_voiceai_analysis():
 
 
 def test_voiceai_list_and_delete_soundscape():
-    eng = ORMVoiceAIEngine(db=_db())
+    eng = ORMVoiceAIStore(db=_db())
     s = eng.create_soundscape("Ocean", layers=["waves"])
     sid = s.get("soundscape_id") or s.get("id")
     assert len(eng.list_soundscapes()) == 1

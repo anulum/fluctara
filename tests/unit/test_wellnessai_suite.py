@@ -26,23 +26,23 @@ from datetime import datetime
 
 import pytest
 
-from fluctara.wellnessai import engine as wellness_engine
-from fluctara.wellnessai.engine import (
+from fluctara.wellnessai import suite as wellness_engine
+from fluctara.wellnessai.suite import (
     InsightGenerator,
     PredictiveModel,
-    RecommendationEngine,
+    RecommendationGenerator,
     RiskAssessor,
     TrendAnalyzer,
-    WellnessAIEngine,
+    WellnessAI,
     WellnessDataPoint,
     _linear_regression,
     _normalize_timestamp,
 )
 
 
-class TestWellnessAIEngine:
+class TestWellnessAI:
     def setup_method(self):
-        self.engine = WellnessAIEngine()
+        self.engine = WellnessAI()
 
     def test_record_data(self):
         result = self.engine.record_data("u1", "stress", 7.0)
@@ -358,24 +358,24 @@ class TestRiskAssessor:
         assert high.risk_score > low.risk_score
 
 
-class TestRecommendationEngine:
+class TestRecommendationGenerator:
     """Goal-overlap filtering, time gating, priority sort, and capacity cap."""
 
     def test_recommend_filters_by_goal_overlap(self):
-        recs = RecommendationEngine().recommend("u", ["sleep"])
+        recs = RecommendationGenerator().recommend("u", ["sleep"])
         assert recs
         assert all("sleep" in r.title.lower() or r.expected_impact > 0 for r in recs)
 
     def test_recommend_empty_when_no_goal_match(self):
-        recs = RecommendationEngine().recommend("u", ["nonexistent_goal"])
+        recs = RecommendationGenerator().recommend("u", ["nonexistent_goal"])
         assert recs == []
 
     def test_recommend_time_gate_excludes_long_items(self):
-        recs = RecommendationEngine().recommend("u", ["mood"], available_time=10)
+        recs = RecommendationGenerator().recommend("u", ["mood"], available_time=10)
         assert all(r.duration_minutes <= 10 for r in recs)
 
     def test_recommend_sorted_by_priority_desc(self):
-        recs = RecommendationEngine().recommend("u", ["mood", "stress", "anxiety", "focus"])
+        recs = RecommendationGenerator().recommend("u", ["mood", "stress", "anxiety", "focus"])
         priorities = [r.priority for r in recs]
         assert priorities == sorted(priorities, reverse=True)
         assert len(recs) <= 6
@@ -443,7 +443,7 @@ class TestWellnessAIPerformance:
     """Recording and prediction sit on the request path; keep them cheap."""
 
     def test_record_and_predict_budget(self):
-        engine = WellnessAIEngine()
+        engine = WellnessAI()
         start = time.perf_counter()
         for i in range(2_000):
             engine.record_data("perf", "mood", float(i % 10))

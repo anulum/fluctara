@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed voice AI engine — soundscapes, analyses."""
+# Fluctara — ORM Voice AI Store
+"""ORM-backed voice AI store — persists soundscapes and analyses."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMVoiceAIEngine(PersistentEngineMixin):
+class ORMVoiceAIStore(PersistentEngineMixin):
     _engine_name = "voiceai"
 
     def __init__(self, db: Session | None = None):

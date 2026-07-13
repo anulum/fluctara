@@ -24,19 +24,19 @@ import time
 
 import numpy as np
 
-from fluctara.voiceai import engine as voiceai_engine
-from fluctara.voiceai.engine import (
+from fluctara.voiceai import suite as voiceai_engine
+from fluctara.voiceai.suite import (
     DigitalTwinState,
     SoundscapeConfig,
     SoundscapeType,
-    VoiceAIEngine,
+    VoiceAI,
     VoiceBiomarkerResult,
 )
 
 
-class TestVoiceAIEngine:
+class TestVoiceAI:
     def setup_method(self):
-        self.engine = VoiceAIEngine(sample_rate=4410)
+        self.engine = VoiceAI(sample_rate=4410)
 
     def test_analyze_voice_no_samples(self):
         # No audio → honest "no measurement" zeros, never an invented pitch.
@@ -202,7 +202,7 @@ class TestNumpyFallbackPath:
 
     def test_analyze_voice_zcr_fallback(self, monkeypatch):
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        engine = VoiceAIEngine(sample_rate=4410)
+        engine = VoiceAI(sample_rate=4410)
         samples = [(-1) ** i * 0.5 for i in range(500)]
         result = engine.analyze_voice(audio_samples=samples, user_id="z")
         assert result.pitch_mean_hz > 0
@@ -211,29 +211,29 @@ class TestNumpyFallbackPath:
 
     def test_soundscape_numpy_rain_pink_noise(self, monkeypatch):
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        engine = VoiceAIEngine(sample_rate=4410)
+        engine = VoiceAI(sample_rate=4410)
         result = engine.generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
         assert result["preview_samples"] == 4410 * 10
         assert result["rms"] >= 0.0
 
     def test_soundscape_numpy_drone(self, monkeypatch):
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        engine = VoiceAIEngine(sample_rate=4410)
+        engine = VoiceAI(sample_rate=4410)
         result = engine.generate_soundscape(SoundscapeConfig(soundscape_type="drone"))
         assert result["soundscape_type"] == "drone"
         assert result["rms"] >= 0.0
 
     def test_soundscape_numpy_plain_noise_branch(self, monkeypatch):
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        engine = VoiceAIEngine(sample_rate=4410)
+        engine = VoiceAI(sample_rate=4410)
         # forest takes neither the pink-noise nor the drone branch.
         result = engine.generate_soundscape(SoundscapeConfig(soundscape_type="forest"))
         assert result["soundscape_type"] == "forest"
 
     def test_soundscape_rust_numpy_key_parity(self, monkeypatch):
-        rust = VoiceAIEngine(4410).generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
+        rust = VoiceAI(4410).generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        numpy_result = VoiceAIEngine(4410).generate_soundscape(
+        numpy_result = VoiceAI(4410).generate_soundscape(
             SoundscapeConfig(soundscape_type="rain")
         )
         assert set(rust) == set(numpy_result)
@@ -243,7 +243,7 @@ class TestVoiceAIPerformance:
     """Biomarker analysis runs on uploaded audio; keep the per-call cost bounded."""
 
     def test_analyze_voice_budget(self):
-        engine = VoiceAIEngine(sample_rate=4410)
+        engine = VoiceAI(sample_rate=4410)
         samples = (0.3 * np.sin(np.linspace(0, 20, 500))).tolist()
         start = time.perf_counter()
         for _ in range(500):

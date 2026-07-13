@@ -15,7 +15,7 @@ with no owner check:
     the caller's `user_id` but `GET/next/stop /session/{session_id}` resolved on
     the id alone: a foreign token read another user's guided-session state,
     advanced its phase (tamper), or stopped it (DoS).
-  * **ORM protocol sessions** (`ORMClinicalProtocolEngine`) — `start_session`
+  * **ORM protocol sessions** (`ORMProtocolSessionStore`) — `start_session`
     recorded no owner at all, and `stop_session` / `GET /sessions` were unscoped,
     so a foreign token stopped another user's session and the list returned every
     user's sessions.
@@ -155,9 +155,9 @@ class TestServiceOwnerScoping:
         assert templates.get_protocol_template_session(sid, owner="alice")["user_id"] == "alice"
 
     def test_orm_engine_owner_scoping(self) -> None:
-        from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+        from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
-        eng = ORMClinicalProtocolEngine(db=None)  # in-memory fallback
+        eng = ORMProtocolSessionStore(db=None)  # in-memory fallback
         s = eng.start_session("gamma", {"x": 1}, owner="alice")
         sid = s["session_id"]
         assert eng.stop_session(sid, owner="bob") is None  # foreign == missing
@@ -167,9 +167,9 @@ class TestServiceOwnerScoping:
         assert stopped is not None and stopped["ended_at"] is not None
 
     def test_orm_engine_owner_none_is_legacy(self) -> None:
-        from fluctara.protocols.orm_engine import ORMClinicalProtocolEngine
+        from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
-        eng = ORMClinicalProtocolEngine(db=None)
+        eng = ORMProtocolSessionStore(db=None)
         sid = eng.start_session("hrv", owner=None)["session_id"]
         # unscoped legacy path resolves and lists it
         assert eng.stop_session(sid) is not None

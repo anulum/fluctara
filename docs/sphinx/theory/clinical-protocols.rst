@@ -4,7 +4,7 @@ Clinical Protocols
 Fluctara ships with clinically referenced entrainment protocols. Each
 protocol defines target frequencies, session duration, modulation
 parameters, and literature references. All protocol definitions live in
-``src/fluctara/protocols/engine.py``.
+``src/fluctara/protocols/generator.py``.
 
 .. contents:: Protocols
    :local:

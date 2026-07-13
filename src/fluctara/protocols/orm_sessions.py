@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed clinical protocol engine — persists session state via GenericStore."""
+# Fluctara — ORM Protocol Session Store
+"""ORM-backed protocol session store — persists session state via GenericStore."""
 
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
-from fluctara.protocols.engine import TinnitusProtocol, VagusMode
+from fluctara.protocols.generator import TinnitusProtocol, VagusMode
 
 
-class ORMClinicalProtocolEngine(PersistentEngineMixin):
+class ORMProtocolSessionStore(PersistentEngineMixin):
     """Clinical protocol engine with persistent session state.
 
     Stores gamma, vagus, HRV, and tinnitus session records so they survive restarts.
-    Audio generation (numpy/Rust) stays in the original ClinicalProtocolEngine.
+    Audio generation (numpy/Rust) stays in the original ClinicalProtocolGenerator.
     """
 
     _engine_name = "protocols"

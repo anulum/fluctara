@@ -9,7 +9,7 @@
 ``/api/v1/voiceai``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
-is pinned from the real in-memory :class:`VoiceAIEngine` (the acoustics analysis
+is pinned from the real in-memory :class:`VoiceAI` (the acoustics analysis
 runs the real Rust/NumPy path on the supplied buffer). The surface covers voice
 biomarker analysis (short-buffer honest-zero return + a real audio buffer) and
 its history, soundscape generation (default + a shaped type) + the type

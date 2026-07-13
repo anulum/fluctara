@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Predictive wellness AI: trend analysis, forecasting, risk assessment, recommendations.
+# Fluctara — Wellness AI Suite
+"""Wellness AI suite: trend analysis, forecasting, risk assessment, recommendations.
 
 Rust path: py_risk_score (weighted dot product, clamped 0–1),
 py_risk_level (score → Low/Moderate/High/Critical classification)."""
@@ -473,7 +473,7 @@ _INTERVENTION_LIBRARY: list[dict[str, Any]] = [
 ]
 
 
-class RecommendationEngine:
+class RecommendationGenerator:
     def recommend(
         self,
         user_id: str,
@@ -557,13 +557,13 @@ class InsightGenerator:
         return insights
 
 
-class WellnessAIEngine:
+class WellnessAI:
     def __init__(self) -> None:
         self._data: dict[str, list[WellnessDataPoint]] = {}
         self.analyzer = TrendAnalyzer()
         self.model = PredictiveModel()
         self.risk = RiskAssessor()
-        self.recommender = RecommendationEngine()
+        self.recommender = RecommendationGenerator()
         self.insights = InsightGenerator()
 
     def _user_data(self, user_id: str) -> list[WellnessDataPoint]:

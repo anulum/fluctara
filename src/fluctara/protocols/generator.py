@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Clinical protocol engines: 40Hz Gamma, Vagus Nerve, HRV Coherence, Tinnitus."""
+# Fluctara — Clinical Protocol Generator
+"""Clinical protocol generator: 40Hz Gamma, Vagus Nerve, HRV Coherence, Tinnitus audio."""
 
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ class ProtocolSession:
 GAMMA_FREQ = 40.0  # Hz — critical frequency, MIT Picower Institute
 
 
-class ClinicalProtocolEngine:
+class ClinicalProtocolGenerator:
     def __init__(self, sample_rate: int = 44100):
         self._sr = sample_rate
         self._sessions: dict[str, ProtocolSession] = {}
