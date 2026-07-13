@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fluctara.middleware.core import REQUEST_ID_HEADER
+from fluctara.middleware.observability import REQUEST_ID_HEADER
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, create_token
 from fluctara.server import _AUTH_SECRET, create_app
 

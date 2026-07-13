@@ -23,9 +23,9 @@ from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
 from fluctara.config import load_config
 from fluctara.middleware.auth import AuthMiddleware
-from fluctara.middleware.core import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
+from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
