@@ -107,6 +107,42 @@ class TestPrivateChannelReadsAreMemberOnly:
         assert [m["content"] for m in body["messages"]] == ["hello team"]
 
 
+class TestPresenceByIdIsChannelScoped:
+    """`GET /presence/{user_id}` only reveals a peer's presence, not any user's."""
+
+    def test_stranger_cannot_read_a_users_presence(self, app: TestClient) -> None:
+        owner, stranger = _as(app, "owner"), _as(app, "stranger")
+        owner.post("/api/v3/collab-msg/presence", json={"status": "online"})
+        # No shared channel — an indistinguishable 404, identical to an unknown user.
+        assert stranger.get("/api/v3/collab-msg/presence/owner").status_code == 404
+        # The owner still reads their own presence.
+        assert owner.get("/api/v3/collab-msg/presence/owner").json()["status"] == "online"
+
+    def test_channel_peer_can_read_presence(self, app: TestClient) -> None:
+        owner, peer = _as(app, "owner"), _as(app, "peer")
+        owner.post("/api/v3/collab-msg/presence", json={"status": "busy"})
+        # A private channel that lists the peer makes the owner's presence visible.
+        owner.post(
+            "/api/v3/collab-msg/channels",
+            json={"name": "team", "channel_type": "private", "members": ["peer"]},
+        )
+        assert peer.get("/api/v3/collab-msg/presence/owner").json()["status"] == "busy"
+
+    def test_public_channel_membership_reveals_presence(self, app: TestClient) -> None:
+        owner, viewer = _as(app, "owner"), _as(app, "viewer")
+        owner.post("/api/v3/collab-msg/presence", json={"status": "online"})
+        # Owner is a member of a public channel; a public-channel reader is a peer.
+        owner.post(
+            "/api/v3/collab-msg/channels",
+            json={"name": "lobby", "channel_type": "public"},
+        )
+        assert viewer.get("/api/v3/collab-msg/presence/owner").json()["status"] == "online"
+
+    def test_missing_presence_is_404_regardless_of_scope(self, app: TestClient) -> None:
+        owner = _as(app, "owner")
+        assert owner.get("/api/v3/collab-msg/presence/ghost").status_code == 404
+
+
 class TestSearchAndListRespectMembership:
     def test_search_does_not_surface_private_content_to_outsiders(self, app: TestClient) -> None:
         owner, outsider = _as(app, "owner"), _as(app, "outsider")

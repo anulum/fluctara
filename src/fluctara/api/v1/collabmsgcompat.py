@@ -12,6 +12,21 @@ collaboration & messaging — channel CRUD, direct messages, message
 send/edit/delete, reactions, pins, search, presence, typing
 indicators, and notification preferences.
 
+**Authorisation (lead first):**
+- Authentication is enforced by the global ``AuthMiddleware`` (this
+  prefix is not exempt), so an anonymous request is 401 before any
+  handler runs. Acting identity is always the caller's token
+  (``get_current_user_id`` / ``request.state.user_id``), never a
+  request-body ``user_id`` — a spoofed body id is ignored.
+- Read confidentiality follows the channel model
+  (:func:`_can_read_channel`): public/announcement channels are open
+  to any authenticated user; private and direct (DM) channels — their
+  messages, member list, pins, presence and typing — are member-only.
+- Per-user presence by id (``GET /presence/{user_id}``) is confidential
+  to the target and their channel peers: a caller who is neither the
+  target nor shares a readable channel gets an indistinguishable 404
+  (mirrors the channel roster route, closing the direct-lookup bypass).
+
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real WebSocket fan-out, NO
   push delivery, NO server-sent events, NO pub/sub. The standalone
@@ -20,9 +35,6 @@ indicators, and notification preferences.
 - All state is in-memory and process-local. Restart wipes all
   channels, messages, presence, typing indicators, and notification
   preferences.
-- No real authentication, RBAC, or access control beyond the
-  channel-membership check on send. Sender identity is taken on
-  trust from the request body.
 - Search is a naive substring match capped at 50 results — NO
   full-text indexing, NO ranking, NO fuzzy match.
 - Presence/typing are state-only — there is NO timeout sweep, NO
@@ -160,6 +172,21 @@ def _can_read_channel(channel: dict[str, Any], user_id: str) -> bool:
     non-member who merely knows the channel id.
     """
     return channel["channel_type"] in _PUBLICLY_READABLE_TYPES or user_id in channel["members"]
+
+
+def _shares_visible_channel(caller_id: str, target_id: str) -> bool:
+    """Whether ``caller_id`` may see ``target_id`` through a shared channel.
+
+    True when the two users co-inhabit a channel the caller may read — a public/
+    announcement channel that lists the target, or any private/DM channel where
+    both are members. This mirrors :func:`_can_read_channel`, so per-user presence
+    is confidential to exactly the peers the channel model already exposes the
+    target to, and never leaks to an arbitrary account that merely knows a user id.
+    """
+    return any(
+        target_id in channel["members"] and _can_read_channel(channel, caller_id)
+        for channel in _channels.values()
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -644,10 +671,26 @@ def set_presence(
 
 
 @router.get("/presence/{user_id}")
-def get_presence(user_id: str) -> dict[str, Any]:
+def get_presence(
+    user_id: str,
+    caller_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return a user's presence — the caller's own, or a channel peer's.
+
+    Presence (status, status text, last-seen) is confidential to the user and
+    the peers who share a readable channel with them, mirroring the channel
+    confidentiality model (:func:`_can_read_channel`). A caller who is neither
+    the target nor a channel peer gets an indistinguishable 404 — the same as an
+    unknown user — so presence and last-seen never leak to an arbitrary account
+    that merely knows a user id. (The sibling ``/channels/{id}/presence`` route
+    already enforces this for the channel roster; this closes the direct
+    by-id lookup that bypassed it.)
+    """
     with _LOCK:
         pres = _presence.get(user_id)
-        if pres is None:
+        if pres is None or not (
+            user_id == caller_id or _shares_visible_channel(caller_id, user_id)
+        ):
             raise HTTPException(404, "User presence not found")
         return pres
 
