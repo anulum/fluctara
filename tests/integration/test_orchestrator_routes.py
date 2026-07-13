@@ -85,7 +85,7 @@ def _lazy_client():
 # (import path, attribute) pairs. closedloop wires the shared coordinator via a
 # provider function rather than a class constructor.
 _WIRED_SUBSYSTEMS = [
-    ("fluctara.evs.engine", "EVSEngine"),
+    ("fluctara.evs.scorer", "EVSScorer"),
     ("fluctara.biometrics.processing", "BiometricsAnalyzer"),
     ("fluctara.closedloop.provider", "get_coordinator"),
     ("fluctara.intelligence.recommender", "ProtocolRecommender"),
@@ -99,7 +99,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.predictive.engine", "PredictiveEngine"),
     ("fluctara.voiceai.engine", "VoiceAIEngine"),
     ("fluctara.gamification.engine", "GamificationEngine"),
-    ("fluctara.spaceweather.engine", "SpaceWeatherEngine"),
+    ("fluctara.spaceweather.simulator", "SpaceWeatherSimulator"),
     ("fluctara.devices.metabolic.cgm_reports", "CGMReportEngine"),
 ]
 

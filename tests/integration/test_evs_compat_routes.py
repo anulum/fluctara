@@ -179,7 +179,7 @@ class TestEvsEngineUnavailable:
 
 
 class _FakeEngine:
-    """In-process fake matching the EVSEngine surface used by routes."""
+    """In-process fake matching the EVSScorer surface used by routes."""
 
     def __init__(self) -> None:
         self.target_hz: float | None = None
@@ -389,7 +389,7 @@ class TestEvsLazyEngineCache:
             evs_module._engine = None
 
     def test_lazy_engine_handles_runtime_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """If EVSEngine() raises RuntimeError, _lazy_engine returns None."""
+        """If EVSScorer() raises RuntimeError, _lazy_engine returns None."""
         evs_module._engine = None
 
         class _RaisingEngine:
@@ -399,14 +399,14 @@ class TestEvsLazyEngineCache:
         import sys
         import types
 
-        fake_module = types.ModuleType("fluctara.evs.engine")
-        fake_module.EVSEngine = _RaisingEngine  # type: ignore[attr-defined]
-        monkeypatch.setitem(sys.modules, "fluctara.evs.engine", fake_module)
+        fake_module = types.ModuleType("fluctara.evs.scorer")
+        fake_module.EVSScorer = _RaisingEngine  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "fluctara.evs.scorer", fake_module)
         assert evs_module._lazy_engine() is None
         evs_module._engine = None
 
     def test_lazy_engine_creates_and_caches(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """If EVSEngine() succeeds, _lazy_engine returns and caches it."""
+        """If EVSScorer() succeeds, _lazy_engine returns and caches it."""
         evs_module._engine = None
         created = _FakeEngine()
 
@@ -417,9 +417,9 @@ class TestEvsLazyEngineCache:
         import sys
         import types
 
-        fake_module = types.ModuleType("fluctara.evs.engine")
-        fake_module.EVSEngine = _OkEngine  # type: ignore[attr-defined]
-        monkeypatch.setitem(sys.modules, "fluctara.evs.engine", fake_module)
+        fake_module = types.ModuleType("fluctara.evs.scorer")
+        fake_module.EVSScorer = _OkEngine  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "fluctara.evs.scorer", fake_module)
         result = evs_module._lazy_engine()
         assert result is created
         evs_module._engine = None

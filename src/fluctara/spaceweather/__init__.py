@@ -6,6 +6,6 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.spaceweather.engine import SpaceWeatherEngine
+from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
-__all__ = ["SpaceWeatherEngine"]
+__all__ = ["SpaceWeatherSimulator"]

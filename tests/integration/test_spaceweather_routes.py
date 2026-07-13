@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/spaceweather`` route module.
 
 Drives the real space-weather HTTP surface through ``TestClient`` against the
-live ``SpaceWeatherEngine`` (no mocks). The engine's snapshot is simulated but
+live ``SpaceWeatherSimulator`` (no mocks). The engine's snapshot is simulated but
 cached (300 s TTL), so within a test ``/current`` and every derived route see
 the SAME snapshot — the tests read ``/current`` and assert each derived payload
 is consistent with it (real e2e, deterministic without seeding). Covers the
@@ -32,11 +32,11 @@ from fastapi.testclient import TestClient
 import fluctara.api.v1.spaceweather as sw_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.spaceweather.engine import (
+from fluctara.spaceweather.simulator import (
     KpIndex,
     SchumannResonance,
     SolarWind,
-    SpaceWeatherEngine,
+    SpaceWeatherSimulator,
     SpaceWeatherSnapshot,
 )
 
@@ -71,7 +71,7 @@ def _pin_storm_snapshot() -> None:
     kp = KpIndex(value=8.0, timestamp=now)
     wind = SolarWind(speed_km_s=650.0, density_cm3=8.0, temperature_k=1e5, timestamp=now)
     schumann = SchumannResonance(primary_hz=7.9, amplitude=0.2, quality=0.4, timestamp=now)
-    eng = SpaceWeatherEngine()
+    eng = SpaceWeatherSimulator()
     eng._cache = SpaceWeatherSnapshot(
         kp=kp,
         solar_wind=wind,

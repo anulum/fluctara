@@ -485,10 +485,10 @@ def test_vibrana_called_in_entraining():
 
 
 def test_spaceweather_in_entraining_telemetry():
-    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
     orch = SessionOrchestrator()
-    sw = SpaceWeatherEngine()
+    sw = SpaceWeatherSimulator()
     orch.configure(spaceweather=sw)
     _get_to_entraining(orch)
     event = orch.tick(_eeg_data())
@@ -632,10 +632,10 @@ def test_finalize_gamification_xp():
 
 
 def test_finalize_spaceweather_snapshot():
-    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
     orch = SessionOrchestrator()
-    summary = _run_full_session(orch, spaceweather=SpaceWeatherEngine())
+    summary = _run_full_session(orch, spaceweather=SpaceWeatherSimulator())
     assert "spaceweather" in summary["insights"]
     sw = summary["insights"]["spaceweather"]
     assert "kp" in sw
@@ -677,15 +677,15 @@ def test_protocol_voiceai_digital_twin():
 
 
 def test_protocol_spaceweather_storm_override():
-    from fluctara.spaceweather.engine import (
+    from fluctara.spaceweather.simulator import (
         KpIndex,
         SchumannResonance,
         SolarWind,
-        SpaceWeatherEngine,
+        SpaceWeatherSimulator,
         SpaceWeatherSnapshot,
     )
 
-    eng = SpaceWeatherEngine()
+    eng = SpaceWeatherSimulator()
     # Force storm
     eng._cache = SpaceWeatherSnapshot(
         kp=KpIndex(value=7.0, timestamp=time.time()),
@@ -711,13 +711,13 @@ def test_protocol_spaceweather_storm_override():
 
 def test_protocol_explicit_overrides_everything():
     """Explicit protocol_id should override VoiceAI, SpaceWeather, recommender."""
-    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
     orch = SessionOrchestrator()
     voiceai = MagicMock()
     voiceai.get_twin = MagicMock(return_value={"recommended_protocol": "x"})
     orch.configure(
-        spaceweather=SpaceWeatherEngine(),
+        spaceweather=SpaceWeatherSimulator(),
         voiceai=voiceai,
         coordinator=_mock_coordinator(),
     )

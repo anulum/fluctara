@@ -8,7 +8,7 @@ measure for every Fluctara session.
 
 Implementation lives in
 ``fluctara-rs/crates/fluctara-evs/src/`` (Rust) with a Python API
-facade in ``src/fluctara/evs/engine.py``.
+facade in ``src/fluctara/evs/scorer.py``.
 
 Configuration
 -------------
@@ -218,7 +218,7 @@ Source Files
    * - EVS engine (Rust)
      - ``fluctara-rs/crates/fluctara-evs/src/``
    * - EVS engine (Python facade)
-     - ``src/fluctara/evs/engine.py``
+     - ``src/fluctara/evs/scorer.py``
    * - EVS ORM engine
      - ``src/fluctara/evs/orm_engine.py``
    * - EVS API routes

@@ -255,7 +255,7 @@ def test_lif_route_import_defers_heavy_stack() -> None:
 def test_chakra_assessment_session_route_import_defers_heavy_stack() -> None:
     script = (
         "import sys, json; "
-        "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.analytics.orm_engine']; "
+        "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.analytics.orm_session_analytics']; "
         "import fluctara.api.v1.chakraassessmentsession as mod; "
         "before = {name: name in sys.modules for name in targets}; "
         "mod.start_session(user_id='u1', preset_id='chakra-a', goal='balance'); "
@@ -677,9 +677,9 @@ def test_cgp_space_weather_proxy_defer_engine() -> None:
     script = (
         "import sys, json, asyncio; "
         "import fluctara.api.v1.cgp as mod; "
-        "before = 'fluctara.spaceweather.engine' in sys.modules; "
+        "before = 'fluctara.spaceweather.simulator' in sys.modules; "
         "asyncio.run(mod.cgp_realtime_space_weather()); "
-        "after = 'fluctara.spaceweather.engine' in sys.modules; "
+        "after = 'fluctara.spaceweather.simulator' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(
@@ -932,7 +932,7 @@ def test_progress_route_import_defers_engines() -> None:
     script = (
         "import sys, json; "
         "targets = ["
-        "'fluctara.analytics.orm_engine', "
+        "'fluctara.analytics.orm_session_analytics', "
         "'fluctara.gamification.orm_engine', "
         "'fluctara.db.persistent'"
         "]; "
@@ -949,7 +949,7 @@ def test_progress_route_import_defers_engines() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert loaded == {
-        "fluctara.analytics.orm_engine": False,
+        "fluctara.analytics.orm_session_analytics": False,
         "fluctara.db.persistent": False,
         "fluctara.gamification.orm_engine": False,
     }
@@ -979,7 +979,7 @@ def test_visual_route_import_defers_engine() -> None:
 def test_analyticscharts_route_import_defers_engine() -> None:
     script = (
         "import sys, json; "
-        "target = 'fluctara.analytics.orm_engine'; "
+        "target = 'fluctara.analytics.orm_session_analytics'; "
         "import fluctara.api.v1.analyticscharts as mod; "
         "before = target in sys.modules; "
         "mod.get_available_charts(); "

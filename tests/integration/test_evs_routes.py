@@ -13,7 +13,7 @@ import math
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.evs.engine import _HAS_RUST
+from fluctara.evs.scorer import _HAS_RUST
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 

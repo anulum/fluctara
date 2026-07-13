@@ -12,7 +12,7 @@ reporting, and GDPR-compliant data collection.
 
 Track session outcomes, compute user metrics and trends, manage goals,
 and surface AI-generated insights. All endpoints are backed by the
-``ORMAnalyticsEngine``.
+``ORMSessionAnalytics``.
 
 REST Endpoints
 ^^^^^^^^^^^^^^

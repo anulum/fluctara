@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from fluctara.analytics import engine as analytics_module
-from fluctara.analytics.engine import AnalyticsEngine, SessionRecord
+from fluctara.analytics import session_analytics as analytics_module
+from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
 
 
 def _rec(
@@ -38,21 +38,21 @@ def _rec(
 
 
 def test_record_session():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     result = eng.record_session(_rec())
     assert result["recorded"] is True
     assert "session_id" in result
 
 
 def test_get_metrics_empty():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     m = eng.get_metrics("u1")
     assert m["total_sessions"] == 0
     assert m["completion_rate"] == 0
 
 
 def test_get_metrics_with_sessions():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.record_session(_rec(duration=600, completed=True, pre=3, post=7))
     eng.record_session(_rec(duration=900, completed=False))
     m = eng.get_metrics("u1", "all_time")
@@ -64,7 +64,7 @@ def test_get_metrics_with_sessions():
 
 
 def test_get_history():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.record_session(_rec())
     eng.record_session(_rec())
     history = eng.get_history("u1")
@@ -72,14 +72,14 @@ def test_get_history():
 
 
 def test_get_trends_insufficient():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.record_session(_rec())
     t = eng.get_trends("u1")
     assert t["direction"] == "stable"
 
 
 def test_get_trends_increasing():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.record_session(_rec(duration=300))
     eng.record_session(_rec(duration=300))
     eng.record_session(_rec(duration=900))
@@ -89,7 +89,7 @@ def test_get_trends_increasing():
 
 
 def test_create_goal():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     g = eng.create_goal("u1", "focus", 10.0, unit="sessions")
     assert g.goal_id
     assert g.target_value == 10.0
@@ -97,7 +97,7 @@ def test_create_goal():
 
 
 def test_get_goals_progress():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.create_goal("u1", "focus", 2.0, unit="sessions")
     eng.record_session(_rec())
     eng.record_session(_rec())
@@ -108,7 +108,7 @@ def test_get_goals_progress():
 
 
 def test_update_goal():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     g = eng.create_goal("u1", "sleep", 5.0)
     updated = eng.update_goal("u1", g.goal_id, 5.0)
     assert updated is not None
@@ -117,7 +117,7 @@ def test_update_goal():
 
 
 def test_milestone_insight():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     for _ in range(5):
         eng.record_session(_rec())
     insights = eng.get_insights("u1")
@@ -125,7 +125,7 @@ def test_milestone_insight():
 
 
 def test_warning_insight():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     for _ in range(3):
         eng.record_session(_rec(completed=False))
     insights = eng.get_insights("u1")
@@ -133,7 +133,7 @@ def test_warning_insight():
 
 
 def test_dismiss_insight():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     for _ in range(5):
         eng.record_session(_rec())
     insights = eng.get_insights("u1")
@@ -146,7 +146,7 @@ def test_dismiss_insight():
 
 
 def test_top_protocols():
-    eng = AnalyticsEngine()
+    eng = SessionAnalytics()
     eng.record_session(_rec(protocol="focus"))
     eng.record_session(_rec(protocol="focus"))
     eng.record_session(_rec(protocol="sleep"))
@@ -169,38 +169,38 @@ class TestStatisticalFunctions:
     """The NumPy fallback statistics (the live path while the Rust symbols are absent)."""
 
     def test_ewma_empty(self):
-        assert AnalyticsEngine.ewma([]) == []
+        assert SessionAnalytics.ewma([]) == []
 
     def test_ewma_smooths(self):
-        out = AnalyticsEngine.ewma([10.0, 0.0, 0.0, 0.0], alpha=0.5)
+        out = SessionAnalytics.ewma([10.0, 0.0, 0.0, 0.0], alpha=0.5)
         assert out[0] == 10.0
         assert out[1] == 5.0
         assert out[-1] < out[1]
 
     def test_sma_too_short(self):
-        assert AnalyticsEngine.sma([1.0, 2.0], window=7) == []
+        assert SessionAnalytics.sma([1.0, 2.0], window=7) == []
 
     def test_sma_zero_window(self):
-        assert AnalyticsEngine.sma([1.0, 2.0, 3.0], window=0) == []
+        assert SessionAnalytics.sma([1.0, 2.0, 3.0], window=0) == []
 
     def test_sma_rolling(self):
-        out = AnalyticsEngine.sma([1.0, 2.0, 3.0, 4.0, 5.0], window=3)
+        out = SessionAnalytics.sma([1.0, 2.0, 3.0, 4.0, 5.0], window=3)
         assert out == [2.0, 3.0, 4.0]
 
     def test_std_dev_too_short(self):
-        assert AnalyticsEngine.std_dev([5.0]) == 0.0
+        assert SessionAnalytics.std_dev([5.0]) == 0.0
 
     def test_std_dev_value(self):
-        assert AnalyticsEngine.std_dev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]) == 2.0
+        assert SessionAnalytics.std_dev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]) == 2.0
 
     def test_linear_predict_empty(self):
-        assert AnalyticsEngine.linear_predict([], n_ahead=3) == [0.0, 0.0, 0.0]
+        assert SessionAnalytics.linear_predict([], n_ahead=3) == [0.0, 0.0, 0.0]
 
     def test_linear_predict_single(self):
-        assert AnalyticsEngine.linear_predict([4.0], n_ahead=2) == [4.0, 4.0]
+        assert SessionAnalytics.linear_predict([4.0], n_ahead=2) == [4.0, 4.0]
 
     def test_linear_predict_trend(self):
-        out = AnalyticsEngine.linear_predict([1.0, 2.0, 3.0, 4.0, 5.0], n_ahead=2)
+        out = SessionAnalytics.linear_predict([1.0, 2.0, 3.0, 4.0, 5.0], n_ahead=2)
         assert out[0] == pytest.approx(6.0)
         assert out[1] == pytest.approx(7.0)
 
@@ -217,29 +217,29 @@ class TestRustDelegation:
     def test_ewma_delegates(self, monkeypatch):
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(analytics_module, "_rust_ewma", lambda d, a: [9.0], raising=False)
-        assert AnalyticsEngine.ewma([1.0, 2.0], 0.3) == [9.0]
+        assert SessionAnalytics.ewma([1.0, 2.0], 0.3) == [9.0]
 
     def test_sma_delegates(self, monkeypatch):
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(analytics_module, "_rust_sma", lambda d, w: [8.0], raising=False)
-        assert AnalyticsEngine.sma([1.0, 2.0, 3.0], 2) == [8.0]
+        assert SessionAnalytics.sma([1.0, 2.0, 3.0], 2) == [8.0]
 
     def test_std_dev_delegates(self, monkeypatch):
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(analytics_module, "_rust_std_dev", lambda d: 7.0, raising=False)
-        assert AnalyticsEngine.std_dev([1.0, 2.0]) == 7.0
+        assert SessionAnalytics.std_dev([1.0, 2.0]) == 7.0
 
     def test_linear_predict_delegates(self, monkeypatch):
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(
             analytics_module, "_rust_linear_predict", lambda d, n: [6.0], raising=False
         )
-        assert AnalyticsEngine.linear_predict([1.0, 2.0], 1) == [6.0]
+        assert SessionAnalytics.linear_predict([1.0, 2.0], 1) == [6.0]
 
     def test_streak_delegates(self, monkeypatch):
         monkeypatch.setattr(analytics_module, "_HAS_RUST", True, raising=False)
         monkeypatch.setattr(analytics_module, "_rust_streak", lambda ts: 42, raising=False)
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
         assert eng._calc_streak("u1") == 42
 
@@ -248,22 +248,22 @@ class TestStreakAndGoals:
     """Streak counting across calendar days and goal-progress units."""
 
     def test_streak_no_sessions(self):
-        assert AnalyticsEngine()._calc_streak("ghost") == 0
+        assert SessionAnalytics()._calc_streak("ghost") == 0
 
     def test_streak_consecutive_days(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         for day in ("20", "19", "18"):
             eng.record_session(_rec_on(f"2026-06-{day}T10:00:00+00:00"))
         assert eng._calc_streak("u1") == 3
 
     def test_streak_breaks_on_gap(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         eng.record_session(_rec_on("2026-06-20T10:00:00+00:00"))
         eng.record_session(_rec_on("2026-06-18T10:00:00+00:00"))
         assert eng._calc_streak("u1") == 1
 
     def test_goal_progress_minutes(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         goal = eng.create_goal("u1", "focus", 30.0, unit="minutes")
         eng.record_session(_rec(duration=1800))  # 30 minutes
         goals = eng.get_goals("u1")
@@ -271,7 +271,7 @@ class TestStreakAndGoals:
         assert goal.unit == "minutes"
 
     def test_goal_progress_other_unit_keeps_current(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         eng.create_goal("u1", "focus", 5.0, unit="streak_days")
         goals = eng.get_goals("u1")
         assert goals[0]["current_value"] == 0.0
@@ -281,7 +281,7 @@ class TestTrendsCompletion:
     """The completion-rate trend branch."""
 
     def test_completion_trend_direction(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         eng.record_session(_rec(completed=False))
         eng.record_session(_rec(completed=False))
         eng.record_session(_rec(completed=True))
@@ -295,7 +295,7 @@ class TestAnalyticsPerformance:
     """Session recording and metric aggregation run on the dashboard path."""
 
     def test_record_and_metrics_budget(self):
-        eng = AnalyticsEngine()
+        eng = SessionAnalytics()
         start = time.perf_counter()
         for i in range(5_000):
             eng.record_session(_rec(duration=600 + i % 100))

@@ -13,7 +13,7 @@ import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.evs.engine import EVSEngine
+from fluctara.evs.scorer import EVSScorer
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -24,7 +24,7 @@ async def evs_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    engine: EVSEngine | None = None
+    engine: EVSScorer | None = None
     session_start: float | None = None
 
     try:
@@ -33,7 +33,7 @@ async def evs_stream(ws: WebSocket) -> None:
             action = msg.get("action")
 
             if action == "configure":
-                engine = EVSEngine(
+                engine = EVSScorer(
                     sample_rate=msg.get("sample_rate", 256.0),
                     window_seconds=msg.get("window_seconds", 5.0),
                     update_interval_ms=msg.get("update_interval_ms", 500),
@@ -45,7 +45,7 @@ async def evs_stream(ws: WebSocket) -> None:
 
             elif action == "baseline_start":
                 if engine is None:
-                    engine = EVSEngine()
+                    engine = EVSScorer()
                 engine.start_baseline()
                 await ws.send_json({"type": "baseline_started"})
 
@@ -67,7 +67,7 @@ async def evs_stream(ws: WebSocket) -> None:
 
             elif action == "start":
                 if engine is None:
-                    engine = EVSEngine()
+                    engine = EVSScorer()
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
                     engine.set_target(target_hz)

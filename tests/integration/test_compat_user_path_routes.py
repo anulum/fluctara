@@ -215,7 +215,7 @@ def test_analytics_insight_dismiss_supports_explicit_user_path(client, monkeypat
         captured["args"] = (user_id, insight_id)
         return True
 
-    monkeypatch.setattr(analytics_module.ORMAnalyticsEngine, "dismiss_insight", fake_dismiss)
+    monkeypatch.setattr(analytics_module.ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
 
     response = client.post("/api/v1/analytics/insights/compat_analytics/insight-42/dismiss")
     assert response.status_code == 200

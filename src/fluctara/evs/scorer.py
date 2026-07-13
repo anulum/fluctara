@@ -4,14 +4,19 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
+# Fluctara — EVS Scorer
+"""Entrainment Verification Score (EVS) scorer — thin wrapper around the Rust EVSScorer.
+
+Baseline capture, per-sample streaming scoring, snapshots/history and the
+session summary all run in Rust; this class only marshals types.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 try:
-    from fluctara_engine import RustEVSEngine  # noqa: F401 — Rust-backend availability probe
+    from fluctara_engine import RustEVSScorer  # noqa: F401 — Rust-backend availability probe
 
     _HAS_RUST = True
 except ImportError:
@@ -23,15 +28,15 @@ def _require_rust(name: str) -> None:
         raise RuntimeError(f"{name} requires the compiled Rust extension")
 
 
-class EVSEngine:
+class EVSScorer:
     def __init__(
         self,
         sample_rate: float = 256.0,
         window_seconds: float = 5.0,
         update_interval_ms: int = 500,
     ):
-        _require_rust("EVSEngine")
-        self._engine = RustEVSEngine(
+        _require_rust("EVSScorer")
+        self._engine = RustEVSScorer(
             sample_rate=sample_rate,
             window_seconds=window_seconds,
             update_interval_ms=update_interval_ms,

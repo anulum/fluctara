@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Space weather — Kp index, solar wind, Schumann resonance, session recommendations.
+# Fluctara — Space Weather Simulator
+"""Space weather simulator — Kp index, solar wind, Schumann resonance, session recommendations.
 
 DISCLAIMER: The correlation between space weather conditions and audio entrainment
 outcomes is experimental and unvalidated. Schumann resonance modulation by geomagnetic
@@ -69,7 +69,7 @@ class SpaceWeatherSnapshot:
     recommendations: dict[str, Any]
 
 
-class SpaceWeatherEngine:
+class SpaceWeatherSimulator:
     CACHE_TTL = 300.0  # seconds
 
     def __init__(self) -> None:

@@ -7,11 +7,11 @@
 // Fluctara — EVS Benches
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_evs::EVSConfig;
-use fluctara_evs::EVSEngine;
+use fluctara_evs::EVSScorer;
 use std::hint::black_box;
 
 fn bench_evs_add_batch(c: &mut Criterion) {
-    let mut engine = EVSEngine::new(EVSConfig {
+    let mut engine = EVSScorer::new(EVSConfig {
         sample_rate: 256.0,
         window_seconds: 1.0,
         update_interval_ms: 100,

@@ -22,7 +22,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
-    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+    from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
     from fluctara.gamification.orm_engine import ORMGamificationEngine
 
 
@@ -35,17 +35,17 @@ def _gamification_engine(db: Session = Depends(get_db)) -> ORMGamificationEngine
     return ORMGamificationEngine(db=db)
 
 
-def _analytics_engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
-    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+def _analytics_engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
+    from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 
-    return ORMAnalyticsEngine(db=db)
+    return ORMSessionAnalytics(db=db)
 
 
 @router.get("/summary")
 def get_summary(
     user_id: str = Depends(get_current_user_id),
     gamification: ORMGamificationEngine = Depends(_gamification_engine),
-    analytics: ORMAnalyticsEngine = Depends(_analytics_engine),
+    analytics: ORMSessionAnalytics = Depends(_analytics_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)
     achievements = gamification.get_user_achievements(user_id, progress)

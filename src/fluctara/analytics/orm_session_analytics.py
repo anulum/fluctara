@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed analytics engine — full replacement with persistent storage."""
+# Fluctara — ORM Session Analytics
+"""ORM-backed session analytics — full replacement with persistent storage."""
 
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from fluctara.analytics.engine import Goal, Insight, SessionRecord
+from fluctara.analytics.session_analytics import Goal, Insight, SessionRecord
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMAnalyticsEngine(PersistentEngineMixin):
+class ORMSessionAnalytics(PersistentEngineMixin):
     """Analytics engine with persistent storage.
 
     Stores session records, goals, and insights in GenericStore.
@@ -41,7 +41,7 @@ class ORMAnalyticsEngine(PersistentEngineMixin):
     def _generate_insights(self, rec: SessionRecord) -> None:
         """Derive and PERSIST the insights the in-memory twin generates.
 
-        Mirrors ``AnalyticsEngine._generate_insights``: a milestone insight
+        Mirrors ``SessionAnalytics._generate_insights``: a milestone insight
         at 5/10/25/50/100 recorded sessions, and a completion-drop warning
         when the three most recent sessions are all incomplete. Without this
         the ORM-wired production routes never had any insight to serve —

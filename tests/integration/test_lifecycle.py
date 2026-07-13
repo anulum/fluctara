@@ -12,8 +12,8 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.analytics.engine import SessionRecord
-from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
+from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.community.orm_engine import ORMCommunityEngine
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
@@ -45,7 +45,7 @@ def test_full_session_lifecycle():
     lib.record_play("u1", "c1", completed=True, rating=5)
 
     # Record session in analytics
-    analytics = ORMAnalyticsEngine(db=db)
+    analytics = ORMSessionAnalytics(db=db)
     rec = SessionRecord(
         session_id="sess1",
         user_id="u1",
@@ -178,7 +178,7 @@ def test_cross_engine_user_isolation():
     """Verify that user A's data doesn't leak into user B's queries."""
     db = _shared_db()
 
-    analytics = ORMAnalyticsEngine(db=db)
+    analytics = ORMSessionAnalytics(db=db)
     wellness = ORMWellnessAIEngine(db=db)
 
     for uid in ["alice", "bob"]:

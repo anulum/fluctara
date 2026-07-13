@@ -26,9 +26,9 @@ def _lazy_engine() -> Any:
     if _engine is not None:
         return _engine
     try:
-        from fluctara.evs.engine import EVSEngine
+        from fluctara.evs.scorer import EVSScorer
 
-        _engine = EVSEngine()
+        _engine = EVSScorer()
     except RuntimeError:
         return None
     return _engine

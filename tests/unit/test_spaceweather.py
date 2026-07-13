@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Spaceweather
-"""Multi-angle sophisticated tests for SpaceWeatherEngine, REST endpoints, and pipeline wiring.
+"""Multi-angle sophisticated tests for SpaceWeatherSimulator, REST endpoints, and pipeline wiring.
 
 Tests cover:
 - Engine physics (Schumann-Kp coupling, Forbush effect, diurnal modulation)
@@ -24,11 +24,11 @@ from dataclasses import asdict, fields
 
 import pytest
 
-from fluctara.spaceweather.engine import (
+from fluctara.spaceweather.simulator import (
     KpIndex,
     SchumannResonance,
     SolarWind,
-    SpaceWeatherEngine,
+    SpaceWeatherSimulator,
     SpaceWeatherSnapshot,
 )
 
@@ -37,7 +37,7 @@ from fluctara.spaceweather.engine import (
 
 class TestSnapshotFields:
     def test_snapshot_has_all_dataclass_fields(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         field_names = {f.name for f in fields(SpaceWeatherSnapshot)}
         assert field_names == {
@@ -52,14 +52,14 @@ class TestSnapshotFields:
             assert getattr(snap, name) is not None, f"{name} should not be None"
 
     def test_kp_index_fields(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.kp.value, float)
         assert isinstance(snap.kp.timestamp, float)
         assert snap.kp.timestamp > 0
 
     def test_solar_wind_fields(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.solar_wind.speed_km_s, float)
         assert isinstance(snap.solar_wind.density_cm3, float)
@@ -67,7 +67,7 @@ class TestSnapshotFields:
         assert snap.solar_wind.timestamp > 0
 
     def test_schumann_fields(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         assert isinstance(snap.schumann.primary_hz, float)
         assert isinstance(snap.schumann.amplitude, float)
@@ -80,7 +80,7 @@ class TestSnapshotFields:
 
 class TestPhysicsInvariants:
     def test_kp_bounded_0_to_9(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         for _ in range(50):
             eng._cache = None  # force regeneration
             snap = eng.get_current()
@@ -88,7 +88,7 @@ class TestPhysicsInvariants:
 
     def test_schumann_near_783_hz(self) -> None:
         """Sátori et al. 2005: fundamental ~7.83 Hz, Kp modulation < 0.1 Hz."""
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         for _ in range(20):
             eng._cache = None
             snap = eng.get_current()
@@ -97,7 +97,7 @@ class TestPhysicsInvariants:
             )
 
     def test_schumann_amplitude_positive(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         for _ in range(20):
             eng._cache = None
             snap = eng.get_current()
@@ -105,20 +105,20 @@ class TestPhysicsInvariants:
 
     def test_schumann_quality_decreases_with_kp(self) -> None:
         """Quality = max(0.1, 1.0 - 0.1 * kp), so higher kp → lower quality."""
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         q_low = eng._estimate_schumann(1.0).quality
         q_high = eng._estimate_schumann(8.0).quality
         assert q_low > q_high
 
     def test_cosmic_ray_forbush_effect(self) -> None:
         """Higher Kp/wind → lower cosmic ray flux (Forbush decrease)."""
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         flux_quiet = eng._estimate_cosmic_rays(1.0, 350.0)
         flux_storm = eng._estimate_cosmic_rays(8.0, 600.0)
         assert flux_quiet > flux_storm, "Forbush effect: storm should suppress flux"
 
     def test_solar_wind_speed_positive(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         for _ in range(20):
             eng._cache = None
             snap = eng.get_current()
@@ -131,20 +131,20 @@ class TestPhysicsInvariants:
 
 class TestCaching:
     def test_cache_returns_same_object(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         s1 = eng.get_current()
         s2 = eng.get_current()
         assert s1 is s2
 
     def test_cache_invalidation_after_ttl(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         s1 = eng.get_current()
         eng._cache_time = time.monotonic() - eng.CACHE_TTL - 1
         s2 = eng.get_current()
         assert s1 is not s2
 
     def test_asdict_roundtrip(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         d = asdict(snap)
         assert isinstance(d, dict)
@@ -192,7 +192,7 @@ class TestStormClassification:
         ],
     )
     def test_activity_classification(self, kp: float, expected: str) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         assert eng._classify_activity(kp) == expected
 
 
@@ -201,7 +201,7 @@ class TestStormClassification:
 
 class TestRecommendations:
     def test_recommendation_keys(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
         assert "optimal_score" in recs
@@ -211,13 +211,13 @@ class TestRecommendations:
         assert "confidence" in recs
 
     def test_optimal_score_bounded(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         snap = eng.get_current()
         recs = eng._build_recommendations(snap.kp, snap.schumann, snap.solar_wind)
         assert 0.0 <= recs["optimal_score"] <= 1.0
 
     def test_always_includes_schumann_fundamental(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
         wind = SolarWind(
@@ -227,7 +227,7 @@ class TestRecommendations:
         assert 7.83 in recs["recommended_frequencies"]
 
     def test_storm_note_generated_at_high_kp(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         kp = KpIndex(value=6.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.84, amplitude=0.8, quality=0.4, timestamp=time.time())
         wind = SolarWind(
@@ -238,7 +238,7 @@ class TestRecommendations:
         assert "storm" in notes_text.lower() or "grounding" in notes_text.lower()
 
     def test_low_schumann_amplitude_note(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         kp = KpIndex(value=2.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.3, quality=0.8, timestamp=time.time())
         wind = SolarWind(
@@ -249,7 +249,7 @@ class TestRecommendations:
         assert "amplitude" in notes_text.lower() or "extend" in notes_text.lower()
 
     def test_extra_harmonics_at_low_kp(self) -> None:
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         kp = KpIndex(value=1.0, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.5, quality=0.9, timestamp=time.time())
         wind = SolarWind(
@@ -282,7 +282,7 @@ class TestPipelineWiring:
     def test_configure_accepts_spaceweather(self) -> None:
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         orch = SessionOrchestrator()
         orch.configure(spaceweather=eng)
         assert orch._spaceweather is eng
@@ -301,7 +301,7 @@ class TestPipelineWiring:
         from fluctara.sessions.models import SessionGoal, StartSessionRequest
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         # Force a storm condition
         storm_kp = KpIndex(value=6.0, timestamp=time.time())
         storm_wind = SolarWind(
@@ -335,7 +335,7 @@ class TestPipelineWiring:
         from fluctara.sessions.models import SessionGoal, StartSessionRequest
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        eng = SpaceWeatherEngine()
+        eng = SpaceWeatherSimulator()
         quiet_kp = KpIndex(value=2.0, timestamp=time.time())
         wind = SolarWind(speed_km_s=350, density_cm3=4, temperature_k=100000, timestamp=time.time())
         sch = SchumannResonance(primary_hz=7.83, amplitude=0.9, quality=0.9, timestamp=time.time())
@@ -622,14 +622,14 @@ class TestCGMReportEngine:
 
 class TestAPIWiring:
     def test_orchestrator_wires_spaceweather(self) -> None:
-        """api/v1/orchestrator.py _wire_subsystems should inject SpaceWeatherEngine."""
+        """api/v1/orchestrator.py _wire_subsystems should inject SpaceWeatherSimulator."""
         from fluctara.api.v1.orchestrator import _wire_subsystems
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
         _wire_subsystems(orch)
         assert orch._spaceweather is not None
-        assert isinstance(orch._spaceweather, SpaceWeatherEngine)
+        assert isinstance(orch._spaceweather, SpaceWeatherSimulator)
 
     def test_orchestrator_wires_cgm(self) -> None:
         """api/v1/orchestrator.py _wire_subsystems should inject CGMReportEngine."""

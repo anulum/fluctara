@@ -36,9 +36,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
 
     # Core pipeline engines
     try:
-        from fluctara.evs.engine import EVSEngine
+        from fluctara.evs.scorer import EVSScorer
 
-        kwargs["evs"] = EVSEngine()
+        kwargs["evs"] = EVSScorer()
     except Exception:
         pass
 
@@ -137,9 +137,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.spaceweather.engine import SpaceWeatherEngine
+        from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
-        kwargs["spaceweather"] = SpaceWeatherEngine()
+        kwargs["spaceweather"] = SpaceWeatherSimulator()
     except Exception:
         pass
 

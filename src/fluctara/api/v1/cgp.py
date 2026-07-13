@@ -423,9 +423,9 @@ async def cgp_temporal_significant_dates(
 
 @cgp_router.get("/realtime/space-weather")
 async def cgp_realtime_space_weather() -> dict[str, Any]:
-    from fluctara.spaceweather.engine import SpaceWeatherEngine
+    from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
-    engine = SpaceWeatherEngine()
+    engine = SpaceWeatherSimulator()
     return asdict(engine.get_current())
 
 

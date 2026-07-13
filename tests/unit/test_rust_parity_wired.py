@@ -402,26 +402,26 @@ class TestLaggedCorrelationParity:
 
 class TestAnalyticsPipeline:
     def test_ewma_through_engine(self) -> None:
-        from fluctara.analytics.engine import AnalyticsEngine
+        from fluctara.analytics.session_analytics import SessionAnalytics
 
-        result = AnalyticsEngine.ewma([1.0, 2.0, 3.0, 4.0, 5.0], 0.3)
+        result = SessionAnalytics.ewma([1.0, 2.0, 3.0, 4.0, 5.0], 0.3)
         assert len(result) == 5
         assert result[0] == 1.0
 
     def test_sma_through_engine(self) -> None:
-        from fluctara.analytics.engine import AnalyticsEngine
+        from fluctara.analytics.session_analytics import SessionAnalytics
 
-        assert len(AnalyticsEngine.sma([1.0, 2.0, 3.0, 4.0, 5.0], 3)) == 3
+        assert len(SessionAnalytics.sma([1.0, 2.0, 3.0, 4.0, 5.0], 3)) == 3
 
     def test_std_dev_through_engine(self) -> None:
-        from fluctara.analytics.engine import AnalyticsEngine
+        from fluctara.analytics.session_analytics import SessionAnalytics
 
-        assert abs(AnalyticsEngine.std_dev([3.0] * 10)) < TOL
+        assert abs(SessionAnalytics.std_dev([3.0] * 10)) < TOL
 
     def test_linear_predict_through_engine(self) -> None:
-        from fluctara.analytics.engine import AnalyticsEngine
+        from fluctara.analytics.session_analytics import SessionAnalytics
 
-        pred = AnalyticsEngine.linear_predict([1.0, 2.0, 3.0, 4.0, 5.0], 3)
+        pred = SessionAnalytics.linear_predict([1.0, 2.0, 3.0, 4.0, 5.0], 3)
         assert pred[0] > 5.0
 
 

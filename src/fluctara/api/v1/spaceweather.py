@@ -17,19 +17,19 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.spaceweather.engine import SpaceWeatherEngine
+from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
 compat_router = APIRouter(prefix="/api/v2/space-weather", tags=["space-weather"])
 
-_engine: SpaceWeatherEngine | None = None
+_engine: SpaceWeatherSimulator | None = None
 _history: list[dict[str, Any]] = []
 
 
-def _lazy() -> SpaceWeatherEngine:
+def _lazy() -> SpaceWeatherSimulator:
     global _engine
     if _engine is None:
-        _engine = SpaceWeatherEngine()
+        _engine = SpaceWeatherSimulator()
     return _engine
 
 

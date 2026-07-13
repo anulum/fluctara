@@ -15,10 +15,10 @@ resonance) and the HRV–geomagnetic correlation analysis module.
 Space Weather Engine
 --------------------
 
-**Module:** ``src/fluctara/spaceweather/engine.py``
+**Module:** ``src/fluctara/spaceweather/simulator.py``
 **API Prefix:** ``/api/v1/spaceweather``
 
-The ``SpaceWeatherEngine`` provides a cached snapshot of current
+The ``SpaceWeatherSimulator`` provides a cached snapshot of current
 geomagnetic conditions, including simulated Kp index, solar wind
 parameters, Schumann resonance estimation, cosmic ray flux, and
 session recommendations.

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Analytics & insights engine: metrics, goals, trends, personalised insights.
+# Fluctara — Session Analytics
+"""Session analytics: metrics, goals, trends, personalised insights.
 
 Rust path: _calc_streak → py_compute_streak (4.5µs/365 days),
 py_ewma (exponentially weighted moving average),
@@ -122,7 +122,7 @@ class Insight:
     dismissed: bool = False
 
 
-class AnalyticsEngine:
+class SessionAnalytics:
     def __init__(self) -> None:
         self._sessions: dict[str, list[SessionRecord]] = {}
         self._goals: dict[str, list[Goal]] = {}

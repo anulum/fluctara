@@ -219,7 +219,7 @@ def test_analytics_insight_dismiss_reads_token_user_not_path(
         seen.append((user_id, insight_id))
         return True
 
-    monkeypatch.setattr(analytics_module.ORMAnalyticsEngine, "dismiss_insight", fake_dismiss)
+    monkeypatch.setattr(analytics_module.ORMSessionAnalytics, "dismiss_insight", fake_dismiss)
 
     alice.post(f"/api/v1/analytics/insights/{BOB}/insight-7/dismiss")
 

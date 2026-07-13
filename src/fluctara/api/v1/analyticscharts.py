@@ -20,19 +20,19 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
-    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+    from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
-_engine: ORMAnalyticsEngine | None = None
+_engine: ORMSessionAnalytics | None = None
 
 
-def _lazy_engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
-    from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+def _lazy_engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
+    from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 
     global _engine
     if _engine is None:
-        _engine = ORMAnalyticsEngine(db=db)
+        _engine = ORMSessionAnalytics(db=db)
     return _engine
 
 
@@ -129,7 +129,7 @@ def _chart_from_sessions(
 def generate_chart_data(
     request: ChartDataRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> Any:
     sessions = eng.get_history(user_id, limit=500)
     filtered = _filter_sessions(sessions, request.time_range)
@@ -159,7 +159,7 @@ def user_metrics_alias(
     path_user_id: str,
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     return {"metrics": eng.get_metrics(user_id, time_range)}
@@ -169,7 +169,7 @@ def user_metrics_alias(
 def user_goals_alias(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     goals = eng.get_goals(user_id)
@@ -181,7 +181,7 @@ def user_insights_alias(
     path_user_id: str,
     limit: int = Query(10, ge=1, le=50),
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     insights = eng.get_insights(user_id, limit)
@@ -193,7 +193,7 @@ def user_sessions_alias(
     path_user_id: str,
     limit: int = Query(50, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     sessions = eng.get_history(user_id, limit)
@@ -206,7 +206,7 @@ def user_export_alias(
     format: str = Query("json"),
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     sessions = eng.get_history(user_id, limit=500)
@@ -226,7 +226,7 @@ def user_statistics_alias(
     path_user_id: str,
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     metrics = eng.get_metrics(user_id, time_range)
@@ -238,7 +238,7 @@ def user_statistics_alias(
 def user_frequency_distribution(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_lazy_engine),
+    eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
     del path_user_id
     sessions = eng.get_history(user_id, limit=500)

@@ -16,16 +16,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.analytics.engine import SessionRecord
-from fluctara.analytics.orm_engine import ORMAnalyticsEngine
+from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
+from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMAnalyticsEngine:
-    return ORMAnalyticsEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
+    return ORMSessionAnalytics(db=db)
 
 
 class RecordSessionRequest(BaseModel):
@@ -51,7 +51,7 @@ class CreateGoalRequest(BaseModel):
 def record_session(
     req: RecordSessionRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Persist a completed session's metrics into the caller's analytics store."""
     protocol_type = req.protocol_id or req.protocol_type
@@ -75,7 +75,7 @@ def record_session(
 def get_metrics(
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Return the caller's aggregate practice metrics (totals, averages, streak)."""
     return eng.get_metrics(user_id, time_range)
@@ -85,7 +85,7 @@ def get_metrics(
 def get_history(
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Return the caller's recent session history."""
     return {"sessions": eng.get_history(user_id, limit)}
@@ -95,7 +95,7 @@ def get_history(
 def get_trends(
     metric: str = "duration",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Return time-series trends across the caller's sessions."""
     return eng.get_trends(user_id, metric)
@@ -105,7 +105,7 @@ def get_trends(
 def create_goal(
     req: CreateGoalRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Create a practice goal for the caller."""
     return eng.create_goal(user_id, req.goal_type, req.target_value, req.unit)
@@ -114,7 +114,7 @@ def create_goal(
 @router.get("/goals", summary="List goals")
 def get_goals(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Return the caller's practice goals."""
     return {"goals": eng.get_goals(user_id)}
@@ -125,7 +125,7 @@ def update_goal(
     goal_id: str,
     current: float = 0.0,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Update one of the caller's goals (progress or target)."""
     g = eng.update_goal(user_id, goal_id, current)
@@ -138,7 +138,7 @@ def update_goal(
 def get_insights(
     limit: int = 10,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Return generated insights from the caller's analytics."""
     return {"insights": eng.get_insights(user_id, limit)}
@@ -157,7 +157,7 @@ def get_metrics_by_path(
     path_user_id: str,
     time_range: str = "month",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Legacy path-scoped alias for /metrics; serves the authenticated caller."""
     del path_user_id
@@ -169,7 +169,7 @@ def get_trends_by_path(
     path_user_id: str,
     metric: str = "duration",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Legacy path-scoped alias for /trends; serves the authenticated caller."""
     del path_user_id
@@ -180,7 +180,7 @@ def get_trends_by_path(
 def get_goals_by_path(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Legacy path-scoped alias for /goals; serves the authenticated caller."""
     del path_user_id
@@ -192,7 +192,7 @@ def get_insights_by_path(
     path_user_id: str,
     limit: int = 10,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Legacy path-scoped alias for /insights; serves the authenticated caller."""
     del path_user_id
@@ -203,7 +203,7 @@ def get_insights_by_path(
 def dismiss_insight(
     insight_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMAnalyticsEngine = Depends(_engine),
+    eng: ORMSessionAnalytics = Depends(_engine),
 ) -> Any:
     """Mark one of the caller's insights as dismissed."""
     ok = eng.dismiss_insight(user_id, insight_id)

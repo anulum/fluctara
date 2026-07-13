@@ -12,15 +12,15 @@ import math
 
 import pytest
 
-from fluctara.evs.engine import _HAS_RUST
+from fluctara.evs.scorer import _HAS_RUST
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
 def _make(**kwargs):
-    from fluctara.evs.engine import EVSEngine
+    from fluctara.evs.scorer import EVSScorer
 
-    return EVSEngine(
+    return EVSScorer(
         sample_rate=256.0,
         window_seconds=1.0,
         update_interval_ms=100,

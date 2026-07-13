@@ -11,9 +11,9 @@
 //! with actual EEG spectral power.
 
 mod config;
-mod engine;
+mod scorer;
 mod snapshot;
 
 pub use config::EVSConfig;
-pub use engine::EVSEngine;
+pub use scorer::EVSScorer;
 pub use snapshot::{EVSSessionSummary, EVSSnapshot};

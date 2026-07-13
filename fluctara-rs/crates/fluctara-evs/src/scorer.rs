@@ -13,7 +13,7 @@ use fluctara_signal::{BandPower, BrainwaveBand, EEGProcessor};
 use crate::config::EVSConfig;
 use crate::snapshot::{BandPowersRelative, EVSSessionSummary, EVSSnapshot, verification_grade};
 
-pub struct EVSEngine {
+pub struct EVSScorer {
     config: EVSConfig,
     eeg: EEGProcessor,
 
@@ -39,7 +39,7 @@ pub struct EVSEngine {
     total_windows: usize,
 }
 
-impl EVSEngine {
+impl EVSScorer {
     pub fn new(config: EVSConfig) -> Self {
         let ws = config.window_size();
         let rolling_cap = 120usize.max(60_000 / config.update_interval_ms as usize);
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn new_engine_has_no_target() {
-        let eng = EVSEngine::new(make_config());
+        let eng = EVSScorer::new(make_config());
         assert!(eng.target_hz().is_none());
         assert!(!eng.has_baseline());
         assert_eq!(eng.snapshot_count(), 0);
@@ -428,14 +428,14 @@ mod tests {
 
     #[test]
     fn set_target_stores_hz() {
-        let mut eng = EVSEngine::new(make_config());
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
         assert_eq!(eng.target_hz(), Some(10.0));
     }
 
     #[test]
     fn baseline_collection() {
-        let mut eng = EVSEngine::new(make_config());
+        let mut eng = EVSScorer::new(make_config());
         eng.start_baseline();
         let samples = alpha_signal(512, 256.0, 30.0);
         for &s in &samples {
@@ -451,7 +451,7 @@ mod tests {
     #[test]
     fn entrained_signal_produces_high_evs() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         // Baseline with low-amplitude alpha
         eng.start_baseline();
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn noise_signal_produces_low_evs() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         // Baseline with alpha
         eng.start_baseline();
@@ -518,7 +518,7 @@ mod tests {
     #[test]
     fn artifact_rejection() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
         eng.set_target(10.0);
 
         // Feed large-amplitude signal that triggers artifact detection
@@ -533,7 +533,7 @@ mod tests {
 
     #[test]
     fn session_summary_empty() {
-        let eng = EVSEngine::new(make_config());
+        let eng = EVSScorer::new(make_config());
         let summary = eng.session_summary(60.0);
         assert_eq!(summary.verification_grade, 'F');
         assert_eq!(summary.total_snapshots, 0);
@@ -542,7 +542,7 @@ mod tests {
     #[test]
     fn session_summary_with_data() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         eng.start_baseline();
         let baseline = alpha_signal(256, 256.0, 5.0);
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn reset_clears_state() {
-        let mut eng = EVSEngine::new(make_config());
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
         eng.reset();
         assert!(eng.target_hz().is_none());
@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn history_returns_last_n() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         eng.start_baseline();
         let baseline = alpha_signal(256, 256.0, 5.0);
@@ -617,7 +617,7 @@ mod tests {
 
     #[test]
     fn baseline_during_add_sample() {
-        let mut eng = EVSEngine::new(make_config());
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
         eng.start_baseline();
 
@@ -629,7 +629,7 @@ mod tests {
     #[test]
     fn batch_add_samples() {
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         eng.start_baseline();
         let baseline = alpha_signal(256, 256.0, 5.0);
@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn no_snapshot_before_window_full() {
-        let mut eng = EVSEngine::new(make_config());
+        let mut eng = EVSScorer::new(make_config());
         eng.set_target(10.0);
 
         // Feed fewer samples than window_size
@@ -661,7 +661,7 @@ mod tests {
     fn verified_flag_logic() {
         // Score >= 50 and confidence >= 0.6 → verified
         let cfg = make_config();
-        let mut eng = EVSEngine::new(cfg);
+        let mut eng = EVSScorer::new(cfg);
 
         eng.start_baseline();
         let baseline = alpha_signal(256, 256.0, 2.0);

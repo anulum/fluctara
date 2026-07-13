@@ -9,7 +9,7 @@ The EVS API quantifies how effectively a user's brainwave activity locks
 to the target entrainment frequency. The pipeline has three phases:
 target configuration, baseline capture, and live scoring. During a
 session, raw EEG voltage samples are streamed in; the Rust-backed
-``EVSEngine`` computes spectral coherence at the target frequency and
+``EVSScorer`` computes spectral coherence at the target frequency and
 emits snapshot scores on a configurable interval.
 
 For the mathematical formulation of the EVS metric (spectral SNR,

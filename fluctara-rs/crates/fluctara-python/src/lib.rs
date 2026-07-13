@@ -28,7 +28,7 @@ use fluctara_consciousness::{
     PGBOConfig, PGBOEngine, TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver,
 };
 use fluctara_entrainment::{BrainwaveBand, Protocol, ProtocolRunner, RunnerState, all_protocols};
-use fluctara_evs::{EVSConfig, EVSEngine};
+use fluctara_evs::{EVSConfig, EVSScorer};
 use fluctara_llm::ArcaneSapienceEngine;
 use fluctara_physics::{
     L16Controller, SECFunctional, UPDEState, UPDEStepper, l16_closure::L16CostInputs,
@@ -1916,13 +1916,13 @@ fn py_classify_frequency(hz: f64) -> Option<String> {
 
 // ─── EVS (Entrainment Verification Score) ───────────────────────────
 
-#[pyclass(name = "RustEVSEngine")]
-struct PyEVSEngine {
-    inner: EVSEngine,
+#[pyclass(name = "RustEVSScorer")]
+struct PyEVSScorer {
+    inner: EVSScorer,
 }
 
 #[pymethods]
-impl PyEVSEngine {
+impl PyEVSScorer {
     #[new]
     #[pyo3(signature = (sample_rate=256.0, window_seconds=5.0, update_interval_ms=500, min_samples_for_score=3, artifact_threshold_uv=150.0))]
     fn new(
@@ -1933,7 +1933,7 @@ impl PyEVSEngine {
         artifact_threshold_uv: f64,
     ) -> Self {
         Self {
-            inner: EVSEngine::new(EVSConfig {
+            inner: EVSScorer::new(EVSConfig {
                 sample_rate,
                 window_seconds,
                 update_interval_ms,
@@ -3016,7 +3016,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_brainwave_bands, m)?)?;
     m.add_function(wrap_pyfunction!(py_classify_frequency, m)?)?;
     // EVS engine
-    m.add_class::<PyEVSEngine>()?;
+    m.add_class::<PyEVSScorer>()?;
     // Protocol computation
     m.add_class::<PyPhaseLockLoop>()?;
     m.add_class::<PyFrequencyTracker>()?;
