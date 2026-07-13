@@ -241,7 +241,7 @@ Request Models
 
 GDPR-compliant data collection covering consent management, outcome
 tracking, self-report surveys, data export, and right-to-erasure. All
-endpoints are backed by the ``ORMDataCollectionEngine``.
+endpoints are backed by the ``ORMDataCollectionStore``.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -367,4 +367,4 @@ Source Files
    * - Data collection routes
      - ``src/fluctara/api/v1/datacollection.py``
    * - Data collection ORM engine
-     - ``src/fluctara/datacollection/orm_engine.py``
+     - ``src/fluctara/datacollection/orm_store.py``

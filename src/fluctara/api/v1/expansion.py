@@ -31,18 +31,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.expansion.engine import ExpansionEngine
+from fluctara.expansion.suite import ExpansionSuite
 
 router = APIRouter(prefix="/api/v1/expansion", tags=["expansion"])
 
 
-_inmem: ExpansionEngine | None = None
+_inmem: ExpansionSuite | None = None
 
 
-def _get_inmem() -> ExpansionEngine:
+def _get_inmem() -> ExpansionSuite:
     global _inmem
     if _inmem is None:
-        _inmem = ExpansionEngine()
+        _inmem = ExpansionSuite()
     return _inmem
 
 

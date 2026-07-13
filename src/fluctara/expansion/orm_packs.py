@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed expansion engine — packs, installations."""
+# Fluctara — ORM Expansion Pack Store
+"""ORM-backed expansion pack store — packs, installations."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMExpansionEngine(PersistentEngineMixin):
+class ORMExpansionPackStore(PersistentEngineMixin):
+    """Persistent expansion pack store: packs and per-user installations."""
+
     _engine_name = "expansion"
 
     def __init__(self, db: Session | None = None):

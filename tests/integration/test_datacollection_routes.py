@@ -8,7 +8,7 @@
 """End-to-end contract for the GDPR data-collection surface at ``/api/v1/data``.
 
 Real e2e against ``create_app()`` on a temporary SQLite database — no mocks; the
-routes run the real ``ORMDataCollectionEngine`` (persisted through the generic
+routes run the real ``ORMDataCollectionStore`` (persisted through the generic
 store, owner-scoped by the JWT subject). Covers the full consent lifecycle
 (grant, list, per-purpose check, revoke, and the 404 when no active consent
 exists), session outcomes, self-reports, the aggregate export (default JSON +

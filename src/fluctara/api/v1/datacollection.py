@@ -15,14 +15,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.datacollection.orm_engine import ORMDataCollectionEngine
+from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/data", tags=["data"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMDataCollectionEngine:
-    return ORMDataCollectionEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMDataCollectionStore:
+    return ORMDataCollectionStore(db=db)
 
 
 class ConsentRequest(BaseModel):
@@ -52,7 +52,7 @@ class ReportRequest(BaseModel):
 def grant_consent(
     req: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return eng.grant_consent(user_id, req.purpose, req.ip_address)
 
@@ -61,7 +61,7 @@ def grant_consent(
 def revoke_consent(
     req: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     ok = eng.revoke_consent_by_purpose(user_id, req.purpose)
     if not ok:
@@ -72,7 +72,7 @@ def revoke_consent(
 @router.get("/consent")
 def get_consents(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return {"consents": eng.get_consents(user_id)}
 
@@ -81,7 +81,7 @@ def get_consents(
 def check_consent(
     purpose: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return {"has_consent": eng.has_consent(user_id, purpose)}
 
@@ -90,7 +90,7 @@ def check_consent(
 def record_outcome(
     req: OutcomeRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return eng.record_outcome(
         user_id,
@@ -106,7 +106,7 @@ def record_outcome(
 def get_outcomes(
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return {"outcomes": eng.get_outcomes(user_id, limit)}
 
@@ -115,7 +115,7 @@ def get_outcomes(
 def submit_report(
     req: ReportRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return eng.submit_report(
         user_id,
@@ -133,7 +133,7 @@ def submit_report(
 def get_reports(
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return {"reports": eng.get_reports(user_id, limit)}
 
@@ -142,7 +142,7 @@ def get_reports(
 def export_data(
     fmt: str = "json",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return eng.export_user_data(user_id, fmt)
 
@@ -150,6 +150,6 @@ def export_data(
 @router.delete("/user")
 def delete_user_data(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMDataCollectionEngine = Depends(_engine),
+    eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     return eng.delete_user_data(user_id)

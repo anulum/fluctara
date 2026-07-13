@@ -16,8 +16,8 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.enterprise.engine import EnterpriseEngine
-from fluctara.enterprise.orm_engine import ORMEnterpriseEngine
+from fluctara.enterprise.orm_store import ORMEnterpriseStore
+from fluctara.enterprise.suite import EnterpriseSuite
 
 
 def _require_auth(request: Request) -> str:
@@ -30,18 +30,18 @@ router = APIRouter(
     dependencies=[Depends(_require_auth)],
 )
 
-_inmem: EnterpriseEngine | None = None
+_inmem: EnterpriseSuite | None = None
 
 
-def _get_inmem() -> EnterpriseEngine:
+def _get_inmem() -> EnterpriseSuite:
     global _inmem
     if _inmem is None:
-        _inmem = EnterpriseEngine()
+        _inmem = EnterpriseSuite()
     return _inmem
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseEngine:
-    return ORMEnterpriseEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseStore:
+    return ORMEnterpriseStore(db=db)
 
 
 class CreateOrgRequest(BaseModel):
@@ -85,12 +85,12 @@ class EHRExportRequest(BaseModel):
 
 
 @router.post("/organization")
-def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseEngine = Depends(_engine)) -> Any:
+def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseStore = Depends(_engine)) -> Any:
     return eng.create_organization(req.name, req.admin_email, req.org_type)
 
 
 @router.get("/organization/{org_id}")
-def get_organization(org_id: str, eng: ORMEnterpriseEngine = Depends(_engine)) -> Any:
+def get_organization(org_id: str, eng: ORMEnterpriseStore = Depends(_engine)) -> Any:
     org = eng.get_organization(org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")

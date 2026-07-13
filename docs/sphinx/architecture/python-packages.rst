@@ -256,4 +256,4 @@ Experimental
    * - ``webxr``
      - WebXR/AR/VR support for immersive entrainment
    * - ``expansion``
-     - Feature expansion engine
+     - Clinical expansion protocols and expansion packs

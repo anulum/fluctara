@@ -5,12 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
-from fluctara.enterprise.engine import (
+from fluctara.enterprise.suite import (
     EHRConnection,
-    EnterpriseEngine,
+    EnterpriseSuite,
     Organization,
     Provider,
     TelehealthSession,
 )
 
-__all__ = ["EnterpriseEngine", "Organization", "Provider", "TelehealthSession", "EHRConnection"]
+__all__ = ["EnterpriseSuite", "Organization", "Provider", "TelehealthSession", "EHRConnection"]

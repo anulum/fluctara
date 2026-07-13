@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test DataCollection ORM Engine
-"""Tests for the ORM-backed data collection engine.
+"""Tests for the ORM-backed data collection store.
 
 Covers consent recording and revocation (by id and by purpose, including the
 no-match path), consent listing and the has-consent check, data point storage
@@ -22,7 +22,7 @@ import time
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.datacollection.orm_engine import ORMDataCollectionEngine
+from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.models import Base
 
 
@@ -32,8 +32,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMDataCollectionEngine:
-    return ORMDataCollectionEngine(db=_db())
+def _engine() -> ORMDataCollectionStore:
+    return ORMDataCollectionStore(db=_db())
 
 
 class TestORMDataCollectionConsent:

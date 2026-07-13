@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Expansion Engine
-"""Tests for the clinical expansion engine.
+# Fluctara — Test Expansion Suite
+"""Tests for the clinical expansion suite.
 
 Covers the six clinical protocols (pain gate, psychedelic support, addiction
 recovery, PTSD bilateral, autism sensory, Parkinson gait), the intensity →
@@ -21,12 +21,12 @@ from __future__ import annotations
 
 import time
 
-from fluctara.expansion.engine import ExpansionEngine, ExpansionSession
+from fluctara.expansion.suite import ExpansionSession, ExpansionSuite
 
 
-class TestExpansionEngine:
+class TestExpansionSuite:
     def setup_method(self):
-        self.engine = ExpansionEngine()
+        self.engine = ExpansionSuite()
 
     def test_get_protocols(self):
         protos = self.engine.get_protocols()
@@ -158,7 +158,7 @@ class TestExpansionOwnerConfinement:
     """A session is private to the authenticated user who started it."""
 
     def setup_method(self):
-        self.engine = ExpansionEngine()
+        self.engine = ExpansionSuite()
 
     def test_start_session_binds_owner(self):
         s = self.engine.start_session("pain_gate", user_id="alice")
@@ -205,7 +205,7 @@ class TestExpansionLifecycle:
     """Start a protocol, log scores during it, stop with notes, and read it back."""
 
     def test_session_lifecycle_preserves_scores_and_notes(self):
-        engine = ExpansionEngine()
+        engine = ExpansionSuite()
         s = engine.start_session("pain_gate", config={"intensity": 0.4})
         engine.record_pain_score(s.session_id, 8.0)
         engine.record_pain_score(s.session_id, 5.0)
@@ -226,7 +226,7 @@ class TestExpansionPerformance:
     """Session start and parameter generation sit on the request path."""
 
     def test_start_and_params_budget(self):
-        engine = ExpansionEngine()
+        engine = ExpansionSuite()
         start = time.perf_counter()
         for _ in range(5_000):
             engine.start_session("pain_gate")

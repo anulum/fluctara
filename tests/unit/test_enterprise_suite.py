@@ -4,15 +4,15 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Enterprise Engine
+# Fluctara — Test Enterprise Suite
 
 from __future__ import annotations
 
-from fluctara.enterprise.engine import EnterpriseEngine
+from fluctara.enterprise.suite import EnterpriseSuite
 
 
 def _eng():
-    return EnterpriseEngine()
+    return EnterpriseSuite()
 
 
 def test_create_org():

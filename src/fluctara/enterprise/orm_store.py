@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed enterprise engine — organizations, licenses, usage."""
+# Fluctara — ORM Enterprise Store
+"""ORM-backed enterprise store — organizations, licenses, usage."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMEnterpriseEngine(PersistentEngineMixin):
+class ORMEnterpriseStore(PersistentEngineMixin):
+    """Persistent enterprise store: organizations, licences, usage records."""
+
     _engine_name = "enterprise"
 
     def __init__(self, db: Session | None = None):

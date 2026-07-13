@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Clinical expansion engine.
+# Fluctara — Expansion Suite
+"""Clinical expansion suite.
 
 Pain management, psychedelic therapy, addiction, PTSD, autism, Parkinson.
 """
@@ -96,7 +96,9 @@ PROTOCOL_INFO: dict[str, dict[str, Any]] = {
 }
 
 
-class ExpansionEngine:
+class ExpansionSuite:
+    """In-memory clinical expansion suite: protocol catalogue, audio params, sessions."""
+
     def __init__(self, sample_rate: int = 44100):
         self._sr = sample_rate
         self._sessions: dict[str, ExpansionSession] = {}

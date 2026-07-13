@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Enterprise & Telehealth engine: organizations, providers, EHR, HIPAA."""
+# Fluctara — Enterprise Suite
+"""Enterprise & telehealth suite: organizations, providers, EHR, HIPAA."""
 
 from __future__ import annotations
 
@@ -83,7 +83,9 @@ _BASE_FEATURES = ["telehealth", "provider_dashboard", "patient_management", "ses
 _BAA_FEATURES = ["ehr_integration", "hipaa_audit_log", "phi_export", "clinical_notes"]
 
 
-class EnterpriseEngine:
+class EnterpriseSuite:
+    """In-memory enterprise suite: organizations, providers, telehealth, EHR, HIPAA."""
+
     def __init__(self) -> None:
         self._orgs: dict[str, Organization] = {}
         self._providers: dict[str, Provider] = {}

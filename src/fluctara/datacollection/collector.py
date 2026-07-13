@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
+# Fluctara — Data Collector
 """GDPR-compliant data collection: consent, outcomes, self-reports, research export."""
 
 from __future__ import annotations
@@ -70,7 +70,9 @@ class SelfReport:
     recorded_at: str = ""
 
 
-class DataCollectionEngine:
+class DataCollector:
+    """In-memory GDPR data collection: consents, outcomes, self-reports, export/erasure."""
+
     def __init__(self) -> None:
         self._consents: dict[str, list[ConsentRecord]] = {}
         self._outcomes: dict[str, list[OutcomeRecord]] = {}

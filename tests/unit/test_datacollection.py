@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.datacollection.engine import DataCollectionEngine
+from fluctara.datacollection.collector import DataCollector
 
 
 def test_grant_consent():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     c = eng.grant_consent("u1", "analytics", ip_address="1.2.3.4")
     assert c.consent_id
     assert c.granted is True
@@ -20,14 +20,14 @@ def test_grant_consent():
 
 
 def test_has_consent():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     assert eng.has_consent("u1", "analytics") is False
     eng.grant_consent("u1", "analytics")
     assert eng.has_consent("u1", "analytics") is True
 
 
 def test_revoke_consent():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.grant_consent("u1", "research")
     assert eng.revoke_consent("u1", "research") is True
     assert eng.has_consent("u1", "research") is False
@@ -35,7 +35,7 @@ def test_revoke_consent():
 
 
 def test_get_consents():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.grant_consent("u1", "research")
     consents = eng.get_consents("u1")
@@ -43,20 +43,20 @@ def test_get_consents():
 
 
 def test_record_outcome():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     o = eng.record_outcome("u1", "sess1", "focus_30", pre_score=3.0, post_score=7.0)
     assert o.outcome_id
     assert o.improvement == 4.0
 
 
 def test_record_outcome_no_scores():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     o = eng.record_outcome("u1", "sess1", "sleep_45")
     assert o.improvement is None
 
 
 def test_get_outcomes():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.record_outcome("u1", "s1", "p1")
     eng.record_outcome("u1", "s2", "p2")
     outcomes = eng.get_outcomes("u1")
@@ -64,7 +64,7 @@ def test_get_outcomes():
 
 
 def test_submit_report():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     r = eng.submit_report(
         "u1",
         session_id="s1",
@@ -81,7 +81,7 @@ def test_submit_report():
 
 
 def test_get_reports():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.submit_report("u1", mood=5)
     eng.submit_report("u1", mood=8)
     reports = eng.get_reports("u1")
@@ -89,7 +89,7 @@ def test_get_reports():
 
 
 def test_export_user_data():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.record_outcome("u1", "s1", "p1")
     eng.submit_report("u1", mood=7)
@@ -101,7 +101,7 @@ def test_export_user_data():
 
 
 def test_delete_user_data():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     eng.grant_consent("u1", "analytics")
     eng.record_outcome("u1", "s1", "p1")
     eng.submit_report("u1", mood=5)
@@ -114,6 +114,6 @@ def test_delete_user_data():
 
 
 def test_delete_empty_user():
-    eng = DataCollectionEngine()
+    eng = DataCollector()
     result = eng.delete_user_data("ghost")
     assert result["consents_deleted"] == 0

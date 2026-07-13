@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Enterprise ORM
-"""Unit tests for the persistent ORMEnterpriseEngine.
+"""Unit tests for the persistent ORMEnterpriseStore.
 
 Relocated from the dissolved test_orm_batch4.py bucket (the only cover of this ORM
 engine — there was no test_enterprise_orm.py) and extended to exercise the reader
@@ -18,7 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.enterprise.orm_engine import ORMEnterpriseEngine
+from fluctara.enterprise.orm_store import ORMEnterpriseStore
 
 
 def _db() -> Session:
@@ -29,7 +29,7 @@ def _db() -> Session:
 
 def test_enterprise_organization():
     db = _db()
-    eng = ORMEnterpriseEngine(db=db)
+    eng = ORMEnterpriseStore(db=db)
     o = eng.create_organization("Anulum", "u1", plan="pro")
     assert o["name"] == "Anulum"
     oid = o.get("org_id") or o.get("id")
@@ -40,7 +40,7 @@ def test_enterprise_organization():
 
 def test_enterprise_list_organizations():
     db = _db()
-    eng = ORMEnterpriseEngine(db=db)
+    eng = ORMEnterpriseStore(db=db)
     eng.create_organization("Org A", "u1")
     eng.create_organization("Org B", "u2")
     orgs = eng.list_organizations()
@@ -50,7 +50,7 @@ def test_enterprise_list_organizations():
 
 def test_enterprise_license():
     db = _db()
-    eng = ORMEnterpriseEngine(db=db)
+    eng = ORMEnterpriseStore(db=db)
     o = eng.create_organization("Org A", "u1")
     oid = o.get("org_id") or o.get("id")
     lic = eng.issue_license(oid, "enterprise", seats=50)
@@ -60,7 +60,7 @@ def test_enterprise_license():
 
 def test_enterprise_get_license():
     db = _db()
-    eng = ORMEnterpriseEngine(db=db)
+    eng = ORMEnterpriseStore(db=db)
     o = eng.create_organization("Org A", "u1")
     oid = o.get("org_id") or o.get("id")
     lic = eng.issue_license(oid, "enterprise", seats=10)
@@ -73,7 +73,7 @@ def test_enterprise_get_license():
 
 def test_enterprise_usage():
     db = _db()
-    eng = ORMEnterpriseEngine(db=db)
+    eng = ORMEnterpriseStore(db=db)
     u = eng.record_usage("org1", "api_calls", 1500.0)
     assert u["metric"] == "api_calls"
     assert len(eng.list_usage()) == 1
