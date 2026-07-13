@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.researchcollab.engine import ResearchCollabEngine
+from fluctara.researchcollab.suite import ResearchCollabSuite
 
 
 def test_create_dsa():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("study1", "Sleep DSA", ["MIT", "Stanford"])
     assert dsa.dsa_id
     assert dsa.status == "draft"
@@ -20,7 +20,7 @@ def test_create_dsa():
 
 
 def test_get_dsa():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     result = eng.get_dsa(dsa.dsa_id)
     assert result is not None
@@ -29,7 +29,7 @@ def test_get_dsa():
 
 
 def test_list_dsas_filter():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     eng.create_dsa("s1", "A", ["X"])
     eng.create_dsa("s2", "B", ["Y"])
     eng.create_dsa("s1", "C", ["Z"])
@@ -38,7 +38,7 @@ def test_list_dsas_filter():
 
 
 def test_activate_dsa():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     activated = eng.activate_dsa(dsa.dsa_id)
     assert activated is not None
@@ -46,7 +46,7 @@ def test_activate_dsa():
 
 
 def test_activate_dsa_invalid_status():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.activate_dsa(dsa.dsa_id)
     eng.revoke_dsa(dsa.dsa_id)
@@ -54,7 +54,7 @@ def test_activate_dsa_invalid_status():
 
 
 def test_revoke_dsa():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     revoked = eng.revoke_dsa(dsa.dsa_id)
     assert revoked is not None
@@ -63,7 +63,7 @@ def test_revoke_dsa():
 
 
 def test_request_access():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "researcher1", "Need data")
     assert req is not None
@@ -72,7 +72,7 @@ def test_request_access():
 
 
 def test_review_access_approve():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "Need data")
     reviewed = eng.review_access(req.request_id, True, "admin", "OK")
@@ -82,7 +82,7 @@ def test_review_access_approve():
 
 
 def test_review_access_deny():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "Why")
     reviewed = eng.review_access(req.request_id, False)
@@ -90,7 +90,7 @@ def test_review_access_deny():
 
 
 def test_review_access_already_reviewed():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     req = eng.request_access(dsa.dsa_id, "r1", "j")
     eng.review_access(req.request_id, True)
@@ -98,7 +98,7 @@ def test_review_access_already_reviewed():
 
 
 def test_list_access_requests():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.request_access(dsa.dsa_id, "r1", "j1")
     eng.request_access(dsa.dsa_id, "r2", "j2")
@@ -107,7 +107,7 @@ def test_list_access_requests():
 
 
 def test_add_and_list_comments():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     c = eng.add_comment("s1", "alice", "Great study")
     assert c.comment_id
     assert c.body == "Great study"
@@ -116,7 +116,7 @@ def test_add_and_list_comments():
 
 
 def test_threaded_comments():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     parent = eng.add_comment("s1", "alice", "Top-level")
     eng.add_comment("s1", "bob", "Reply", parent_id=parent.comment_id)
     thread = eng.get_thread("s1", parent.comment_id)
@@ -124,7 +124,7 @@ def test_threaded_comments():
 
 
 def test_publish_dataset_version():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     v = eng.publish_dataset_version(
         "ds1",
         "1.0.0",
@@ -138,7 +138,7 @@ def test_publish_dataset_version():
 
 
 def test_list_and_get_dataset_versions():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     eng.publish_dataset_version("ds1", "1.0.0")
     eng.publish_dataset_version("ds1", "1.1.0")
     versions = eng.list_dataset_versions("ds1")
@@ -149,7 +149,7 @@ def test_list_and_get_dataset_versions():
 
 
 def test_add_site():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     site = eng.add_site("s1", "Site A", "MIT", "Dr. Smith", 50)
     assert site.site_id
     assert site.target_enrollment == 50
@@ -157,7 +157,7 @@ def test_add_site():
 
 
 def test_update_site_status():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     site = eng.add_site("s1", "A", "MIT", "Dr. X")
     updated = eng.update_site_status(site.site_id, "recruiting")
     assert updated is not None
@@ -166,7 +166,7 @@ def test_update_site_status():
 
 
 def test_update_enrollment():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     site = eng.add_site("s1", "A", "MIT", "Dr. X", target_enrollment=100)
     updated = eng.update_enrollment(site.site_id, 42)
     assert updated is not None
@@ -175,7 +175,7 @@ def test_update_enrollment():
 
 
 def test_list_sites():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     eng.add_site("s1", "A", "MIT", "Dr. X")
     eng.add_site("s2", "B", "Stanford", "Dr. Y")
     assert len(eng.list_sites()) == 2
@@ -183,7 +183,7 @@ def test_list_sites():
 
 
 def test_activity_feed():
-    eng = ResearchCollabEngine()
+    eng = ResearchCollabSuite()
     dsa = eng.create_dsa("s1", "T", ["A"])
     eng.activate_dsa(dsa.dsa_id)
     eng.add_comment("s1", "alice", "Note")

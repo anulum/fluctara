@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Reporting ORM
-"""Tests for the persistence-backed reporting engine.
+"""Tests for the persistence-backed report store.
 
 Covers report CRUD with the owner-scoped get/update/delete (a foreign owner is
 indistinguishable from a missing id), the available type list, ad-hoc report
@@ -19,11 +19,11 @@ backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.reporting.orm_engine import ORMReportingEngine
+from fluctara.reporting.orm_reports import ORMReportStore
 
 
-def _eng() -> ORMReportingEngine:
-    return ORMReportingEngine(db=None)
+def _eng() -> ORMReportStore:
+    return ORMReportStore(db=None)
 
 
 class TestReports:

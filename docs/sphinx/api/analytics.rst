@@ -115,7 +115,7 @@ Request Models
 
 Generate, schedule, and submit compliance reports. Supports multi-tenant
 operation with per-tenant report isolation. All endpoints are backed by
-the ``ORMReportingEngine``.
+the ``ORMReportStore``.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -363,7 +363,7 @@ Source Files
    * - Reporting routes
      - ``src/fluctara/api/v1/reporting.py``
    * - Reporting ORM engine
-     - ``src/fluctara/reporting/orm_engine.py``
+     - ``src/fluctara/reporting/orm_reports.py``
    * - Data collection routes
      - ``src/fluctara/api/v1/datacollection.py``
    * - Data collection ORM engine

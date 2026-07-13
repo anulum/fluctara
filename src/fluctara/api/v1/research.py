@@ -41,16 +41,16 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.research.orm_engine import ORMResearchEngine
+from fluctara.research.orm_store import ORMResearchStore
 
 router = APIRouter(prefix="/api/v1/research", tags=["research"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMResearchEngine:
-    return ORMResearchEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMResearchStore:
+    return ORMResearchStore(db=db)
 
 
-def _require_study(eng: ORMResearchEngine, study_id: str, user_id: str) -> dict[str, Any]:
+def _require_study(eng: ORMResearchStore, study_id: str, user_id: str) -> dict[str, Any]:
     """Return the caller's own study or raise 404 (foreign == missing, no oracle)."""
     study = eng.get_study(study_id, user_id=user_id)
     if not study:
@@ -59,7 +59,7 @@ def _require_study(eng: ORMResearchEngine, study_id: str, user_id: str) -> dict[
 
 
 def _require_participant(
-    eng: ORMResearchEngine, participant_id: str, user_id: str
+    eng: ORMResearchStore, participant_id: str, user_id: str
 ) -> dict[str, Any]:
     """Return the caller's own participant or raise 404 (foreign == missing, no oracle)."""
     participant = eng.get_participant(participant_id, user_id=user_id)
@@ -128,24 +128,24 @@ class PublicationRequest(BaseModel):
 
 
 @router.post("/institutions")
-def register_institution(req: InstitutionRequest, eng: ORMResearchEngine = Depends(_engine)) -> Any:
+def register_institution(req: InstitutionRequest, eng: ORMResearchStore = Depends(_engine)) -> Any:
     return eng.register_institution(req.name, req.country)
 
 
 @router.get("/institutions")
-def list_institutions(eng: ORMResearchEngine = Depends(_engine)) -> Any:
+def list_institutions(eng: ORMResearchStore = Depends(_engine)) -> Any:
     return {"institutions": eng.list_institutions()}
 
 
 @router.post("/researchers")
-def register_researcher(req: ResearcherRequest, eng: ORMResearchEngine = Depends(_engine)) -> Any:
+def register_researcher(req: ResearcherRequest, eng: ORMResearchStore = Depends(_engine)) -> Any:
     return eng.register_researcher(req.name, req.email, req.institution_id)
 
 
 @router.get("/researchers")
 def list_researchers(
     institution_id: str | None = None,
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     return {"researchers": eng.list_researchers(institution_id)}
 
@@ -157,7 +157,7 @@ def list_researchers(
 def create_study(
     req: StudyRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     return eng.create_study(
         req.title,
@@ -172,7 +172,7 @@ def create_study(
 def list_studies(
     status: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     studies = eng.list_studies(user_id=user_id)
     if status:
@@ -184,7 +184,7 @@ def list_studies(
 def get_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     return _require_study(eng, study_id, user_id)
 
@@ -194,7 +194,7 @@ def advance_status(
     study_id: str,
     req: StatusAdvanceRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     s = eng.advance_status(study_id, req.new_status, user_id=user_id)
     if not s:
@@ -207,7 +207,7 @@ def set_irb(
     study_id: str,
     req: IRBRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.set_irb(study_id, req.protocol_number, req.approved_date, user_id=user_id)
@@ -218,7 +218,7 @@ def enroll_participant(
     study_id: str,
     req: EnrollRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.add_participant(
@@ -234,7 +234,7 @@ def enroll_participant(
 def list_participants(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     roster = [p for p in eng.list_participants(user_id=user_id) if p.get("study_id") == study_id]
@@ -245,7 +245,7 @@ def list_participants(
 def withdraw(
     participant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     result = eng.withdraw_participant(participant_id, user_id=user_id)
     if not result:
@@ -258,7 +258,7 @@ def adverse_event(
     participant_id: str,
     req: AdverseEventRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     participant = _require_participant(eng, participant_id, user_id)
     return eng.record_adverse_event(
@@ -275,7 +275,7 @@ def record_data(
     study_id: str,
     req: DataPointRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.record_datapoint(
@@ -288,7 +288,7 @@ def get_data(
     study_id: str,
     metric: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return {"data": eng.get_study_data(study_id, metric, user_id=user_id)}
@@ -298,7 +298,7 @@ def get_data(
 def study_stats(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.get_study_statistics(study_id)
@@ -309,7 +309,7 @@ def export_data(
     study_id: str,
     format: str = "json",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.export_study_data(study_id, format)
@@ -320,7 +320,7 @@ def create_publication(
     study_id: str,
     req: PublicationRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return eng.create_publication(study_id, req.title, req.journal, user_id=user_id)
@@ -330,7 +330,7 @@ def create_publication(
 def list_publications(
     study_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     return {"publications": eng.list_publications(study_id, user_id=user_id)}
 
@@ -339,12 +339,12 @@ def list_publications(
 
 
 @router.get("/templates")
-def list_templates(eng: ORMResearchEngine = Depends(_engine)) -> Any:
+def list_templates(eng: ORMResearchStore = Depends(_engine)) -> Any:
     return {"templates": eng.list_templates()}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str, eng: ORMResearchEngine = Depends(_engine)) -> Any:
+def get_template(template_id: str, eng: ORMResearchStore = Depends(_engine)) -> Any:
     t = eng.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
@@ -354,6 +354,6 @@ def get_template(template_id: str, eng: ORMResearchEngine = Depends(_engine)) ->
 @router.get("/dashboard")
 def dashboard(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMResearchEngine = Depends(_engine),
+    eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
     return eng.get_dashboard(user_id=user_id)

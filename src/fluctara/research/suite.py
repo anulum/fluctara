@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Research platform engine: studies, researchers, institutions, participants, publications."""
+# Fluctara — Research Suite
+"""Research platform suite: studies, researchers, institutions, participants, publications."""
 
 from __future__ import annotations
 
@@ -164,7 +164,9 @@ VALID_STATUS_TRANSITIONS = {
 }
 
 
-class ResearchEngine:
+class ResearchSuite:
+    """In-memory research platform: studies, IRB, institutions, participants, publications."""
+
     def __init__(self) -> None:
         self._studies: dict[str, ResearchStudy] = {}
         self._researchers: dict[str, Researcher] = {}

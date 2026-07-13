@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed reporting engine — owner-scoped report/schedule/submission CRUD.
+# Fluctara — ORM Report Store
+"""ORM-backed report store — owner-scoped report/schedule/submission CRUD.
 
 **Ownership model (lead first):** every report, schedule and submission row is
 owned by the account that created it, recorded on the ``GenericStore.user_id``
@@ -30,7 +30,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMReportingEngine(PersistentEngineMixin):
+class ORMReportStore(PersistentEngineMixin):
+    """Persistent report store: reports, schedules, submissions (owner-scoped)."""
+
     _engine_name = "reporting"
 
     def __init__(self, db: Session | None = None):

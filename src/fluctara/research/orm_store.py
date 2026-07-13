@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed research engine — studies, participants, protocols."""
+# Fluctara — ORM Research Store
+"""ORM-backed research store — studies, participants, protocols."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMResearchEngine(PersistentEngineMixin):
+class ORMResearchStore(PersistentEngineMixin):
+    """Persistent research store: studies, participants, protocols, publications."""
+
     _engine_name = "research"
 
     def __init__(self, db: Session | None = None):

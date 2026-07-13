@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Research collaboration engine: DSAs, access requests, comments, datasets, sites, activity."""
+# Fluctara — Research Collab Suite
+"""Research collaboration suite: DSAs, access requests, comments, datasets, sites, activity."""
 
 from __future__ import annotations
 
@@ -130,7 +130,9 @@ class ActivityEntry:
     timestamp: str = ""
 
 
-class ResearchCollabEngine:
+class ResearchCollabSuite:
+    """In-memory research collaboration: DSAs, access requests, datasets, sites, activity."""
+
     def __init__(self) -> None:
         self._dsas: dict[str, DataSharingAgreement] = {}
         self._access_requests: dict[str, AccessRequest] = {}

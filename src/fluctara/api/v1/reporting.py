@@ -10,7 +10,7 @@
 **Authorisation (lead first):** every report, schedule and submission is owned
 by the account that created it (the authenticated caller), and every route below
 binds ``Depends(get_current_user_id)`` and passes that caller as the owner to
-:class:`~fluctara.reporting.orm_engine.ORMReportingEngine`. A read/mutate/delete
+:class:`~fluctara.reporting.orm_reports.ORMReportStore`. A read/mutate/delete
 by id resolves through the owner column, so one account cannot read, list,
 toggle, submit or delete another's records — a foreign or unknown id folds into
 the same 404 a missing one gives (no existence oracle). The list, submissions
@@ -32,13 +32,13 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.reporting.orm_engine import ORMReportingEngine
+from fluctara.reporting.orm_reports import ORMReportStore
 
 router = APIRouter(prefix="/api/v1/reporting", tags=["reporting"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMReportingEngine:
-    return ORMReportingEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMReportStore:
+    return ORMReportStore(db=db)
 
 
 class ReportRequest(BaseModel):
@@ -61,7 +61,7 @@ class SubmissionRequest(BaseModel):
 
 
 @router.get("/types")
-def list_types(eng: ORMReportingEngine = Depends(_engine)) -> Any:
+def list_types(eng: ORMReportStore = Depends(_engine)) -> Any:
     return {"types": eng.available_types()}
 
 
@@ -69,7 +69,7 @@ def list_types(eng: ORMReportingEngine = Depends(_engine)) -> Any:
 def generate_report(
     req: ReportRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return eng.generate_report(
         req.report_type, req.title, req.tenant_id, req.metadata, owner=user_id
@@ -81,7 +81,7 @@ def list_reports(
     tenant_id: str | None = None,
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return {"reports": eng.list_reports(user_id, limit, tenant_id)}
 
@@ -90,7 +90,7 @@ def list_reports(
 def get_report(
     report_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     r = eng.get_report(report_id, user_id)
     if not r:
@@ -102,7 +102,7 @@ def get_report(
 def create_schedule(
     req: ScheduleRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return eng.create_schedule(req.report_type, req.frequency, req.tenant_id, user_id)
 
@@ -111,7 +111,7 @@ def create_schedule(
 def list_schedules(
     tenant_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return {"schedules": eng.list_schedules(user_id, tenant_id)}
 
@@ -120,7 +120,7 @@ def list_schedules(
 def get_schedule(
     schedule_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.get_schedule(schedule_id, user_id)
     if not s:
@@ -132,7 +132,7 @@ def get_schedule(
 def toggle_schedule(
     schedule_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.toggle_schedule(schedule_id, user_id)
     if not s:
@@ -144,7 +144,7 @@ def toggle_schedule(
 def delete_schedule(
     schedule_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     if not eng.delete_schedule(schedule_id, user_id):
         raise HTTPException(404, "Schedule not found")
@@ -155,7 +155,7 @@ def delete_schedule(
 def create_submission(
     req: SubmissionRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.create_submission(req.report_id, req.authority, req.notes, owner=user_id)
     if not s:
@@ -167,7 +167,7 @@ def create_submission(
 def submit(
     submission_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.submit(submission_id, user_id)
     if not s:
@@ -180,7 +180,7 @@ def update_submission_status(
     submission_id: str,
     status: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.update_submission_status(submission_id, status, user_id)
     if not s:
@@ -192,7 +192,7 @@ def update_submission_status(
 def list_submissions(
     report_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return {"submissions": eng.list_submissions(user_id, report_id)}
 
@@ -201,7 +201,7 @@ def list_submissions(
 def get_submission(
     submission_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     s = eng.get_submission(submission_id, user_id)
     if not s:
@@ -213,6 +213,6 @@ def get_submission(
 def dashboard(
     tenant_id: str = "",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMReportingEngine = Depends(_engine),
+    eng: ORMReportStore = Depends(_engine),
 ) -> Any:
     return eng.dashboard_metrics(user_id, tenant_id)

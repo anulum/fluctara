@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed research collaboration engine — collaborations, shared data."""
+# Fluctara — ORM Collaboration Store
+"""ORM-backed collaboration store — collaborations and shared data."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMResearchCollabEngine(PersistentEngineMixin):
+class ORMCollaborationStore(PersistentEngineMixin):
+    """Persistent collaboration store: collaborations and shared data."""
+
     _engine_name = "researchcollab"
 
     def __init__(self, db: Session | None = None):

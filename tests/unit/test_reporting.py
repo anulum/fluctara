@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.reporting.engine import ReportingEngine
+from fluctara.reporting.suite import ReportingSuite
 
 
 def test_generate_soc2_report():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("soc2")
     assert report.report_id
     assert report.status == "complete"
@@ -21,21 +21,21 @@ def test_generate_soc2_report():
 
 
 def test_generate_hipaa_report():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("hipaa", title="HIPAA Annual")
     assert report.title == "HIPAA Annual"
     assert len(report.checks) == 4
 
 
 def test_generate_gdpr_report():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("gdpr", tenant_id="t1")
     assert len(report.checks) == 5
     assert report.tenant_id == "t1"
 
 
 def test_get_report():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("soc2")
     result = eng.get_report(report.report_id)
     assert result is not None
@@ -44,7 +44,7 @@ def test_get_report():
 
 
 def test_list_reports_with_filter():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t2")
     eng.generate_report("soc2", tenant_id="t1")
@@ -55,7 +55,7 @@ def test_list_reports_with_filter():
 
 
 def test_available_types():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     types = eng.available_types()
     type_names = [t["type"] for t in types]
     assert "soc2" in type_names
@@ -64,7 +64,7 @@ def test_available_types():
 
 
 def test_create_schedule():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     sched = eng.create_schedule("soc2", "monthly", "t1")
     assert sched.schedule_id
     assert sched.enabled is True
@@ -73,7 +73,7 @@ def test_create_schedule():
 
 
 def test_toggle_schedule():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     sched = eng.create_schedule("hipaa", "quarterly", "t1")
     toggled = eng.toggle_schedule(sched.schedule_id)
     assert toggled is not None
@@ -81,7 +81,7 @@ def test_toggle_schedule():
 
 
 def test_delete_schedule():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     sched = eng.create_schedule("soc2", "annual", "t1")
     assert eng.delete_schedule(sched.schedule_id) is True
     assert eng.get_schedule(sched.schedule_id) is None
@@ -89,7 +89,7 @@ def test_delete_schedule():
 
 
 def test_create_submission():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("soc2")
     sub = eng.create_submission(report.report_id, "SEC")
     assert sub is not None
@@ -98,7 +98,7 @@ def test_create_submission():
 
 
 def test_submit_and_update_status():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("hipaa")
     sub = eng.create_submission(report.report_id, "HHS")
     submitted = eng.submit(sub.submission_id)
@@ -109,7 +109,7 @@ def test_submit_and_update_status():
 
 
 def test_list_submissions():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     r1 = eng.generate_report("soc2")
     r2 = eng.generate_report("hipaa")
     eng.create_submission(r1.report_id, "SEC")
@@ -121,7 +121,7 @@ def test_list_submissions():
 
 
 def test_dashboard_metrics():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     eng.generate_report("soc2", tenant_id="t1")
     eng.generate_report("hipaa", tenant_id="t1")
     eng.create_schedule("gdpr", "weekly", "t1")
@@ -134,15 +134,15 @@ def test_dashboard_metrics():
 # ---------------------------------------------------------------------------
 # get_submission / list_schedules / edge-case report generation
 # Relocated from the dissolved test_coverage_final.py bucket: the base
-# ReportingEngine (non-persistent reference; production routes use
-# ORMReportingEngine) has no other cover for these methods, so this file is the
-# sole cover of reporting/engine.py get_submission (302-303) and the
+# ReportingSuite (non-persistent reference; production routes use
+# ORMReportStore) has no other cover for these methods, so this file is the
+# sole cover of reporting/suite.py get_submission (302-303) and the
 # tenant-filtered list_schedules (239-242).
 # ---------------------------------------------------------------------------
 
 
 def test_get_submission_exists():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     report = eng.generate_report("soc2")
     sub = eng.create_submission(report.report_id, "SEC", notes="Annual audit")
     result = eng.get_submission(sub.submission_id)
@@ -153,13 +153,13 @@ def test_get_submission_exists():
 
 
 def test_get_submission_nonexistent():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     assert eng.get_submission("no-such-id") is None
 
 
 def test_dashboard_metrics_empty():
     """Dashboard with no data at all."""
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     m = eng.dashboard_metrics()
     assert m["total_reports"] == 0
     assert m["pass_rate"] == 0.0
@@ -168,7 +168,7 @@ def test_dashboard_metrics_empty():
 
 def test_dashboard_metrics_counts_pending_submissions():
     """Pending submissions include draft, submitted, under_review."""
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     r = eng.generate_report("soc2")
     s1 = eng.create_submission(r.report_id, "SEC")
     eng.submit(s1.submission_id)
@@ -180,7 +180,7 @@ def test_dashboard_metrics_counts_pending_submissions():
 
 
 def test_list_schedules_filtered():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     eng.create_schedule("soc2", "monthly", "t1")
     eng.create_schedule("hipaa", "weekly", "t2")
     result = eng.list_schedules(tenant_id="t1")
@@ -189,14 +189,14 @@ def test_list_schedules_filtered():
 
 
 def test_generate_data_residency_report():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     r = eng.generate_report("data_residency", tenant_id="eu-west")
     assert r.report_type == "data_residency"
     assert len(r.checks) == 3
 
 
 def test_generate_custom_report_no_rules():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     r = eng.generate_report("custom", title="Custom Audit")
     assert r.title == "Custom Audit"
     assert len(r.checks) == 0
@@ -204,22 +204,22 @@ def test_generate_custom_report_no_rules():
 
 
 def test_toggle_schedule_nonexistent_returns_none():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     assert eng.toggle_schedule("no-such-id") is None
 
 
 def test_submit_nonexistent_returns_none():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     assert eng.submit("no-such-id") is None
 
 
 def test_update_submission_status_nonexistent_returns_none():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     assert eng.update_submission_status("no-such-id", "approved") is None
 
 
 def test_list_schedules_unfiltered_returns_all():
-    eng = ReportingEngine()
+    eng = ReportingSuite()
     eng.create_schedule("soc2", "monthly", "t1")
     eng.create_schedule("hipaa", "weekly", "t2")
     result = eng.list_schedules()

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Research ORM Engine
-"""Tests for the ORM-backed research engine.
+"""Tests for the ORM-backed research store.
 
 Covers study creation and status advancement, participant enrolment and
 withdrawal, protocols, institution and researcher registration with the
@@ -23,7 +23,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.research.orm_engine import ORMResearchEngine
+from fluctara.research.orm_store import ORMResearchStore
 
 
 def _db() -> Session:
@@ -32,8 +32,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMResearchEngine:
-    return ORMResearchEngine(db=_db())
+def _engine() -> ORMResearchStore:
+    return ORMResearchStore(db=_db())
 
 
 class TestORMResearchStudies:

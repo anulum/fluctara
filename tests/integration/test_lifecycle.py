@@ -20,7 +20,7 @@ from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
-from fluctara.reporting.orm_engine import ORMReportingEngine
+from fluctara.reporting.orm_reports import ORMReportStore
 from fluctara.sleep.orm_store import ORMSleepStore
 from fluctara.therapy.orm_engine import ORMTherapyEngine
 from fluctara.wellnessai.orm_store import ORMWellnessStore
@@ -113,7 +113,7 @@ def test_therapy_and_reporting_flow():
     moods = therapy.list_mood_logs("u1")
     assert len(moods) == 2
 
-    reporting = ORMReportingEngine(db=db)
+    reporting = ORMReportStore(db=db)
     report = reporting.create_report("u1", "Therapy Progress", report_type="clinical")
     assert report["title"] == "Therapy Progress"
 

@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 from fluctara.db.engine import get_session, init_db
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
-from fluctara.research.orm_engine import ORMResearchEngine
+from fluctara.research.orm_store import ORMResearchStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/research"
@@ -289,7 +289,7 @@ class TestSharedReferenceDirectory:
         # create route); a seeded template reads back for any authenticated caller.
         db = get_session()
         try:
-            ORMResearchEngine(db=db)._store(
+            ORMResearchStore(db=db)._store(
                 "template", "tmpl_rct", {"template_id": "tmpl_rct", "name": "RCT"}
             )
         finally:

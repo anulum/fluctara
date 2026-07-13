@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
+# Fluctara — Reporting Suite
 """Reporting and compliance: report generation, regulatory submissions, schedules, dashboards."""
 
 from __future__ import annotations
@@ -145,7 +145,9 @@ _COMPLIANCE_RULES: dict[str, list[dict[str, str]]] = {
 }
 
 
-class ReportingEngine:
+class ReportingSuite:
+    """In-memory reporting suite: compliance-checked reports, schedules, submissions, dashboards."""
+
     def __init__(self) -> None:
         self._reports: dict[str, Report] = {}
         self._schedules: dict[str, ReportSchedule] = {}

@@ -10,7 +10,7 @@ Research Management
 **Module:** ``src/fluctara/api/v1/research.py``
 **Prefix:** ``/api/v1/research``
 
-All endpoints are ORM-backed via ``ORMResearchEngine``.
+All endpoints are ORM-backed via ``ORMResearchStore``.
 
 Institutions & Researchers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -362,7 +362,7 @@ Research Collaboration
 
 Manages data sharing agreements, access requests, threaded comments,
 dataset versioning, and multi-site coordination. All endpoints are
-ORM-backed via ``ORMResearchCollabEngine``.
+ORM-backed via ``ORMCollaborationStore``.
 
 Data Sharing Agreements (DSA)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

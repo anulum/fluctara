@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test ResearchCollab ORM Engine
-"""Tests for the ORM-backed research collaboration engine.
+"""Tests for the ORM-backed collaboration store.
 
 Covers the collaboration lifecycle with member addition and shared-data
 listing, the data-sharing-agreement lifecycle (draft → active → revoked)
@@ -24,7 +24,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.researchcollab.orm_engine import ORMResearchCollabEngine
+from fluctara.researchcollab.orm_collaborations import ORMCollaborationStore
 
 
 def _db() -> Session:
@@ -33,8 +33,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMResearchCollabEngine:
-    return ORMResearchCollabEngine(db=_db())
+def _engine() -> ORMCollaborationStore:
+    return ORMCollaborationStore(db=_db())
 
 
 class TestORMResearchCollab:

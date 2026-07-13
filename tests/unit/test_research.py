@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.research.engine import ResearchEngine
+from fluctara.research.suite import ResearchSuite
 
 
 def _setup():
-    eng = ResearchEngine()
+    eng = ResearchSuite()
     inst = eng.register_institution("MIT", "US", irb_name="MIT IRB")
     researcher = eng.register_researcher(
         "Dr. Smith",
@@ -23,14 +23,14 @@ def _setup():
 
 
 def test_register_institution():
-    eng = ResearchEngine()
+    eng = ResearchSuite()
     inst = eng.register_institution("Stanford", "US")
     assert inst.institution_id
     assert inst.name == "Stanford"
 
 
 def test_list_institutions():
-    eng = ResearchEngine()
+    eng = ResearchSuite()
     eng.register_institution("A", "US")
     eng.register_institution("B", "UK")
     assert len(eng.list_institutions()) == 2
@@ -144,7 +144,7 @@ def test_create_and_list_publications():
 
 
 def test_list_templates():
-    eng = ResearchEngine()
+    eng = ResearchSuite()
     templates = eng.list_templates()
     assert len(templates) == 3
     result = eng.get_template("tpl-focus-rct")
