@@ -126,6 +126,9 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     dev_mode = os.environ.get("FLUCTARA_DEV_MODE", "") == "1"
     auth_rate_limit_default = 1000 if dev_mode else 10
     auth_rate_window_default = 300
+    # Review helpful-vote throttle: generous enough for any legitimate reader
+    # (30 votes/min/IP), tight enough to make bulk vote-stuffing impractical.
+    vote_rate_limit_default = 1000 if dev_mode else 30
 
     # Middleware stack (outermost first — Starlette processes bottom-to-top)
     app.add_middleware(FrontendCompatMiddleware)  # URL rewriting (innermost)
@@ -153,6 +156,19 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         requests_per_window=30,
         window_seconds=60,
         path_prefix="/api/v1/audio",
+        trusted_proxies=cfg.trusted_proxies,
+    )
+    # Helpful-vote endpoints are the review vote-stuffing surface. The native
+    # route additionally dedups per user in the domain (one vote per user per
+    # review); the /api/v3 compat shim is contract-locked (SHAPE-only mirror of
+    # the standalone, no abuse detection in-module), so its only abuse control
+    # is this transport-level per-IP throttle. One instance covers both
+    # prefixes, so they share a single per-IP budget (one abuse surface).
+    app.add_middleware(
+        RateLimiterMiddleware,
+        requests_per_window=_int_env("FLUCTARA_VOTE_RATE_LIMIT_REQUESTS", vote_rate_limit_default),
+        window_seconds=_int_env("FLUCTARA_VOTE_RATE_LIMIT_WINDOW_SECONDS", 60),
+        path_prefix=("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews"),
         trusted_proxies=cfg.trusted_proxies,
     )
     app.add_middleware(

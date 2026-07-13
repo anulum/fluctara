@@ -104,6 +104,25 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
     assert auth_limiter.kwargs["requests_per_window"] == 1000
 
 
+def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
+    """The helpful-vote throttle covers both route families and relaxes in dev."""
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+    from fluctara.server import create_app
+
+    monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
+    monkeypatch.delenv("FLUCTARA_VOTE_RATE_LIMIT_REQUESTS", raising=False)
+    app = create_app()
+
+    vote_limiter = next(
+        middleware
+        for middleware in app.user_middleware
+        if middleware.cls is RateLimiterMiddleware
+        and middleware.kwargs.get("path_prefix")
+        == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
+    )
+    assert vote_limiter.kwargs["requests_per_window"] == 1000
+
+
 def test_server_import_does_not_load_route_modules() -> None:
     """Subprocess isolation: importing server.py must not pull in route modules."""
     script = (

@@ -12,8 +12,10 @@ publishing with slug deduplication and the missing-developer guard, version
 addition with its not-found guard, search by query, category and pricing,
 featured and trending listings, install/uninstall with the not-found,
 idempotent and not-installed paths, reviews with rating clamping and the
-not-found guard, helpful votes, the rating-recalc guard, collections, and
-developer revenue stats with its unknown-developer guard.
+not-found guard, helpful votes (per-voter dedup, idempotent repeats, the
+not-found tri-state, and the no-voter-leak guarantee), the rating-recalc
+guard, collections, and developer revenue stats with its unknown-developer
+guard.
 """
 
 from __future__ import annotations
@@ -168,13 +170,32 @@ def test_list_reviews():
     assert len(reviews) == 2
 
 
-def test_vote_helpful():
+def test_vote_helpful_dedups_per_voter():
     eng = MarketplaceEngine()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     review = eng.add_review(plugin.plugin_id, "u2", 5)
-    assert eng.vote_helpful(review.review_id) is True
-    assert eng.vote_helpful("nonexistent") is False
+    # First vote counts; the same voter's repeat is idempotent (False, no bump).
+    assert eng.vote_helpful(review.review_id, "u3") is True
+    assert eng.vote_helpful(review.review_id, "u3") is False
+    assert review.helpful_votes == 1
+    # A different voter still counts; an unknown review is None (not-found).
+    assert eng.vote_helpful(review.review_id, "u4") is True
+    assert review.helpful_votes == 2
+    assert eng.vote_helpful("nonexistent", "u3") is None
+
+
+def test_vote_helpful_voters_never_leak_into_review_payloads():
+    eng = MarketplaceEngine()
+    dev = eng.register_developer("u1", "Dev")
+    plugin = eng.publish_plugin(dev.developer_id, "P", "d")
+    review = eng.add_review(plugin.plugin_id, "u2", 5)
+    eng.vote_helpful(review.review_id, "voter-secret")
+    (listed,) = eng.list_reviews(plugin.plugin_id)
+    # The voter registry lives outside the dataclass — asdict() payloads carry
+    # only the count, never who voted.
+    assert listed["helpful_votes"] == 1
+    assert "voter-secret" not in repr(listed)
 
 
 def test_create_collection():

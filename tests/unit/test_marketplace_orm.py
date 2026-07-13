@@ -10,7 +10,9 @@
 Covers developer registration with revenue stats, plugin publishing,
 versioning, slug lookup and search across query/category/pricing filters,
 featured and trending listings, install/uninstall with user-install
-listings, reviews with helpful votes, collections, and the not-found returns
+listings, reviews with helpful votes (per-voter dedup via the review_vote
+claim entity, idempotent repeats, no voter leak), collections, and the
+not-found returns
 across every developer- and plugin-bound operation. Each test runs against a
 fresh in-memory SQLite database via the PersistentEngineMixin.
 """
@@ -124,8 +126,37 @@ class TestORMMarketplaceInstalls:
         review = eng.add_review(pid, "u2", 5, title="Great")
         assert review["rating"] == 5
         assert len(eng.list_reviews(pid)) == 1
-        assert eng.vote_helpful(review["review_id"]) is True
-        assert eng.vote_helpful("bad") is False
+        assert eng.vote_helpful(review["review_id"], "u3") is True
+        assert eng.vote_helpful("bad", "u3") is None
+
+    def test_vote_helpful_dedups_per_voter(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        p = eng.publish_plugin(d["developer_id"], "Tool", "D")
+        rid = eng.add_review(p["plugin_id"], "u2", 4)["review_id"]
+        # First vote counts; the same voter's repeat is idempotent (False, no bump).
+        assert eng.vote_helpful(rid, "u3") is True
+        assert eng.vote_helpful(rid, "u3") is False
+        assert eng._load("review", rid)["helpful_votes"] == 1
+        # A different voter still counts — dedup is per (review, voter).
+        assert eng.vote_helpful(rid, "u4") is True
+        assert eng._load("review", rid)["helpful_votes"] == 2
+
+    def test_vote_helpful_claim_entity_and_no_voter_leak(self):
+        eng = _engine()
+        d = eng.register_developer("u1", "Dev")
+        p = eng.publish_plugin(d["developer_id"], "Tool", "D")
+        rid = eng.add_review(p["plugin_id"], "u2", 4)["review_id"]
+        eng.vote_helpful(rid, "voter-secret")
+        # The claim is its own entity keyed {review_id}:{voter_id}...
+        claim = eng._load("review_vote", f"{rid}:voter-secret")
+        assert claim["review_id"] == rid
+        assert claim["voter_id"] == "voter-secret"
+        assert claim["voted_at"] and claim["nonce"]
+        # ...and voter identities never surface in review payloads.
+        (listed,) = eng.list_reviews(p["plugin_id"])
+        assert listed["helpful_votes"] == 1
+        assert "voter-secret" not in repr(listed)
 
 
 class TestORMMarketplaceCollections:

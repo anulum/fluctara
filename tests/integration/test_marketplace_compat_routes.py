@@ -597,6 +597,12 @@ class TestReviews:
         r = client.post(f"/api/v3/marketplace/reviews/{rid}/helpful")
         assert r.status_code == 200
         assert mp_module._reviews[rid]["helpful_count"] == 1
+        # Contract-locked standalone mirror: a repeat by the SAME caller keeps
+        # incrementing (no per-user dedup here, unlike the native v1 route).
+        # Abuse control for this surface is the transport-level per-IP rate
+        # limit wired in server.py — do not "fix" the shim's semantics.
+        assert client.post(f"/api/v3/marketplace/reviews/{rid}/helpful").status_code == 200
+        assert mp_module._reviews[rid]["helpful_count"] == 2
 
     def test_mark_helpful_not_found(self, client: TestClient) -> None:
         r = client.post("/api/v3/marketplace/reviews/nope/helpful")

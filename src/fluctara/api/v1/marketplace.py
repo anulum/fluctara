@@ -267,10 +267,23 @@ def list_reviews(
 
 
 @router.post("/reviews/{review_id}/helpful")
-def vote_helpful(review_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
-    if not eng.vote_helpful(review_id):
+def vote_helpful(
+    review_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMMarketplaceEngine = Depends(_engine),
+) -> Any:
+    """Mark a review helpful — one vote per user per review.
+
+    The voter is bound from the caller's token, so a single account cannot
+    inflate the counter: a repeat vote returns ``{"voted": false}`` with the
+    count unchanged (idempotent, not an error). A per-IP rate limit on the
+    ``/reviews/`` prefix (see server.py) additionally throttles bulk voting
+    across many accounts. Voter identities are never exposed in responses.
+    """
+    voted = eng.vote_helpful(review_id, user_id)
+    if voted is None:
         raise HTTPException(404, "Review not found")
-    return {"voted": True}
+    return {"voted": voted}
 
 
 @router.post("/collections")

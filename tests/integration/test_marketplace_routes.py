@@ -281,6 +281,27 @@ class TestReviews:
         assert listed[0]["helpful_votes"] == 1
         assert alice.post("/api/v1/marketplace/reviews/nope/helpful").status_code == 404
 
+    def test_helpful_vote_dedups_per_caller_token(self, app: FastAPI) -> None:
+        """One vote per user per review — the voter is the token, not the body."""
+        alice = _client(app, "alice-mkt")
+        dev = _developer(alice)
+        pid = _plugin(alice, dev)["plugin_id"]
+        rid = alice.post(f"/api/v1/marketplace/plugins/{pid}/reviews", json={"rating": 4}).json()[
+            "review_id"
+        ]
+        assert alice.post(f"/api/v1/marketplace/reviews/{rid}/helpful").json() == {"voted": True}
+        # Alice's repeat is idempotent: 200 with voted=false, count unchanged.
+        repeat = alice.post(f"/api/v1/marketplace/reviews/{rid}/helpful")
+        assert repeat.status_code == 200
+        assert repeat.json() == {"voted": False}
+        # A second account still counts — and the listing never names the
+        # voter (bob appears nowhere; alice appears only as the review author).
+        bob = _client(app, "bob-mkt")
+        assert bob.post(f"/api/v1/marketplace/reviews/{rid}/helpful").json() == {"voted": True}
+        (listed,) = alice.get(f"/api/v1/marketplace/plugins/{pid}/reviews").json()["reviews"]
+        assert listed["helpful_votes"] == 2
+        assert "bob-mkt" not in repr(listed)
+
 
 class TestCollections:
     def test_collection_binds_curator_and_round_trips(self, app: FastAPI) -> None:

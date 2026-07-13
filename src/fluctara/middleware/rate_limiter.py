@@ -18,7 +18,13 @@ from starlette.responses import JSONResponse, Response
 
 
 class RateLimiterMiddleware(BaseHTTPMiddleware):
-    """Sliding-window rate limiter. Tracks per-IP request timestamps in memory."""
+    """Sliding-window rate limiter. Tracks per-IP request timestamps in memory.
+
+    ``path_prefix`` may be a single prefix or a tuple of prefixes; a tuple
+    shares ONE per-IP budget across all its prefixes (one instance = one
+    bucket map), which is the intent when several route families form a
+    single abuse surface (e.g. the native and compat helpful-vote routes).
+    """
 
     def __init__(
         self,
@@ -26,7 +32,7 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
         *,
         requests_per_window: int = 120,
         window_seconds: int = 60,
-        path_prefix: str | None = None,
+        path_prefix: str | tuple[str, ...] | None = None,
         trusted_proxies: frozenset[str] | None = None,
     ) -> None:
         super().__init__(app)

@@ -137,6 +137,9 @@ class MarketplaceEngine:
         self._slug_index: dict[str, str] = {}
         self._installs: dict[str, list[PluginInstall]] = {}
         self._reviews: dict[str, list[PluginReview]] = {}
+        # Voter identities are kept OUTSIDE the PluginReview dataclass so that
+        # asdict()-based review payloads can never leak who voted.
+        self._helpful_voters: dict[str, set[str]] = {}
         self._collections: dict[str, Collection] = {}
 
     # --- Developers ---
@@ -328,13 +331,23 @@ class MarketplaceEngine:
         revs = self._reviews.get(plugin_id, [])
         return [asdict(r) for r in sorted(revs, key=lambda r: r.created_at, reverse=True)[:limit]]
 
-    def vote_helpful(self, review_id: str) -> bool:
+    def vote_helpful(self, review_id: str, voter_id: str) -> bool | None:
+        """Count one helpful vote per voter per review (vote-stuffing guard).
+
+        Returns ``True`` when the vote was counted, ``False`` when this voter
+        already voted on the review (the count is unchanged — repeat votes are
+        idempotent, not an error), and ``None`` when the review does not exist.
+        """
         for revs in self._reviews.values():
             for r in revs:
                 if r.review_id == review_id:
+                    voters = self._helpful_voters.setdefault(review_id, set())
+                    if voter_id in voters:
+                        return False
+                    voters.add(voter_id)
                     r.helpful_votes += 1
                     return True
-        return False
+        return None
 
     def _recalc_rating(self, plugin_id: str) -> None:
         revs = self._reviews.get(plugin_id, [])

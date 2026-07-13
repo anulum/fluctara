@@ -16,7 +16,7 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 
 def _make_app(
     max_requests: int = 5,
-    prefix: str | None = None,
+    prefix: str | tuple[str, ...] | None = None,
     trusted_proxies: frozenset[str] | None = None,
 ) -> FastAPI:
     app = FastAPI()
@@ -34,6 +34,10 @@ def _make_app(
 
     @app.get("/other")
     async def other_route():
+        return {"ok": True}
+
+    @app.get("/free")
+    async def free_route():
         return {"ok": True}
 
     return app
@@ -81,6 +85,19 @@ def test_prefix_filter_only_matches():
     # /other should still work
     resp = client.get("/other")
     assert resp.status_code == 200
+
+
+def test_tuple_prefix_shares_one_budget_across_prefixes():
+    """A tuple prefix limits every listed family from ONE shared per-IP budget."""
+    client = TestClient(_make_app(max_requests=2, prefix=("/test", "/other")))
+    # One hit on each family exhausts the shared budget of 2...
+    assert client.get("/test").status_code == 200
+    assert client.get("/other").status_code == 200
+    # ...so the third hit is blocked on EITHER family.
+    assert client.get("/test").status_code == 429
+    assert client.get("/other").status_code == 429
+    # A path outside every listed prefix is never throttled.
+    assert client.get("/free").status_code == 200
 
 
 def test_ignores_xff_from_untrusted_client():

@@ -211,12 +211,40 @@ class ORMMarketplaceEngine(PersistentEngineMixin):
         all_r = self._list_entities("review", limit=500)
         return [r for r in all_r if r.get("plugin_id") == plugin_id][:limit]
 
-    def vote_helpful(self, review_id: str) -> bool:
-        r = self._load("review", review_id)
-        if not r:
+    def vote_helpful(self, review_id: str, voter_id: str) -> bool | None:
+        """Count one helpful vote per voter per review (vote-stuffing guard).
+
+        The vote claim is a separate ``review_vote`` entity keyed by
+        ``{review_id}:{voter_id}`` so voter identities never appear in review
+        payloads, and inserted via the get-or-create ``_store_if_absent`` — a
+        fresh nonce distinguishes "this call inserted the claim" from "another
+        vote already held it", so two concurrent repeats cannot both count.
+        The counter itself increments under ``_mutate`` (per-key serialised),
+        so concurrent votes by different users all survive.
+
+        Returns ``True`` when the vote was counted, ``False`` when this voter
+        already voted (count unchanged — repeats are idempotent, not an
+        error), and ``None`` when the review does not exist.
+        """
+        if self._load("review", review_id) is None:
+            return None
+        nonce = uuid.uuid4().hex
+        claim = {
+            "review_id": review_id,
+            "voter_id": voter_id,
+            "voted_at": datetime.now(UTC).isoformat(),
+            "nonce": nonce,
+        }
+        stored = self._store_if_absent(
+            "review_vote", f"{review_id}:{voter_id}", claim, user_id=voter_id
+        )
+        if stored.get("nonce") != nonce:
             return False
-        r["helpful_votes"] = r.get("helpful_votes", 0) + 1
-        self._store("review", review_id, r)
+        self._mutate(
+            "review",
+            review_id,
+            lambda r: {**r, "helpful_votes": r.get("helpful_votes", 0) + 1},
+        )
         return True
 
     # --- Collections ---

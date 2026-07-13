@@ -18,7 +18,12 @@ versions/suspend), installs (install/uninstall/list per user), reviews
   process. State lives in module-level dicts guarded by
   `threading.RLock` and resets on restart.
 - Reviews use a one-per-user-per-plugin guard but otherwise have NO
-  moderation, NO abuse detection, NO sentiment scoring.
+  moderation, NO abuse detection, NO sentiment scoring. In particular
+  `mark_helpful` mirrors the standalone exactly — repeat votes by the
+  same caller keep incrementing (contract-locked; do NOT "fix" it
+  here). The server throttles this surface at transport level instead:
+  a per-IP rate limit over `/api/v3/marketplace/reviews/`, sharing one
+  budget with the native v1 vote route (see server.py).
 - Plugin versions are stored as a list with a current_version
   pointer; there is NO real semver enforcement, NO upgrade migration,
   NO downgrade safety check.
