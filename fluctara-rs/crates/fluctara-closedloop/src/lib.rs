@@ -13,7 +13,7 @@ pub mod mapper;
 pub mod pid;
 pub mod state;
 
-pub use adaptation::{AdaptationEngine, AdaptationRule, Condition, RuleOutcome};
+pub use adaptation::{AdaptationRule, AdaptationRuleEvaluator, Condition, RuleOutcome};
 pub use mapper::{AudioParams, BiometricSnapshot, BiometricToAudioMapper};
 pub use pid::PidController;
 pub use state::{SessionState, SessionStateMachine};

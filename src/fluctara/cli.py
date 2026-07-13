@@ -392,13 +392,13 @@ def _generate(args: argparse.Namespace) -> int:
 def _calibrate(args: argparse.Namespace) -> int:
     import numpy as np
 
-    from fluctara.biometrics.engine import BiometricsEngine
+    from fluctara.biometrics.processing import BiometricsAnalyzer
 
     duration = args.duration
     sample_rate = args.sample_rate
     n_samples = int(duration * sample_rate)
 
-    engine = BiometricsEngine(eeg_sample_rate=sample_rate)
+    engine = BiometricsAnalyzer(eeg_sample_rate=sample_rate)
 
     rng = np.random.default_rng(seed=0)
     window = int(sample_rate)

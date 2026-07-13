@@ -43,9 +43,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.biometrics.engine import BiometricsEngine
+        from fluctara.biometrics.processing import BiometricsAnalyzer
 
-        kwargs["bio"] = BiometricsEngine()
+        kwargs["bio"] = BiometricsAnalyzer()
     except Exception:
         pass
 

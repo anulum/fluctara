@@ -274,7 +274,7 @@ class TestVibranaEntrainmentFeedback:
         assert "Maintain" in r.json()["recommendation"]
 
 
-class TestVibranaEntrainmentEngineCache:
+class TestVibranaProtocolRunnerCache:
     """Cover both branches of the lazy engine helper."""
 
     def test_get_engine_creates_then_caches(self) -> None:

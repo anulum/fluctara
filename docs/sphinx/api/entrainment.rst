@@ -4,7 +4,7 @@ Entrainment Sessions
 **Module:** ``src/fluctara/api/v1/entrainment.py``
 **Prefix:** ``/api/v1/entrainment``
 
-The entrainment API drives the Rust-backed ``EntrainmentEngine`` which
+The entrainment API drives the Rust-backed ``ProtocolRunner`` which
 manages multi-phase brainwave entrainment sessions. Each session follows
 a protocol — a sequence of frequency targets with phase transitions,
 ramp curves, and timing. The engine tracks session state (idle, running,

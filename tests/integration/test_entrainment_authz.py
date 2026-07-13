@@ -162,7 +162,7 @@ class TestEngineUnavailable:
         # RuntimeError to None and /start reports 503 for the authenticated
         # caller (still owner-scoped — the failure is not another user's).
         monkeypatch.setattr(
-            "fluctara.entrainment.engine.EntrainmentEngine",
+            "fluctara.entrainment.runner.ProtocolRunner",
             MagicMock(side_effect=RuntimeError("no rust")),
         )
         r = app_client.post(

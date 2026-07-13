@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.entrainment.engine import EntrainmentEngine
+from fluctara.entrainment.runner import ProtocolRunner
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -22,7 +22,7 @@ async def entrainment_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    engine: EntrainmentEngine | None = None
+    engine: ProtocolRunner | None = None
 
     try:
         while True:
@@ -31,7 +31,7 @@ async def entrainment_stream(ws: WebSocket) -> None:
 
             if action == "start":
                 protocol_id = msg.get("protocol_id", "instant_calm")
-                engine = EntrainmentEngine(protocol_id)
+                engine = ProtocolRunner(protocol_id)
                 engine.start()
                 snap = engine.snapshot()
                 await ws.send_json(

@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.entrainment.engine import _HAS_RUST
+from fluctara.entrainment.runner import _HAS_RUST
 
 pytestmark = pytest.mark.skipif(not _HAS_RUST, reason="Rust engine not built")
 
 
 def _make():
-    from fluctara.entrainment.engine import EntrainmentEngine
+    from fluctara.entrainment.runner import ProtocolRunner
 
-    return EntrainmentEngine("instant_calm")
+    return ProtocolRunner("instant_calm")
 
 
 def test_initial_state_idle():
@@ -124,7 +124,7 @@ def test_transition_interpolation():
 
 
 def test_list_protocols():
-    from fluctara.entrainment.engine import list_protocols
+    from fluctara.entrainment.runner import list_protocols
 
     protos = list_protocols()
     assert len(protos) == 6
@@ -135,7 +135,7 @@ def test_list_protocols():
 
 
 def test_brainwave_bands():
-    from fluctara.entrainment.engine import brainwave_bands
+    from fluctara.entrainment.runner import brainwave_bands
 
     bands = brainwave_bands()
     assert len(bands) == 6
@@ -147,7 +147,7 @@ def test_brainwave_bands():
 
 
 def test_classify_frequency():
-    from fluctara.entrainment.engine import classify_frequency
+    from fluctara.entrainment.runner import classify_frequency
 
     assert classify_frequency(2.0) == "delta"
     assert classify_frequency(6.0) == "theta"
@@ -160,10 +160,10 @@ def test_classify_frequency():
 
 
 def test_all_protocols_runnable():
-    from fluctara.entrainment.engine import EntrainmentEngine, list_protocols
+    from fluctara.entrainment.runner import ProtocolRunner, list_protocols
 
     for proto in list_protocols():
-        eng = EntrainmentEngine(proto["id"])
+        eng = ProtocolRunner(proto["id"])
         eng.start()
         eng.tick(1.0)
         assert eng.state == "running"

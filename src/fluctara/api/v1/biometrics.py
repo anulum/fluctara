@@ -24,9 +24,9 @@ def _lazy_bio() -> Any:
     global _bio_engine
     if _bio_engine is None:
         try:
-            from fluctara.biometrics.engine import BiometricsEngine
+            from fluctara.biometrics.processing import BiometricsAnalyzer
 
-            _bio_engine = BiometricsEngine()
+            _bio_engine = BiometricsAnalyzer()
         except RuntimeError:
             return None
     return _bio_engine
@@ -36,9 +36,9 @@ def _lazy_loop() -> Any:
     global _loop_engine
     if _loop_engine is None:
         try:
-            from fluctara.biometrics.engine import ClosedLoopEngine
+            from fluctara.biometrics.processing import ClosedLoopController
 
-            _loop_engine = ClosedLoopEngine()
+            _loop_engine = ClosedLoopController()
         except RuntimeError:
             return None
     return _loop_engine

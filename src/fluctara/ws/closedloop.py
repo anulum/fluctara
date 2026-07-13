@@ -37,11 +37,14 @@ async def closedloop_stream(ws: WebSocket) -> None:
 
             if action == "start":
                 try:
-                    from fluctara.biometrics.engine import BiometricsEngine, ClosedLoopEngine
+                    from fluctara.biometrics.processing import (
+                        BiometricsAnalyzer,
+                        ClosedLoopController,
+                    )
 
                     # Configure both the adaptation engine and the biometrics
                     # engine so ingested HRV (and EEG) actually drive the rules.
-                    coord.configure(loop_engine=ClosedLoopEngine(), bio=BiometricsEngine())
+                    coord.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
                 except RuntimeError:
                     await ws.send_json({"type": "error", "msg": "Rust engine not available"})
                     continue

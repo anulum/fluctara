@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.biometrics.engine import (
+from fluctara.biometrics.processing import (
     _HAS_RUST,
-    BiometricsEngine,
-    ClosedLoopEngine,
+    BiometricsAnalyzer,
+    ClosedLoopController,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -29,37 +29,37 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-class TestBiometricsEngineRequiresRust:
-    """``BiometricsEngine`` construction and static methods raise without Rust."""
+class TestBiometricsAnalyzerRequiresRust:
+    """``BiometricsAnalyzer`` construction and static methods raise without Rust."""
 
     def test_engine_construction_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            BiometricsEngine()
+            BiometricsAnalyzer()
 
     def test_coherence_index_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            BiometricsEngine.coherence_index([1.0], [1.0])
+            BiometricsAnalyzer.coherence_index([1.0], [1.0])
 
     def test_pearson_correlation_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            BiometricsEngine.pearson_correlation([1.0], [1.0])
+            BiometricsAnalyzer.pearson_correlation([1.0], [1.0])
 
     def test_phi_approximation_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            BiometricsEngine.phi_approximation([[1.0]])
+            BiometricsAnalyzer.phi_approximation([[1.0]])
 
     def test_biquad_filter_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            BiometricsEngine.biquad_filter("lowpass", 44100.0, 1000.0)
+            BiometricsAnalyzer.biquad_filter("lowpass", 44100.0, 1000.0)
 
 
-class TestClosedLoopEngineRequiresRust:
-    """``ClosedLoopEngine`` construction and static methods raise without Rust."""
+class TestClosedLoopControllerRequiresRust:
+    """``ClosedLoopController`` construction and static methods raise without Rust."""
 
     def test_engine_construction_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            ClosedLoopEngine()
+            ClosedLoopController()
 
     def test_pid_controller_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            ClosedLoopEngine.pid_controller(1.0, 0.1, 0.01)
+            ClosedLoopController.pid_controller(1.0, 0.1, 0.01)

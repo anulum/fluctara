@@ -1561,13 +1561,13 @@ impl PyBiquadFilter {
     }
 }
 
-// ─── Signal: PyCoherenceEngine ──────────────────────────────────────
+// ─── Signal: PyCoherenceAnalyzer ──────────────────────────────────────
 
-#[pyclass(name = "RustCoherenceEngine")]
-struct PyCoherenceEngineSignal;
+#[pyclass(name = "RustCoherenceAnalyzer")]
+struct PyCoherenceAnalyzerSignal;
 
 #[pymethods]
-impl PyCoherenceEngineSignal {
+impl PyCoherenceAnalyzerSignal {
     #[new]
     fn new() -> Self {
         Self
@@ -1575,12 +1575,12 @@ impl PyCoherenceEngineSignal {
 
     #[staticmethod]
     fn coherence_index(hrv: Vec<f64>, eeg: Vec<f64>) -> f64 {
-        fluctara_signal::CoherenceEngine::coherence_index(&hrv, &eeg)
+        fluctara_signal::CoherenceAnalyzer::coherence_index(&hrv, &eeg)
     }
 
     #[staticmethod]
     fn phi_approximation(channels: Vec<Vec<f64>>) -> f64 {
-        fluctara_signal::CoherenceEngine::phi_approximation(&channels)
+        fluctara_signal::CoherenceAnalyzer::phi_approximation(&channels)
     }
 
     #[staticmethod]
@@ -1678,19 +1678,19 @@ impl PySessionStateMachine {
     }
 }
 
-// ─── Closedloop: PyAdaptationEngine ─────────────────────────────────
+// ─── Closedloop: PyAdaptationRuleEvaluator ─────────────────────────────────
 
-#[pyclass(name = "RustAdaptationEngine")]
-struct PyAdaptationEngine {
-    inner: fluctara_closedloop::AdaptationEngine,
+#[pyclass(name = "RustAdaptationRuleEvaluator")]
+struct PyAdaptationRuleEvaluator {
+    inner: fluctara_closedloop::AdaptationRuleEvaluator,
 }
 
 #[pymethods]
-impl PyAdaptationEngine {
+impl PyAdaptationRuleEvaluator {
     #[new]
     fn new() -> Self {
         Self {
-            inner: fluctara_closedloop::AdaptationEngine::default_rules(),
+            inner: fluctara_closedloop::AdaptationRuleEvaluator::default_rules(),
         }
     }
 
@@ -3005,11 +3005,11 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyHRVAnalyzer>()?;
     m.add_class::<PyEEGProcessor>()?;
     m.add_class::<PyBiquadFilter>()?;
-    m.add_class::<PyCoherenceEngineSignal>()?;
+    m.add_class::<PyCoherenceAnalyzerSignal>()?;
     // Closed-loop feedback
     m.add_class::<PyPidController>()?;
     m.add_class::<PySessionStateMachine>()?;
-    m.add_class::<PyAdaptationEngine>()?;
+    m.add_class::<PyAdaptationRuleEvaluator>()?;
     // Entrainment protocol engine
     m.add_class::<PyProtocolRunner>()?;
     m.add_function(wrap_pyfunction!(py_list_protocols, m)?)?;

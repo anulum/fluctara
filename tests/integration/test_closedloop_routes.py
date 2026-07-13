@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.biometrics.engine import _HAS_RUST
+from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import set_coordinator
 from fluctara.platform.auth import create_token
@@ -56,7 +56,7 @@ def test_post_start_returns_503_without_rust(monkeypatch):
     # A no-Rust deployment: the biometrics engines /start wires into the
     # coordinator cannot construct, so the route surfaces the real 503 its
     # own ``except RuntimeError`` guard raises rather than crashing.
-    monkeypatch.setattr("fluctara.biometrics.engine._HAS_RUST", False)
+    monkeypatch.setattr("fluctara.biometrics.processing._HAS_RUST", False)
     client = _fresh_client()
     r = client.post("/api/v1/closedloop/start")
     assert r.status_code == 503

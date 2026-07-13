@@ -7,12 +7,12 @@
 # Fluctara — Init
 """Biometric signal processing + closed-loop feedback."""
 
-from fluctara.biometrics.engine import (
-    BiometricsEngine,
-    ClosedLoopEngine,
+from fluctara.biometrics.processing import (
+    BiometricsAnalyzer,
+    ClosedLoopController,
 )
 
 __all__ = [
-    "BiometricsEngine",
-    "ClosedLoopEngine",
+    "BiometricsAnalyzer",
+    "ClosedLoopController",
 ]

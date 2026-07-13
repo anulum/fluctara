@@ -86,7 +86,7 @@ def _lazy_client():
 # provider function rather than a class constructor.
 _WIRED_SUBSYSTEMS = [
     ("fluctara.evs.engine", "EVSEngine"),
-    ("fluctara.biometrics.engine", "BiometricsEngine"),
+    ("fluctara.biometrics.processing", "BiometricsAnalyzer"),
     ("fluctara.closedloop.provider", "get_coordinator"),
     ("fluctara.intelligence.recommender", "ProtocolRecommender"),
     ("fluctara.devices.orchestrator", "DeviceOrchestrator"),

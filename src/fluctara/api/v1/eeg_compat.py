@@ -24,7 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from fluctara.biometrics.engine import BiometricsEngine
+from fluctara.biometrics.processing import BiometricsAnalyzer
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
 
 try:
@@ -117,7 +117,7 @@ class EEGCompatibilityService:
         self._active_session: EEGSessionRecord | None = None
         self._last_summary: dict[str, Any] | None = None
         try:
-            self._engine: BiometricsEngine | None = BiometricsEngine()
+            self._engine: BiometricsAnalyzer | None = BiometricsAnalyzer()
         except RuntimeError:
             self._engine = None
 

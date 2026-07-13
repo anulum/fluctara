@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Entrainment Engine Requires Rust
-"""Fallback-contract tests: without the Rust engine every ``EntrainmentEngine``
+"""Fallback-contract tests: without the Rust engine every ``ProtocolRunner``
 construction path raises ``RuntimeError`` via ``_require_rust``.
 
 These run only when the Rust extension is absent; in a Rust-enabled build the
@@ -19,24 +19,24 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.entrainment.engine import _HAS_RUST, EntrainmentEngine, _require_rust
+from fluctara.entrainment.runner import _HAS_RUST, ProtocolRunner, _require_rust
 
 pytestmark = pytest.mark.skipif(
     _HAS_RUST, reason="Rust engine built — raise paths only run without Rust"
 )
 
 
-class TestEntrainmentEngineRequiresRust:
+class TestProtocolRunnerRequiresRust:
     """The internal guard and every constructor path raise without Rust."""
 
     def test_require_rust_raises_with_named_message(self):
-        with pytest.raises(RuntimeError, match="EntrainmentEngine requires the Rust engine"):
-            _require_rust("EntrainmentEngine")
+        with pytest.raises(RuntimeError, match="ProtocolRunner requires the Rust engine"):
+            _require_rust("ProtocolRunner")
 
     def test_engine_construction_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            EntrainmentEngine()
+            ProtocolRunner()
 
     def test_engine_construction_with_explicit_protocol_raises(self):
         with pytest.raises(RuntimeError, match="requires the Rust engine"):
-            EntrainmentEngine("instant_calm")
+            ProtocolRunner("instant_calm")

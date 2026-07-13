@@ -41,7 +41,7 @@ def _get_or_create_engine(user_id: str, session_id: str, protocol_id: str = "ins
     """Return the caller's engine for ``session_id``, creating it if absent.
 
     A cached engine is reused only when its ``protocol_id`` matches the request;
-    otherwise a fresh :class:`EntrainmentEngine` is built for the requested
+    otherwise a fresh :class:`ProtocolRunner` is built for the requested
     protocol. Returns ``None`` when the native Rust engine is unavailable so the
     caller can answer ``503`` rather than raise.
     """
@@ -51,9 +51,9 @@ def _get_or_create_engine(user_id: str, session_id: str, protocol_id: str = "ins
         if eng.protocol_id == protocol_id:
             return eng
     try:
-        from fluctara.entrainment.engine import EntrainmentEngine
+        from fluctara.entrainment.runner import ProtocolRunner
 
-        eng = EntrainmentEngine(protocol_id)
+        eng = ProtocolRunner(protocol_id)
         bucket[session_id] = eng
     except RuntimeError:
         return None
@@ -97,7 +97,7 @@ def list_protocols() -> Any:
     unavailable.
     """
     try:
-        from fluctara.entrainment.engine import list_protocols as _lp
+        from fluctara.entrainment.runner import list_protocols as _lp
 
         return {"protocols": _lp()}
     except RuntimeError:
@@ -112,7 +112,7 @@ def brainwave_bands() -> Any:
     unavailable.
     """
     try:
-        from fluctara.entrainment.engine import brainwave_bands as _bb
+        from fluctara.entrainment.runner import brainwave_bands as _bb
 
         return {"bands": _bb()}
     except RuntimeError:
@@ -127,7 +127,7 @@ def classify_frequency(req: ClassifyRequest) -> Any:
     unavailable.
     """
     try:
-        from fluctara.entrainment.engine import classify_frequency as _cf
+        from fluctara.entrainment.runner import classify_frequency as _cf
 
         band = _cf(req.hz)
         return {"hz": req.hz, "band": band}

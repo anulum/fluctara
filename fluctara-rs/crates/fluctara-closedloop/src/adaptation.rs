@@ -66,11 +66,11 @@ pub struct RuleOutcome {
     pub confidence: f64,
 }
 
-pub struct AdaptationEngine {
+pub struct AdaptationRuleEvaluator {
     rules: Vec<AdaptationRule>,
 }
 
-impl AdaptationEngine {
+impl AdaptationRuleEvaluator {
     pub fn new(rules: Vec<AdaptationRule>) -> Self {
         Self { rules }
     }
@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn test_above_condition_triggers() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             0,
             Condition::Above,
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn test_below_condition_triggers() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             0,
             Condition::Below,
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn test_no_trigger_when_not_met() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             0,
             Condition::Above,
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn test_cooldown_prevents_retrigger() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             0,
             Condition::Above,
@@ -225,7 +225,7 @@ mod tests {
 
     #[test]
     fn test_out_of_bounds_metric_skipped() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             5,
             Condition::Above,
@@ -240,13 +240,13 @@ mod tests {
 
     #[test]
     fn test_default_rules_count() {
-        let engine = AdaptationEngine::default_rules();
+        let engine = AdaptationRuleEvaluator::default_rules();
         assert_eq!(engine.rule_count(), 4);
     }
 
     #[test]
     fn test_confidence_increases_with_distance() {
-        let mut engine = AdaptationEngine::new(vec![AdaptationRule::new(
+        let mut engine = AdaptationRuleEvaluator::new(vec![AdaptationRule::new(
             "test",
             0,
             Condition::Above,

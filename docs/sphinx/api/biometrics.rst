@@ -8,7 +8,7 @@ The biometrics API processes real-time physiological signals — HRV from
 R-R interval streams and EEG from raw voltage arrays — and exposes a
 closed-loop adaptation controller that adjusts entrainment parameters
 based on incoming metrics. All signal processing is delegated to the
-Rust ``BiometricsEngine`` and ``ClosedLoopEngine`` via PyO3; endpoints
+Rust ``BiometricsAnalyzer`` and ``ClosedLoopController`` via PyO3; endpoints
 return HTTP 503 when the Rust backend is unavailable.
 
 Endpoints

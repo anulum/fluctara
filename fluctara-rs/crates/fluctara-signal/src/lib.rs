@@ -17,7 +17,7 @@ pub mod filters;
 pub mod hrv;
 pub mod voice_analysis;
 
-pub use coherence::{CoherenceEngine, heart_brain_coherence, phase_locking_value};
+pub use coherence::{CoherenceAnalyzer, heart_brain_coherence, phase_locking_value};
 pub use eeg::{
     ArtifactType, BandPower, BrainwaveBand, EEGProcessor, classify_artifact, permutation_entropy,
 };

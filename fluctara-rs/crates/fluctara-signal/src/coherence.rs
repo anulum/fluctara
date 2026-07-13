@@ -58,9 +58,9 @@ pub fn zscore_normalize(signal: &mut [f64]) -> bool {
     true
 }
 
-pub struct CoherenceEngine;
+pub struct CoherenceAnalyzer;
 
-impl CoherenceEngine {
+impl CoherenceAnalyzer {
     /// Multi-modal coherence index (0-1).
     /// 70% temporal correlation + 30% spectral FFT correlation.
     ///
@@ -269,7 +269,7 @@ mod tests {
         let s: Vec<f64> = (0..128)
             .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0).sin())
             .collect();
-        let c = CoherenceEngine::coherence_index(&s, &s);
+        let c = CoherenceAnalyzer::coherence_index(&s, &s);
         assert!(
             c > 0.9,
             "identical signals should have high coherence, got {c}"
@@ -284,7 +284,7 @@ mod tests {
         let b: Vec<f64> = (0..128)
             .map(|i| (2.0 * PI * 17.0 * i as f64 / 128.0).sin())
             .collect();
-        let c = CoherenceEngine::coherence_index(&a, &b);
+        let c = CoherenceAnalyzer::coherence_index(&a, &b);
         assert!(
             c < 0.5,
             "uncorrelated signals should have low coherence, got {c}"
@@ -299,7 +299,7 @@ mod tests {
         let ch2: Vec<f64> = (0..128)
             .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0 + 0.1).sin())
             .collect();
-        let phi = CoherenceEngine::phi_approximation(&[ch1, ch2]);
+        let phi = CoherenceAnalyzer::phi_approximation(&[ch1, ch2]);
         assert!(phi > 0.0 && phi <= 1.0);
     }
 

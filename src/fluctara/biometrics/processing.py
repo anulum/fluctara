@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Thin Python wrapper around Rust signal processing + closed-loop engines.
+# Fluctara — Biometrics Processing
+"""Biometric signal analysis + closed-loop control (thin Rust wrappers).
 
 All DSP and PID control runs in Rust via PyO3.
 
@@ -19,9 +19,9 @@ from typing import Any
 
 try:
     from fluctara_engine import (
-        RustAdaptationEngine,
+        RustAdaptationRuleEvaluator,
         RustBiquadFilter,
-        RustCoherenceEngine,
+        RustCoherenceAnalyzer,
         RustEEGProcessor,
         RustHRVAnalyzer,
         RustPidController,
@@ -50,7 +50,7 @@ def _require_rust(name: str) -> None:
         )
 
 
-class BiometricsEngine:
+class BiometricsAnalyzer:
     """HRV + EEG + coherence signal processing facade."""
 
     def __init__(
@@ -59,7 +59,7 @@ class BiometricsEngine:
         eeg_sample_rate: float = 256.0,
         eeg_window: int = 256,
     ):
-        _require_rust("BiometricsEngine")
+        _require_rust("BiometricsAnalyzer")
         self._hrv = RustHRVAnalyzer(capacity=hrv_capacity)
         self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=eeg_window)
 
@@ -84,17 +84,17 @@ class BiometricsEngine:
     @staticmethod
     def coherence_index(hrv: list[float], eeg: list[float]) -> float:
         _require_rust("coherence_index")
-        return RustCoherenceEngine.coherence_index(hrv, eeg)  # type: ignore[no-any-return]
+        return RustCoherenceAnalyzer.coherence_index(hrv, eeg)  # type: ignore[no-any-return]
 
     @staticmethod
     def pearson_correlation(x: list[float], y: list[float]) -> float:
         _require_rust("pearson_correlation")
-        return RustCoherenceEngine.pearson_correlation(x, y)  # type: ignore[no-any-return]
+        return RustCoherenceAnalyzer.pearson_correlation(x, y)  # type: ignore[no-any-return]
 
     @staticmethod
     def phi_approximation(channels: list[list[float]]) -> float:
         _require_rust("phi_approximation")
-        return RustCoherenceEngine.phi_approximation(channels)  # type: ignore[no-any-return]
+        return RustCoherenceAnalyzer.phi_approximation(channels)  # type: ignore[no-any-return]
 
     @staticmethod
     def biquad_filter(
@@ -125,7 +125,7 @@ class BiometricsEngine:
         return float(_rust_heart_brain_coherence(hrv, eeg_alpha))
 
 
-class ClosedLoopEngine:
+class ClosedLoopController:
     """Session state machine + PID + adaptation rules."""
 
     def __init__(
@@ -133,9 +133,9 @@ class ClosedLoopEngine:
         calibration_s: float = 30.0,
         cooldown_s: float = 10.0,
     ):
-        _require_rust("ClosedLoopEngine")
+        _require_rust("ClosedLoopController")
         self._state = RustSessionStateMachine(calibration_s=calibration_s, cooldown_s=cooldown_s)
-        self._adaptation = RustAdaptationEngine()
+        self._adaptation = RustAdaptationRuleEvaluator()
 
     @property
     def session_state(self) -> str:

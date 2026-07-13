@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Python wrapper around Rust entrainment protocol engine."""
+# Fluctara — Entrainment Protocol Runner
+"""Entrainment protocol runner — thin wrapper around the Rust ProtocolRunner."""
 
 from __future__ import annotations
 
@@ -32,11 +32,11 @@ def _require_rust(name: str) -> None:
         )
 
 
-class EntrainmentEngine:
+class ProtocolRunner:
     """Protocol runner facade — wraps Rust ProtocolRunner."""
 
     def __init__(self, protocol_id: str = "instant_calm"):
-        _require_rust("EntrainmentEngine")
+        _require_rust("ProtocolRunner")
         self._runner = RustProtocolRunner(protocol_id)
 
     @property

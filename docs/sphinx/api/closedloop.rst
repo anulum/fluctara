@@ -7,7 +7,7 @@ Closed-Loop Coordinator
 
 The closed-loop coordinator orchestrates real-time feedback between
 biometric signal processing and entrainment parameter adaptation. It
-wraps the Rust-backed ``ClosedLoopEngine`` and manages the control
+wraps the Rust-backed ``ClosedLoopController`` and manages the control
 loop lifecycle: start, monitor, and stop. Adaptation events — parameter
 changes triggered by incoming biometrics — are recorded in an event
 history for post-session analysis.
@@ -27,7 +27,7 @@ REST Endpoints
      - ``/start``
      - —
      - Start the closed-loop coordinator. Initializes the Rust
-       ``ClosedLoopEngine`` via PyO3, configures it, and begins the
+       ``ClosedLoopController`` via PyO3, configures it, and begins the
        feedback loop. Returns HTTP 503 if the Rust engine is
        unavailable.
    * - POST

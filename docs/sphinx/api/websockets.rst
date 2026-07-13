@@ -59,7 +59,7 @@ actions.
 --------------
 
 Streams closed-loop adaptation events from the ``ClosedLoopCoordinator``.
-The coordinator manages a ``ClosedLoopEngine`` (Rust-backed) that
+The coordinator manages a ``ClosedLoopController`` (Rust-backed) that
 adjusts entrainment parameters in real time based on biometric feedback.
 
 Actions
@@ -156,7 +156,7 @@ Once a device is connected, the server continuously pushes data frames:
 /ws/entrainment
 ---------------
 
-Streams real-time protocol phase updates from the ``EntrainmentEngine``.
+Streams real-time protocol phase updates from the ``ProtocolRunner``.
 Used to drive the session player UI with live phase transitions,
 progress, and audio parameter snapshots.
 

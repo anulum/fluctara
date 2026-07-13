@@ -189,13 +189,13 @@ def test_all_routes_503_without_rust(client, monkeypatch):
     """Every biometrics route answers 503 when the native engine is unavailable.
 
     Real fault injection, not a mock: flip the real feature flag
-    ``fluctara.biometrics.engine._HAS_RUST`` to False and clear the cached engine
+    ``fluctara.biometrics.processing._HAS_RUST`` to False and clear the cached engine
     singletons so the lazy accessors re-attempt construction, hit the engine's own
     ``RuntimeError`` and return ``None`` — exactly a no-Rust deployment. This drives
     the 503 handler on every route plus the except-return-None arm of both lazies,
     with no fake objects in play.
     """
-    monkeypatch.setattr("fluctara.biometrics.engine._HAS_RUST", False)
+    monkeypatch.setattr("fluctara.biometrics.processing._HAS_RUST", False)
     monkeypatch.setattr("fluctara.api.v1.biometrics._bio_engine", None)
     monkeypatch.setattr("fluctara.api.v1.biometrics._loop_engine", None)
 
