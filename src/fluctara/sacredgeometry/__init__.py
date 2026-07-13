@@ -6,6 +6,6 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.vibrana.engine import VIBRANAEngine
+from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
-__all__ = ["VIBRANAEngine"]
+__all__ = ["SacredGeometryVisualizer"]

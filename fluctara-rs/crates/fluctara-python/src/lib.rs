@@ -2622,7 +2622,7 @@ fn py_lissajous_pattern(freq_x: f64, freq_y: f64, phase: f64, n_points: usize) -
 // ─── Vibrana Sacred Geometry ───────────────────────────────────────
 
 #[pyfunction]
-fn py_vibrana_sync<'py>(
+fn py_visual_sync<'py>(
     py: Python<'py>,
     audio_freq: f64,
     coherence: f64,
@@ -2640,7 +2640,7 @@ fn py_vibrana_sync<'py>(
 
 #[pyfunction]
 fn py_thirteen_fold() -> Vec<(f64, f64)> {
-    fluctara_audio::vibrana::thirteen_fold()
+    fluctara_audio::sacred_geometry::thirteen_fold()
         .iter()
         .map(|p| (p.x, p.y))
         .collect()
@@ -2648,7 +2648,7 @@ fn py_thirteen_fold() -> Vec<(f64, f64)> {
 
 #[pyfunction]
 fn py_flower_of_life() -> Vec<(f64, f64, f64)> {
-    fluctara_audio::vibrana::flower_of_life()
+    fluctara_audio::sacred_geometry::flower_of_life()
         .iter()
         .map(|c| (c.cx, c.cy, c.r))
         .collect()
@@ -2656,7 +2656,7 @@ fn py_flower_of_life() -> Vec<(f64, f64, f64)> {
 
 #[pyfunction]
 fn py_torus(n_major: usize, n_minor: usize) -> Vec<(f64, f64, f64)> {
-    fluctara_audio::vibrana::torus(n_major, n_minor)
+    fluctara_audio::sacred_geometry::torus(n_major, n_minor)
         .iter()
         .map(|p| (p.x, p.y, p.z))
         .collect()
@@ -2664,7 +2664,7 @@ fn py_torus(n_major: usize, n_minor: usize) -> Vec<(f64, f64, f64)> {
 
 #[pyfunction]
 fn py_metatron_cube() -> Vec<(f64, f64)> {
-    fluctara_audio::vibrana::metatron_cube()
+    fluctara_audio::sacred_geometry::metatron_cube()
         .iter()
         .map(|p| (p.x, p.y))
         .collect()
@@ -3063,7 +3063,7 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_faraday_pattern, m)?)?;
     m.add_function(wrap_pyfunction!(py_lissajous_pattern, m)?)?;
     // Vibrana sacred geometry
-    m.add_function(wrap_pyfunction!(py_vibrana_sync, m)?)?;
+    m.add_function(wrap_pyfunction!(py_visual_sync, m)?)?;
     m.add_function(wrap_pyfunction!(py_thirteen_fold, m)?)?;
     m.add_function(wrap_pyfunction!(py_flower_of_life, m)?)?;
     m.add_function(wrap_pyfunction!(py_torus, m)?)?;

@@ -1221,14 +1221,14 @@ class TestRouteCompleteness:
         """Verify orchestrator accepts ALL subsystems including temporal."""
         from fluctara.atlas.engine import BodyAtlasEngine
         from fluctara.lazarus.engine import LazarusEngine
+        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.orchestrator import SessionOrchestrator
         from fluctara.temporal.engine import TemporalEngine
-        from fluctara.vibrana.engine import VIBRANAEngine
 
         orch = SessionOrchestrator()
         orch.configure(
             lazarus=LazarusEngine(),
-            vibrana=VIBRANAEngine(),
+            vibrana=SacredGeometryVisualizer(),
             atlas=BodyAtlasEngine(),
             temporal=TemporalEngine(),
         )
@@ -1274,12 +1274,12 @@ class TestRouteCompleteness:
 
     def test_vibrana_clamps_in_tick(self):
         """Verify Vibrana enforces photosensitivity ceiling during tick."""
+        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.models import SessionState
         from fluctara.sessions.orchestrator import SessionOrchestrator
-        from fluctara.vibrana.engine import VIBRANAEngine
 
         orch = SessionOrchestrator()
-        orch.configure(vibrana=VIBRANAEngine())
+        orch.configure(vibrana=SacredGeometryVisualizer())
 
         import time
 

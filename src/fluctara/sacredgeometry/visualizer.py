@@ -4,11 +4,18 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""VIBRANA sacred geometry engine — patterns, modes, entrainment bridge.
+# Fluctara — Sacred Geometry Visualizer
+"""Sacred geometry visualizer — patterns, modes, entrainment bridge.
 
 Maps entrainment frequency + biometrics → visual geometry parameters
 with photosensitivity safety (15 Hz hard cap on visual frequency).
+
+This subsystem is marketed as **VIBRANA**: the public HTTP surface
+(`/api/v1/vibrana`, `/api/v2/vibrana-entrainment`), the `/ws/vibrana`
+stream and payload keys (e.g. the orchestrator's `vibrana` event key,
+lazarus' `vibrana_strength`) keep that brand as a frozen external
+contract. Internally the code is named by content (P2 rename,
+2026-07-13): package `sacredgeometry`, class `SacredGeometryVisualizer`.
 """
 
 from __future__ import annotations
@@ -24,7 +31,7 @@ try:
     from fluctara_engine import py_metatron_cube as _rust_metatron_cube
     from fluctara_engine import py_thirteen_fold as _rust_thirteen_fold
     from fluctara_engine import py_torus as _rust_torus
-    from fluctara_engine import py_vibrana_sync as _rust_vibrana_sync
+    from fluctara_engine import py_visual_sync as _rust_visual_sync
 
     _HAS_RUST = True
 except ImportError:
@@ -35,7 +42,7 @@ THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13
 MAX_VISUAL_FREQ = 15.0  # Hz — photosensitivity safety ceiling
 
 
-class VIBRANAMode(StrEnum):
+class SacredGeometryMode(StrEnum):
     THEURGIC = "theurgic"
     HEALING = "healing"
     MEDITATION = "meditation"
@@ -53,28 +60,40 @@ class GeometryPattern(StrEnum):
     SRI_YANTRA = "sri_yantra"
 
 
-MODE_FREQUENCIES: dict[VIBRANAMode, dict[str, float]] = {
-    VIBRANAMode.THEURGIC: {"base": 7.83, "harmonic": 14.3},
-    VIBRANAMode.HEALING: {"base": 528.0, "harmonic": 432.0},
-    VIBRANAMode.MEDITATION: {"base": 4.0, "harmonic": 7.83},
-    VIBRANAMode.COSMIC: {"base": 136.1, "harmonic": 272.2},
-    VIBRANAMode.FOCUS: {"base": 14.0, "harmonic": 18.0},
-    VIBRANAMode.CREATIVITY: {"base": 10.0, "harmonic": 12.0},
+MODE_FREQUENCIES: dict[SacredGeometryMode, dict[str, float]] = {
+    SacredGeometryMode.THEURGIC: {"base": 7.83, "harmonic": 14.3},
+    SacredGeometryMode.HEALING: {"base": 528.0, "harmonic": 432.0},
+    SacredGeometryMode.MEDITATION: {"base": 4.0, "harmonic": 7.83},
+    SacredGeometryMode.COSMIC: {"base": 136.1, "harmonic": 272.2},
+    SacredGeometryMode.FOCUS: {"base": 14.0, "harmonic": 18.0},
+    SacredGeometryMode.CREATIVITY: {"base": 10.0, "harmonic": 12.0},
 }
 
-MODE_COLORS: dict[VIBRANAMode, dict[str, str]] = {
-    VIBRANAMode.THEURGIC: {"primary": "#FFD700", "secondary": "#FF6B35", "accent": "#FFFFFF"},
-    VIBRANAMode.HEALING: {"primary": "#00FF88", "secondary": "#00BFFF", "accent": "#88FF00"},
-    VIBRANAMode.MEDITATION: {"primary": "#7B68EE", "secondary": "#9370DB", "accent": "#E6E6FA"},
-    VIBRANAMode.COSMIC: {"primary": "#191970", "secondary": "#4B0082", "accent": "#FFD700"},
-    VIBRANAMode.FOCUS: {"primary": "#FF4500", "secondary": "#FF6347", "accent": "#FFD700"},
-    VIBRANAMode.CREATIVITY: {"primary": "#FF69B4", "secondary": "#DA70D6", "accent": "#FFB6C1"},
+MODE_COLORS: dict[SacredGeometryMode, dict[str, str]] = {
+    SacredGeometryMode.THEURGIC: {
+        "primary": "#FFD700",
+        "secondary": "#FF6B35",
+        "accent": "#FFFFFF",
+    },
+    SacredGeometryMode.HEALING: {"primary": "#00FF88", "secondary": "#00BFFF", "accent": "#88FF00"},
+    SacredGeometryMode.MEDITATION: {
+        "primary": "#7B68EE",
+        "secondary": "#9370DB",
+        "accent": "#E6E6FA",
+    },
+    SacredGeometryMode.COSMIC: {"primary": "#191970", "secondary": "#4B0082", "accent": "#FFD700"},
+    SacredGeometryMode.FOCUS: {"primary": "#FF4500", "secondary": "#FF6347", "accent": "#FFD700"},
+    SacredGeometryMode.CREATIVITY: {
+        "primary": "#FF69B4",
+        "secondary": "#DA70D6",
+        "accent": "#FFB6C1",
+    },
 }
 
 
 @dataclass
-class VIBRANAState:
-    mode: VIBRANAMode = VIBRANAMode.MEDITATION
+class SacredGeometryState:
+    mode: SacredGeometryMode = SacredGeometryMode.MEDITATION
     pattern: GeometryPattern = GeometryPattern.THIRTEEN_FOLD
     coherence: float = 0.0
     field_strength: float = 0.5
@@ -87,24 +106,24 @@ class VIBRANAState:
     session_start: float = 0.0
 
 
-class VIBRANAEngine:
+class SacredGeometryVisualizer:
     def __init__(self) -> None:
-        self._state = VIBRANAState()
+        self._state = SacredGeometryState()
 
     @property
-    def state(self) -> VIBRANAState:
+    def state(self) -> SacredGeometryState:
         return self._state
 
-    def configure(self, mode: str | None = None, pattern: str | None = None) -> VIBRANAState:
+    def configure(self, mode: str | None = None, pattern: str | None = None) -> SacredGeometryState:
         if mode is not None:
-            self._state.mode = VIBRANAMode(mode)
+            self._state.mode = SacredGeometryMode(mode)
             freqs = MODE_FREQUENCIES[self._state.mode]
             self._state.sync_frequency = freqs["base"]
         if pattern is not None:
             self._state.pattern = GeometryPattern(pattern)
         return self._state
 
-    def start_session(self) -> VIBRANAState:
+    def start_session(self) -> SacredGeometryState:
         self._state.is_active = True
         self._state.session_start = time.monotonic()
         return self._state
@@ -124,7 +143,7 @@ class VIBRANAEngine:
     def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
         """Map audio entrainment → visual parameters with safety clamping."""
         if _HAS_RUST:
-            result = _rust_vibrana_sync(audio_freq, coherence)
+            result = _rust_visual_sync(audio_freq, coherence)
             self._state.sync_frequency = result["visual_frequency"]
             self._state.coherence = coherence
             self._state.field_strength = result["field_strength"]
@@ -161,7 +180,11 @@ class VIBRANAEngine:
         base = freqs["base"]
         harmonic = freqs["harmonic"]
 
-        if mode in [VIBRANAMode.THEURGIC, VIBRANAMode.MEDITATION, VIBRANAMode.CREATIVITY]:
+        if mode in [
+            SacredGeometryMode.THEURGIC,
+            SacredGeometryMode.MEDITATION,
+            SacredGeometryMode.CREATIVITY,
+        ]:
             # Use binaural for these
             p = BinauralParams(
                 carrier_hz=base * 20 if base < 20 else base, beat_hz=base if base < 20 else 10.0

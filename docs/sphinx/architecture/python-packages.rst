@@ -79,8 +79,8 @@ Signal Processing & Physics
    * - ``temporal``
      - Signal-level temporal analysis: cycle detection (FFT), trend,
        prediction, cross-correlation, template matching
-   * - ``vibrana``
-     - Sacred geometry entrainment patterns
+   * - ``sacredgeometry``
+     - Sacred geometry entrainment patterns (public surface branded VIBRANA)
    * - ``somatic``
      - Somatic routing, haptic feedback SDK, body-map scoring
 

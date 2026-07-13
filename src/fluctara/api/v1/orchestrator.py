@@ -81,9 +81,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.vibrana.engine import VIBRANAEngine
+        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
-        kwargs["vibrana"] = VIBRANAEngine()
+        kwargs["vibrana"] = SacredGeometryVisualizer()
     except Exception:
         pass
 

@@ -91,7 +91,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.intelligence.recommender", "ProtocolRecommender"),
     ("fluctara.devices.orchestrator", "DeviceOrchestrator"),
     ("fluctara.lazarus.engine", "LazarusEngine"),
-    ("fluctara.vibrana.engine", "VIBRANAEngine"),
+    ("fluctara.sacredgeometry.visualizer", "SacredGeometryVisualizer"),
     ("fluctara.atlas.engine", "BodyAtlasEngine"),
     ("fluctara.temporal.engine", "TemporalEngine"),
     ("fluctara.sleep.engine", "SleepEngine"),

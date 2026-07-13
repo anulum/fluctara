@@ -154,16 +154,16 @@ class TestVibranaExisting:
         import numpy as np
         from numpy.typing import NDArray
 
-        from fluctara.vibrana.engine import VIBRANAEngine
+        from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
         def _fake_generate_audio(
-            self: VIBRANAEngine, duration_s: float, sample_rate: int
+            self: SacredGeometryVisualizer, duration_s: float, sample_rate: int
         ) -> tuple[NDArray[Any], NDArray[Any]]:
             n = int(duration_s * sample_rate)
             t = np.linspace(0.0, duration_s, n, endpoint=False, dtype=np.float32)
             return np.sin(2 * np.pi * 440 * t), np.sin(2 * np.pi * 442 * t)
 
-        monkeypatch.setattr(VIBRANAEngine, "generate_audio", _fake_generate_audio)
+        monkeypatch.setattr(SacredGeometryVisualizer, "generate_audio", _fake_generate_audio)
 
         r = client.post(
             "/api/v1/vibrana/audio",

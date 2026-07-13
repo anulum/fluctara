@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Vibrana WebSocket
-"""VIBRANA entrainment WebSocket — real-time geometry and sync updates."""
+"""VIBRANA entrainment WebSocket — real-time geometry and sync updates.
+
+The `/ws/vibrana` path is a frozen external contract (VIBRANA = public
+brand); the implementation is the content-named
+`fluctara.sacredgeometry.SacredGeometryVisualizer` (P2 rename 2026-07-13).
+"""
 
 from __future__ import annotations
 
@@ -13,18 +18,18 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.vibrana.engine import VIBRANAEngine
+from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_engine: VIBRANAEngine | None = None
+_engine: SacredGeometryVisualizer | None = None
 
 
-def _get_engine() -> VIBRANAEngine:
+def _get_engine() -> SacredGeometryVisualizer:
     global _engine
     if _engine is None:
-        _engine = VIBRANAEngine()
+        _engine = SacredGeometryVisualizer()
     return _engine
 
 

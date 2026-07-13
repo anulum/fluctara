@@ -7,7 +7,7 @@
 # Fluctara — VIBRANA Entrainment Bridge Compatibility
 """Standalone-compatible /api/v2/vibrana-entrainment routes.
 
-Backed by FLUCTARA's existing VIBRANAEngine. The bridge keeps thin
+Backed by FLUCTARA's existing SacredGeometryVisualizer. The bridge keeps thin
 in-memory state for sync mode, harmonic divisor, and last visual params.
 """
 
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.vibrana.engine import VIBRANAEngine
+from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
 router = APIRouter(prefix="/api/v2/vibrana-entrainment", tags=["vibrana-entrainment"])
 
@@ -52,13 +52,13 @@ def _state_for(user_id: str) -> dict[str, Any]:
         return _states.setdefault(user_id, _new_state())
 
 
-_engine: VIBRANAEngine | None = None
+_engine: SacredGeometryVisualizer | None = None
 
 
-def _get_engine() -> VIBRANAEngine:
+def _get_engine() -> SacredGeometryVisualizer:
     global _engine
     if _engine is None:
-        _engine = VIBRANAEngine()
+        _engine = SacredGeometryVisualizer()
     return _engine
 
 

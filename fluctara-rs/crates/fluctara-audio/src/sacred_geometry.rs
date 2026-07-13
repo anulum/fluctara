@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
-// Fluctara — VIBRANA Sacred Geometry Engine
+// Fluctara — Sacred Geometry (public brand: VIBRANA)
 
 //! Sacred geometry pattern generation: 13-fold, flower of life, torus,
-//! metatron cube, merkaba, sri yantra. Includes VIBRANA sync mapping.
+//! metatron cube, merkaba, sri yantra. Includes the audio→visual sync mapping (public brand: VIBRANA).
 
 use std::f64::consts::PI;
 
@@ -35,9 +35,9 @@ pub struct Circle {
     pub r: f64,
 }
 
-/// VIBRANA visual sync parameters.
+/// Audio→visual sync parameters (VIBRANA surface).
 #[derive(Debug, Clone)]
-pub struct VibranaSyncResult {
+pub struct VisualSyncResult {
     pub visual_frequency: f64,
     pub clamped: bool,
     pub field_strength: f64,
@@ -47,9 +47,9 @@ pub struct VibranaSyncResult {
 }
 
 /// Map audio entrainment → visual parameters with photosensitivity safety clamping.
-pub fn sync_with_entrainment(audio_freq: f64, coherence: f64) -> VibranaSyncResult {
+pub fn sync_with_entrainment(audio_freq: f64, coherence: f64) -> VisualSyncResult {
     let visual_freq = audio_freq.min(MAX_VISUAL_FREQ);
-    VibranaSyncResult {
+    VisualSyncResult {
         visual_frequency: visual_freq,
         clamped: audio_freq > MAX_VISUAL_FREQ,
         field_strength: 0.3 + 0.7 * coherence,

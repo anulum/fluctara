@@ -4,15 +4,19 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Vibrana Engine
+# Fluctara — Test Sacred Geometry Visualizer
 
 from __future__ import annotations
 
-from fluctara.vibrana.engine import GeometryPattern, VIBRANAEngine, VIBRANAMode
+from fluctara.sacredgeometry.visualizer import (
+    GeometryPattern,
+    SacredGeometryMode,
+    SacredGeometryVisualizer,
+)
 
 
 def _eng():
-    return VIBRANAEngine()
+    return SacredGeometryVisualizer()
 
 
 def test_init():
@@ -22,9 +26,9 @@ def test_init():
 
 def test_configure():
     eng = _eng()
-    eng.configure(VIBRANAMode.THEURGIC, GeometryPattern.THIRTEEN_FOLD)
+    eng.configure(SacredGeometryMode.THEURGIC, GeometryPattern.THIRTEEN_FOLD)
     state = eng.state
-    assert state.mode == VIBRANAMode.THEURGIC
+    assert state.mode == SacredGeometryMode.THEURGIC
     assert state.pattern == GeometryPattern.THIRTEEN_FOLD
 
 
@@ -92,7 +96,7 @@ def test_calculate_geometry_sri_yantra():
 
 def test_all_modes():
     eng = _eng()
-    for mode in VIBRANAMode:
+    for mode in SacredGeometryMode:
         eng.configure(mode)
         state = eng.state
         assert state.mode == mode

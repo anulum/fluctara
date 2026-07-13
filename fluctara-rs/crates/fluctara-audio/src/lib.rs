@@ -20,10 +20,10 @@ pub mod generative;
 pub mod isochronic;
 pub mod mixer;
 pub mod noise;
+pub mod sacred_geometry;
 pub mod somatic;
 pub mod soundscape;
 pub mod spatial;
-pub mod vibrana;
 pub mod webxr;
 
 pub use binaural::BinauralGenerator;
@@ -33,10 +33,10 @@ pub use generative::{GenerativeConfig, GenerativeEngine};
 pub use isochronic::IsochronicGenerator;
 pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
 pub use noise::{NoiseColor, NoiseGenerator};
+pub use sacred_geometry::{VisualSyncResult, sync_with_entrainment};
 pub use somatic::{HapticPattern, SomaticEngine, SomaticNode};
 pub use soundscape::{SoundscapeType, generate_soundscape};
 pub use spatial::{Position3D, SpatialProcessor};
-pub use vibrana::{VibranaSyncResult, sync_with_entrainment};
 pub use webxr::{XRMapper, XRNode};
 
 pub const SIN_LUT_SIZE: usize = 8192;

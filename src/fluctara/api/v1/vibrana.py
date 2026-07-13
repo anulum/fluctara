@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Vibrana
-"""REST endpoints for the VIBRANA sacred geometry engine."""
+"""REST endpoints for the VIBRANA sacred geometry surface.
+
+VIBRANA is the public brand: the `/api/v1/vibrana` URL prefix, tags and
+payload shapes are a frozen external contract. The implementation lives
+in the content-named `fluctara.sacredgeometry` package
+(`SacredGeometryVisualizer`) — P2 rename 2026-07-13.
+"""
 
 from __future__ import annotations
 
@@ -16,25 +22,25 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from fluctara.vibrana.engine import (
+from fluctara.sacredgeometry.visualizer import (
     MODE_COLORS,
     MODE_FREQUENCIES,
     PHI,
     THIRTEEN_FOLD_ANGLE,
     GeometryPattern,
-    VIBRANAEngine,
-    VIBRANAMode,
+    SacredGeometryMode,
+    SacredGeometryVisualizer,
 )
 
 router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 
-_engine: VIBRANAEngine | None = None
+_engine: SacredGeometryVisualizer | None = None
 
 
-def _get_engine() -> VIBRANAEngine:
+def _get_engine() -> SacredGeometryVisualizer:
     global _engine
     if _engine is None:
-        _engine = VIBRANAEngine()
+        _engine = SacredGeometryVisualizer()
     return _engine
 
 
@@ -67,7 +73,7 @@ class GeometryCalculationRequest(BaseModel):
 
 @router.get("/modes")
 def list_modes() -> Any:
-    return {"modes": [m.value for m in VIBRANAMode]}
+    return {"modes": [m.value for m in SacredGeometryMode]}
 
 
 @router.get("/patterns")
@@ -132,7 +138,7 @@ def vibrana_status() -> dict[str, Any]:
         "version": "1.0.0",
         "is_active": engine.state.is_active,
         "current_mode": engine.state.mode.value,
-        "available_modes": [m.value for m in VIBRANAMode],
+        "available_modes": [m.value for m in SacredGeometryMode],
         "available_patterns": [p.value for p in GeometryPattern],
     }
 
@@ -181,7 +187,7 @@ def vibrana_constants() -> dict[str, float]:
 def vibrana_colors(mode: str) -> dict[str, Any]:
     """Colour scheme for a specific VIBRANA mode."""
     try:
-        vibrana_mode = VIBRANAMode(mode)
+        vibrana_mode = SacredGeometryMode(mode)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid mode: {mode}") from exc
     return {

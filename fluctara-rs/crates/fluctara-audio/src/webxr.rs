@@ -9,7 +9,7 @@
 use crate::spatial::Position3D;
 use serde::{Deserialize, Serialize};
 
-/// A node in 3D immersive space, linked to a VIBRANA vertex.
+/// A node in 3D immersive space, linked to a sacred-geometry (VIBRANA) vertex.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct XRNode {
     pub id: String,
@@ -23,7 +23,7 @@ pub struct XRNode {
 pub struct XRMapper;
 
 impl XRMapper {
-    /// Project a 2D VIBRANA point into a 3D spherical shell.
+    /// Project a 2D sacred-geometry point into a 3D spherical shell.
     pub fn project_to_shell(x: f64, y: f64, radius: f64) -> Position3D {
         // Map 2D (x, y) [-1, 1] to azimuth and elevation
         let azimuth = x * 180.0; // [-180, 180]
