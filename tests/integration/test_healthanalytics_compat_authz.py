@@ -30,12 +30,17 @@ rebuild); it is tracked in the E2E ledger, not papered over with a test.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.healthanalyticscompat as ha_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_ENGINE = "healthanalytics_compat"
 
 
 def _as(user_id: str) -> TestClient:
@@ -44,15 +49,24 @@ def _as(user_id: str) -> TestClient:
     return c
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _ha_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    # State persists in the sealed GenericStore; isolate this suite in its own
+    # SQLite file so ownership checks run against real rows.
+    db_path = tmp_path_factory.mktemp("healthanalytics-compat-authz") / "ha.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
+
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    ha_module._metrics.clear()
-    ha_module._risk_profiles.clear()
-    ha_module._cohorts.clear()
-    ha_module._interventions.clear()
-    ha_module._forecasts.clear()
-    ha_module._cohort_owners.clear()
-    ha_module._intervention_owners.clear()
+def reset_state(_ha_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 @pytest.fixture

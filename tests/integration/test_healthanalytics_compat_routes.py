@@ -9,16 +9,32 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.healthanalyticscompat as ha_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_ENGINE = "healthanalytics_compat"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _ha_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    # Metrics/risk/cohorts/interventions/forecasts now persist in the sealed
+    # GenericStore; give this module its own SQLite file to avoid cross-suite bleed.
+    db_path = tmp_path_factory.mktemp("healthanalytics-compat") / "ha.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
+def client(_ha_db: str) -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
@@ -37,14 +53,49 @@ def _client_as(app_client: TestClient, user_id: str) -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    ha_module._metrics.clear()
-    ha_module._risk_profiles.clear()
-    ha_module._cohorts.clear()
-    ha_module._interventions.clear()
-    ha_module._forecasts.clear()
-    ha_module._cohort_owners.clear()
-    ha_module._intervention_owners.clear()
+def reset_state(_ha_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
+        db.query(AuditEntry).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def _raw_data_json(entity_type: str, entity_id: str) -> str:
+    """Return the raw ``data_json`` column for one row (at-rest bytes)."""
+    db = get_session()
+    try:
+        row = (
+            db.query(GenericStore)
+            .filter(
+                GenericStore.engine == _ENGINE,
+                GenericStore.entity_type == entity_type,
+                GenericStore.entity_id == entity_id,
+            )
+            .first()
+        )
+        assert row is not None
+        return row.data_json
+    finally:
+        db.close()
+
+
+def _audit_actions() -> list[str]:
+    db = get_session()
+    try:
+        return [r.action for r in db.query(AuditEntry).order_by(AuditEntry.id).all()]
+    finally:
+        db.close()
+
+
+def _audit_details() -> list[str | None]:
+    db = get_session()
+    try:
+        return [r.details_json for r in db.query(AuditEntry).all()]
+    finally:
+        db.close()
 
 
 class TestHealthAnalyticsStatus:
@@ -515,3 +566,127 @@ class TestLinearTrendHelper:
     def test_single(self) -> None:
         slope, direction = ha_module._linear_trend([50.0])
         assert direction == "stable"
+
+
+class TestPurePythonFallback:
+    """Cover the ``_HAS_RUST is False`` scoring/trend paths regardless of whether
+    the Rust engine is built in the running environment."""
+
+    def test_linear_trend_pure_python(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(ha_module, "_HAS_RUST", False)
+        slope, direction = ha_module._linear_trend([10.0, 20.0, 30.0, 40.0])
+        assert slope > 0.05
+        assert direction == "improving"
+
+    def test_metric_trend_route_pure_python(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(ha_module, "_HAS_RUST", False)
+        for val in (30.0, 45.0, 60.0, 75.0):
+            client.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": "hrv", "value": val},
+            )
+        body = client.get("/api/v3/health-analytics/metrics/x/trend/hrv").json()
+        assert body["direction"] == "improving"
+
+    def test_assess_risk_pure_python(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(ha_module, "_HAS_RUST", False)
+        # sleep_quality=90 is present in the averages but does NOT trigger its rule
+        # (poor_sleep fires below 50), exercising the "present, not triggered" arm
+        # of the pure-Python scoring loop; the other three all trigger.
+        for cat, val in [
+            ("hrv", 20.0),
+            ("resting_hr", 95.0),
+            ("stress", 85.0),
+            ("sleep_quality", 90.0),
+        ]:
+            client.post(
+                "/api/v3/health-analytics/metrics",
+                json={"category": cat, "value": val},
+            )
+        body = client.post("/api/v3/health-analytics/risk/x/assess").json()
+        # hrv(30) + resting_hr(25) + stress(25) = 80, sleep_quality untriggered → critical.
+        assert body["level"] == "critical"
+        assert body["score"] >= 80
+
+
+class TestPersistenceSealingAudit:
+    def test_metrics_survive_a_fresh_store_read(self, client: TestClient) -> None:
+        # The capstone point: recorded metrics are durable, not process-local.
+        client.post("/api/v3/health-analytics/metrics", json={"category": "hrv", "value": 55.0})
+        from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
+
+        db = get_session()
+        try:
+            reloaded = ORMHealthAnalyticsCompatStore(db=db).list_metrics("test_user")
+        finally:
+            db.close()
+        assert len(reloaded) == 1
+        assert reloaded[0]["category"] == "hrv"
+
+    def test_metrics_plaintext_at_rest_without_key(self, client: TestClient) -> None:
+        client.post("/api/v3/health-analytics/metrics", json={"category": "hrv", "value": 55.0})
+        raw = _raw_data_json("metrics", "test_user")
+        assert not raw.startswith("phi1:")
+
+    def test_metrics_sealed_at_rest_when_key_configured(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key-0123456789")
+        client.post(
+            "/api/v3/health-analytics/metrics",
+            json={"category": "hrv", "value": 137.42},
+        )
+        raw = _raw_data_json("metrics", "test_user")
+        assert raw.startswith("phi1:")
+        assert "137.42" not in raw
+        # Wire read is unchanged.
+        body = client.get("/api/v3/health-analytics/metrics/x").json()
+        assert body["metrics"][0]["value"] == 137.42
+
+    def test_cohort_sealed_at_rest_when_key_configured(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key-0123456789")
+        cid = client.post(
+            "/api/v3/health-analytics/cohorts",
+            json={"name": "SecretCohort", "cohort_type": "clinical", "member_ids": ["subj"]},
+        ).json()["cohort_id"]
+        raw = _raw_data_json("cohort", cid)
+        assert raw.startswith("phi1:")
+        assert "SecretCohort" not in raw
+        assert "subj" not in raw
+
+    def test_audit_written_on_phi_writes(self, client: TestClient) -> None:
+        client.post("/api/v3/health-analytics/metrics", json={"category": "hrv", "value": 55.0})
+        client.post("/api/v3/health-analytics/risk/x/assess")
+        cid = client.post(
+            "/api/v3/health-analytics/cohorts",
+            json={"name": "C", "cohort_type": "research"},
+        ).json()["cohort_id"]
+        client.post(
+            f"/api/v3/health-analytics/cohorts/{cid}/members",
+            json={"user_id": "m1"},
+        )
+        client.post(
+            "/api/v3/health-analytics/interventions",
+            json={"name": "I", "protocol_type": "x"},
+        )
+        actions = set(_audit_actions())
+        assert {
+            "health.metric.record",
+            "health.risk.assess",
+            "health.cohort.create",
+            "health.cohort.member.add",
+            "health.intervention.create",
+        } <= actions
+
+    def test_audit_records_no_phi_values(self, client: TestClient) -> None:
+        client.post(
+            "/api/v3/health-analytics/metrics",
+            json={"category": "hrv", "value": 424242.42},
+        )
+        assert all(d is None or "424242.42" not in d for d in _audit_details())

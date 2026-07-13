@@ -43,7 +43,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 
 try:
     from fluctara_engine import py_linear_slope as _rust_linear_slope
@@ -54,6 +56,10 @@ except ImportError:
     _HAS_RUST = False
 
 router = APIRouter(prefix="/api/v3/health-analytics", tags=["health-analytics"])
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMHealthAnalyticsCompatStore:
+    return ORMHealthAnalyticsCompatStore(db=db)
 
 
 class MetricCategory(StrEnum):
@@ -116,40 +122,16 @@ class GenerateForecastRequest(BaseModel):
     horizon_days: int = Field(30, ge=1, le=365)
 
 
+# Metric / risk / cohort / intervention / forecast state now lives in the sealed
+# GenericStore via ORMHealthAnalyticsCompatStore; the original owner side tables
+# (_cohort_owners / _intervention_owners) are folded into the GenericStore.user_id
+# column. This process-level lock preserves the original module's read-modify-write
+# semantics across the per-request stores (metric/forecast appends, cohort
+# membership, intervention completion) — the per-request DB sessions do not
+# serialise those on their own. (The summary / effectiveness aggregates still read
+# whichever user ids the OWNER names by id — the contract-locked residual, carried
+# over unchanged; closing it is an architectural rebuild tracked as a finding.)
 _LOCK = RLock()
-_metrics: dict[str, list[dict[str, Any]]] = {}
-_risk_profiles: dict[str, dict[str, Any]] = {}
-_cohorts: dict[str, dict[str, Any]] = {}
-_interventions: dict[str, dict[str, Any]] = {}
-_forecasts: dict[str, list[dict[str, Any]]] = {}
-# A cohort / intervention belongs to whoever created it. Ported from the
-# single-user standalone, the researcher surface had no owner concept, so any
-# authenticated caller could read another researcher's cohort membership and
-# criteria, enumerate every cohort / intervention, and tamper with them by id.
-# These side tables confine each object to its creator without changing its wire
-# shape. (Note: the summary / effectiveness aggregates still read the metrics of
-# whichever user ids the OWNER names — a missing participant-consent / researcher-
-# role model that the contract locks in; closing that is an architectural rebuild,
-# tracked as a finding, not a request-scoping change.)
-_cohort_owners: dict[str, str] = {}
-_intervention_owners: dict[str, str] = {}
-
-
-def _owned_cohort(cohort_id: str, user_id: str) -> dict[str, Any] | None:
-    # Caller must hold _LOCK. A cohort owned by another researcher is reported as
-    # absent (identical to a missing id) so cohort ids cannot be probed.
-    cohort = _cohorts.get(cohort_id)
-    if cohort is None or _cohort_owners.get(cohort_id) != user_id:
-        return None
-    return cohort
-
-
-def _owned_intervention(intv_id: str, user_id: str) -> dict[str, Any] | None:
-    # Caller must hold _LOCK. Same ownership rule as cohorts.
-    intervention = _interventions.get(intv_id)
-    if intervention is None or _intervention_owners.get(intv_id) != user_id:
-        return None
-    return intervention
 
 
 def _parse_category(value: str) -> MetricCategory:
@@ -183,9 +165,10 @@ _RISK_RULES: tuple[tuple[str, str, float, bool, float], ...] = (
 )
 
 
-def _classify_risk(user_id: str) -> dict[str, Any]:
-    with _LOCK:
-        user_metrics = list(_metrics.get(user_id, ()))
+def _classify_risk(store: ORMHealthAnalyticsCompatStore, user_id: str) -> dict[str, Any]:
+    # Caller holds _LOCK. Reads the user's metrics through the store, then scores
+    # rule-based (Rust predictor when available, pure-Python otherwise).
+    user_metrics = store.list_metrics(user_id)
     by_category: dict[str, list[float]] = {}
     for m in user_metrics:
         by_category.setdefault(m["category"], []).append(float(m["value"]))
@@ -265,18 +248,23 @@ def _linear_trend(values: list[float]) -> tuple[float, str]:
 
 
 @router.get("/status")
-def status_route(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def status_route(
+    user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
+) -> dict[str, Any]:
     with _LOCK:
-        total_metrics = sum(len(v) for v in _metrics.values())
-        total_users = len(_metrics)
+        total_users = store.users_with_metrics()
+        total_metrics = store.total_metric_count()
+        total_cohorts = store.count_cohorts()
+        total_interventions = store.count_interventions()
     return {
         "service": "predictive-health-analytics",
         "phase": 58,
         "available": True,
         "total_users": total_users,
         "total_metrics": total_metrics,
-        "total_cohorts": len(_cohorts),
-        "total_interventions": len(_interventions),
+        "total_cohorts": total_cohorts,
+        "total_interventions": total_interventions,
     }
 
 
@@ -289,10 +277,12 @@ def status_route(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
 def record_metric(
     request: RecordMetricRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     category = _parse_category(request.category)
+    metric_id = f"hm_{uuid.uuid4().hex[:12]}"
     entry = {
-        "metric_id": f"hm_{uuid.uuid4().hex[:12]}",
+        "metric_id": metric_id,
         "user_id": user_id,
         "category": category.value,
         "value": request.value,
@@ -300,7 +290,8 @@ def record_metric(
         "recorded_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _metrics.setdefault(user_id, []).append(entry)
+        store.append_metric(user_id, entry)
+        store.record_audit("health.metric.record", user_id, "health_metric", metric_id)
     return entry
 
 
@@ -310,12 +301,13 @@ def get_user_metrics(
     category: str | None = None,
     limit: int = Query(100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever reads their own metrics.
     del path_user_id
     parsed = _parse_category(category) if category else None
     with _LOCK:
-        metrics = list(_metrics.get(user_id, ()))
+        metrics = store.list_metrics(user_id)
     if parsed is not None:
         metrics = [m for m in metrics if m["category"] == parsed.value]
     metrics = metrics[-limit:]
@@ -327,12 +319,13 @@ def get_metric_trend(
     path_user_id: str,
     category: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever reads their own trend.
     del path_user_id
     parsed = _parse_category(category)
     with _LOCK:
-        metrics = [m for m in _metrics.get(user_id, ()) if m["category"] == parsed.value]
+        metrics = [m for m in store.list_metrics(user_id) if m["category"] == parsed.value]
     values = [float(m["value"]) for m in metrics]
     slope, direction = _linear_trend(values)
     return {
@@ -354,19 +347,24 @@ def get_metric_trend(
 def assess_risk(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever assesses their own risk.
     del path_user_id
-    profile = _classify_risk(user_id)
     with _LOCK:
-        _risk_profiles[user_id] = profile
+        profile = _classify_risk(store, user_id)
+        store.save_risk(user_id, profile)
+        store.record_audit("health.risk.assess", user_id, "health_risk", user_id)
     return profile
 
 
 @router.get("/risk/distribution")
-def risk_distribution(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def risk_distribution(
+    user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
+) -> dict[str, Any]:
     with _LOCK:
-        profiles = list(_risk_profiles.values())
+        profiles = store.all_risk_profiles()
     distribution: dict[str, int] = {level.value: 0 for level in RiskLevel}
     for profile in profiles:
         distribution[profile["level"]] = distribution.get(profile["level"], 0) + 1
@@ -377,11 +375,12 @@ def risk_distribution(user_id: str = Depends(get_current_user_id)) -> dict[str, 
 def get_risk_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever reads their own profile.
     del path_user_id
     with _LOCK:
-        profile = _risk_profiles.get(user_id)
+        profile = store.get_risk(user_id)
     if profile is None:
         raise HTTPException(404, "No risk profile found")
     return profile
@@ -396,6 +395,7 @@ def get_risk_profile(
 def create_cohort(
     request: CreateCohortRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     cohort_type = _parse_cohort_type(request.cohort_type)
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
@@ -408,8 +408,8 @@ def create_cohort(
         "created_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _cohorts[cohort_id] = cohort
-        _cohort_owners[cohort_id] = user_id
+        store.save_cohort(cohort, user_id)
+        store.record_audit("health.cohort.create", user_id, "health_cohort", cohort_id)
     return cohort
 
 
@@ -417,10 +417,11 @@ def create_cohort(
 def list_cohorts(
     cohort_type: str | None = None,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     parsed = _parse_cohort_type(cohort_type) if cohort_type else None
     with _LOCK:
-        cohorts = [c for cid, c in _cohorts.items() if _cohort_owners.get(cid) == user_id]
+        cohorts = store.list_cohorts(user_id)
     if parsed is not None:
         cohorts = [c for c in cohorts if c["cohort_type"] == parsed.value]
     return {"cohorts": cohorts}
@@ -430,9 +431,10 @@ def list_cohorts(
 def get_cohort(
     cohort_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        cohort = _owned_cohort(cohort_id, user_id)
+        cohort = store.get_owned_cohort(cohort_id, user_id)
     if cohort is None:
         raise HTTPException(404, "Cohort not found")
     return cohort
@@ -443,13 +445,16 @@ def add_cohort_member(
     cohort_id: str,
     request: AddCohortMemberRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        cohort = _owned_cohort(cohort_id, user_id)
+        cohort = store.get_owned_cohort(cohort_id, user_id)
         if cohort is None:
             raise HTTPException(404, "Cohort not found")
         if request.user_id not in cohort["member_ids"]:
             cohort["member_ids"].append(request.user_id)
+            store.save_cohort(cohort, user_id)
+            store.record_audit("health.cohort.member.add", user_id, "health_cohort", cohort_id)
     return {"ok": True, "member_count": len(cohort["member_ids"])}
 
 
@@ -457,16 +462,19 @@ def add_cohort_member(
 def cohort_summary(
     cohort_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        cohort = _owned_cohort(cohort_id, user_id)
+        cohort = store.get_owned_cohort(cohort_id, user_id)
     if cohort is None:
         raise HTTPException(404, "Cohort not found")
     members = cohort["member_ids"]
     risk_levels: dict[str, int] = {level.value: 0 for level in RiskLevel}
-    for user_id in members:
+    # Documented residual: the owner aggregates over the user ids they named, so
+    # a member's risk is read by id (not owner-scoped) — carried over verbatim.
+    for member_id in members:
         with _LOCK:
-            profile = _risk_profiles.get(user_id)
+            profile = store.get_risk(member_id)
         if profile is not None:
             risk_levels[profile["level"]] = risk_levels.get(profile["level"], 0) + 1
     return {
@@ -486,6 +494,7 @@ def cohort_summary(
 def create_intervention(
     request: CreateInterventionRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     intv_id = f"intv_{uuid.uuid4().hex[:12]}"
     intervention = {
@@ -498,8 +507,8 @@ def create_intervention(
         "completed_at": None,
     }
     with _LOCK:
-        _interventions[intv_id] = intervention
-        _intervention_owners[intv_id] = user_id
+        store.save_intervention(intervention, user_id)
+        store.record_audit("health.intervention.create", user_id, "health_intervention", intv_id)
     return intervention
 
 
@@ -507,12 +516,11 @@ def create_intervention(
 def list_interventions(
     status: str | None = None,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     parsed = _parse_intervention_status(status) if status else None
     with _LOCK:
-        interventions = [
-            i for iid, i in _interventions.items() if _intervention_owners.get(iid) == user_id
-        ]
+        interventions = store.list_interventions(user_id)
     if parsed is not None:
         interventions = [i for i in interventions if i["status"] == parsed.value]
     return {"interventions": interventions}
@@ -522,9 +530,10 @@ def list_interventions(
 def get_intervention(
     intv_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        intervention = _owned_intervention(intv_id, user_id)
+        intervention = store.get_owned_intervention(intv_id, user_id)
     if intervention is None:
         raise HTTPException(404, "Intervention not found")
     return intervention
@@ -534,13 +543,16 @@ def get_intervention(
 def complete_intervention(
     intv_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        intervention = _owned_intervention(intv_id, user_id)
+        intervention = store.get_owned_intervention(intv_id, user_id)
         if intervention is None or intervention["status"] != InterventionStatus.ACTIVE.value:
             raise HTTPException(400, "Cannot complete intervention")
         intervention["status"] = InterventionStatus.COMPLETED.value
         intervention["completed_at"] = datetime.now(UTC).isoformat()
+        store.save_intervention(intervention, user_id)
+        store.record_audit("health.intervention.complete", user_id, "health_intervention", intv_id)
     return {"ok": True, "intervention_id": intv_id}
 
 
@@ -548,18 +560,20 @@ def complete_intervention(
 def intervention_effectiveness(
     intv_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        intervention = _owned_intervention(intv_id, user_id)
+        intervention = store.get_owned_intervention(intv_id, user_id)
     if intervention is None:
         raise HTTPException(404, "Intervention not found")
     # Effectiveness = average improvement across participating users'
-    # focus and coherence metrics (closed-form, deterministic).
+    # focus and coherence metrics (closed-form, deterministic). Documented
+    # residual: the owner names the participants, so their metrics are read by id.
     participants = intervention["user_ids"]
     improvements: list[float] = []
-    for user_id in participants:
+    for participant_id in participants:
         with _LOCK:
-            user_metrics = list(_metrics.get(user_id, ()))
+            user_metrics = store.list_metrics(participant_id)
         focus = [float(m["value"]) for m in user_metrics if m["category"] == "focus"]
         if len(focus) >= 2:
             improvements.append(focus[-1] - focus[0])
@@ -582,18 +596,20 @@ def intervention_effectiveness(
 def generate_forecast(
     request: GenerateForecastRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     category = _parse_category(request.category)
     with _LOCK:
-        user_metrics = [m for m in _metrics.get(user_id, ()) if m["category"] == category.value]
+        user_metrics = [m for m in store.list_metrics(user_id) if m["category"] == category.value]
     values = [float(m["value"]) for m in user_metrics]
     if len(values) < 3:
         raise HTTPException(400, "Insufficient data for forecast")
     slope, direction = _linear_trend(values)
     current = values[-1]
     predicted = current + slope * request.horizon_days
+    forecast_id = f"fc_{uuid.uuid4().hex[:12]}"
     forecast = {
-        "forecast_id": f"fc_{uuid.uuid4().hex[:12]}",
+        "forecast_id": forecast_id,
         "user_id": user_id,
         "category": category.value,
         "horizon_days": request.horizon_days,
@@ -605,7 +621,8 @@ def generate_forecast(
         "generated_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
-        _forecasts.setdefault(user_id, []).append(forecast)
+        store.append_forecast(user_id, forecast)
+        store.record_audit("health.forecast.generate", user_id, "health_forecast", forecast_id)
     return forecast
 
 
@@ -613,11 +630,12 @@ def generate_forecast(
 def get_user_forecasts(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever reads their own forecasts.
     del path_user_id
     with _LOCK:
-        forecasts = list(_forecasts.get(user_id, ()))
+        forecasts = store.list_forecasts(user_id)
     return {"forecasts": forecasts}
 
 
@@ -627,11 +645,14 @@ def get_user_forecasts(
 
 
 @router.get("/population/summary")
-def population_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+def population_summary(
+    user_id: str = Depends(get_current_user_id),
+    store: ORMHealthAnalyticsCompatStore = Depends(_engine),
+) -> dict[str, Any]:
     with _LOCK:
-        total_users = len(_metrics)
-        total_metrics = sum(len(v) for v in _metrics.values())
-        profiles = list(_risk_profiles.values())
+        total_users = store.users_with_metrics()
+        total_metrics = store.total_metric_count()
+        profiles = store.all_risk_profiles()
     risk_distribution: dict[str, int] = {level.value: 0 for level in RiskLevel}
     for profile in profiles:
         risk_distribution[profile["level"]] = risk_distribution.get(profile["level"], 0) + 1
