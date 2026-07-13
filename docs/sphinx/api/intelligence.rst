@@ -376,7 +376,7 @@ Request Models
 
 Longitudinal health metric tracking, risk assessment, cohort management,
 intervention lifecycle, and time-series forecasting. All endpoints are
-backed by the ``ORMPredictiveEngine``.
+backed by the ``ORMPredictiveHealthStore``.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -546,13 +546,13 @@ Source Files
      - ``src/fluctara/advancedai/orm_engine.py``
    * - Personalisation routes
      - ``src/fluctara/api/v1/personalization.py``
-   * - Personalisation engine
-     - ``src/fluctara/personalization/engine.py``
+   * - Resonance profile builder
+     - ``src/fluctara/personalization/profile_builder.py``
    * - Questionnaire manager
      - ``src/fluctara/personalization/questionnaire.py``
    * - Research parameters
      - ``src/fluctara/personalization/research_params.py``
    * - Predictive routes
      - ``src/fluctara/api/v1/predictive.py``
-   * - Predictive ORM engine
-     - ``src/fluctara/predictive/orm_engine.py``
+   * - Predictive ORM store
+     - ``src/fluctara/predictive/orm_store.py``

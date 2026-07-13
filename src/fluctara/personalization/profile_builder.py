@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Personalization engine: maps user profile to entrainment parameters."""
+# Fluctara — Resonance Profile Builder
+"""Resonance profile builder: maps user profile and intent to entrainment parameters."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ class UserProfile:
     has_psychiatric_condition: bool = False
 
 
-class PersonalizationEngine:
+class ResonanceProfileBuilder:
     """Maps user profile + intent → ResonanceProfile."""
 
     def create_profile(

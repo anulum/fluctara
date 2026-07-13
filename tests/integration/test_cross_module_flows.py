@@ -141,9 +141,9 @@ class TestIAFToPersonalization:
     """IAF-relative targeting → personalized beat frequency."""
 
     def test_iaf_adjusts_protocol(self):
-        from fluctara.personalization.engine import PersonalizationEngine, UserProfile
+        from fluctara.personalization.profile_builder import ResonanceProfileBuilder, UserProfile
 
-        pe = PersonalizationEngine()
+        pe = ResonanceProfileBuilder()
 
         # User with high IAF (12 Hz) doing focus
         high_iaf = pe.create_profile(UserProfile(iaf_hz=12.0), intent="focus")

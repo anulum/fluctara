@@ -129,7 +129,7 @@ Intelligence & Analytics
    * - ``predictive``
      - Predictive models, health forecasting
    * - ``personalization``
-     - User personalisation engine, SCIP (personalisation protocol)
+     - User resonance profile builder, SCIP (personalisation protocol)
    * - ``reporting``
      - Report generation and export (JSON, CSV, PDF)
    * - ``wellnessai``

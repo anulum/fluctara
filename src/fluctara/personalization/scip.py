@@ -8,7 +8,7 @@
 """SCIP — Self-Consistent Individualized Protocol engine.
 
 Adaptive protocol selection from session history, sensitivity profiling,
-and multi-session learning curves. Extends the base PersonalizationEngine
+and multi-session learning curves. Extends the base ResonanceProfileBuilder
 with data-driven protocol sequencing.
 """
 

@@ -19,9 +19,9 @@ from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine
-from fluctara.predictive.orm_engine import ORMPredictiveEngine
+from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_engine import ORMReportingEngine
-from fluctara.sleep.orm_engine import ORMSleepEngine
+from fluctara.sleep.orm_store import ORMSleepStore
 from fluctara.therapy.orm_engine import ORMTherapyEngine
 from fluctara.wellnessai.orm_store import ORMWellnessStore
 
@@ -77,7 +77,7 @@ def test_sleep_to_wellness_flow():
     db = _shared_db()
 
     # Run sleep session
-    sleep = ORMSleepEngine(db=db)
+    sleep = ORMSleepStore(db=db)
     s = sleep.start_sleep_session("n3")
     sleep.update_stage(s["session_id"], "n2", 10.0)
     sleep.update_stage(s["session_id"], "n3", 45.0)
@@ -147,7 +147,7 @@ def test_predictive_health_flow():
     """Record metrics → set risk → create intervention."""
     db = _shared_db()
 
-    pred = ORMPredictiveEngine(db=db)
+    pred = ORMPredictiveHealthStore(db=db)
     pred.record_metric("u1", "heart_rate", 72.0)
     pred.record_metric("u1", "hrv", 45.0)
     pred.record_metric("u1", "stress_index", 0.7)

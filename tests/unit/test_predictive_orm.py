@@ -24,7 +24,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.predictive.orm_engine import ORMPredictiveEngine, TrendDirection
+from fluctara.predictive.orm_store import ORMPredictiveHealthStore, TrendDirection
 
 
 def _db() -> Session:
@@ -33,8 +33,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMPredictiveEngine:
-    return ORMPredictiveEngine(db=_db())
+def _engine() -> ORMPredictiveHealthStore:
+    return ORMPredictiveHealthStore(db=_db())
 
 
 class TestORMPredictiveMetrics:

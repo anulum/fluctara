@@ -12,7 +12,7 @@ The per-user owner confinement of sleep sessions and dream sessions (start/stop/
 stage/list, foreign id -> 404) is pinned in
 ``tests/integration/test_byid_owner_authz.py``. This file pins the residual
 caller-scoped circadian surface and the static stage catalogue those leave
-uncovered (no mocks; the routes run the real ORM sleep engine on an isolated
+uncovered (no mocks; the routes run the real ORM sleep store on an isolated
 in-memory database): the circadian profile round-trip (null before set; derived
 nap window / melatonin estimate after), the time-of-day recommendation, the sleep
 -stage frequency catalogue, and the auth contract (non-exempt prefix -> 401

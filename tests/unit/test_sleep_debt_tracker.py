@@ -12,14 +12,14 @@ partial recovery from oversleep, the non-negative floor, and the session
 adjustment across all three debt bands (normal, moderate, severe), plus reset.
 
 This is the dedicated per-class test surface for ``SleepDebtTracker`` in
-``sleep/engine.py`` (the sleep engine proper is owned by test_sleep.py).
+``sleep/suite.py`` (the sleep suite proper is owned by test_sleep.py).
 Relocated from the dissolved test_wave2_features.py bucket, which was the only
 cover of this class.
 """
 
 from __future__ import annotations
 
-from fluctara.sleep.engine import SleepDebtTracker
+from fluctara.sleep.suite import SleepDebtTracker
 
 
 def test_no_debt_initially():

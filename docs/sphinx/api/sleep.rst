@@ -7,7 +7,7 @@ Sleep, Circadian & Dream Protocols
 Advanced sleep entrainment covering sleep-stage-targeted sessions,
 circadian rhythm profiling with time-of-day recommendations, and
 lucid dream induction protocols. All endpoints are backed by the
-``ORMSleepEngine``.
+``ORMSleepStore``.
 
 REST Endpoints
 --------------
@@ -132,7 +132,7 @@ Request Models
 Sleep Stages Reference
 -----------------------
 
-The sleep engine uses the following frequency ranges for stage-targeted
+The sleep suite uses the following frequency ranges for stage-targeted
 entrainment:
 
 .. list-table::
@@ -160,7 +160,7 @@ entrainment:
      - 30.0
      - REM sleep (beta band activity)
 
-Exact values are sourced from ``fluctara.sleep.engine.STAGE_FREQUENCIES``
+Exact values are sourced from ``fluctara.sleep.suite.STAGE_FREQUENCIES``
 and can be retrieved at runtime via ``GET /api/v1/sleep/stages``.
 
 Source Files
@@ -173,7 +173,7 @@ Source Files
      - Location
    * - Sleep REST routes
      - ``src/fluctara/api/v1/sleep.py``
-   * - Sleep engine (in-memory)
-     - ``src/fluctara/sleep/engine.py``
-   * - Sleep ORM engine
-     - ``src/fluctara/sleep/orm_engine.py``
+   * - Sleep suite (in-memory)
+     - ``src/fluctara/sleep/suite.py``
+   * - Sleep ORM store
+     - ``src/fluctara/sleep/orm_store.py``

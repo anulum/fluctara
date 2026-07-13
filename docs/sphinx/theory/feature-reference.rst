@@ -170,7 +170,7 @@ Physics*, 2004.
 IAF-Relative Frequency Targeting
 ----------------------------------
 
-**Module:** ``personalization/engine.py``
+**Module:** ``personalization/profile_builder.py``
 
 Standard entrainment uses fixed frequencies (e.g., 10 Hz for
 relaxation). Individual Alpha Frequency (IAF) varies 8–13 Hz between
@@ -418,7 +418,7 @@ Three-state autonomic classification from HRV:
 Sleep Debt Accumulator
 ------------------------
 
-**Module:** ``sleep/engine.py``
+**Module:** ``sleep/suite.py``
 
 Borbély two-process inspired tracker. Deficits accumulate, recovery
 is partial (70% of surplus sleep counts). Adjusts entrainment

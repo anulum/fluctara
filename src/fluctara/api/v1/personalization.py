@@ -17,8 +17,8 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.personalization.engine import PersonalizationEngine, UserProfile
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
+from fluctara.personalization.profile_builder import ResonanceProfileBuilder, UserProfile
 from fluctara.personalization.questionnaire import Timing
 from fluctara.personalization.research_params import (
     EVIDENCE_PRESETS,
@@ -30,13 +30,13 @@ from fluctara.platform.orm_identity import ensure_orm_user
 router = APIRouter(prefix="/api/v1/personalization", tags=["personalization"])
 
 
-_inmem: PersonalizationEngine | None = None
+_inmem: ResonanceProfileBuilder | None = None
 
 
-def _get_inmem() -> PersonalizationEngine:
+def _get_inmem() -> ResonanceProfileBuilder:
     global _inmem
     if _inmem is None:
-        _inmem = PersonalizationEngine()
+        _inmem = ResonanceProfileBuilder()
     return _inmem
 
 

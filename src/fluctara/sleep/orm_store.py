@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed sleep engine — persists sleep sessions, circadian profiles via GenericStore."""
+# Fluctara — ORM Sleep Store
+"""ORM-backed sleep store — persists sleep/dream sessions, circadian profiles via GenericStore."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMSleepEngine(PersistentEngineMixin):
-    """Sleep engine with persistent storage.
+class ORMSleepStore(PersistentEngineMixin):
+    """Sleep store with persistent storage.
 
     Stores sleep sessions, dream sessions, and circadian profiles.
     """

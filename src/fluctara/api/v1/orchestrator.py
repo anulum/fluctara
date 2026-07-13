@@ -102,9 +102,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.sleep.engine import SleepEngine
+        from fluctara.sleep.suite import SleepSuite
 
-        kwargs["sleep"] = SleepEngine()
+        kwargs["sleep"] = SleepSuite()
     except Exception:
         pass
 
@@ -116,9 +116,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.predictive.engine import PredictiveEngine
+        from fluctara.predictive.health import PredictiveHealth
 
-        kwargs["predictive"] = PredictiveEngine()
+        kwargs["predictive"] = PredictiveHealth()
     except Exception:
         pass
 

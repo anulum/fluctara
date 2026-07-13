@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Sleep ORM Engine
-"""Tests for the ORM-backed sleep engine.
+"""Tests for the ORM-backed sleep store.
 
 Covers the sleep-session lifecycle with stage updates and a scored end, the
 stop alias and session listing, circadian profiles with the recommendation
@@ -22,7 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.sleep.orm_engine import ORMSleepEngine
+from fluctara.sleep.orm_store import ORMSleepStore
 
 
 def _db() -> Session:
@@ -31,8 +31,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMSleepEngine:
-    return ORMSleepEngine(db=_db())
+def _engine() -> ORMSleepStore:
+    return ORMSleepStore(db=_db())
 
 
 class TestORMSleepSessions:

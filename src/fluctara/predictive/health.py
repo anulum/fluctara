@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
+# Fluctara — Predictive Health
 """Predictive health: metrics, trends, risk assessment, cohorts, interventions, forecasting."""
 
 from __future__ import annotations
@@ -122,7 +122,9 @@ _METRIC_UNITS: dict[str, str] = {
 }
 
 
-class PredictiveEngine:
+class PredictiveHealth:
+    """In-memory predictive health: metrics, trends, risk, cohorts, interventions, forecasts."""
+
     def __init__(self) -> None:
         self._metrics: dict[str, list[HealthMetric]] = {}
         self._risks: dict[str, RiskProfile] = {}

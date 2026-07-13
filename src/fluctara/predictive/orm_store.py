@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed predictive health engine — persists metrics, risks, cohorts, interventions."""
+# Fluctara — ORM Predictive Health Store
+"""ORM-backed predictive health store — persists metrics, risks, cohorts, interventions."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
-from fluctara.predictive.engine import (
+from fluctara.predictive.health import (
     _METRIC_UNITS,
     MetricType,
     RiskLevel,
@@ -24,8 +24,8 @@ from fluctara.predictive.engine import (
 )
 
 
-class ORMPredictiveEngine(PersistentEngineMixin):
-    """Predictive engine with persistent storage.
+class ORMPredictiveHealthStore(PersistentEngineMixin):
+    """Predictive health store with persistent storage.
 
     Stores health metrics, risk profiles, cohorts, and interventions.
     """

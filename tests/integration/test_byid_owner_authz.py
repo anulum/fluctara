@@ -28,7 +28,7 @@ from fluctara.mobile.engine import MobileEngine
 from fluctara.platform.auth import create_token
 from fluctara.protocolgen.engine import ProtocolGenEngine
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.sleep.orm_engine import ORMSleepEngine
+from fluctara.sleep.orm_store import ORMSleepStore
 
 _ALICE = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
 _BOB = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
@@ -270,7 +270,7 @@ class TestServiceOwnerScoping:
         assert eng.get_sync_status(did)["device_id"] == did  # legacy unscoped
 
     def test_sleep_owner_and_legacy(self) -> None:
-        eng = ORMSleepEngine()  # db=None -> in-memory fallback
+        eng = ORMSleepStore()  # db=None -> in-memory fallback
         sid = eng.start_sleep_session("n3", owner="alice")["session_id"]
         assert eng.get_sleep_session(sid, owner="bob") is None
         assert eng.get_sleep_session(sid, owner="alice")["session_id"] == sid

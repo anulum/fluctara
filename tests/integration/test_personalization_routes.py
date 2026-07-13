@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
 from fluctara.api.v1 import personalization as personalization_mod
-from fluctara.personalization.engine import UserProfile
+from fluctara.personalization.profile_builder import UserProfile
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -261,7 +261,7 @@ def test_validate_user_default_without_profile() -> None:
 
 class _EngineWithProfile:
     """Minimal stand-in exposing get_profile so the engine-present branches of
-    get_profile and validate_user are exercised (the default PersonalizationEngine
+    get_profile and validate_user are exercised (the default ResonanceProfileBuilder
     has no get_profile, so those branches are otherwise unreachable)."""
 
     def __init__(self, profile: UserProfile) -> None:

@@ -233,9 +233,7 @@ class TestNumpyFallbackPath:
     def test_soundscape_rust_numpy_key_parity(self, monkeypatch):
         rust = VoiceAI(4410).generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
-        numpy_result = VoiceAI(4410).generate_soundscape(
-            SoundscapeConfig(soundscape_type="rain")
-        )
+        numpy_result = VoiceAI(4410).generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
         assert set(rust) == set(numpy_result)
 
 

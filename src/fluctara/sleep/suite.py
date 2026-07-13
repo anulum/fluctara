@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Advanced sleep engine: closed-loop sleep, circadian, dream enhancement, polyphasic."""
+# Fluctara — Sleep Suite
+"""Sleep suite: closed-loop sleep sessions, circadian guidance, dream enhancement, sleep debt."""
 
 from __future__ import annotations
 
@@ -84,7 +84,9 @@ class DreamSession:
     ended_at: str | None = None
 
 
-class SleepEngine:
+class SleepSuite:
+    """In-memory sleep suite: sleep sessions, circadian profiles, dream sessions."""
+
     def __init__(self) -> None:
         self._sessions: dict[str, SleepSession] = {}
         self._dream_sessions: dict[str, DreamSession] = {}

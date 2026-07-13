@@ -16,13 +16,13 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.sleep.orm_engine import ORMSleepEngine
+from fluctara.sleep.orm_store import ORMSleepStore
 
 router = APIRouter(prefix="/api/v1/sleep", tags=["sleep"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMSleepEngine:
-    return ORMSleepEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMSleepStore:
+    return ORMSleepStore(db=db)
 
 
 class StageUpdateRequest(BaseModel):
@@ -44,7 +44,7 @@ class DreamReportRequest(BaseModel):
 def start_sleep(
     target_stage: str = "n3",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return eng.start_sleep_session(target_stage, owner=user_id)
 
@@ -54,7 +54,7 @@ def update_stage(
     session_id: str,
     req: StageUpdateRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     result = eng.update_stage(session_id, req.stage, req.duration_min, owner=user_id)
     if not result:
@@ -66,7 +66,7 @@ def update_stage(
 def stop_sleep(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     s = eng.stop_sleep_session(session_id, owner=user_id)
     if not s:
@@ -78,7 +78,7 @@ def stop_sleep(
 def get_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     s = eng.get_sleep_session(session_id, owner=user_id)
     if not s:
@@ -90,7 +90,7 @@ def get_session(
 def list_sessions(
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return {"sessions": eng.list_sleep_sessions(limit, owner=user_id)}
 
@@ -99,7 +99,7 @@ def list_sessions(
 def set_circadian(
     req: CircadianRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return eng.set_circadian_profile(user_id, req.chronotype, req.wake_time, req.sleep_time)
 
@@ -107,7 +107,7 @@ def set_circadian(
 @router.get("/circadian")
 def get_circadian(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return eng.get_circadian_profile(user_id)
 
@@ -116,7 +116,7 @@ def get_circadian(
 def circadian_recommend(
     user_id: str = Depends(get_current_user_id),
     hour: int = 12,
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return eng.get_circadian_recommendation(user_id, hour)
 
@@ -125,7 +125,7 @@ def circadian_recommend(
 def start_dream(
     protocol: str = "lucid_induction",
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return eng.start_dream_session(protocol, owner=user_id)
 
@@ -134,7 +134,7 @@ def start_dream(
 def send_cue(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     result = eng.send_lucidity_cue(session_id, owner=user_id)
     if not result:
@@ -147,7 +147,7 @@ def stop_dream(
     session_id: str,
     req: DreamReportRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     s = eng.stop_dream_session(session_id, req.dream_report, owner=user_id)
     if not s:
@@ -159,14 +159,14 @@ def stop_dream(
 def list_dreams(
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMSleepEngine = Depends(_engine),
+    eng: ORMSleepStore = Depends(_engine),
 ) -> Any:
     return {"sessions": eng.list_dream_sessions(limit, owner=user_id)}
 
 
 @router.get("/stages")
 def sleep_stages() -> Any:
-    from fluctara.sleep.engine import STAGE_FREQUENCIES
+    from fluctara.sleep.suite import STAGE_FREQUENCIES
 
     return {
         "stages": {k.value: {"low_hz": v[0], "high_hz": v[1]} for k, v in STAGE_FREQUENCIES.items()}

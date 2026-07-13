@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.sleep.engine import SleepEngine
+from fluctara.sleep.suite import SleepSuite
 
 
 def test_start_sleep_session():
-    eng = SleepEngine()
+    eng = SleepSuite()
     s = eng.start_sleep_session("n3")
     assert s.session_id
     assert s.target_stage == "n3"
@@ -20,7 +20,7 @@ def test_start_sleep_session():
 
 
 def test_update_stage():
-    eng = SleepEngine()
+    eng = SleepSuite()
     s = eng.start_sleep_session()
     result = eng.update_stage(s.session_id, "n2", duration_min=10.0)
     assert result is not None
@@ -30,7 +30,7 @@ def test_update_stage():
 
 
 def test_update_stage_deep_accumulates():
-    eng = SleepEngine()
+    eng = SleepSuite()
     s = eng.start_sleep_session()
     eng.update_stage(s.session_id, "n3", duration_min=15.0)
     eng.update_stage(s.session_id, "n3", duration_min=20.0)
@@ -40,7 +40,7 @@ def test_update_stage_deep_accumulates():
 
 
 def test_stop_sleep_session():
-    eng = SleepEngine()
+    eng = SleepSuite()
     s = eng.start_sleep_session()
     eng.update_stage(s.session_id, "n3", duration_min=30.0)
     eng.update_stage(s.session_id, "rem", duration_min=20.0)
@@ -52,7 +52,7 @@ def test_stop_sleep_session():
 
 
 def test_get_sleep_session():
-    eng = SleepEngine()
+    eng = SleepSuite()
     s = eng.start_sleep_session()
     result = eng.get_sleep_session(s.session_id)
     assert result is not None
@@ -61,7 +61,7 @@ def test_get_sleep_session():
 
 
 def test_list_sleep_sessions():
-    eng = SleepEngine()
+    eng = SleepSuite()
     eng.start_sleep_session()
     eng.start_sleep_session()
     sessions = eng.list_sleep_sessions()
@@ -69,7 +69,7 @@ def test_list_sleep_sessions():
 
 
 def test_set_circadian_profile():
-    eng = SleepEngine()
+    eng = SleepSuite()
     p = eng.set_circadian_profile("u1", "early", "06:00", "22:00")
     assert p.user_id == "u1"
     assert p.chronotype == "early"
@@ -78,7 +78,7 @@ def test_set_circadian_profile():
 
 
 def test_get_circadian_profile():
-    eng = SleepEngine()
+    eng = SleepSuite()
     eng.set_circadian_profile("u1")
     result = eng.get_circadian_profile("u1")
     assert result is not None
@@ -86,7 +86,7 @@ def test_get_circadian_profile():
 
 
 def test_circadian_recommendation_morning():
-    eng = SleepEngine()
+    eng = SleepSuite()
     eng.set_circadian_profile("u1", wake_time="07:00", sleep_time="23:00")
     rec = eng.get_circadian_recommendation("u1", 8)
     assert rec["phase"] == "morning"
@@ -94,7 +94,7 @@ def test_circadian_recommendation_morning():
 
 
 def test_circadian_recommendation_night():
-    eng = SleepEngine()
+    eng = SleepSuite()
     eng.set_circadian_profile("u1", wake_time="07:00", sleep_time="23:00")
     rec = eng.get_circadian_recommendation("u1", 23)
     assert rec["phase"] == "night"
@@ -102,7 +102,7 @@ def test_circadian_recommendation_night():
 
 
 def test_start_dream_session():
-    eng = SleepEngine()
+    eng = SleepSuite()
     d = eng.start_dream_session("lucid_induction")
     assert d.session_id
     assert d.protocol == "lucid_induction"
@@ -110,7 +110,7 @@ def test_start_dream_session():
 
 
 def test_send_lucidity_cue():
-    eng = SleepEngine()
+    eng = SleepSuite()
     d = eng.start_dream_session()
     result = eng.send_lucidity_cue(d.session_id)
     assert result is not None
@@ -122,7 +122,7 @@ def test_send_lucidity_cue():
 
 
 def test_stop_dream_session():
-    eng = SleepEngine()
+    eng = SleepSuite()
     d = eng.start_dream_session("dream_recall")
     stopped = eng.stop_dream_session(d.session_id, "I flew over mountains")
     assert stopped is not None
@@ -132,7 +132,7 @@ def test_stop_dream_session():
 
 
 def test_list_dream_sessions():
-    eng = SleepEngine()
+    eng = SleepSuite()
     eng.start_dream_session("lucid_induction")
     eng.start_dream_session("nightmare_relief")
     sessions = eng.list_dream_sessions()

@@ -17,11 +17,11 @@ and long sessions, and calculation notes.
 
 from __future__ import annotations
 
-from fluctara.personalization.engine import PersonalizationEngine, UserProfile
+from fluctara.personalization.profile_builder import ResonanceProfileBuilder, UserProfile
 
 
 def _engine():
-    return PersonalizationEngine()
+    return ResonanceProfileBuilder()
 
 
 def test_default_relaxation():
