@@ -4,19 +4,19 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Clinicalvalidation Engine
-"""Tests for clinical validation framework: instruments, randomization, stats, regulatory."""
+# Fluctara — Test Clinical Validation Suite
+"""Tests for the clinical validation suite: instruments, randomization, stats, regulatory."""
 
 from __future__ import annotations
 
 import pytest
 
-from fluctara.clinicalvalidation.engine import (
+from fluctara.clinicalvalidation.suite import (
     BlindingType,
-    ClinicalValidationEngine,
+    ClinicalValidationSuite,
     InstrumentLibrary,
-    RandomizationEngine,
     RandomizationType,
+    Randomizer,
     RegulatoryStatus,
     RegulatoryTracker,
     StatisticalAnalyzer,
@@ -77,7 +77,7 @@ def test_instrument_score_unknown_raises():
 
 
 def test_randomization_simple():
-    eng = RandomizationEngine()
+    eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
         StudyArm("b", "Control", "", "sham", 30),
@@ -87,7 +87,7 @@ def test_randomization_simple():
 
 
 def test_randomization_block():
-    eng = RandomizationEngine()
+    eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
         StudyArm("b", "Control", "", "sham", 30),
@@ -97,7 +97,7 @@ def test_randomization_block():
 
 
 def test_randomization_stratified():
-    eng = RandomizationEngine()
+    eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30),
         StudyArm("b", "Control", "", "sham", 30),
@@ -108,7 +108,7 @@ def test_randomization_stratified():
 
 
 def test_randomization_adaptive():
-    eng = RandomizationEngine()
+    eng = Randomizer()
     arms = [
         StudyArm("a", "Treatment", "", "active", 30, current_n=5),
         StudyArm("b", "Control", "", "sham", 30, current_n=3),
@@ -118,7 +118,7 @@ def test_randomization_adaptive():
 
 
 def test_randomization_unknown_raises():
-    eng = RandomizationEngine()
+    eng = Randomizer()
     arms = [StudyArm("a", "Treatment", "", "active", 30)]
     with pytest.raises(ValueError):
         eng.randomize("bogus", arms)
@@ -218,7 +218,7 @@ def test_regulatory_get_requirements_unknown_region():
 
 
 def test_engine_create_and_get_study():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     arms = [
         {"name": "Treatment", "intervention_type": "active"},
         {"name": "Sham", "intervention_type": "sham"},
@@ -239,7 +239,7 @@ def test_engine_create_and_get_study():
 
 
 def test_engine_enroll_and_assess():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Test",
         arms=[{"name": "Active"}, {"name": "Control"}],
@@ -258,7 +258,7 @@ def test_engine_enroll_and_assess():
 
 
 def test_engine_report_ae():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="AE test",
         arms=[{"name": "Active"}],
@@ -280,7 +280,7 @@ def test_engine_report_ae():
 
 
 def test_engine_analyze_study():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     study = engine.create_study(
         title="Analyze",
         arms=[{"name": "Active", "arm_id": "act"}, {"name": "Sham", "arm_id": "sham"}],
@@ -301,7 +301,7 @@ def test_engine_analyze_study():
 
 
 def test_engine_list_studies():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     assert engine.list_studies() == []
     engine.create_study(
         title="S1",
@@ -315,7 +315,7 @@ def test_engine_list_studies():
 
 
 def test_engine_unknown_study_raises():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     with pytest.raises(KeyError):
         engine.get_study("nope")
     with pytest.raises(KeyError):
@@ -325,7 +325,7 @@ def test_engine_unknown_study_raises():
 
 
 def test_engine_unknown_participant_raises():
-    engine = ClinicalValidationEngine()
+    engine = ClinicalValidationSuite()
     with pytest.raises(KeyError):
         engine.record_assessment("nope", "PHQ-9", [0] * 9)
     with pytest.raises(KeyError):

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed clinical validation engine — studies, participants, adverse events.
+# Fluctara — ORM Validation Study Store
+"""ORM-backed validation study store — studies, participants, adverse events.
 
 Authorisation. A study is a sole-owner resource: it is stamped with its creating
 investigator's id (the ``user_id`` owner column) and every by-id study read/mutate
@@ -30,7 +30,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMClinicalValidationEngine(PersistentEngineMixin):
+class ORMValidationStudyStore(PersistentEngineMixin):
+    """Persistent validation study store: studies, participants, adverse events."""
+
     _engine_name = "clinicalvalidation"
 
     def __init__(self, db: Session | None = None):
@@ -134,14 +136,14 @@ class ORMClinicalValidationEngine(PersistentEngineMixin):
         return data
 
     def list_instruments(self, domain: str | None = None) -> list[dict[str, Any]]:
-        from fluctara.clinicalvalidation.engine import InstrumentLibrary
+        from fluctara.clinicalvalidation.suite import InstrumentLibrary
 
         return InstrumentLibrary().list(domain)
 
     def get_instrument(self, instrument_id: str) -> dict[str, Any] | None:
         from dataclasses import asdict
 
-        from fluctara.clinicalvalidation.engine import InstrumentLibrary
+        from fluctara.clinicalvalidation.suite import InstrumentLibrary
 
         inst = InstrumentLibrary().get(instrument_id)
         return asdict(inst) if inst is not None else None

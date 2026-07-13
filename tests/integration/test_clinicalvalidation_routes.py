@@ -18,7 +18,7 @@ sample-size), instrument scoring, the randomisation-method catalogue, and the au
 contract (non-exempt prefix -> 401 anonymous).
 
 Expected numbers are computed from the real ``StatisticalAnalyzer`` /
-``RandomizationType`` in ``fluctara.clinicalvalidation.engine`` and pinned exactly.
+``RandomizationType`` in ``fluctara.clinicalvalidation.suite`` and pinned exactly.
 NOTE (real contract, not a mock): the route ``POST /instruments/score`` runs the
 ORM engine, whose ``score_instrument`` is a degenerate ``sum(responses)`` stub —
 it echoes the id, omits interpretation/mcid/score_range, and does not validate the

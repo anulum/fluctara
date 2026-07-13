@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Fnirs Engine
-"""Unit tests for fNIRS engine — HemodynamicAnalyzer, Neurofeedback, BrainMapper."""
+# Fluctara — Test FNIRS Suite
+"""Unit tests for the fNIRS suite — HemodynamicAnalyzer, NeurofeedbackTrainer, BrainMapper."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ import math
 
 import pytest
 
-from fluctara.fnirs.engine import (
+from fluctara.fnirs.suite import (
     BrainMapper,
     BrainRegion,
     FNIRSDevice,
-    FNIRSEngine,
+    FNIRSSuite,
     HemodynamicAnalyzer,
-    NeurofeedbackManager,
     NeurofeedbackProtocol,
+    NeurofeedbackTrainer,
     SignalQuality,
 )
 
@@ -121,12 +121,12 @@ def test_laterality_index_bilateral():
 
 
 # ---------------------------------------------------------------------------
-# NeurofeedbackManager
+# NeurofeedbackTrainer
 # ---------------------------------------------------------------------------
 
 
 def test_neurofeedback_start_and_end_training():
-    mgr = NeurofeedbackManager()
+    mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess01",
         protocol=NeurofeedbackProtocol.FOCUS_TRAINING,
@@ -145,7 +145,7 @@ def test_neurofeedback_start_and_end_training():
 
 
 def test_neurofeedback_process_feedback_builds_baseline():
-    mgr = NeurofeedbackManager()
+    mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess02",
         protocol=NeurofeedbackProtocol.PFC_UPREGULATION,
@@ -166,7 +166,7 @@ def test_neurofeedback_process_feedback_builds_baseline():
 
 
 def test_neurofeedback_score_increases_on_success():
-    mgr = NeurofeedbackManager()
+    mgr = NeurofeedbackTrainer()
     info = mgr.start_training(
         session_id="sess03",
         protocol=NeurofeedbackProtocol.FOCUS_TRAINING,
@@ -188,7 +188,7 @@ def test_neurofeedback_score_increases_on_success():
 
 
 def test_neurofeedback_end_nonexistent_raises():
-    mgr = NeurofeedbackManager()
+    mgr = NeurofeedbackTrainer()
     with pytest.raises(KeyError):
         mgr.end_training("nonexistent_id")
 
@@ -226,12 +226,12 @@ def test_brain_mapper_heatmap_resolution():
 
 
 # ---------------------------------------------------------------------------
-# FNIRSEngine (integration of sub-engines)
+# FNIRSSuite (integration of sub-engines)
 # ---------------------------------------------------------------------------
 
 
 def test_engine_connect_and_disconnect_device():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     info = engine.connect_device(FNIRSDevice.MENDI, user_id="u1")
     assert info["device"] == FNIRSDevice.MENDI
     assert info["user_id"] == "u1"
@@ -244,13 +244,13 @@ def test_engine_connect_and_disconnect_device():
 
 
 def test_engine_disconnect_unknown_raises():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     with pytest.raises(KeyError):
         engine.disconnect_device("no_such_device")
 
 
 def test_engine_start_stop_get_session():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     sess = engine.start_session(user_id="u2", device=FNIRSDevice.NIRX)
     assert sess["user_id"] == "u2"
     assert sess["device"] == FNIRSDevice.NIRX
@@ -265,7 +265,7 @@ def test_engine_start_stop_get_session():
 
 
 def test_engine_start_session_with_protocol():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     sess = engine.start_session(
         user_id="u3",
         device=FNIRSDevice.ARTINIS,
@@ -275,7 +275,7 @@ def test_engine_start_session_with_protocol():
 
 
 def test_engine_list_protocols():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     protos = engine.list_protocols()
     assert len(protos) == 8
     ids = {p["id"] for p in protos}
@@ -287,7 +287,7 @@ def test_engine_list_protocols():
 
 
 def test_engine_fuse_modalities_fnirs_only():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     fusion = engine.fuse_modalities(fnirs={"hbo": 5.0, "hbr": -1.0, "hbt": 4.0})
     assert fusion["fnirs_state"]["hbo"] == 5.0
     assert fusion["eeg_state"] is None
@@ -297,7 +297,7 @@ def test_engine_fuse_modalities_fnirs_only():
 
 
 def test_engine_fuse_modalities_all_three():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     fusion = engine.fuse_modalities(
         fnirs={"hbo": 5.0, "hbr": -1.0, "hbt": 4.0, "region": "dlpfc_left"},
         eeg={"alpha_power": 8.0, "frontal_asymmetry": 0.3},
@@ -311,9 +311,9 @@ def test_engine_fuse_modalities_all_three():
 
 
 def test_engine_properties_return_sub_engines():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     assert isinstance(engine.analyzer, HemodynamicAnalyzer)
-    assert isinstance(engine.neurofeedback, NeurofeedbackManager)
+    assert isinstance(engine.neurofeedback, NeurofeedbackTrainer)
     assert isinstance(engine.mapper, BrainMapper)
 
 
@@ -323,7 +323,7 @@ def test_engine_properties_return_sub_engines():
 
 
 def test_engine_disconnect_device_owner_confinement():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     did = engine.connect_device(FNIRSDevice.MENDI, user_id="alice")["id"]
     # A foreign owner is refused, identically to a missing device (no oracle).
     with pytest.raises(KeyError):
@@ -336,7 +336,7 @@ def test_engine_disconnect_device_owner_confinement():
 
 
 def test_engine_list_devices_scopes_by_owner():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     engine.connect_device(FNIRSDevice.MENDI, user_id="alice")
     engine.connect_device(FNIRSDevice.NIRX, user_id="bob")
     # Unscoped (in-process caller) sees everything.
@@ -348,7 +348,7 @@ def test_engine_list_devices_scopes_by_owner():
 
 
 def test_engine_get_session_owner_confinement():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
     # Owner reads own.
     assert engine.get_session(sid, user_id="alice")["id"] == sid
@@ -360,7 +360,7 @@ def test_engine_get_session_owner_confinement():
 
 
 def test_engine_stop_session_owner_confinement():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     sid = engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)["id"]
     with pytest.raises(KeyError):
         engine.stop_session(sid, user_id="bob")
@@ -370,7 +370,7 @@ def test_engine_stop_session_owner_confinement():
 
 
 def test_engine_list_sessions_scopes_by_owner():
-    engine = FNIRSEngine()
+    engine = FNIRSSuite()
     engine.start_session(user_id="alice", device=FNIRSDevice.NIRX)
     engine.start_session(user_id="bob", device=FNIRSDevice.MENDI)
     # Unscoped returns all, with the private sample buffer stripped.
@@ -384,7 +384,7 @@ def test_engine_list_sessions_scopes_by_owner():
 
 
 def test_neurofeedback_owner_confinement():
-    mgr = NeurofeedbackManager()
+    mgr = NeurofeedbackTrainer()
     tid = mgr.start_training(
         session_id="s1",
         protocol=NeurofeedbackProtocol.FOCUS_TRAINING,

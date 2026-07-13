@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
+from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidation"])
@@ -40,11 +40,11 @@ router = APIRouter(prefix="/api/v1/clinicalvalidation", tags=["clinicalvalidatio
 
 def _engine(
     db: Session = Depends(get_db),
-) -> ORMClinicalValidationEngine:
-    return ORMClinicalValidationEngine(db=db)
+) -> ORMValidationStudyStore:
+    return ORMValidationStudyStore(db=db)
 
 
-def _require_study(eng: ORMClinicalValidationEngine, study_id: str, user_id: str) -> dict[str, Any]:
+def _require_study(eng: ORMValidationStudyStore, study_id: str, user_id: str) -> dict[str, Any]:
     """Load a study the caller owns, else 404 (missing and foreign are identical)."""
     study = eng.get_study(study_id, user_id=user_id)
     if not study:
@@ -54,7 +54,7 @@ def _require_study(eng: ORMClinicalValidationEngine, study_id: str, user_id: str
 
 
 def _require_participant(
-    eng: ORMClinicalValidationEngine, participant_id: str, user_id: str
+    eng: ORMValidationStudyStore, participant_id: str, user_id: str
 ) -> dict[str, Any]:
     """Load a participant the caller owns, else 404 (missing and foreign are identical)."""
     participant = eng.get_participant(participant_id, user_id=user_id)
@@ -145,7 +145,7 @@ class SampleSizeRequest(BaseModel):
 def create_study(
     req: CreateStudyRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     return eng.create_study(req.title, req.title, len(req.arms), user_id=user_id)
 
@@ -154,7 +154,7 @@ def create_study(
 def list_studies(
     status: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     studies = eng.list_studies(user_id=user_id)
     if status:
@@ -166,7 +166,7 @@ def list_studies(
 def get_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     return _require_study(eng, study_id, user_id)
 
@@ -175,7 +175,7 @@ def get_study(
 def analyze_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     return {"study_id": study_id, "analysis": "pending"}
@@ -185,7 +185,7 @@ def analyze_study(
 def enroll_participant(
     req: EnrollRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, req.study_id, user_id)
     return eng.enroll_participant(req.study_id, user_id, "active")
@@ -195,7 +195,7 @@ def enroll_participant(
 def get_participant(
     participant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     return _require_participant(eng, participant_id, user_id)
 
@@ -204,7 +204,7 @@ def get_participant(
 def list_study_participants(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     own = eng.list_participants(user_id=user_id)
@@ -215,7 +215,7 @@ def list_study_participants(
 def record_assessment(
     req: AssessmentRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_participant(eng, req.participant_id, user_id)
     return eng.record_assessment(
@@ -226,7 +226,7 @@ def record_assessment(
 @router.get("/instruments")
 def list_instruments(
     domain: str | None = None,
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     return {"instruments": eng.list_instruments(domain)}
 
@@ -234,7 +234,7 @@ def list_instruments(
 @router.get("/instruments/{instrument_id}")
 def get_instrument(
     instrument_id: str,
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     inst = eng.get_instrument(instrument_id)
     if inst is None:
@@ -245,7 +245,7 @@ def get_instrument(
 @router.post("/instruments/score")
 def score_instrument(
     req: ScoreRequest,
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     return eng.score_instrument(req.instrument_id, req.responses)
 
@@ -254,7 +254,7 @@ def score_instrument(
 def report_ae(
     req: AERequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     # The event is bound to the participant's own study — resolved from the
     # owned participant record, never a client-supplied study id.
@@ -269,16 +269,14 @@ def report_ae(
 def list_aes(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_study(eng, study_id, user_id)
     aes = eng.list_adverse_events(user_id=user_id)
     return {"adverse_events": [a for a in aes if a.get("study_id") == study_id]}
 
 
-def _require_compliance_owner(
-    eng: ORMClinicalValidationEngine, study_id: str, user_id: str
-) -> None:
+def _require_compliance_owner(eng: ORMValidationStudyStore, study_id: str, user_id: str) -> None:
     """404 unless the caller registered this study's compliance."""
     if eng.compliance_owner(study_id) != user_id:
         raise HTTPException(404, f"Compliance record not found: {study_id}")
@@ -288,7 +286,7 @@ def _require_compliance_owner(
 def register_study(
     req: RegisterStudyRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     owner = eng.compliance_owner(req.study_id)
     if owner is not None and owner != user_id:
@@ -300,7 +298,7 @@ def register_study(
 def update_compliance(
     req: UpdateStatusRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_compliance_owner(eng, req.study_id, user_id)
     return eng.update_compliance_status(req.study_id, req.requirement, req.status, user_id=user_id)
@@ -310,7 +308,7 @@ def update_compliance(
 def compliance_report(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_compliance_owner(eng, study_id, user_id)
     return eng.get_compliance_report(study_id)
@@ -320,7 +318,7 @@ def compliance_report(
 def audit_trail(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     _require_compliance_owner(eng, study_id, user_id)
     return {"audit_trail": eng.get_audit_trail(study_id)}
@@ -328,17 +326,17 @@ def audit_trail(
 
 @router.post("/statistics/effect-size")
 def effect_size(req: EffectSizeRequest) -> Any:
-    from fluctara.clinicalvalidation.engine import ClinicalValidationEngine
+    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
 
-    e = ClinicalValidationEngine()
+    e = ClinicalValidationSuite()
     return e.stats.effect_size(req.group1, req.group2)
 
 
 @router.post("/statistics/t-test")
 def t_test(req: TTestRequest) -> Any:
-    from fluctara.clinicalvalidation.engine import ClinicalValidationEngine
+    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
 
-    e = ClinicalValidationEngine()
+    e = ClinicalValidationSuite()
     if req.paired:
         return e.stats.paired_t_test(req.group1, req.group2)
     return e.stats.independent_t_test(req.group1, req.group2)
@@ -346,17 +344,17 @@ def t_test(req: TTestRequest) -> Any:
 
 @router.post("/statistics/responder-rate")
 def responder_rate(req: ResponderRateRequest) -> Any:
-    from fluctara.clinicalvalidation.engine import ClinicalValidationEngine
+    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
 
-    e = ClinicalValidationEngine()
+    e = ClinicalValidationSuite()
     return e.stats.responder_rate(req.pre_scores, req.post_scores, req.mcid)
 
 
 @router.post("/statistics/sample-size")
 def sample_size(req: SampleSizeRequest) -> Any:
-    from fluctara.clinicalvalidation.engine import ClinicalValidationEngine
+    from fluctara.clinicalvalidation.suite import ClinicalValidationSuite
 
-    e = ClinicalValidationEngine()
+    e = ClinicalValidationSuite()
     return e.stats.sample_size(req.effect_size, req.alpha, req.power)
 
 
@@ -366,7 +364,7 @@ def randomization_methods() -> Any:
         "methods": [
             m.value
             for m in __import__(
-                "fluctara.clinicalvalidation.engine",
+                "fluctara.clinicalvalidation.suite",
                 fromlist=["RandomizationType"],
             ).RandomizationType
         ]
@@ -376,7 +374,7 @@ def randomization_methods() -> Any:
 @router.get("/dashboard/overview")
 def dashboard_overview(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMClinicalValidationEngine = Depends(_engine),
+    eng: ORMValidationStudyStore = Depends(_engine),
 ) -> Any:
     # Aggregate only over the caller's own studies/participants/events.
     studies = eng.list_studies(user_id=user_id)

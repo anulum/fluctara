@@ -31,25 +31,25 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.fnirs.engine import (
+from fluctara.fnirs.suite import (
     _DEVICE_CONFIGS,
     _PROTOCOL_CONFIGS,
     BrainRegion,
     FNIRSDevice,
-    FNIRSEngine,
+    FNIRSSuite,
     NeurofeedbackProtocol,
 )
 
 router = APIRouter(prefix="/api/v1/fnirs", tags=["fnirs"])
 
 
-_inmem: FNIRSEngine | None = None
+_inmem: FNIRSSuite | None = None
 
 
-def _get_inmem() -> FNIRSEngine:
+def _get_inmem() -> FNIRSSuite:
     global _inmem
     if _inmem is None:
-        _inmem = FNIRSEngine()
+        _inmem = FNIRSSuite()
     return _inmem
 
 
@@ -418,9 +418,9 @@ def list_regions() -> Any:
 @router.get("/info")
 def fnirs_info() -> Any:
     return {
-        "dpf_values": __import__("fluctara.fnirs.engine", fromlist=["DPF_VALUES"]).DPF_VALUES,
+        "dpf_values": __import__("fluctara.fnirs.suite", fromlist=["DPF_VALUES"]).DPF_VALUES,
         "extinction_coefficients": __import__(
-            "fluctara.fnirs.engine", fromlist=["EXTINCTION_COEFFICIENTS"]
+            "fluctara.fnirs.suite", fromlist=["EXTINCTION_COEFFICIENTS"]
         ).EXTINCTION_COEFFICIENTS,
         "supported_devices": len(list(FNIRSDevice)),
         "protocols": len(list(NeurofeedbackProtocol)),

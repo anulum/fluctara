@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test ClinicalValidation ORM Engine
-"""Tests for the ORM-backed clinical validation engine.
+"""Tests for the ORM-backed validation study store.
 
 Covers study creation and listing, participant enrolment by arm, adverse
 event reporting, assessment recording with summed scoring, the instrument
@@ -21,7 +21,7 @@ import time
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.clinicalvalidation.orm_engine import ORMClinicalValidationEngine
+from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.models import Base
 
 
@@ -31,8 +31,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMClinicalValidationEngine:
-    return ORMClinicalValidationEngine(db=_db())
+def _engine() -> ORMValidationStudyStore:
+    return ORMValidationStudyStore(db=_db())
 
 
 class TestORMClinicalValidation:

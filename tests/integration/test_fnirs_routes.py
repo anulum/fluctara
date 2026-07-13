@@ -13,7 +13,7 @@ lives in ``tests/integration/test_fnirs_authz.py``, which also pins the shared
 hemodynamics/activation calculators, ``fusion/analyze``, ``mapping/activation``
 (POST) and the protocols/regions/info/device-supported catalogues. This file pins
 the *residual* stateless surface that file leaves uncovered (no mocks; the
-analysis/mapping routes run the real ``FNIRSEngine`` analyzer/mapper on the
+analysis/mapping routes run the real ``FNIRSSuite`` analyzer/mapper on the
 in-memory singleton, reset per test): the signal-quality and laterality
 calculators (POST + the frontend GET aliases), the activation/hemodynamics GET
 aliases, ``fusion/validate``, the wavelengths/status catalogues, the plural

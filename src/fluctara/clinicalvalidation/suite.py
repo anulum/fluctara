@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Clinical validation framework: instruments, randomization, analysis, regulatory tracking."""
+# Fluctara — Clinical Validation Suite
+"""Clinical validation suite: instruments, randomization, analysis, regulatory tracking."""
 
 from __future__ import annotations
 
@@ -200,7 +200,9 @@ class InstrumentLibrary:
         }
 
 
-class RandomizationEngine:
+class Randomizer:
+    """Simple/block/stratified/minimization arm randomization."""
+
     def __init__(self) -> None:
         self._block_counters: dict[str, list[str]] = {}
 
@@ -393,10 +395,12 @@ class _Study:
     adverse_events: list[str] = field(default_factory=list)
 
 
-class ClinicalValidationEngine:
+class ClinicalValidationSuite:
+    """Facade composing instruments, randomizer, statistics, regulatory tracking and studies."""
+
     def __init__(self) -> None:
         self.instruments = InstrumentLibrary()
-        self.randomizer = RandomizationEngine()
+        self.randomizer = Randomizer()
         self.stats = StatisticalAnalyzer()
         self.regulatory = RegulatoryTracker()
         self._studies: dict[str, _Study] = {}

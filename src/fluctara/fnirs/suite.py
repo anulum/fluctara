@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""fNIRS deep integration engine — hemodynamics, neurofeedback, multimodal fusion."""
+# Fluctara — FNIRS Suite
+"""fNIRS deep integration suite — hemodynamics, neurofeedback, multimodal fusion."""
 
 from __future__ import annotations
 
@@ -318,7 +318,9 @@ class HemodynamicAnalyzer:
         }
 
 
-class NeurofeedbackManager:
+class NeurofeedbackTrainer:
+    """Runs neurofeedback trainings: baseline, z-score feedback, scoring."""
+
     def __init__(self) -> None:
         self._trainings: dict[str, dict[str, Any]] = {}
 
@@ -452,12 +454,14 @@ class BrainMapper:
         return {"grid": grid, "resolution": resolution, "min": -1.0, "max": 1.0}
 
 
-class FNIRSEngine:
+class FNIRSSuite:
+    """Facade over fNIRS devices, sessions, hemodynamics, neurofeedback and brain mapping."""
+
     def __init__(self) -> None:
         self._sessions: dict[str, FNIRSSession] = {}
         self._connected_devices: dict[str, dict[str, Any]] = {}
         self._analyzer = HemodynamicAnalyzer()
-        self._neurofeedback = NeurofeedbackManager()
+        self._neurofeedback = NeurofeedbackTrainer()
         self._mapper = BrainMapper()
 
     def connect_device(self, device: str, user_id: str, port: str | None = None) -> dict[str, Any]:
@@ -599,7 +603,7 @@ class FNIRSEngine:
         return self._analyzer
 
     @property
-    def neurofeedback(self) -> NeurofeedbackManager:
+    def neurofeedback(self) -> NeurofeedbackTrainer:
         return self._neurofeedback
 
     @property

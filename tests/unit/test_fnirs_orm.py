@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test fNIRS ORM
-"""Tests for the persistence-backed fNIRS engine.
+"""Tests for the persistence-backed fNIRS session store.
 
 Covers session start, ending with the not-found return and per-user listing,
 and reading storage and listing. Uses the in-memory backend (db=None); no Rust
@@ -14,11 +14,11 @@ path.
 
 from __future__ import annotations
 
-from fluctara.fnirs.orm_engine import ORMFNIRSEngine
+from fluctara.fnirs.orm_sessions import ORMFNIRSSessionStore
 
 
-def _eng() -> ORMFNIRSEngine:
-    return ORMFNIRSEngine(db=None)
+def _eng() -> ORMFNIRSSessionStore:
+    return ORMFNIRSSessionStore(db=None)
 
 
 class TestSessions:

@@ -7,11 +7,11 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.clinicalvalidation.engine import (
+from fluctara.clinicalvalidation.suite import (
     AdverseEvent,
     BlindingType,
     ClinicalInstrument,
-    ClinicalValidationEngine,
+    ClinicalValidationSuite,
     Participant,
     RandomizationType,
     RegulatoryStatus,
@@ -20,7 +20,7 @@ from fluctara.clinicalvalidation.engine import (
 )
 
 __all__ = [
-    "ClinicalValidationEngine",
+    "ClinicalValidationSuite",
     "StudyPhase",
     "BlindingType",
     "RandomizationType",

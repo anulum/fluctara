@@ -7,11 +7,11 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.fnirs.engine import (
+from fluctara.fnirs.suite import (
     BrainRegion,
     FNIRSDevice,
-    FNIRSEngine,
     FNIRSSession,
+    FNIRSSuite,
     HemodynamicMeasure,
     HemodynamicSample,
     MultiModalFusion,
@@ -21,7 +21,7 @@ from fluctara.fnirs.engine import (
 )
 
 __all__ = [
-    "FNIRSEngine",
+    "FNIRSSuite",
     "FNIRSDevice",
     "BrainRegion",
     "HemodynamicMeasure",
