@@ -29,6 +29,8 @@ def reset_state() -> None:
     fed_module._participants.clear()
     fed_module._experiments.clear()
     fed_module._rounds.clear()
+    fed_module._participant_owner.clear()
+    fed_module._experiment_owner.clear()
 
 
 def _register(client: TestClient, name: str = "node-a") -> str:

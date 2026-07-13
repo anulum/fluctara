@@ -12,7 +12,28 @@ Mirrors the contract surface of CCW Standalone `add_phase61_endpoints.py`
 rounds with weight submission and aggregation, differential privacy
 budget tracking, and per-experiment privacy reports.
 
-**Caveats (lead first):**
+**Authorisation (lead first):**
+- Every ``/api/v3/federated/*`` route is behind the global
+  ``AuthMiddleware`` (the prefix is not exempt), so
+  ``request.state.user_id`` — the researcher / operator account driving
+  the federation — is always populated. The **experiment** is the tenant
+  root: ``create_experiment`` stamps the caller as its ``owner`` in the
+  module-global ``_experiment_owner`` map, and every training round is
+  owned transitively through its ``experiment_id``. A **participant** is
+  owned by whoever registered it (``_participant_owner``). Each route that
+  reads or mutates an experiment / round / participant resolves ownership
+  and returns an indistinguishable 404 (or the conflated 400 shared with
+  the missing-resource path for drop / add / start / submit / aggregate)
+  for a resource the caller does not own, so no tenant can read another
+  tenant's model weights, aggregated updates, differential-privacy budget,
+  privacy report, or training history, nor start / aggregate rounds
+  against it (which would charge the victim's epsilon budget — a
+  denial-of-privacy-budget attack — or poison its global model). ``/status``
+  counts are scoped to the caller's own resources. The owner never lives
+  on the records themselves and is never serialised, so the wire shape is
+  byte-identical to the standalone /api/v3/federated contract.
+
+**Caveats:**
 - Closed-form stub only — NO real federated training, NO real weight
   exchange protocol, NO real cryptographic aggregation. The "model
   weights" submitted via /rounds/{id}/updates are stored as plain
@@ -21,7 +42,9 @@ budget tracking, and per-experiment privacy reports.
   Epsilon budget tracking IS implemented but the privacy guarantees
   are nominal — the compat shim does not call any DP library.
 - /private-stats returns deterministic mean/std/min/max from the
-  raw input list with epsilon recorded but not enforced.
+  raw input list with epsilon recorded but not enforced. It holds no
+  stored state, so it needs no per-object ownership gate (the
+  middleware already blocks anonymous callers).
 - Tests verify SHAPE only — they do NOT verify FL training
   correctness or DP soundness.
 """
@@ -35,7 +58,7 @@ from enum import StrEnum
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/v3/federated", tags=["federated-learning"])
@@ -80,6 +103,11 @@ _LOCK = RLock()
 _participants: dict[str, dict[str, Any]] = {}
 _experiments: dict[str, dict[str, Any]] = {}
 _rounds: dict[str, dict[str, Any]] = {}
+# Tenant ownership, kept out of the records so the wire shape is unchanged.
+# A participant is owned by whoever registered it; an experiment by whoever
+# created it; a round transitively through its ``experiment_id``.
+_participant_owner: dict[str, str] = {}
+_experiment_owner: dict[str, str] = {}
 
 
 def _now_iso() -> str:
@@ -91,6 +119,45 @@ def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
         return enum_cls(value)
     except ValueError as exc:
         raise HTTPException(400, f"Invalid {field_name}: {value}") from exc
+
+
+def _require_participant(pid: str, owner: str) -> dict[str, Any]:
+    """Return the participant only when ``owner`` registered it.
+
+    A participant owned by another account is treated exactly like a missing
+    one (404 ``Participant not found``) so a caller cannot probe which
+    participant ids exist across the federation.
+    """
+    participant = _participants.get(pid)
+    if participant is None or _participant_owner.get(pid) != owner:
+        raise HTTPException(404, "Participant not found")
+    return participant
+
+
+def _require_experiment(exp_id: str, owner: str) -> dict[str, Any]:
+    """Return the experiment only when ``owner`` created it.
+
+    An experiment owned by another account is indistinguishable from a
+    missing one (404 ``Experiment not found``), so its configuration,
+    differential-privacy budget, and training history stay confidential.
+    """
+    exp = _experiments.get(exp_id)
+    if exp is None or _experiment_owner.get(exp_id) != owner:
+        raise HTTPException(404, "Experiment not found")
+    return exp
+
+
+def _require_round(round_id: str, owner: str) -> dict[str, Any]:
+    """Return the round only when ``owner`` owns its parent experiment.
+
+    Rounds carry no owner of their own — a round is owned by whoever owns
+    the experiment named in its ``experiment_id`` — so a round of another
+    tenant's experiment is a 404 ``Round not found``.
+    """
+    r = _rounds.get(round_id)
+    if r is None or _experiment_owner.get(r["experiment_id"]) != owner:
+        raise HTTPException(404, "Round not found")
+    return r
 
 
 # -----------------------------------------------------------------------------
@@ -132,15 +199,19 @@ class PrivateStatsRequest(BaseModel):
 
 
 @router.get("/status")
-def federated_status() -> dict[str, Any]:
+def federated_status(http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
+        own_eids = {eid for eid, o in _experiment_owner.items() if o == owner}
         return {
             "status": "healthy",
             "engine": "Federated Learning",
             "version": "1.0.0",
-            "total_participants": len(_participants),
-            "total_experiments": len(_experiments),
-            "total_rounds": len(_rounds),
+            "total_participants": sum(
+                1 for pid in _participants if _participant_owner.get(pid) == owner
+            ),
+            "total_experiments": len(own_eids),
+            "total_rounds": sum(1 for r in _rounds.values() if r["experiment_id"] in own_eids),
             "strategies": [s.value for s in AggregationStrategy],
             "privacy_mechanisms": [p.value for p in PrivacyMechanism],
         }
@@ -154,7 +225,9 @@ def federated_status() -> dict[str, Any]:
 @router.post("/participants")
 def register_participant(
     request: RegisterParticipantRequest,
+    http_request: Request,
 ) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     pid = f"par_{uuid.uuid4().hex[:12]}"
     record = {
         "id": pid,
@@ -165,33 +238,46 @@ def register_participant(
     }
     with _LOCK:
         _participants[pid] = record
+        _participant_owner[pid] = owner
     return dict(record)
 
 
 @router.get("/participants")
 def list_participants(
+    http_request: Request,
     status: str | None = Query(None),
 ) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     st = _parse_enum(status, ParticipantStatus, "status").value if status else None
     with _LOCK:
-        items = [dict(p) for p in _participants.values() if st is None or p["status"] == st]
+        items = [
+            dict(p)
+            for pid, p in _participants.items()
+            if _participant_owner.get(pid) == owner and (st is None or p["status"] == st)
+        ]
     return {"participants": items}
 
 
 @router.get("/participants/{pid}")
-def get_participant(pid: str) -> dict[str, Any]:
+def get_participant(pid: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        p = _participants.get(pid)
-    if p is None:
-        raise HTTPException(404, "Participant not found")
-    return dict(p)
+        p = _require_participant(pid, owner)
+        return dict(p)
 
 
 @router.post("/participants/{pid}/drop")
-def drop_participant(pid: str) -> dict[str, Any]:
+def drop_participant(pid: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         p = _participants.get(pid)
-        if p is None or p["status"] == ParticipantStatus.DROPPED.value:
+        # A participant the caller does not own is indistinguishable from a
+        # missing one (both the conflated 400), so ownership is not disclosed.
+        if (
+            p is None
+            or _participant_owner.get(pid) != owner
+            or p["status"] == ParticipantStatus.DROPPED.value
+        ):
             raise HTTPException(400, "Cannot drop participant")
         p["status"] = ParticipantStatus.DROPPED.value
     return {"dropped": True}
@@ -228,18 +314,21 @@ def _build_experiment_record(
 
 
 @router.post("/experiments")
-def create_experiment(request: CreateExperimentRequest) -> dict[str, Any]:
+def create_experiment(request: CreateExperimentRequest, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     strategy = _parse_enum(request.strategy, AggregationStrategy, "strategy")
     mechanism = _parse_enum(request.privacy_mechanism, PrivacyMechanism, "privacy_mechanism")
     record = _build_experiment_record(request, strategy, mechanism)
     with _LOCK:
         # Optional pre-validation: warn but allow unknown participant_ids
         _experiments[record["id"]] = record
+        _experiment_owner[record["id"]] = owner
     return {"id": record["id"], "name": record["name"]}
 
 
 @router.get("/experiments")
-def list_experiments() -> dict[str, Any]:
+def list_experiments(http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         items = [
             {
@@ -250,34 +339,42 @@ def list_experiments() -> dict[str, Any]:
                 "current_round": e["current_round"],
                 "participants": len(e["participant_ids"]),
             }
-            for e in _experiments.values()
+            for eid, e in _experiments.items()
+            if _experiment_owner.get(eid) == owner
         ]
     return {"experiments": items}
 
 
 @router.get("/experiments/{exp_id}")
-def get_experiment(exp_id: str) -> dict[str, Any]:
+def get_experiment(exp_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        exp = _experiments.get(exp_id)
-    if exp is None:
-        raise HTTPException(404, "Experiment not found")
-    return {
-        "id": exp["id"],
-        "name": exp["name"],
-        "model_type": exp["model_type"],
-        "strategy": exp["strategy"],
-        "privacy_mechanism": exp["privacy_mechanism"],
-        "current_round": exp["current_round"],
-        "participant_ids": list(exp["participant_ids"]),
-        "dp_budget": dict(exp["dp_budget"]),
-    }
+        exp = _require_experiment(exp_id, owner)
+        return {
+            "id": exp["id"],
+            "name": exp["name"],
+            "model_type": exp["model_type"],
+            "strategy": exp["strategy"],
+            "privacy_mechanism": exp["privacy_mechanism"],
+            "current_round": exp["current_round"],
+            "participant_ids": list(exp["participant_ids"]),
+            "dp_budget": dict(exp["dp_budget"]),
+        }
 
 
 @router.post("/experiments/{exp_id}/participants/{pid}")
-def add_participant_to_experiment(exp_id: str, pid: str) -> dict[str, Any]:
+def add_participant_to_experiment(exp_id: str, pid: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         exp = _experiments.get(exp_id)
-        if exp is None or pid not in _participants:
+        # Both the experiment and the participant must be the caller's own;
+        # any miss conflates to the same 400 as an unknown id, so neither a
+        # foreign experiment nor a foreign participant can be probed.
+        if (
+            exp is None
+            or _experiment_owner.get(exp_id) != owner
+            or _participant_owner.get(pid) != owner
+        ):
             raise HTTPException(400, "Cannot add participant")
         if pid not in exp["participant_ids"]:
             exp["participant_ids"].append(pid)
@@ -290,10 +387,12 @@ def add_participant_to_experiment(exp_id: str, pid: str) -> dict[str, Any]:
 
 
 @router.post("/experiments/{exp_id}/rounds")
-def start_round(exp_id: str) -> dict[str, Any]:
+def start_round(exp_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         exp = _experiments.get(exp_id)
-        if exp is None or exp["dp_budget"]["exhausted"]:
+        # A foreign experiment conflates to the same 400 as a missing one.
+        if exp is None or _experiment_owner.get(exp_id) != owner or exp["dp_budget"]["exhausted"]:
             raise HTTPException(400, "Cannot start round (experiment missing or budget exhausted)")
         round_id = f"rnd_{uuid.uuid4().hex[:12]}"
         exp["current_round"] += 1
@@ -318,27 +417,35 @@ def start_round(exp_id: str) -> dict[str, Any]:
 
 
 @router.get("/rounds/{round_id}")
-def get_round(round_id: str) -> dict[str, Any]:
+def get_round(round_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        r = _rounds.get(round_id)
-    if r is None:
-        raise HTTPException(404, "Round not found")
-    return {
-        "id": r["id"],
-        "round_number": r["round_number"],
-        "status": r["status"],
-        "participants": len(r["participant_ids"]),
-        "updates": len(r["updates"]),
-        "epsilon_cost": r["epsilon_cost"],
-        "global_metrics": dict(r["global_metrics"]),
-    }
+        r = _require_round(round_id, owner)
+        return {
+            "id": r["id"],
+            "round_number": r["round_number"],
+            "status": r["status"],
+            "participants": len(r["participant_ids"]),
+            "updates": len(r["updates"]),
+            "epsilon_cost": r["epsilon_cost"],
+            "global_metrics": dict(r["global_metrics"]),
+        }
 
 
 @router.post("/rounds/{round_id}/updates")
-def submit_update(round_id: str, request: SubmitUpdateRequest) -> dict[str, Any]:
+def submit_update(
+    round_id: str, request: SubmitUpdateRequest, http_request: Request
+) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         r = _rounds.get(round_id)
-        if r is None or r["status"] != FLRoundStatus.TRAINING.value:
+        # A round of a foreign experiment conflates to the same 400 as a
+        # missing or non-training round, so no weight update can poison it.
+        if (
+            r is None
+            or _experiment_owner.get(r["experiment_id"]) != owner
+            or r["status"] != FLRoundStatus.TRAINING.value
+        ):
             raise HTTPException(400, "Cannot submit update")
         if request.participant_id not in r["participant_ids"]:
             raise HTTPException(400, "Cannot submit update")
@@ -379,11 +486,22 @@ def _average_metrics(updates: list[dict[str, Any]]) -> dict[str, float]:
 
 
 @router.post("/experiments/{exp_id}/rounds/{round_id}/aggregate")
-def aggregate_round(exp_id: str, round_id: str) -> dict[str, Any]:
+def aggregate_round(exp_id: str, round_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
         exp = _experiments.get(exp_id)
         r = _rounds.get(round_id)
-        if exp is None or r is None or not r["updates"]:
+        # The experiment must be the caller's own AND the round must belong to
+        # it — this both blocks charging a foreign tenant's epsilon budget and
+        # prevents aggregating a round under the wrong experiment. Any miss is
+        # the same 400 as no-updates, so nothing is disclosed.
+        if (
+            exp is None
+            or _experiment_owner.get(exp_id) != owner
+            or r is None
+            or r["experiment_id"] != exp_id
+            or not r["updates"]
+        ):
             raise HTTPException(400, "Cannot aggregate (missing data or no updates)")
         r["aggregated_weights"] = _aggregate_weights(r["updates"])
         r["global_metrics"] = _average_metrics(r["updates"])
@@ -411,11 +529,10 @@ def aggregate_round(exp_id: str, round_id: str) -> dict[str, Any]:
 
 
 @router.get("/experiments/{exp_id}/privacy")
-def get_privacy_report(exp_id: str) -> dict[str, Any]:
+def get_privacy_report(exp_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
-        exp = _experiments.get(exp_id)
-        if exp is None:
-            raise HTTPException(404, "Experiment not found")
+        exp = _require_experiment(exp_id, owner)
         rounds_completed = sum(
             1
             for r in _rounds.values()
@@ -459,8 +576,10 @@ def compute_private_stats(request: PrivateStatsRequest) -> dict[str, Any]:
 
 
 @router.get("/experiments/{exp_id}/history")
-def get_training_history(exp_id: str) -> dict[str, Any]:
+def get_training_history(exp_id: str, http_request: Request) -> dict[str, Any]:
+    owner: str = http_request.state.user_id
     with _LOCK:
+        _require_experiment(exp_id, owner)
         rounds = sorted(
             (
                 {
