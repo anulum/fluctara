@@ -53,6 +53,7 @@ session-usage stats.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import uuid
 from datetime import UTC, datetime
 from threading import RLock
@@ -142,6 +143,18 @@ def _now_iso() -> str:
 
 def _hash_password(password: str) -> str:
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def _password_matches(user: dict[str, Any], candidate: str) -> bool:
+    """Compare a candidate password against the stored digest in constant time.
+
+    A plain ``!=`` on the hex digests leaks a timing signal proportional to the
+    length of the matching digest prefix, which lets an attacker reconstruct
+    the stored hash incrementally; ``hmac.compare_digest`` removes the
+    early-exit. (The digest is unsalted sha256 by documented shim design — see
+    the module caveats — so the stored hash itself must not leak.)
+    """
+    return hmac.compare_digest(user["password_hash"], _hash_password(candidate))
 
 
 def _build_user_dict(user: dict[str, Any]) -> dict[str, Any]:
@@ -274,7 +287,7 @@ def login(payload: LoginRequest) -> dict[str, Any]:
         if user_id is None:
             raise HTTPException(401, "Invalid credentials")
         user = _users[user_id]
-        if user["password_hash"] != _hash_password(payload.password):
+        if not _password_matches(user, payload.password):
             raise HTTPException(401, "Invalid credentials")
     access, refresh = _issue_token_pair(user)
     return {
@@ -348,7 +361,7 @@ def update_me(payload: ProfileUpdateRequest, request: Request) -> dict[str, Any]
 def change_password(payload: PasswordChangeRequest, request: Request) -> dict[str, Any]:
     user = _current_user(request)
     with _LOCK:
-        if user["password_hash"] != _hash_password(payload.current_password):
+        if not _password_matches(user, payload.current_password):
             raise HTTPException(400, "Current password is incorrect")
         user["password_hash"] = _hash_password(payload.new_password)
     return {"message": "Password changed successfully"}

@@ -387,3 +387,52 @@ class TestSessionUsage:
         assert body["tier"] == "free"
         assert body["allowed"] is True
         assert body["limit"] == 5
+
+
+class TestBadInputRejection:
+    """Non-string / malformed bodies must reject with 422, never 500.
+
+    Pins the robustness-cluster contract (bad input → validation error)
+    for the bodies FastAPI parses on this surface.
+    """
+
+    def test_refresh_non_string_token_is_422(self, client: TestClient) -> None:
+        r = client.post("/api/v3/auth/refresh", json={"refresh_token": 12345})
+        assert r.status_code == 422
+
+    def test_refresh_missing_token_is_422(self, client: TestClient) -> None:
+        r = client.post("/api/v3/auth/refresh", json={})
+        assert r.status_code == 422
+
+    def test_logout_non_string_token_is_422(self, client: TestClient) -> None:
+        r = client.post("/api/v3/auth/logout", json={"refresh_token": {"nested": True}})
+        assert r.status_code == 422
+
+    def test_upgrade_non_string_tier_is_422(self, client: TestClient) -> None:
+        _register(client)
+        access, _ = _login(client)
+        r = client.post(
+            "/api/v3/auth/upgrade",
+            json={"target_tier": ["pro"]},
+            headers=_auth_headers(access),
+        )
+        assert r.status_code == 422
+
+    def test_login_non_string_credentials_are_422(self, client: TestClient) -> None:
+        r = client.post("/api/v3/auth/login", json={"username": 1, "password": 2})
+        assert r.status_code == 422
+
+
+class TestConstantTimePasswordCompare:
+    """The stored digest is compared via hmac.compare_digest (no early exit).
+
+    Behavioural pins: correct password still authenticates, wrong password
+    still rejects — through the shared `_password_matches` helper both
+    /login and /me/password now use.
+    """
+
+    def test_password_matches_true_and_false(self, client: TestClient) -> None:
+        _register(client)
+        user = auth_module._users["alice"]
+        assert auth_module._password_matches(user, "secret123") is True
+        assert auth_module._password_matches(user, "secret124") is False
