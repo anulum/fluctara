@@ -1219,7 +1219,7 @@ class TestRouteCompleteness:
 
     def test_orchestrator_full_wiring(self):
         """Verify orchestrator accepts ALL subsystems including temporal."""
-        from fluctara.atlas.engine import BodyAtlasEngine
+        from fluctara.atlas.body_atlas import BodyAtlas
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
         from fluctara.sessions.orchestrator import SessionOrchestrator
@@ -1229,7 +1229,7 @@ class TestRouteCompleteness:
         orch.configure(
             lazarus=CoherenceHealingSimulator(),
             vibrana=SacredGeometryVisualizer(),
-            atlas=BodyAtlasEngine(),
+            atlas=BodyAtlas(),
             temporal=TemporalEngine(),
         )
         assert orch._lazarus is not None

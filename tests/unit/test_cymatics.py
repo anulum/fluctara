@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.cymatics.engine import CymaticsEngine
+from fluctara.cymatics.generator import CymaticsGenerator
 
 
 def test_chladni_default():
-    eng = CymaticsEngine(resolution=32)
+    eng = CymaticsGenerator(resolution=32)
     result = eng.chladni(3, 5, 440.0)
     assert result["type"] == "chladni"
     assert result["m"] == 3
@@ -23,7 +23,7 @@ def test_chladni_default():
 
 
 def test_chladni_normalized():
-    eng = CymaticsEngine(resolution=16)
+    eng = CymaticsGenerator(resolution=16)
     result = eng.chladni(2, 3)
     for row in result["data"]:
         for val in row:
@@ -31,7 +31,7 @@ def test_chladni_normalized():
 
 
 def test_faraday():
-    eng = CymaticsEngine(resolution=32)
+    eng = CymaticsGenerator(resolution=32)
     result = eng.faraday(80.0, 0.8, 0.1)
     assert result["type"] == "faraday"
     assert result["frequency"] == 80.0
@@ -39,7 +39,7 @@ def test_faraday():
 
 
 def test_lissajous():
-    eng = CymaticsEngine()
+    eng = CymaticsGenerator()
     result = eng.lissajous(3.0, 4.0, phase=0.5, n_points=500)
     assert result["type"] == "lissajous"
     assert result["freq_x"] == 3.0
@@ -49,7 +49,7 @@ def test_lissajous():
 
 
 def test_oscilloscope():
-    eng = CymaticsEngine()
+    eng = CymaticsGenerator()
     result = eng.oscilloscope([440.0, 880.0], duration_ms=10.0)
     assert result["type"] == "oscilloscope"
     assert result["samples"] > 0
@@ -58,13 +58,13 @@ def test_oscilloscope():
 
 
 def test_oscilloscope_custom_amplitudes():
-    eng = CymaticsEngine()
+    eng = CymaticsGenerator()
     result = eng.oscilloscope([440.0], amplitudes=[0.5])
     assert result["peak"] <= 0.5 + 1e-6
 
 
 def test_spectrum_from_frequencies():
-    eng = CymaticsEngine()
+    eng = CymaticsGenerator()
     result = eng.spectrum(frequencies=[440.0])
     assert result["type"] == "spectrum"
     assert 400 < result["peak_frequency"] < 480
@@ -72,7 +72,7 @@ def test_spectrum_from_frequencies():
 
 
 def test_spectrum_from_signal():
-    eng = CymaticsEngine()
+    eng = CymaticsGenerator()
     import numpy as np
 
     t = np.linspace(0, 1, 44100)
@@ -82,7 +82,7 @@ def test_spectrum_from_signal():
 
 
 def test_scpn_mapped_pattern():
-    eng = CymaticsEngine(resolution=16)
+    eng = CymaticsGenerator(resolution=16)
     result = eng.scpn_mapped_pattern(7, phase=1.5)
     assert result["type"] == "chladni"
     assert result["scpn_layer"] == 7
@@ -90,7 +90,7 @@ def test_scpn_mapped_pattern():
 
 
 def test_scpn_all_layers():
-    eng = CymaticsEngine(resolution=8)
+    eng = CymaticsGenerator(resolution=8)
     for layer in range(1, 17):
         result = eng.scpn_mapped_pattern(layer)
         assert result["scpn_layer"] == layer

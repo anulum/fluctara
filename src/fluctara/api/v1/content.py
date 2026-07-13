@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.content.orm_engine import ORMContentLibrary
+from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/content", tags=["content"])

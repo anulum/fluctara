@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from fluctara.content.engine import ContentLibrary
+from fluctara.content.library import ContentLibrary
 
 
 def test_list_content_defaults():

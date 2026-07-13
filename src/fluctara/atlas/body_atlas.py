@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Body Atlas Engine
+# Fluctara — Body Atlas
 """Body atlas: chakra system, acupuncture meridians, SCPN layer mapping.
 
 Provides spatial mapping of entrainment effects across the body's energy
@@ -131,7 +131,7 @@ ACUPUNCTURE_POINTS: list[AcuPoint] = [
 ]
 
 
-class BodyAtlasEngine:
+class BodyAtlas:
     def get_chakras(self) -> list[dict[str, Any]]:
         return [
             {

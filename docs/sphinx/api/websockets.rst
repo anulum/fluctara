@@ -656,7 +656,7 @@ is broadcast to remaining room members.
 
 Streams cymatics visualisation data — Chladni plate patterns, Faraday
 waves, Lissajous curves, oscilloscope waveforms, and frequency spectra.
-The ``CymaticsEngine`` generates high-resolution pattern data using
+The ``CymaticsGenerator`` generates high-resolution pattern data using
 NumPy, with optional Rust acceleration for Chladni/Faraday calculations.
 
 Actions

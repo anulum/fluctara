@@ -17,7 +17,7 @@ defaults; user data uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.content.orm_engine import ORMContentLibrary
+from fluctara.content.orm_library import ORMContentLibrary
 
 
 def _eng() -> ORMContentLibrary:

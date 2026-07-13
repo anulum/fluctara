@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.cymatics.engine import CymaticsEngine
+from fluctara.cymatics.generator import CymaticsGenerator
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -22,7 +22,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    engine: CymaticsEngine | None = None
+    engine: CymaticsGenerator | None = None
 
     try:
         while True:
@@ -31,12 +31,12 @@ async def cymatics_stream(ws: WebSocket) -> None:
 
             if action == "configure":
                 resolution = msg.get("resolution", 128)
-                engine = CymaticsEngine(resolution=resolution)
+                engine = CymaticsGenerator(resolution=resolution)
                 await ws.send_json({"type": "configured", "resolution": resolution})
 
             elif action == "chladni":
                 if engine is None:
-                    engine = CymaticsEngine()
+                    engine = CymaticsGenerator()
                 m = msg.get("m", 3)
                 n = msg.get("n", 5)
                 frequency = msg.get("frequency", 440.0)
@@ -45,7 +45,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
 
             elif action == "faraday":
                 if engine is None:
-                    engine = CymaticsEngine()
+                    engine = CymaticsGenerator()
                 frequency = msg.get("frequency", 80.0)
                 amplitude = msg.get("amplitude", 0.8)
                 viscosity = msg.get("viscosity", 0.1)
@@ -58,7 +58,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
 
             elif action == "lissajous":
                 if engine is None:
-                    engine = CymaticsEngine()
+                    engine = CymaticsGenerator()
                 fx = msg.get("freq_x", 3.0)
                 fy = msg.get("freq_y", 4.0)
                 phase = msg.get("phase", 0.0)
@@ -67,7 +67,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
 
             elif action == "oscilloscope":
                 if engine is None:
-                    engine = CymaticsEngine()
+                    engine = CymaticsGenerator()
                 frequencies = msg.get("frequencies", [10.0])
                 amplitudes = msg.get("amplitudes")
                 duration_ms = msg.get("duration_ms", 50.0)
@@ -82,7 +82,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
 
             elif action == "spectrum":
                 if engine is None:
-                    engine = CymaticsEngine()
+                    engine = CymaticsGenerator()
                 frequencies = msg.get("frequencies")
                 signal = msg.get("signal")
                 sr = msg.get("sample_rate", 44100)

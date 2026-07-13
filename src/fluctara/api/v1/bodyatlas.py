@@ -21,9 +21,9 @@ _engine = None
 def _get_engine() -> Any:
     global _engine
     if _engine is None:
-        from fluctara.atlas.engine import BodyAtlasEngine
+        from fluctara.atlas.body_atlas import BodyAtlas
 
-        _engine = BodyAtlasEngine()
+        _engine = BodyAtlas()
     return _engine
 
 

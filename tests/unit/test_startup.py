@@ -363,9 +363,9 @@ def test_chakra_route_import_defers_atlas_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.chakrafreq as mod; "
-        "before = 'fluctara.atlas.engine' in sys.modules; "
+        "before = 'fluctara.atlas.body_atlas' in sys.modules; "
         "mod.scpn_mapping(); "
-        "after = 'fluctara.atlas.engine' in sys.modules; "
+        "after = 'fluctara.atlas.body_atlas' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(
@@ -383,9 +383,9 @@ def test_bodyatlas_route_import_defers_atlas_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.bodyatlas as mod; "
-        "before = 'fluctara.atlas.engine' in sys.modules; "
+        "before = 'fluctara.atlas.body_atlas' in sys.modules; "
         "mod.list_chakras(); "
-        "after = 'fluctara.atlas.engine' in sys.modules; "
+        "after = 'fluctara.atlas.body_atlas' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(
@@ -463,9 +463,9 @@ def test_cymatics_route_import_defers_engine() -> None:
     script = (
         "import sys, json; "
         "import fluctara.api.v1.cymatics as mod; "
-        "before = 'fluctara.cymatics.engine' in sys.modules; "
+        "before = 'fluctara.cymatics.generator' in sys.modules; "
         "mod.generate_chladni(mod.ChladniRequest(m=3, n=5)); "
-        "after = 'fluctara.cymatics.engine' in sys.modules; "
+        "after = 'fluctara.cymatics.generator' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )
     result = subprocess.run(

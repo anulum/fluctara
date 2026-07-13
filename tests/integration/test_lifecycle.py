@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.analytics.engine import SessionRecord
 from fluctara.analytics.orm_engine import ORMAnalyticsEngine
 from fluctara.community.orm_engine import ORMCommunityEngine
-from fluctara.content.orm_engine import ORMContentLibrary
+from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
 from fluctara.notifications.orm_engine import ORMNotificationEngine

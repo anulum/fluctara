@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, HTTPException
 
 if TYPE_CHECKING:
-    from fluctara.atlas.engine import BodyAtlasEngine
+    from fluctara.atlas.body_atlas import BodyAtlas
 
 router = APIRouter(prefix="/api/v1/chakra", tags=["chakra"])
 
-_engine: BodyAtlasEngine | None = None
+_engine: BodyAtlas | None = None
 
 _RECOMMENDED_BEATS: dict[int, float] = {
     1: 7.83,
@@ -163,12 +163,12 @@ _DOMAIN_BY_KEY = {
 _QUESTION_TO_CHAKRA = {f"q{index}": index for index in range(1, 8)}
 
 
-def _get_engine() -> BodyAtlasEngine:
+def _get_engine() -> BodyAtlas:
     global _engine
     if _engine is None:
-        from fluctara.atlas.engine import BodyAtlasEngine
+        from fluctara.atlas.body_atlas import BodyAtlas
 
-        _engine = BodyAtlasEngine()
+        _engine = BodyAtlas()
     return _engine
 
 

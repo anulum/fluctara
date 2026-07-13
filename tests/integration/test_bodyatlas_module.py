@@ -8,7 +8,7 @@
 """End-to-end contract for the legacy body-atlas surface at ``/api/v1/body-atlas``.
 
 Real end-to-end tests against the app (no mocks); every value is pinned from the
-real :class:`BodyAtlasEngine` (the chakra system, the twelve-meridian TCM clock,
+real :class:`BodyAtlas` (the chakra system, the twelve-meridian TCM clock,
 the acupuncture-point catalogue, and the SCPN-layer→chakra mapping). Covered: the
 chakra list + by-id lookup (success + 404), the meridian list + by-id lookup
 (success + 404), the acupoint catalogue with the meridian filter, the

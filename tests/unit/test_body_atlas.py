@@ -21,12 +21,12 @@ get_chakra/get_meridian valid-and-invalid paths to reach full coverage.
 
 from __future__ import annotations
 
-from fluctara.atlas.engine import BodyAtlasEngine
+from fluctara.atlas.body_atlas import BodyAtlas
 
 
 class TestChakras:
     def setup_method(self):
-        self.engine = BodyAtlasEngine()
+        self.engine = BodyAtlas()
 
     def test_seven_chakras(self):
         assert len(self.engine.get_chakras()) == 7
@@ -68,7 +68,7 @@ class TestChakras:
 
 class TestMeridians:
     def setup_method(self):
-        self.engine = BodyAtlasEngine()
+        self.engine = BodyAtlas()
 
     def test_twelve_meridians(self):
         assert len(self.engine.get_meridians()) == 12
@@ -120,7 +120,7 @@ class TestMeridians:
 
 class TestAcupoints:
     def setup_method(self):
-        self.engine = BodyAtlasEngine()
+        self.engine = BodyAtlas()
 
     def test_acupoints_all_have_required_fields(self):
         points = self.engine.get_acupoints()

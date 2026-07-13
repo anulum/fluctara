@@ -13,17 +13,17 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from fluctara.atlas.engine import BodyAtlasEngine
+from fluctara.atlas.body_atlas import BodyAtlas
 
 router = APIRouter(prefix="/api/v1/atlas", tags=["atlas"])
 
-_engine: BodyAtlasEngine | None = None
+_engine: BodyAtlas | None = None
 
 
-def _get_engine() -> BodyAtlasEngine:
+def _get_engine() -> BodyAtlas:
     global _engine
     if _engine is None:
-        _engine = BodyAtlasEngine()
+        _engine = BodyAtlas()
     return _engine
 
 

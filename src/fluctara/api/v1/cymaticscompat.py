@@ -21,7 +21,7 @@ info, presets catalogue, media types, and colour schemes.
 - The static preset and media catalogues mirror the standalone
   shapes but are kept short.
 - The fluctara `/api/v1/cymatics/*` router (chladni / faraday /
-  lissajous) uses a real CymaticsEngine — this compat shim does
+  lissajous) uses a real CymaticsGenerator — this compat shim does
   NOT call it.
 - Tests verify SHAPE only — they do NOT verify physical wave
   behaviour or image fidelity.

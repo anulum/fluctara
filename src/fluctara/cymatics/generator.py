@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Cymatics engine: Chladni/Faraday pattern generation, oscilloscope, spectrum, Lissajous."""
+# Fluctara — Cymatics Generator
+"""Cymatics pattern generator: Chladni/Faraday patterns, oscilloscope, spectrum, Lissajous."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class PatternType(StrEnum):
     SPECTRUM = "spectrum"
 
 
-class CymaticsEngine:
+class CymaticsGenerator:
     def __init__(self, resolution: int = 128):
         self._res = resolution
 

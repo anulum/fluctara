@@ -153,7 +153,7 @@ exported as WAV (44.1 kHz, 16-bit or 32-bit float).
 Cymatics Visualisation
 -----------------------
 
-The cymatics engine (``src/fluctara/cymatics/engine.py``) generates
+The cymatics generator (``src/fluctara/cymatics/generator.py``) generates
 visual patterns synchronised with audio parameters:
 
 **Chladni plate patterns:**
@@ -230,6 +230,6 @@ Source Files
    * - Audio engine (Python facade)
      - ``src/fluctara/audio/synthesizer.py``
    * - Cymatics engine
-     - ``src/fluctara/cymatics/engine.py``
+     - ``src/fluctara/cymatics/generator.py``
    * - Audio API routes
      - ``src/fluctara/api/v1/audio.py``

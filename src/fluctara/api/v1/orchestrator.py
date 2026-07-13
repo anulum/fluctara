@@ -88,9 +88,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.atlas.engine import BodyAtlasEngine
+        from fluctara.atlas.body_atlas import BodyAtlas
 
-        kwargs["atlas"] = BodyAtlasEngine()
+        kwargs["atlas"] = BodyAtlas()
     except Exception:
         pass
 

@@ -8,7 +8,7 @@
 """Route-level contract for the cymatics surface at ``/api/v1/cymatics``.
 
 Real end-to-end tests against ``create_app()`` — no mocks; the routes run the real
-``CymaticsEngine`` (Chladni/Faraday plate patterns, Lissajous curve, oscilloscope
+``CymaticsGenerator`` (Chladni/Faraday plate patterns, Lissajous curve, oscilloscope
 trace, FFT spectrum, and the SCPN-layer mapping). The engine has a Rust fast path
 and a NumPy reference path that return the *same envelope shape* but slightly
 different sample values, so these tests pin the structure and the physics

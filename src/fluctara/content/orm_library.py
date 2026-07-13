@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
+# Fluctara — ORM Content Library
 """ORM-backed content library — persists playlists, play history, favorites via GenericStore."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from fluctara.content.engine import _DEFAULT_CONTENT, ContentItem
+from fluctara.content.library import _DEFAULT_CONTENT, ContentItem
 from fluctara.db.persistent import PersistentEngineMixin
 
 
