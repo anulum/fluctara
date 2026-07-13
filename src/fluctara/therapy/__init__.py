@@ -7,21 +7,21 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.therapy.engine import (
+from fluctara.therapy.suite import (
     ConversationPhase,
     CrisisLevel,
     EmotionalState,
     OutcomeMeasure,
     TherapeuticExercise,
-    TherapyEngine,
     TherapyFramework,
     TherapyMessage,
     TherapySession,
+    TherapySuite,
     UserTherapyProfile,
 )
 
 __all__ = [
-    "TherapyEngine",
+    "TherapySuite",
     "TherapyFramework",
     "EmotionalState",
     "ConversationPhase",

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""AI Therapeutic Engine — CBT/ACT/DBT session management, emotional analysis, outcomes."""
+# Fluctara — Therapy Suite
+"""AI therapy suite — CBT/ACT/DBT session management, emotional analysis, outcomes."""
 
 from __future__ import annotations
 
@@ -393,7 +393,9 @@ class EmotionalAnalyzer:
         }
 
 
-class InterventionEngine:
+class InterventionRecommender:
+    """Recommends therapeutic exercises for an emotional state within a framework."""
+
     def recommend(
         self,
         user_id: str,
@@ -624,7 +626,9 @@ _MEASURES: dict[str, dict[str, Any]] = {
 }
 
 
-class OutcomeSystem:
+class OutcomeScorer:
+    """Scores standardised outcome measures and reports progress trends."""
+
     def __init__(self) -> None:
         self._scores: dict[str, list[dict[str, Any]]] = {}
 
@@ -669,14 +673,16 @@ class OutcomeSystem:
         return {"entries": entries, "trend": trend, "delta": delta}
 
 
-class TherapyEngine:
+class TherapySuite:
+    """Facade over therapy sessions, profiles, emotional analysis, interventions, outcomes."""
+
     def __init__(self) -> None:
         self._sessions: dict[str, TherapySession] = {}
         self._profiles: dict[str, UserTherapyProfile] = {}
         self._analyzer = EmotionalAnalyzer()
-        self._interventions = InterventionEngine()
+        self._interventions = InterventionRecommender()
         self._content = ContentGenerator()
-        self._outcomes = OutcomeSystem()
+        self._outcomes = OutcomeScorer()
 
     def start_session(self, user_id: str, framework: str) -> dict[str, Any]:
         session = TherapySession(
@@ -846,7 +852,7 @@ class TherapyEngine:
         return self._analyzer
 
     @property
-    def interventions(self) -> InterventionEngine:
+    def interventions(self) -> InterventionRecommender:
         return self._interventions
 
     @property
@@ -854,5 +860,5 @@ class TherapyEngine:
         return self._content
 
     @property
-    def outcomes(self) -> OutcomeSystem:
+    def outcomes(self) -> OutcomeScorer:
         return self._outcomes

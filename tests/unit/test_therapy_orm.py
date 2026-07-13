@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Therapy ORM
-"""Tests for the persistence-backed therapy engine.
+"""Tests for the persistence-backed therapy session store.
 
 Covers session creation, lookup with the not-found return, completion with the
 not-found return and per-user listing, and mood logging and listing. Uses the
@@ -14,11 +14,11 @@ in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.therapy.orm_engine import ORMTherapyEngine
+from fluctara.therapy.orm_sessions import ORMTherapySessionStore
 
 
-def _eng() -> ORMTherapyEngine:
-    return ORMTherapyEngine(db=None)
+def _eng() -> ORMTherapySessionStore:
+    return ORMTherapySessionStore(db=None)
 
 
 class TestSessions:

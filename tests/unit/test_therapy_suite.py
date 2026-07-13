@@ -4,22 +4,22 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Therapy Engine
+# Fluctara — Test Therapy Suite
 
 from __future__ import annotations
 
 import pytest
 
-from fluctara.therapy.engine import (
+from fluctara.therapy.suite import (
     ContentGenerator,
     ConversationPhase,
     CrisisLevel,
     EmotionalAnalyzer,
     EmotionalState,
-    InterventionEngine,
-    OutcomeSystem,
-    TherapyEngine,
+    InterventionRecommender,
+    OutcomeScorer,
     TherapyFramework,
+    TherapySuite,
 )
 
 # --- EmotionalAnalyzer ---
@@ -79,11 +79,11 @@ def test_analyzer_detects_cognitive_distortions():
     assert len(result["distortions"]) > 0
 
 
-# --- InterventionEngine ---
+# --- InterventionRecommender ---
 
 
 def test_intervention_recommend_cbt():
-    engine = InterventionEngine()
+    engine = InterventionRecommender()
     results = engine.recommend("u1", EmotionalState.NEUTRAL, TherapyFramework.CBT)
     assert isinstance(results, list)
     assert len(results) > 0
@@ -91,7 +91,7 @@ def test_intervention_recommend_cbt():
 
 
 def test_intervention_recommend_low_state_filters():
-    engine = InterventionEngine()
+    engine = InterventionRecommender()
     results = engine.recommend("u1", EmotionalState.LOW, TherapyFramework.DBT)
     assert isinstance(results, list)
     for r in results:
@@ -99,14 +99,14 @@ def test_intervention_recommend_low_state_filters():
 
 
 def test_intervention_recommend_act():
-    engine = InterventionEngine()
+    engine = InterventionRecommender()
     results = engine.recommend("u1", EmotionalState.GOOD, TherapyFramework.ACT)
     assert isinstance(results, list)
     assert all(r["framework"] == TherapyFramework.ACT for r in results)
 
 
 def test_intervention_recommend_max_four():
-    engine = InterventionEngine()
+    engine = InterventionRecommender()
     results = engine.recommend("u1", EmotionalState.NEUTRAL, TherapyFramework.CBT)
     assert len(results) <= 4
 
@@ -188,11 +188,11 @@ def test_content_generate_cognitive_reframe_no_distortions():
     assert "alternative" in result["reframe_prompts"][0].lower()
 
 
-# --- OutcomeSystem ---
+# --- OutcomeScorer ---
 
 
 def test_outcome_get_assessment_phq9():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     assessment = os_sys.get_assessment("phq9")
     assert assessment["name"] == "PHQ-9"
     assert assessment["max"] == 27
@@ -200,13 +200,13 @@ def test_outcome_get_assessment_phq9():
 
 
 def test_outcome_get_assessment_invalid_raises():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     with pytest.raises(KeyError):
         os_sys.get_assessment("nonexistent")
 
 
 def test_outcome_score_assessment_severity_levels():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     # PHQ-9 minimal: score < 5
     result = os_sys.score_assessment("phq9", [0, 0, 0, 1, 0, 0, 0, 0, 0], "u1")
     assert result["severity"] == "minimal"
@@ -219,19 +219,19 @@ def test_outcome_score_assessment_severity_levels():
 
 
 def test_outcome_score_assessment_invalid_measure_raises():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     with pytest.raises(KeyError):
         os_sys.score_assessment("bogus", [1, 2], "u1")
 
 
 def test_outcome_progress_insufficient_data():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     progress = os_sys.get_progress("u1", "phq9")
     assert progress["trend"] == "insufficient_data"
 
 
 def test_outcome_progress_improving():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     # PHQ-9: lower is better, so declining total = improving
     os_sys.score_assessment("phq9", [3, 3, 3, 3, 3, 3, 3, 3, 3], "u1")  # 27
     os_sys.score_assessment("phq9", [1, 1, 1, 1, 1, 1, 1, 1, 1], "u1")  # 9
@@ -241,7 +241,7 @@ def test_outcome_progress_improving():
 
 
 def test_outcome_progress_declining():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     # PHQ-9: lower is better, so rising total = declining
     os_sys.score_assessment("phq9", [0, 0, 0, 0, 0, 0, 0, 0, 0], "u1")  # 0
     os_sys.score_assessment("phq9", [3, 3, 3, 3, 3, 3, 3, 3, 3], "u1")  # 27
@@ -251,7 +251,7 @@ def test_outcome_progress_declining():
 
 
 def test_outcome_progress_wemwbs_higher_is_better():
-    os_sys = OutcomeSystem()
+    os_sys = OutcomeScorer()
     # WEMWBS: higher is better
     os_sys.score_assessment("wemwbs", [1] * 14, "u1")  # 14
     os_sys.score_assessment("wemwbs", [4] * 14, "u1")  # 56
@@ -260,11 +260,11 @@ def test_outcome_progress_wemwbs_higher_is_better():
     assert progress["delta"] == 42
 
 
-# --- TherapyEngine ---
+# --- TherapySuite ---
 
 
 def test_engine_start_session():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.CBT)
     assert isinstance(session, dict)
     assert session["user_id"] == "u1"
@@ -276,7 +276,7 @@ def test_engine_start_session():
 
 
 def test_engine_process_message_advances_phase():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.ACT)
     sid = session["id"]
     result = eng.process_message(sid, "I am doing fine today", "u1")
@@ -286,7 +286,7 @@ def test_engine_process_message_advances_phase():
 
 
 def test_engine_process_message_crisis():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.CBT)
     sid = session["id"]
     result = eng.process_message(sid, "I want to end my life", "u1")
@@ -296,7 +296,7 @@ def test_engine_process_message_crisis():
 
 
 def test_engine_process_message_negative_recommends_intervention():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.DBT)
     sid = session["id"]
     result = eng.process_message(sid, "I feel sad and hopeless and miserable", "u1")
@@ -305,21 +305,21 @@ def test_engine_process_message_negative_recommends_intervention():
 
 
 def test_engine_process_message_invalid_session_raises():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     with pytest.raises(KeyError):
         eng.process_message("nonexistent_session", "hello", "u1")
 
 
 def test_engine_process_message_foreign_session_raises():
     # A session owned by another account is indistinguishable from missing.
-    eng = TherapyEngine()
+    eng = TherapySuite()
     sid = eng.start_session("owner", TherapyFramework.CBT)["id"]
     with pytest.raises(KeyError):
         eng.process_message(sid, "hello", "intruder")
 
 
 def test_engine_end_session():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.DBT)
     sid = session["id"]
     ended = eng.end_session(sid, "u1")
@@ -328,20 +328,20 @@ def test_engine_end_session():
 
 
 def test_engine_end_session_invalid_raises():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     with pytest.raises(KeyError):
         eng.end_session("no_such_session", "u1")
 
 
 def test_engine_end_session_foreign_raises():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     sid = eng.start_session("owner", TherapyFramework.DBT)["id"]
     with pytest.raises(KeyError):
         eng.end_session(sid, "intruder")
 
 
 def test_engine_get_session():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     session = eng.start_session("u1", TherapyFramework.MI)
     sid = session["id"]
     retrieved = eng.get_session(sid, "u1")
@@ -350,7 +350,7 @@ def test_engine_get_session():
 
 
 def test_engine_get_session_foreign_raises():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     sid = eng.start_session("owner", TherapyFramework.MI)["id"]
     with pytest.raises(KeyError):
         eng.get_session(sid, "intruder")
@@ -360,7 +360,7 @@ def test_engine_process_message_negative_without_matching_exercise():
     # ACT-framework sessions have no low-state exercises (only "acceptance"),
     # so a negative message produces a response but records no intervention —
     # the empty-recommendation branch.
-    eng = TherapyEngine()
+    eng = TherapySuite()
     sid = eng.start_session("u1", TherapyFramework.ACT)["id"]
     result = eng.process_message(sid, "I feel sad and hopeless and miserable", "u1")
     assert result["analysis"]["dominant_emotion"] == "negative"
@@ -370,7 +370,7 @@ def test_engine_process_message_negative_without_matching_exercise():
 def test_engine_get_mood_summary_stale_entries_only():
     # A profile that exists but whose only mood entry falls outside the window
     # returns the empty summary (the "no recent entries" branch).
-    eng = TherapyEngine()
+    eng = TherapySuite()
     eng.log_mood("u1", score=6, energy=6, anxiety=3, sleep_hours=7.0)
     eng._profiles["u1"].mood_entries[0]["timestamp"] = "2000-01-01T00:00:00+00:00"
     summary = eng.get_mood_summary("u1", days=7)
@@ -378,7 +378,7 @@ def test_engine_get_mood_summary_stale_entries_only():
 
 
 def test_engine_get_profile_creates_default():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     profile = eng.get_profile("new_user")
     assert profile["user_id"] == "new_user"
     assert profile["preferred_framework"] == TherapyFramework.CBT
@@ -386,7 +386,7 @@ def test_engine_get_profile_creates_default():
 
 
 def test_engine_update_profile():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     eng.get_profile("u1")
     updated = eng.update_profile(
         "u1",
@@ -400,13 +400,13 @@ def test_engine_update_profile():
 
 
 def test_engine_update_profile_ignores_unknown_fields():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     updated = eng.update_profile("u1", {"nonexistent_field": "value"})
     assert "nonexistent_field" not in updated
 
 
 def test_engine_log_mood_and_retrieve():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     entry = eng.log_mood("u1", score=8, energy=7, anxiety=2, sleep_hours=7.5)
     assert entry["score"] == 8
     assert entry["energy"] == 7
@@ -418,7 +418,7 @@ def test_engine_log_mood_and_retrieve():
 
 
 def test_engine_log_mood_clamps_values():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     entry = eng.log_mood("u1", score=99, energy=0, anxiety=-5, sleep_hours=6.0)
     assert entry["score"] == 10
     assert entry["energy"] == 1
@@ -426,13 +426,13 @@ def test_engine_log_mood_clamps_values():
 
 
 def test_engine_get_mood_entries_empty():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     entries = eng.get_mood_entries("no_such_user")
     assert entries == []
 
 
 def test_engine_get_mood_entries_limit():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     for i in range(10):
         eng.log_mood("u1", score=i + 1, energy=5, anxiety=5, sleep_hours=7.0)
     entries = eng.get_mood_entries("u1", limit=3)
@@ -443,7 +443,7 @@ def test_engine_get_mood_entries_limit():
 
 
 def test_engine_get_mood_summary():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     eng.log_mood("u1", score=6, energy=5, anxiety=4, sleep_hours=7.0)
     eng.log_mood("u1", score=8, energy=7, anxiety=2, sleep_hours=8.0)
     summary = eng.get_mood_summary("u1", days=7)
@@ -455,14 +455,14 @@ def test_engine_get_mood_summary():
 
 
 def test_engine_get_mood_summary_no_user():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     summary = eng.get_mood_summary("ghost_user", days=7)
     assert summary["entries"] == 0
     assert "avg_score" not in summary
 
 
 def test_engine_session_increments_profile_count():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     eng.start_session("u1", TherapyFramework.CBT)
     eng.start_session("u1", TherapyFramework.ACT)
     profile = eng.get_profile("u1")
@@ -470,8 +470,8 @@ def test_engine_session_increments_profile_count():
 
 
 def test_engine_delegates_to_subsystems():
-    eng = TherapyEngine()
+    eng = TherapySuite()
     assert isinstance(eng.analyzer, EmotionalAnalyzer)
-    assert isinstance(eng.interventions, InterventionEngine)
+    assert isinstance(eng.interventions, InterventionRecommender)
     assert isinstance(eng.content, ContentGenerator)
-    assert isinstance(eng.outcomes, OutcomeSystem)
+    assert isinstance(eng.outcomes, OutcomeScorer)

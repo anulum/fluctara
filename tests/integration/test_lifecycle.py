@@ -22,7 +22,7 @@ from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_reports import ORMReportStore
 from fluctara.sleep.orm_store import ORMSleepStore
-from fluctara.therapy.orm_engine import ORMTherapyEngine
+from fluctara.therapy.orm_sessions import ORMTherapySessionStore
 from fluctara.wellnessai.orm_store import ORMWellnessStore
 
 
@@ -103,7 +103,7 @@ def test_therapy_and_reporting_flow():
     """Therapy session → mood log → generate report."""
     db = _shared_db()
 
-    therapy = ORMTherapyEngine(db=db)
+    therapy = ORMTherapySessionStore(db=db)
     s = therapy.create_session("u1", protocol_id="cbt")
     sid = s.get("session_id") or s.get("id")
     therapy.complete_session(sid)

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed therapy engine — sessions, mood logs."""
+# Fluctara — ORM Therapy Session Store
+"""ORM-backed therapy session store — sessions and mood logs."""
 
 from __future__ import annotations
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMTherapyEngine(PersistentEngineMixin):
+class ORMTherapySessionStore(PersistentEngineMixin):
+    """Persistent therapy session store: sessions and mood logs."""
+
     _engine_name = "therapy"
 
     def __init__(self, db: Session | None = None):

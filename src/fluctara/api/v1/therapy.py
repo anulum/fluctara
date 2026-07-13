@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy
-"""REST endpoints for AI Therapeutic Engine (Phase 31).
+"""REST endpoints for the AI therapy suite.
 
 **Authorisation (lead first):**
 - A therapy session is a per-account resource — it holds a mental-health
@@ -13,7 +13,7 @@
   created for the authenticated caller by ``/session/start``. The session-id
   routes (``/session/{session_id}`` read, ``/session/{session_id}/message``
   and ``/session/{session_id}/end``) bind ``get_current_user_id`` and resolve
-  through ``TherapyEngine._owned_session``, which returns 404 (identical to
+  through ``TherapySuite._owned_session``, which returns 404 (identical to
   "missing") for a session owned by another account — no existence oracle over
   another account's therapy history. The stateless content, exercise,
   assessment-catalogue, framework and crisis-resource routes carry no per-user
@@ -30,10 +30,10 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.therapy.engine import (
+from fluctara.therapy.suite import (
     _EXERCISES,
     _MEASURES,
-    TherapyEngine,
+    TherapySuite,
 )
 
 
@@ -41,13 +41,13 @@ def _require_auth(request: Request) -> str:
     return _extract_user_id(request)
 
 
-_inmem: TherapyEngine | None = None
+_inmem: TherapySuite | None = None
 
 
-def _get_inmem() -> TherapyEngine:
+def _get_inmem() -> TherapySuite:
     global _inmem
     if _inmem is None:
-        _inmem = TherapyEngine()
+        _inmem = TherapySuite()
     return _inmem
 
 
@@ -308,7 +308,7 @@ def list_frameworks() -> Any:
         "frameworks": [
             {"id": f.value, "name": f.name}
             for f in __import__(
-                "fluctara.therapy.engine", fromlist=["TherapyFramework"]
+                "fluctara.therapy.suite", fromlist=["TherapyFramework"]
             ).TherapyFramework
         ]
     }

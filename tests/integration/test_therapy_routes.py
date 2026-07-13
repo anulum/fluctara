@@ -5,10 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy Route Contract Tests
-"""Route-level contract for the AI Therapeutic Engine at ``/api/v1/therapy``.
+"""Route-level contract for the AI therapy suite at ``/api/v1/therapy``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every
-value is pinned from the real in-memory :class:`TherapyEngine`. This surface
+value is pinned from the real in-memory :class:`TherapySuite`. This surface
 covers the stateless and per-user functional routes: emotional text analysis,
 intervention recommendation, the exercise catalogue (list / categories /
 by-id), generated content (affirmation, journaling, meditation, cognitive
@@ -39,7 +39,7 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _reset_engine() -> None:
-    # Rebuild the in-memory therapy engine so profiles/scores/moods do not leak.
+    # Rebuild the in-memory therapy suite so profiles/scores/moods do not leak.
     therapy_module._inmem = None
 
 

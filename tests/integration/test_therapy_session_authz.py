@@ -37,7 +37,7 @@ def app_client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
-    # Rebuild the in-memory therapy engine so sessions do not leak across tests.
+    # Rebuild the in-memory therapy suite so sessions do not leak across tests.
     therapy_module._inmem = None
 
 

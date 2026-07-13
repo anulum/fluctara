@@ -4,11 +4,11 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Phase 31 AI Therapeutic Engine Standalone Compatibility (Batch E Phase 3)
+# Fluctara — AI Therapy Suite Standalone Compatibility
 """Standalone-compatible /api/v3/therapy/* routes.
 
 Mirrors the contract surface of CCW Standalone Phase 31 AI
-therapeutic engine — therapy session lifecycle, emotional analysis,
+therapy suite — therapy session lifecycle, emotional analysis,
 intervention recommendations, content generation (affirmations,
 journaling prompts, meditation scripts, cognitive reframing),
 standardised outcome assessments, user therapy profiles, mood
@@ -16,7 +16,7 @@ tracking, framework catalogue, and crisis resources.
 
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real LLM, NO clinical NLU,
-  NO emotional sentiment model, NO trained intervention engine,
+  NO emotional sentiment model, NO trained intervention recommender,
   NO validated assessment scoring. Every "AI" response is a static
   template or deterministic heuristic.
 - THIS COMPAT MODULE IS NOT A THERAPEUTIC TOOL. It must NOT be
