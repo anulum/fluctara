@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed collaboration engine — channels, messages, presence."""
+# Fluctara — ORM Collab Workspace
+"""ORM-backed collaboration workspace — channels, messages, presence."""
 
 from __future__ import annotations
 
@@ -37,8 +37,8 @@ class CollabForbidden(PermissionError):
     """
 
 
-class ORMCollabEngine(PersistentEngineMixin):
-    """Collaboration engine with persistent storage.
+class ORMCollabWorkspace(PersistentEngineMixin):
+    """Collaboration workspace with persistent storage.
 
     Every caller-facing method takes an opt-in ``caller_id``. ``None`` marks a
     trusted in-process caller (the engine's own unit tests) and skips all

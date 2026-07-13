@@ -7,7 +7,7 @@
 # Fluctara — Collaboration Route Authorisation Tests
 """Cross-user authorisation for the native /api/v1/collab/* (ORM-backed) surface.
 
-Before this suite the routes drove the collaboration engine by channel/message id
+Before this suite the routes drove the collaboration workspace by channel/message id
 with no caller identity: any authenticated user could read a private channel's
 history and member roster, rewrite or delete another member's message, pin,
 retopic or archive a channel they never joined, and enumerate every user's

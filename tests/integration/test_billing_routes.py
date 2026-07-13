@@ -22,7 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
-from fluctara.billing.engine import BillingEngine, BillingProviderError
+from fluctara.billing.subscriptions import BillingProviderError, SubscriptionBilling
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
@@ -42,8 +42,8 @@ def _fresh_client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _reset_billing_engine() -> Iterator[None]:
-    """Give each test a clean BillingEngine so state doesn't leak."""
-    billing_mod._engine = BillingEngine()
+    """Give each test a clean SubscriptionBilling so state doesn't leak."""
+    billing_mod._engine = SubscriptionBilling()
     yield
     billing_mod._engine = None
 
@@ -136,7 +136,7 @@ def test_checkout_creation_queues_billing_notice(
     mail_db.parent.mkdir(parents=True)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
 
     user = get_user_store().create_user("billing-user@test.io", "Billing User", "supersecret1")
     client = TestClient(create_app(), base_url="https://testserver")
@@ -187,7 +187,7 @@ def test_checkout_completion_queues_subscription_active_notice(
     mail_db.parent.mkdir(parents=True)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
 
     user = get_user_store().create_user("active-billing@test.io", "Billing User", "supersecret1")
     client = TestClient(create_app(), base_url="https://testserver")
@@ -243,7 +243,7 @@ def test_subscription_cancel_queues_subscription_cancelled_notice(
     mail_db.parent.mkdir(parents=True)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
 
     user = get_user_store().create_user("cancel-billing@test.io", "Billing User", "supersecret1")
     client = TestClient(create_app(), base_url="https://testserver")
@@ -286,8 +286,8 @@ def test_subscription_cancel_queues_subscription_cancelled_notice(
     reset_mail_provider(close_store=True)
 
 
-class _MalformedSubscriptionCancelBillingEngine:
-    """BillingEngine stand-in for malformed pre-cancel subscription context."""
+class _MalformedCancelSubscriptionBilling:
+    """SubscriptionBilling stand-in for malformed pre-cancel subscription context."""
 
     def get_subscription(self, user_id: str) -> dict[str, object]:
         """Return a subscription-like record without a usable subscription ID."""
@@ -322,7 +322,7 @@ def test_subscription_cancel_skips_notice_for_unusable_subscription_snapshot(
         "Billing User",
         "supersecret1",
     )
-    billing_mod._engine = cast(BillingEngine, _MalformedSubscriptionCancelBillingEngine())
+    billing_mod._engine = cast(SubscriptionBilling, _MalformedCancelSubscriptionBilling())
     client = TestClient(create_app(), base_url="https://testserver")
     client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
 
@@ -335,8 +335,8 @@ def test_subscription_cancel_skips_notice_for_unusable_subscription_snapshot(
     reset_mail_provider(close_store=True)
 
 
-class _ProviderFailureBillingEngine:
-    """BillingEngine stand-in for route-level provider failure mapping."""
+class _ProviderFailureSubscriptionBilling:
+    """SubscriptionBilling stand-in for route-level provider failure mapping."""
 
     def create_checkout_session(self, **_: object) -> object:
         """Raise the same domain error a live provider adapter raises."""
@@ -356,7 +356,7 @@ class _ProviderFailureBillingEngine:
 
 
 def test_provider_checkout_failure_returns_503() -> None:
-    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = _create_checkout(c)
     assert r.status_code == 503
@@ -364,7 +364,7 @@ def test_provider_checkout_failure_returns_503() -> None:
 
 
 def test_provider_subscription_failure_returns_503() -> None:
-    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.get("/api/v1/billing/subscription")
     assert r.status_code == 503
@@ -372,7 +372,7 @@ def test_provider_subscription_failure_returns_503() -> None:
 
 
 def test_provider_cancel_failure_returns_503() -> None:
-    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.post("/api/v1/billing/subscription/cancel")
     assert r.status_code == 503
@@ -380,7 +380,7 @@ def test_provider_cancel_failure_returns_503() -> None:
 
 
 def test_provider_tier_failure_returns_503() -> None:
-    billing_mod._engine = cast(BillingEngine, _ProviderFailureBillingEngine())
+    billing_mod._engine = cast(SubscriptionBilling, _ProviderFailureSubscriptionBilling())
     c = _fresh_client()
     r = c.get("/api/v1/billing/tier")
     assert r.status_code == 503
@@ -447,13 +447,13 @@ def test_subscription_survives_billing_engine_restart(
     tmp_path: Path,
 ) -> None:
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     sid = _create_checkout(c, tier="PRO").json()["session_id"]
     completed = _complete(c, sid)
     assert completed.status_code == 200
 
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     subscription = c.get("/api/v1/billing/subscription")
     invoices = c.get("/api/v1/billing/invoices")
 
@@ -537,7 +537,7 @@ def test_invoices_after_checkout() -> None:
 
 def test_webhook_checkout_completed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     sid = _create_checkout(c).json()["session_id"]
 
@@ -564,7 +564,7 @@ def test_webhook_checkout_completed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_webhook_unknown_event(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     r = _signed_webhook_post(
         c, "whsec_route_test", {"type": "some.unknown.event", "data": {"object": {}}}
@@ -591,7 +591,7 @@ def test_webhook_rejects_unsigned_when_secret_configured(
 ) -> None:
     """With a signing secret set, an unsigned (forged) event is rejected 400."""
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_route_test")
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     r = c.post(
         "/api/v1/billing/webhook",
@@ -604,7 +604,7 @@ def test_webhook_accepts_valid_signature(monkeypatch: pytest.MonkeyPatch) -> Non
     """A correctly signed event is accepted and processed."""
     secret = "whsec_route_test"
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     r = _signed_raw_webhook_post(
         c,
@@ -633,7 +633,7 @@ def test_signed_payment_failed_webhook_queues_billing_notice(
     monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
 
     user = get_user_store().create_user(
         "failed-payment@test.io",
@@ -706,7 +706,7 @@ def test_signed_payment_failed_webhook_skips_notice_without_invoice_id(
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     client = TestClient(create_app(), base_url="https://testserver")
 
     response = _signed_webhook_post(
@@ -739,7 +739,7 @@ def test_signed_payment_failed_webhook_skips_notice_for_unknown_user(
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     client = TestClient(create_app(), base_url="https://testserver")
 
     response = _signed_webhook_post(
@@ -781,7 +781,7 @@ def test_signed_invoice_paid_webhook_queues_invoice_available_notice(
     monkeypatch.delenv("FLUCTARA_MAIL_ALLOW_REAL_SEND", raising=False)
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
 
     user = get_user_store().create_user(
         "invoice-paid@test.io",
@@ -855,7 +855,7 @@ def test_signed_invoice_paid_webhook_skips_notice_without_invoice_id(
     monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(mail_db))
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     client = TestClient(create_app(), base_url="https://testserver")
 
     response = _signed_webhook_post(
@@ -888,7 +888,7 @@ def test_signed_invoice_paid_webhook_skips_notice_for_unknown_user(
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     client = TestClient(create_app(), base_url="https://testserver")
 
     response = _signed_webhook_post(
@@ -915,7 +915,7 @@ def test_signed_invoice_paid_webhook_skips_notice_for_unknown_user(
 def test_webhook_rejects_signed_invalid_json(monkeypatch: pytest.MonkeyPatch) -> None:
     secret = "whsec_route_test"
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     r = _signed_raw_webhook_post(c, secret, b"{")
     assert r.status_code == 400
@@ -925,7 +925,7 @@ def test_webhook_rejects_signed_invalid_json(monkeypatch: pytest.MonkeyPatch) ->
 def test_webhook_rejects_signed_non_object_json(monkeypatch: pytest.MonkeyPatch) -> None:
     secret = "whsec_route_test"
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", secret)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     c = _fresh_client()
     r = _signed_raw_webhook_post(c, secret, json.dumps(["not", "an", "object"]).encode())
     assert r.status_code == 400
@@ -989,7 +989,7 @@ def test_polar_webhook_events_audit_distinctly(
     monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
     reset_user_store()
     reset_mail_provider(close_store=True)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     assert billing_mod._engine.provider == "polar"
 
     client = TestClient(create_app(), base_url="https://testserver")
@@ -1040,7 +1040,7 @@ def test_polar_webhook_refused_without_signing_secret(
     """In Polar mode with no signing secret the webhook is refused, not processed."""
     monkeypatch.delenv("POLAR_WEBHOOK_SECRET", raising=False)
     _enable_polar_mode(monkeypatch, tmp_path)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     assert billing_mod._engine.provider == "polar"
 
     client = TestClient(create_app(), base_url="https://testserver")
@@ -1061,7 +1061,7 @@ def test_polar_webhook_rejects_invalid_signature(
     secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
     monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
     _enable_polar_mode(monkeypatch, tmp_path)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     assert billing_mod._engine.provider == "polar"
 
     client = TestClient(create_app(), base_url="https://testserver")

@@ -15,8 +15,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import NotificationPreference
+from fluctara.notifications.center import UserNotifPreferences
 from fluctara.notifications.channel_policy import validate_legacy_notification_channels
-from fluctara.notifications.engine import UserNotifPreferences
 
 
 class ORMNotificationPreferenceStore:

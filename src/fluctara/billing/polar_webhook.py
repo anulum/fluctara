@@ -15,7 +15,7 @@ orders — onto the existing billing notification flow, reusing the same templat
 and per-event idempotency keys.
 
 Entitlement for Polar is reconciled by pulling the live subscription from Polar
-(`BillingEngine.get_subscription`); this handler only drives the durable mail
+(`SubscriptionBilling.get_subscription`); this handler only drives the durable mail
 notices, so the checkout-complete route skips the active notice for Polar to
 avoid double-sending the same confirmation.
 """
@@ -26,8 +26,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from fluctara.billing.engine import Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
+from fluctara.billing.subscriptions import Subscription
 from fluctara.platform.models import User
 
 PROVIDER = "polar"

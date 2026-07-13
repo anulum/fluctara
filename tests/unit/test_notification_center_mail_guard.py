@@ -4,20 +4,20 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Notification Engine Mail Guard
+# Fluctara — Test Notification Center Mail Guard
 """Direct production-engine tests for legacy notification email channel blocking."""
 
 from __future__ import annotations
 
 import pytest
 
+from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.channel_policy import NotificationChannelPolicyViolation
-from fluctara.notifications.engine import NotificationEngine
 
 
 def test_builtin_milestone_template_no_longer_defaults_to_email() -> None:
     """The built-in milestone template cannot claim email delivery by default."""
-    notification = NotificationEngine().send(
+    notification = NotificationCenter().send(
         "user-1",
         "evs_milestone",
         {"score": 91},
@@ -36,7 +36,7 @@ def test_builtin_milestone_template_no_longer_defaults_to_email() -> None:
 )
 def test_direct_engine_email_channel_requests_fail_closed(operation: str) -> None:
     """Direct engine callers cannot bypass the route-level email channel guard."""
-    engine = NotificationEngine()
+    engine = NotificationCenter()
 
     with pytest.raises(NotificationChannelPolicyViolation, match="compliant mail outbox"):
         if operation == "send":

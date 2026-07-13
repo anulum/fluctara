@@ -2,7 +2,7 @@ Billing & Subscriptions
 ========================
 
 **Module:** ``src/fluctara/api/v1/billing.py``
-**Engine:** ``src/fluctara/billing/engine.py``
+**Module:** ``src/fluctara/billing/subscriptions.py``
 **Prefix:** ``/api/v1/billing``
 
 The billing API manages subscription checkout, lifecycle, invoices, durable

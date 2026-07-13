@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import time
 
-from fluctara.collab.engine import CollabEngine
+from fluctara.collab.workspace import CollabWorkspace
 
 
 def test_create_channel():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("general", "public", "admin")
     assert ch.channel_id
     assert ch.name == "general"
@@ -22,7 +22,7 @@ def test_create_channel():
 
 
 def test_get_channel():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("dev", "private", "u1")
     result = eng.get_channel(ch.channel_id)
     assert result is not None
@@ -31,7 +31,7 @@ def test_get_channel():
 
 
 def test_join_and_leave_channel():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("general", "public", "u1")
     eng.join_channel(ch.channel_id, "u2")
     result = eng.get_channel(ch.channel_id)
@@ -42,7 +42,7 @@ def test_join_and_leave_channel():
 
 
 def test_archive_channel():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("old", "public", "u1")
     eng.archive_channel(ch.channel_id)
     channels = eng.list_channels()
@@ -50,14 +50,14 @@ def test_archive_channel():
 
 
 def test_set_topic():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("dev", "public", "u1")
     result = eng.set_topic(ch.channel_id, "New topic")
     assert result["topic"] == "New topic"
 
 
 def test_send_and_get_messages():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     msg = eng.send_message(ch.channel_id, "u1", "Hello!")
     assert msg is not None
@@ -67,12 +67,12 @@ def test_send_and_get_messages():
 
 
 def test_send_to_nonexistent_channel():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     assert eng.send_message("bad_id", "u1", "test") is None
 
 
 def test_edit_message():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     msg = eng.send_message(ch.channel_id, "u1", "draft")
     result = eng.edit_message(msg.message_id, "final")
@@ -81,7 +81,7 @@ def test_edit_message():
 
 
 def test_delete_message():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     msg = eng.send_message(ch.channel_id, "u1", "delete me")
     assert eng.delete_message(msg.message_id) is True
@@ -89,7 +89,7 @@ def test_delete_message():
 
 
 def test_reactions():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     msg = eng.send_message(ch.channel_id, "u1", "React!")
     result = eng.add_reaction(msg.message_id, "u2", "👍")
@@ -99,7 +99,7 @@ def test_reactions():
 
 
 def test_pin_unpin():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     msg = eng.send_message(ch.channel_id, "u1", "Important")
     eng.pin_message(msg.message_id)
@@ -111,7 +111,7 @@ def test_pin_unpin():
 
 
 def test_search_messages():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     eng.send_message(ch.channel_id, "u1", "alpha test")
     eng.send_message(ch.channel_id, "u1", "beta release")
@@ -120,7 +120,7 @@ def test_search_messages():
 
 
 def test_presence():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     p = eng.update_presence("u1", "online")
     assert p.status == "online"
     result = eng.get_presence("u1")
@@ -128,7 +128,7 @@ def test_presence():
 
 
 def test_typing():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     result = eng.set_typing(ch.channel_id, "u1")
     assert "u1" in result["typing"]
@@ -137,7 +137,7 @@ def test_typing():
 
 
 def test_notification_prefs():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     pref = eng.set_notification_pref("u1", ch.channel_id, "mentions")
     assert pref.level == "mentions"
@@ -148,7 +148,7 @@ def test_notification_prefs():
 
 
 def test_thread_messages():
-    eng = CollabEngine()
+    eng = CollabWorkspace()
     ch = eng.create_channel("chat", "public", "u1")
     parent = eng.send_message(ch.channel_id, "u1", "Thread start")
     eng.send_message(ch.channel_id, "u1", "Reply", thread_id=parent.message_id)
@@ -156,49 +156,49 @@ def test_thread_messages():
     assert len(thread_msgs) == 1
 
 
-class TestCollabEngine:
+class TestCollabWorkspace:
     """Channel, message, reaction and pin operations on the happy path."""
 
     def test_list_channels_user_filter(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         eng.create_channel("general", "public", "u1")
         channels = eng.list_channels(user_id="u2")
         assert any(c["name"] == "general" for c in channels)
 
     def test_join_channel(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "private", "u1")
         result = eng.join_channel(ch.channel_id, "u2")
         assert "u2" in result["members"]
 
     def test_leave_channel(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         eng.join_channel(ch.channel_id, "u2")
         result = eng.leave_channel(ch.channel_id, "u2")
         assert "u2" not in result["members"]
 
     def test_archive_channel(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         result = eng.archive_channel(ch.channel_id)
         assert result["archived"] is True
 
     def test_set_topic(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         result = eng.set_topic(ch.channel_id, "New Topic")
         assert result["topic"] == "New Topic"
 
     def test_edit_message(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         msg = eng.send_message(ch.channel_id, "u1", "hello")
         result = eng.edit_message(msg.message_id, "updated")
         assert result["content"] == "updated"
 
     def test_remove_reaction_clears_emoji(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         msg = eng.send_message(ch.channel_id, "u1", "hello")
         eng.add_reaction(msg.message_id, "u1", "thumbsup")
@@ -206,14 +206,14 @@ class TestCollabEngine:
         assert "thumbsup" not in result["reactions"]
 
     def test_pin_message(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         msg = eng.send_message(ch.channel_id, "u1", "important")
         result = eng.pin_message(msg.message_id)
         assert result["pinned"] is True
 
     def test_unpin_message(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         msg = eng.send_message(ch.channel_id, "u1", "important")
         eng.pin_message(msg.message_id)
@@ -221,14 +221,14 @@ class TestCollabEngine:
         assert result["pinned"] is False
 
     def test_search_messages(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         eng.send_message(ch.channel_id, "u1", "special keyword")
         results = eng.search_messages("keyword")
         assert len(results) == 1
 
     def test_clear_typing(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         eng.update_presence("u1", "online")
         eng.set_typing(ch.channel_id, "u1")
@@ -236,14 +236,14 @@ class TestCollabEngine:
         assert "u1" not in result["typing"]
 
     def test_notification_pref(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("test", "public", "u1")
         eng.set_notification_pref("u1", ch.channel_id, "mentions")
         result = eng.get_notification_pref("u1", ch.channel_id)
         assert result["level"] == "mentions"
 
     def test_not_found_returns_none(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         assert eng.join_channel("bad", "u1") is None
         assert eng.leave_channel("bad", "u1") is None
         assert eng.archive_channel("bad") is None
@@ -259,7 +259,7 @@ class TestCollabEdgeBranches:
     """Idempotent membership, reaction edge cases, search filters and presence updates."""
 
     def setup_method(self):
-        self.eng = CollabEngine()
+        self.eng = CollabWorkspace()
         self.ch = self.eng.create_channel("c", "public", "u1")
 
     def test_join_idempotent_when_already_member(self):
@@ -342,7 +342,7 @@ class TestCollabPerformance:
     """Message send/search sit on the real-time collaboration hot path."""
 
     def test_message_throughput_budget(self):
-        eng = CollabEngine()
+        eng = CollabWorkspace()
         ch = eng.create_channel("c", "public", "u1")
         start = time.perf_counter()
         for i in range(10_000):

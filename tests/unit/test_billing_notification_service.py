@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fluctara.billing.engine import CheckoutSession, Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
+from fluctara.billing.subscriptions import CheckoutSession, Subscription
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.platform.models import User

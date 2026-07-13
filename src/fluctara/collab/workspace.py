@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Real-time collaboration: channels, messages, presence, typing, notifications, search."""
+# Fluctara — Collab Workspace
+"""Collaboration workspace: channels, messages, presence, typing, notifications, search."""
 
 from __future__ import annotations
 
@@ -78,7 +78,9 @@ class NotificationPref:
     muted_until: str | None = None
 
 
-class CollabEngine:
+class CollabWorkspace:
+    """In-memory collaboration workspace: channels, messages, presence, typing, prefs."""
+
     def __init__(self) -> None:
         self._channels: dict[str, Channel] = {}
         self._messages: dict[str, Message] = {}

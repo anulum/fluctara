@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from fluctara.billing.engine import CheckoutSession, Subscription
+from fluctara.billing.subscriptions import CheckoutSession, Subscription
 from fluctara.mail.bootstrap import (
     ensure_billing_checkout_created_mail_contract,
     ensure_billing_invoice_available_mail_contract,
@@ -51,7 +51,7 @@ class BillingNotificationFlow:
         user:
             Account that started the checkout flow.
         session:
-            Persisted checkout session returned by the billing engine.
+            Persisted checkout session returned by SubscriptionBilling.
 
         Returns
         -------
@@ -101,7 +101,7 @@ class BillingNotificationFlow:
         user:
             Account whose subscription became active.
         subscription:
-            Persisted subscription returned by the billing engine.
+            Persisted subscription returned by SubscriptionBilling.
         session_id:
             Checkout session that produced the subscription.
 

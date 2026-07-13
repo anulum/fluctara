@@ -20,12 +20,12 @@ from __future__ import annotations
 
 import pytest
 
+from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.channel_policy import NotificationChannelPolicyViolation
-from fluctara.notifications.engine import NotificationEngine
 
 
 def test_list_builtin_templates():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     templates = eng.list_templates()
     assert len(templates) >= 4
     ids = [t["template_id"] for t in templates]
@@ -33,7 +33,7 @@ def test_list_builtin_templates():
 
 
 def test_get_template():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     result = eng.get_template("session_complete")
     assert result is not None
     assert result["name"] == "Session Complete"
@@ -41,14 +41,14 @@ def test_get_template():
 
 
 def test_create_template():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     tpl = eng.create_template("Custom", "Alert: {metric}", "{metric} reached {value}")
     assert tpl.template_id.startswith("tpl_")
     assert eng.get_template(tpl.template_id) is not None
 
 
 def test_send_notification():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     notif = eng.send("u1", "session_complete", {"protocol": "focus", "duration_min": "30"})
     assert notif.notification_id
     assert notif.status == "delivered"
@@ -56,7 +56,7 @@ def test_send_notification():
 
 
 def test_list_notifications():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.send("u1", "session_complete", {"protocol": "focus", "duration_min": "30"})
     eng.send("u1", "evs_milestone", {"score": "85"})
     eng.send("u2", "session_complete", {})
@@ -65,7 +65,7 @@ def test_list_notifications():
 
 
 def test_mark_read():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     notif = eng.send("u1", "session_complete", {})
     assert eng.mark_read(notif.notification_id) is True
     result = eng.get_notification(notif.notification_id)
@@ -73,7 +73,7 @@ def test_mark_read():
 
 
 def test_dismiss():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     notif = eng.send("u1", "session_complete", {})
     assert eng.dismiss(notif.notification_id) is True
     result = eng.get_notification(notif.notification_id)
@@ -81,7 +81,7 @@ def test_dismiss():
 
 
 def test_mark_all_read():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.send("u1", "session_complete", {})
     eng.send("u1", "evs_milestone", {"score": "90"})
     count = eng.mark_all_read("u1")
@@ -90,7 +90,7 @@ def test_mark_all_read():
 
 
 def test_unread_count():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.send("u1", "session_complete", {})
     eng.send("u1", "session_complete", {})
     assert eng.unread_count("u1") == 2
@@ -99,7 +99,7 @@ def test_unread_count():
 
 
 def test_user_stats():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     n1 = eng.send("u1", "session_complete", {})
     eng.send("u1", "session_complete", {})
     eng.mark_read(n1.notification_id)
@@ -110,7 +110,7 @@ def test_user_stats():
 
 
 def test_create_alert_rule():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     rule = eng.create_rule(
         "High Stress",
         "u1",
@@ -122,7 +122,7 @@ def test_create_alert_rule():
 
 
 def test_evaluate_rules_fires():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.create_rule(
         "Stress Alert",
         "u1",
@@ -134,7 +134,7 @@ def test_evaluate_rules_fires():
 
 
 def test_evaluate_rules_no_fire():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.create_rule(
         "Stress Alert",
         "u1",
@@ -146,7 +146,7 @@ def test_evaluate_rules_no_fire():
 
 
 def test_delete_rule():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     conditions = [{"metric": "hr", "operator": "gt", "threshold": 100}]
     rule = eng.create_rule("Test", "u1", conditions, "system_alert")
     assert eng.delete_rule(rule.rule_id) is True
@@ -154,7 +154,7 @@ def test_delete_rule():
 
 
 def test_escalation_policy():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     stages = [{"delay_min": 5, "action": "email"}, {"delay_min": 15, "action": "sms"}]
     policy = eng.create_escalation_policy("Default", stages)
     assert policy.policy_id
@@ -163,7 +163,7 @@ def test_escalation_policy():
 
 
 def test_user_preferences():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     prefs = eng.get_preferences("u1")
     assert prefs.user_id == "u1"
     assert "in_app" in prefs.enabled_channels
@@ -179,14 +179,14 @@ def test_user_preferences():
 
 
 def test_muted_category_suppresses_delivery():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.update_preferences("u1", muted_categories=["marketing"])
     notif = eng.send("u1", "session_complete", {}, category="marketing")
     assert notif.channels == []
 
 
 def test_send_filters_channels_by_enabled_preferences():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.update_preferences("u1", enabled_channels=["in_app"])
     # session_complete defaults to ["in_app", "push"]; push is filtered out.
     notif = eng.send("u1", "session_complete", {})
@@ -194,7 +194,7 @@ def test_send_filters_channels_by_enabled_preferences():
 
 
 def test_list_notifications_status_filter():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     first = eng.send("u1", "session_complete", {})
     eng.send("u1", "session_complete", {})
     eng.mark_read(first.notification_id)
@@ -204,15 +204,15 @@ def test_list_notifications_status_filter():
 
 
 def test_mark_read_not_found():
-    assert NotificationEngine().mark_read("nope") is False
+    assert NotificationCenter().mark_read("nope") is False
 
 
 def test_dismiss_not_found():
-    assert NotificationEngine().dismiss("nope") is False
+    assert NotificationCenter().dismiss("nope") is False
 
 
 def test_mark_all_read_skips_non_delivered_and_other_users():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     dismissed = eng.send("u1", "session_complete", {})
     eng.dismiss(dismissed.notification_id)
     eng.send("u2", "session_complete", {})
@@ -220,7 +220,7 @@ def test_mark_all_read_skips_non_delivered_and_other_users():
 
 
 def test_list_rules_filters_by_user():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     conditions = [{"metric": "hr", "operator": "gt", "threshold": 100}]
     eng.create_rule("R1", "u1", conditions, "system_alert")
     eng.create_rule("R2", "u2", conditions, "system_alert")
@@ -230,7 +230,7 @@ def test_list_rules_filters_by_user():
 
 
 def test_evaluate_rules_skips_other_user_and_inactive():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     conditions = [{"metric": "x", "operator": "gt", "threshold": 0}]
     eng.create_rule("Other", "u2", conditions, "system_alert")
     inactive = eng.create_rule("Inactive", "u1", conditions, "system_alert")
@@ -239,7 +239,7 @@ def test_evaluate_rules_skips_other_user_and_inactive():
 
 
 def test_evaluate_rules_respects_cooldown():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.create_rule(
         "Stress",
         "u1",
@@ -253,7 +253,7 @@ def test_evaluate_rules_respects_cooldown():
 
 
 def test_evaluate_rules_refires_after_cooldown_elapses():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.create_rule(
         "Stress",
         "u1",
@@ -268,7 +268,7 @@ def test_evaluate_rules_refires_after_cooldown_elapses():
 
 
 def test_evaluate_rules_missing_metric_does_not_fire():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     eng.create_rule(
         "HR",
         "u1",
@@ -279,7 +279,7 @@ def test_evaluate_rules_missing_metric_does_not_fire():
 
 
 def test_update_preferences_quiet_hours():
-    eng = NotificationEngine()
+    eng = NotificationCenter()
     prefs = eng.update_preferences("u1", quiet_hours_start=22, quiet_hours_end=7)
     assert prefs.quiet_hours_start == 22
     assert prefs.quiet_hours_end == 7

@@ -14,23 +14,23 @@ from typing import Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.db.engine import get_session
-from fluctara.notifications.engine import NotificationEngine
-from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStore, apply_preferences
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
+from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_engine: NotificationEngine | None = None
+_engine: NotificationCenter | None = None
 _subscribers: dict[str, set[WebSocket]] = {}
 
 
-def _lazy_engine() -> NotificationEngine:
+def _lazy_engine() -> NotificationCenter:
     global _engine
     if _engine is None:
-        _engine = NotificationEngine()
+        _engine = NotificationCenter()
     return _engine
 
 
@@ -172,7 +172,7 @@ def _send_notification(user_id: str, template_id: str, context: dict[str, Any]) 
                 category=rendered.category,
                 preferences=preferences,
             )
-        return ORMNotificationEngine(db).send(
+        return ORMNotificationStore(db).send(
             user_id,
             rendered.title,
             rendered.body,
@@ -190,37 +190,37 @@ def _list_notifications(
 ) -> list[dict[str, Any]]:
     """Return durable WebSocket notification rows for one user."""
     with get_session() as db:
-        return ORMNotificationEngine(db).list_for_user(user_id, limit=limit, status=status)
+        return ORMNotificationStore(db).list_for_user(user_id, limit=limit, status=status)
 
 
 def _unread_count(user_id: str) -> int:
     """Return the durable unread notification count for one user."""
     with get_session() as db:
-        return ORMNotificationEngine(db).unread_count(user_id)
+        return ORMNotificationStore(db).unread_count(user_id)
 
 
 def _mark_read(notification_id: str, user_id: str) -> bool:
     """Mark one durable notification read when it belongs to ``user_id``."""
     with get_session() as db:
-        return ORMNotificationEngine(db).mark_read(notification_id, user_id=user_id)
+        return ORMNotificationStore(db).mark_read(notification_id, user_id=user_id)
 
 
 def _mark_all_read(user_id: str) -> int:
     """Mark all durable delivered notifications read for one user."""
     with get_session() as db:
-        return ORMNotificationEngine(db).mark_all_read(user_id)
+        return ORMNotificationStore(db).mark_all_read(user_id)
 
 
 def _dismiss(notification_id: str, user_id: str) -> bool:
     """Dismiss one durable notification when it belongs to ``user_id``."""
     with get_session() as db:
-        return ORMNotificationEngine(db).dismiss(notification_id, user_id=user_id)
+        return ORMNotificationStore(db).dismiss(notification_id, user_id=user_id)
 
 
 def _stats(user_id: str) -> dict[str, int]:
     """Return durable notification lifecycle counts for one user."""
     with get_session() as db:
-        return ORMNotificationEngine(db).user_stats(user_id)
+        return ORMNotificationStore(db).user_stats(user_id)
 
 
 def _evaluate_rules(user_id: str, metrics: dict[str, Any]) -> list[dict[str, Any]]:
@@ -252,7 +252,7 @@ def _evaluate_rules(user_id: str, metrics: dict[str, Any]) -> list[dict[str, Any
                     preferences=preferences,
                 )
             fired.append(
-                ORMNotificationEngine(db).send(
+                ORMNotificationStore(db).send(
                     user_id,
                     rendered.title,
                     rendered.body,

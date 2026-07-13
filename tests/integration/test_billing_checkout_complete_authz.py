@@ -28,7 +28,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1 import billing as billing_mod
-from fluctara.billing.engine import BillingEngine
+from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -46,11 +46,11 @@ def api() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _isolated_billing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """Give each test a fresh demo BillingEngine on an isolated SQLite file."""
+    """Give each test a fresh demo SubscriptionBilling on an isolated SQLite file."""
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
-    billing_mod._engine = BillingEngine()
+    billing_mod._engine = SubscriptionBilling()
     yield
     billing_mod._engine = None
 
@@ -113,9 +113,9 @@ class TestCompleteCheckoutOwnerGuard:
 
     def _pending(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> tuple[BillingEngine, str]:
+    ) -> tuple[SubscriptionBilling, str]:
         monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "svc.db"))
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         session = engine.create_checkout_session("alice", "PRO", "monthly")
         return engine, session.session_id
 
@@ -140,5 +140,5 @@ class TestCompleteCheckoutOwnerGuard:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "svc.db"))
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         assert engine.complete_checkout("nope", owner="alice") is None

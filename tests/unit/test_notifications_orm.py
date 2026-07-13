@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Notifications ORM
-"""Tests for the database-backed notification engine.
+"""Tests for the database-backed notification store.
 
 Covers sending, per-user listing ordered by recency, marking read with the
 not-found return, the unread count, and deletion with the not-found return,
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
 from fluctara.db.models import User as UserORM
-from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_store import ORMNotificationStore
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def _make_user(db: Session, email: str = "u@t.com") -> UserORM:
 
 def test_send_returns_identity(db: Session) -> None:
     user = _make_user(db)
-    result = ORMNotificationEngine(db).send(user.id, "Session complete", "EVS was 85")
+    result = ORMNotificationStore(db).send(user.id, "Session complete", "EVS was 85")
     assert result["id"] is not None
     assert result["title"] == "Session complete"
     assert result["channel"] == "in_app"
@@ -58,7 +58,7 @@ def test_send_returns_identity(db: Session) -> None:
 
 def test_list_for_user(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     eng.send(user.id, "A", "body-a")
     eng.send(user.id, "B")
     rows = eng.list_for_user(user.id)
@@ -69,7 +69,7 @@ def test_list_for_user(db: Session) -> None:
 
 def test_list_for_user_filters_status(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     delivered = eng.send(user.id, "A")
     read = eng.send(user.id, "B")
     assert eng.mark_read(read["id"]) is True
@@ -82,25 +82,25 @@ def test_list_for_user_filters_status(db: Session) -> None:
 
 
 def test_list_empty_for_unknown_user(db: Session) -> None:
-    assert ORMNotificationEngine(db).list_for_user("nobody") == []
+    assert ORMNotificationStore(db).list_for_user("nobody") == []
 
 
 def test_mark_read_success(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     result = eng.send(user.id, "Test")
     assert eng.mark_read(result["id"]) is True
     assert eng.unread_count(user.id) == 0
 
 
 def test_mark_read_not_found(db: Session) -> None:
-    assert ORMNotificationEngine(db).mark_read("no-such-id") is False
+    assert ORMNotificationStore(db).mark_read("no-such-id") is False
 
 
 def test_mark_read_rejects_other_user(db: Session) -> None:
     owner = _make_user(db, "owner@example.com")
     other = _make_user(db, "other@example.com")
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     result = eng.send(owner.id, "Private")
 
     assert eng.mark_read(result["id"], user_id=other.id) is False
@@ -109,7 +109,7 @@ def test_mark_read_rejects_other_user(db: Session) -> None:
 
 def test_unread_count(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     eng.send(user.id, "A")
     eng.send(user.id, "B")
     assert eng.unread_count(user.id) == 2
@@ -117,7 +117,7 @@ def test_unread_count(db: Session) -> None:
 
 def test_dismiss_success_and_not_found(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     result = eng.send(user.id, "Dismiss me")
 
     assert eng.dismiss(result["id"], user_id=user.id) is True
@@ -128,7 +128,7 @@ def test_dismiss_success_and_not_found(db: Session) -> None:
 
 def test_mark_all_read_and_stats(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     first = eng.send(user.id, "A")
     eng.send(user.id, "B")
     assert eng.dismiss(first["id"], user_id=user.id) is True
@@ -145,14 +145,14 @@ def test_mark_all_read_and_stats(db: Session) -> None:
 
 def test_delete_success(db: Session) -> None:
     user = _make_user(db)
-    eng = ORMNotificationEngine(db)
+    eng = ORMNotificationStore(db)
     result = eng.send(user.id, "Delete me")
     assert eng.delete(result["id"]) is True
     assert eng.list_for_user(user.id) == []
 
 
 def test_delete_not_found(db: Session) -> None:
-    assert ORMNotificationEngine(db).delete("no-such-id") is False
+    assert ORMNotificationStore(db).delete("no-such-id") is False
 
 
 def test_engine_initializes_when_notification_table_is_absent() -> None:
@@ -160,7 +160,7 @@ def test_engine_initializes_when_notification_table_is_absent() -> None:
     engine = create_engine("sqlite:///:memory:")
     session = sessionmaker(bind=engine, expire_on_commit=False)()
     try:
-        assert ORMNotificationEngine(session) is not None
+        assert ORMNotificationStore(session) is not None
     finally:
         session.close()
 
@@ -168,7 +168,7 @@ def test_engine_initializes_when_notification_table_is_absent() -> None:
 def test_legacy_json_fallbacks_are_bounded(db: Session) -> None:
     """Corrupt legacy JSON fields fall back without leaking exceptions."""
     user = _make_user(db)
-    notifier = ORMNotificationEngine(db)
+    notifier = ORMNotificationStore(db)
     created = notifier.send(user.id, "Legacy payload", None)
 
     db.execute(
@@ -249,7 +249,7 @@ def test_engine_adds_missing_notification_columns_without_dropping_rows() -> Non
 
     session = sessionmaker(bind=engine, expire_on_commit=False)()
     try:
-        notifier = ORMNotificationEngine(session)
+        notifier = ORMNotificationStore(session)
         legacy_rows = notifier.list_for_user("legacy_user")
         assert legacy_rows[0]["notification_id"] == "legacy_note"
         assert legacy_rows[0]["channels"] == ["in_app"]

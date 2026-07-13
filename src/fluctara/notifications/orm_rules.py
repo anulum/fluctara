@@ -17,8 +17,8 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import NotificationRule
+from fluctara.notifications.center import OPERATOR_FNS, AlertCondition, AlertRule
 from fluctara.notifications.channel_policy import validate_legacy_notification_channels
-from fluctara.notifications.engine import OPERATOR_FNS, AlertCondition, AlertRule
 
 _DEFAULT_RULE_CHANNELS = ["in_app", "push"]
 

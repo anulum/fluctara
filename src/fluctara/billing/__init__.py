@@ -6,6 +6,6 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Billing
 # License: GNU AGPL v3 | Commercial licensing available
-from fluctara.billing.engine import BillingEngine
+from fluctara.billing.subscriptions import SubscriptionBilling
 
-__all__ = ["BillingEngine"]
+__all__ = ["SubscriptionBilling"]

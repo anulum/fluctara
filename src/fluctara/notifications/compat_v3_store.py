@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import Notification
-from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_store import ORMNotificationStore
 
 
 class V3NotificationCompatStore:
@@ -23,7 +23,7 @@ class V3NotificationCompatStore:
     def __init__(self, db: Session) -> None:
         """Create a store bound to a request-scoped SQLAlchemy session."""
         self._db = db
-        self._engine = ORMNotificationEngine(db)
+        self._engine = ORMNotificationStore(db)
 
     def create(
         self,

@@ -44,10 +44,11 @@ def auth_db_path() -> str:
 def billing_db_path() -> str:
     """Return the configured SQLite path for durable billing state.
 
-    The billing database is not yet used by the in-memory billing engine, but the
-    path is part of the production contract and deploy environment. Exposing it
-    through config keeps the future durable billing store from re-reading raw
-    environment variables.
+    Consumed by :class:`fluctara.billing.sqlite_store.SQLiteBillingStore`, which
+    backs :class:`fluctara.billing.subscriptions.SubscriptionBilling`. The path
+    is part of the production contract and deploy environment; exposing it
+    through config keeps the billing store from re-reading raw environment
+    variables.
     """
     explicit = os.environ.get("FLUCTARA_BILLING_DB_PATH")
     if _production_mode() and not explicit:

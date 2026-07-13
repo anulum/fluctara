@@ -502,7 +502,7 @@ Real-time notification delivery. Clients subscribe to a user's
 notification stream and receive push notifications as they are sent.
 The endpoint also provides read/dismiss/stats operations.
 
-The ``NotificationEngine`` manages templates, alert rules, escalation
+The ``NotificationCenter`` manages templates, alert rules, escalation
 policies, and user preferences (quiet hours, digest frequency, muted
 categories). Notifications sent via this endpoint are broadcast to all
 active WebSocket connections for the target user.

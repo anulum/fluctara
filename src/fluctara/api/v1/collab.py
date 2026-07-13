@@ -28,14 +28,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.collab.orm_engine import CollabForbidden, ORMCollabEngine
+from fluctara.collab.orm_workspace import CollabForbidden, ORMCollabWorkspace
 from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMCollabEngine:
-    return ORMCollabEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMCollabWorkspace:
+    return ORMCollabWorkspace(db=db)
 
 
 @contextmanager
@@ -94,7 +94,7 @@ class NotifPrefRequest(BaseModel):
 def create_channel(
     req: ChannelRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return eng.create_channel(req.name, req.channel_type, user_id, req.topic)
 
@@ -102,7 +102,7 @@ def create_channel(
 @router.get("/channels")
 def list_channels(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return {"channels": eng.list_channels(user_id)}
 
@@ -111,7 +111,7 @@ def list_channels(
 def get_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     ch = eng.get_channel(channel_id, user_id)
     if not ch:
@@ -123,7 +123,7 @@ def get_channel(
 def join_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     ch = eng.join_channel(channel_id, user_id)
     if not ch:
@@ -135,7 +135,7 @@ def join_channel(
 def leave_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     ch = eng.leave_channel(channel_id, user_id)
     if not ch:
@@ -147,7 +147,7 @@ def leave_channel(
 def archive_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         ch = eng.archive_channel(channel_id, user_id)
@@ -161,7 +161,7 @@ def set_topic(
     channel_id: str,
     topic: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         ch = eng.set_topic(channel_id, topic, user_id)
@@ -177,7 +177,7 @@ def set_topic(
 def send_message(
     req: MessageRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         msg = eng.send_message(
@@ -193,7 +193,7 @@ def edit_message(
     message_id: str,
     req: EditMessageRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         msg = eng.edit_message(message_id, req.content, user_id)
@@ -206,7 +206,7 @@ def edit_message(
 def delete_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         deleted = eng.delete_message(message_id, user_id)
@@ -221,7 +221,7 @@ def get_messages(
     limit: int = 50,
     thread_id: str | None = None,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return {"messages": eng.get_messages(channel_id, limit, thread_id, user_id)}
 
@@ -231,7 +231,7 @@ def add_reaction(
     message_id: str,
     req: ReactionRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     msg = eng.add_reaction(message_id, user_id, req.emoji, caller_id=user_id)
     if not msg:
@@ -244,7 +244,7 @@ def remove_reaction(
     message_id: str,
     emoji: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     msg = eng.remove_reaction(message_id, user_id, emoji, caller_id=user_id)
     if not msg:
@@ -256,7 +256,7 @@ def remove_reaction(
 def pin_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         msg = eng.pin_message(message_id, user_id)
@@ -269,7 +269,7 @@ def pin_message(
 def unpin_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     with _forbidden_as_403():
         msg = eng.unpin_message(message_id, user_id)
@@ -284,7 +284,7 @@ def search_messages(
     channel_id: str | None = None,
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return {"results": eng.search_messages(query, channel_id, limit, user_id)}
 
@@ -296,7 +296,7 @@ def search_messages(
 def update_presence(
     req: PresenceRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return eng.update_presence(user_id, req.status)
 
@@ -305,7 +305,7 @@ def update_presence(
 def get_presence(
     user_id: str | None = None,
     caller_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     # One handler serves both forms of GET /presence. A second, identically
     # routed ``GET /presence`` (the list form) previously sat below this one
@@ -334,7 +334,7 @@ def get_presence(
 def set_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     res = eng.set_typing(channel_id, user_id, caller_id=user_id)
     if res is None:
@@ -346,7 +346,7 @@ def set_typing(
 def clear_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     res = eng.clear_typing(channel_id, user_id, caller_id=user_id)
     if res is None:
@@ -358,7 +358,7 @@ def clear_typing(
 def get_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return eng.get_typing(channel_id, user_id)
 
@@ -370,7 +370,7 @@ def get_typing(
 def set_notification_pref(
     req: NotifPrefRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return eng.set_notification_pref(user_id, req.channel_id, req.level, req.muted_until)
 
@@ -379,7 +379,7 @@ def set_notification_pref(
 def get_notification_pref(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return eng.get_notification_pref(user_id, channel_id)
 
@@ -387,6 +387,6 @@ def get_notification_pref(
 @router.get("/notifications/prefs")
 def list_notification_prefs(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMCollabEngine = Depends(_engine),
+    eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
     return {"prefs": eng.list_notification_prefs(user_id)}

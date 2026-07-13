@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Notification & alerting engine.
+# Fluctara — Notification Center
+"""Notification centre.
 
 Templates, multi-channel delivery, alert rules, escalation, preferences.
 """
@@ -179,7 +179,9 @@ def _render(pattern: str, ctx: dict[str, Any]) -> str:
         return pattern
 
 
-class NotificationEngine:
+class NotificationCenter:
+    """In-memory notification centre: templates, dispatch, inbox, alert rules, prefs."""
+
     def __init__(self) -> None:
         self._templates: dict[str, NotificationTemplate] = {
             t.template_id: t for t in _BUILTIN_TEMPLATES

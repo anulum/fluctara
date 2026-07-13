@@ -17,19 +17,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.billing.engine import BillingEngine, BillingProviderError, Subscription
 from fluctara.billing.notification_service import BillingNotificationFlow
 from fluctara.billing.polar_webhook import (
     PolarWebhookError,
     PolarWebhookProcessor,
     verify_polar_event,
 )
+from fluctara.billing.subscriptions import BillingProviderError, Subscription, SubscriptionBilling
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
-_engine: BillingEngine | None = None
+_engine: SubscriptionBilling | None = None
 
 
 @dataclass(frozen=True)
@@ -54,10 +54,10 @@ class _InvoiceAvailableNoticeContext:
     currency: str
 
 
-def _get_engine() -> BillingEngine:
+def _get_engine() -> SubscriptionBilling:
     global _engine
     if _engine is None:
-        _engine = BillingEngine()
+        _engine = SubscriptionBilling()
     return _engine
 
 
@@ -335,7 +335,7 @@ async def billing_webhook(request: Request) -> Any:
     return _handle_stripe_webhook(engine, raw, request)
 
 
-def _handle_polar_webhook(engine: BillingEngine, raw: bytes, request: Request) -> Any:
+def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Request) -> Any:
     secret = engine.polar_webhook_secret
     if not secret:
         raise HTTPException(status_code=503, detail="Polar webhook secret not configured")
@@ -355,7 +355,7 @@ def _handle_polar_webhook(engine: BillingEngine, raw: bytes, request: Request) -
     return {"action": outcome.action, "ok": outcome.ok, "provider": "polar"}
 
 
-def _handle_stripe_webhook(engine: BillingEngine, raw: bytes, request: Request) -> Any:
+def _handle_stripe_webhook(engine: SubscriptionBilling, raw: bytes, request: Request) -> Any:
     if engine.webhook_secret is None:
         raise HTTPException(status_code=503, detail="Webhook signing secret not configured")
     signature = request.headers.get("Stripe-Signature")

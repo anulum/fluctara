@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
-from fluctara.billing.engine import WEBHOOK_TOLERANCE_S, BillingEngine
+from fluctara.billing.subscriptions import WEBHOOK_TOLERANCE_S, SubscriptionBilling
 from fluctara.platform import user_store_provider
 from fluctara.platform.store import UserStore
 
@@ -43,9 +43,9 @@ class TestWebhookSignature:
     BODY = b'{"type":"customer.subscription.deleted"}'
     NOW = 1_700_000_000.0
 
-    def _engine(self, monkeypatch: pytest.MonkeyPatch) -> BillingEngine:
+    def _engine(self, monkeypatch: pytest.MonkeyPatch) -> SubscriptionBilling:
         monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", self.SECRET)
-        return BillingEngine()
+        return SubscriptionBilling()
 
     def test_valid_signature_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
@@ -79,19 +79,19 @@ class TestWebhookSignature:
         assert eng.verify_webhook_signature(self.BODY, "t=notanint,v1=x", now=self.NOW) is False
 
     def test_unconfigured_secret_rejects_everything(self) -> None:
-        eng = BillingEngine()  # no STRIPE_WEBHOOK_SECRET
+        eng = SubscriptionBilling()  # no STRIPE_WEBHOOK_SECRET
         assert eng.webhook_secret is None
         header = _sign(self.SECRET, self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
 
 def test_demo_mode_by_default() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert not engine.is_live
 
 
 def test_create_checkout_session() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM", "monthly")
     assert session.user_id == "u1"
     assert session.tier == "PREMIUM"
@@ -102,19 +102,19 @@ def test_create_checkout_session() -> None:
 
 
 def test_create_checkout_yearly() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM", "yearly")
     assert session.amount_cents == 9999  # $99.99
 
 
 def test_create_checkout_pro() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO", "monthly")
     assert session.amount_cents == 1999  # $19.99
 
 
 def test_complete_checkout() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM")
     sub = engine.complete_checkout(session.session_id)
     assert sub is not None
@@ -126,19 +126,19 @@ def test_complete_checkout() -> None:
 
 
 def test_complete_checkout_invalid_session() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.complete_checkout("nonexistent") is None
 
 
 def test_complete_checkout_already_completed() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
     assert engine.complete_checkout(session.session_id) is None
 
 
 def test_get_subscription() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.get_subscription("u1") is None
 
     session = engine.create_checkout_session("u1", "PREMIUM")
@@ -151,7 +151,7 @@ def test_get_subscription() -> None:
 
 
 def test_cancel_subscription() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
 
@@ -163,12 +163,12 @@ def test_cancel_subscription() -> None:
 
 
 def test_cancel_nonexistent() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.cancel_subscription("nobody") is False
 
 
 def test_cancel_already_canceled() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM")
     engine.complete_checkout(session.session_id)
     engine.cancel_subscription("u1")
@@ -176,7 +176,7 @@ def test_cancel_already_canceled() -> None:
 
 
 def test_get_invoices() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.get_invoices("u1") == []
 
     session = engine.create_checkout_session("u1", "PREMIUM")
@@ -196,12 +196,12 @@ def test_checkout_subscription_invoice_survive_engine_restart(
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
 
-    session = BillingEngine().create_checkout_session("u1", "PREMIUM", "monthly")
-    subscription = BillingEngine().complete_checkout(session.session_id)
+    session = SubscriptionBilling().create_checkout_session("u1", "PREMIUM", "monthly")
+    subscription = SubscriptionBilling().complete_checkout(session.session_id)
 
     assert subscription is not None
 
-    restarted = BillingEngine()
+    restarted = SubscriptionBilling()
     persisted_session = restarted.get_checkout_session(session.session_id)
     assert persisted_session is not None
     assert persisted_session["status"] == "completed"
@@ -218,7 +218,7 @@ def test_checkout_subscription_invoice_survive_engine_restart(
 
 
 def test_user_tier_default() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.user_tier("u1") == "FREE"
 
 
@@ -229,7 +229,7 @@ def test_granted_access_email_gets_enterprise_without_paid_subscription(
     user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "founder@example.test")
 
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     sub = engine.get_subscription(user.id)
 
     assert sub is not None
@@ -250,11 +250,11 @@ def test_granted_access_survives_env_removal_through_billing_database(
     user = isolated_user_store.create_user("founder@example.test", "Founder", "password")
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "founder@example.test")
 
-    seeded = BillingEngine()
+    seeded = SubscriptionBilling()
     assert seeded.user_tier(user.id) == "ENTERPRISE"
 
     monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", raising=False)
-    restarted = BillingEngine()
+    restarted = SubscriptionBilling()
     sub = restarted.get_subscription(user.id)
 
     assert sub is not None
@@ -270,7 +270,7 @@ def test_pending_granted_access_email_does_not_grant_other_registered_users(
     user = isolated_user_store.create_user("other@example.test", "Other", "password")
     monkeypatch.setenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS", "future@example.test")
 
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
 
     assert engine.get_subscription(user.id) is None
     assert engine.user_tier(user.id) == "FREE"
@@ -286,7 +286,7 @@ def test_json_granted_access_can_set_a_lower_tier(
         '[{"email":"advisor@example.test","tier":"PRO","reason":"advisor"}]',
     )
 
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     sub = engine.get_subscription(user.id)
 
     assert sub is not None
@@ -295,14 +295,14 @@ def test_json_granted_access_can_set_a_lower_tier(
 
 
 def test_user_tier_after_subscription() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
     assert engine.user_tier("u1") == "PRO"
 
 
 def test_user_tier_after_cancel() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM")
     engine.complete_checkout(session.session_id)
     engine.cancel_subscription("u1")
@@ -310,7 +310,7 @@ def test_user_tier_after_cancel() -> None:
 
 
 def test_handle_webhook_checkout_completed() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM")
     result = engine.handle_webhook(
         "checkout.session.completed",
@@ -321,7 +321,7 @@ def test_handle_webhook_checkout_completed() -> None:
 
 
 def test_handle_webhook_subscription_deleted() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PRO")
     engine.complete_checkout(session.session_id)
     result = engine.handle_webhook(
@@ -333,13 +333,13 @@ def test_handle_webhook_subscription_deleted() -> None:
 
 
 def test_handle_webhook_unknown_event() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     result = engine.handle_webhook("charge.refunded", {})
     assert result["action"] == "ignored"
 
 
 def test_handle_webhook_invoice_payment_failed() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     result = engine.handle_webhook(
         "invoice.payment_failed",
         {"id": "in_failed_123", "metadata": {"user_id": "u1"}},
@@ -354,11 +354,11 @@ def test_webhook_events_are_persisted_idempotently(
 ) -> None:
     billing_db = tmp_path / "billing.db"
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     event = {"id": "evt_invoice_1", "metadata": {"user_id": "u1"}}
 
     first = engine.handle_webhook("invoice.paid", event)
-    second = BillingEngine().handle_webhook("invoice.paid", event)
+    second = SubscriptionBilling().handle_webhook("invoice.paid", event)
 
     assert first["action"] == "invoice_recorded"
     assert first["ok"] is True
@@ -373,7 +373,7 @@ def test_webhook_events_are_persisted_idempotently(
 
 
 def test_get_checkout_session() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "PREMIUM")
     retrieved = engine.get_checkout_session(session.session_id)
     assert retrieved is not None
@@ -381,12 +381,12 @@ def test_get_checkout_session() -> None:
 
 
 def test_get_checkout_session_not_found() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     assert engine.get_checkout_session("fake") is None
 
 
 def test_free_tier_zero_amount() -> None:
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("u1", "FREE")
     assert session.amount_cents == 0
 
@@ -413,7 +413,7 @@ def test_polar_checkout_session_posts_user_metadata(monkeypatch: pytest.MonkeyPa
         )
 
     monkeypatch.setattr(httpx, "post", fake_post)
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     session = engine.create_checkout_session("user-1", "PREMIUM", "monthly")
 
     assert engine.provider == "polar"
@@ -482,7 +482,7 @@ def test_polar_customer_state_maps_active_subscription_to_tier(
         )
 
     monkeypatch.setattr(httpx, "get", fake_get)
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     sub = engine.get_subscription("user-1")
 
     assert sub is not None
@@ -517,7 +517,7 @@ def test_polar_without_paid_subscription_falls_back_to_granted_access(
 
     monkeypatch.setattr(httpx, "get", fake_get)
 
-    engine = BillingEngine()
+    engine = SubscriptionBilling()
     sub = engine.get_subscription(user.id)
 
     assert engine.provider == "polar"
@@ -570,7 +570,7 @@ def test_polar_cancel_revokes_active_subscription(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(httpx, "get", fake_get)
     monkeypatch.setattr(httpx, "delete", fake_delete)
 
-    assert BillingEngine().cancel_subscription("user-1") is True
+    assert SubscriptionBilling().cancel_subscription("user-1") is True
     assert revoked == ["https://polar.test/v1/subscriptions/sub_premium"]
 
 
@@ -587,10 +587,10 @@ class TestBillingStripeCheckoutFallback:
 
     def test_stripe_checkout_import_error_returns_demo_url(self):
         """When `import stripe` raises ImportError, _stripe_checkout returns a demo URL."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         # Force live mode by setting a key
         engine._stripe_key = "sk_test_fake"
 
@@ -612,10 +612,10 @@ class TestBillingStripeCheckoutFallback:
 
     def test_stripe_checkout_live_mode_creates_real_session(self):
         """When stripe is importable, _stripe_checkout calls stripe.checkout.Session.create."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
 
         mock_stripe = MagicMock()
@@ -642,10 +642,10 @@ class TestBillingStripeCheckoutFallback:
 
     def test_stripe_checkout_session_url_none_returns_empty(self):
         """When stripe session.url is None, method returns empty string."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
 
         mock_stripe = MagicMock()
@@ -660,10 +660,10 @@ class TestBillingStripeCheckoutFallback:
 
     def test_stripe_checkout_default_urls(self):
         """When success/cancel URLs are empty, defaults are used."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
 
         mock_stripe = MagicMock()
@@ -680,10 +680,10 @@ class TestBillingStripeCheckoutFallback:
 
     def test_stripe_checkout_interval_mapping(self):
         """Monthly interval maps to 'month', yearly to 'year'."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
         from fluctara.platform.membership import Tier
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
 
         mock_stripe = MagicMock()
@@ -706,9 +706,9 @@ class TestBillingStripeCheckoutFallback:
 
     def test_live_mode_checkout_uses_stripe_checkout(self):
         """create_checkout_session delegates to _stripe_checkout when is_live is True."""
-        from fluctara.billing.engine import BillingEngine
+        from fluctara.billing.subscriptions import SubscriptionBilling
 
-        engine = BillingEngine()
+        engine = SubscriptionBilling()
         engine._stripe_key = "sk_test_fake"
         assert engine.is_live
 

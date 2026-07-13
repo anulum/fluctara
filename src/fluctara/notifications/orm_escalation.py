@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import NotificationEscalationPolicy
-from fluctara.notifications.engine import EscalationPolicy
+from fluctara.notifications.center import EscalationPolicy
 
 
 class ORMNotificationEscalationStore:

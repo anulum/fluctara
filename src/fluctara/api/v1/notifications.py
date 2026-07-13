@@ -17,35 +17,35 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
+from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.channel_policy import (
     NotificationChannelPolicyViolation,
     scrub_legacy_template_channels,
     validate_legacy_notification_channels,
 )
-from fluctara.notifications.engine import NotificationEngine
-from fluctara.notifications.orm_engine import ORMNotificationEngine
 from fluctara.notifications.orm_escalation import ORMNotificationEscalationStore
 from fluctara.notifications.orm_preferences import (
     ORMNotificationPreferenceStore,
     apply_preferences,
 )
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
+from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
-_inmem: NotificationEngine | None = None
+_inmem: NotificationCenter | None = None
 
 
-def _get_inmem() -> NotificationEngine:
+def _get_inmem() -> NotificationCenter:
     global _inmem
     if _inmem is None:
-        _inmem = NotificationEngine()
+        _inmem = NotificationCenter()
     return _inmem
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMNotificationEngine:
-    return ORMNotificationEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMNotificationStore:
+    return ORMNotificationStore(db=db)
 
 
 class SendRequest(BaseModel):
@@ -121,7 +121,7 @@ def send_notification(
             preferences=preferences,
         )
     ensure_orm_user(db, user_id)
-    return ORMNotificationEngine(db).send(
+    return ORMNotificationStore(db).send(
         user_id,
         rendered.title,
         rendered.body,
@@ -139,7 +139,7 @@ def list_notifications(
     user_id: str = Depends(get_current_user_id),
     limit: int = 50,
     status: str | None = None,
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     return {"notifications": engine.list_for_user(user_id, limit, status)}
 
@@ -147,7 +147,7 @@ def list_notifications(
 @router.get("/unread_count")
 def unread_count(
     user_id: str = Depends(get_current_user_id),
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     return {"unread": engine.unread_count(user_id)}
 
@@ -155,7 +155,7 @@ def unread_count(
 @router.get("/stats")
 def user_stats(
     user_id: str = Depends(get_current_user_id),
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     return engine.user_stats(user_id)
 
@@ -164,7 +164,7 @@ def user_stats(
 def mark_read(
     notification_id: str,
     user_id: str = Depends(get_current_user_id),
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     if not engine.mark_read(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
@@ -175,7 +175,7 @@ def mark_read(
 def dismiss(
     notification_id: str,
     user_id: str = Depends(get_current_user_id),
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     if not engine.dismiss(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
@@ -185,7 +185,7 @@ def dismiss(
 @router.post("/read_all")
 def mark_all_read(
     user_id: str = Depends(get_current_user_id),
-    engine: ORMNotificationEngine = Depends(_engine),
+    engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
     count = engine.mark_all_read(user_id)
     return {"marked_read": count}
@@ -257,7 +257,7 @@ def evaluate_rules(
                 preferences=preferences,
             )
         fired.append(
-            ORMNotificationEngine(db).send(
+            ORMNotificationStore(db).send(
                 user_id,
                 rendered.title,
                 rendered.body,

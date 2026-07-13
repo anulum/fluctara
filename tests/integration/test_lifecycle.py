@@ -18,7 +18,7 @@ from fluctara.community.orm_engine import ORMCommunityEngine
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
 from fluctara.gamification.orm_engine import ORMGamificationEngine
-from fluctara.notifications.orm_engine import ORMNotificationEngine
+from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_engine import ORMReportingEngine
 from fluctara.sleep.orm_store import ORMSleepStore
@@ -65,7 +65,7 @@ def test_full_session_lifecycle():
     assert progress["xp"] == 100
 
     # Send notification
-    notif = ORMNotificationEngine(db=db)
+    notif = ORMNotificationStore(db=db)
     notif.send("u1", "Session complete!", "Great 30-minute focus session.")
     assert notif.unread_count("u1") == 1
 

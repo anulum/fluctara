@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Billing engine: subscription management, checkout sessions, invoices.
+# Fluctara — Subscription Billing
+"""Subscription billing: subscription management, checkout sessions, invoices.
 
 Operates in two modes:
 - Demo mode (default): generates test checkout URLs
@@ -123,7 +123,7 @@ class BillingProviderError(RuntimeError):
     """Raised when a live billing provider rejects or cannot complete a request."""
 
 
-class BillingEngine:
+class SubscriptionBilling:
     """Manages subscriptions, checkout sessions, and invoice history."""
 
     def __init__(self) -> None:

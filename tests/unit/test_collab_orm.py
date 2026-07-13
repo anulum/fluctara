@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Collab ORM
-"""Tests for the persistence-backed collaboration engine.
+"""Tests for the persistence-backed collaboration workspace.
 
 Covers channel CRUD with membership join/leave (including the already-member
 and not-member paths), archiving, topic setting, message send/edit/delete with
@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.collab.orm_engine import CollabForbidden, ORMCollabEngine
+from fluctara.collab.orm_workspace import CollabForbidden, ORMCollabWorkspace
 
 
-def _eng() -> ORMCollabEngine:
-    return ORMCollabEngine(db=None)
+def _eng() -> ORMCollabWorkspace:
+    return ORMCollabWorkspace(db=None)
 
 
 class TestChannels:
@@ -219,7 +219,7 @@ class TestAuthorisation:
     omitted) keeps the original unscoped behaviour, checked throughout the suite.
     """
 
-    def _private_with_msg(self, eng: ORMCollabEngine) -> tuple[str, str]:
+    def _private_with_msg(self, eng: ORMCollabWorkspace) -> tuple[str, str]:
         cid = eng.create_channel("secret", channel_type="private", creator_id="owner")["channel_id"]
         mid = eng.send_message(cid, "owner", "hush", caller_id="owner")["message_id"]
         return cid, mid
