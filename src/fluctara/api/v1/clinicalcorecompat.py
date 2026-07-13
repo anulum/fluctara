@@ -16,9 +16,15 @@ compliance checklist.
 - Data validation is range-check only (no spectral analysis, no true
   artifact detection). EEG validation checks amplitude and sample count;
   HRV checks interval range and duration.
-- Consent withdrawal is flag-flip only; no real audit log.
+- Consent lifecycle (record, withdraw) is a flag on the stored record, but
+  each event now appends a real audit entry (metadata only, never the consent
+  text) — see :class:`~fluctara.clinical.orm_core_compat_store.
+  ORMClinicalCoreCompatStore`.
 - Export returns metadata only, not actual binary/text export.
-- In-memory state; resets on restart.
+- Studies and consents persist in the shared store, keyed by ``(creator,
+  study_id)`` and owned by their creator, and — because they are PHI — are
+  sealed at rest (AES-GCM) when a PHI key is configured. A non-owner reaches
+  neither.
 """
 
 from __future__ import annotations
@@ -33,8 +39,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.clinical.orm_core_compat_store import ORMClinicalCoreCompatStore
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v3/clinical-core", tags=["clinical-core"])
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMClinicalCoreCompatStore:
+    return ORMClinicalCoreCompatStore(db=db)
 
 
 class ExportFormat(StrEnum):
@@ -94,12 +106,14 @@ class ValidateHRVRequest(BaseModel):
     min_duration_seconds: int = Field(60, ge=1, le=7200)
 
 
-_LOCK = RLock()
 # A study id is chosen by the caller, so the registry is keyed by (creator, id):
 # two investigators may each register their own "STUDY001" without colliding, and
 # no caller can squat another's study id or probe which ids exist across tenants.
-_studies: dict[tuple[str, str], dict[str, Any]] = {}
-_consents: dict[tuple[str, str], dict[str, Any]] = {}
+# That composite key + owner scoping now lives in the sealed GenericStore via
+# ORMClinicalCoreCompatStore; this lock preserves the original module's
+# read-modify-write semantics (create-if-absent, consent withdraw) across the
+# per-request stores, which do not serialise those on their own.
+_LOCK = RLock()
 
 
 def _now_iso() -> str:
@@ -183,23 +197,28 @@ def _validate_hrv(rr_intervals: list[int], min_duration: int) -> dict[str, Any]:
 def create_study(
     request: StudyRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    key = (user_id, request.study_id)
     with _LOCK:
-        if key in _studies:
+        if store.get_study(user_id, request.study_id) is not None:
             raise HTTPException(400, "Study already exists")
-        _studies[key] = {
-            "study_id": request.study_id,
-            "title": request.title,
-            "principal_investigator": request.principal_investigator,
-            "institution": request.institution,
-            "irb_number": request.irb_number,
-            "consent_document": request.consent_document,
-            "consent_version": request.consent_version,
-            "data_retention_days": request.data_retention_days,
-            "anonymization_level": request.anonymization_level,
-            "created_at": _now_iso(),
-        }
+        store.save_study(
+            user_id,
+            request.study_id,
+            {
+                "study_id": request.study_id,
+                "title": request.title,
+                "principal_investigator": request.principal_investigator,
+                "institution": request.institution,
+                "irb_number": request.irb_number,
+                "consent_document": request.consent_document,
+                "consent_version": request.consent_version,
+                "data_retention_days": request.data_retention_days,
+                "anonymization_level": request.anonymization_level,
+                "created_at": _now_iso(),
+            },
+        )
+        store.record_audit("clinicalcore.study.create", user_id, "clinical_study", request.study_id)
     return {"success": True, "study_id": request.study_id}
 
 
@@ -212,6 +231,7 @@ def create_study(
 def record_consent(
     request: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     consent_id = f"con_{uuid.uuid4().hex[:12]}"
     consent_date = _now_iso()
@@ -226,7 +246,8 @@ def record_consent(
         "withdrawn": False,
     }
     with _LOCK:
-        _consents[(user_id, request.study_id)] = entry
+        store.save_consent(user_id, request.study_id, entry)
+        store.record_audit("clinicalcore.consent.record", user_id, "clinical_consent", consent_id)
     return {
         "success": True,
         "consent_id": consent_id,
@@ -239,11 +260,12 @@ def check_consent(
     path_user_id: str,
     study_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever checks their own consent.
     del path_user_id
     with _LOCK:
-        consent = _consents.get((user_id, study_id))
+        consent = store.get_consent(user_id, study_id)
     if consent is None or consent.get("withdrawn"):
         return {"has_consent": False}
     return {
@@ -259,15 +281,20 @@ def withdraw_consent(
     path_user_id: str,
     study_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever withdraws their own consent.
     del path_user_id
     with _LOCK:
-        consent = _consents.get((user_id, study_id))
+        consent = store.get_consent(user_id, study_id)
         if consent is None or consent.get("withdrawn"):
             return {"success": False, "message": "No active consent found"}
         consent["withdrawn"] = True
         consent["withdrawn_at"] = _now_iso()
+        store.save_consent(user_id, study_id, consent)
+        store.record_audit(
+            "clinicalcore.consent.withdraw", user_id, "clinical_consent", consent["consent_id"]
+        )
     return {"success": True, "message": "Consent withdrawn"}
 
 

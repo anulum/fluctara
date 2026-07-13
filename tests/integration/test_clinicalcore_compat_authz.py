@@ -22,12 +22,17 @@ to another.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.clinicalcorecompat as cc_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_ENGINE = "clinicalcore_compat"
 
 
 def _as(user_id: str) -> TestClient:
@@ -36,10 +41,36 @@ def _as(user_id: str) -> TestClient:
     return c
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _cc_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    db_path = tmp_path_factory.mktemp("clinicalcore-compat-authz") / "cc.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
+
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    cc_module._studies.clear()
-    cc_module._consents.clear()
+def reset_state(_cc_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def _study_rows() -> set[tuple[str, str]]:
+    """Return the (entity_id, owner) pairs of stored study rows."""
+    db = get_session()
+    try:
+        rows = (
+            db.query(GenericStore)
+            .filter(GenericStore.engine == _ENGINE, GenericStore.entity_type == "study")
+            .all()
+        )
+        return {(r.entity_id, r.user_id) for r in rows}
+    finally:
+        db.close()
 
 
 @pytest.fixture
@@ -84,9 +115,11 @@ class TestStudyNamespaceIsolation:
     def test_registry_is_keyed_by_creator(self, owner: TestClient, attacker: TestClient) -> None:
         _create_study(owner, "STUDY001")
         _create_study(attacker, "STUDY001")
-        # Two independent records exist under distinct owners for the same id.
-        assert ("investigator_alice", "STUDY001") in cc_module._studies
-        assert ("outsider_bob", "STUDY001") in cc_module._studies
+        # Two independent rows exist under distinct owners for the same study id
+        # (the composite entity_id keeps them from colliding on the unique index).
+        rows = _study_rows()
+        assert ("investigator_alice:STUDY001", "investigator_alice") in rows
+        assert ("outsider_bob:STUDY001", "outsider_bob") in rows
 
     def test_owner_can_still_reuse_id_after_attacker_squats_attempt(
         self, owner: TestClient, attacker: TestClient
