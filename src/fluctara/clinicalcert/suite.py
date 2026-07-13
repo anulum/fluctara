@@ -416,7 +416,9 @@ class ClinicalTrialManager:
         return [asdict(t) for t in self._trials.values()]
 
 
-class InsuranceCodeManager:
+class InsuranceCodeLibrary:
+    """Insurance code catalogue and reimbursement calculation."""
+
     def get_applicable_codes(self, service_type: str) -> list[dict[str, Any]]:
         code_ids = _SERVICE_CODE_MAP.get(service_type, [])
         return [asdict(_INSURANCE_CODES[cid]) for cid in code_ids if cid in _INSURANCE_CODES]
@@ -448,7 +450,7 @@ class ClinicalCertificationSuite:
     def __init__(self) -> None:
         self.regulatory = RegulatoryPathwayManager()
         self.trials = ClinicalTrialManager()
-        self.insurance = InsuranceCodeManager()
+        self.insurance = InsuranceCodeLibrary()
 
     def get_certification_roadmap(self) -> dict[str, Any]:
         total_min = sum(p["estimated_cost_usd"] for p in _CERTIFICATION_ROADMAP_PHASES)

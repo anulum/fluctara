@@ -11,22 +11,22 @@ from __future__ import annotations
 import pytest
 
 from fluctara.gamification.suite import (
-    AchievementManager,
+    AchievementEvaluator,
     ChallengeTracker,
     GamificationSuite,
-    LeaderboardManager,
-    ProgressionSystem,
-    RewardSystem,
-    SkillTreeSystem,
+    Leaderboard,
+    ProgressionTracker,
+    RewardCatalog,
+    SkillTreeLibrary,
     UserAchievement,
     UserProgress,
 )
 
-# -- AchievementManager -------------------------------------------------------
+# -- AchievementEvaluator -------------------------------------------------------
 
 
 def test_achievement_get_all_excludes_hidden():
-    mgr = AchievementManager()
+    mgr = AchievementEvaluator()
     visible = mgr.get_all(include_hidden=False)
     all_incl = mgr.get_all(include_hidden=True)
     assert len(all_incl) > len(visible)
@@ -34,7 +34,7 @@ def test_achievement_get_all_excludes_hidden():
 
 
 def test_achievement_check_sessions():
-    mgr = AchievementManager()
+    mgr = AchievementEvaluator()
     earned = mgr.check_achievements("u1", {"total_sessions": 1})
     ids = {a["id"] for a in earned}
     assert "first_session" in ids
@@ -42,7 +42,7 @@ def test_achievement_check_sessions():
 
 
 def test_achievement_check_streak():
-    mgr = AchievementManager()
+    mgr = AchievementEvaluator()
     earned = mgr.check_achievements("u1", {"current_streak": 7})
     ids = {a["id"] for a in earned}
     assert "streak_3" in ids
@@ -51,13 +51,13 @@ def test_achievement_check_streak():
 
 
 def test_achievement_check_empty_stats():
-    mgr = AchievementManager()
+    mgr = AchievementEvaluator()
     earned = mgr.check_achievements("u1", {})
     assert earned == []
 
 
 def test_achievement_get_user_achievements():
-    mgr = AchievementManager()
+    mgr = AchievementEvaluator()
     progress = UserProgress(
         user_id="u1",
         achievements=[
@@ -77,11 +77,11 @@ def test_achievement_get_user_achievements():
     assert "early_adopter" not in earned_map
 
 
-# -- ProgressionSystem --------------------------------------------------------
+# -- ProgressionTracker --------------------------------------------------------
 
 
 def test_progression_add_xp_level_up():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     result = ps.add_xp("u1", 250)
     assert result["total_xp"] == 250
     assert result["level"] == 2
@@ -89,28 +89,28 @@ def test_progression_add_xp_level_up():
 
 
 def test_progression_add_xp_no_level_up():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     result = ps.add_xp("u1", 50)
     assert result["level"] == 1
     assert result["leveled_up"] is False
 
 
 def test_progression_add_coins():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     ps.add_coins("u1", 100)
     result = ps.add_coins("u1", 50)
     assert result["total_coins"] == 150
 
 
 def test_progression_update_streak_first_activity():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     result = ps.update_streak("u1")
     assert result["current_streak"] == 1
     assert result["longest_streak"] == 1
 
 
 def test_progression_update_streak_same_day():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     ps.update_streak("u1")
     result = ps.update_streak("u1")
     # same-day activity does not increment streak
@@ -118,7 +118,7 @@ def test_progression_update_streak_same_day():
 
 
 def test_progression_get_progress_default():
-    ps = ProgressionSystem()
+    ps = ProgressionTracker()
     progress = ps.get_progress("u1")
     assert progress.user_id == "u1"
     assert progress.level == 1
@@ -127,11 +127,11 @@ def test_progression_get_progress_default():
     assert progress.current_streak == 0
 
 
-# -- SkillTreeSystem -----------------------------------------------------------
+# -- SkillTreeLibrary -----------------------------------------------------------
 
 
 def test_skill_tree_get_focus_tree():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     nodes = sts.get_tree("focus", [])
     assert len(nodes) >= 3
     root = next(n for n in nodes if n["id"] == "focus_1")
@@ -140,7 +140,7 @@ def test_skill_tree_get_focus_tree():
 
 
 def test_skill_tree_get_with_unlocked_nodes():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     nodes = sts.get_tree("focus", ["focus_1"])
     root = next(n for n in nodes if n["id"] == "focus_1")
     child = next(n for n in nodes if n["id"] == "focus_2")
@@ -150,7 +150,7 @@ def test_skill_tree_get_with_unlocked_nodes():
 
 
 def test_skill_tree_unlock_node_success():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=1, total_xp=200)
     result = sts.unlock_node("u1", "focus_1", progress)
     assert result["unlocked"] is True
@@ -159,21 +159,21 @@ def test_skill_tree_unlock_node_success():
 
 
 def test_skill_tree_unlock_node_already_unlocked():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=1, total_xp=500, skill_nodes_unlocked=["focus_1"])
     result = sts.unlock_node("u1", "focus_1", progress)
     assert result["error"] == "already_unlocked"
 
 
 def test_skill_tree_unlock_node_level_too_low():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=1, total_xp=500)
     result = sts.unlock_node("u1", "focus_2", progress)
     assert result["error"] == "level_too_low"
 
 
 def test_skill_tree_unlock_node_missing_prerequisites():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=5, total_xp=500)
     result = sts.unlock_node("u1", "focus_2", progress)
     assert result["error"] == "prerequisites_missing"
@@ -181,14 +181,14 @@ def test_skill_tree_unlock_node_missing_prerequisites():
 
 
 def test_skill_tree_unlock_node_insufficient_xp():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=1, total_xp=10)
     result = sts.unlock_node("u1", "focus_1", progress)
     assert result["error"] == "insufficient_xp"
 
 
 def test_skill_tree_unlock_unknown_node():
-    sts = SkillTreeSystem()
+    sts = SkillTreeLibrary()
     progress = UserProgress(user_id="u1", level=10, total_xp=9999)
     with pytest.raises(KeyError):
         sts.unlock_node("u1", "nonexistent_node", progress)
@@ -241,11 +241,11 @@ def test_challenge_get_unknown_raises():
         ce.get("nonexistent")
 
 
-# -- LeaderboardManager -------------------------------------------------------
+# -- Leaderboard -------------------------------------------------------
 
 
 def test_leaderboard_update_and_get_global():
-    lb = LeaderboardManager()
+    lb = Leaderboard()
     lb.update("u1", "xp", 500)
     lb.update("u2", "xp", 1000)
     lb.update("u3", "xp", 750)
@@ -256,7 +256,7 @@ def test_leaderboard_update_and_get_global():
 
 
 def test_leaderboard_get_global_with_limit_offset():
-    lb = LeaderboardManager()
+    lb = Leaderboard()
     for i in range(10):
         lb.update(f"u{i}", "xp", float(i * 100))
     page = lb.get_global(limit=3, offset=2)
@@ -264,7 +264,7 @@ def test_leaderboard_get_global_with_limit_offset():
 
 
 def test_leaderboard_add_friend_and_get_friends():
-    lb = LeaderboardManager()
+    lb = Leaderboard()
     lb.update("u1", "xp", 100)
     lb.update("u2", "xp", 200)
     lb.update("u3", "xp", 300)
@@ -275,30 +275,30 @@ def test_leaderboard_add_friend_and_get_friends():
 
 
 def test_leaderboard_get_friends_empty():
-    lb = LeaderboardManager()
+    lb = Leaderboard()
     friends = lb.get_friends("u1")
     assert friends == []
 
 
-# -- RewardSystem --------------------------------------------------------------
+# -- RewardCatalog --------------------------------------------------------------
 
 
 def test_reward_get_unlockables():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     items = rs.get_unlockables([])
     assert len(items) >= 4
     assert all(not u["owned"] for u in items)
 
 
 def test_reward_get_unlockables_with_owned():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     items = rs.get_unlockables(["avatar_warrior"])
     warrior = next(u for u in items if u["id"] == "avatar_warrior")
     assert warrior["owned"] is True
 
 
 def test_reward_purchase_success():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     result = rs.purchase("u1", "avatar_warrior", 500)
     assert result["success"] is True
     assert result["coins_spent"] == 200
@@ -306,20 +306,20 @@ def test_reward_purchase_success():
 
 
 def test_reward_purchase_insufficient_coins():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     result = rs.purchase("u1", "avatar_warrior", 10)
     assert result["success"] is False
     assert result["error"] == "insufficient_coins"
 
 
 def test_reward_purchase_unknown_item():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     with pytest.raises(KeyError):
         rs.purchase("u1", "nonexistent_item", 9999)
 
 
 def test_reward_get_partner_rewards():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     partners = rs.get_partner_rewards()
     assert len(partners) == 3
     ids = {r["id"] for r in partners}
@@ -327,7 +327,7 @@ def test_reward_get_partner_rewards():
 
 
 def test_reward_redeem():
-    rs = RewardSystem()
+    rs = RewardCatalog()
     result = rs.redeem("u1", "partner_headspace")
     assert result["redeemed"] is True
     assert result["user_id"] == "u1"
@@ -349,12 +349,12 @@ def test_gamification_engine_get_summary_defaults():
 
 def test_gamification_engine_properties_expose_subsystems():
     ge = GamificationSuite()
-    assert isinstance(ge.achievements, AchievementManager)
-    assert isinstance(ge.progression, ProgressionSystem)
-    assert isinstance(ge.skill_trees, SkillTreeSystem)
+    assert isinstance(ge.achievements, AchievementEvaluator)
+    assert isinstance(ge.progression, ProgressionTracker)
+    assert isinstance(ge.skill_trees, SkillTreeLibrary)
     assert isinstance(ge.challenges, ChallengeTracker)
-    assert isinstance(ge.leaderboard, LeaderboardManager)
-    assert isinstance(ge.rewards, RewardSystem)
+    assert isinstance(ge.leaderboard, Leaderboard)
+    assert isinstance(ge.rewards, RewardCatalog)
 
 
 def test_gamification_engine_integrated_flow():

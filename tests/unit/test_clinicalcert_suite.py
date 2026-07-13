@@ -13,7 +13,7 @@ from fluctara.clinicalcert.suite import (
     ClinicalCertificationSuite,
     ClinicalTrialManager,
     DeviceClass,
-    InsuranceCodeManager,
+    InsuranceCodeLibrary,
     RegulatoryPathwayManager,
     RegulatoryRegion,
 )
@@ -147,7 +147,7 @@ def test_trial_get_and_list():
 
 
 def test_insurance_get_applicable_codes():
-    mgr = InsuranceCodeManager()
+    mgr = InsuranceCodeLibrary()
     codes = mgr.get_applicable_codes("biofeedback")
     assert len(codes) == 2
     code_ids = {c["code"] for c in codes}
@@ -157,7 +157,7 @@ def test_insurance_get_applicable_codes():
 
 
 def test_insurance_calculate_reimbursement():
-    mgr = InsuranceCodeManager()
+    mgr = InsuranceCodeLibrary()
     result = mgr.calculate_reimbursement("90901", units=4, payer="medicare")
     assert result["gross_charge"] == 180.0
     assert result["coverage_rate"] == 0.80
@@ -166,13 +166,13 @@ def test_insurance_calculate_reimbursement():
 
 
 def test_insurance_unknown_code():
-    mgr = InsuranceCodeManager()
+    mgr = InsuranceCodeLibrary()
     result = mgr.calculate_reimbursement("FAKE", units=1, payer="medicare")
     assert "error" in result
 
 
 def test_insurance_get_all_codes():
-    mgr = InsuranceCodeManager()
+    mgr = InsuranceCodeLibrary()
     codes = mgr.get_all_codes()
     assert len(codes) == 4
 
@@ -190,4 +190,4 @@ def test_certification_manager_subengines():
     mgr = ClinicalCertificationSuite()
     assert isinstance(mgr.regulatory, RegulatoryPathwayManager)
     assert isinstance(mgr.trials, ClinicalTrialManager)
-    assert isinstance(mgr.insurance, InsuranceCodeManager)
+    assert isinstance(mgr.insurance, InsuranceCodeLibrary)

@@ -482,7 +482,9 @@ def _xp_to_level(total_xp: int) -> tuple[int, int]:
     return 1, total_xp
 
 
-class AchievementManager:
+class AchievementEvaluator:
+    """Evaluates achievement unlock rules against user stats; serves the catalogue."""
+
     def check_achievements(self, user_id: str, stats: dict[str, Any]) -> list[dict[str, Any]]:
         earned = []
         for ach in _ACHIEVEMENTS:
@@ -523,7 +525,9 @@ class AchievementManager:
         return [asdict(a) for a in _ACHIEVEMENTS if include_hidden or not a.hidden]
 
 
-class ProgressionSystem:
+class ProgressionTracker:
+    """Per-user XP, levels, streaks and wellness-coin progression."""
+
     def __init__(self) -> None:
         self._users: dict[str, UserProgress] = {}
 
@@ -582,7 +586,9 @@ class ProgressionSystem:
         return self._get_or_create(user_id)
 
 
-class SkillTreeSystem:
+class SkillTreeLibrary:
+    """Skill-tree catalogue with per-user unlock/availability flags."""
+
     def get_tree(self, tree: str, user_unlocked: list[str]) -> list[dict[str, Any]]:
         nodes = [asdict(n) for n in _SKILL_NODES if n.skill_tree == tree]
         for n in nodes:
@@ -718,7 +724,9 @@ class ChallengeTracker:
         return [asdict(c) for c in self._challenges.values() if c.is_active and c.end_time >= now]
 
 
-class LeaderboardManager:
+class Leaderboard:
+    """Global ranking board with friend lists."""
+
     def __init__(self) -> None:
         self._global: list[dict[str, Any]] = []
         self._friendships: dict[str, list[str]] = {}
@@ -759,7 +767,9 @@ class LeaderboardManager:
         return [e for e in self._global if e["user_id"] in friends]
 
 
-class RewardSystem:
+class RewardCatalog:
+    """Unlockable rewards catalogue and redemption tracking."""
+
     def __init__(self) -> None:
         self._redeemed: dict[str, list[str]] = {}
 
@@ -823,12 +833,12 @@ class GamificationSuite:
     """Facade over achievements, progression, skill trees, challenges, leaderboards, rewards."""
 
     def __init__(self) -> None:
-        self._achievement_mgr = AchievementManager()
-        self._progression = ProgressionSystem()
-        self._skill_trees = SkillTreeSystem()
+        self._achievement_mgr = AchievementEvaluator()
+        self._progression = ProgressionTracker()
+        self._skill_trees = SkillTreeLibrary()
         self._challenges = ChallengeTracker()
-        self._leaderboard = LeaderboardManager()
-        self._rewards = RewardSystem()
+        self._leaderboard = Leaderboard()
+        self._rewards = RewardCatalog()
 
     def get_summary(self, user_id: str) -> dict[str, Any]:
         progress = self._progression.get_progress(user_id)
@@ -848,15 +858,15 @@ class GamificationSuite:
         }
 
     @property
-    def achievements(self) -> AchievementManager:
+    def achievements(self) -> AchievementEvaluator:
         return self._achievement_mgr
 
     @property
-    def progression(self) -> ProgressionSystem:
+    def progression(self) -> ProgressionTracker:
         return self._progression
 
     @property
-    def skill_trees(self) -> SkillTreeSystem:
+    def skill_trees(self) -> SkillTreeLibrary:
         return self._skill_trees
 
     @property
@@ -864,9 +874,9 @@ class GamificationSuite:
         return self._challenges
 
     @property
-    def leaderboard(self) -> LeaderboardManager:
+    def leaderboard(self) -> Leaderboard:
         return self._leaderboard
 
     @property
-    def rewards(self) -> RewardSystem:
+    def rewards(self) -> RewardCatalog:
         return self._rewards
