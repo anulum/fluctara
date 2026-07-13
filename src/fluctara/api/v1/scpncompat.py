@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
+from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
 
 router = APIRouter(prefix="/api/v3/scpn", tags=["scpn-bridge"])
 
@@ -89,7 +89,7 @@ def _new_state() -> dict[str, Any]:
 # the deterministic fallback state and the live-engine instance are keyed by
 # user_id: one account can neither read nor advance nor reset another's solver.
 _states: dict[str, dict[str, Any]] = {}
-_live_engines: dict[str, PythonSCPNLiveEngine] = {}
+_live_engines: dict[str, SCPNSolverAdapter] = {}
 _live_engine_source: str | None = None
 
 
@@ -171,7 +171,7 @@ def _build_state_response(state: dict[str, Any]) -> StateResponse:
     )
 
 
-def _get_live_engine(user_id: str) -> PythonSCPNLiveEngine | None:
+def _get_live_engine(user_id: str) -> SCPNSolverAdapter | None:
     codebase_path = os.environ.get("SCPN_CODEBASE_PATH")
     if not codebase_path:
         return None
@@ -187,7 +187,7 @@ def _get_live_engine(user_id: str) -> PythonSCPNLiveEngine | None:
         if existing is not None:
             return existing
         try:
-            engine = load_python_scpn_engine(codebase_path)
+            engine = load_scpn_solver_adapter(codebase_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         _live_engines[user_id] = engine

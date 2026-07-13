@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 from fluctara.devices.metabolic.dexcom import DexcomClient
 from fluctara.devices.oauth import OAuthCredentials
 from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
@@ -317,7 +317,7 @@ class WearablesCompatibilityService:
         self._terra_users: dict[str, TerraUserRecord] = {}
         self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
         self._terra_widget_sessions: dict[str, dict[str, Any]] = {}
-        self._cgm_reports = CGMReportEngine()
+        self._cgm_reports = CGMReportBuilder()
 
     def apple_status(self) -> dict[str, Any]:
         active = [item for item in self._apple_sessions.values() if item.state == "streaming"]

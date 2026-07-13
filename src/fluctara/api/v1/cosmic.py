@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 if TYPE_CHECKING:
     from datetime import datetime
 
-from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.catalogue import CosmicBodyType, CosmicCatalogue, get_catalogue
 from fluctara.cosmic.geometry import CosmicGeometry, CosmicScale
 
@@ -29,7 +29,7 @@ _DISCLAIMER = (
 router = APIRouter(prefix="/api/v1/cosmic", tags=["cosmic (experimental)"])
 
 _geo: CosmicGeometry | None = None
-_astro: AstrologyEngine | None = None
+_astro: AstrologyCalculator | None = None
 
 
 def _lazy_geo() -> CosmicGeometry:
@@ -43,10 +43,10 @@ def _lazy_catalogue() -> CosmicCatalogue:
     return get_catalogue()
 
 
-def _lazy_astro() -> AstrologyEngine:
+def _lazy_astro() -> AstrologyCalculator:
     global _astro
     if _astro is None:
-        _astro = AstrologyEngine()
+        _astro = AstrologyCalculator()
     return _astro
 
 

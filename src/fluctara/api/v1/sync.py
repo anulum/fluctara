@@ -16,17 +16,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.platform.cloud_sync import CloudSyncEngine
+from fluctara.platform.cloud_sync import CloudSynchronizer
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"])
 
-_engine: CloudSyncEngine | None = None
+_engine: CloudSynchronizer | None = None
 
 
-def _lazy() -> CloudSyncEngine:
+def _lazy() -> CloudSynchronizer:
     global _engine
     if _engine is None:
-        _engine = CloudSyncEngine()
+        _engine = CloudSynchronizer()
     return _engine
 
 

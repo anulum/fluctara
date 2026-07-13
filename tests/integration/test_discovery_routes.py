@@ -174,7 +174,7 @@ def test_insights_empty_user():
 
 
 def test_insights_reuses_lazily_built_engine():
-    # A second request must return the cached DiscoveryEngine rather than
+    # A second request must return the cached InsightMiner rather than
     # rebuilding it — exercises the lazy singleton cache-hit path.
     c = _client()
     first = c.get("/api/v1/discovery/insights")

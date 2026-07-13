@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Correlation
-"""Predictive correlation engine: discovers relationships between biometric signals.
+"""Predictive correlation analyzer: discovers relationships between biometric signals.
 
 Computes Pearson correlation matrix, lagged cross-correlations, and generates
 human-readable insights from signal co-occurrence patterns.
@@ -91,7 +91,7 @@ def _direction(r: float) -> str:
     return "none"
 
 
-class CorrelationEngine:
+class CorrelationAnalyzer:
     """Discovers and tracks cross-metric correlations over time."""
 
     def __init__(self, max_lag_days: int = 7):

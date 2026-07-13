@@ -47,7 +47,9 @@ URGENT_LOW = 54.0
 URGENT_HIGH = 250.0
 
 
-class CGMReportEngine:
+class CGMReportBuilder:
+    """Builds CGM summaries, hourly glucose profiles and CSV exports."""
+
     def summarize(self, readings: list[GlucoseReading]) -> CGMSummary | None:
         if not readings:
             return None

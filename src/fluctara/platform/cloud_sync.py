@@ -55,7 +55,9 @@ class SharedProtocol:
     download_count: int = 0
 
 
-class CloudSyncEngine:
+class CloudSynchronizer:
+    """Session backups, protocol sharing and community insights sync."""
+
     def __init__(self) -> None:
         self._backups: dict[str, SessionBackup] = {}
         self._protocols: dict[str, SharedProtocol] = {}

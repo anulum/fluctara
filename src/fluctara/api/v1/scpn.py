@@ -19,11 +19,11 @@ from fastapi import APIRouter, HTTPException
 
 from fluctara.scpn.bridge import _HAS_RUST, SCPNBridge, StochasticSCPNBridge
 from fluctara.scpn.knowledge import KnowledgeStore
-from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
+from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
 
 router = APIRouter(prefix="/api/v1/scpn", tags=["scpn"])
 
-_bridge: SCPNBridge | StochasticSCPNBridge | PythonSCPNLiveEngine | None = None
+_bridge: SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter | None = None
 _bridge_source: str | None = None
 
 _SOLFEGGIO_FREQUENCIES: tuple[float, ...] = (
@@ -54,7 +54,7 @@ def _band_for_frequency(hz: float) -> str:
     return "gamma"
 
 
-def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | PythonSCPNLiveEngine:
+def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | SCPNSolverAdapter:
     global _bridge, _bridge_source
     if _bridge is None:
         if _HAS_RUST:
@@ -69,7 +69,7 @@ def _get_bridge() -> SCPNBridge | StochasticSCPNBridge | PythonSCPNLiveEngine:
                 detail=("SCPN engine unavailable: build fluctara_engine or set SCPN_CODEBASE_PATH"),
             )
         try:
-            _bridge = load_python_scpn_engine(codebase_path)
+            _bridge = load_scpn_solver_adapter(codebase_path)
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         _bridge_source = f"python:{codebase_path}"
@@ -85,8 +85,8 @@ def _python_snapshot(state: dict[str, Any], step_count: int) -> dict[str, Any]:
     }
 
 
-def _is_python_live_engine(bridge: object) -> TypeGuard[PythonSCPNLiveEngine]:
-    return isinstance(bridge, PythonSCPNLiveEngine) or (
+def _is_python_live_engine(bridge: object) -> TypeGuard[SCPNSolverAdapter]:
+    return isinstance(bridge, SCPNSolverAdapter) or (
         not isinstance(bridge, SCPNBridge | StochasticSCPNBridge)
         and hasattr(bridge, "initialise")
         and hasattr(bridge, "evolve")

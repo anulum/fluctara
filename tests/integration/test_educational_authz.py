@@ -48,7 +48,7 @@ _ALL_LESSON_IDS = (
 def as_user() -> Iterator[Callable[[str], TestClient]]:
     """A factory of authenticated clients sharing one fresh app + engine.
 
-    The educational engine is a module-global singleton; resetting it either
+    The lesson library is a module-global singleton; resetting it either
     side of the test keeps progress state from leaking between tests.
     """
     educational._edu = None

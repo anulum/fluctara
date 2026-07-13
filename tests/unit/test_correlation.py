@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Correlation
-"""Tests for the predictive correlation engine.
+"""Tests for the predictive correlation analyzer.
 
 Covers the Pearson coefficient with the insufficient-data and zero-variance
 guards, the strength and direction classifiers, the pairwise correlation
@@ -26,7 +26,7 @@ import time
 import pytest
 
 from fluctara.intelligence import correlation as correlation_module
-from fluctara.intelligence.correlation import CorrelationEngine, pearson_r
+from fluctara.intelligence.correlation import CorrelationAnalyzer, pearson_r
 
 
 class TestPearson:
@@ -58,9 +58,9 @@ class TestClassifiers:
         assert d(0.0) == "none"
 
 
-class TestCorrelationEngine:
+class TestCorrelationAnalyzer:
     def _seed(self):
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
         eng.add_data("u1", "stress", [x * 1.5 for x in range(20)])
         return eng
@@ -80,7 +80,7 @@ class TestCorrelationEngine:
         assert self._seed().find_best_lag("u1", "hr", "stress") is not None
 
     def test_find_best_lag_insufficient_data(self):
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         eng.add_data("u1", "a", [1.0])
         eng.add_data("u1", "b", [2.0])
         assert eng.find_best_lag("u1", "a", "b") is None
@@ -91,7 +91,7 @@ class TestCorrelationEngine:
         assert insights[0].metrics == ("hr", "stress")
 
     def test_generate_insights_skips_weak(self):
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
         eng.add_data("u1", "noise", [(-1) ** x * 5.0 for x in range(20)])
         # The weak hr/noise correlation is below the threshold and is dropped.
@@ -101,14 +101,14 @@ class TestCorrelationEngine:
 
 class TestDescribe:
     def test_concurrent_positive_and_negative(self):
-        assert "move together" in CorrelationEngine._describe("a", "b", 0.8, 0)
-        assert "inversely" in CorrelationEngine._describe("a", "b", -0.5, 0)
+        assert "move together" in CorrelationAnalyzer._describe("a", "b", 0.8, 0)
+        assert "inversely" in CorrelationAnalyzer._describe("a", "b", -0.5, 0)
 
     def test_leading_positive(self):
-        assert "predict similar" in CorrelationEngine._describe("a", "b", 0.8, 2)
+        assert "predict similar" in CorrelationAnalyzer._describe("a", "b", 0.8, 2)
 
     def test_leading_negative(self):
-        assert "predict opposite" in CorrelationEngine._describe("a", "b", -0.8, -3)
+        assert "predict opposite" in CorrelationAnalyzer._describe("a", "b", -0.8, -3)
 
 
 class TestNumpyFallback:
@@ -122,7 +122,7 @@ class TestNumpyFallback:
 
     def test_lagged_numpy_spans_lags(self, monkeypatch):
         monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         eng.add_data("u1", "hr", list(range(20)))
         eng.add_data("u1", "stress", [x * 1.5 for x in range(20)])
         results = eng.compute_lagged("u1", "hr", "stress")
@@ -155,7 +155,7 @@ class TestRustDelegation:
             lambda a, b, m: [(0, 0.9), (8, 0.5)],
             raising=False,
         )
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         eng.add_data("u1", "a", list(range(10)))
         eng.add_data("u1", "b", list(range(10)))
         results = eng.compute_lagged("u1", "a", "b")
@@ -167,7 +167,7 @@ class TestCorrelationPerformance:
     """Matrix computation runs on the insights-dashboard path."""
 
     def test_matrix_budget(self):
-        eng = CorrelationEngine()
+        eng = CorrelationAnalyzer()
         for m in range(6):
             eng.add_data("u1", f"m{m}", [float(x + m) for x in range(30)])
         start = time.perf_counter()

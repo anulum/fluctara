@@ -5,14 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Wave3 Discovery
-"""Tests for Wave 3: Discovery Engine, Session Context, Heart-Brain Coherence."""
+"""Tests for Wave 3: discovery insight miner, session context, heart-brain coherence."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
 
-class TestDiscoveryEngine:
+class TestInsightMiner:
     def _make_sessions(self, n=20, user="u1"):
         from fluctara.intelligence.discovery import SessionRecord
 
@@ -34,26 +34,26 @@ class TestDiscoveryEngine:
         ]
 
     def test_insufficient_data(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine
+        from fluctara.intelligence.discovery import InsightMiner
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         de.add_sessions(self._make_sessions(5))
         insights = de.discover_all(user_id="u1")
         assert len(insights) == 1
         assert insights[0].dimension == "insufficient_data"
 
     def test_discovers_patterns(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine
+        from fluctara.intelligence.discovery import InsightMiner
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         de.add_sessions(self._make_sessions(30))
         insights = de.discover_all(user_id="u1")
         assert len(insights) > 0
 
     def test_sorted_by_effect_size(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine
+        from fluctara.intelligence.discovery import InsightMiner
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         de.add_sessions(self._make_sessions(30))
         insights = de.discover_all(user_id="u1")
         if len(insights) > 1:
@@ -61,9 +61,9 @@ class TestDiscoveryEngine:
                 assert abs(insights[i].effect_size) >= abs(insights[i + 1].effect_size)
 
     def test_time_of_day_detection(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1)
         sessions = []
         # Need 4+ distinct hours with 2+ sessions each for circadian detection.
@@ -92,9 +92,9 @@ class TestDiscoveryEngine:
         assert tod[0].data["best_hour"] == 9
 
     def test_frequency_response(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1)
         sessions = []
         for i in range(30):
@@ -207,9 +207,9 @@ class TestDiscoveryEdgeCases:
         ]
 
     def test_single_user_filter(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1)
         for uid in ["u1", "u2"]:
             for i in range(15):
@@ -234,9 +234,9 @@ class TestDiscoveryEdgeCases:
         assert isinstance(u2, list)
 
     def test_all_same_evs_no_crash(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1)
         for i in range(20):
             de.add_session(
@@ -256,9 +256,9 @@ class TestDiscoveryEdgeCases:
         assert isinstance(insights, list)
 
     def test_habituation_detection(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1, 9, 0)
         # Sessions every 12 hours with declining EVS
         for i in range(15):
@@ -279,9 +279,9 @@ class TestDiscoveryEdgeCases:
         assert len(hab) > 0, "should detect habituation in declining consecutive sessions"
 
     def test_session_count_property(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine
+        from fluctara.intelligence.discovery import InsightMiner
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         assert de.session_count == 0
         de.add_sessions(self._make_sessions(10))
         assert de.session_count == 10

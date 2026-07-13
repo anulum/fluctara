@@ -31,19 +31,19 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
-    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
 
 cgm_router = APIRouter(prefix="/api/v1/cgm", tags=["cgm"])
-_cgm: CGMReportEngine | None = None
+_cgm: CGMReportBuilder | None = None
 
 
-def _get_cgm() -> CGMReportEngine:
+def _get_cgm() -> CGMReportBuilder:
     global _cgm
     if _cgm is None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
-        _cgm = CGMReportEngine()
+        _cgm = CGMReportBuilder()
     return _cgm
 
 

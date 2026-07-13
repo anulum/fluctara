@@ -81,7 +81,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
     monkeypatch.setattr(
         scpn_module,
-        "load_python_scpn_engine",
+        "load_scpn_solver_adapter",
         lambda path: fake_engine,
     )
     c = TestClient(create_app())
@@ -174,7 +174,7 @@ def test_v1_scpn_python_engine_load_failure_returns_503(
     def _raise(_path: str) -> Any:
         raise RuntimeError("codebase load failed")
 
-    monkeypatch.setattr(scpn_module, "load_python_scpn_engine", _raise)
+    monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", _raise)
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
 
@@ -191,7 +191,7 @@ def test_v1_scpn_init_with_non_engine_backend_returns_500(
     scpn_module._bridge_source = None
     monkeypatch.setattr(scpn_module, "_HAS_RUST", False)
     monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
-    monkeypatch.setattr(scpn_module, "load_python_scpn_engine", lambda _path: object())
+    monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", lambda _path: object())
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('scpn-python-test', _AUTH_SECRET)}"
 

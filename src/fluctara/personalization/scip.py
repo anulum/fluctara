@@ -53,7 +53,7 @@ class ProtocolRecommendation:
     alternatives: list[str] = field(default_factory=list)
 
 
-class SCIPEngine:
+class SCIPRecommender:
     """Adaptive protocol selection from session history."""
 
     def __init__(self) -> None:

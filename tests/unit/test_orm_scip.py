@@ -5,13 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test ORM SCIP
-"""Tests for the database-backed SCIP engine.
+"""Tests for the database-backed SCIP store.
 
 Covers history loading from EntSession rows including the skip of rows without
 an EVS average and the null-protocol and null-duration fallbacks, recommendation
 with no history and with persisted history, the sensitivity profile, and the
 learning curve. Uses an in-memory SQLite database; pure persistence wrapper
-around SCIPEngine with no Rust path.
+around SCIPRecommender with no Rust path.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base, EntSession
 from fluctara.db.models import User as UserORM
-from fluctara.personalization.orm_scip import ORMSCIPEngine
+from fluctara.personalization.orm_scip import ORMSCIPStore
 
 
 @pytest.fixture
@@ -60,34 +60,34 @@ def _add_session(db: Session, user_id: str, **kw) -> None:
 
 
 def test_load_history_empty(db: Session):
-    assert ORMSCIPEngine(db).load_history("new_user") == 0
+    assert ORMSCIPStore(db).load_history("new_user") == 0
 
 
 def test_load_history_counts_rows(db: Session):
     user = _make_user(db)
     for score in (60.0, 70.0, 80.0):
         _add_session(db, user.id, evs_avg=score)
-    assert ORMSCIPEngine(db).load_history(user.id) == 3
+    assert ORMSCIPStore(db).load_history(user.id) == 3
 
 
 def test_load_history_skips_rows_without_evs(db: Session):
     user = _make_user(db)
     _add_session(db, user.id, evs_avg=70.0)
     _add_session(db, user.id, evs_avg=None)  # skipped
-    assert ORMSCIPEngine(db).load_history(user.id) == 1
+    assert ORMSCIPStore(db).load_history(user.id) == 1
 
 
 def test_load_history_handles_null_protocol_and_duration(db: Session):
     user = _make_user(db)
     _add_session(db, user.id, protocol_id=None, duration_s=None, evs_avg=65.0)
-    eng = ORMSCIPEngine(db)
+    eng = ORMSCIPStore(db)
     assert eng.load_history(user.id) == 1
     curve = eng.get_learning_curve(user.id)
     assert curve[0]["protocol_id"] == "unknown"
 
 
 def test_recommend_no_history(db: Session):
-    rec = ORMSCIPEngine(db).recommend("new_user", "focus")
+    rec = ORMSCIPStore(db).recommend("new_user", "focus")
     assert rec.protocol_id == "deep_focus"
     assert rec.confidence == 0.0
 
@@ -96,7 +96,7 @@ def test_recommend_with_history(db: Session):
     user = _make_user(db)
     for i in range(3):
         _add_session(db, user.id, protocol_id="zen_meditation", evs_avg=70.0 + i * 5)
-    rec = ORMSCIPEngine(db).recommend(user.id, "meditation")
+    rec = ORMSCIPStore(db).recommend(user.id, "meditation")
     assert rec.protocol_id == "zen_meditation"
     assert rec.confidence > 0
 
@@ -104,7 +104,7 @@ def test_recommend_with_history(db: Session):
 def test_get_profile(db: Session):
     user = _make_user(db)
     _add_session(db, user.id, protocol_id="zen_meditation", evs_avg=75.0)
-    profile = ORMSCIPEngine(db).get_profile(user.id)
+    profile = ORMSCIPStore(db).get_profile(user.id)
     assert profile.sessions_analyzed == 1
     assert profile.best_protocol == "zen_meditation"
 
@@ -113,6 +113,6 @@ def test_get_learning_curve(db: Session):
     user = _make_user(db)
     for i in range(5):
         _add_session(db, user.id, protocol_id="p1", duration_s=1200.0, evs_avg=50.0 + i * 5)
-    curve = ORMSCIPEngine(db).get_learning_curve(user.id)
+    curve = ORMSCIPStore(db).get_learning_curve(user.id)
     assert len(curve) == 5
     assert curve[4]["running_avg"] > curve[0]["running_avg"]

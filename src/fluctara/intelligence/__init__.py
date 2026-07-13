@@ -7,7 +7,7 @@
 # Fluctara — Init
 
 from fluctara.intelligence.adaptive import BayesianOptimizer, EntrainmentOptimizer
-from fluctara.intelligence.discovery import DiscoveryEngine
+from fluctara.intelligence.discovery import InsightMiner
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.effectiveness import score_session
 from fluctara.intelligence.monitor import ContinuousMonitor
@@ -21,7 +21,7 @@ __all__ = [
     "EntrainmentOptimizer",
     "BayesianOptimizer",
     "ContinuousMonitor",
-    "DiscoveryEngine",
+    "InsightMiner",
     "DoseResponseModel",
     "ProtocolOptimizer",
     "ProtocolRecommender",

@@ -151,7 +151,7 @@ class TestLiveEngineIsolation:
             return eng
 
         monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
-        monkeypatch.setattr(scpn_module, "load_python_scpn_engine", _fake_loader, raising=False)
+        monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", _fake_loader, raising=False)
 
         app_client.post(f"{_E}/init", json={}, headers=_auth("alice"))
         app_client.post(f"{_E}/init", json={}, headers=_auth("bob"))
@@ -174,7 +174,7 @@ class TestLiveEngineIsolation:
             raise RuntimeError("SCPN live engine unavailable: missing optimizations")
 
         monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-missing")
-        monkeypatch.setattr(scpn_module, "load_python_scpn_engine", _raising_loader, raising=False)
+        monkeypatch.setattr(scpn_module, "load_scpn_solver_adapter", _raising_loader, raising=False)
         r = app_client.post(f"{_E}/init", json={}, headers=_auth("alice"))
         assert r.status_code == 503
         # The failed load left no cached engine for the caller.

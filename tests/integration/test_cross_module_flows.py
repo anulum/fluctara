@@ -18,9 +18,9 @@ class TestDiscoveryToRecommendation:
     """Discovery Engine → actionable recommendations end-to-end."""
 
     def test_full_pipeline(self):
-        from fluctara.intelligence.discovery import DiscoveryEngine, SessionRecord
+        from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
-        de = DiscoveryEngine()
+        de = InsightMiner()
         base = datetime(2026, 1, 1, 9, 0)
 
         # Generate 40 sessions with clear time-of-day pattern.

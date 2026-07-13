@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Astrology
-"""Astrological chart engine — ephemeris, houses, aspects, patterns, dignities.
+"""Astrological chart calculator — ephemeris, houses, aspects, patterns, dignities.
 
 DISCLAIMER: This module is experimental/entertainment. Astrological interpretations
 (zodiac signs, aspects, house rulerships) are NOT evidence-based science. The orbital
@@ -545,7 +545,9 @@ def dignity(planet: Planet, sign: ZodiacSign) -> str:
     return "peregrine"
 
 
-class AstrologyEngine:
+class AstrologyCalculator:
+    """Computes natal charts: ephemeris, houses, aspects, patterns, dignities."""
+
     def calculate_chart(
         self,
         dt: datetime,

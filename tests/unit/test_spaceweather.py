@@ -288,10 +288,10 @@ class TestPipelineWiring:
         assert orch._spaceweather is eng
 
     def test_configure_accepts_cgm(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
-        cgm = CGMReportEngine()
+        cgm = CGMReportBuilder()
         orch = SessionOrchestrator()
         orch.configure(cgm=cgm)
         assert orch._cgm is cgm
@@ -549,20 +549,20 @@ class TestCGMAPI:
         assert len(lines) == 97  # header + 96 readings
 
 
-# ─── CGMReportEngine: unit tests ───
+# ─── CGMReportBuilder: unit tests ───
 
 
-class TestCGMReportEngine:
+class TestCGMReportBuilder:
     def test_summarize_empty_returns_none(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         assert eng.summarize([]) is None
 
     def test_summarize_single_reading(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         s = eng.summarize([GlucoseReading(100.0, "2026-03-31T12:00:00Z")])
         assert s is not None
         assert s.readings_count == 1
@@ -570,9 +570,9 @@ class TestCGMReportEngine:
         assert s.time_in_range_pct == 100.0
 
     def test_time_in_range_with_mixed_values(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         readings = [
             GlucoseReading(60.0, "2026-03-31T01:00:00Z"),  # below
             GlucoseReading(100.0, "2026-03-31T02:00:00Z"),  # in range
@@ -587,9 +587,9 @@ class TestCGMReportEngine:
 
     def test_gmi_formula(self) -> None:
         """GMI = 3.31 + 0.02392 × mean (validated formula)."""
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         readings = [GlucoseReading(150.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(10)]
         s = eng.summarize(readings)
         assert s is not None
@@ -597,9 +597,9 @@ class TestCGMReportEngine:
         assert s.gmi == expected_gmi
 
     def test_cv_calculation(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         # All same value → CV should be 0
         readings = [GlucoseReading(100.0, f"2026-03-31T{h:02d}:00:00Z") for h in range(5)]
         s = eng.summarize(readings)
@@ -607,9 +607,9 @@ class TestCGMReportEngine:
         assert s.cv_pct == 0.0
 
     def test_export_csv_matches_reading_count(self) -> None:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine, GlucoseReading
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder, GlucoseReading
 
-        eng = CGMReportEngine()
+        eng = CGMReportBuilder()
         readings = [GlucoseReading(100.0 + i, f"2026-03-31T{i:02d}:00:00Z") for i in range(10)]
         csv = eng.export_csv(readings)
         lines = csv.strip().split("\n")
@@ -632,15 +632,15 @@ class TestAPIWiring:
         assert isinstance(orch._spaceweather, SpaceWeatherSimulator)
 
     def test_orchestrator_wires_cgm(self) -> None:
-        """api/v1/orchestrator.py _wire_subsystems should inject CGMReportEngine."""
+        """api/v1/orchestrator.py _wire_subsystems should inject CGMReportBuilder."""
         from fluctara.api.v1.orchestrator import _wire_subsystems
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
         from fluctara.sessions.orchestrator import SessionOrchestrator
 
         orch = SessionOrchestrator()
         _wire_subsystems(orch)
         assert orch._cgm is not None
-        assert isinstance(orch._cgm, CGMReportEngine)
+        assert isinstance(orch._cgm, CGMReportBuilder)
 
     def test_all_19_subsystem_slots_exist(self) -> None:
         """Orchestrator must have all 19 subsystem slots."""

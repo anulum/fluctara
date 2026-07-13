@@ -27,7 +27,7 @@ stars, pulsars, alignments, frequency mappings, and zodiac positions.
 - Tests verify SHAPE only — they do NOT verify astronomical
   correctness.
 - The fluctara `/api/v1/cosmic/*` router uses a real CosmicGeometry
-  + AstrologyEngine; this compat shim does NOT call them.
+  + AstrologyCalculator; this compat shim does NOT call them.
 
 **Contract-locked American spellings:** the URL paths
 `/galactic/center`, `/superclusters/great-attractor`, and

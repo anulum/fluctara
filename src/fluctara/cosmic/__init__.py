@@ -6,8 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.catalogue import CosmicCatalogue, get_catalogue
 from fluctara.cosmic.geometry import CosmicGeometry
 
-__all__ = ["AstrologyEngine", "CosmicCatalogue", "CosmicGeometry", "get_catalogue"]
+__all__ = ["AstrologyCalculator", "CosmicCatalogue", "CosmicGeometry", "get_catalogue"]

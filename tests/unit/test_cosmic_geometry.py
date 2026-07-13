@@ -26,7 +26,7 @@ import time
 import pytest
 
 from fluctara.cosmic import geometry as geometry_module
-from fluctara.cosmic.astrology import AstrologyEngine, all_positions
+from fluctara.cosmic.astrology import AstrologyCalculator, all_positions
 from fluctara.cosmic.geometry import (
     CosmicGeometry,
     EclipticCoord,
@@ -37,7 +37,7 @@ from fluctara.cosmic.geometry import (
 
 
 def test_astrology_engine_init():
-    eng = AstrologyEngine()
+    eng = AstrologyCalculator()
     assert eng is not None
 
 

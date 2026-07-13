@@ -96,9 +96,9 @@ def _chart_payload(
     longitude: float,
     house_system: str,
 ) -> dict[str, Any]:
-    from fluctara.cosmic.astrology import AstrologyEngine
+    from fluctara.cosmic.astrology import AstrologyCalculator
 
-    engine = AstrologyEngine()
+    engine = AstrologyCalculator()
     chart = engine.calculate_chart(
         _normalise_datetime(dt),
         latitude,

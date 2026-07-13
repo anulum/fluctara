@@ -656,7 +656,7 @@ class TestPipelineIntegration:
     """Dimension 4: pipeline integration — Rust kernels used through Python modules."""
 
     def test_discovery_engine_uses_rust_path(self) -> None:
-        """DiscoveryEngine._pearson and _linear_slope use Rust when available."""
+        """InsightMiner._pearson and _linear_slope use Rust when available."""
         from fluctara.intelligence.discovery import _linear_slope, _pearson
 
         r = _pearson([1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 4.0, 6.0, 8.0, 10.0])

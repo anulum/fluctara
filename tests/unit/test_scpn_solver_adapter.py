@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from fluctara.scpn.live_engine import PythonSCPNLiveEngine, load_python_scpn_engine
+from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
 
 
 def _write_fake_scpn_codebase(
@@ -80,8 +80,8 @@ def _write_fake_scpn_codebase(
 
 def test_python_scpn_live_engine_loads_external_solver_and_evolves(tmp_path: Path) -> None:
     _write_fake_scpn_codebase(tmp_path)
-    engine = load_python_scpn_engine(tmp_path)
-    assert isinstance(engine, PythonSCPNLiveEngine)
+    engine = load_scpn_solver_adapter(tmp_path)
+    assert isinstance(engine, SCPNSolverAdapter)
 
     initial = engine.initialise(
         dt=0.02,
@@ -103,7 +103,7 @@ def test_python_scpn_live_engine_loads_external_solver_and_evolves(tmp_path: Pat
 
 def test_python_scpn_live_engine_rejects_wrong_phase_count(tmp_path: Path) -> None:
     _write_fake_scpn_codebase(tmp_path)
-    engine = load_python_scpn_engine(tmp_path)
+    engine = load_scpn_solver_adapter(tmp_path)
 
     with pytest.raises(ValueError, match="exactly 16"):
         engine.initialise(
@@ -133,7 +133,7 @@ def test_python_scpn_live_engine_rejects_invalid_initialise_parameters(
     message: str,
 ) -> None:
     _write_fake_scpn_codebase(tmp_path)
-    engine = load_python_scpn_engine(tmp_path)
+    engine = load_scpn_solver_adapter(tmp_path)
 
     with pytest.raises(ValueError, match=message):
         engine.initialise(
@@ -158,7 +158,7 @@ def test_python_scpn_live_engine_rejects_invalid_evolve_request(
     message: str,
 ) -> None:
     _write_fake_scpn_codebase(tmp_path)
-    engine = load_python_scpn_engine(tmp_path)
+    engine = load_scpn_solver_adapter(tmp_path)
 
     with pytest.raises(ValueError, match=message):
         engine.evolve(n_steps=n_steps, method=method)
@@ -166,18 +166,18 @@ def test_python_scpn_live_engine_rejects_invalid_evolve_request(
 
 def test_python_scpn_live_engine_reports_missing_codebase(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="SCPN live engine unavailable"):
-        load_python_scpn_engine(tmp_path / "missing")
+        load_scpn_solver_adapter(tmp_path / "missing")
 
 
-def test_load_python_scpn_engine_reloads_when_codebase_path_changes(tmp_path: Path) -> None:
+def test_load_scpn_solver_adapter_reloads_when_codebase_path_changes(tmp_path: Path) -> None:
     first = tmp_path / "first"
     second = tmp_path / "second"
     _write_fake_scpn_codebase(first, beat_hz=12.5)
     _write_fake_scpn_codebase(second, beat_hz=33.0)
 
-    first_engine = load_python_scpn_engine(first)
-    second_engine = load_python_scpn_engine(second)
-    first_again_engine = load_python_scpn_engine(first)
+    first_engine = load_scpn_solver_adapter(first)
+    second_engine = load_scpn_solver_adapter(second)
+    first_again_engine = load_scpn_solver_adapter(first)
 
     assert first_engine.get_state()["audio_params"]["beat_hz"] == 12.5
     assert second_engine.get_state()["audio_params"]["beat_hz"] == 33.0
@@ -191,7 +191,7 @@ def test_load_python_scpn_engine_reloads_when_codebase_path_changes(tmp_path: Pa
         (16, 15, "knm_matrix"),
     ],
 )
-def test_load_python_scpn_engine_validates_parameter_dimensions(
+def test_load_scpn_solver_adapter_validates_parameter_dimensions(
     tmp_path: Path,
     omega_count: int,
     knm_size: int,
@@ -200,27 +200,27 @@ def test_load_python_scpn_engine_validates_parameter_dimensions(
     _write_fake_scpn_codebase(tmp_path, omega_count=omega_count, knm_size=knm_size)
 
     with pytest.raises(RuntimeError, match=message):
-        load_python_scpn_engine(tmp_path)
+        load_scpn_solver_adapter(tmp_path)
 
 
-def test_load_python_scpn_engine_restores_sys_path_on_failed_load(tmp_path: Path) -> None:
+def test_load_scpn_solver_adapter_restores_sys_path_on_failed_load(tmp_path: Path) -> None:
     invalid = tmp_path / "invalid"
     _write_fake_scpn_codebase(invalid, omega_count=15)
     before = list(sys.path)
 
     with pytest.raises(RuntimeError, match="omega_n"):
-        load_python_scpn_engine(invalid)
+        load_scpn_solver_adapter(invalid)
 
     assert sys.path == before
 
 
-def test_load_python_scpn_engine_restores_modules_on_failed_load(tmp_path: Path) -> None:
+def test_load_scpn_solver_adapter_restores_modules_on_failed_load(tmp_path: Path) -> None:
     valid = tmp_path / "valid"
     invalid = tmp_path / "invalid"
     _write_fake_scpn_codebase(valid, beat_hz=12.5)
     _write_fake_scpn_codebase(invalid, beat_hz=33.0, omega_count=15)
 
-    load_python_scpn_engine(valid)
+    load_scpn_solver_adapter(valid)
     before_modules = {
         name: module
         for name, module in sys.modules.items()
@@ -228,7 +228,7 @@ def test_load_python_scpn_engine_restores_modules_on_failed_load(tmp_path: Path)
     }
 
     with pytest.raises(RuntimeError, match="omega_n"):
-        load_python_scpn_engine(invalid)
+        load_scpn_solver_adapter(invalid)
 
     after_modules = {
         name: module
@@ -236,4 +236,4 @@ def test_load_python_scpn_engine_restores_modules_on_failed_load(tmp_path: Path)
         if name == "optimizations" or name.startswith("optimizations.")
     }
     assert after_modules == before_modules
-    assert load_python_scpn_engine(valid).get_state()["audio_params"]["beat_hz"] == 12.5
+    assert load_scpn_solver_adapter(valid).get_state()["audio_params"]["beat_hz"] == 12.5

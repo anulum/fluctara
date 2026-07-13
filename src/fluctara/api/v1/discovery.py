@@ -47,9 +47,9 @@ _discovery_engine = None
 def _lazy_discovery() -> Any:
     global _discovery_engine
     if _discovery_engine is None:
-        from fluctara.intelligence.discovery import DiscoveryEngine
+        from fluctara.intelligence.discovery import InsightMiner
 
-        _discovery_engine = DiscoveryEngine()
+        _discovery_engine = InsightMiner()
     return _discovery_engine
 
 

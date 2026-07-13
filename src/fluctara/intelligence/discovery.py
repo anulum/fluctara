@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Discovery
-"""Discovery Engine — automated cross-domain correlation analysis.
+"""Discovery insight miner — automated cross-domain correlation analysis.
 
 Finds novel patterns across temporal, physiological, contextual, and
 behavioural data that no entrainment platform has ever cross-correlated.
@@ -102,7 +102,7 @@ def _linear_slope(values: list[float]) -> float:
     return (n * sxy - sx * sy) / denom if abs(denom) > 1e-10 else 0.0
 
 
-class DiscoveryEngine:
+class InsightMiner:
     """Cross-domain correlation discovery for entrainment sessions."""
 
     def __init__(self) -> None:

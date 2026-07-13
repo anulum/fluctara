@@ -498,10 +498,10 @@ def test_spaceweather_in_entraining_telemetry():
 
 
 def test_cgm_in_entraining_with_readings():
-    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
-    orch.configure(cgm=CGMReportEngine())
+    orch.configure(cgm=CGMReportBuilder())
     _get_to_entraining(orch)
     event = orch.tick(
         {
@@ -517,10 +517,10 @@ def test_cgm_in_entraining_with_readings():
 
 
 def test_cgm_in_entraining_without_readings():
-    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
-    orch.configure(cgm=CGMReportEngine())
+    orch.configure(cgm=CGMReportBuilder())
     _get_to_entraining(orch)
     event = orch.tick(_eeg_data())  # no cgm_readings in data
     assert "cgm" not in event  # omitted when no readings
@@ -644,10 +644,10 @@ def test_finalize_spaceweather_snapshot():
 
 
 def test_finalize_cgm_availability():
-    from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+    from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
     orch = SessionOrchestrator()
-    summary = _run_full_session(orch, cgm=CGMReportEngine())
+    summary = _run_full_session(orch, cgm=CGMReportBuilder())
     assert summary["insights"].get("cgm_available") is True
 
 

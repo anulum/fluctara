@@ -27,7 +27,7 @@ from fluctara.cosmic.arabic_parts import (
     compute_part,
     is_day_chart,
 )
-from fluctara.cosmic.astrology import AstrologyEngine, House, Planet, PlanetPosition, ZodiacSign
+from fluctara.cosmic.astrology import AstrologyCalculator, House, Planet, PlanetPosition, ZodiacSign
 
 
 def _pos(planet: Planet, longitude: float) -> PlanetPosition:
@@ -155,7 +155,7 @@ def test_compute_all_parts_honours_explicit_sect() -> None:
 
 
 def test_real_chart_produces_all_ten_parts() -> None:
-    chart = AstrologyEngine().calculate_chart(
+    chart = AstrologyCalculator().calculate_chart(
         datetime(1990, 5, 15, 14, 30, tzinfo=UTC), lat=47.0, lon=8.0
     )
     parts = compute_all_parts(chart.ascendant, chart.positions, chart.houses)
@@ -166,7 +166,7 @@ def test_real_chart_produces_all_ten_parts() -> None:
 
 
 def test_chart_to_dict_embeds_arabic_parts() -> None:
-    engine = AstrologyEngine()
+    engine = AstrologyCalculator()
     chart = engine.calculate_chart(datetime(1990, 5, 15, 14, 30, tzinfo=UTC), lat=47.0, lon=8.0)
     payload = engine.chart_to_dict(chart)
     assert "arabic_parts" in payload

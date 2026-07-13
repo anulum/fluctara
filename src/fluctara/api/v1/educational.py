@@ -36,19 +36,19 @@ from fastapi import APIRouter, Depends
 from fluctara.api.v1.deps import get_current_user_id
 
 if TYPE_CHECKING:
-    from fluctara.content.educational import EducationalEngine
+    from fluctara.content.educational import LessonLibrary
 
 
 edu_router = APIRouter(prefix="/api/v1/education", tags=["education"])
-_edu: EducationalEngine | None = None
+_edu: LessonLibrary | None = None
 
 
-def _get_edu() -> EducationalEngine:
+def _get_edu() -> LessonLibrary:
     global _edu
     if _edu is None:
-        from fluctara.content.educational import EducationalEngine
+        from fluctara.content.educational import LessonLibrary
 
-        _edu = EducationalEngine()
+        _edu = LessonLibrary()
     return _edu
 
 

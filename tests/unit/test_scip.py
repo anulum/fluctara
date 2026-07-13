@@ -16,11 +16,11 @@ optimal duration, and the no-history profile-update guard.
 
 from __future__ import annotations
 
-from fluctara.personalization.scip import SCIPEngine, SessionOutcome
+from fluctara.personalization.scip import SCIPRecommender, SessionOutcome
 
 
 def _engine():
-    return SCIPEngine()
+    return SCIPRecommender()
 
 
 def test_default_recommendation_no_history():

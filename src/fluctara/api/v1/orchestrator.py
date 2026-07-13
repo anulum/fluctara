@@ -144,9 +144,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.devices.metabolic.cgm_reports import CGMReportEngine
+        from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
-        kwargs["cgm"] = CGMReportEngine()
+        kwargs["cgm"] = CGMReportBuilder()
     except Exception:
         pass
 

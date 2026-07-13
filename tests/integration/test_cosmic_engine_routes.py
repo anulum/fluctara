@@ -5,10 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Cosmic Engine Routes
-"""Integration tests for the ``CosmicGeometry``/``AstrologyEngine`` REST routes.
+"""Integration tests for the ``CosmicGeometry``/``AstrologyCalculator`` REST routes.
 
 These ``/api/v1/cosmic`` routes are backed by the real Rust-accelerated
-geometry engine and the astrology engine: the lean body catalogue, conjunction
+geometry engine and the astrology calculator: the lean body catalogue, conjunction
 alignments, the body frequency table, the pulsar brainwave subharmonics, the
 current planetary positions, fixed-star conjunctions, and the frontend chart
 alias on the current UTC instant.

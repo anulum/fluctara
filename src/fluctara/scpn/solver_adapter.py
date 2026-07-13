@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — SCPN Live Engine Adapter
+# Fluctara — SCPN Solver Adapter
 """Adapter for the external SCPN-CODEBASE VectorizedUPDESolver."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ N_LAYERS = 16
 
 
 @dataclass
-class PythonSCPNLiveEngine:
+class SCPNSolverAdapter:
     """Stateful wrapper matching the CCW standalone SCPN live bridge."""
 
     solver_class: Any
@@ -112,7 +112,7 @@ class PythonSCPNLiveEngine:
         }
 
 
-def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
+def load_scpn_solver_adapter(codebase_path: str | Path) -> SCPNSolverAdapter:
     """Load the external Python SCPN solver from ``codebase_path``."""
 
     root = Path(codebase_path).expanduser().resolve()
@@ -137,7 +137,7 @@ def load_python_scpn_engine(codebase_path: str | Path) -> PythonSCPNLiveEngine:
         _restore_external_optimizations_modules(previous_modules)
         raise RuntimeError(f"SCPN live engine unavailable: {exc}") from exc
 
-    return PythonSCPNLiveEngine(
+    return SCPNSolverAdapter(
         solver_class=solver_class,
         omega_n=omega_n,
         knm_matrix=knm_matrix,

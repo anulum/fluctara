@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Orm Scip
-"""ORM-backed SCIP engine — persists session outcomes to EntSession model."""
+"""ORM-backed SCIP store — persists session outcomes to EntSession model."""
 
 from __future__ import annotations
 
@@ -16,21 +16,21 @@ from sqlalchemy.orm import Session
 from fluctara.db.models import EntSession
 from fluctara.personalization.scip import (
     ProtocolRecommendation,
-    SCIPEngine,
+    SCIPRecommender,
     SensitivityProfile,
     SessionOutcome,
 )
 
 
-class ORMSCIPEngine:
-    """Wraps SCIPEngine with DB-backed history loading."""
+class ORMSCIPStore:
+    """Wraps SCIPRecommender with DB-backed history loading."""
 
     def __init__(self, db: Session):
         self._db = db
-        self._engine = SCIPEngine()
+        self._engine = SCIPRecommender()
 
     def load_history(self, user_id: str) -> int:
-        """Load session history from DB into SCIP engine. Returns count loaded."""
+        """Load session history from DB into the SCIP recommender. Returns count loaded."""
         rows = (
             self._db.query(EntSession)
             .filter(EntSession.user_id == user_id)

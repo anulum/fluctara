@@ -100,7 +100,7 @@ _WIRED_SUBSYSTEMS = [
     ("fluctara.voiceai.suite", "VoiceAI"),
     ("fluctara.gamification.suite", "GamificationSuite"),
     ("fluctara.spaceweather.simulator", "SpaceWeatherSimulator"),
-    ("fluctara.devices.metabolic.cgm_reports", "CGMReportEngine"),
+    ("fluctara.devices.metabolic.cgm_reports", "CGMReportBuilder"),
 ]
 
 

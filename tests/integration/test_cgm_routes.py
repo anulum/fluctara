@@ -8,7 +8,7 @@
 """Route-level contract for the CGM report surface at ``/api/v1/cgm``.
 
 Real end-to-end tests against ``create_app()`` — no mocks of the business logic;
-the routes run the real ``CGMReportEngine``. The glucose-adaptation banner and
+the routes run the real ``CGMReportBuilder``. The glucose-adaptation banner and
 the demo-reading stream are intentionally randomised (documented in the module
 as a simulated demo, not a physical sensor), so the adaptation branch matrix is
 exercised by seeding the module's ``random`` with deterministic gauss/choice

@@ -219,7 +219,7 @@ class TestEvolve:
         monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
         monkeypatch.setattr(
             scpn_module,
-            "load_python_scpn_engine",
+            "load_scpn_solver_adapter",
             lambda path: fake_engine,
             raising=False,
         )

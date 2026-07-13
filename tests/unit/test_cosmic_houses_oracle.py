@@ -124,7 +124,7 @@ def test_placidus_high_latitude_clamps_without_raising() -> None:
 
 
 def test_calculate_chart_placidus_differs_from_whole_sign() -> None:
-    engine = A.AstrologyEngine()
+    engine = A.AstrologyCalculator()
     dt = datetime(1990, 5, 15, 14, 30)
     placidus = engine.calculate_chart(dt, 47.0, 8.0, house_system="placidus")
     whole = engine.calculate_chart(dt, 47.0, 8.0, house_system="whole_sign")

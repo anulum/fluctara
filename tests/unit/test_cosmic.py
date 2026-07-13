@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from fluctara.cosmic.astrology import AstrologyEngine
+from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.geometry import CosmicGeometry
 
 
@@ -48,14 +48,14 @@ def test_pulsar_brainwave():
 def test_astrology_calculate_chart():
     from datetime import datetime
 
-    astro = AstrologyEngine()
+    astro = AstrologyCalculator()
     chart = astro.calculate_chart(datetime(1990, 6, 15, 12, 0), 48.2, 16.37)
     assert len(chart.positions) > 0
     assert chart.ascendant is not None
 
 
 def test_astrology_current_positions():
-    astro = AstrologyEngine()
+    astro = AstrologyCalculator()
     pos = astro.current_positions()
     assert "sun" in pos
     assert "moon" in pos
@@ -64,7 +64,7 @@ def test_astrology_current_positions():
 def test_astrology_chart_to_dict():
     from datetime import datetime
 
-    astro = AstrologyEngine()
+    astro = AstrologyCalculator()
     chart = astro.calculate_chart(datetime(2000, 1, 1, 0, 0), 0.0, 0.0)
     d = astro.chart_to_dict(chart)
     assert "aspects" in d or "positions" in d
@@ -75,7 +75,7 @@ def test_astrology_fixed_star_conjunctions():
 
     from fluctara.cosmic.astrology import all_positions
 
-    astro = AstrologyEngine()
+    astro = AstrologyCalculator()
     positions = all_positions(datetime(2000, 1, 1))
     conj = astro.fixed_star_conjunctions(positions, orb=5.0)
     assert isinstance(conj, list)

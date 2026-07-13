@@ -441,7 +441,7 @@ progression over sessions.
 Wave 3: Cross-Domain Discovery
 ================================
 
-Discovery Engine
+Insight Discovery
 ------------------
 
 **Module:** ``intelligence/discovery.py``

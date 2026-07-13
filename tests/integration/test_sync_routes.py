@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/sync`` route module.
 
 Drives the real cloud-sync HTTP surface through ``TestClient`` against the live
-``CloudSyncEngine`` singleton (no mocks): session backup/restore scoped to the
+``CloudSynchronizer`` singleton (no mocks): session backup/restore scoped to the
 caller, protocol sharing with privacy levels, community browse/download, and
 rating. Asserts the real response bodies and every error branch (missing
 backup/protocol -> 404, private protocol not downloadable/browsable, rating out

@@ -108,7 +108,9 @@ BUILT_IN_LESSONS: list[Lesson] = [
 ]
 
 
-class EducationalEngine:
+class LessonLibrary:
+    """Structured lessons, quizzes and per-user progress tracking."""
+
     def __init__(self) -> None:
         self._lessons = {lesson.lesson_id: lesson for lesson in BUILT_IN_LESSONS}
         self._progress: dict[str, dict[str, LessonProgress]] = {}
