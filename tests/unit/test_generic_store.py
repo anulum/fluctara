@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 
@@ -32,6 +33,16 @@ class _TestEngine(PersistentEngineMixin):
     """Minimal engine for testing the mixin."""
 
     _engine_name = "test_engine"
+
+    def __init__(self, db: Session | None = None):
+        self._init_persistent(db)
+
+
+class _SealedTestEngine(PersistentEngineMixin):
+    """Engine that opts into PHI at-rest sealing (``_seal_at_rest``)."""
+
+    _engine_name = "sealed_test_engine"
+    _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
         self._init_persistent(db)
@@ -353,3 +364,89 @@ def test_commit_rolls_back_on_failure_and_session_stays_usable() -> None:
     assert eng._load("item", "x1") is None
     assert eng._load("item", "x2") == {"v": 2}
     db.close()
+
+
+# --- PHI at-rest sealing (opt-in _seal_at_rest) ---
+
+
+def test_sealed_store_encrypts_data_json_at_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With a key, a sealed store writes ciphertext to data_json yet reads back plain."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "gs-phi-key")
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    db = _make_db()
+    eng = _SealedTestEngine(db=db)
+    eng._store("session", "s1", {"patient": "alice", "transcript": "confidential"}, user_id="u1")
+    row = db.query(GenericStore).filter_by(entity_id="s1").one()
+    assert row.data_json.startswith("phi1:")
+    assert "alice" not in row.data_json
+    assert "confidential" not in row.data_json
+    # Round-trips through every read path.
+    assert eng._load("session", "s1") == {"patient": "alice", "transcript": "confidential"}
+    assert eng._load_owned("session", "s1", "u1") == {
+        "patient": "alice",
+        "transcript": "confidential",
+    }
+    assert eng._list_entities("session", user_id="u1")[0]["patient"] == "alice"
+    db.close()
+
+
+def test_sealed_store_plaintext_fallback_without_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a key (dev/test) a sealed store stores plaintext and still round-trips."""
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    db = _make_db()
+    eng = _SealedTestEngine(db=db)
+    eng._store("session", "s1", {"hrv": 55}, user_id="u1")
+    row = db.query(GenericStore).filter_by(entity_id="s1").one()
+    assert not row.data_json.startswith("phi1:")
+    assert eng._load("session", "s1") == {"hrv": 55}
+    db.close()
+
+
+def test_sealed_store_reads_legacy_plaintext_after_key_added(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A plaintext row written before a key existed is still readable once one does."""
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+    db = _make_db()
+    _SealedTestEngine(db=db)._store("session", "s1", {"hrv": 60}, user_id="u1")
+    # Key introduced later — the pre-existing plaintext row must still decode.
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "gs-phi-key")
+    assert _SealedTestEngine(db=db)._load("session", "s1") == {"hrv": 60}
+    db.close()
+
+
+def test_sealed_store_fails_closed_in_production_without_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A PHI write in production without a key raises rather than persist plaintext."""
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    db = _make_db()
+    eng = _SealedTestEngine(db=db)
+    with pytest.raises(PHISealKeyUnset):
+        eng._store("session", "s1", {"hrv": 60}, user_id="u1")
+    assert db.query(GenericStore).count() == 0
+    db.close()
+
+
+def test_non_phi_store_is_never_sealed_even_with_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A default (_seal_at_rest False) store stays plaintext even when a key is set."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "gs-phi-key")
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    eng._store("item", "x1", {"v": 1})
+    row = db.query(GenericStore).filter_by(entity_id="x1").one()
+    assert not row.data_json.startswith("phi1:")
+    assert '"v": 1' in row.data_json
+    db.close()
+
+
+def test_sealed_store_in_memory_fallback_stays_plaintext(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The db=None fallback holds plain dicts — sealing applies only to the DB backend."""
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "gs-phi-key")
+    eng = _SealedTestEngine(db=None)
+    eng._store("session", "s1", {"hrv": 70}, user_id="u1")
+    assert eng._load("session", "s1") == {"hrv": 70}
+    assert eng._load_owned("session", "s1", "u1") == {"hrv": 70}

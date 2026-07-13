@@ -25,6 +25,7 @@ from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
+from fluctara.db import field_seal
 from fluctara.db.models import GenericStore
 
 
@@ -47,6 +48,14 @@ class PersistentEngineMixin:
     """
 
     _engine_name: str = "unknown"
+
+    # Opt-in AES-GCM sealing of the stored ``data_json`` for PHI-bearing stores.
+    # Default off, so the ~55 existing GenericStore-backed engines are byte-for-
+    # byte unchanged; a store that holds protected health information sets this
+    # to ``True`` and its payloads are encrypted at rest (see
+    # :mod:`fluctara.db.field_seal`). Sealing applies only to the DB backend —
+    # the ``db=None`` in-memory fallback keeps plain dicts for tests/CLI.
+    _seal_at_rest: bool = False
 
     # Bounded lock striping for atomic read-modify-write. The array is a class
     # attribute so every engine instance (one is built per request) shares the
@@ -76,6 +85,33 @@ class PersistentEngineMixin:
             self._db.rollback()
             raise
 
+    def _encode_payload(self, data: dict[str, Any]) -> str:
+        """Serialise ``data`` for ``data_json``, sealing PHI stores at rest.
+
+        Non-PHI stores (``_seal_at_rest`` False, the default) get plain JSON, so
+        their on-disk representation is unchanged. A PHI store fails closed in
+        production when no key is configured, then seals when a key is present and
+        otherwise stores plaintext (the dev/test default).
+        """
+        raw = json.dumps(data, default=str)
+        if not self._seal_at_rest:
+            return raw
+        field_seal.ensure_writable()
+        if field_seal.phi_seal_enabled():
+            return field_seal.seal(raw)
+        return raw
+
+    def _decode_payload(self, stored: str) -> dict[str, Any]:
+        """Inverse of :meth:`_encode_payload`: unseal a PHI store, then parse JSON.
+
+        For a PHI store :func:`field_seal.unseal` transparently handles both
+        sealed (``phi1:``) and plaintext rows, so a rollout reads mixed data
+        without a migration pass. Non-PHI stores parse the plaintext directly.
+        """
+        plaintext = field_seal.unseal(stored) if self._seal_at_rest else stored
+        result: dict[str, Any] = json.loads(plaintext)
+        return result
+
     def _store(
         self,
         entity_type: str,
@@ -102,7 +138,7 @@ class PersistentEngineMixin:
             Owning account; ``None`` preserves any existing owner on update.
         """
         if self._db is not None:
-            payload = json.dumps(data, default=str)
+            payload = self._encode_payload(data)
             stmt = sqlite_insert(GenericStore).values(
                 engine=self._engine_name,
                 entity_type=entity_type,
@@ -261,7 +297,7 @@ class PersistentEngineMixin:
                 )
                 .first()
             )
-            return json.loads(row.data_json) if row else None
+            return self._decode_payload(row.data_json) if row else None
         key = f"{entity_type}:{entity_id}"
         return self._mem.get(key)
 
@@ -294,7 +330,7 @@ class PersistentEngineMixin:
                 )
                 .first()
             )
-            return json.loads(row.data_json) if row else None
+            return self._decode_payload(row.data_json) if row else None
         key = f"{entity_type}:{entity_id}"
         if self._mem_owner.get(key) != user_id:
             return None
@@ -367,7 +403,7 @@ class PersistentEngineMixin:
             if user_id is not None:
                 q = q.filter(GenericStore.user_id == user_id)
             rows = q.order_by(GenericStore.created_at.desc()).limit(limit).all()
-            return [json.loads(r.data_json) for r in rows]
+            return [self._decode_payload(r.data_json) for r in rows]
         prefix = f"{entity_type}:"
         results = []
         for k, v in self._mem.items():

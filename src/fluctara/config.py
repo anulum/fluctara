@@ -76,6 +76,21 @@ def _production_mode() -> bool:
     return os.environ.get("FLUCTARA_PRODUCTION", "").strip().lower() in {"1", "true", "yes"}
 
 
+def is_production() -> bool:
+    """Return whether the process runs in production mode (``FLUCTARA_PRODUCTION``).
+
+    Public read site for the production flag so layers outside this module — such
+    as the PHI at-rest sealing in :mod:`fluctara.db.field_seal` — can fail closed
+    in production without re-reading the environment or importing a private helper.
+
+    Returns
+    -------
+    bool
+        ``True`` when ``FLUCTARA_PRODUCTION`` is one of ``1``/``true``/``yes``.
+    """
+    return _production_mode()
+
+
 def db_path() -> str:
     """Return the main ORM SQLite path (``FLUCTARA_DB_PATH``, default ``fluctara.db``).
 
@@ -122,6 +137,26 @@ def privacy_hmac_key() -> str | None:
         The configured key, or ``None`` when unset.
     """
     return os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY")
+
+
+def phi_encryption_key() -> str | None:
+    """Return the PHI at-rest encryption key material (``FLUCTARA_PHI_ENCRYPTION_KEY``).
+
+    Single read site for the key that seals protected-health-information payloads
+    at rest in the ``generic_store`` table (see :mod:`fluctara.db.field_seal`). It
+    is dedicated — independent of ``FLUCTARA_AUTH_SECRET`` — so the PHI key can be
+    rotated on its own schedule and an auth-secret compromise does not disclose
+    stored PHI. When unset (the dev/test default), sealing is disabled and PHI
+    stores fall back to plaintext JSON; production is expected to set it, and PHI
+    writes fail closed there when it is absent (see
+    :func:`fluctara.db.field_seal.ensure_writable`).
+
+    Returns
+    -------
+    str or None
+        The configured key material, or ``None`` when unset.
+    """
+    return os.environ.get("FLUCTARA_PHI_ENCRYPTION_KEY")
 
 
 def log_level() -> str:
@@ -175,6 +210,7 @@ class FluctaraConfig:
     auth_secret: str | None = None
     trusted_proxies: frozenset[str] = field(default_factory=frozenset)
     privacy_hmac_key: str | None = None
+    phi_encryption_key: str | None = None
     stream_token_secret: str | None = None
     stream_token_ttl_seconds: int = 21600
 
@@ -207,6 +243,7 @@ def load_config() -> FluctaraConfig:
         auth_secret=auth_secret(),
         trusted_proxies=proxies,
         privacy_hmac_key=privacy_hmac_key(),
+        phi_encryption_key=phi_encryption_key(),
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
     )
