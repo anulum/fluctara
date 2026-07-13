@@ -24,10 +24,13 @@ the owner's own access still works.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.therapycompat as th_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -38,10 +41,24 @@ def _as(user_id: str) -> TestClient:
     return c
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _therapy_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    # Session/profile state persists in the sealed GenericStore; isolate this
+    # suite in its own SQLite file so ownership checks run against real rows.
+    db_path = tmp_path_factory.mktemp("therapy-compat-authz") / "therapy.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
+
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    th_module._sessions.clear()
-    th_module._profiles.clear()
+def reset_state(_therapy_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == "therapy_compat").delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 @pytest.fixture

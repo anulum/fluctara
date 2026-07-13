@@ -23,8 +23,13 @@ tracking, framework catalogue, and crisis resources.
   deployed in any patient-facing or clinical context. The crisis
   resources endpoint is informational only and is NOT a substitute
   for emergency services.
-- All state is in-memory and process-local. Restart wipes sessions,
-  profiles, mood entries, and assessment scores.
+- Sessions, profiles, mood entries, and assessment scores persist in the
+  shared store (see :class:`~fluctara.therapy.orm_compat_store.
+  ORMTherapyCompatStore`) and — because they are protected health information —
+  are sealed at rest (AES-GCM) when a PHI key is configured. Each session is
+  owned by the account that started it and each profile is private to its user;
+  a non-owner is refused identically to a missing record. PHI writes append an
+  audit entry (metadata only, never conversation content).
 - Cognitive reframing returns canned suggestions. Affirmations
   rotate through a 3-item template list per category.
 - Mood "trends" are a one-bit improving/not-improving comparison
@@ -53,8 +58,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
+from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
 
 router = APIRouter(prefix="/api/v3/therapy", tags=["therapy"])
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMTherapyCompatStore:
+    return ORMTherapyCompatStore(db=db)
 
 
 # -----------------------------------------------------------------------------
@@ -360,12 +371,16 @@ _CRISIS_RESOURCES: dict[str, Any] = {
 
 
 # -----------------------------------------------------------------------------
-# In-memory state
+# Process-wide serialisation
 # -----------------------------------------------------------------------------
 
+# Session and profile state now lives in the sealed GenericStore via
+# ORMTherapyCompatStore. This process-level lock preserves the original module's
+# read-modify-write semantics across the per-request stores, so a session cannot
+# be double-ended and a profile update cannot lose a concurrent session-history
+# append (the store's per-request DB session does not serialise these across
+# requests on its own).
 _LOCK = RLock()
-_sessions: dict[str, dict[str, Any]] = {}
-_profiles: dict[str, dict[str, Any]] = {}
 
 
 def _now() -> datetime:
@@ -469,48 +484,56 @@ def _parse_framework(value: str | None) -> TherapyFrameworkEnum:
         return TherapyFrameworkEnum.CBT
 
 
-def _ensure_profile(user_id: str) -> dict[str, Any]:
-    profile = _profiles.get(user_id)
+def _default_profile(user_id: str) -> dict[str, Any]:
+    """Build a fresh, unsaved therapy profile for ``user_id``."""
+    return {
+        "user_id": user_id,
+        "created_at": _now_iso(),
+        "preferred_framework": TherapyFrameworkEnum.CBT.value,
+        "presenting_concerns": [],
+        "goals": [],
+        "strengths": [],
+        "coping_strategies": [],
+        "triggers": [],
+        "session_history": [],
+        "favorite_exercises": [],  # contract-locked American
+        "crisis_plan": None,
+        "mood_entries": [],
+    }
+
+
+def _load_or_create_profile(store: ORMTherapyCompatStore, user_id: str) -> dict[str, Any]:
+    """Return the user's stored profile, or a fresh default the caller must save.
+
+    Lazy get-or-create used by the write paths (session start, mood entry,
+    assessment score): the returned dict is either the persisted profile or a
+    new default, and the caller persists it via :meth:`store.save_profile` after
+    mutating it — matching the original in-memory lazy-create behaviour.
+    """
+    profile = store.get_profile(user_id)
     if profile is None:
-        profile = {
-            "user_id": user_id,
-            "created_at": _now_iso(),
-            "preferred_framework": TherapyFrameworkEnum.CBT.value,
-            "presenting_concerns": [],
-            "goals": [],
-            "strengths": [],
-            "coping_strategies": [],
-            "triggers": [],
-            "session_history": [],
-            "favorite_exercises": [],  # contract-locked American
-            "crisis_plan": None,
-            "mood_entries": [],
-        }
-        _profiles[user_id] = profile
+        profile = _default_profile(user_id)
     return profile
 
 
-def _require_profile(user_id: str) -> dict[str, Any]:
-    profile = _profiles.get(user_id)
+def _require_profile(store: ORMTherapyCompatStore, user_id: str) -> dict[str, Any]:
+    profile = store.get_profile(user_id)
     if profile is None:
         raise HTTPException(404, f"Profile for user {user_id} not found")
     return profile
 
 
-def _require_session(session_id: str) -> dict[str, Any]:
-    session = _sessions.get(session_id)
-    if session is None:
-        raise HTTPException(404, f"Session {session_id} not found")
-    return session
-
-
-def _require_owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+def _require_owned_session(
+    store: ORMTherapyCompatStore, session_id: str, user_id: str
+) -> dict[str, Any]:
     # A therapy session belongs to exactly one user (its `user_id`, bound at
     # start). A non-owner is refused with 404 — identical to a missing session —
     # so session ids cannot be probed and the conversation, crisis level, and
     # emotional trajectory (mental-health data) stay confidential to the owner.
-    session = _require_session(session_id)
-    if session["user_id"] != user_id:
+    # Ownership is enforced on the store's owner column (never the payload), so a
+    # foreign owner folds to the same None a missing id returns.
+    session = store.get_owned_session(session_id, user_id)
+    if session is None:
         raise HTTPException(404, f"Session {session_id} not found")
     return session
 
@@ -606,14 +629,16 @@ def _basic_session_view(session: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/status")
-def get_therapy_status() -> dict[str, Any]:
+def get_therapy_status(
+    store: ORMTherapyCompatStore = Depends(_engine),
+) -> dict[str, Any]:
     with _LOCK:
         return {
             "status": "operational",
             "phase": 31,
             "module": "ai_therapeutic_engine",
-            "active_sessions": sum(1 for s in _sessions.values() if s["ended_at"] is None),
-            "total_profiles": len(_profiles),
+            "active_sessions": store.count_active_sessions(),
+            "total_profiles": store.count_profiles(),
             "frameworks": len(_FRAMEWORKS_CATALOGUE),
         }
 
@@ -627,13 +652,16 @@ def get_therapy_status() -> dict[str, Any]:
 def start_therapy_session(
     request: StartSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     framework = _parse_framework(request.framework)
     with _LOCK:
-        _ensure_profile(user_id)
+        profile = _load_or_create_profile(store, user_id)
         session = _new_session(user_id, framework)
-        _sessions[session["id"]] = session
-        _profiles[user_id]["session_history"].append(session["id"])
+        profile["session_history"].append(session["id"])
+        store.save_session(session)
+        store.save_profile(profile)
+        store.record_audit("therapy.session.start", user_id, "therapy_session", session["id"])
     return {
         "session_id": session["id"],
         "user_id": session["user_id"],
@@ -649,9 +677,10 @@ def send_therapy_message(
     session_id: str,
     request: SendMessageRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        session = _require_owned_session(session_id, user_id)
+        session = _require_owned_session(store, session_id, user_id)
         if session["ended_at"] is not None:
             raise HTTPException(400, "Session has ended")
         tone = _heuristic_emotional_tone(request.message)
@@ -680,6 +709,8 @@ def send_therapy_message(
         session["emotional_trajectory"].append({"timestamp": user_msg["timestamp"], "tone": tone})
         if crisis != CrisisLevel.NONE:
             session["crisis_level"] = crisis.value
+        store.save_session(session)
+        store.record_audit("therapy.session.message", user_id, "therapy_session", session_id)
     return {
         "session_id": session_id,
         "user_message": _serialise_message(user_msg),
@@ -693,14 +724,17 @@ def end_therapy_session(
     session_id: str,
     request: EndSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        session = _require_owned_session(session_id, user_id)
+        session = _require_owned_session(store, session_id, user_id)
         if session["ended_at"] is not None:
             raise HTTPException(400, "Session already ended")
         session["ended_at"] = _now_iso()
         session["phase"] = SessionPhase.CLOSURE.value
         session["notes"] = request.notes or ""
+        store.save_session(session)
+        store.record_audit("therapy.session.end", user_id, "therapy_session", session_id)
     return {
         "session_id": session_id,
         "ended_at": session["ended_at"],
@@ -714,9 +748,10 @@ def end_therapy_session(
 def get_therapy_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        session = _require_owned_session(session_id, user_id)
+        session = _require_owned_session(store, session_id, user_id)
         return _basic_session_view(session)
 
 
@@ -724,11 +759,12 @@ def get_therapy_session(
 def get_session_messages(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     with _LOCK:
-        session = _require_owned_session(session_id, user_id)
+        session = _require_owned_session(store, session_id, user_id)
         slice_msgs = session["messages"][offset : offset + limit]
         serialised = [_serialise_message(m) for m in slice_msgs]
     return {
@@ -983,6 +1019,7 @@ def score_assessment(
     measure_id: str,
     request: AssessmentResponseRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     measure = _ASSESSMENTS.get(measure_id)
     if measure is None:
@@ -999,8 +1036,10 @@ def score_assessment(
         "timestamp": _now_iso(),
     }
     with _LOCK:
-        profile = _ensure_profile(user_id)
+        profile = _load_or_create_profile(store, user_id)
         profile.setdefault("assessment_history", []).append(record)
+        store.save_profile(profile)
+        store.record_audit("therapy.assessment.score", user_id, "therapy_assessment", measure_id)
     return record
 
 
@@ -1009,11 +1048,12 @@ def get_assessment_progress(
     measure_id: str,
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # Assessment history is private clinical data; serve the token user's own.
     del path_user_id
     with _LOCK:
-        profile = _profiles.get(user_id)
+        profile = store.get_profile(user_id)
     if profile is None:
         return {"user_id": user_id, "measure_id": measure_id, "history": []}
     history = [h for h in profile.get("assessment_history", []) if h["measure_id"] == measure_id]
@@ -1045,10 +1085,11 @@ def _serialise_profile_summary(profile: dict[str, Any]) -> dict[str, Any]:
 def get_user_therapy_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     del path_user_id
     with _LOCK:
-        profile = _require_profile(user_id)
+        profile = _require_profile(store, user_id)
         return _serialise_profile_summary(profile)
 
 
@@ -1072,11 +1113,14 @@ def update_user_therapy_profile(
     path_user_id: str,
     request: UserProfileUpdate,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     del path_user_id
     with _LOCK:
-        profile = _require_profile(user_id)
+        profile = _require_profile(store, user_id)
         _apply_profile_update(profile, request)
+        store.save_profile(profile)
+        store.record_audit("therapy.profile.update", user_id, "therapy_profile", user_id)
     return {"user_id": user_id, "updated": True, "timestamp": _now_iso()}
 
 
@@ -1084,15 +1128,16 @@ def update_user_therapy_profile(
 def get_user_session_history(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
     limit: int = Query(10, ge=1, le=100),
 ) -> dict[str, Any]:
     del path_user_id
     with _LOCK:
-        profile = _require_profile(user_id)
+        profile = _require_profile(store, user_id)
         session_ids = profile["session_history"][-limit:]
         sessions = []
         for sid in session_ids:
-            session = _sessions.get(sid)
+            session = store.get_owned_session(sid, user_id)
             if session:
                 sessions.append(
                     {
@@ -1120,9 +1165,10 @@ def get_user_session_history(
 def create_mood_entry(
     request: MoodEntryRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     with _LOCK:
-        profile = _ensure_profile(user_id)
+        profile = _load_or_create_profile(store, user_id)
         entry = {
             "timestamp": _now_iso(),
             "mood_rating": request.mood_rating,
@@ -1133,6 +1179,8 @@ def create_mood_entry(
             "sleep_hours": request.sleep_hours,
         }
         profile["mood_entries"].append(entry)
+        store.save_profile(profile)
+        store.record_audit("therapy.mood.entry", user_id, "therapy_profile", user_id)
     return {
         "user_id": user_id,
         "entry": entry,
@@ -1144,12 +1192,13 @@ def create_mood_entry(
 def get_mood_entries(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
     limit: int = Query(30, ge=1, le=365),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     del path_user_id
     with _LOCK:
-        profile = _profiles.get(user_id)
+        profile = store.get_profile(user_id)
     if profile is None:
         return {
             "user_id": user_id,
@@ -1188,11 +1237,12 @@ def _mood_averages(entries: list[dict[str, Any]]) -> dict[str, float | None]:
 def get_mood_summary(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMTherapyCompatStore = Depends(_engine),
     days: int = Query(7, ge=1, le=90),
 ) -> dict[str, Any]:
     del path_user_id
     with _LOCK:
-        profile = _profiles.get(user_id)
+        profile = store.get_profile(user_id)
     if profile is None or not profile["mood_entries"]:
         return {
             "user_id": user_id,
