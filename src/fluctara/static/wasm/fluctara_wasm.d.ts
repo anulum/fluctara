@@ -1,7 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 
-export class WasmAudioEngine {
+export class WasmAudioSynthesizer {
     free(): void;
     [Symbol.dispose](): void;
     /**
@@ -20,11 +20,11 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly __wbg_wasmaudioengine_free: (a: number, b: number) => void;
-    readonly wasmaudioengine_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly wasmaudioengine_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly wasmaudioengine_new: (a: number) => number;
-    readonly wasmaudioengine_sample_rate: (a: number) => number;
+    readonly __wbg_wasmaudiosynthesizer_free: (a: number, b: number) => void;
+    readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmaudiosynthesizer_new: (a: number) => number;
+    readonly wasmaudiosynthesizer_sample_rate: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;

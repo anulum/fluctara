@@ -16,7 +16,7 @@ async function _loadEngine() {
         try {
             const mod = await import('/static/wasm/fluctara_wasm.js');
             await mod.default('/static/wasm/fluctara_wasm_bg.wasm');
-            _engine = new mod.WasmAudioEngine(44100);
+            _engine = new mod.WasmAudioSynthesizer(44100);
             return _engine;
         } catch (e) {
             console.warn('[fluctara-wasm] init failed, will fall back to API:', e);

@@ -4,20 +4,20 @@
 // © Code 2020–2026 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
-// Fluctara — WebAssembly Audio Engine
+// Fluctara — WebAssembly Audio Synthesizer
 
 use fluctara_audio::{BinauralGenerator, IsochronicGenerator};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct WasmAudioEngine {
+pub struct WasmAudioSynthesizer {
     sample_rate: u32,
     binaural: BinauralGenerator,
     isochronic: IsochronicGenerator,
 }
 
 #[wasm_bindgen]
-impl WasmAudioEngine {
+impl WasmAudioSynthesizer {
     #[wasm_bindgen(constructor)]
     pub fn new(sample_rate: u32) -> Self {
         console_error_panic_hook::set_once();

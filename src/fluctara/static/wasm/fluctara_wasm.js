@@ -1,15 +1,15 @@
 /* @ts-self-types="./fluctara_wasm.d.ts" */
 
-export class WasmAudioEngine {
+export class WasmAudioSynthesizer {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
-        WasmAudioEngineFinalization.unregister(this);
+        WasmAudioSynthesizerFinalization.unregister(this);
         return ptr;
     }
     free() {
         const ptr = this.__destroy_into_raw();
-        wasm.__wbg_wasmaudioengine_free(ptr, 0);
+        wasm.__wbg_wasmaudiosynthesizer_free(ptr, 0);
     }
     /**
      * Generate a block of binaural audio. Returns interleaved stereo Float32Array.
@@ -20,7 +20,7 @@ export class WasmAudioEngine {
      * @returns {Float32Array}
      */
     generate_binaural(carrier_hz, beat_hz, amplitude, num_samples) {
-        const ret = wasm.wasmaudioengine_generate_binaural(this.__wbg_ptr, carrier_hz, beat_hz, amplitude, num_samples);
+        const ret = wasm.wasmaudiosynthesizer_generate_binaural(this.__wbg_ptr, carrier_hz, beat_hz, amplitude, num_samples);
         return takeObject(ret);
     }
     /**
@@ -33,27 +33,27 @@ export class WasmAudioEngine {
      * @returns {Float32Array}
      */
     generate_isochronic(carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples) {
-        const ret = wasm.wasmaudioengine_generate_isochronic(this.__wbg_ptr, carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples);
+        const ret = wasm.wasmaudiosynthesizer_generate_isochronic(this.__wbg_ptr, carrier_hz, pulse_hz, amplitude, duty_cycle, num_samples);
         return takeObject(ret);
     }
     /**
      * @param {number} sample_rate
      */
     constructor(sample_rate) {
-        const ret = wasm.wasmaudioengine_new(sample_rate);
+        const ret = wasm.wasmaudiosynthesizer_new(sample_rate);
         this.__wbg_ptr = ret >>> 0;
-        WasmAudioEngineFinalization.register(this, this.__wbg_ptr, this);
+        WasmAudioSynthesizerFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
     /**
      * @returns {number}
      */
     sample_rate() {
-        const ret = wasm.wasmaudioengine_sample_rate(this.__wbg_ptr);
+        const ret = wasm.wasmaudiosynthesizer_sample_rate(this.__wbg_ptr);
         return ret >>> 0;
     }
 }
-if (Symbol.dispose) WasmAudioEngine.prototype[Symbol.dispose] = WasmAudioEngine.prototype.free;
+if (Symbol.dispose) WasmAudioSynthesizer.prototype[Symbol.dispose] = WasmAudioSynthesizer.prototype.free;
 
 function __wbg_get_imports() {
     const import0 = {
@@ -97,9 +97,9 @@ function __wbg_get_imports() {
     };
 }
 
-const WasmAudioEngineFinalization = (typeof FinalizationRegistry === 'undefined')
+const WasmAudioSynthesizerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudioengine_free(ptr >>> 0, 1));
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmaudiosynthesizer_free(ptr >>> 0, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);

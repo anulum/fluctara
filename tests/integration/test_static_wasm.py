@@ -44,7 +44,7 @@ class TestWasmServing:
     def test_wasm_js_loader_served(self, client: TestClient) -> None:
         r = client.get("/static/wasm/fluctara_wasm.js")
         assert r.status_code == 200
-        assert "WasmAudioEngine" in r.text
+        assert "WasmAudioSynthesizer" in r.text
         assert "generate_binaural" in r.text
         assert "generate_isochronic" in r.text
 
