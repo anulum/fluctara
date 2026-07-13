@@ -5,7 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Enterprise
-"""REST endpoints for Enterprise & Telehealth � ORM-backed."""
+"""REST endpoints for the Enterprise & Telehealth suite — ORM-backed.
+
+The whole stateful surface — organisations, providers, telehealth sessions, EHR
+connections and org analytics — is served by one persistent, owner-scoped engine
+(:class:`~fluctara.enterprise.orm_suite_store.ORMEnterpriseSuiteStore`), so an
+organisation created through the API is reachable by its own provider / session /
+EHR / analytics operations, the HIPAA-BAA ``403`` gate fires, and each object is
+confined to the account that created its organisation. The stateless catalogues
+(EHR systems, HIPAA checklist) and the synthetic PHI-export bundle remain on the
+in-memory suite.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.enterprise.orm_store import ORMEnterpriseStore
+from fluctara.enterprise.orm_suite_store import ORMEnterpriseSuiteStore
 from fluctara.enterprise.suite import EnterpriseSuite
 
 
@@ -34,14 +44,15 @@ _inmem: EnterpriseSuite | None = None
 
 
 def _get_inmem() -> EnterpriseSuite:
+    # Stateless catalogues + synthetic export only; no per-org state lives here.
     global _inmem
     if _inmem is None:
         _inmem = EnterpriseSuite()
     return _inmem
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseStore:
-    return ORMEnterpriseStore(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMEnterpriseSuiteStore:
+    return ORMEnterpriseSuiteStore(db=db)
 
 
 class CreateOrgRequest(BaseModel):
@@ -85,24 +96,43 @@ class EHRExportRequest(BaseModel):
 
 
 @router.post("/organization")
-def create_organization(req: CreateOrgRequest, eng: ORMEnterpriseStore = Depends(_engine)) -> Any:
-    return eng.create_organization(req.name, req.admin_email, req.org_type)
+def create_organization(
+    req: CreateOrgRequest,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
+    # The owner is the authenticated caller; admin_email is attribution metadata.
+    return eng.create_organization(
+        user_id,
+        req.name,
+        req.org_type,
+        req.admin_email,
+        req.hipaa_baa_signed,
+        req.seats,
+    )
 
 
 @router.get("/organization/{org_id}")
-def get_organization(org_id: str, eng: ORMEnterpriseStore = Depends(_engine)) -> Any:
-    org = eng.get_organization(org_id)
+def get_organization(
+    org_id: str,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
+    org = eng.get_organization(user_id, org_id)
     if org is None:
         raise HTTPException(404, "Organization not found")
     return org
 
 
 @router.post("/provider")
-def create_provider(req: CreateProviderRequest) -> Any:
-    from dataclasses import asdict
-
+def create_provider(
+    req: CreateProviderRequest,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
     try:
-        p = _get_inmem().create_provider(
+        return eng.create_provider(
+            user_id,
             req.org_id,
             req.name,
             req.email,
@@ -112,25 +142,29 @@ def create_provider(req: CreateProviderRequest) -> Any:
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
-    return asdict(p)
 
 
 @router.get("/provider/{provider_id}")
-def get_provider(provider_id: str) -> Any:
-    from dataclasses import asdict
-
-    p = _get_inmem().get_provider(provider_id)
+def get_provider(
+    provider_id: str,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
+    p = eng.get_provider(user_id, provider_id)
     if p is None:
         raise HTTPException(404, "Provider not found")
-    return asdict(p)
+    return p
 
 
 @router.post("/telehealth/session")
-def create_telehealth_session(req: TelehealthSessionRequest) -> Any:
-    from dataclasses import asdict
-
+def create_telehealth_session(
+    req: TelehealthSessionRequest,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
     try:
-        s = _get_inmem().create_telehealth_session(
+        return eng.create_telehealth_session(
+            user_id,
             req.provider_id,
             req.patient_id,
             req.session_type,
@@ -139,36 +173,41 @@ def create_telehealth_session(req: TelehealthSessionRequest) -> Any:
         )
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
-    return asdict(s)
 
 
 @router.get("/telehealth/session/{session_id}")
-def get_telehealth_session(session_id: str) -> Any:
-    from dataclasses import asdict
-
-    s = _get_inmem().get_session(session_id)
+def get_telehealth_session(
+    session_id: str,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
+    s = eng.get_telehealth_session(user_id, session_id)
     if s is None:
         raise HTTPException(404, "Session not found")
-    return asdict(s)
+    return s
 
 
 @router.post("/telehealth/session/{session_id}/start")
-def start_telehealth(session_id: str) -> Any:
-    from dataclasses import asdict
-
+def start_telehealth(
+    session_id: str,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
     try:
-        s = _get_inmem().start_telehealth(session_id)
+        return eng.start_telehealth(user_id, session_id)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
-    return asdict(s)
 
 
 @router.post("/ehr/connect")
-def connect_ehr(req: EHRConnectRequest) -> Any:
-    from dataclasses import asdict
-
+def connect_ehr(
+    req: EHRConnectRequest,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
     try:
-        conn = _get_inmem().connect_ehr(
+        return eng.connect_ehr(
+            user_id,
             req.org_id,
             req.ehr_system,
             req.client_id,
@@ -179,7 +218,6 @@ def connect_ehr(req: EHRConnectRequest) -> Any:
         raise HTTPException(400, str(e)) from None
     except PermissionError as e:
         raise HTTPException(403, str(e)) from None
-    return asdict(conn)
 
 
 @router.get("/ehr/systems")
@@ -203,8 +241,12 @@ def hipaa_checklist() -> Any:
 
 
 @router.get("/analytics/dashboard/{org_id}")
-def org_analytics(org_id: str) -> Any:
+def org_analytics(
+    org_id: str,
+    user_id: str = Depends(_require_auth),
+    eng: ORMEnterpriseSuiteStore = Depends(_engine),
+) -> Any:
     try:
-        return _get_inmem().get_org_analytics(org_id)
+        return eng.get_org_analytics(user_id, org_id)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None

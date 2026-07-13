@@ -7,23 +7,15 @@
 # Fluctara — Enterprise & Telehealth Route Contract Tests
 """End-to-end contract tests for the ``/api/v1/enterprise`` route module.
 
-Drives the real enterprise HTTP surface through ``TestClient`` (no mocks): the
-ORM-backed organisation create/read, the static EHR-system catalogue and HIPAA
-checklist, the fake PHI export bundle, and every reachable 4xx branch, plus the
-auth contract (the router carries a blanket ``Depends`` auth dependency, so no
-token -> 401).
-
-**Split-brain pin (queued capstone, NOT rebuilt here).** Organisations are
-created through the ORM engine (``_engine``) but providers, telehealth sessions,
-EHR connections and org analytics run on a *separate* in-memory engine
-(``_get_inmem``) whose org store is never populated through the API. So through
-the real surface a provider/session/EHR/analytics op for an API-created org is
-unreachable and always 4xx — pinned here as the CURRENT contract. The success /
-403 arcs of those in-memory routes and the mock-PHI export are the
-``enterprise.py`` split-brain + mock-PHI-export capstone in the E2E ledger; this
-dissolution unit only pins reachable behaviour and does not attempt the rebuild.
-Its honest standalone ceiling is therefore below the usual gate — an
-architecture artefact, not a lowered test bar (see the compliance ledger).
+Drives the real enterprise HTTP surface through ``TestClient`` (no mocks). The
+split brain is dissolved: organisations, providers, telehealth sessions, EHR
+connections and org analytics all run on one persistent, owner-scoped engine
+(``ORMEnterpriseSuiteStore``), so an API-created org's provider/session/EHR/
+analytics operations are reachable, the HIPAA-BAA ``403`` gate fires, and each
+object is confined to the account that created its organisation. These tests
+exercise the full success arcs, the reachable ``403``/``400`` branches, cross-
+tenant isolation, the static EHR/HIPAA catalogues, the synthetic PHI export
+bundle, and the auth contract (blanket router ``Depends`` -> no token 401).
 """
 
 from __future__ import annotations
@@ -40,7 +32,7 @@ from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.enterprise as ent_module
 from fluctara.db.deps import get_db
-from fluctara.db.models import Base
+from fluctara.db.models import AuditEntry, Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -88,22 +80,54 @@ class TestOrganisation:
         admin = _as(app, "admin-1")
         r = admin.post(
             "/api/v1/enterprise/organization",
-            json={"name": "Clinic One", "admin_email": "admin@clinic.example", "seats": 25},
+            json={
+                "name": "Clinic One",
+                "admin_email": "admin@clinic.example",
+                "hipaa_baa_signed": True,
+                "seats": 25,
+            },
         )
         assert r.status_code == 200
         org = r.json()
         assert len(org["org_id"]) == 16
         assert org["name"] == "Clinic One"
-        # Current contract: admin_id is taken from the client-supplied admin_email
-        # body field, NOT the bearer token — an identity-binding gap folded into
-        # the enterprise capstone (logged in the compliance ledger).
-        assert org["admin_id"] == "admin@clinic.example"
+        # admin_email is attribution metadata carried in the payload; the owner
+        # is the bearer token (the identity-binding fix — enforced by scoping).
+        assert org["admin_email"] == "admin@clinic.example"
+        assert org["hipaa_baa_signed"] is True
+        assert org["seats"] == 25
+        # A BAA-signed org gets the BAA feature set.
+        assert "ehr_integration" in org["features"]
         got = admin.get(f"/api/v1/enterprise/organization/{org['org_id']}")
         assert got.status_code == 200
         assert got.json() == org
 
+    def test_org_without_baa_has_only_base_features(self, app: FastAPI) -> None:
+        org = (
+            _as(app)
+            .post(
+                "/api/v1/enterprise/organization",
+                json={"name": "Lab", "admin_email": "a@lab.example"},
+            )
+            .json()
+        )
+        assert org["hipaa_baa_signed"] is False
+        assert "ehr_integration" not in org["features"]
+        assert "telehealth" in org["features"]
+
     def test_missing_organisation_is_404(self, app: FastAPI) -> None:
         assert _as(app).get("/api/v1/enterprise/organization/nope").status_code == 404
+
+    def test_org_is_owner_scoped(self, app: FastAPI) -> None:
+        owner = _as(app, "owner-1")
+        org_id = owner.post(
+            "/api/v1/enterprise/organization",
+            json={"name": "Private", "admin_email": "a@p.example"},
+        ).json()["org_id"]
+        # A different caller cannot read it — foreign is indistinguishable from missing.
+        attacker = _as(app, "attacker-1")
+        assert attacker.get(f"/api/v1/enterprise/organization/{org_id}").status_code == 404
+        assert owner.get(f"/api/v1/enterprise/organization/{org_id}").status_code == 200
 
 
 class TestEhrCatalogueAndExport:
@@ -152,40 +176,130 @@ class TestHipaaChecklist:
         assert "Business Associate Agreements" in checklist["organizational"]
 
 
-class TestSplitBrainCurrentContract:
-    """Providers/telehealth/EHR/analytics run on the in-memory engine whose org
-    store the API never fills — so every op for an API-created org is 4xx today."""
+def _make_org(client: TestClient, *, baa: bool = False) -> str:
+    return client.post(
+        "/api/v1/enterprise/organization",
+        json={"name": "C", "admin_email": "a@c.example", "hipaa_baa_signed": baa},
+    ).json()["org_id"]
 
-    def test_provider_and_session_reads_are_404(self, app: FastAPI) -> None:
+
+def _make_provider(client: TestClient, org_id: str) -> str:
+    return client.post(
+        "/api/v1/enterprise/provider",
+        json={"org_id": org_id, "name": "Dr X", "email": "x@c.example"},
+    ).json()["provider_id"]
+
+
+class TestUnifiedSuiteHappyPath:
+    """The whole stateful suite now runs on one persistent, owner-scoped engine,
+    so an API-created org's provider/session/EHR/analytics arcs are reachable."""
+
+    def test_provider_lifecycle_for_api_org(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin)
+        r = admin.post(
+            "/api/v1/enterprise/provider",
+            json={"org_id": org_id, "name": "Dr X", "email": "x@c.example", "npi_number": "NPI1"},
+        )
+        assert r.status_code == 200
+        pid = r.json()["provider_id"]
+        assert r.json()["org_id"] == org_id
+        got = admin.get(f"/api/v1/enterprise/provider/{pid}")
+        assert got.status_code == 200
+        assert got.json()["npi_number"] == "NPI1"
+
+    def test_telehealth_session_lifecycle(self, app: FastAPI) -> None:
+        admin = _as(app)
+        pid = _make_provider(admin, _make_org(admin))
+        created = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": pid, "patient_id": "p1"},
+        )
+        assert created.status_code == 200
+        sid = created.json()["session_id"]
+        assert created.json()["status"] == "scheduled"
+        assert created.json()["video_room_url"].startswith("https://telehealth.fluctara.io/room/")
+        started = admin.post(f"/api/v1/enterprise/telehealth/session/{sid}/start")
+        assert started.status_code == 200
+        assert started.json()["status"] == "active"
+        assert started.json()["started_at"] is not None
+        assert (
+            admin.get(f"/api/v1/enterprise/telehealth/session/{sid}").json()["status"] == "active"
+        )
+
+    def test_connect_ehr_succeeds_on_baa_org(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin, baa=True)
+        r = admin.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": org_id,
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://fhir.example",
+            },
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "connected"
+        assert "patient" in r.json()["capabilities"]
+
+    def test_analytics_reflects_providers_and_sessions(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin, baa=True)
+        pid = _make_provider(admin, org_id)
+        sid = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": pid, "patient_id": "p1"},
+        ).json()["session_id"]
+        admin.post(f"/api/v1/enterprise/telehealth/session/{sid}/start")
+        dash = admin.get(f"/api/v1/enterprise/analytics/dashboard/{org_id}").json()
+        assert dash["total_providers"] == 1
+        assert dash["total_sessions"] == 1
+        assert dash["active_sessions"] == 1
+        assert dash["seats_used"] == 1
+        assert dash["hipaa_compliant"] is True
+
+
+class TestUnifiedSuiteGuardsAndScoping:
+    def test_missing_provider_and_session_reads_are_404(self, app: FastAPI) -> None:
         admin = _as(app)
         assert admin.get("/api/v1/enterprise/provider/nope").status_code == 404
         assert admin.get("/api/v1/enterprise/telehealth/session/nope").status_code == 404
 
-    def test_create_provider_for_api_org_is_unreachable_404(self, app: FastAPI) -> None:
-        admin = _as(app)
-        org = admin.post(
-            "/api/v1/enterprise/organization",
-            json={"name": "C", "admin_email": "a@c.example"},
-        ).json()
-        # The in-memory engine has never seen this ORM-created org id.
-        r = admin.post(
+    def test_create_provider_for_unknown_org_is_404(self, app: FastAPI) -> None:
+        assert (
+            _as(app)
+            .post(
+                "/api/v1/enterprise/provider",
+                json={"org_id": "nope", "name": "Dr X", "email": "x@c.example"},
+            )
+            .status_code
+            == 404
+        )
+
+    def test_create_provider_for_foreign_org_is_404(self, app: FastAPI) -> None:
+        org_id = _make_org(_as(app, "owner-2"))
+        # The attacker owns no such org — a foreign org id is unreachable.
+        r = _as(app, "attacker-2").post(
             "/api/v1/enterprise/provider",
-            json={"org_id": org["org_id"], "name": "Dr X", "email": "x@c.example"},
+            json={"org_id": org_id, "name": "Dr X", "email": "x@c.example"},
         )
         assert r.status_code == 404
 
-    def test_create_telehealth_and_start_for_unknown_provider_are_404(self, app: FastAPI) -> None:
+    def test_telehealth_for_unknown_provider_and_start_are_404(self, app: FastAPI) -> None:
         admin = _as(app)
-        r = admin.post(
-            "/api/v1/enterprise/telehealth/session",
-            json={"provider_id": "nope", "patient_id": "p1"},
+        assert (
+            admin.post(
+                "/api/v1/enterprise/telehealth/session",
+                json={"provider_id": "nope", "patient_id": "p1"},
+            ).status_code
+            == 404
         )
-        assert r.status_code == 404
         assert admin.post("/api/v1/enterprise/telehealth/session/nope/start").status_code == 404
 
-    def test_connect_ehr_for_unknown_org_is_400(self, app: FastAPI) -> None:
-        admin = _as(app)
-        r = admin.post(
+    def test_connect_ehr_unknown_org_is_400(self, app: FastAPI) -> None:
+        r = _as(app).post(
             "/api/v1/enterprise/ehr/connect",
             json={
                 "org_id": "nope",
@@ -197,8 +311,123 @@ class TestSplitBrainCurrentContract:
         )
         assert r.status_code == 400
 
+    def test_connect_ehr_without_baa_is_403(self, app: FastAPI) -> None:
+        # The reachable HIPAA-BAA gate: a non-BAA org is refused with 403.
+        admin = _as(app)
+        org_id = _make_org(admin, baa=False)
+        r = admin.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": org_id,
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://fhir.example",
+            },
+        )
+        assert r.status_code == 403
+
+    def test_connect_ehr_unsupported_system_on_baa_org_is_400(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin, baa=True)
+        r = admin.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": org_id,
+                "ehr_system": "bogus_ehr",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://fhir.example",
+            },
+        )
+        assert r.status_code == 400
+
     def test_org_analytics_for_unknown_org_is_404(self, app: FastAPI) -> None:
         assert _as(app).get("/api/v1/enterprise/analytics/dashboard/nope").status_code == 404
+
+    def test_provider_is_owner_scoped(self, app: FastAPI) -> None:
+        owner = _as(app, "owner-3")
+        pid = _make_provider(owner, _make_org(owner))
+        assert _as(app, "attacker-3").get(f"/api/v1/enterprise/provider/{pid}").status_code == 404
+        assert owner.get(f"/api/v1/enterprise/provider/{pid}").status_code == 200
+
+
+def _raw_data_json(entity_type: str, entity_id: str) -> str:
+    db = _TestSession()
+    try:
+        row = (
+            db.query(GenericStore)
+            .filter(
+                GenericStore.engine == "enterprise_suite",
+                GenericStore.entity_type == entity_type,
+                GenericStore.entity_id == entity_id,
+            )
+            .first()
+        )
+        assert row is not None
+        return row.data_json
+    finally:
+        db.close()
+
+
+def _audit_actions() -> set[str]:
+    db = _TestSession()
+    try:
+        return {r.action for r in db.query(AuditEntry).all()}
+    finally:
+        db.close()
+
+
+class TestPersistenceSealingAudit:
+    def test_telehealth_phi_sealed_at_rest_when_key_configured(
+        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key-0123456789")
+        admin = _as(app)
+        pid = _make_provider(admin, _make_org(admin))
+        sid = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": pid, "patient_id": "SENSITIVE-PATIENT-9"},
+        ).json()["session_id"]
+        raw = _raw_data_json("telehealth_session", sid)
+        assert raw.startswith("phi1:")
+        assert "SENSITIVE-PATIENT-9" not in raw
+        # Wire read still resolves the patient id.
+        body = admin.get(f"/api/v1/enterprise/telehealth/session/{sid}").json()
+        assert body["patient_id"] == "SENSITIVE-PATIENT-9"
+
+    def test_plaintext_at_rest_without_key(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin)
+        raw = _raw_data_json("organization", org_id)
+        assert not raw.startswith("phi1:")
+
+    def test_audit_written_on_enterprise_writes(self, app: FastAPI) -> None:
+        admin = _as(app)
+        org_id = _make_org(admin, baa=True)
+        pid = _make_provider(admin, org_id)
+        sid = admin.post(
+            "/api/v1/enterprise/telehealth/session",
+            json={"provider_id": pid, "patient_id": "p1"},
+        ).json()["session_id"]
+        admin.post(f"/api/v1/enterprise/telehealth/session/{sid}/start")
+        admin.post(
+            "/api/v1/enterprise/ehr/connect",
+            json={
+                "org_id": org_id,
+                "ehr_system": "epic",
+                "client_id": "c",
+                "client_secret": "s",
+                "fhir_endpoint": "https://fhir.example",
+            },
+        )
+        assert {
+            "enterprise.org.create",
+            "enterprise.provider.create",
+            "enterprise.telehealth.create",
+            "enterprise.telehealth.start",
+            "enterprise.ehr.connect",
+        } <= _audit_actions()
 
 
 class TestAuthContract:
