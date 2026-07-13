@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Marketplace
-"""Tests for the plugin marketplace engine.
+"""Tests for the plugin marketplace.
 
 Covers developer registration across tiers, lookup and listing, plugin
 publishing with slug deduplication and the missing-developer guard, version
@@ -20,11 +20,11 @@ guard.
 
 from __future__ import annotations
 
-from fluctara.marketplace.engine import MarketplaceEngine
+from fluctara.marketplace.plugins import PluginMarketplace
 
 
 def test_register_developer():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev One")
     assert dev.developer_id
     assert dev.display_name == "Dev One"
@@ -32,14 +32,14 @@ def test_register_developer():
 
 
 def test_register_verified_developer():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Pro Dev", tier="verified")
     assert dev.verified is True
     assert dev.revenue_share_pct == 80.0
 
 
 def test_get_developer():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     result = eng.get_developer(dev.developer_id)
     assert result is not None
@@ -47,7 +47,7 @@ def test_get_developer():
 
 
 def test_publish_plugin():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A great plugin", category="audio")
     assert plugin is not None
@@ -56,13 +56,13 @@ def test_publish_plugin():
 
 
 def test_publish_requires_developer():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     result = eng.publish_plugin("nonexistent", "Plugin", "desc")
     assert result is None
 
 
 def test_slug_deduplication():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "Test Plugin", "d1")
     p2 = eng.publish_plugin(dev.developer_id, "Test Plugin", "d2")
@@ -70,7 +70,7 @@ def test_slug_deduplication():
 
 
 def test_get_plugin_by_slug():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "Audio FX", "desc")
     result = eng.get_plugin_by_slug(plugin.slug)
@@ -79,7 +79,7 @@ def test_get_plugin_by_slug():
 
 
 def test_search_plugins():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Alpha Tool", "desc", category="audio")
     eng.publish_plugin(dev.developer_id, "Beta Tool", "desc", category="analytics")
@@ -90,7 +90,7 @@ def test_search_plugins():
 
 
 def test_add_version():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d", version="1.0.0")
     ver = eng.add_version(plugin.plugin_id, "1.1.0", "Bug fixes")
@@ -101,7 +101,7 @@ def test_add_version():
 
 
 def test_install_plugin():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     inst = eng.install_plugin(plugin.plugin_id, "u2")
@@ -112,7 +112,7 @@ def test_install_plugin():
 
 
 def test_install_idempotent():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     eng.install_plugin(plugin.plugin_id, "u2")
@@ -121,7 +121,7 @@ def test_install_idempotent():
 
 
 def test_uninstall_plugin():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     eng.install_plugin(plugin.plugin_id, "u2")
@@ -131,7 +131,7 @@ def test_uninstall_plugin():
 
 
 def test_list_user_installs():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "P1", "d1")
     p2 = eng.publish_plugin(dev.developer_id, "P2", "d2")
@@ -142,7 +142,7 @@ def test_list_user_installs():
 
 
 def test_add_review():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     review = eng.add_review(plugin.plugin_id, "u2", 4, "Good", "Works well")
@@ -153,7 +153,7 @@ def test_add_review():
 
 
 def test_review_clamps_rating():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     review = eng.add_review(plugin.plugin_id, "u2", 10)
@@ -161,7 +161,7 @@ def test_review_clamps_rating():
 
 
 def test_list_reviews():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     eng.add_review(plugin.plugin_id, "u2", 5)
@@ -171,7 +171,7 @@ def test_list_reviews():
 
 
 def test_vote_helpful_dedups_per_voter():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     review = eng.add_review(plugin.plugin_id, "u2", 5)
@@ -186,7 +186,7 @@ def test_vote_helpful_dedups_per_voter():
 
 
 def test_vote_helpful_voters_never_leak_into_review_payloads():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     review = eng.add_review(plugin.plugin_id, "u2", 5)
@@ -199,7 +199,7 @@ def test_vote_helpful_voters_never_leak_into_review_payloads():
 
 
 def test_create_collection():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     col = eng.create_collection("Best Audio", "Top audio plugins")
     assert col.collection_id
     result = eng.get_collection(col.collection_id)
@@ -207,14 +207,14 @@ def test_create_collection():
 
 
 def test_list_collections():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     eng.create_collection("A")
     eng.create_collection("B")
     assert len(eng.list_collections()) == 2
 
 
 def test_developer_revenue_stats():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Paid Plugin", "d", pricing="one_time", price_cents=999)
     stats = eng.developer_revenue_stats(dev.developer_id)
@@ -223,7 +223,7 @@ def test_developer_revenue_stats():
 
 
 def test_trending_plugins():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     p1 = eng.publish_plugin(dev.developer_id, "Popular", "d")
     eng.publish_plugin(dev.developer_id, "Niche", "d")
@@ -235,19 +235,19 @@ def test_trending_plugins():
 
 
 def test_list_developers():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     eng.register_developer("u1", "Dev One")
     eng.register_developer("u2", "Dev Two")
     assert len(eng.list_developers()) == 2
 
 
 def test_add_version_plugin_not_found():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     assert eng.add_version("bad_plugin", "2.0.0") is None
 
 
 def test_search_by_pricing():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     eng.publish_plugin(dev.developer_id, "Free One", "d", pricing="free")
     eng.publish_plugin(dev.developer_id, "Paid One", "d", pricing="one_time", price_cents=500)
@@ -257,7 +257,7 @@ def test_search_by_pricing():
 
 
 def test_featured_plugins():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "Star", "d")
     plugin.featured = True
@@ -267,35 +267,35 @@ def test_featured_plugins():
 
 
 def test_install_plugin_not_found():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     assert eng.install_plugin("bad_plugin", "u2") is None
 
 
 def test_uninstall_not_installed():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     assert eng.uninstall_plugin(plugin.plugin_id, "never_installed") is False
 
 
 def test_add_review_plugin_not_found():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     assert eng.add_review("bad_plugin", "u2", 5) is None
 
 
 def test_recalc_rating_no_reviews_is_noop():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     eng._recalc_rating("ghost")  # no reviews, no plugin → early return
     assert eng.get_plugin("ghost") is None
 
 
 def test_developer_revenue_stats_unknown():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     assert eng.developer_revenue_stats("unknown") == {}
 
 
 def test_install_with_orphaned_developer_still_succeeds():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     del eng._developers[dev.developer_id]  # orphan the plugin's developer
@@ -303,7 +303,7 @@ def test_install_with_orphaned_developer_still_succeeds():
 
 
 def test_uninstall_skips_other_users_install():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     eng.install_plugin(plugin.plugin_id, "owner")
@@ -311,7 +311,7 @@ def test_uninstall_skips_other_users_install():
 
 
 def test_uninstall_after_plugin_removed():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     eng.install_plugin(plugin.plugin_id, "u2")

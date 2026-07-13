@@ -4,28 +4,28 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Marketplace Engine
+# Fluctara — Test Plugin Marketplace
 
 from __future__ import annotations
 
-from fluctara.marketplace.engine import MarketplaceEngine
+from fluctara.marketplace.plugins import PluginMarketplace
 
 
 def test_register_developer():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("Dev Co", "dev@co.com", "dev.co")
     assert dev is not None
 
 
 def test_publish_plugin():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("Dev", "d@d.com", "dev")
     plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A plugin", "1.0.0")
     assert plugin is not None
 
 
 def test_search_plugins():
-    eng = MarketplaceEngine()
+    eng = PluginMarketplace()
     dev = eng.register_developer("Dev", "d@d.com", "dev")
     eng.publish_plugin(dev.developer_id, "Alpha", "First", "1.0.0")
     results = eng.search_plugins("Alpha")

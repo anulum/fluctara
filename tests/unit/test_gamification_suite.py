@@ -4,16 +4,16 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Gamification Engine
+# Fluctara — Test Gamification Suite
 
 from __future__ import annotations
 
 import pytest
 
-from fluctara.gamification.engine import (
+from fluctara.gamification.suite import (
     AchievementManager,
-    ChallengeEngine,
-    GamificationEngine,
+    ChallengeTracker,
+    GamificationSuite,
     LeaderboardManager,
     ProgressionSystem,
     RewardSystem,
@@ -194,17 +194,17 @@ def test_skill_tree_unlock_unknown_node():
         sts.unlock_node("u1", "nonexistent_node", progress)
 
 
-# -- ChallengeEngine ----------------------------------------------------------
+# -- ChallengeTracker ----------------------------------------------------------
 
 
 def test_challenge_list_active_seeded():
-    ce = ChallengeEngine()
+    ce = ChallengeTracker()
     active = ce.list_active()
     assert len(active) >= 3
 
 
 def test_challenge_create_and_get():
-    ce = ChallengeEngine()
+    ce = ChallengeTracker()
     created = ce.create_challenge({"name": "Test Challenge"})
     assert created["name"] == "Test Challenge"
     fetched = ce.get(created["id"])
@@ -212,7 +212,7 @@ def test_challenge_create_and_get():
 
 
 def test_challenge_join():
-    ce = ChallengeEngine()
+    ce = ChallengeTracker()
     result = ce.join("daily_7min", "u1")
     assert result["joined"] is True
     assert result["participants"] == 1
@@ -222,7 +222,7 @@ def test_challenge_join():
 
 
 def test_challenge_update_progress_and_ranking():
-    ce = ChallengeEngine()
+    ce = ChallengeTracker()
     ce.join("daily_7min", "u1")
     ce.join("daily_7min", "u2")
     ce.update_progress("daily_7min", "u1", 50.0)
@@ -236,7 +236,7 @@ def test_challenge_update_progress_and_ranking():
 
 
 def test_challenge_get_unknown_raises():
-    ce = ChallengeEngine()
+    ce = ChallengeTracker()
     with pytest.raises(KeyError):
         ce.get("nonexistent")
 
@@ -334,11 +334,11 @@ def test_reward_redeem():
     assert "redeemed_at" in result
 
 
-# -- GamificationEngine (facade) ----------------------------------------------
+# -- GamificationSuite (facade) ----------------------------------------------
 
 
 def test_gamification_engine_get_summary_defaults():
-    ge = GamificationEngine()
+    ge = GamificationSuite()
     summary = ge.get_summary("u1")
     assert summary["user_id"] == "u1"
     assert summary["level"] == 1
@@ -348,17 +348,17 @@ def test_gamification_engine_get_summary_defaults():
 
 
 def test_gamification_engine_properties_expose_subsystems():
-    ge = GamificationEngine()
+    ge = GamificationSuite()
     assert isinstance(ge.achievements, AchievementManager)
     assert isinstance(ge.progression, ProgressionSystem)
     assert isinstance(ge.skill_trees, SkillTreeSystem)
-    assert isinstance(ge.challenges, ChallengeEngine)
+    assert isinstance(ge.challenges, ChallengeTracker)
     assert isinstance(ge.leaderboard, LeaderboardManager)
     assert isinstance(ge.rewards, RewardSystem)
 
 
 def test_gamification_engine_integrated_flow():
-    ge = GamificationEngine()
+    ge = GamificationSuite()
     # add xp through facade
     ge.progression.add_xp("u1", 300)
     ge.progression.add_coins("u1", 50)

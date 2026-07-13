@@ -6,7 +6,7 @@ Plugin Marketplace
 
 The marketplace API manages developer accounts, plugin publishing and
 discovery, user installs, reviews, and curated collections. All endpoints
-are ORM-backed via ``ORMMarketplaceEngine``.
+are ORM-backed via ``ORMPluginStore``.
 
 Developers
 ----------

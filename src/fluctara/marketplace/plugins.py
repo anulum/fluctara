@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Plugin marketplace engine.
+# Fluctara — Plugin Marketplace
+"""Plugin marketplace.
 
 Developer accounts, publishing, search, installs, reviews, collections.
 """
@@ -130,7 +130,9 @@ def _make_slug(name: str) -> str:
     return name.lower().replace(" ", "-").replace("_", "-")[:64]
 
 
-class MarketplaceEngine:
+class PluginMarketplace:
+    """In-memory plugin marketplace: developers, plugins, installs, reviews, collections."""
+
     def __init__(self) -> None:
         self._developers: dict[str, DeveloperAccount] = {}
         self._plugins: dict[str, Plugin] = {}

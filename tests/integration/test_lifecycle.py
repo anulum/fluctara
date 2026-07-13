@@ -17,7 +17,7 @@ from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.db.models import Base
-from fluctara.gamification.orm_engine import ORMGamificationEngine
+from fluctara.gamification.orm_store import ORMGamificationStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_reports import ORMReportStore
@@ -59,7 +59,7 @@ def test_full_session_lifecycle():
     assert analytics.session_count("u1") == 1
 
     # Award XP for completing session
-    gam = ORMGamificationEngine(db=db)
+    gam = ORMGamificationStore(db=db)
     gam.add_xp("u1", 100)
     progress = gam.get_progress("u1")
     assert progress["xp"] == 100
@@ -133,7 +133,7 @@ def test_group_session_flow():
     assert len(updated["participants"]) == 3  # host1, u2, u3
 
     # Award XP to all participants
-    gam = ORMGamificationEngine(db=db)
+    gam = ORMGamificationStore(db=db)
     for uid in ["host1", "u2", "u3"]:
         gam.add_xp(uid, 50)
 

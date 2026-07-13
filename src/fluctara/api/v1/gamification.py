@@ -17,13 +17,13 @@ from pydantic import BaseModel, Field
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.gamification.engine import (
+from fluctara.gamification.orm_store import ORMGamificationStore
+from fluctara.gamification.suite import (
     LEVEL_XP,
     AchievementCategory,
     AchievementRarity,
     SkillTree,
 )
-from fluctara.gamification.orm_engine import ORMGamificationEngine
 
 
 def _require_auth(request: Request) -> str:
@@ -39,8 +39,8 @@ router = APIRouter(
 
 def _engine(
     db: Session = Depends(get_db),
-) -> ORMGamificationEngine:
-    return ORMGamificationEngine(db=db)
+) -> ORMGamificationStore:
+    return ORMGamificationStore(db=db)
 
 
 class AddXPRequest(BaseModel):
@@ -107,7 +107,7 @@ class RedeemRequest(BaseModel):
 def add_xp(
     req: AddXPRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.add_xp(user_id, req.amount)
 
@@ -116,7 +116,7 @@ def add_xp(
 def add_coins(
     req: AddCoinsRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.add_coins(user_id, req.amount)
 
@@ -125,7 +125,7 @@ def add_coins(
 def update_streak(
     req: StreakUpdateRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.update_streak(user_id)
 
@@ -133,7 +133,7 @@ def update_streak(
 @router.get("/progress")
 def get_progress(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.get_progress(user_id)
 
@@ -159,7 +159,7 @@ def get_levels() -> Any:
 def check_achievements(
     req: CheckAchievementsRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"earned": eng.check_achievements(user_id, req.stats)}
 
@@ -167,7 +167,7 @@ def check_achievements(
 @router.get("/achievements/user")
 def get_user_achievements(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
     return {"achievements": eng.get_user_achievements(user_id, progress)}
@@ -176,7 +176,7 @@ def get_user_achievements(
 @router.get("/achievements/all")
 def get_all_achievements(
     include_hidden: bool = False,
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"achievements": eng.get_all_achievements(include_hidden)}
 
@@ -203,7 +203,7 @@ def list_skill_trees() -> Any:
 def get_skill_tree(
     tree: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
     nodes = eng.get_tree(tree, progress.get("skill_nodes_unlocked", []))
@@ -216,7 +216,7 @@ def get_skill_tree(
 def unlock_skill_node(
     req: UnlockNodeRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
     try:
@@ -231,7 +231,7 @@ def unlock_skill_node(
 @router.post("/challenges/create")
 def create_challenge(
     req: CreateChallengeRequest,
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.create_challenge(req.model_dump(exclude_none=True))
 
@@ -241,7 +241,7 @@ def join_challenge(
     challenge_id: str,
     req: JoinChallengeRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     try:
         return eng.join_challenge(challenge_id, user_id)
@@ -254,7 +254,7 @@ def update_challenge_progress(
     challenge_id: str,
     req: ChallengeProgressRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     try:
         return eng.update_challenge_progress(challenge_id, user_id, req.value)
@@ -264,14 +264,14 @@ def update_challenge_progress(
 
 @router.get("/challenges/active")
 def list_active_challenges(
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"challenges": eng.list_active_challenges()}
 
 
 @router.get("/challenges/templates")
 def get_challenge_templates(
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"templates": eng.list_active_challenges()}
 
@@ -279,7 +279,7 @@ def get_challenge_templates(
 @router.get("/challenges/{challenge_id}")
 def get_challenge(
     challenge_id: str,
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     try:
         return eng.get_challenge(challenge_id)
@@ -294,7 +294,7 @@ def get_challenge(
 def update_leaderboard(
     req: LeaderboardUpdateRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.update_leaderboard(user_id, req.score_type, req.value)
 
@@ -303,7 +303,7 @@ def update_leaderboard(
 def get_global_leaderboard(
     limit: int = 50,
     offset: int = 0,
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"leaderboard": eng.get_global_leaderboard(limit, offset)}
 
@@ -312,7 +312,7 @@ def get_global_leaderboard(
 def add_friend(
     req: AddFriendRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
 
     return eng.add_friend(user_id, req.friend_id)
@@ -321,7 +321,7 @@ def add_friend(
 @router.get("/leaderboard/friends")
 def get_friends_leaderboard(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"leaderboard": eng.get_friends_leaderboard(user_id)}
 
@@ -332,7 +332,7 @@ def get_friends_leaderboard(
 @router.get("/rewards/unlockables")
 def get_unlockables(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     progress = eng.get_progress(user_id)
     return {"unlockables": eng.get_unlockables(progress.get("skill_nodes_unlocked", []))}
@@ -343,7 +343,7 @@ def purchase_reward(
     unlock_id: str,
     req: PurchaseRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     try:
         return eng.purchase(user_id, unlock_id, req.user_coins)
@@ -353,7 +353,7 @@ def purchase_reward(
 
 @router.get("/rewards/partners")
 def get_partner_rewards(
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return {"rewards": eng.get_partner_rewards()}
 
@@ -363,7 +363,7 @@ def redeem_reward(
     reward_id: str,
     req: RedeemRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.redeem(user_id, reward_id)
 
@@ -374,6 +374,6 @@ def redeem_reward(
 @router.get("/summary")
 def get_summary(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMGamificationEngine = Depends(_engine),
+    eng: ORMGamificationStore = Depends(_engine),
 ) -> Any:
     return eng.get_summary(user_id)

@@ -24,7 +24,7 @@ from fluctara.api.v1.marketplace import (
     _owned_plugin,
     _public_developer,
 )
-from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
+from fluctara.marketplace.orm_store import ORMPluginStore
 
 
 class _StubEngine:
@@ -48,9 +48,9 @@ class _StubEngine:
 def _engine(
     developers: dict[str, dict[str, Any]] | None = None,
     plugins: dict[str, dict[str, Any]] | None = None,
-) -> ORMMarketplaceEngine:
+) -> ORMPluginStore:
     # The guards only ever call get_developer/get_plugin, which the stub provides.
-    return cast(ORMMarketplaceEngine, _StubEngine(developers, plugins))
+    return cast(ORMPluginStore, _StubEngine(developers, plugins))
 
 
 class TestPublicDeveloper:

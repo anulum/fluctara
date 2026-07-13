@@ -16,13 +16,13 @@ from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
+from fluctara.marketplace.orm_store import ORMPluginStore
 
 router = APIRouter(prefix="/api/v1/marketplace", tags=["marketplace"])
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMMarketplaceEngine:
-    return ORMMarketplaceEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMPluginStore:
+    return ORMPluginStore(db=db)
 
 
 # A developer profile is a public marketplace listing, but the owning account and
@@ -34,7 +34,7 @@ def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in developer.items() if k not in _PRIVATE_DEVELOPER_FIELDS}
 
 
-def _owned_developer(eng: ORMMarketplaceEngine, developer_id: str, user_id: str) -> dict[str, Any]:
+def _owned_developer(eng: ORMPluginStore, developer_id: str, user_id: str) -> dict[str, Any]:
     """Return the developer only if the caller owns it, else raise 404/403.
 
     A developer id is public (it appears in the catalogue), so an existing but
@@ -48,7 +48,7 @@ def _owned_developer(eng: ORMMarketplaceEngine, developer_id: str, user_id: str)
     return developer
 
 
-def _owned_plugin(eng: ORMMarketplaceEngine, plugin_id: str, user_id: str) -> dict[str, Any]:
+def _owned_plugin(eng: ORMPluginStore, plugin_id: str, user_id: str) -> dict[str, Any]:
     """Return the plugin only if the caller owns its developer, else raise 404/403."""
     plugin = eng.get_plugin(plugin_id)
     if plugin is None:
@@ -97,18 +97,18 @@ class CollectionRequest(BaseModel):
 def register_developer(
     req: RegisterDevRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     return eng.register_developer(user_id, req.display_name, req.tier)
 
 
 @router.get("/developers")
-def list_developers(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def list_developers(eng: ORMPluginStore = Depends(_engine)) -> Any:
     return {"developers": [_public_developer(d) for d in eng.list_developers()]}
 
 
 @router.get("/developers/{developer_id}")
-def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def get_developer(developer_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
     d = eng.get_developer(developer_id)
     if not d:
         raise HTTPException(404, "Developer not found")
@@ -119,7 +119,7 @@ def get_developer(developer_id: str, eng: ORMMarketplaceEngine = Depends(_engine
 def developer_revenue(
     developer_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     # Earnings are private to the owning developer.
     _owned_developer(eng, developer_id, user_id)
@@ -130,7 +130,7 @@ def developer_revenue(
 def publish_plugin(
     req: PublishRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     # Publishing is bound to the caller's own developer identity; the body's
     # developer_id cannot be used to publish under someone else's account.
@@ -152,7 +152,7 @@ def add_version(
     plugin_id: str,
     req: VersionRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     # Only the plugin's own developer may ship new versions of it.
     _owned_plugin(eng, plugin_id, user_id)
@@ -160,7 +160,7 @@ def add_version(
 
 
 @router.get("/plugins")
-def list_plugins(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def list_plugins(eng: ORMPluginStore = Depends(_engine)) -> Any:
     """List all published plugins."""
     if hasattr(eng, "list_plugins"):
         return eng.list_plugins()
@@ -168,7 +168,7 @@ def list_plugins(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
 
 
 @router.get("/plugins/{plugin_id}/versions")
-def list_versions(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def list_versions(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
     """List versions for a plugin."""
     if hasattr(eng, "list_versions"):
         return eng.list_versions(plugin_id)
@@ -176,7 +176,7 @@ def list_versions(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) 
 
 
 @router.get("/plugins/{plugin_id}")
-def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def get_plugin(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
     p = eng.get_plugin(plugin_id)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -184,7 +184,7 @@ def get_plugin(plugin_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> 
 
 
 @router.get("/plugins/slug/{slug}")
-def get_plugin_by_slug(slug: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def get_plugin_by_slug(slug: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
     p = eng.get_plugin_by_slug(slug)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -198,18 +198,18 @@ def search_plugins(
     pricing: str | None = None,
     sort: str = "installs",
     limit: int = Query(20, ge=1, le=200),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     return {"plugins": eng.search_plugins(query, category, pricing, sort, limit)}
 
 
 @router.get("/featured")
-def featured(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def featured(eng: ORMPluginStore = Depends(_engine)) -> Any:
     return {"plugins": eng.featured_plugins()}
 
 
 @router.get("/trending")
-def trending(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def trending(eng: ORMPluginStore = Depends(_engine)) -> Any:
     return {"plugins": eng.trending_plugins()}
 
 
@@ -217,7 +217,7 @@ def trending(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
 def install_plugin(
     plugin_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     inst = eng.install_plugin(plugin_id, user_id)
     if not inst:
@@ -229,7 +229,7 @@ def install_plugin(
 def uninstall_plugin(
     plugin_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     if not eng.uninstall_plugin(plugin_id, user_id):
         raise HTTPException(404, "Install not found")
@@ -239,7 +239,7 @@ def uninstall_plugin(
 @router.get("/installs")
 def user_installs(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     return {"installs": eng.list_user_installs(user_id)}
 
@@ -249,7 +249,7 @@ def add_review(
     plugin_id: str,
     req: ReviewRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     r = eng.add_review(plugin_id, user_id, req.rating, req.title, req.body)
     if not r:
@@ -261,7 +261,7 @@ def add_review(
 def list_reviews(
     plugin_id: str,
     limit: int = Query(20, ge=1, le=200),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     return {"reviews": eng.list_reviews(plugin_id, limit)}
 
@@ -270,7 +270,7 @@ def list_reviews(
 def vote_helpful(
     review_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     """Mark a review helpful — one vote per user per review.
 
@@ -290,18 +290,18 @@ def vote_helpful(
 def create_collection(
     req: CollectionRequest,
     curator_id: str = Depends(get_current_user_id),
-    eng: ORMMarketplaceEngine = Depends(_engine),
+    eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
     return eng.create_collection(req.name, req.description, req.plugin_ids, curator_id)
 
 
 @router.get("/collections")
-def list_collections(eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def list_collections(eng: ORMPluginStore = Depends(_engine)) -> Any:
     return {"collections": eng.list_collections()}
 
 
 @router.get("/collections/{collection_id}")
-def get_collection(collection_id: str, eng: ORMMarketplaceEngine = Depends(_engine)) -> Any:
+def get_collection(collection_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
     c = eng.get_collection(collection_id)
     if not c:
         raise HTTPException(404, "Collection not found")

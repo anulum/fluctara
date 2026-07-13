@@ -130,9 +130,9 @@ def _wire_subsystems(orch: SessionOrchestrator) -> None:
         pass
 
     try:
-        from fluctara.gamification.engine import GamificationEngine
+        from fluctara.gamification.suite import GamificationSuite
 
-        kwargs["gamification"] = GamificationEngine()
+        kwargs["gamification"] = GamificationSuite()
     except Exception:
         pass
 

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Gamification ORM Engine
-"""Tests for the ORM-backed gamification engine.
+"""Tests for the ORM-backed gamification store.
 
 Covers progression (XP with level-up, coins, streak with best tracking),
 achievements, skill-node unlocking, the challenge lifecycle with idempotent
@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from fluctara.db.models import Base
-from fluctara.gamification.orm_engine import ORMGamificationEngine
+from fluctara.gamification.orm_store import ORMGamificationStore
 
 
 def _db() -> Session:
@@ -38,8 +38,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMGamificationEngine:
-    return ORMGamificationEngine(db=_db())
+def _engine() -> ORMGamificationStore:
+    return ORMGamificationStore(db=_db())
 
 
 def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
@@ -211,12 +211,12 @@ class TestORMGamificationConcurrency:
         workers, awards, step = 16, 20, 10
 
         def work(_i: int) -> None:
-            eng = ORMGamificationEngine(db=maker())
+            eng = ORMGamificationStore(db=maker())
             for _ in range(awards):
                 eng.add_xp("u1", step)
 
         _run_concurrently(workers, work)
-        final = ORMGamificationEngine(db=maker()).get_progress("u1")
+        final = ORMGamificationStore(db=maker()).get_progress("u1")
         assert final["xp"] == workers * awards * step
         assert final["level"] == 1 + final["xp"] // 1000
 
@@ -225,38 +225,38 @@ class TestORMGamificationConcurrency:
         workers, bumps = 12, 15
 
         def work(_i: int) -> None:
-            eng = ORMGamificationEngine(db=maker())
+            eng = ORMGamificationStore(db=maker())
             for _ in range(bumps):
                 eng.update_streak("u1")
 
         _run_concurrently(workers, work)
-        final = ORMGamificationEngine(db=maker()).get_progress("u1")
+        final = ORMGamificationStore(db=maker()).get_progress("u1")
         assert final["streak_days"] == workers * bumps
         assert final["streak_best"] == workers * bumps
 
     def test_concurrent_join_collects_all_participants(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
-        cid = ORMGamificationEngine(db=maker()).create_challenge({"name": "C"})["challenge_id"]
+        cid = ORMGamificationStore(db=maker()).create_challenge({"name": "C"})["challenge_id"]
 
         def work(i: int) -> None:
-            ORMGamificationEngine(db=maker()).join_challenge(cid, f"u{i}")
+            ORMGamificationStore(db=maker()).join_challenge(cid, f"u{i}")
 
         _run_concurrently(20, work)
-        participants = ORMGamificationEngine(db=maker()).get_challenge(cid)["participants"]
+        participants = ORMGamificationStore(db=maker()).get_challenge(cid)["participants"]
         assert sorted(participants) == sorted(f"u{i}" for i in range(20))
 
     def test_concurrent_challenge_progress_sums_exactly(self, tmp_path: Path) -> None:
         maker = _file_sessionmaker(tmp_path)
-        cid = ORMGamificationEngine(db=maker()).create_challenge({"name": "C"})["challenge_id"]
+        cid = ORMGamificationStore(db=maker()).create_challenge({"name": "C"})["challenge_id"]
         workers, steps = 10, 10
 
         def work(_i: int) -> None:
-            eng = ORMGamificationEngine(db=maker())
+            eng = ORMGamificationStore(db=maker())
             for _ in range(steps):
                 eng.update_challenge_progress(cid, "u1", 1.0)
 
         _run_concurrently(workers, work)
-        progress = ORMGamificationEngine(db=maker()).get_challenge(cid)["progress"]
+        progress = ORMGamificationStore(db=maker()).get_challenge(cid)["progress"]
         assert progress["u1"] == float(workers * steps)
 
 

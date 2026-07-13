@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Marketplace ORM Engine
-"""Tests for the ORM-backed plugin marketplace engine.
+"""Tests for the ORM-backed plugin store.
 
 Covers developer registration with revenue stats, plugin publishing,
 versioning, slug lookup and search across query/category/pricing filters,
@@ -25,7 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.marketplace.orm_engine import ORMMarketplaceEngine
+from fluctara.marketplace.orm_store import ORMPluginStore
 
 
 def _db() -> Session:
@@ -34,8 +34,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMMarketplaceEngine:
-    return ORMMarketplaceEngine(db=_db())
+def _engine() -> ORMPluginStore:
+    return ORMPluginStore(db=_db())
 
 
 class TestORMMarketplaceDevelopers:

@@ -8,7 +8,7 @@
 """End-to-end contract for the gamification system at ``/api/v1/gamification``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; the routes
-run the real ``ORMGamificationEngine`` against an isolated in-memory StaticPool
+run the real ``ORMGamificationStore`` against an isolated in-memory StaticPool
 database. The surface covers progression (xp / coins / streak / progress /
 levels), achievements (check / user / all / category + rarity catalogues), skill
 trees (list / by-id / unlock), challenges (create / get / join / progress / active

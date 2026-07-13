@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed marketplace engine — developers, plugins, installs, reviews, collections."""
+# Fluctara — ORM Plugin Store
+"""ORM-backed plugin store — developers, plugins, installs, reviews, collections."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMMarketplaceEngine(PersistentEngineMixin):
-    """Marketplace engine with persistent storage."""
+class ORMPluginStore(PersistentEngineMixin):
+    """Plugin marketplace with persistent storage."""
 
     _engine_name = "marketplace"
 

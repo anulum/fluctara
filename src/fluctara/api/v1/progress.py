@@ -23,16 +23,16 @@ from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
-    from fluctara.gamification.orm_engine import ORMGamificationEngine
+    from fluctara.gamification.orm_store import ORMGamificationStore
 
 
 router = APIRouter(prefix="/api/v1/progress", tags=["progress"])
 
 
-def _gamification_engine(db: Session = Depends(get_db)) -> ORMGamificationEngine:
-    from fluctara.gamification.orm_engine import ORMGamificationEngine
+def _gamification_engine(db: Session = Depends(get_db)) -> ORMGamificationStore:
+    from fluctara.gamification.orm_store import ORMGamificationStore
 
-    return ORMGamificationEngine(db=db)
+    return ORMGamificationStore(db=db)
 
 
 def _analytics_engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
@@ -44,7 +44,7 @@ def _analytics_engine(db: Session = Depends(get_db)) -> ORMSessionAnalytics:
 @router.get("/summary")
 def get_summary(
     user_id: str = Depends(get_current_user_id),
-    gamification: ORMGamificationEngine = Depends(_gamification_engine),
+    gamification: ORMGamificationStore = Depends(_gamification_engine),
     analytics: ORMSessionAnalytics = Depends(_analytics_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)
@@ -61,7 +61,7 @@ def get_summary(
 @router.get("/achievements")
 def get_achievements(
     user_id: str = Depends(get_current_user_id),
-    gamification: ORMGamificationEngine = Depends(_gamification_engine),
+    gamification: ORMGamificationStore = Depends(_gamification_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)
     return {
@@ -74,7 +74,7 @@ def get_achievements(
 @router.get("/level")
 def get_level(
     user_id: str = Depends(get_current_user_id),
-    gamification: ORMGamificationEngine = Depends(_gamification_engine),
+    gamification: ORMGamificationStore = Depends(_gamification_engine),
 ) -> Any:
     progress = gamification.get_progress(user_id)
     xp = int(progress.get("xp", 0))

@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Gamification system — XP, achievements, skill trees, challenges, leaderboards."""
+# Fluctara — Gamification Suite
+"""Gamification suite — XP, achievements, skill trees, challenges, leaderboards."""
 
 from __future__ import annotations
 
@@ -619,7 +619,9 @@ class SkillTreeSystem:
         return {"unlocked": True, "node_id": node_id, "benefits": node.benefits}
 
 
-class ChallengeEngine:
+class ChallengeTracker:
+    """Challenge templates, participation and per-challenge leaderboards."""
+
     def __init__(self) -> None:
         self._challenges: dict[str, Challenge] = {}
         self._seed_templates()
@@ -817,12 +819,14 @@ class RewardSystem:
         }
 
 
-class GamificationEngine:
+class GamificationSuite:
+    """Facade over achievements, progression, skill trees, challenges, leaderboards, rewards."""
+
     def __init__(self) -> None:
         self._achievement_mgr = AchievementManager()
         self._progression = ProgressionSystem()
         self._skill_trees = SkillTreeSystem()
-        self._challenges = ChallengeEngine()
+        self._challenges = ChallengeTracker()
         self._leaderboard = LeaderboardManager()
         self._rewards = RewardSystem()
 
@@ -856,7 +860,7 @@ class GamificationEngine:
         return self._skill_trees
 
     @property
-    def challenges(self) -> ChallengeEngine:
+    def challenges(self) -> ChallengeTracker:
         return self._challenges
 
     @property

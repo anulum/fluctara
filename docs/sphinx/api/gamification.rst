@@ -7,7 +7,7 @@ Gamification System
 XP, coins, streaks, levelling, achievements, skill trees, challenges,
 leaderboards, and rewards. All endpoints require authentication
 (``Authorization: Bearer <token>``). All endpoints are backed by the
-``ORMGamificationEngine``.
+``ORMGamificationStore``.
 
 XP, Coins & Streak
 -------------------
@@ -381,7 +381,7 @@ Source Files
      - Location
    * - Gamification REST routes
      - ``src/fluctara/api/v1/gamification.py``
-   * - Gamification engine (in-memory)
-     - ``src/fluctara/gamification/engine.py``
+   * - Gamification suite (in-memory)
+     - ``src/fluctara/gamification/suite.py``
    * - Gamification ORM engine
-     - ``src/fluctara/gamification/orm_engine.py``
+     - ``src/fluctara/gamification/orm_store.py``

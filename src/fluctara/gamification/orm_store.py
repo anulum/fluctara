@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed gamification engine — progress, achievements, challenges, leaderboards."""
+# Fluctara — ORM Gamification Store
+"""ORM-backed gamification store — progress, achievements, challenges, leaderboards."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 
 
-class ORMGamificationEngine(PersistentEngineMixin):
-    """Gamification engine with persistent storage."""
+class ORMGamificationStore(PersistentEngineMixin):
+    """Gamification store with persistent storage."""
 
     _engine_name = "gamification"
 

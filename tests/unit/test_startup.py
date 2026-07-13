@@ -933,7 +933,7 @@ def test_progress_route_import_defers_engines() -> None:
         "import sys, json; "
         "targets = ["
         "'fluctara.analytics.orm_session_analytics', "
-        "'fluctara.gamification.orm_engine', "
+        "'fluctara.gamification.orm_store', "
         "'fluctara.db.persistent'"
         "]; "
         "import fluctara.api.v1.progress as mod; "
@@ -951,7 +951,7 @@ def test_progress_route_import_defers_engines() -> None:
     assert loaded == {
         "fluctara.analytics.orm_session_analytics": False,
         "fluctara.db.persistent": False,
-        "fluctara.gamification.orm_engine": False,
+        "fluctara.gamification.orm_store": False,
     }
 
 

@@ -7,13 +7,13 @@
 # Fluctara — Init
 from __future__ import annotations
 
-from fluctara.gamification.engine import (
+from fluctara.gamification.suite import (
     Achievement,
     AchievementCategory,
     AchievementRarity,
     Challenge,
     ChallengeType,
-    GamificationEngine,
+    GamificationSuite,
     RewardType,
     SkillNode,
     SkillTree,
@@ -22,7 +22,7 @@ from fluctara.gamification.engine import (
 )
 
 __all__ = [
-    "GamificationEngine",
+    "GamificationSuite",
     "AchievementCategory",
     "AchievementRarity",
     "SkillTree",
