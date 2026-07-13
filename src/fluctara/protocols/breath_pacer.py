@@ -104,7 +104,7 @@ class ResonanceTest:
     is_complete: bool = False
 
 
-class BreathPacerEngine:
+class BreathPacer:
     """HRV resonance breathing sessions and frequency sweeps.
 
     A single engine instance is shared across every connection to the native

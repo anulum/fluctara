@@ -132,7 +132,9 @@ class FrequencyTracker:
         return (unwrapped[-1] - unwrapped[0]) / (2 * math.pi * dt)
 
 
-class CrossModalEngine:
+class CrossModalSynchronizer:
+    """PLL-based phase coherence across audio/visual/haptic/EEG modalities."""
+
     UPDATE_RATE = 50.0  # Hz
 
     def __init__(self) -> None:

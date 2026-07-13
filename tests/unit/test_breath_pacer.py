@@ -24,7 +24,7 @@ import pytest
 from fluctara.protocols import breath_pacer
 from fluctara.protocols.breath_pacer import (
     RESONANCE_TEST_FREQS,
-    BreathPacerEngine,
+    BreathPacer,
     BreathPhase,
     BreathSession,
     ResonanceTest,
@@ -32,9 +32,9 @@ from fluctara.protocols.breath_pacer import (
 )
 
 
-class TestBreathPacerEngine:
+class TestBreathPacer:
     def setup_method(self):
-        self.engine = BreathPacerEngine()
+        self.engine = BreathPacer()
 
     def test_get_patterns_returns_copy(self):
         p = self.engine.get_patterns()
@@ -244,7 +244,7 @@ class TestBreathPacerOwnerScoping:
     the rest of the suite is unaffected."""
 
     def setup_method(self):
-        self.engine = BreathPacerEngine()
+        self.engine = BreathPacer()
 
     def test_owner_scoped_session_visible_to_owner(self):
         s = self.engine.create_session("coherence", owner="alice")
@@ -306,7 +306,7 @@ class TestBreathSessionLifecycle:
     """Exercise the create → poll phases → score HRV → stop chain end to end."""
 
     def test_full_coherence_session_roundtrip(self):
-        engine = BreathPacerEngine()
+        engine = BreathPacer()
         session = engine.create_session("coherence", duration_min=5, user_id="lifecycle")
 
         # Poll the cycle at four offsets; the coherence pattern has no hold,
@@ -332,7 +332,7 @@ class TestBreathSessionLifecycle:
         assert session.is_active is False
 
     def test_resonance_sweep_selects_highest_average_frequency(self):
-        engine = BreathPacerEngine()
+        engine = BreathPacer()
         test = engine.start_resonance_test()
         # Inject controlled coherence series so one band dominates the mean,
         # independent of the coherence-metric internals; the sweep must pick it.
@@ -388,7 +388,7 @@ class TestBreathPacerPerformance:
     """get_phase is polled per UI frame; keep it well under a frame budget."""
 
     def test_get_phase_hot_path_budget(self):
-        engine = BreathPacerEngine()
+        engine = BreathPacer()
         session = engine.create_session("coherence", duration_min=30)
         session.start_time = time.monotonic() - 3.0
         start = time.perf_counter()

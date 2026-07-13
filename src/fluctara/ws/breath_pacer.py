@@ -13,19 +13,19 @@ import asyncio
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.protocols.breath_pacer import BreathPacerEngine
+from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
 
-_engine: BreathPacerEngine | None = None
+_engine: BreathPacer | None = None
 
 
-def _get_engine() -> BreathPacerEngine:
+def _get_engine() -> BreathPacer:
     global _engine
     if _engine is None:
-        _engine = BreathPacerEngine()
+        _engine = BreathPacer()
     return _engine
 
 

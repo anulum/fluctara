@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/crossmodal`` route module.
 
 Drives the real cross-modal entrainment HTTP surface through ``TestClient``
-against the live ``CrossModalEngine`` singleton (no mocks): modality
+against the live ``CrossModalSynchronizer`` singleton (no mocks): modality
 registration, master-clock set/read, phase update, the ``tick`` correction
 frame, the status snapshot, pattern application (the four named patterns and the
 unknown-pattern 404), the stateless Schumann / Solfeggio / golden-ratio
@@ -50,7 +50,7 @@ def app() -> FastAPI:
 
 @pytest.fixture(autouse=True)
 def reset_engine() -> Iterator[None]:
-    """Each test starts from a fresh cross-modal engine singleton."""
+    """Each test starts from a fresh cross-modal synchronizer singleton."""
     cm_module._engine = None
     yield
     cm_module._engine = None

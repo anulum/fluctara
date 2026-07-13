@@ -15,19 +15,19 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from fluctara.protocols.cross_modal import CrossModalEngine
+    from fluctara.protocols.cross_modal import CrossModalSynchronizer
 
 router = APIRouter(prefix="/api/v1/crossmodal", tags=["crossmodal"])
 
-_engine: CrossModalEngine | None = None
+_engine: CrossModalSynchronizer | None = None
 
 
-def _lazy() -> CrossModalEngine:
+def _lazy() -> CrossModalSynchronizer:
     global _engine
     if _engine is None:
-        from fluctara.protocols.cross_modal import CrossModalEngine
+        from fluctara.protocols.cross_modal import CrossModalSynchronizer
 
-        _engine = CrossModalEngine()
+        _engine = CrossModalSynchronizer()
     return _engine
 
 

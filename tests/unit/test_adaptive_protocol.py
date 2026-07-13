@@ -29,7 +29,7 @@ import pytest
 
 from fluctara.protocols.adaptive import (
     AdaptiveProfile,
-    AdaptiveProtocolEngine,
+    AdaptiveProtocolTuner,
     OptimizationGoal,
     ResponsePattern,
     SessionRecord,
@@ -62,20 +62,20 @@ def _patch_clock(monkeypatch, hour: int) -> None:
 
 class TestProfile:
     def test_new_profile_has_defaults(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         profile = engine.get_profile("u1")
         assert profile.response_pattern == ResponsePattern.MULTIMODAL
         assert profile.sessions_analyzed == 0
         assert profile.modality_effectiveness["audio_binaural"] == 0.5
 
     def test_profile_is_cached(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         assert engine.get_profile("u1") is engine.get_profile("u1")
 
 
 class TestRecordSession:
     def test_modality_ema_moves_toward_score(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(
             _record("u1", "deep_relaxation", 75.0, modality_scores={"audio_binaural": 0.9})
         )
@@ -84,7 +84,7 @@ class TestRecordSession:
         assert profile.modality_effectiveness["audio_binaural"] > 0.5
 
     def test_dominant_response_pattern(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(
             _record(
                 "u1",
@@ -96,7 +96,7 @@ class TestRecordSession:
         assert engine.get_profile("u1").response_pattern == ResponsePattern.AUDIO_DOMINANT
 
     def test_low_variance_classifies_multimodal(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(
             _record(
                 "u1",
@@ -113,48 +113,48 @@ class TestRecordSession:
         assert engine.get_profile("u1").response_pattern == ResponsePattern.MULTIMODAL
 
     def test_morning_effectiveness_update(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, hour=8))
         profile = engine.get_profile("u1")
         assert profile.morning_eff != 0.5
         assert profile.afternoon_eff == 0.5
 
     def test_afternoon_effectiveness_update(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, hour=14))
         profile = engine.get_profile("u1")
         assert profile.afternoon_eff != 0.5
         assert profile.morning_eff == 0.5
 
     def test_evening_effectiveness_update(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, hour=21))
         profile = engine.get_profile("u1")
         assert profile.evening_eff != 0.5
         assert profile.morning_eff == 0.5
 
     def test_high_comfort_raises_intensity(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 70.0, user_comfort=0.9))
         assert engine.get_profile("u1").intensity_pref > 0.5
 
     def test_low_comfort_lowers_intensity(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 70.0, user_comfort=0.1))
         assert engine.get_profile("u1").intensity_pref < 0.5
 
     def test_neutral_comfort_leaves_intensity_unchanged(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 70.0, user_comfort=0.5))
         assert engine.get_profile("u1").intensity_pref == 0.5
 
     def test_iaf_first_detection(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "alpha", 65.0, eeg_alpha_peak=10.5))
         assert engine.get_profile("u1").iaf_hz == 10.5
 
     def test_iaf_ema_after_first(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "alpha", 65.0, eeg_alpha_peak=10.0))
         engine.record_session(_record("u1", "alpha", 65.0, eeg_alpha_peak=12.0))
         iaf = engine.get_profile("u1").iaf_hz
@@ -163,13 +163,13 @@ class TestRecordSession:
 
 class TestOptimize:
     def test_insufficient_data_uses_defaults(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         opt = engine.optimize("u1", "deep_relaxation")
         assert opt.confidence < 0.5
         assert "Insufficient" in opt.rationale[0]
 
     def test_with_history_uses_best_observed(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         for i in range(5):
             engine.record_session(
                 _record(
@@ -185,7 +185,7 @@ class TestOptimize:
         assert any("Based on 5 sessions" in r for r in opt.rationale)
 
     def test_best_observed_empty_parameters_fall_back_to_defaults(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         for i in range(3):
             engine.record_session(_record("u1", "deep_relaxation", 60.0 + i))
         opt = engine.optimize("u1", "deep_relaxation")
@@ -194,7 +194,7 @@ class TestOptimize:
         assert "ramp_s" in opt.parameters
 
     def test_iaf_offset_applied_for_alpha_protocol(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "alpha_calm", 65.0, eeg_alpha_peak=11.0))
         opt = engine.optimize("u1", "alpha_calm")
         assert opt.parameters["freq_offset_hz"] == 1.0  # 11.0 - 10.0
@@ -203,7 +203,7 @@ class TestOptimize:
 
 class TestGoals:
     def _opt(self, goal):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         return engine.optimize("u1", "deep_relaxation", goal)
 
     def test_maximize_entrainment(self):
@@ -233,7 +233,7 @@ class TestGoals:
     def test_unknown_goal_leaves_params_unchanged(self):
         # Defensive branch: a goal outside the enum matches no clause and the
         # parameters pass through untouched.
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         params = {"intensity": 0.5, "ramp_s": 30.0}
         result = engine._apply_goal(params, "not_a_real_goal", engine.get_profile("u1"))
         assert result == params
@@ -241,14 +241,14 @@ class TestGoals:
 
 class TestResponsePatternDefaults:
     def test_slow_responder_extends_ramp(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         profile = engine.get_profile("u1")
         profile.response_pattern = ResponsePattern.SLOW_RESPONDER
         opt = engine.optimize("u1", "deep_relaxation", OptimizationGoal.BALANCE_COMFORT)
         assert opt.parameters["phase_duration_mult"] == 1.3
 
     def test_fast_responder_shortens_ramp(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         profile = engine.get_profile("u1")
         profile.response_pattern = ResponsePattern.FAST_RESPONDER
         opt = engine.optimize("u1", "deep_relaxation", OptimizationGoal.BALANCE_COMFORT)
@@ -257,7 +257,7 @@ class TestResponsePatternDefaults:
 
 class TestTimeOfDay:
     def test_morning_rationale_and_multiplier(self, monkeypatch):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, parameters={"intensity": 0.6}))
         engine.record_session(_record("u1", "p", 82.0, parameters={"intensity": 0.6}))
         engine.record_session(_record("u1", "p", 84.0, parameters={"intensity": 0.6}))
@@ -267,14 +267,14 @@ class TestTimeOfDay:
         assert opt.predicted_effectiveness > 0
 
     def test_afternoon_rationale_and_multiplier(self, monkeypatch):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, parameters={"intensity": 0.6}))
         _patch_clock(monkeypatch, 14)
         opt = engine.optimize("u1", "p")
         assert any("Afternoon" in r for r in opt.rationale)
 
     def test_evening_rationale_and_multiplier(self, monkeypatch):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine.record_session(_record("u1", "p", 80.0, parameters={"intensity": 0.6}))
         _patch_clock(monkeypatch, 22)
         opt = engine.optimize("u1", "p")
@@ -283,7 +283,7 @@ class TestTimeOfDay:
     def test_rationale_reports_the_actual_multiplier_used_in_prediction(self, monkeypatch):
         # The rationale states the real multiplier, not a bare "adjustment applied",
         # and that multiplier is exactly what scales the predicted effectiveness.
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         for score in (80.0, 82.0, 84.0):
             engine.record_session(_record("u1", "p", score, hour=9, parameters={"intensity": 0.6}))
         _patch_clock(monkeypatch, 9)
@@ -296,7 +296,7 @@ class TestTimeOfDay:
 
 class TestRecommendModalities:
     def test_returns_capped_scored_list(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         recs = engine.recommend_modalities("u1", "theta", max_n=3)
         assert len(recs) == 3
         assert all({"modality", "score", "intensity"} <= set(r) for r in recs)
@@ -306,7 +306,7 @@ class TestRecommendModalities:
 
 class TestAlternatives:
     def test_alternatives_exclude_current(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         opt = engine.optimize("u1", "gamma_40hz")
         assert "gamma_40hz" not in opt.alternatives
         assert len(opt.alternatives) == 2
@@ -314,13 +314,13 @@ class TestAlternatives:
 
 class TestInsights:
     def test_no_history(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         insights = engine.get_insights("u1")
         assert insights["sessions"] == 0
         assert insights["insights"] == ["No session history yet"]
 
     def test_with_history(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         for score in (60.0, 70.0, 80.0):
             engine.record_session(_record("u1", "focus", score))
         insights = engine.get_insights("u1")
@@ -329,7 +329,7 @@ class TestInsights:
         assert insights["best_session"]["score"] == 80.0
 
     def test_without_modality_effectiveness(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         engine._profiles["u1"] = AdaptiveProfile(user_id="u1")  # empty modality map
         engine._history["u1"] = [_record("u1", "p", 50.0)]
         insights = engine.get_insights("u1")
@@ -338,7 +338,7 @@ class TestInsights:
 
 class TestPerformance:
     def test_bulk_record_and_optimize(self):
-        engine = AdaptiveProtocolEngine()
+        engine = AdaptiveProtocolTuner()
         start = time.perf_counter()
         for i in range(500):
             engine.record_session(

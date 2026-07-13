@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Adaptive
-"""Adaptive protocol engine: Bayesian optimisation of entrainment parameters.
+# Fluctara — Entrainment Optimizer
+"""Entrainment optimizer: Bayesian optimisation of entrainment parameters.
 
 Rust path: _predict → py_inv_distance_predict, _ucb → py_ucb_score,
 _distance → py_normalised_distance."""
@@ -139,7 +139,7 @@ class BayesianOptimizer:
         return math.sqrt(total)
 
 
-class AdaptiveProtocolEngine:
+class EntrainmentOptimizer:
     """Wraps BayesianOptimizer with entrainment-specific parameter bounds."""
 
     DEFAULT_BOUNDS: dict[str, tuple[float, float]] = {

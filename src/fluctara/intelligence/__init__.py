@@ -6,7 +6,7 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
-from fluctara.intelligence.adaptive import AdaptiveProtocolEngine, BayesianOptimizer
+from fluctara.intelligence.adaptive import BayesianOptimizer, EntrainmentOptimizer
 from fluctara.intelligence.discovery import DiscoveryEngine
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.effectiveness import score_session
@@ -18,7 +18,7 @@ from fluctara.intelligence.session_context import SessionContext, compute_readin
 from fluctara.intelligence.washout import WashoutTracker
 
 __all__ = [
-    "AdaptiveProtocolEngine",
+    "EntrainmentOptimizer",
     "BayesianOptimizer",
     "ContinuousMonitor",
     "DiscoveryEngine",

@@ -7,7 +7,7 @@
 # Fluctara — Native Breath-Pacer WebSocket Authorisation Tests
 """Two-token authorisation for the native breath-pacer WebSocket.
 
-``/ws/breath-pacer/{session_id}`` drives a process-global ``BreathPacerEngine``
+``/ws/breath-pacer/{session_id}`` drives a process-global ``BreathPacer``
 shared by every socket. A session carries live HRV coherence — a biometric
 signal — under an opaque id, so without owner-scoping any authenticated user
 could read, tamper with or stop another user's session (or drive their

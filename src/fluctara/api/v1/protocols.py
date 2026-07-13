@@ -447,9 +447,9 @@ def breath_start(
     """Begin a guided breathing protocol."""
     from dataclasses import asdict
 
-    from fluctara.protocols.breath_pacer import BreathPacerEngine
+    from fluctara.protocols.breath_pacer import BreathPacer
 
-    bp = BreathPacerEngine()
+    bp = BreathPacer()
     session = bp.create_session(req.pattern, user_id=user_id)
     return asdict(session)
 

@@ -31,7 +31,7 @@ from fluctara.protocols.cross_modal import (
     PATTERNS,
     SCHUMANN_HARMONICS,
     SOLFEGGIO,
-    CrossModalEngine,
+    CrossModalSynchronizer,
     FrequencyTracker,
     PhaseLockLoop,
     SyncMode,
@@ -102,9 +102,9 @@ class TestFrequencyTracker:
         assert len(ft._phases) == 5
 
 
-class TestCrossModalEngine:
+class TestCrossModalSynchronizer:
     def setup_method(self):
-        self.engine = CrossModalEngine()
+        self.engine = CrossModalSynchronizer()
 
     def test_register(self):
         state = self.engine.register("audio", frequency=10.0, phase_offset=0.1, harmonic_ratio=2.0)
@@ -308,12 +308,12 @@ class TestPhaseLockingValue:
 
     @pytest.mark.skipif(not cross_modal._HAS_RUST, reason="requires the Rust extension")
     def test_plv_rust_bounded(self):
-        plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
+        plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert 0.0 <= plv <= 1.0
 
     def test_plv_identical_phases_lock(self, monkeypatch):
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
+        plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert plv == pytest.approx(1.0)
 
     def test_plv_constant_offset_still_locks(self, monkeypatch):
@@ -321,37 +321,37 @@ class TestPhaseLockingValue:
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         stim = [0.0, 1.0, 2.0, 3.0]
         resp = [v + 0.7 for v in stim]
-        assert CrossModalEngine.phase_locking_value(stim, resp) == pytest.approx(1.0)
+        assert CrossModalSynchronizer.phase_locking_value(stim, resp) == pytest.approx(1.0)
 
     def test_plv_alternating_diff_cancels(self, monkeypatch):
         # diffs [0, π] → mean cos = 0, mean sin = 0 → PLV = 0.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        plv = CrossModalEngine.phase_locking_value([0.0, math.pi], [0.0, 0.0])
+        plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi], [0.0, 0.0])
         assert plv == pytest.approx(0.0, abs=1e-12)
 
     def test_plv_partial_locking_hand_value(self, monkeypatch):
         # diffs [0, π/2] → mean cos = 0.5, mean sin = 0.5 → PLV = sqrt(0.5).
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        plv = CrossModalEngine.phase_locking_value([0.0, math.pi / 2], [0.0, 0.0])
+        plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi / 2], [0.0, 0.0])
         assert plv == pytest.approx(math.sqrt(0.5))
 
     def test_plv_truncates_to_shared_length(self, monkeypatch):
         # Extra samples on one side are ignored; the shared prefix locks perfectly.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        plv = CrossModalEngine.phase_locking_value([0.0, 1.0, 2.0], [0.0, 1.0])
+        plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0], [0.0, 1.0])
         assert plv == pytest.approx(1.0)
 
     def test_plv_empty_is_zero(self, monkeypatch):
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
-        assert CrossModalEngine.phase_locking_value([], []) == 0.0
-        assert CrossModalEngine.phase_locking_value([1.0], []) == 0.0
+        assert CrossModalSynchronizer.phase_locking_value([], []) == 0.0
+        assert CrossModalSynchronizer.phase_locking_value([1.0], []) == 0.0
 
 
 class TestCrossModalPerformance:
     """tick() runs the PLL across modalities at 50 Hz; keep it cheap."""
 
     def test_tick_budget(self):
-        engine = CrossModalEngine()
+        engine = CrossModalSynchronizer()
         for mid in ("audio", "visual", "haptic"):
             engine.register(mid, frequency=10.0)
         start = time.perf_counter()

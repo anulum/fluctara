@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Test Adaptive Engine
+# Fluctara — Test Entrainment Optimizer
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import time
 
 from fluctara.intelligence import adaptive as adaptive_module
 from fluctara.intelligence.adaptive import (
-    AdaptiveProtocolEngine,
     BayesianOptimizer,
+    EntrainmentOptimizer,
     OptimizationGoal,
     SessionRecord,
 )
@@ -45,7 +45,7 @@ def test_optimizer_suggest_after_threshold():
 
 
 def test_adaptive_engine_record():
-    eng = AdaptiveProtocolEngine(OptimizationGoal.MAXIMIZE_ENTRAINMENT)
+    eng = EntrainmentOptimizer(OptimizationGoal.MAXIMIZE_ENTRAINMENT)
     rec = SessionRecord(
         params={
             "beat_hz": 10.0,
@@ -62,7 +62,7 @@ def test_adaptive_engine_record():
 
 
 def test_adaptive_engine_suggest():
-    eng = AdaptiveProtocolEngine(OptimizationGoal.MAXIMIZE_COHERENCE)
+    eng = EntrainmentOptimizer(OptimizationGoal.MAXIMIZE_COHERENCE)
     for i in range(6):
         rec = SessionRecord(
             params={
@@ -81,7 +81,7 @@ def test_adaptive_engine_suggest():
 
 
 def test_goal_scoring_balance():
-    eng = AdaptiveProtocolEngine(OptimizationGoal.BALANCE_COMFORT)
+    eng = EntrainmentOptimizer(OptimizationGoal.BALANCE_COMFORT)
     rec = SessionRecord(
         params={
             "beat_hz": 10.0,
@@ -99,7 +99,7 @@ def test_goal_scoring_balance():
 
 
 def test_goal_minimize_time():
-    eng = AdaptiveProtocolEngine(OptimizationGoal.MINIMIZE_TIME)
+    eng = EntrainmentOptimizer(OptimizationGoal.MINIMIZE_TIME)
     rec = SessionRecord(
         params={
             "beat_hz": 10.0,
@@ -120,14 +120,14 @@ class TestIntelAdaptive:
     """Goal-specific scoring and post-exploration suggestion."""
 
     def test_maximize_coherence(self):
-        eng = AdaptiveProtocolEngine(goal=OptimizationGoal.MAXIMIZE_COHERENCE)
+        eng = EntrainmentOptimizer(goal=OptimizationGoal.MAXIMIZE_COHERENCE)
         eng.record_session(
             SessionRecord(params={"beat_hz": 10}, peak_coherence=0.9, avg_entrainment=50)
         )
         assert eng.sessions_analyzed == 1
 
     def test_minimize_time(self):
-        eng = AdaptiveProtocolEngine(goal=OptimizationGoal.MINIMIZE_TIME)
+        eng = EntrainmentOptimizer(goal=OptimizationGoal.MINIMIZE_TIME)
         eng.record_session(
             SessionRecord(params={"beat_hz": 10}, avg_entrainment=80, duration_min=20)
         )
@@ -135,7 +135,7 @@ class TestIntelAdaptive:
         assert score > 0
 
     def test_deep_state(self):
-        eng = AdaptiveProtocolEngine(goal=OptimizationGoal.DEEP_STATE)
+        eng = EntrainmentOptimizer(goal=OptimizationGoal.DEEP_STATE)
         eng.record_session(
             SessionRecord(params={"beat_hz": 10}, peak_entrainment=90, peak_coherence=0.8)
         )
@@ -228,11 +228,11 @@ class TestAdaptiveGoalsExtra:
     """The goal accessor and the quick-recovery default score path."""
 
     def test_goal_property(self):
-        eng = AdaptiveProtocolEngine(OptimizationGoal.DEEP_STATE)
+        eng = EntrainmentOptimizer(OptimizationGoal.DEEP_STATE)
         assert eng.goal == OptimizationGoal.DEEP_STATE
 
     def test_quick_recovery_falls_through_to_average(self):
-        eng = AdaptiveProtocolEngine(OptimizationGoal.QUICK_RECOVERY)
+        eng = EntrainmentOptimizer(OptimizationGoal.QUICK_RECOVERY)
         eng.record_session(SessionRecord(params={"beat_hz": 10}, avg_entrainment=0.6))
         _, score = eng.get_best()
         assert score == 0.6
@@ -251,7 +251,7 @@ class TestAdaptivePerformance:
 
     def test_record_budget(self):
         # add_observation is O(1) per call; ingest must stay cheap at scale.
-        eng = AdaptiveProtocolEngine()
+        eng = EntrainmentOptimizer()
         start = time.perf_counter()
         for _ in range(10_000):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5))
@@ -260,7 +260,7 @@ class TestAdaptivePerformance:
 
     def test_suggest_budget(self):
         # suggest scans 50 candidates against the observation set; bound the set.
-        eng = AdaptiveProtocolEngine()
+        eng = EntrainmentOptimizer()
         for i in range(30):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5 + i * 0.01))
         start = time.perf_counter()

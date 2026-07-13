@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Adaptive
-"""Adaptive protocol engine: learns from session history to optimize protocol parameters."""
+# Fluctara — Adaptive Protocol Tuner
+"""Adaptive protocol tuner: learns from session history to optimize protocol parameters."""
 
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ _LR = 0.1  # Exponential moving average learning rate
 _MIN_SESSIONS = 3  # Before Bayesian optimization kicks in
 
 
-class AdaptiveProtocolEngine:
+class AdaptiveProtocolTuner:
     """Learns from session history to optimize protocol parameters per user."""
 
     def __init__(self) -> None:
