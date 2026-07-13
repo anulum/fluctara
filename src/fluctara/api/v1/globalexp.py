@@ -18,18 +18,18 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from fluctara.globalexp.engine import GlobalExpEngine
+from fluctara.globalexp.suite import GlobalExpansionSuite
 
 router = APIRouter(prefix="/api/v1/globalexp", tags=["globalexp"])
 
 
-_inmem: GlobalExpEngine | None = None
+_inmem: GlobalExpansionSuite | None = None
 
 
-def _get_inmem() -> GlobalExpEngine:
+def _get_inmem() -> GlobalExpansionSuite:
     global _inmem
     if _inmem is None:
-        _inmem = GlobalExpEngine()
+        _inmem = GlobalExpansionSuite()
     return _inmem
 
 

@@ -15,18 +15,18 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from fluctara.hub.engine import HubEngine
+from fluctara.hub.integrations import IntegrationHub
 
 router = APIRouter(prefix="/api/v1/hub", tags=["hub"])
 
 
-_inmem: HubEngine | None = None
+_inmem: IntegrationHub | None = None
 
 
-def _get_inmem() -> HubEngine:
+def _get_inmem() -> IntegrationHub:
     global _inmem
     if _inmem is None:
-        _inmem = HubEngine()
+        _inmem = IntegrationHub()
     return _inmem
 
 

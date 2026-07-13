@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.federated.engine import FederatedEngine
+from fluctara.federated.coordinator import FederatedCoordinator
 
 
 def test_register_participant():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p = eng.register_participant("u1", "Node A", data_samples=100)
     assert p.participant_id
     assert p.status == "active"
@@ -20,7 +20,7 @@ def test_register_participant():
 
 
 def test_get_participant():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p = eng.register_participant("u1", "Node A")
     result = eng.get_participant(p.participant_id)
     assert result is not None
@@ -28,7 +28,7 @@ def test_get_participant():
 
 
 def test_list_participants():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     eng.register_participant("u1", "A")
     eng.register_participant("u2", "B")
     all_p = eng.list_participants()
@@ -36,7 +36,7 @@ def test_list_participants():
 
 
 def test_revoke_participant():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p = eng.register_participant("u1", "A")
     assert eng.revoke_participant(p.participant_id) is True
     result = eng.get_participant(p.participant_id)
@@ -44,14 +44,14 @@ def test_revoke_participant():
 
 
 def test_create_experiment():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     exp = eng.create_experiment("Sleep Study", epsilon_total=5.0)
     assert exp.experiment_id
     assert exp.dp_budget.epsilon_total == 5.0
 
 
 def test_get_experiment():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     exp = eng.create_experiment("Test")
     result = eng.get_experiment(exp.experiment_id)
     assert result is not None
@@ -59,7 +59,7 @@ def test_get_experiment():
 
 
 def test_join_experiment():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p = eng.register_participant("u1", "Node A")
     exp = eng.create_experiment("Test")
     assert eng.join_experiment(exp.experiment_id, p.participant_id) is True
@@ -68,7 +68,7 @@ def test_join_experiment():
 
 
 def test_start_round_requires_min_participants():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     exp = eng.create_experiment("Test", min_participants=2)
     eng.join_experiment(exp.experiment_id, p1.participant_id)
@@ -76,7 +76,7 @@ def test_start_round_requires_min_participants():
 
 
 def test_start_round_success():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test", min_participants=2)
@@ -89,7 +89,7 @@ def test_start_round_success():
 
 
 def test_submit_update():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test")
@@ -102,7 +102,7 @@ def test_submit_update():
 
 
 def test_aggregate_round():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test")
@@ -118,7 +118,7 @@ def test_aggregate_round():
 
 
 def test_aggregate_empty_round():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test")
@@ -129,7 +129,7 @@ def test_aggregate_empty_round():
 
 
 def test_privacy_report():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test", epsilon_total=10.0)
@@ -147,7 +147,7 @@ def test_privacy_report():
 
 
 def test_training_history():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test")
@@ -162,21 +162,21 @@ def test_training_history():
 
 
 def test_compute_private_statistic():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     result = eng.compute_private_statistic([1.0, 2.0, 3.0, 4.0, 5.0], epsilon=1.0)
     assert result["n"] == 5
     assert abs(result["mean"] - 3.0) < 0.01
 
 
 def test_compute_private_statistic_empty():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     result = eng.compute_private_statistic([])
     assert result["n"] == 0
     assert result["mean"] == 0.0
 
 
 def test_dp_budget_exhaustion():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     # Very small budget — first round spends it all
@@ -194,7 +194,7 @@ def test_dp_budget_exhaustion():
 
 
 def test_weighted_avg_aggregation():
-    eng = FederatedEngine()
+    eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
     exp = eng.create_experiment("Test", aggregation="weighted_avg")

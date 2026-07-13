@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Global expansion engine.
+# Fluctara — Global Expansion Suite
+"""Global expansion suite.
 
 Regions, compliance, data residency, partners, regulatory docs, deployments.
 """
@@ -248,7 +248,9 @@ class RegionDeployment:
     created_at: str = ""
 
 
-class GlobalExpEngine:
+class GlobalExpansionSuite:
+    """In-memory global expansion suite: regions, compliance, residency, partners, deployments."""
+
     def __init__(self) -> None:
         self._residency: dict[str, DataResidencyPolicy] = {}
         self._partners: dict[str, RegionalPartner] = {}

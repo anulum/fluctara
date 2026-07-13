@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/hub`` route module.
 
 Drives the real integration-hub HTTP surface through ``TestClient`` against the
-live in-memory ``HubEngine`` (no mocks): partner registration with the exact
+live in-memory ``IntegrationHub`` (no mocks): partner registration with the exact
 record shape (``fluc_``-prefixed API key, tier-derived rate limit incl. the
 unknown-tier 100 default), tier upgrades re-deriving the limit, webhook
 creation/listing/deletion maintaining the partner's webhook roster, the
@@ -22,7 +22,7 @@ and reads every partner record including its API key); the architectural BFLA
 finding is queued with the operator-surface role layer (partners/global/
 federated/monitoring, E2E ledger) and pinned here by a ``strict`` xfail that
 fires the moment a role model lands. Engine-level hub logic (sandbox calls,
-key validation) lives in the hub engine's unit surface; this file pins the
+key validation) lives in the integration hub's unit surface; this file pins the
 HTTP route contract.
 """
 
@@ -47,7 +47,7 @@ def app() -> FastAPI:
 
 @pytest.fixture(autouse=True)
 def reset_engine() -> Iterator[None]:
-    """Each test starts from a fresh in-memory hub engine."""
+    """Each test starts from a fresh in-memory integration hub."""
     hub_module._inmem = None
     yield
 

@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Global Experience ORM
-"""Tests for the persistence-backed global experience engine.
+"""Tests for the persistence-backed global experience store.
 
 Covers experience creation, lookup with the not-found return, listing and
 deletion, and translation registration and listing. Uses the in-memory backend
@@ -14,11 +14,11 @@ deletion, and translation registration and listing. Uses the in-memory backend
 
 from __future__ import annotations
 
-from fluctara.globalexp.orm_engine import ORMGlobalExpEngine
+from fluctara.globalexp.orm_experiences import ORMGlobalExperienceStore
 
 
-def _eng() -> ORMGlobalExpEngine:
-    return ORMGlobalExpEngine(db=None)
+def _eng() -> ORMGlobalExperienceStore:
+    return ORMGlobalExperienceStore(db=None)
 
 
 class TestExperiences:

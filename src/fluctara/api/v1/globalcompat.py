@@ -203,7 +203,7 @@ class CreateDeploymentRequest(BaseModel):
 
 @router.get("/status")
 def expansion_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return aggregate counts and supported enums for the expansion engine."""
+    """Return aggregate counts and supported enums for the global-expansion surface."""
     with _LOCK:
         return {
             "status": "healthy",

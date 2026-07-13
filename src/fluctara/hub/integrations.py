@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Integration hub: partner API, webhooks, sandbox, templates."""
+# Fluctara — Integration Hub
+"""Integration hub: partner registry, webhooks, sandbox tiers, integration templates."""
 
 from __future__ import annotations
 
@@ -109,7 +109,9 @@ _DEFAULT_TEMPLATES = [
 ]
 
 
-class HubEngine:
+class IntegrationHub:
+    """In-memory integration hub: partners, API keys, webhooks, integration templates."""
+
     def __init__(self) -> None:
         self._partners: dict[str, Partner] = {}
         self._webhooks: dict[str, Webhook] = {}

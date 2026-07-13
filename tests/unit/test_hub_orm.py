@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Hub ORM
-"""Tests for the persistence-backed hub engine.
+"""Tests for the persistence-backed hub connection store.
 
 Covers hub creation, lookup with the not-found return, listing and deletion,
 and device connections with and without an owning user, disconnection and
@@ -14,11 +14,11 @@ connection listing. Uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.hub.orm_engine import ORMHubEngine
+from fluctara.hub.orm_connections import ORMHubConnectionStore
 
 
-def _eng() -> ORMHubEngine:
-    return ORMHubEngine(db=None)
+def _eng() -> ORMHubConnectionStore:
+    return ORMHubConnectionStore(db=None)
 
 
 class TestHubs:

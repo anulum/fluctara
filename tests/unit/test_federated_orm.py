@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Federated ORM
-"""Tests for the persistence-backed federated engine.
+"""Tests for the persistence-backed federated node store.
 
 Covers node registration, lookup with the not-found return and listing,
 deactivation with the not-found return, and sync recording and listing. Uses
@@ -14,11 +14,11 @@ the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.federated.orm_engine import ORMFederatedEngine
+from fluctara.federated.orm_nodes import ORMFederatedNodeStore
 
 
-def _eng() -> ORMFederatedEngine:
-    return ORMFederatedEngine(db=None)
+def _eng() -> ORMFederatedNodeStore:
+    return ORMFederatedNodeStore(db=None)
 
 
 class TestNodes:

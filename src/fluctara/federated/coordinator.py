@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Federated learning engine.
+# Fluctara — Federated Coordinator
+"""Federated learning coordinator.
 
 Participants, experiments, training rounds, DP budgets, aggregation.
 """
@@ -147,7 +147,9 @@ def _add_noise(
     return noised, epsilon
 
 
-class FederatedEngine:
+class FederatedCoordinator:
+    """In-memory FL coordinator: participants, experiments, DP-noised round aggregation."""
+
     def __init__(self) -> None:
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}

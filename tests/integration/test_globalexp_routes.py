@@ -8,7 +8,7 @@
 """End-to-end contract tests for the ``/api/v1/globalexp`` route module.
 
 Drives the real global-expansion HTTP surface through ``TestClient`` against the
-live in-memory ``GlobalExpEngine`` (no mocks): the region and compliance-
+live in-memory ``GlobalExpansionSuite`` (no mocks): the region and compliance-
 framework catalogues (found + 404), the residency-policy / partner / regulatory-
 document / regional-deployment create-list-get lifecycles with their region
 filters, partner certification, deployment activation (pending -> active), every
@@ -37,7 +37,7 @@ def app() -> FastAPI:
 
 @pytest.fixture(autouse=True)
 def reset_engine() -> Iterator[None]:
-    """Each test starts from a fresh in-memory global-expansion engine."""
+    """Each test starts from a fresh in-memory global-expansion suite."""
     gx_module._inmem = None
     yield
 

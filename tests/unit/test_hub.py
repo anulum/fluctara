@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.hub.engine import HubEngine
+from fluctara.hub.integrations import IntegrationHub
 
 
 def test_register_partner():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("Acme", tier="basic", contact_email="a@a.com")
     assert p.partner_id
     assert p.tier == "basic"
@@ -21,7 +21,7 @@ def test_register_partner():
 
 
 def test_get_partner():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X")
     result = eng.get_partner(p.partner_id)
     assert result is not None
@@ -30,14 +30,14 @@ def test_get_partner():
 
 
 def test_list_partners():
-    eng = HubEngine()
+    eng = IntegrationHub()
     eng.register_partner("A")
     eng.register_partner("B")
     assert len(eng.list_partners()) == 2
 
 
 def test_update_partner_tier():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X", tier="sandbox")
     updated = eng.update_partner_tier(p.partner_id, "enterprise")
     assert updated is not None
@@ -47,7 +47,7 @@ def test_update_partner_tier():
 
 
 def test_validate_api_key():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X")
     result = eng.validate_api_key(p.api_key)
     assert result is not None
@@ -56,7 +56,7 @@ def test_validate_api_key():
 
 
 def test_create_webhook():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X")
     wh = eng.create_webhook(
         p.partner_id,
@@ -71,7 +71,7 @@ def test_create_webhook():
 
 
 def test_list_webhooks():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X")
     eng.create_webhook(p.partner_id, "https://a.com/h", ["session.start"])
     eng.create_webhook(p.partner_id, "https://b.com/h", ["session.end"])
@@ -80,7 +80,7 @@ def test_list_webhooks():
 
 
 def test_delete_webhook():
-    eng = HubEngine()
+    eng = IntegrationHub()
     p = eng.register_partner("X")
     wh = eng.create_webhook(p.partner_id, "https://a.com/h", ["session.start"])
     assert eng.delete_webhook(wh.webhook_id) is True
@@ -89,7 +89,7 @@ def test_delete_webhook():
 
 
 def test_list_templates():
-    eng = HubEngine()
+    eng = IntegrationHub()
     templates = eng.list_templates()
     assert len(templates) == 4
     clinical = eng.list_templates(category="clinical")
@@ -97,7 +97,7 @@ def test_list_templates():
 
 
 def test_get_template():
-    eng = HubEngine()
+    eng = IntegrationHub()
     result = eng.get_template("tpl-sleep-tracker")
     assert result is not None
     assert result["category"] == "health"
@@ -105,7 +105,7 @@ def test_get_template():
 
 
 def test_tier_rate_limits():
-    eng = HubEngine()
+    eng = IntegrationHub()
     for tier, expected_limit in [
         ("sandbox", 100),
         ("professional", 10000),
