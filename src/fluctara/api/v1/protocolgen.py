@@ -16,18 +16,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.protocolgen.engine import ProtocolGenEngine
+from fluctara.protocolgen.blueprints import BlueprintGenerator
 
 router = APIRouter(prefix="/api/v1/protocolgen", tags=["protocolgen"])
 
 
-_inmem: ProtocolGenEngine | None = None
+_inmem: BlueprintGenerator | None = None
 
 
-def _get_inmem() -> ProtocolGenEngine:
+def _get_inmem() -> BlueprintGenerator:
     global _inmem
     if _inmem is None:
-        _inmem = ProtocolGenEngine()
+        _inmem = BlueprintGenerator()
     return _inmem
 
 

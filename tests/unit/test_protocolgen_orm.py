@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test ProtocolGen ORM Engine
-"""Tests for the ORM-backed protocol generation engine.
+"""Tests for the ORM-backed generated-protocol store.
 
 Covers protocol generation, lookup and per-user listing, field updates, the
 delete path, and the not-found returns on get and update. Each test runs
@@ -20,7 +20,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base
-from fluctara.protocolgen.orm_engine import ORMProtocolGenEngine
+from fluctara.protocolgen.orm_protocols import ORMGeneratedProtocolStore
 
 
 def _db() -> Session:
@@ -29,8 +29,8 @@ def _db() -> Session:
     return sessionmaker(bind=engine)()
 
 
-def _engine() -> ORMProtocolGenEngine:
-    return ORMProtocolGenEngine(db=_db())
+def _engine() -> ORMGeneratedProtocolStore:
+    return ORMGeneratedProtocolStore(db=_db())
 
 
 class TestORMProtocolGen:

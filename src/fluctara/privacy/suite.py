@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""GDPR/HIPAA privacy engine: consent, anonymization, data export/deletion, audit."""
+# Fluctara — Privacy Suite
+"""GDPR/HIPAA privacy suite: consent, anonymization, data export/deletion, audit."""
 
 from __future__ import annotations
 
@@ -87,8 +87,8 @@ def _hmac_pseudonymize(value: str, key: bytes) -> str:
     return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()[:12]
 
 
-class PrivacyEngine:
-    """In-memory privacy engine. Production should wire to SQLAlchemy models."""
+class PrivacySuite:
+    """In-memory privacy suite. Production should wire to SQLAlchemy models."""
 
     def __init__(self, hmac_key: bytes | None = None) -> None:
         self._consents: dict[str, dict[str, ConsentStatus]] = {}

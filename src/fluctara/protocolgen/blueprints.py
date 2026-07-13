@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""AI protocol generation: blueprint creation, staged sessions, templates, outcome tracking."""
+# Fluctara — Blueprint Generator
+"""Session blueprint generator: staged blueprints, templates, outcomes, efficacy prediction."""
 
 from __future__ import annotations
 
@@ -146,7 +146,9 @@ _GOAL_STAGE_PROFILES: dict[str, list[tuple[str, float, float, float]]] = {
 _DEFAULT_DURATION = 1800  # 30 min
 
 
-class ProtocolGenEngine:
+class BlueprintGenerator:
+    """In-memory blueprint generator: staged session blueprints, templates, outcomes."""
+
     def __init__(self) -> None:
         self._blueprints: dict[str, SessionBlueprint] = {}
         self._templates: dict[str, GenerationTemplate] = {}

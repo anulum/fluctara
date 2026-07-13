@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Orm Engine
-"""ORM-backed privacy engine — persists consent + audit to SQLAlchemy models."""
+# Fluctara — ORM Privacy Store
+"""ORM-backed privacy store — persists consent + audit to SQLAlchemy models."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.models import AuditEntry as AuditORM
 from fluctara.db.models import ConsentRecord as ConsentORM
 from fluctara.db.models import Profile as ProfileORM
-from fluctara.privacy.engine import (
+from fluctara.privacy.suite import (
     PII_FIELDS,
     AnonymizationLevel,
     AuditRecord,
@@ -57,8 +57,8 @@ _PROFILE_EXPORT_FIELDS = (
 )
 
 
-class ORMPrivacyEngine:
-    """Drop-in for PrivacyEngine with SQLAlchemy persistence."""
+class ORMPrivacyStore:
+    """Drop-in for PrivacySuite with SQLAlchemy persistence."""
 
     def __init__(self, db: Session, hmac_key: bytes | None = None):
         self._db = db

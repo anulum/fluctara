@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Multitenant ORM
-"""Tests for the persistence-backed multitenant engine.
+"""Tests for the persistence-backed tenant store.
 
 Covers tenant creation, lookup with the not-found return and listing, member
 addition and per-user listing, and tenant config set and lookup with the
@@ -14,11 +14,11 @@ not-found return. Uses the in-memory backend (db=None); no Rust path.
 
 from __future__ import annotations
 
-from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+from fluctara.multitenant.orm_tenants import ORMTenantStore
 
 
-def _eng() -> ORMMultitenantEngine:
-    return ORMMultitenantEngine(db=None)
+def _eng() -> ORMTenantStore:
+    return ORMTenantStore(db=None)
 
 
 class TestTenants:

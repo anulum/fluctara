@@ -24,8 +24,8 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.multitenant.engine import MultitenantEngine
-from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+from fluctara.multitenant.orm_tenants import ORMTenantStore
+from fluctara.multitenant.suite import MultitenantSuite
 
 router = APIRouter(
     prefix="/api/v1/tenants",
@@ -36,21 +36,21 @@ router = APIRouter(
 # Roles that may change tenant settings, membership, or metered usage.
 _ADMIN_ROLES = frozenset({"owner", "admin"})
 
-_inmem: MultitenantEngine | None = None
+_inmem: MultitenantSuite | None = None
 
 
-def _get_inmem() -> MultitenantEngine:
+def _get_inmem() -> MultitenantSuite:
     global _inmem
     if _inmem is None:
-        _inmem = MultitenantEngine()
+        _inmem = MultitenantSuite()
     return _inmem
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMMultitenantEngine:
-    return ORMMultitenantEngine(db=db)
+def _engine(db: Session = Depends(get_db)) -> ORMTenantStore:
+    return ORMTenantStore(db=db)
 
 
-def _effective_role(eng: ORMMultitenantEngine, tenant: dict[str, Any], user_id: str) -> str | None:
+def _effective_role(eng: ORMTenantStore, tenant: dict[str, Any], user_id: str) -> str | None:
     """The caller's role in a tenant, or ``None`` if they have no relationship.
 
     The stored owner is always ``owner``; otherwise the caller's member role (if
@@ -65,7 +65,7 @@ def _effective_role(eng: ORMMultitenantEngine, tenant: dict[str, Any], user_id: 
 
 
 def _authorize_tenant(
-    eng: ORMMultitenantEngine,
+    eng: ORMTenantStore,
     tenant_id: str,
     user_id: str,
     *,
@@ -112,7 +112,7 @@ class AddMemberRequest(BaseModel):
 def create_tenant(
     req: CreateTenantRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     # The creator owns the tenant; req.owner_user_id is deliberately ignored.
     return eng.create_tenant(req.name, user_id)
@@ -121,7 +121,7 @@ def create_tenant(
 @router.get("/")
 def list_tenants(
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     # Only tenants the caller owns or belongs to — never the whole table.
     return {"tenants": eng.list_tenants_visible_to(user_id)}
@@ -131,7 +131,7 @@ def list_tenants(
 def get_tenant(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     return _authorize_tenant(eng, tenant_id, user_id)
 
@@ -141,7 +141,7 @@ def update_tenant(
     tenant_id: str,
     req: UpdateTenantRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
@@ -155,7 +155,7 @@ def update_tenant(
 def delete_tenant(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     if not eng.delete_tenant(tenant_id):
@@ -168,7 +168,7 @@ def add_member(
     tenant_id: str,
     req: AddMemberRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     return eng.add_member(tenant_id, req.user_id, req.role)
@@ -178,7 +178,7 @@ def add_member(
 def list_members(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id)
     return {"members": eng.list_members(tenant_id)}
@@ -189,7 +189,7 @@ def remove_member(
     tenant_id: str,
     member_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     if not eng.remove_member(tenant_id, member_id):
@@ -203,7 +203,7 @@ def update_role(
     member_id: str,
     role: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     member = eng.update_member_role(tenant_id, member_id, role)
@@ -216,7 +216,7 @@ def update_role(
 def get_usage(
     tenant_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id)
     return _get_inmem().get_usage(tenant_id)
@@ -228,7 +228,7 @@ def record_usage(
     metric: str,
     value: float = 1.0,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
     return _get_inmem().record_usage(tenant_id, metric, value)
@@ -239,7 +239,7 @@ def audit_log(
     tenant_id: str,
     limit: int = 50,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMMultitenantEngine = Depends(_engine),
+    eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
     _authorize_tenant(eng, tenant_id, user_id)
     return {"entries": _get_inmem().get_audit_log(tenant_id, limit)}

@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.protocolgen.engine import ProtocolGenEngine, SessionGoal
+from fluctara.protocolgen.blueprints import BlueprintGenerator, SessionGoal
 
 
 def test_generate_blueprint_default():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("relaxation")
     assert bp.blueprint_id
     assert bp.goal == "relaxation"
@@ -22,14 +22,14 @@ def test_generate_blueprint_default():
 
 
 def test_generate_blueprint_custom_duration():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("focus", duration_seconds=600)
     assert bp.total_duration_seconds == 600
     assert sum(s["duration_seconds"] for s in bp.stages) == 600
 
 
 def test_blueprint_from_template():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     tpl = eng.create_template(
         "My Template",
         "sleep",
@@ -44,7 +44,7 @@ def test_blueprint_from_template():
 
 
 def test_get_blueprint():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("meditation")
     result = eng.get_blueprint(bp.blueprint_id)
     assert result is not None
@@ -53,7 +53,7 @@ def test_get_blueprint():
 
 
 def test_list_blueprints_user_filter():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     eng.generate_blueprint("focus", user_id="u1")
     eng.generate_blueprint("sleep", user_id="u2")
     eng.generate_blueprint("focus", user_id="u1")
@@ -64,7 +64,7 @@ def test_list_blueprints_user_filter():
 
 
 def test_update_status():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("relaxation")
     result = eng.update_status(bp.blueprint_id, "active")
     assert result is not None
@@ -73,7 +73,7 @@ def test_update_status():
 
 
 def test_create_and_list_templates():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     s1 = [{"stage": "warmup", "duration_seconds": 60, "target_hz": 10, "intensity": 0.3}]
     s2 = [{"stage": "deepening", "duration_seconds": 120, "target_hz": 3, "intensity": 0.7}]
     eng.create_template("T1", "focus", s1)
@@ -85,7 +85,7 @@ def test_create_and_list_templates():
 
 
 def test_record_and_list_outcomes():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("focus", user_id="u1")
     rec = eng.record_outcome(bp.blueprint_id, "u1", completed=True, self_report_score=8.0)
     assert rec.outcome_id
@@ -95,14 +95,14 @@ def test_record_and_list_outcomes():
 
 
 def test_predict_efficacy_no_data():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     result = eng.predict_efficacy("focus")
     assert result["confidence"] == 0.0
     assert result["sample_size"] == 0
 
 
 def test_predict_efficacy_with_outcomes():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     bp = eng.generate_blueprint("focus", user_id="u1")
     eng.record_outcome(bp.blueprint_id, "u1", True, 9.0)
     eng.record_outcome(bp.blueprint_id, "u1", True, 7.0)
@@ -112,14 +112,14 @@ def test_predict_efficacy_with_outcomes():
 
 
 def test_recommend_goals():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     recs = eng.recommend_goals("u1")
     assert len(recs) >= 6
     assert all("goal" in r for r in recs)
 
 
 def test_available_goals():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     goals = eng.available_goals()
     goal_names = [g["goal"] for g in goals]
     assert "relaxation" in goal_names
@@ -128,7 +128,7 @@ def test_available_goals():
 
 
 def test_all_goal_profiles_produce_stages():
-    eng = ProtocolGenEngine()
+    eng = BlueprintGenerator()
     for goal in SessionGoal:
         bp = eng.generate_blueprint(goal.value)
         assert len(bp.stages) >= 1

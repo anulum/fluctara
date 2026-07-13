@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import pytest
 
-from fluctara.privacy.engine import (
+from fluctara.privacy.suite import (
     AnonymizationLevel,
-    PrivacyEngine,
+    PrivacySuite,
     _default_hmac_key,
     _hmac_pseudonymize,
 )
 
 
 def _eng():
-    return PrivacyEngine()
+    return PrivacySuite()
 
 
 def test_default_hmac_key_uses_configured_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,7 +157,7 @@ def test_hmac_pseudonymize_length():
 
 def test_pseudonymize_with_custom_key():
     key = b"custom-secret-key"
-    eng = PrivacyEngine(hmac_key=key)
+    eng = PrivacySuite(hmac_key=key)
     record = {"email": "test@x.com", "score": 85}
     anon = eng.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
     assert anon["email"] == _hmac_pseudonymize("test@x.com", key)
@@ -166,8 +166,8 @@ def test_pseudonymize_with_custom_key():
 
 def test_different_keys_produce_different_pseudonyms():
     record = {"email": "test@x.com"}
-    eng1 = PrivacyEngine(hmac_key=b"key-1")
-    eng2 = PrivacyEngine(hmac_key=b"key-2")
+    eng1 = PrivacySuite(hmac_key=b"key-1")
+    eng2 = PrivacySuite(hmac_key=b"key-2")
     p1 = eng1.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)["email"]
     p2 = eng2.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)["email"]
     assert p1 != p2

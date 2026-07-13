@@ -232,7 +232,7 @@ def test_privacy_withdraw_supports_explicit_user_path(client, monkeypatch):
         captured["args"] = (user_id, purpose)
         return True
 
-    monkeypatch.setattr(privacy_module.ORMPrivacyEngine, "withdraw_consent", fake_withdraw)
+    monkeypatch.setattr(privacy_module.ORMPrivacyStore, "withdraw_consent", fake_withdraw)
 
     withdrawn = client.post("/api/v1/privacy/consent/test_user/withdraw/marketing")
     assert withdrawn.status_code == 200

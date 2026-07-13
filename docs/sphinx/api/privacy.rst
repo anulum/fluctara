@@ -13,7 +13,7 @@ Privacy & Consent Management
 The privacy API implements GDPR-style consent management, data export
 (right of access), data deletion (right to erasure), record
 anonymization, and a per-user audit log. All endpoints are ORM-backed
-via ``ORMPrivacyEngine``.
+via ``ORMPrivacyStore``.
 
 .. list-table::
    :header-rows: 1

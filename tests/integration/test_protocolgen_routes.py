@@ -10,7 +10,7 @@
 The per-user owner confinement of blueprints (a foreign caller reads/mutates a
 blueprint id as a 404, an outcome against a foreign blueprint leaks no goal) is
 pinned in ``tests/integration/test_byid_owner_authz.py``; this file pins the
-functional/catalogue contract. Drives the real in-memory ``ProtocolGenEngine``
+functional/catalogue contract. Drives the real in-memory ``BlueprintGenerator``
 through ``TestClient`` (no mocks; the module is in-memory only — see the finding
 below): the goal catalogue, blueprint generation + listing + the status-poll
 alias, the template lifecycle (create/list/filter/get + 404), template-driven
@@ -19,7 +19,7 @@ populated), goal recommendations, and the auth contract (non-exempt prefix -> 40
 anonymous). The engine singleton is reset per test.
 
 Finding pinned by omission (logged, not fixed): every route uses the in-memory
-``ProtocolGenEngine`` singleton — the ORM ``_engine`` factory was dead (no route
+``BlueprintGenerator`` singleton — the ORM ``_engine`` factory was dead (no route
 depended on it) and is removed here; the surface therefore persists nothing across
 a restart, mirroring the hub/globalexp ORM-unwired findings.
 """

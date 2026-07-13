@@ -96,18 +96,18 @@ def test_orm_duplicate_email(db: Session):
         store.create_user("dup@test.com", "B", "p")
 
 
-# --- ORM Privacy Engine ---
+# --- ORM Privacy Store ---
 
 
 def test_orm_privacy_consent(db: Session):
     from fluctara.db.models import User as UserORM
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
 
     user = UserORM(email="p@test.com", display_name="P", password_hash="h")
     db.add(user)
     db.commit()
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     status = eng.record_consent(user.id, "data_processing", True, "I agree")
     assert status.granted is True
     assert status.consent_hash is not None
@@ -115,13 +115,13 @@ def test_orm_privacy_consent(db: Session):
 
 def test_orm_privacy_check(db: Session):
     from fluctara.db.models import User as UserORM
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
 
     user = UserORM(email="q@test.com", display_name="Q", password_hash="h")
     db.add(user)
     db.commit()
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     eng.record_consent(user.id, "marketing", True)
     assert eng.check_consent(user.id, "marketing") is True
     assert eng.check_consent(user.id, "research") is False
@@ -129,13 +129,13 @@ def test_orm_privacy_check(db: Session):
 
 def test_orm_privacy_withdraw(db: Session):
     from fluctara.db.models import User as UserORM
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
 
     user = UserORM(email="r@test.com", display_name="R", password_hash="h")
     db.add(user)
     db.commit()
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     eng.record_consent(user.id, "marketing", True)
     assert eng.withdraw_consent(user.id, "marketing") is True
     assert eng.check_consent(user.id, "marketing") is False
@@ -143,13 +143,13 @@ def test_orm_privacy_withdraw(db: Session):
 
 def test_orm_privacy_audit_log(db: Session):
     from fluctara.db.models import User as UserORM
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
 
     user = UserORM(email="s@test.com", display_name="S", password_hash="h")
     db.add(user)
     db.commit()
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     eng.record_consent(user.id, "data_processing", True)
     eng.export_user_data(user.id)
     log = eng.get_audit_log(user.id)
@@ -158,13 +158,13 @@ def test_orm_privacy_audit_log(db: Session):
 
 def test_orm_privacy_delete_data(db: Session):
     from fluctara.db.models import User as UserORM
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
 
     user = UserORM(email="t@test.com", display_name="T", password_hash="h")
     db.add(user)
     db.commit()
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     eng.record_consent(user.id, "a", True)
     eng.record_consent(user.id, "b", True)
     result = eng.delete_user_data(user.id)
@@ -172,10 +172,10 @@ def test_orm_privacy_delete_data(db: Session):
 
 
 def test_orm_privacy_anonymize(db: Session):
-    from fluctara.privacy.engine import AnonymizationLevel
-    from fluctara.privacy.orm_engine import ORMPrivacyEngine
+    from fluctara.privacy.orm_store import ORMPrivacyStore
+    from fluctara.privacy.suite import AnonymizationLevel
 
-    eng = ORMPrivacyEngine(db)
+    eng = ORMPrivacyStore(db)
     record = {"email": "test@x.com", "score": 85}
     anon = eng.anonymize_record(record, AnonymizationLevel.PSEUDONYMIZED)
     assert anon["email"] != "test@x.com"

@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from fluctara.multitenant.engine import MultitenantEngine
+from fluctara.multitenant.suite import MultitenantSuite
 
 
 def test_create_tenant():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("Acme", "acme", plan="starter")
     assert t.tenant_id
     assert t.name == "Acme"
@@ -22,7 +22,7 @@ def test_create_tenant():
 
 
 def test_create_tenant_with_owner():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("Org", "org", owner_user_id="u1")
     members = eng.list_members(t.tenant_id)
     assert len(members) == 1
@@ -30,7 +30,7 @@ def test_create_tenant_with_owner():
 
 
 def test_get_tenant():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("X", "x")
     result = eng.get_tenant(t.tenant_id)
     assert result is not None
@@ -39,14 +39,14 @@ def test_get_tenant():
 
 
 def test_list_tenants():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     eng.create_tenant("A", "a")
     eng.create_tenant("B", "b")
     assert len(eng.list_tenants()) == 2
 
 
 def test_update_tenant():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("Old", "old", plan="free")
     updated = eng.update_tenant(
         t.tenant_id,
@@ -65,7 +65,7 @@ def test_update_tenant():
 
 
 def test_delete_tenant():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("Del", "del")
     assert eng.delete_tenant(t.tenant_id) is True
     assert eng.get_tenant(t.tenant_id) is None
@@ -73,7 +73,7 @@ def test_delete_tenant():
 
 
 def test_add_member():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     m = eng.add_member(t.tenant_id, "u1", "admin")
     assert m is not None
@@ -82,7 +82,7 @@ def test_add_member():
 
 
 def test_list_members():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1")
     eng.add_member(t.tenant_id, "u2")
@@ -91,7 +91,7 @@ def test_list_members():
 
 
 def test_remove_member():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1")
     assert eng.remove_member(t.tenant_id, "u1") is True
@@ -100,7 +100,7 @@ def test_remove_member():
 
 
 def test_update_member_role():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.add_member(t.tenant_id, "u1", "member")
     updated = eng.update_member_role(t.tenant_id, "u1", "admin")
@@ -110,7 +110,7 @@ def test_update_member_role():
 
 
 def test_record_usage():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     u1 = eng.record_usage(t.tenant_id, "sessions", 5.0)
     assert u1["sessions"] == 5.0
@@ -120,7 +120,7 @@ def test_record_usage():
 
 
 def test_get_usage():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t")
     eng.record_usage(t.tenant_id, "api_calls", 100)
     usage = eng.get_usage(t.tenant_id)
@@ -129,7 +129,7 @@ def test_get_usage():
 
 
 def test_audit_log():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("T", "t", owner_user_id="u1")
     eng.add_member(t.tenant_id, "u2", "member")
     eng.remove_member(t.tenant_id, "u2")
@@ -141,6 +141,6 @@ def test_audit_log():
 
 
 def test_plan_limits_enterprise():
-    eng = MultitenantEngine()
+    eng = MultitenantSuite()
     t = eng.create_tenant("E", "e", plan="enterprise")
     assert t.max_members == -1

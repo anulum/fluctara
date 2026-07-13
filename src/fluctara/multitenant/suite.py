@@ -4,8 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Engine
-"""Multi-tenant engine: tenant lifecycle, members, branding, usage metering, audit."""
+# Fluctara — Multitenant Suite
+"""Multi-tenant suite: tenant lifecycle, members, branding, usage metering, audit."""
 
 from __future__ import annotations
 
@@ -76,7 +76,9 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
 }
 
 
-class MultitenantEngine:
+class MultitenantSuite:
+    """In-memory multi-tenant suite: tenants, members, branding, usage metering, audit."""
+
     def __init__(self) -> None:
         self._tenants: dict[str, Tenant] = {}
         self._members: dict[str, list[TenantMember]] = {}

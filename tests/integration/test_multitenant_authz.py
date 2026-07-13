@@ -193,21 +193,21 @@ class TestConcurrentDeleteRaces:
     def test_update_races_a_delete(
         self, app_clients: dict[str, TestClient], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+        from fluctara.multitenant.orm_tenants import ORMTenantStore
 
         owner = app_clients["owner"]
         tid = _make_tenant(owner)
-        monkeypatch.setattr(ORMMultitenantEngine, "update_tenant", lambda self, t, u: None)
+        monkeypatch.setattr(ORMTenantStore, "update_tenant", lambda self, t, u: None)
         assert owner.patch(f"/api/v1/tenants/{tid}", json={"name": "x"}).status_code == 404
 
     def test_delete_races_a_delete(
         self, app_clients: dict[str, TestClient], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from fluctara.multitenant.orm_engine import ORMMultitenantEngine
+        from fluctara.multitenant.orm_tenants import ORMTenantStore
 
         owner = app_clients["owner"]
         tid = _make_tenant(owner)
-        monkeypatch.setattr(ORMMultitenantEngine, "delete_tenant", lambda self, t: False)
+        monkeypatch.setattr(ORMTenantStore, "delete_tenant", lambda self, t: False)
         assert owner.delete(f"/api/v1/tenants/{tid}").status_code == 404
 
 

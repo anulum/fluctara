@@ -26,7 +26,7 @@ from fluctara.api.v1 import mobile, protocolgen
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.mobile.suite import MobileSuite
 from fluctara.platform.auth import create_token
-from fluctara.protocolgen.engine import ProtocolGenEngine
+from fluctara.protocolgen.blueprints import BlueprintGenerator
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sleep.orm_store import ORMSleepStore
 
@@ -244,7 +244,7 @@ class TestServiceOwnerScoping:
         assert lib.get_playlist(pub, owner="bob") is not None  # public readable
 
     def test_protocolgen_owner_and_legacy(self) -> None:
-        eng = ProtocolGenEngine()
+        eng = BlueprintGenerator()
         bid = eng.generate_blueprint("focus", user_id="alice").blueprint_id
         assert eng.get_blueprint(bid, owner="bob") is None
         assert eng.get_blueprint(bid, owner="alice")["blueprint_id"] == bid

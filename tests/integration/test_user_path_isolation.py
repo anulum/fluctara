@@ -274,7 +274,7 @@ def test_privacy_withdraw_reads_token_user_not_path(
         seen.append((user_id, purpose))
         return True
 
-    monkeypatch.setattr(privacy_module.ORMPrivacyEngine, "withdraw_consent", fake_withdraw)
+    monkeypatch.setattr(privacy_module.ORMPrivacyStore, "withdraw_consent", fake_withdraw)
 
     alice.post(f"/api/v1/privacy/consent/{BOB}/withdraw/marketing")
 

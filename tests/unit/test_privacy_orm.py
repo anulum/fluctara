@@ -4,9 +4,9 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — ORM privacy engine tests
-"""Behavioural tests for the ORM-backed privacy engine — the engine actually
-wired behind ``/api/v1/privacy``. The in-memory ``PrivacyEngine`` is covered by
+# Fluctara — ORM privacy store tests
+"""Behavioural tests for the ORM-backed privacy store — the store actually
+wired behind ``/api/v1/privacy``. The in-memory ``PrivacySuite`` is covered by
 ``test_privacy.py``; this file exercises the SQLAlchemy path end-to-end against a
 real in-memory database with foreign keys enforced, so consent-state ordering,
 per-subject scoping, erasure counts and the access-export profile section are
@@ -22,8 +22,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.models import Base, Profile, User
-from fluctara.privacy.engine import AnonymizationLevel
-from fluctara.privacy.orm_engine import ORMPrivacyEngine
+from fluctara.privacy.orm_store import ORMPrivacyStore
+from fluctara.privacy.suite import AnonymizationLevel
 
 
 @pytest.fixture
@@ -49,8 +49,8 @@ def _make_user(db: Session, user_id: str, email: str) -> User:
     return user
 
 
-def _eng(db: Session) -> ORMPrivacyEngine:
-    return ORMPrivacyEngine(db=db)
+def _eng(db: Session) -> ORMPrivacyStore:
+    return ORMPrivacyStore(db=db)
 
 
 # ── consent state machine ────────────────────────────────────────────
