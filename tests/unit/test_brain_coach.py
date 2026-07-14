@@ -133,8 +133,8 @@ class TestOwnerScoping:
 
 
 class TestLocalEngine:
-    """The optional local-LLM path. In this build ``fluctara_engine`` ships no
-    ``RustArcaneSapienceEngine``, so the fallbacks run unless one is injected."""
+    """The optional local-LLM path. Each test pins the import outcome via
+    ``sys.modules`` so the behaviour is identical with and without the wheel."""
 
     def test_init_without_model_path_stays_template(self, monkeypatch):
         monkeypatch.delenv("FLUCTARA_ARCANE_MODEL", raising=False)
@@ -143,8 +143,12 @@ class TestLocalEngine:
     def test_init_engine_import_failure_falls_back(self, monkeypatch):
         # A model path is set but the engine cannot be imported/loaded → the
         # coach degrades to the template responder rather than raising.
+        # ``None`` in ``sys.modules`` makes the import raise ImportError in
+        # both matrices; merely deleting the entry would re-import the real
+        # wheel when it is installed (and trip the maturin shim on the
+        # half-cached native submodule with NameError instead).
         monkeypatch.setenv("FLUCTARA_ARCANE_MODEL", "/models/arcane")
-        monkeypatch.delitem(sys.modules, "fluctara_engine", raising=False)
+        monkeypatch.setitem(sys.modules, "fluctara_engine", None)
         assert BrainCoach()._engine is None
 
     def test_init_with_engine_constructs_it(self, monkeypatch):
