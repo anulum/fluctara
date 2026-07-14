@@ -421,6 +421,40 @@ class TestChallenges:
         )
         assert r.status_code == 400
 
+    def test_progress_non_numeric_sessions_400(self, client: TestClient) -> None:
+        # ``progress_data`` is ``dict[str, Any]``; a non-numeric ``sessions`` used
+        # to reach ``int(...)`` unguarded and surface as a 500. It is now a 400.
+        c = client.post("/api/v3/gamification/challenges/create", json={"template_index": 0}).json()
+        client.post(
+            f"/api/v3/gamification/challenges/{c['challenge_id']}/join",
+            json={"user_id": "alice"},
+        )
+        r = client.post(
+            f"/api/v3/gamification/challenges/{c['challenge_id']}/progress",
+            json={"user_id": "alice", "progress_data": {"sessions": "not-a-number"}},
+        )
+        assert r.status_code == 400
+        assert "progress_data['sessions']" in r.json()["detail"]
+
+    def test_create_non_numeric_custom_goal_400(self, client: TestClient) -> None:
+        # A non-numeric ``custom_goal['sessions']`` is rejected at the create
+        # boundary (was: stored, then a 500 on the next progress update).
+        r = client.post(
+            "/api/v3/gamification/challenges/create",
+            json={"template_index": 0, "custom_goal": {"sessions": "lots"}},
+        )
+        assert r.status_code == 400
+        assert "custom_goal['sessions']" in r.json()["detail"]
+
+    def test_create_custom_goal_without_sessions_key(self, client: TestClient) -> None:
+        # A custom goal that carries no ``sessions`` key skips the numeric guard
+        # and is stored verbatim; progress then falls back to the default target.
+        body = client.post(
+            "/api/v3/gamification/challenges/create",
+            json={"template_index": 0, "custom_goal": {"family": "focus"}},
+        ).json()
+        assert body["goal"] == {"family": "focus"}
+
     def test_get_existing(self, client: TestClient) -> None:
         c = client.post("/api/v3/gamification/challenges/create", json={"template_index": 0}).json()
         body = client.get(f"/api/v3/gamification/challenges/{c['challenge_id']}").json()

@@ -77,6 +77,19 @@ def _require_self(claimed: str, caller: str) -> None:
         raise HTTPException(403, "Forbidden")
 
 
+def _client_int(value: Any, label: str) -> int:
+    """Coerce a client-supplied value to int, answering 400 on a bad value.
+
+    ``progress_data`` and ``custom_goal`` are ``dict[str, Any]``, so their values
+    are not coerced by Pydantic; a non-numeric value used to reach ``int(...)``
+    unguarded and surface as a 500.
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"{label} must be an integer") from exc
+
+
 # -----------------------------------------------------------------------------
 # Enums
 # -----------------------------------------------------------------------------
@@ -797,6 +810,11 @@ def unlock_skill_node(
 def create_challenge(request: CreateChallengeRequest) -> dict[str, Any]:
     if not 0 <= request.template_index < len(_CHALLENGE_TEMPLATES):
         raise HTTPException(400, "Invalid template index")
+    if request.custom_goal is not None and "sessions" in request.custom_goal:
+        # ``custom_goal`` is ``dict[str, Any]`` (not coerced by Pydantic); reject a
+        # non-numeric ``sessions`` at the boundary so it cannot surface as a 500
+        # later when ``update_challenge_progress`` reads ``goal["sessions"]``.
+        _client_int(request.custom_goal["sessions"], "custom_goal['sessions']")
     template = _CHALLENGE_TEMPLATES[request.template_index]
     challenge_id = _new_challenge_id()
     start = _now()
@@ -873,7 +891,9 @@ def update_challenge_progress(
         participant = challenge["participants"].get(request.user_id)
         if participant is None:
             raise HTTPException(400, "User has not joined this challenge")
-        increment = int(request.progress_data.get("sessions", 0))
+        increment = _client_int(
+            request.progress_data.get("sessions", 0), "progress_data['sessions']"
+        )
         participant["progress"] += increment
         target = int(challenge["goal"].get("sessions", 1))
         if participant["progress"] >= target:
