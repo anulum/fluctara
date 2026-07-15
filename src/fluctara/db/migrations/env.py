@@ -19,8 +19,13 @@ config = context.config
 
 target_metadata = Base.metadata
 
+# Mirror the runtime resolution in fluctara.db.engine: a full URL override
+# first, then the path-only variable (consistent with the sibling
+# FLUCTARA_*_DB_PATH variables), then alembic.ini, then the dev default.
+_orm_path = os.environ.get("FLUCTARA_ORM_DB_PATH")
 db_url: str = (
     os.environ.get("FLUCTARA_DB_URL")
+    or (f"sqlite:///{_orm_path}" if _orm_path else None)
     or config.get_main_option("sqlalchemy.url")
     or "sqlite:///fluctara.db"
 )

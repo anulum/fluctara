@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
@@ -18,8 +19,29 @@ _engine = None
 _SessionLocal: sessionmaker[Session] | None = None
 
 
-def init_db(db_url: str = "sqlite:///fluctara.db") -> None:
+def _default_db_url() -> str:
+    """Resolve the ORM database URL for implicit engine initialisation.
+
+    A hardened production service cannot write next to its working directory
+    (``ProtectSystem=strict``), so the relative dev default must be
+    overridable from the environment: ``FLUCTARA_DB_URL`` carries a full
+    SQLAlchemy URL (the same override the alembic migrations honour) and
+    ``FLUCTARA_ORM_DB_PATH`` a plain file path, consistent with the sibling
+    ``FLUCTARA_*_DB_PATH`` variables.
+    """
+    url = os.environ.get("FLUCTARA_DB_URL")
+    if url:
+        return url
+    path = os.environ.get("FLUCTARA_ORM_DB_PATH")
+    if path:
+        return f"sqlite:///{path}"
+    return "sqlite:///fluctara.db"
+
+
+def init_db(db_url: str | None = None) -> None:
     global _engine, _SessionLocal
+    if db_url is None:
+        db_url = _default_db_url()
     connect_args = {}
     if db_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False

@@ -65,3 +65,49 @@ def test_memory_engine_sets_busy_timeout_and_skips_wal(restore_engine: None) -> 
         assert str(_pragma(session, "journal_mode")).lower() == "memory"
     finally:
         session.close()
+
+
+def test_init_db_resolves_full_url_from_environment(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # FLUCTARA_DB_URL carries a complete SQLAlchemy URL and wins over the
+    # path-only variable — a hardened service points the ORM store away from
+    # its read-only working directory this way.
+    target = tmp_path / "orm-url.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{target}")
+    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(tmp_path / "ignored.db"))
+    engine_mod.init_db()
+    assert engine_mod._engine is not None
+    assert engine_mod._engine.url.database == str(target)
+
+
+def test_init_db_resolves_path_from_environment(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "orm-path.db"
+    monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
+    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(target))
+    engine_mod.init_db()
+    assert engine_mod._engine is not None
+    assert engine_mod._engine.url.database == str(target)
+
+
+def test_init_db_explicit_url_beats_environment(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    explicit = tmp_path / "explicit.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'env.db'}")
+    engine_mod.init_db(f"sqlite:///{explicit}")
+    assert engine_mod._engine is not None
+    assert engine_mod._engine.url.database == str(explicit)
+
+
+def test_init_db_falls_back_to_relative_dev_default(
+    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
+    monkeypatch.delenv("FLUCTARA_ORM_DB_PATH", raising=False)
+    monkeypatch.chdir(tmp_path)  # keep the created dev file out of the repo
+    engine_mod.init_db()
+    assert engine_mod._engine is not None
+    assert engine_mod._engine.url.database == "fluctara.db"
