@@ -14,6 +14,8 @@ read without a key, a tampered/wrong-key ciphertext, and malformed payloads.
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 
 from fluctara.db import field_seal
@@ -93,10 +95,13 @@ class TestKeyUnset:
 class TestTamperAndWrongKey:
     def test_tampered_ciphertext_raises(self, with_key: str) -> None:
         sealed = field_seal.seal("data")
-        # Flip a byte in the base64 body → GCM tag mismatch.
-        body = sealed.removeprefix("phi1:")
-        flipped = ("A" if body[-2] != "A" else "B") + body[-1]
-        tampered = "phi1:" + body[:-2] + flipped
+        # Flip a bit in a RAW payload byte → GCM tag mismatch. Tampering the
+        # base64 text is not reliable: the final group's low bits are padding
+        # a lenient decoder ignores, so a last-character swap was a no-op for
+        # 4 of the 64 alphabet values (~6% flaky DID-NOT-RAISE).
+        body = bytearray(base64.urlsafe_b64decode(sealed.removeprefix("phi1:")))
+        body[len(body) // 2] ^= 0x01
+        tampered = "phi1:" + base64.urlsafe_b64encode(bytes(body)).decode("ascii")
         with pytest.raises(PHISealCorruption):
             field_seal.unseal(tampered)
 
