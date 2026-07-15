@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.config import auth_secret as _configured_auth_secret
-from fluctara.config import load_config
+from fluctara.config import is_production, load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
 from fluctara.middleware.input_validator import InputValidatorMiddleware
@@ -111,12 +111,21 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
+    # The generated document is the complete API surface of an unreleased
+    # product — every route, model shape, and feature name. Its public serving
+    # was withdrawn until launch (owner decision 2026-07-13; the Pages workflow
+    # no longer publishes it either), so production mounts no /openapi.json,
+    # /docs, or /redoc at all. Development and tests keep them.
+    expose_schema = not is_production()
     app = FastAPI(
         title="Fluctara",
         version=__version__,
         description=_API_DESCRIPTION,
         contact=_API_CONTACT,
         license_info=_API_LICENSE,
+        openapi_url="/openapi.json" if expose_schema else None,
+        docs_url="/docs" if expose_schema else None,
+        redoc_url="/redoc" if expose_schema else None,
     )
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).

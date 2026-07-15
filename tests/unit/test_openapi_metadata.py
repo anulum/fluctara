@@ -17,8 +17,11 @@ the package version.
 from __future__ import annotations
 
 import warnings
+from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from fluctara import __version__
 from fluctara.server import create_app
@@ -55,6 +58,60 @@ def test_openapi_version_tracks_package(app: FastAPI) -> None:
 def test_openapi_document_is_version_3_1(app: FastAPI) -> None:
     # The SPDX licence identifier requires the OpenAPI 3.1 document model.
     assert app.openapi()["openapi"].startswith("3.1")
+
+
+def _production_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Production mode fails closed without explicit store paths and a PHI key
+    # (config guards + field_seal.ensure_writable), so a production-mode app in
+    # a test needs the full explicit environment a real deployment carries.
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(tmp_path / "orm.db"))
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key")
+
+
+class TestSchemaWithdrawnInProduction:
+    """Production mounts no schema or interactive docs (public-surface withdrawal).
+
+    The document is the complete API surface of an unreleased product; serving
+    it anonymously leaks the full feature map. Production must not mount the
+    endpoints at all, while development and the test suite keep them.
+    """
+
+    def test_production_mounts_no_schema_or_docs(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        _production_env(monkeypatch, tmp_path)
+        app = create_app()
+        assert app.openapi_url is None
+        assert app.docs_url is None
+        assert app.redoc_url is None
+        anonymous = TestClient(app)
+        for path in ("/openapi.json", "/docs", "/redoc"):
+            assert anonymous.get(path).status_code == 404, path
+
+    def test_development_default_keeps_schema_and_docs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
+        app = create_app()
+        assert app.openapi_url == "/openapi.json"
+        anonymous = TestClient(app)
+        assert anonymous.get("/openapi.json").status_code == 200
+        assert anonymous.get("/docs").status_code == 200
+
+    @pytest.mark.parametrize("value", ["0", "false", "no", ""])
+    def test_falsy_production_values_keep_schema(
+        self, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
+        monkeypatch.setenv("FLUCTARA_PRODUCTION", value)
+        app = create_app()
+        assert app.openapi_url == "/openapi.json"
+        assert app.docs_url == "/docs"
+        assert app.redoc_url == "/redoc"
 
 
 def test_no_duplicate_operation_ids() -> None:
