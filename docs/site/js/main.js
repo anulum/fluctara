@@ -5,6 +5,24 @@
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var navHeight = 64;
 
+  /* ── Theme toggle (default dark; explicit light opt-in, persisted) ── */
+  function isLightTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'light';
+  }
+  var themeBtn = document.querySelector('.theme-toggle');
+  if (themeBtn) {
+    var syncThemeLabel = function () {
+      themeBtn.setAttribute('aria-label', isLightTheme() ? 'Switch to dark theme' : 'Switch to light theme');
+    };
+    syncThemeLabel();
+    themeBtn.addEventListener('click', function () {
+      var next = isLightTheme() ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('fluctara-theme', next); } catch (e) { /* private mode */ }
+      syncThemeLabel();
+    });
+  }
+
   /* ── Nav scroll state ── */
   var nav = document.querySelector('.nav');
   var hero = document.getElementById('hero');
@@ -123,9 +141,10 @@
       if (!animRunning) return;
       var w = canvas.offsetWidth, h = canvas.offsetHeight;
       ctx.clearRect(0, 0, w, h);
+      var waveBase = isLightTheme() ? 'rgba(2, 116, 182, ' : 'rgba(0, 212, 255, ';
       waves.forEach(function (wave) {
         ctx.beginPath();
-        ctx.strokeStyle = 'rgba(0, 212, 255, ' + wave.alpha + ')';
+        ctx.strokeStyle = waveBase + wave.alpha + ')';
         ctx.lineWidth = 1.5;
         for (var x = 0; x <= w; x += 2) {
           var y = h / 2 + Math.sin(x * wave.freq + t * wave.speed) * h * wave.amp;
@@ -220,7 +239,9 @@
       if (!animRunning) return;
       var w = demoCanvas.offsetWidth, h = demoCanvas.offsetHeight;
       dCtx.clearRect(0, 0, w, h);
-      var colors = ['rgba(0,212,255,', 'rgba(124,58,237,', 'rgba(0,180,220,', 'rgba(160,80,255,'];
+      var colors = isLightTheme()
+        ? ['rgba(2,116,182,', 'rgba(109,40,217,', 'rgba(3,105,161,', 'rgba(126,34,206,']
+        : ['rgba(0,212,255,', 'rgba(124,58,237,', 'rgba(0,180,220,', 'rgba(160,80,255,'];
       for (var i = 0; i < 4; i++) {
         var drift = basePhases[i] * (1 - coherence);
         var freq = baseFreqs[0] + (baseFreqs[i] - baseFreqs[0]) * (1 - coherence);
@@ -234,7 +255,7 @@
         dCtx.stroke();
       }
       if (coherence > 0.8) {
-        dCtx.fillStyle = 'rgba(0, 212, 255, ' + ((coherence - 0.8) * 0.15) + ')';
+        dCtx.fillStyle = (isLightTheme() ? 'rgba(2, 116, 182, ' : 'rgba(0, 212, 255, ') + ((coherence - 0.8) * 0.15) + ')';
         dCtx.fillRect(0, 0, w, h);
       }
       dT++;
