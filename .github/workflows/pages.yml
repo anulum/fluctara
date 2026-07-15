@@ -7,6 +7,13 @@ on:
     # product). This workflow now deploys only the static marketing site under
     # docs/site/, so it no longer needs a src/fluctara/** trigger or Python.
     paths: ['docs/site/**', '.github/workflows/pages.yml']
+  # Manual dispatch: while the repository is private the Actions billing block
+  # creates no push-triggered runs, so a workflow change can land on origin
+  # without ever deploying — the site then keeps serving a stale artifact
+  # (this is how openapi.json outlived its 2026-07-13 withdrawal). During a
+  # public CI window `gh workflow run pages.yml` flushes the served artifact
+  # without a dummy commit.
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
