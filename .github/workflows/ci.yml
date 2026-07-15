@@ -6,16 +6,15 @@ on:
   pull_request:
     branches: [main]
 
-# Jobs run on the self-hosted runner `ml350-fluctara` (HPE ProLiant ML350p Gen8,
-# 24 cores / 251 GiB, Ubuntu 24.04), labelled `[self-hosted, ml350]`. This keeps
-# CI running without consuming GitHub-hosted Actions minutes (the private-repo
-# billing constraint). The runner is a private-repo runner only — never expose
-# this repo publicly while self-hosted CI is active. A single runner serialises
-# jobs; add more `ml350`-labelled runners on the box to parallelise the matrix.
-# To fall back to GitHub-hosted, set every job's `runs-on` back to `ubuntu-latest`.
+# Jobs run on GitHub-hosted runners; the repository is flipped public for CI
+# windows so the minutes are free (the private-repo billing constraint). The
+# alternative is the self-hosted runner `ml350-fluctara` (HPE ProLiant ML350p
+# Gen8, 24 cores / 251 GiB) — set every job's `runs-on` to
+# `[self-hosted, ml350]` and re-register the runner; never expose the repo
+# publicly while a self-hosted runner is registered.
 jobs:
   python:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
@@ -41,7 +40,7 @@ jobs:
         timeout-minutes: 70
 
   mypy:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -53,7 +52,7 @@ jobs:
         run: mypy src/fluctara/ --ignore-missing-imports
 
   security-python:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -72,7 +71,7 @@ jobs:
         run: bandit -r src --severity-level medium
 
   rust:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: fluctara-rs
@@ -87,7 +86,7 @@ jobs:
       - run: cargo test --all
 
   python-with-rust:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -119,7 +118,7 @@ jobs:
         timeout-minutes: 45
 
   security-rust:
-    runs-on: [self-hosted, ml350]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - run: cargo install cargo-audit
