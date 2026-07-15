@@ -54,6 +54,36 @@ class TestBrainFlowAdapter:
         finally:
             brainflow_adapter.HAS_BRAINFLOW = original
 
+    def test_connect_degrades_import_crash_inside_boardshim(self):
+        # brainflow lazily imports pkg_resources inside BoardShim.__init__ and
+        # setuptools >= 81 no longer ships it — an importable brainflow can
+        # still blow up at construction. The adapter must keep its contract
+        # (RuntimeError), not leak the ModuleNotFoundError.
+        from fluctara.devices.neuro import brainflow_adapter
+
+        mock_board_cls = MagicMock(
+            side_effect=ModuleNotFoundError("No module named 'pkg_resources'")
+        )
+        original_has = brainflow_adapter.HAS_BRAINFLOW
+        original_params = getattr(brainflow_adapter, "BrainFlowInputParams", None)
+        original_board = getattr(brainflow_adapter, "BoardShim", None)
+        try:
+            brainflow_adapter.HAS_BRAINFLOW = True
+            brainflow_adapter.BrainFlowInputParams = MagicMock()
+            brainflow_adapter.BoardShim = mock_board_cls
+
+            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+            with pytest.raises(RuntimeError, match="brainflow unusable"):
+                adapter.connect()
+            assert adapter.is_connected is False
+            assert adapter._board is None
+        finally:
+            brainflow_adapter.HAS_BRAINFLOW = original_has
+            if original_params is not None:
+                brainflow_adapter.BrainFlowInputParams = original_params
+            if original_board is not None:
+                brainflow_adapter.BoardShim = original_board
+
     def test_initial_properties(self):
         from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 

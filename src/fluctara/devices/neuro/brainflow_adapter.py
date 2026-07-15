@@ -58,7 +58,14 @@ class BrainFlowAdapter:
         if mac_address:
             self._params.mac_address = mac_address
 
-        self._board = BoardShim(self._info.board_id, self._params)
+        try:
+            self._board = BoardShim(self._info.board_id, self._params)
+        except ImportError as exc:
+            # brainflow lazily imports pkg_resources inside BoardShim.__init__
+            # and setuptools >= 81 no longer ships it, so an importable
+            # brainflow can still be unusable — degrade to the same contract
+            # as "not installed" instead of leaking the import crash.
+            raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
         self._board.prepare_session()
         self._connected = True
 
