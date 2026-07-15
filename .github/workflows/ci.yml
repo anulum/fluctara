@@ -3,6 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
+    # Site-only pushes skip the full matrix (~1h20m) — docs/site/** carries no
+    # tested code and Deploy Site validates it. This keeps public CI windows for
+    # marketing-site updates at Deploy-Site length (~30 s) instead of a full run.
+    # A push mixing site and code changes still runs everything.
+    paths-ignore: ['docs/site/**']
   pull_request:
     branches: [main]
 
