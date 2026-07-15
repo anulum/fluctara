@@ -60,13 +60,17 @@ class BrainFlowAdapter:
 
         try:
             self._board = BoardShim(self._info.board_id, self._params)
+            self._board.prepare_session()
         except ImportError as exc:
-            # brainflow lazily imports pkg_resources inside BoardShim.__init__
-            # and setuptools >= 81 no longer ships it, so an importable
-            # brainflow can still be unusable — degrade to the same contract
-            # as "not installed" instead of leaking the import crash.
+            # brainflow lazily imports pkg_resources in its DLL-loader
+            # singletons (BoardControllerDLL.__init__, reached from
+            # prepare_session, and BoardShim.__init__) and setuptools >= 81
+            # no longer ships it, so an importable brainflow can still be
+            # unusable — degrade to the same contract as "not installed"
+            # instead of leaking the import crash. BrainFlowError from a real
+            # device failure keeps propagating.
+            self._board = None
             raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
-        self._board.prepare_session()
         self._connected = True
 
     def disconnect(self) -> None:

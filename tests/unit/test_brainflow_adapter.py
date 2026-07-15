@@ -54,16 +54,22 @@ class TestBrainFlowAdapter:
         finally:
             brainflow_adapter.HAS_BRAINFLOW = original
 
-    def test_connect_degrades_import_crash_inside_boardshim(self):
-        # brainflow lazily imports pkg_resources inside BoardShim.__init__ and
-        # setuptools >= 81 no longer ships it — an importable brainflow can
-        # still blow up at construction. The adapter must keep its contract
-        # (RuntimeError), not leak the ModuleNotFoundError.
+    @pytest.mark.parametrize("crash_site", ["construction", "prepare_session"])
+    def test_connect_degrades_import_crash_inside_brainflow(self, crash_site):
+        # brainflow lazily imports pkg_resources in its DLL-loader singletons
+        # (BoardShim.__init__ AND BoardControllerDLL.__init__ reached from
+        # prepare_session) and setuptools >= 81 no longer ships it — an
+        # importable brainflow can still blow up at either site. The adapter
+        # must keep its contract (RuntimeError), not leak ModuleNotFoundError.
         from fluctara.devices.neuro import brainflow_adapter
 
-        mock_board_cls = MagicMock(
-            side_effect=ModuleNotFoundError("No module named 'pkg_resources'")
-        )
+        crash = ModuleNotFoundError("No module named 'pkg_resources'")
+        if crash_site == "construction":
+            mock_board_cls = MagicMock(side_effect=crash)
+        else:
+            mock_board_instance = MagicMock()
+            mock_board_instance.prepare_session.side_effect = crash
+            mock_board_cls = MagicMock(return_value=mock_board_instance)
         original_has = brainflow_adapter.HAS_BRAINFLOW
         original_params = getattr(brainflow_adapter, "BrainFlowInputParams", None)
         original_board = getattr(brainflow_adapter, "BoardShim", None)
