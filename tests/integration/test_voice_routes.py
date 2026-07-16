@@ -19,27 +19,55 @@ by the global auth middleware even though the handlers hold no per-user state.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.voice as voice_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/voice"
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('voice-user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory voice engine so command history does not leak.
-    voice_module._inmem = None
+def _reset_engine() -> Iterator[None]:
+    """Each test starts from an empty voice command history (isolated StaticPool database)."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 class TestCommandProcessing:

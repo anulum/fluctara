@@ -18,6 +18,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
 try:
     from fluctara_engine import py_voice_match as _rust_match
 
@@ -295,9 +299,24 @@ def _strip_wake_word(text: str) -> str:
     return text.strip()
 
 
-class VoiceCommandParser:
-    def __init__(self) -> None:
-        self._history: list[VoiceCommand] = []
+_HISTORY_KEY = "global"
+
+
+class VoiceCommandParser(PersistentEngineMixin):
+    """Voice command parser with a persistent, process-wide command history.
+
+    Pattern matching, wake-word detection and the intent/category catalogues are
+    stateless. The command history is a single shared log — the surface carries
+    no per-user account (see :mod:`fluctara.api.v1.voice`) — persisted as one
+    ``history`` entity (engine ``"voice"``) through
+    :class:`~fluctara.db.persistent.PersistentEngineMixin`, so it survives a
+    restart; the ``db=None`` fallback keeps it in memory for tests and CLI use.
+    """
+
+    _engine_name = "voice"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     def process(self, raw_text: str) -> VoiceCommand:
         stripped = _strip_wake_word(raw_text)
@@ -312,7 +331,12 @@ class VoiceCommandParser:
             confidence=confidence,
             timestamp=datetime.now(UTC).isoformat(),
         )
-        self._history.append(cmd)
+
+        def _append(data: dict[str, Any]) -> dict[str, Any]:
+            data["commands"].append(asdict(cmd))
+            return data
+
+        self._mutate("history", _HISTORY_KEY, _append, create_default=lambda: {"commands": []})
         return cmd
 
     def _match(self, text: str) -> tuple[str, str, dict[str, Any], str, float]:
@@ -352,12 +376,18 @@ class VoiceCommandParser:
         return any(lower.startswith(ww) for ww in WAKE_WORDS)
 
     def get_history(self, limit: int = 50) -> list[dict[str, Any]]:
-        return [asdict(c) for c in self._history[-limit:]]
+        data = self._load("history", _HISTORY_KEY)
+        commands: list[dict[str, Any]] = data["commands"] if data else []
+        return commands[-limit:]
 
     def clear_history(self) -> int:
-        n = len(self._history)
-        self._history.clear()
-        return n
+        # Atomic read-count-then-reset under the per-key lock so a concurrent
+        # ``process`` append cannot slip a command between the count and the wipe.
+        with self._key_lock("history", _HISTORY_KEY):
+            existing = self._authoritative_load("history", _HISTORY_KEY)
+            n = len(existing["commands"]) if existing else 0
+            self._store("history", _HISTORY_KEY, {"commands": []})
+            return n
 
     def list_intents(self) -> list[dict[str, Any]]:
         seen: dict[str, dict[str, Any]] = {}
