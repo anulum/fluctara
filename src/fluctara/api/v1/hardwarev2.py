@@ -9,25 +9,27 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.hardwarev2.wearables import WearableIntegrationSuite
 
 router = APIRouter(prefix="/api/v1/hardwarev2", tags=["hardwarev2"])
 
 
-_inmem: WearableIntegrationSuite | None = None
+def _suite(db: Session = Depends(get_db)) -> WearableIntegrationSuite:
+    """Request-scoped suite persisting through the request's database session.
 
-
-def _get_inmem() -> WearableIntegrationSuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = WearableIntegrationSuite()
-    return _inmem
+    Shared by the v3 standalone-compat router, so both surfaces read and write
+    the same wearable connection and session store.
+    """
+    return WearableIntegrationSuite(db=db)
 
 
 class ConnectRequest(BaseModel):
@@ -46,8 +48,8 @@ class StandaloneSessionRequest(BaseModel):
 
 
 @router.get("/providers")
-def list_providers() -> Any:
-    return {"providers": _get_inmem().list_providers()}
+def list_providers(suite: WearableIntegrationSuite = Depends(_suite)) -> Any:
+    return {"providers": suite.list_providers()}
 
 
 @router.post("/providers/{provider}/connect")
@@ -55,41 +57,54 @@ def connect(
     provider: str,
     req: ConnectRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
 ) -> Any:
     try:
-        conn = _get_inmem().connect(provider, user_id, req.access_token, req.refresh_token)
+        conn = suite.connect(provider, user_id, req.access_token, req.refresh_token)
     except ValueError as e:
         raise HTTPException(404, str(e)) from None
-    from dataclasses import asdict
-
     return asdict(conn)
 
 
 @router.post("/providers/{provider}/disconnect")
-def disconnect(provider: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    ok = _get_inmem().disconnect(provider, user_id)
+def disconnect(
+    provider: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
+) -> Any:
+    ok = suite.disconnect(provider, user_id)
     if not ok:
         raise HTTPException(404, "Connection not found")
     return {"disconnected": True, "provider": provider}
 
 
 @router.get("/status/{provider}")
-def get_status(provider: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_inmem().get_status(provider, user_id)
+def get_status(
+    provider: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
+) -> Any:
+    return suite.get_status(provider, user_id)
 
 
 @router.get("/oura/readiness")
-def oura_readiness(user_id: str = Depends(get_current_user_id)) -> Any:
+def oura_readiness(
+    user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
+) -> Any:
     try:
-        return _get_inmem().get_oura_readiness(user_id)
+        return suite.get_oura_readiness(user_id)
     except PermissionError as e:
         raise HTTPException(403, str(e)) from None
 
 
 @router.get("/whoop/recovery")
-def whoop_recovery(user_id: str = Depends(get_current_user_id)) -> Any:
+def whoop_recovery(
+    user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
+) -> Any:
     try:
-        return _get_inmem().get_whoop_recovery(user_id)
+        return suite.get_whoop_recovery(user_id)
     except PermissionError as e:
         raise HTTPException(403, str(e)) from None
 
@@ -98,9 +113,10 @@ def whoop_recovery(user_id: str = Depends(get_current_user_id)) -> Any:
 def configure_complication(
     req: ComplicationRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().configure_complication(user_id, req.complication_type, req.data_source)
+        return suite.configure_complication(user_id, req.complication_type, req.data_source)
     except PermissionError as e:
         raise HTTPException(403, str(e)) from None
     except ValueError as e:
@@ -111,13 +127,18 @@ def configure_complication(
 def start_standalone_session(
     req: StandaloneSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
 ) -> Any:
-    return _get_inmem().start_standalone_session(user_id, req.device_type, req.config)
+    return suite.start_standalone_session(user_id, req.device_type, req.config)
 
 
 @router.get("/standalone-session/{session_id}")
-def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    session = _get_inmem().get_session(session_id, user_id=user_id)
+def get_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: WearableIntegrationSuite = Depends(_suite),
+) -> Any:
+    session = suite.get_session(session_id, user_id=user_id)
     if session is None:
         raise HTTPException(404, "Session not found")
     return session

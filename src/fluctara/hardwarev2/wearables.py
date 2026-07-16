@@ -15,6 +15,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
 
 @dataclass
 class DeviceProvider:
@@ -78,12 +82,26 @@ _PROVIDERS: dict[str, DeviceProvider] = {
 }
 
 
-class WearableIntegrationSuite:
-    """In-memory wearable integrations: provider connections, readiness/recovery, sessions."""
+class WearableIntegrationSuite(PersistentEngineMixin):
+    """Wearable integrations: provider connections, readiness/recovery, sessions.
 
-    def __init__(self) -> None:
-        self._connections: dict[str, DeviceConnection] = {}
-        self._sessions: dict[str, dict[str, Any]] = {}
+    Connections and standalone sessions persist in the ORM ``GenericStore``
+    (engine ``"hardwarev2"``) so a pairing survives a restart; without a
+    database session the mixin falls back to an in-memory store. A connection
+    is one entity per ``user:provider`` key — the key itself scopes the row to
+    its owner, and the payload never holds the raw OAuth token, only the mask.
+    The provider catalogue and the derived readiness/recovery metrics are
+    computed, not stored.
+    """
+
+    _engine_name = "hardwarev2"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
+
+    @staticmethod
+    def _connection_key(provider: str, user_id: str) -> str:
+        return f"{user_id}:{provider}"
 
     def list_providers(self) -> list[dict[str, Any]]:
         return [asdict(p) for p in _PROVIDERS.values()]
@@ -97,7 +115,6 @@ class WearableIntegrationSuite:
     ) -> DeviceConnection:
         if provider not in _PROVIDERS:
             raise ValueError(f"Unknown provider: {provider}")
-        key = f"{user_id}:{provider}"
         masked = access_token[:4] + "****" + access_token[-4:] if len(access_token) > 8 else "****"
         conn = DeviceConnection(
             connection_id=uuid.uuid4().hex[:16],
@@ -106,22 +123,24 @@ class WearableIntegrationSuite:
             access_token_masked=masked,
             connected_at=datetime.now(UTC).isoformat(),
         )
-        self._connections[key] = conn
+        self._store(
+            "connection", self._connection_key(provider, user_id), asdict(conn), user_id=user_id
+        )
         return conn
 
     def disconnect(self, provider: str, user_id: str) -> bool:
-        key = f"{user_id}:{provider}"
-        if key not in self._connections:
-            return False
-        self._connections[key].status = "disconnected"
-        return True
+        def _mark(data: dict[str, Any]) -> dict[str, Any]:
+            data["status"] = "disconnected"
+            return data
+
+        updated = self._mutate("connection", self._connection_key(provider, user_id), _mark)
+        return updated is not None
 
     def get_status(self, provider: str, user_id: str) -> dict[str, Any]:
-        key = f"{user_id}:{provider}"
-        conn = self._connections.get(key)
+        conn = self._load("connection", self._connection_key(provider, user_id))
         if conn is None:
             return {"provider": provider, "user_id": user_id, "status": "not_connected"}
-        return asdict(conn)
+        return conn
 
     def get_oura_readiness(self, user_id: str) -> dict[str, Any]:
         self._require_connection("oura", user_id)
@@ -192,17 +211,17 @@ class WearableIntegrationSuite:
             "status": "active",
             "sampling_hz": config.get("sampling_hz", 4),
         }
-        self._sessions[session_id] = session
+        self._store("session", session_id, session, user_id=user_id)
         return session
 
     def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any] | None:
-        session = self._sessions.get(session_id)
-        if session is None or (user_id is not None and session.get("user_id") != user_id):
-            return None
-        return session
+        if user_id is not None:
+            # Owner-scoped read on the store's owner column: a foreign caller
+            # gets the same None a missing id yields (no existence oracle).
+            return self._load_owned("session", session_id, user_id)
+        return self._load("session", session_id)
 
     def _require_connection(self, provider: str, user_id: str) -> None:
-        key = f"{user_id}:{provider}"
-        conn = self._connections.get(key)
-        if conn is None or conn.status != "connected":
+        conn = self._load("connection", self._connection_key(provider, user_id))
+        if conn is None or conn["status"] != "connected":
             raise PermissionError(f"{provider} not connected for user {user_id}")
