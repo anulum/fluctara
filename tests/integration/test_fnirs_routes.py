@@ -13,39 +13,29 @@ lives in ``tests/integration/test_fnirs_authz.py``, which also pins the shared
 hemodynamics/activation calculators, ``fusion/analyze``, ``mapping/activation``
 (POST) and the protocols/regions/info/device-supported catalogues. This file pins
 the *residual* stateless surface that file leaves uncovered (no mocks; the
-analysis/mapping routes run the real ``FNIRSSuite`` analyzer/mapper on the
-in-memory singleton, reset per test): the signal-quality and laterality
-calculators (POST + the frontend GET aliases), the activation/hemodynamics GET
-aliases, ``fusion/validate``, the wavelengths/status catalogues, the plural
+analysis/mapping routes run the real ``FNIRSSuite`` analyzer/mapper, which hold
+no per-user state): the signal-quality and laterality calculators (POST + the
+frontend GET aliases), the activation/hemodynamics GET aliases,
+``fusion/validate``, the wavelengths/status catalogues, the plural
 ``devices/supported`` alias, ``protocols/{id}`` (+ 404), the heatmap builder
 (POST + GET alias), and the auth contract (non-exempt prefix -> 401 anonymous).
 
-The dead ORM ``_engine`` factory was removed from ``api/v1/fnirs.py`` in the same
-unit (no route depended on it — every route uses the in-memory ``_get_inmem()``;
-logged as a finding, mirroring protocolgen/hub/globalexp).
+Devices, sessions and trainings are ORM-backed (engine ``"fnirs"``); their
+owner-confined lifecycle and restart survival are pinned in
+``test_fnirs_authz.py`` and ``test_fnirs_persistence.py``. The stateless
+routes here serve a single database-less suite, so no per-test reset is needed.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
-import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.fnirs as fnirs_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/fnirs"
 
 _app = create_app()
-
-
-@pytest.fixture(autouse=True)
-def _reset_engine() -> Iterator[None]:
-    fnirs_module._inmem = None
-    yield
-    fnirs_module._inmem = None
 
 
 def _as(user_id: str = "fn-user") -> TestClient:

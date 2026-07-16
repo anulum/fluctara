@@ -5,7 +5,22 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — FNIRS Suite
-"""fNIRS deep integration suite — hemodynamics, neurofeedback, multimodal fusion."""
+"""fNIRS deep integration suite — hemodynamics, neurofeedback, multimodal fusion.
+
+Per-user state — connected devices, recording sessions and neurofeedback
+trainings — is persistent: :class:`FNIRSSuite` and :class:`NeurofeedbackTrainer`
+compose :class:`~fluctara.db.persistent.PersistentEngineMixin` (engine
+``"fnirs"``, entity types ``device``/``session``/``training``), so records live
+in the ``GenericStore`` table and survive a process restart. With ``db=None``
+the mixin's in-memory fallback applies (tests/CLI). Owner confinement is
+enforced on the ``GenericStore.user_id`` column and mirrored in the payload,
+so a foreign owner is indistinguishable from a missing record. Neurofeedback
+feedback submissions are user-paced events (not a per-sample sensor stream),
+so an atomic ``_mutate`` per submission is the right granularity. The
+analysis calculators (``HemodynamicAnalyzer``), the brain mapper and the
+multimodal fusion helper are stateless/reference-only and hold no per-user
+data.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +31,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 
 class FNIRSDevice(StrEnum):
@@ -318,11 +337,20 @@ class HemodynamicAnalyzer:
         }
 
 
-class NeurofeedbackTrainer:
-    """Runs neurofeedback trainings: baseline, z-score feedback, scoring."""
+class NeurofeedbackTrainer(PersistentEngineMixin):
+    """Runs neurofeedback trainings: baseline, z-score feedback, scoring.
 
-    def __init__(self) -> None:
-        self._trainings: dict[str, dict[str, Any]] = {}
+    Trainings persist as ``training`` entities in the shared ``"fnirs"``
+    engine namespace. Feedback submissions run through the mixin's atomic
+    ``_mutate``, so two concurrent submissions on one training cannot lose a
+    sample or an increment. Owner confinement folds a foreign or missing
+    training into the same ``KeyError`` the route maps to a 404.
+    """
+
+    _engine_name = "fnirs"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     def start_training(
         self, session_id: str, protocol: str, user_id: str, difficulty: int = 3
@@ -346,53 +374,61 @@ class NeurofeedbackTrainer:
             "started_at": datetime.now(UTC).isoformat(),
             "samples": [],
         }
-        self._trainings[training_id] = training
+        self._store("training", training_id, training, user_id=user_id)
         return {k: v for k, v in training.items() if k != "samples"}
 
     def process_feedback(
         self, training_id: str, values: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any]:
-        t = self._trainings.get(training_id)
-        if t is None or (user_id is not None and t["user_id"] != user_id):
+        response: dict[str, Any] = {}
+
+        def _apply(t: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id is not None and t["user_id"] != user_id:
+                return None
+            measure = t["target_measure"]
+            current = values.get(measure, 0.0)
+            t["current"] = current
+            t["samples"].append(current)
+
+            if len(t["samples"]) == 5:
+                t["baseline"] = statistics.mean(t["samples"])
+
+            if t["baseline"] != 0.0:
+                delta = current - t["baseline"]
+                z = delta / (abs(t["baseline"]) * 0.1 + 1e-9)
+                success = z > t["threshold_sd"]
+                t["score"] = max(0.0, min(100.0, t["score"] + (5.0 if success else -1.0)))
+            else:
+                z = 0.0
+                success = False
+
+            response.update(
+                {
+                    "training_id": training_id,
+                    "current": current,
+                    "z_score": round(z, 3),
+                    "success": success,
+                    "score": t["score"],
+                    "visual": {
+                        "color": "#00ff88" if success else "#ff4444",
+                        "size": 1.0 + max(0.0, z) * 0.2,
+                        "opacity": 0.8,
+                    },
+                    "audio": {
+                        "frequency": 440 + (z * 20) if success else 220.0,
+                        "volume": 0.7 if success else 0.3,
+                    },
+                }
+            )
+            return t
+
+        updated = self._mutate("training", training_id, _apply, user_id=user_id)
+        if updated is None:
             raise KeyError(training_id)
-        measure = t["target_measure"]
-        current = values.get(measure, 0.0)
-        t["current"] = current
-        t["samples"].append(current)
-
-        if len(t["samples"]) == 5:
-            t["baseline"] = statistics.mean(t["samples"])
-
-        if t["baseline"] != 0.0:
-            delta = current - t["baseline"]
-            z = delta / (abs(t["baseline"]) * 0.1 + 1e-9)
-            success = z > t["threshold_sd"]
-            t["score"] = max(0.0, min(100.0, t["score"] + (5.0 if success else -1.0)))
-        else:
-            z = 0.0
-            success = False
-
-        visual = {
-            "color": "#00ff88" if success else "#ff4444",
-            "size": 1.0 + max(0.0, z) * 0.2,
-            "opacity": 0.8,
-        }
-        audio = {
-            "frequency": 440 + (z * 20) if success else 220.0,
-            "volume": 0.7 if success else 0.3,
-        }
-        return {
-            "training_id": training_id,
-            "current": current,
-            "z_score": round(z, 3),
-            "success": success,
-            "score": t["score"],
-            "visual": visual,
-            "audio": audio,
-        }
+        return response
 
     def end_training(self, training_id: str, user_id: str | None = None) -> dict[str, Any]:
-        t = self._trainings.get(training_id)
+        t = self._load("training", training_id)
         if t is None or (user_id is not None and t["user_id"] != user_id):
             raise KeyError(training_id)
         samples = t["samples"]
@@ -454,20 +490,29 @@ class BrainMapper:
         return {"grid": grid, "resolution": resolution, "min": -1.0, "max": 1.0}
 
 
-class FNIRSSuite:
-    """Facade over fNIRS devices, sessions, hemodynamics, neurofeedback and brain mapping."""
+class FNIRSSuite(PersistentEngineMixin):
+    """Facade over fNIRS devices, sessions, hemodynamics, neurofeedback and brain mapping.
 
-    def __init__(self) -> None:
-        self._sessions: dict[str, FNIRSSession] = {}
-        self._connected_devices: dict[str, dict[str, Any]] = {}
+    Devices and sessions persist as ``device``/``session`` entities in the
+    ``"fnirs"`` engine namespace; the neurofeedback trainer shares the same
+    database session. Owner confinement is enforced on the store's
+    ``user_id`` column (and mirrored in the payload), so listings and by-id
+    reads are scoped to the caller and a foreign record is indistinguishable
+    from a missing one.
+    """
+
+    _engine_name = "fnirs"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
         self._analyzer = HemodynamicAnalyzer()
-        self._neurofeedback = NeurofeedbackTrainer()
+        self._neurofeedback = NeurofeedbackTrainer(db)
         self._mapper = BrainMapper()
 
     def connect_device(self, device: str, user_id: str, port: str | None = None) -> dict[str, Any]:
         cfg = _DEVICE_CONFIGS.get(device, _DEVICE_CONFIGS[FNIRSDevice.GENERIC])
         device_id = uuid.uuid4().hex[:12]
-        self._connected_devices[device_id] = {
+        info = {
             "id": device_id,
             "device": device,
             "user_id": user_id,
@@ -475,13 +520,14 @@ class FNIRSSuite:
             "config": cfg,
             "connected_at": datetime.now(UTC).isoformat(),
         }
-        return self._connected_devices[device_id]
+        self._store("device", device_id, info, user_id=user_id)
+        return info
 
     def disconnect_device(self, device_id: str, user_id: str | None = None) -> dict[str, Any]:
-        info = self._connected_devices.get(device_id)
+        info = self._load("device", device_id)
         if info is None or (user_id is not None and info["user_id"] != user_id):
             raise KeyError(device_id)
-        self._connected_devices.pop(device_id)
+        self._delete("device", device_id)
         return {"disconnected": True, "device_id": device_id, "device": info["device"]}
 
     def start_session(
@@ -510,43 +556,34 @@ class FNIRSSuite:
             started_at=datetime.now(UTC).isoformat(),
             ended_at=None,
         )
-        self._sessions[session.id] = session
         result = asdict(session)
         result.pop("_samples", None)
+        self._store("session", session.id, result, user_id=user_id)
         return result
 
     def stop_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
+        def _end(s: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id is not None and s["user_id"] != user_id:
+                return None
+            s["ended_at"] = datetime.now(UTC).isoformat()
+            return s
+
+        updated = self._mutate("session", session_id, _end, user_id=user_id)
+        if updated is None:
             raise KeyError(session_id)
-        s.ended_at = datetime.now(UTC).isoformat()
-        result = asdict(s)
-        result.pop("_samples", None)
-        return result
+        return updated
 
     def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any]:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
+        s = self._load("session", session_id)
+        if s is None or (user_id is not None and s["user_id"] != user_id):
             raise KeyError(session_id)
-        result = asdict(s)
-        result.pop("_samples", None)
-        return result
+        return s
 
     def list_devices(self, user_id: str | None = None) -> list[dict[str, Any]]:
-        devices = list(self._connected_devices.values())
-        if user_id is not None:
-            return [d for d in devices if d["user_id"] == user_id]
-        return devices
+        return self._list_entities("device", user_id=user_id)
 
     def list_sessions(self, user_id: str | None = None) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
-        for s in self._sessions.values():
-            if user_id is not None and s.user_id != user_id:
-                continue
-            result = asdict(s)
-            result.pop("_samples", None)
-            out.append(result)
-        return out
+        return self._list_entities("session", user_id=user_id)
 
     def list_protocols(self) -> list[dict[str, Any]]:
         return [

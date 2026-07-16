@@ -19,8 +19,15 @@ missing one (constant 404, no existence oracle).
 The analysis calculators (hemodynamics, signal quality, activation, laterality),
 the multimodal fusion and brain-mapping helpers, and the static catalogues
 (supported devices, protocols, brain regions, wavelengths, service status) are
-stateless or reference-only and hold no per-user data, so they are intentionally
-shared across callers.
+stateless or reference-only and hold no per-user data, so they are served from
+a single database-less suite shared across callers.
+
+Persistence
+-----------
+Devices, sessions and trainings are ORM-backed (``GenericStore``, engine
+``"fnirs"``): every stateful route resolves a request-scoped ``FNIRSSuite``
+behind ``Depends(get_db)``, so per-user records survive restarts. The former
+module-global in-memory suite is gone.
 """
 
 from __future__ import annotations
@@ -29,8 +36,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.fnirs.suite import (
     _DEVICE_CONFIGS,
     _PROTOCOL_CONFIGS,
@@ -43,14 +52,15 @@ from fluctara.fnirs.suite import (
 router = APIRouter(prefix="/api/v1/fnirs", tags=["fnirs"])
 
 
-_inmem: FNIRSSuite | None = None
+# Stateless calculators, mapper, fusion and catalogues hold no per-user data;
+# a single database-less suite serves them (and the GET ``*_for_frontend``
+# aliases that call their POST handlers directly, which must stay Depends-free).
+_STATELESS = FNIRSSuite()
 
 
-def _get_inmem() -> FNIRSSuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = FNIRSSuite()
-    return _inmem
+def _suite(db: Session = Depends(get_db)) -> FNIRSSuite:
+    """Request-scoped ORM-backed suite for the stateful device/session/training routes."""
+    return FNIRSSuite(db=db)
 
 
 class ConnectDeviceRequest(BaseModel):
@@ -118,17 +128,19 @@ class HeatmapRequest(BaseModel):
 def connect_device(
     req: ConnectDeviceRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
-    return _get_inmem().connect_device(req.device, user_id, req.port)
+    return suite.connect_device(req.device, user_id, req.port)
 
 
 @router.delete("/device/{device_id}/disconnect")
 def disconnect_device(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().disconnect_device(device_id, user_id=user_id)
+        return suite.disconnect_device(device_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Device not found") from None
 
@@ -137,10 +149,11 @@ def disconnect_device(
 def disconnect_device_post(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     """Standalone-compatible POST alias for disconnect."""
     try:
-        return _get_inmem().disconnect_device(device_id, user_id=user_id)
+        return suite.disconnect_device(device_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Device not found") from None
 
@@ -149,22 +162,29 @@ def disconnect_device_post(
 def device_status(
     device_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
-    devices = {d["id"]: d for d in _get_inmem().list_devices(user_id=user_id)}
+    devices = {d["id"]: d for d in suite.list_devices(user_id=user_id)}
     if device_id not in devices:
         raise HTTPException(404, "Device not found")
     return devices[device_id]
 
 
 @router.get("/device/list")
-def list_connected_devices(user_id: str = Depends(get_current_user_id)) -> Any:
-    return {"devices": _get_inmem().list_devices(user_id=user_id)}
+def list_connected_devices(
+    user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
+) -> Any:
+    return {"devices": suite.list_devices(user_id=user_id)}
 
 
 @router.get("/devices")
-def list_connected_devices_alias(user_id: str = Depends(get_current_user_id)) -> Any:
+def list_connected_devices_alias(
+    user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
+) -> Any:
     """Standalone-compatible plural alias for /device/list."""
-    return {"devices": _get_inmem().list_devices(user_id=user_id)}
+    return {"devices": suite.list_devices(user_id=user_id)}
 
 
 @router.get("/device/supported")
@@ -217,20 +237,27 @@ def fnirs_status() -> Any:
 def start_session(
     req: StartSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
-    return _get_inmem().start_session(user_id, req.device, req.protocol)
+    return suite.start_session(user_id, req.device, req.protocol)
 
 
 @router.get("/session/active")
-def list_active_sessions(user_id: str = Depends(get_current_user_id)) -> Any:
-    active = [s for s in _get_inmem().list_sessions(user_id=user_id) if not s.get("ended_at")]
+def list_active_sessions(
+    user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
+) -> Any:
+    active = [s for s in suite.list_sessions(user_id=user_id) if not s.get("ended_at")]
     return {"sessions": active}
 
 
 @router.get("/sessions/active")
-def list_active_sessions_alias(user_id: str = Depends(get_current_user_id)) -> Any:
+def list_active_sessions_alias(
+    user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
+) -> Any:
     """Standalone-compatible plural alias for /session/active."""
-    active = [s for s in _get_inmem().list_sessions(user_id=user_id) if not s.get("ended_at")]
+    active = [s for s in suite.list_sessions(user_id=user_id) if not s.get("ended_at")]
     return {"sessions": active}
 
 
@@ -238,9 +265,10 @@ def list_active_sessions_alias(user_id: str = Depends(get_current_user_id)) -> A
 def stop_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().stop_session(session_id, user_id=user_id)
+        return suite.stop_session(session_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
@@ -249,9 +277,10 @@ def stop_session(
 def get_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().get_session(session_id, user_id=user_id)
+        return suite.get_session(session_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
@@ -261,7 +290,7 @@ def get_session(
 
 @router.post("/analyze/hemodynamics")
 def analyze_hemodynamics(req: HemodynamicsRequest) -> Any:
-    return _get_inmem().analyzer.calculate_hemodynamics(
+    return _STATELESS.analyzer.calculate_hemodynamics(
         req.raw_intensities, req.baseline_intensities, req.wavelengths, req.separation_mm
     )
 
@@ -279,7 +308,7 @@ def analyze_hemodynamics_for_frontend() -> Any:
 
 @router.post("/analyze/signal-quality")
 def analyze_signal_quality(req: SignalQualityRequest) -> Any:
-    quality = _get_inmem().analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
+    quality = _STATELESS.analyzer.assess_signal_quality(req.raw_data, req.sampling_rate)
     return {"quality": quality}
 
 
@@ -290,7 +319,7 @@ def analyze_signal_quality_for_frontend() -> Any:
 
 @router.post("/analyze/activation")
 def analyze_activation(req: ActivationRequest) -> Any:
-    return _get_inmem().analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
+    return _STATELESS.analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
 
 
 @router.get("/analyze/activation")
@@ -300,7 +329,7 @@ def analyze_activation_for_frontend() -> Any:
 
 @router.post("/analyze/laterality")
 def analyze_laterality(req: LateralityRequest) -> Any:
-    return _get_inmem().analyzer.calculate_laterality_index(req.left, req.right)
+    return _STATELESS.analyzer.calculate_laterality_index(req.left, req.right)
 
 
 @router.get("/analyze/laterality")
@@ -315,10 +344,9 @@ def analyze_laterality_for_frontend() -> Any:
 def start_training(
     req: StartTrainingRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
-    return _get_inmem().neurofeedback.start_training(
-        req.session_id, req.protocol, user_id, req.difficulty
-    )
+    return suite.neurofeedback.start_training(req.session_id, req.protocol, user_id, req.difficulty)
 
 
 @router.post("/training/{training_id}/feedback")
@@ -326,9 +354,10 @@ def process_feedback(
     training_id: str,
     req: FeedbackRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().neurofeedback.process_feedback(training_id, req.values, user_id=user_id)
+        return suite.neurofeedback.process_feedback(training_id, req.values, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Training not found") from None
 
@@ -337,9 +366,10 @@ def process_feedback(
 def end_training(
     training_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().neurofeedback.end_training(training_id, user_id=user_id)
+        return suite.neurofeedback.end_training(training_id, user_id=user_id)
     except KeyError:
         raise HTTPException(404, "Training not found") from None
 
@@ -349,7 +379,7 @@ def end_training(
 
 @router.get("/protocols")
 def list_protocols() -> Any:
-    return {"protocols": _get_inmem().list_protocols()}
+    return {"protocols": _STATELESS.list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
@@ -365,7 +395,7 @@ def get_protocol(protocol_id: str) -> Any:
 
 @router.post("/fusion/analyze")
 def fuse_modalities(req: FusionRequest) -> Any:
-    return _get_inmem().fuse_modalities(req.fnirs, req.eeg, req.hrv)
+    return _STATELESS.fuse_modalities(req.fnirs, req.eeg, req.hrv)
 
 
 @router.post("/fusion/validate")
@@ -389,7 +419,7 @@ def validate_fusion(req: FusionRequest) -> Any:
 
 @router.post("/mapping/activation")
 def create_activation_map(req: ActivationMapRequest) -> Any:
-    return _get_inmem().mapper.create_activation_map(req.channel_values)
+    return _STATELESS.mapper.create_activation_map(req.channel_values)
 
 
 @router.get("/mapping/activation")
@@ -399,7 +429,7 @@ def create_activation_map_for_frontend() -> Any:
 
 @router.post("/mapping/heatmap")
 def create_heatmap(req: HeatmapRequest) -> Any:
-    return _get_inmem().mapper.create_heatmap(req.activation_map, req.resolution)
+    return _STATELESS.mapper.create_heatmap(req.activation_map, req.resolution)
 
 
 @router.get("/mapping/heatmap")
