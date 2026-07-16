@@ -170,39 +170,29 @@ def _send_notification(client: TestClient, title: str):
 
 
 def test_personalization_profile_reads_token_user_not_path(
-    alice: TestClient, monkeypatch: pytest.MonkeyPatch
+    alice: TestClient, bob: TestClient
 ) -> None:
-    import fluctara.api.v1.personalization as personalization_module
+    # Alice names Bob in the URL; the middleware strips the segment and the
+    # write lands on ALICE's persisted profile. Bob's profile never sees it.
+    updated = alice.patch(f"/api/v1/personalization/profile/{BOB}", json={"intent": "calm"})
 
-    seen: list[tuple[str, dict[str, Any]]] = []
-
-    class DummyEngine:
-        def update_profile(self, user_id: str, data: dict[str, Any]) -> None:
-            seen.append((user_id, data))
-
-    monkeypatch.setattr(personalization_module, "_get_inmem", lambda: DummyEngine())
-
-    alice.patch(f"/api/v1/personalization/profile/{BOB}", json={"intent": "calm"})
-
-    assert seen == [(ALICE, {"intent": "calm"})]
+    assert updated.status_code == 200
+    assert updated.json()["user_id"] == ALICE
+    assert alice.get("/api/v1/personalization/profile").json()["intent"] == "calm"
+    assert bob.get("/api/v1/personalization/profile").json()["intent"] != "calm"
 
 
 def test_personalization_preferences_reads_token_user_not_path(
-    alice: TestClient, monkeypatch: pytest.MonkeyPatch
+    alice: TestClient, bob: TestClient
 ) -> None:
-    import fluctara.api.v1.personalization as personalization_module
+    saved = alice.post(f"/api/v1/personalization/preferences/{BOB}", json={"soundscape": "forest"})
 
-    seen: list[tuple[str, dict[str, Any]]] = []
-
-    class DummyEngine:
-        def set_preferences(self, user_id: str, data: dict[str, Any]) -> None:
-            seen.append((user_id, data))
-
-    monkeypatch.setattr(personalization_module, "_get_inmem", lambda: DummyEngine())
-
-    alice.post(f"/api/v1/personalization/preferences/{BOB}", json={"soundscape": "forest"})
-
-    assert seen == [(ALICE, {"soundscape": "forest"})]
+    assert saved.status_code == 200
+    assert saved.json()["user_id"] == ALICE
+    alice_prefs = alice.get("/api/v1/personalization/preferences").json()["preferences"]
+    bob_prefs = bob.get("/api/v1/personalization/preferences").json()["preferences"]
+    assert alice_prefs["soundscape"] == "forest"
+    assert bob_prefs.get("soundscape") != "forest"
 
 
 # ─── Analytics / Billing / Community / Therapy / Privacy ─────────────

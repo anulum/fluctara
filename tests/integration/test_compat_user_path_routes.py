@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -167,20 +166,10 @@ def test_community_profile_patch_supports_explicit_user_path(client):
     assert updated.json()["specialties"] == ["focus"]
 
 
-def test_personalization_aliases_support_explicit_user_paths(client, monkeypatch):
-    import fluctara.api.v1.personalization as personalization_module
-
-    captured: list[tuple[str, str, dict[str, Any]]] = []
-
-    class DummyEngine:
-        def update_profile(self, user_id: str, data: dict[str, Any]) -> None:
-            captured.append(("profile", user_id, data))
-
-        def set_preferences(self, user_id: str, data: dict[str, Any]) -> None:
-            captured.append(("preferences", user_id, data))
-
-    monkeypatch.setattr(personalization_module, "_get_inmem", lambda: DummyEngine())
-
+def test_personalization_aliases_support_explicit_user_paths(client):
+    # The /{user_id} alias segment is stripped by the middleware; both writes
+    # persist under the bearer-token subject, never the account named in the
+    # path, and the token-scoped reads serve them back.
     profile_resp = client.patch(
         "/api/v1/personalization/profile/compat_personal",
         json={"intent": "focus"},
@@ -191,9 +180,12 @@ def test_personalization_aliases_support_explicit_user_paths(client, monkeypatch
     )
 
     assert profile_resp.status_code == 200
+    assert profile_resp.json()["user_id"] == "test_user"
+    assert profile_resp.json()["intent"] == "focus"
     assert preferences_resp.status_code == 200
-    assert ("profile", "test_user", {"intent": "focus"}) in captured
-    assert ("preferences", "test_user", {"soundscape": "rain"}) in captured
+    assert preferences_resp.json()["user_id"] == "test_user"
+    assert preferences_resp.json()["preferences"]["soundscape"] == "rain"
+    assert client.get("/api/v1/personalization/profile").json()["intent"] == "focus"
 
 
 def test_therapy_profile_patch_supports_explicit_user_path(client):

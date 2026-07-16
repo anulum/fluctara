@@ -5,30 +5,65 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Personalization Routes
+"""Wire contract of the personalization routes over the persistent store.
+
+Profile and preference routes run against an isolated per-test StaticPool
+database (the ``get_db`` dependency is overridden), so the persistence pins —
+PATCH-then-GET round-trips, preference merges, validation over stored flags
+and recommendations derived from the stored profile — read committed truth,
+never module state.
+"""
 
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Any
 
-from fastapi import FastAPI
+import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from fluctara.api.v1 import personalization as personalization_mod
-from fluctara.personalization.profile_builder import UserProfile
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
 
-_app: FastAPI | None = None
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    """Isolated empty database per test."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _fresh_client() -> TestClient:
-    global _app
-    if _app is None:
-        _app = create_app()
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
@@ -189,49 +224,179 @@ def test_research_preset_by_id_missing_returns_404() -> None:
         assert body == {"detail": "Not found"}
 
 
-def test_get_profile_default_stub() -> None:
-    # The in-memory engine exposes no get_profile, so the route serves its
-    # documented default profile bound to the token subject ("test").
+def test_get_profile_default_contract() -> None:
+    # Before any save the route serves its documented default profile bound to
+    # the token subject ("test") — the wire shape of the old default unchanged.
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/profile")
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["user_id"] == "test"
-    assert data["intent"] == "relaxation"
-    assert {"experience_sessions", "sound_sensitivity", "preferences"} <= data.keys()
+    assert resp.json() == {
+        "user_id": "test",
+        "intent": "relaxation",
+        "experience_sessions": 0,
+        "sound_sensitivity": 0.0,
+        "preferences": {},
+    }
 
 
-def test_update_profile_is_noop() -> None:
-    # No engine update_profile — the PATCH is accepted and silently ignored.
+def test_update_profile_persists_and_returns_post_state() -> None:
     client = _fresh_client()
     resp = client.patch(
         "/api/v1/personalization/profile", json={"intent": "focus", "experience_sessions": 3}
     )
     assert resp.status_code == 200
+    body = resp.json()
+    assert body["intent"] == "focus"
+    assert body["experience_sessions"] == 3
+    # The PATCH response is the persisted truth: a follow-up GET (a new request,
+    # a new session) serves the identical profile.
+    assert client.get("/api/v1/personalization/profile").json() == body
 
 
-def test_recommend_default_stub() -> None:
+def test_update_profile_ignores_user_id_in_body() -> None:
+    # The identity binding is the token subject; a body user_id cannot re-point
+    # the row at another account.
+    client = _fresh_client()
+    resp = client.patch(
+        "/api/v1/personalization/profile", json={"user_id": "mallory", "intent": "calm"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["user_id"] == "test"
+    assert client.get("/api/v1/personalization/profile").json()["user_id"] == "test"
+
+
+def test_update_profile_routes_preferences_into_preference_store() -> None:
+    # A preferences mapping inside the profile PATCH lands in the preference
+    # entity — one source of truth, composed back into the profile on read.
+    client = _fresh_client()
+    resp = client.patch(
+        "/api/v1/personalization/profile",
+        json={"intent": "sleep", "preferences": {"soundscape": "forest"}},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["preferences"] == {"soundscape": "forest"}
+    prefs = client.get("/api/v1/personalization/preferences").json()
+    assert prefs == {"user_id": "test", "preferences": {"soundscape": "forest"}}
+
+
+def test_update_profile_rejects_out_of_range_fields() -> None:
+    client = _fresh_client()
+    for bad in (
+        {"sound_sensitivity": 2.0},
+        {"age": 3},
+        {"iaf_hz": 25.0},
+        {"experience_sessions": -1},
+        {"preferences": "not-a-mapping"},
+    ):
+        resp = client.patch("/api/v1/personalization/profile", json=bad)
+        assert resp.status_code == 422, bad
+
+
+def test_recommend_starter_defaults_without_profile() -> None:
+    # No stored profile → the documented starter defaults, verbatim.
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/recommend")
     assert resp.status_code == 200
+    assert resp.json() == {
+        "user_id": "test",
+        "recommendations": [
+            {"type": "protocol", "value": "hrv_coherence", "reason": "default"},
+            {"type": "duration", "value": 30, "reason": "starter"},
+        ],
+    }
+
+
+def test_recommend_derives_from_stored_profile() -> None:
+    client = _fresh_client()
+    saved = client.patch(
+        "/api/v1/personalization/profile",
+        json={"intent": "sleep", "iaf_hz": 9.5, "experience_sessions": 60},
+    )
+    assert saved.status_code == 200
+
+    resp = client.get("/api/v1/personalization/recommend")
+    assert resp.status_code == 200
     data = resp.json()
-    assert data["user_id"] == "test"
-    recommendations = data["recommendations"]
-    assert isinstance(recommendations, list) and recommendations
-    assert {"type", "value", "reason"} <= recommendations[0].keys()
+    by_type = {r["type"]: r for r in data["recommendations"]}
+
+    # Intent "sleep" maps onto the sleep_induction evidence preset.
+    assert by_type["protocol"]["value"] == "sleep_induction"
+    assert "evidence: moderate" in by_type["protocol"]["reason"]
+    assert by_type["duration"]["value"] == 20.0
+    assert by_type["duration"]["reason"] == "evidence preset 'sleep_induction'"
+    # The stored IAF drives the beat (9.5 × 0.25 sleep factor, Klimesch 1999).
+    assert by_type["beat_hz"]["value"] == round(9.5 * 0.25, 2)
+    assert "Klimesch" in by_type["beat_hz"]["reason"]
+    assert by_type["carrier_hz"]["value"] > 0
+    assert 0.0 < by_type["intensity"]["value"] <= 1.0
+    assert by_type["noise"]["value"] == "brown"
+    # The derivation trail is served; no fabricated confidence anywhere.
+    assert data["notes"]
+    assert "confidence" not in {r["type"] for r in data["recommendations"]}
+    assert "safety" not in by_type
 
 
-def test_get_preferences_default_stub() -> None:
+def test_recommend_unknown_intent_uses_catalogue_defaults() -> None:
+    # An intent without an evidence preset falls back to the population
+    # catalogue defaults and says so — it is not mapped onto a false preset.
+    client = _fresh_client()
+    client.patch("/api/v1/personalization/profile", json={"intent": "spa"})
+    data = _fresh_client().get("/api/v1/personalization/recommend").json()
+    by_type = {r["type"]: r for r in data["recommendations"]}
+    assert by_type["protocol"]["value"] == "spa"
+    assert by_type["protocol"]["reason"] == "derived from stored intent 'spa'"
+    assert by_type["duration"]["value"] == 30.0
+    assert by_type["duration"]["reason"] == "standard session length"
+    assert by_type["beat_hz"]["reason"] == "population default for intent 'spa'"
+
+
+def test_recommend_flags_contraindications() -> None:
+    # A stored pacemaker flag zeroes the recommended intensity and surfaces a
+    # safety entry — the recommendation honours the same screening personalize
+    # applies.
+    client = _fresh_client()
+    client.patch("/api/v1/personalization/profile", json={"intent": "focus", "has_pacemaker": True})
+    data = client.get("/api/v1/personalization/recommend").json()
+    by_type = {r["type"]: r for r in data["recommendations"]}
+    assert by_type["intensity"]["value"] == 0.0
+    assert "pacemaker" in by_type["safety"]["reason"]
+
+
+def test_recommend_null_stored_fields_fall_back_to_defaults() -> None:
+    # Explicit nulls saved on the profile degrade to the relaxation defaults
+    # instead of breaking the derivation.
+    client = _fresh_client()
+    client.patch(
+        "/api/v1/personalization/profile",
+        json={"intent": None, "experience_sessions": None, "sound_sensitivity": None},
+    )
+    data = client.get("/api/v1/personalization/recommend").json()
+    by_type = {r["type"]: r for r in data["recommendations"]}
+    assert by_type["protocol"]["value"] == "perioperative_anxiety"
+    assert by_type["duration"]["value"] == 30.0
+
+
+def test_get_preferences_default_contract() -> None:
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/preferences")
     assert resp.status_code == 200
     assert resp.json() == {"user_id": "test", "preferences": {}}
 
 
-def test_set_preferences_is_noop() -> None:
+def test_set_preferences_round_trip_and_merge() -> None:
     client = _fresh_client()
-    resp = client.post("/api/v1/personalization/preferences", json={"soundscape": "forest"})
-    assert resp.status_code == 200
+    first = client.post("/api/v1/personalization/preferences", json={"soundscape": "forest"})
+    assert first.status_code == 200
+    assert first.json() == {"user_id": "test", "preferences": {"soundscape": "forest"}}
+
+    # A second POST merges: existing keys survive, new ones land.
+    second = client.post("/api/v1/personalization/preferences", json={"volume": 0.5})
+    assert second.status_code == 200
+    assert second.json()["preferences"] == {"soundscape": "forest", "volume": 0.5}
+    assert client.get("/api/v1/personalization/preferences").json()["preferences"] == {
+        "soundscape": "forest",
+        "volume": 0.5,
+    }
 
 
 def test_get_contraindications_catalogue() -> None:
@@ -259,103 +424,42 @@ def test_validate_user_default_without_profile() -> None:
     assert resp.json() == {"valid": True, "warnings": [], "user_id": "test"}
 
 
-class _EngineWithProfile:
-    """Minimal stand-in exposing get_profile so the engine-present branches of
-    get_profile and validate_user are exercised (the default ResonanceProfileBuilder
-    has no get_profile, so those branches are otherwise unreachable)."""
-
-    def __init__(self, profile: UserProfile) -> None:
-        self._profile = profile
-
-    def get_profile(self, user_id: str) -> UserProfile:
-        return self._profile
-
-
-def test_profile_and_validate_with_engine_profile(monkeypatch: MonkeyPatch) -> None:
-    profile = UserProfile(user_id="test", has_epilepsy=True, has_pacemaker=True)
-    monkeypatch.setattr(personalization_mod, "_inmem", _EngineWithProfile(profile))
+def test_validate_reflects_stored_contraindication_flags() -> None:
+    # The stored flags drive the validation: both contraindications saved →
+    # both warnings; flags cleared → clean again.
     client = _fresh_client()
-
-    # get_profile returns the dataclass profile serialised via asdict (not the stub).
-    prof_resp = client.get("/api/v1/personalization/profile")
-    assert prof_resp.status_code == 200
-    prof = prof_resp.json()
-    assert prof["user_id"] == "test"
-    assert prof["has_epilepsy"] is True and prof["has_pacemaker"] is True
-
-    # validate_user reads the profile's contraindication flags into warnings.
-    val_resp = client.get("/api/v1/personalization/validate")
-    assert val_resp.status_code == 200
-    val = val_resp.json()
-    assert val["valid"] is False
-    assert len(val["warnings"]) == 2
-    assert val["user_id"] == "test"
-
-
-def test_validate_with_profile_without_contraindications(monkeypatch: MonkeyPatch) -> None:
-    # A profile present but free of contraindications takes the skip arcs of both
-    # flag checks and validates clean.
-    profile = UserProfile(user_id="test", has_epilepsy=False, has_pacemaker=False)
-    monkeypatch.setattr(personalization_mod, "_inmem", _EngineWithProfile(profile))
-    client = _fresh_client()
+    client.patch(
+        "/api/v1/personalization/profile",
+        json={"has_epilepsy": True, "has_pacemaker": True},
+    )
     resp = client.get("/api/v1/personalization/validate")
     assert resp.status_code == 200
-    assert resp.json() == {"valid": True, "warnings": [], "user_id": "test"}
+    val = resp.json()
+    assert val["valid"] is False
+    assert val["user_id"] == "test"
+    assert val["warnings"] == [
+        "Photosensitive epilepsy — avoid visual entrainment",
+        "Pacemaker — avoid low-frequency protocols",
+    ]
+
+    client.patch(
+        "/api/v1/personalization/profile",
+        json={"has_epilepsy": False, "has_pacemaker": False},
+    )
+    assert client.get("/api/v1/personalization/validate").json() == {
+        "valid": True,
+        "warnings": [],
+        "user_id": "test",
+    }
 
 
-class _FullStubEngine:
-    """Engine stub implementing every optional hook, so the `hasattr(...)` True
-    arms of get_profile / update_profile / recommend / get_preferences /
-    set_preferences are exercised (get_profile returns a plain mapping, hitting
-    the non-dataclass arm of the profile serialisation)."""
-
-    def __init__(self) -> None:
-        self.updated: tuple[str, dict[str, object]] | None = None
-        self.saved_prefs: tuple[str, dict[str, object]] | None = None
-
-    def get_profile(self, user_id: str) -> dict[str, object]:
-        return {"user_id": user_id, "source": "engine"}
-
-    def update_profile(self, user_id: str, data: dict[str, object]) -> None:
-        self.updated = (user_id, data)
-
-    def recommend(self, user_id: str) -> dict[str, object]:
-        return {"user_id": user_id, "recommendations": [], "source": "engine"}
-
-    def get_preferences(self, user_id: str) -> dict[str, object]:
-        return {"user_id": user_id, "preferences": {"source": "engine"}}
-
-    def set_preferences(self, user_id: str, data: dict[str, object]) -> None:
-        self.saved_prefs = (user_id, data)
-
-
-def test_engine_backed_profile_recommend_preferences(monkeypatch: MonkeyPatch) -> None:
-    engine = _FullStubEngine()
-    monkeypatch.setattr(personalization_mod, "_inmem", engine)
+def test_validate_single_flag_yields_single_warning() -> None:
+    # Each flag contributes its own warning independently.
     client = _fresh_client()
-
-    # get_profile serves the engine's (non-dataclass) mapping verbatim.
-    assert client.get("/api/v1/personalization/profile").json() == {
-        "user_id": "test",
-        "source": "engine",
-    }
-    # PATCH is delegated to the engine.
-    assert (
-        client.patch("/api/v1/personalization/profile", json={"intent": "focus"}).status_code == 200
-    )
-    assert engine.updated == ("test", {"intent": "focus"})
-    # recommend / get_preferences serve the engine's values.
-    assert client.get("/api/v1/personalization/recommend").json()["source"] == "engine"
-    assert client.get("/api/v1/personalization/preferences").json() == {
-        "user_id": "test",
-        "preferences": {"source": "engine"},
-    }
-    # POST preferences is delegated to the engine.
-    assert (
-        client.post("/api/v1/personalization/preferences", json={"soundscape": "rain"}).status_code
-        == 200
-    )
-    assert engine.saved_prefs == ("test", {"soundscape": "rain"})
+    client.patch("/api/v1/personalization/profile", json={"has_epilepsy": True})
+    val = client.get("/api/v1/personalization/validate").json()
+    assert val["valid"] is False
+    assert val["warnings"] == ["Photosensitive epilepsy — avoid visual entrainment"]
 
 
 def test_validate_params() -> None:
