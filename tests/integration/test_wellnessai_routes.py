@@ -8,41 +8,71 @@
 """Route-level contract for the predictive wellness AI at ``/api/v1/wellnessai``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every
-value is pinned from the real in-memory :class:`WellnessAI`. The surface
-covers data ingestion (record / batch / history), predictions (point +
-trajectory + type catalogue), risk (assess / types / monitor-all), personalised
-recommendations (by-goal + goal/intervention catalogues), trend and pattern
-analysis, daily insights + summary, the dashboard, the user-path compat reads
-(``/dashboard/{id}``, ``/data/{id}/history``, ``/insights/{id}/summary``,
-``/patterns/{id}/{metric}`` — the path id is ignored in favour of the token
-subject), and the model-info descriptor.
+value is pinned from the real ORM-backed :class:`WellnessAI` on an isolated
+StaticPool database. The surface covers data ingestion (record / batch /
+history), predictions (point + trajectory + type catalogue), risk (assess /
+types / monitor-all), personalised recommendations (by-goal + goal/intervention
+catalogues), trend and pattern analysis, daily insights + summary, the
+dashboard, the user-path compat reads (``/dashboard/{id}``,
+``/data/{id}/history``, ``/insights/{id}/summary``, ``/patterns/{id}/{metric}``
+— the path id is ignored in favour of the token subject), and the model-info
+descriptor. Restart survival is pinned in ``test_wellnessai_persistence.py``.
 
-Honest ceiling: the ``if vals:`` guard inside ``insights_summary`` and
-``insights_summary_for_user`` is structurally unreachable — ``metrics`` is
-derived from the very points ``vals`` re-selects, so ``vals`` is never empty for
-a metric in ``metrics``. The False arc of that guard cannot be exercised without
-fabricating an inconsistent engine state; it is left as the documented maximum.
+Honest ceiling: the ``if vals:`` guard inside ``_recent_features`` (shared by
+``insights_summary`` and ``insights_summary_for_user``) is structurally
+unreachable — the metric set is derived from the very points ``vals``
+re-selects, so ``vals`` is never empty for a metric in that set. The False arc
+of that guard cannot be exercised without fabricating an inconsistent engine
+state; it is left as the documented maximum.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.wellnessai as wellnessai_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(_app)
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory wellness engine so per-user data does not leak.
-    wellnessai_module._inmem = None
+def _reset_engine() -> Iterator[None]:
+    # Fresh wellness store per test so per-user data does not leak.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _auth(uid: str) -> dict[str, str]:

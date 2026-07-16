@@ -7,6 +7,18 @@
 # Fluctara — Wellness AI Suite
 """Wellness AI suite: trend analysis, forecasting, risk assessment, recommendations.
 
+Each user's wellness time series is persistent: the suite composes
+:class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"wellnessai"``)
+and stores the whole append-ordered point list as a single ``timeseries``
+entity keyed by the user id, so a restart no longer loses recorded metrics.
+The list is kept as one entity (rather than one row per point) because the
+history and dashboard reads depend on chronological order, which a
+``created_at``-ordered listing would not preserve; appends run through the
+mixin's atomic ``_mutate``. With ``db=None`` the in-memory fallback applies
+(tests/CLI). Since a point's entity is keyed by its owner, the store is
+inherently owner-scoped. The trend analyser, predictive model, risk assessor,
+recommender and insight generator are stateless and hold no per-user data.
+
 Rust path: py_risk_score (weighted dot product, clamped 0–1),
 py_risk_level (score → Low/Moderate/High/Critical classification)."""
 
@@ -18,6 +30,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 try:
     from fluctara_engine import (
@@ -557,9 +573,11 @@ class InsightGenerator:
         return insights
 
 
-class WellnessAI:
-    def __init__(self) -> None:
-        self._data: dict[str, list[WellnessDataPoint]] = {}
+class WellnessAI(PersistentEngineMixin):
+    _engine_name = "wellnessai"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
         self.analyzer = TrendAnalyzer()
         self.model = PredictiveModel()
         self.risk = RiskAssessor()
@@ -567,7 +585,28 @@ class WellnessAI:
         self.insights = InsightGenerator()
 
     def _user_data(self, user_id: str) -> list[WellnessDataPoint]:
-        return self._data.setdefault(user_id, [])
+        """Reconstruct the user's append-ordered point list from the store."""
+        state = self._load("timeseries", user_id)
+        if state is None:
+            return []
+        return [WellnessDataPoint(**p) for p in state["points"]]
+
+    def _append_points(self, user_id: str, new_points: list[dict[str, Any]]) -> dict[str, Any]:
+        """Atomically append points to the user's series, creating it if absent."""
+
+        def _apply(state: dict[str, Any]) -> dict[str, Any]:
+            state["points"].extend(new_points)
+            return state
+
+        result = self._mutate(
+            "timeseries",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: {"points": []},
+        )
+        assert result is not None  # create_default guarantees a persisted state
+        return result
 
     def record_data(
         self, user_id: str, metric: str, value: float, source: str = "manual"
@@ -575,22 +614,24 @@ class WellnessAI:
         dp = WellnessDataPoint(
             timestamp=datetime.now(UTC).isoformat(), metric=metric, value=value, source=source
         )
-        self._user_data(user_id).append(dp)
+        self._append_points(user_id, [asdict(dp)])
         return asdict(dp)
 
     def record_batch(self, user_id: str, data_points: list[dict[str, Any]]) -> dict[str, Any]:
-        added = 0
-        for item in data_points:
-            dp = WellnessDataPoint(
-                timestamp=_normalize_timestamp(item.get("timestamp")),
-                metric=item["metric"],
-                value=float(item["value"]),
-                source=item.get("source", "manual"),
-                metadata=item.get("metadata", {}),
+        new_points = [
+            asdict(
+                WellnessDataPoint(
+                    timestamp=_normalize_timestamp(item.get("timestamp")),
+                    metric=item["metric"],
+                    value=float(item["value"]),
+                    source=item.get("source", "manual"),
+                    metadata=item.get("metadata", {}),
+                )
             )
-            self._user_data(user_id).append(dp)
-            added += 1
-        return {"added": added, "total": len(self._user_data(user_id))}
+            for item in data_points
+        ]
+        state = self._append_points(user_id, new_points)
+        return {"added": len(new_points), "total": len(state["points"])}
 
     def get_history(
         self, user_id: str, metric: str | None = None, limit: int = 100

@@ -23,7 +23,7 @@ from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.reporting.orm_reports import ORMReportStore
 from fluctara.sleep.orm_store import ORMSleepStore
 from fluctara.therapy.orm_sessions import ORMTherapySessionStore
-from fluctara.wellnessai.orm_store import ORMWellnessStore
+from fluctara.wellnessai.suite import WellnessAI
 
 
 def _shared_db() -> Session:
@@ -85,16 +85,16 @@ def test_sleep_to_wellness_flow():
     result = sleep.end_sleep_session(s["session_id"])
     assert result["total_deep_min"] == 45.0
 
-    # Record wellness data
-    wellness = ORMWellnessStore(db=db)
-    wellness.create_record("u1", "sleep_quality", 8.5, notes="Deep sleep achieved")
-    records = wellness.list_records("u1")
-    assert len(records) == 1
+    # Record wellness data through the persistent suite (survives a restart).
+    wellness = WellnessAI(db=db)
+    wellness.record_data("u1", "sleep_quality", 8.5)
+    history = wellness.get_history("u1")
+    assert len(history) == 1
+    assert history[0]["metric"] == "sleep_quality"
 
-    # Generate recommendation
-    wellness.create_recommendation("u1", "Maintain sleep schedule")
-    recs = wellness.list_recommendations("u1")
-    assert len(recs) == 1
+    # A fresh suite on the same DB serves the recorded metric back.
+    revived = WellnessAI(db=db).get_history("u1")
+    assert len(revived) == 1
 
     db.close()
 
@@ -179,7 +179,7 @@ def test_cross_engine_user_isolation():
     db = _shared_db()
 
     analytics = ORMSessionAnalytics(db=db)
-    wellness = ORMWellnessStore(db=db)
+    wellness = WellnessAI(db=db)
 
     for uid in ["alice", "bob"]:
         rec = SessionRecord(
@@ -191,11 +191,11 @@ def test_cross_engine_user_isolation():
             completed=True,
         )
         analytics.record_session(rec)
-        wellness.create_record(uid, "stress", 0.5)
+        wellness.record_data(uid, "stress", 0.5)
 
     assert analytics.session_count("alice") == 1
     assert analytics.session_count("bob") == 1
-    assert len(wellness.list_records("alice")) == 1
-    assert len(wellness.list_records("bob")) == 1
+    assert len(wellness.get_history("alice")) == 1
+    assert len(wellness.get_history("bob")) == 1
 
     db.close()
