@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import random
+
+from fluctara import dp
 from fluctara.federated.coordinator import FederatedCoordinator
 
 
@@ -142,7 +145,10 @@ def test_privacy_report():
     report = eng.privacy_report(exp.experiment_id)
     assert report is not None
     assert report["epsilon_total"] == 10.0
-    assert report["epsilon_spent"] > 0
+    # Per-round accounting: exactly one epsilon_per_round unit, not the
+    # whole remaining budget.
+    assert report["epsilon_spent"] == report["epsilon_per_round"] == 1.0
+    assert report["epsilon_remaining"] == 9.0
     assert report["rounds_completed"] == 1
 
 
@@ -162,24 +168,31 @@ def test_training_history():
 
 
 def test_compute_private_statistic():
-    eng = FederatedCoordinator()
-    result = eng.compute_private_statistic([1.0, 2.0, 3.0, 4.0, 5.0], epsilon=1.0)
-    assert result["n"] == 5
-    assert abs(result["mean"] - 3.0) < 0.01
+    # Seeded coordinator → the Laplace release is exactly reconstructible:
+    # values clamped to [0, 1], mean 0.4, sensitivity (1 − 0)/3, b = Δ/ε.
+    eng = FederatedCoordinator(rng=random.Random(7))
+    result = eng.compute_private_statistic([0.2, 0.4, 0.6], epsilon=1.0, mechanism="laplace")
+    expected = 0.4 + dp.sample_laplace(dp.laplace_scale(1.0, 1.0 / 3.0), random.Random(7))
+    assert result["n"] == 3
+    assert result["noised_mean"] == round(expected, 6)
+    assert result["sensitivity"] == 1.0 / 3.0
+    assert result["mechanism"] == "laplace"
+    assert "mean" not in result  # the raw mean is never released
 
 
 def test_compute_private_statistic_empty():
     eng = FederatedCoordinator()
     result = eng.compute_private_statistic([])
     assert result["n"] == 0
-    assert result["mean"] == 0.0
+    assert result["noised_mean"] == 0.0
 
 
 def test_dp_budget_exhaustion():
     eng = FederatedCoordinator()
     p1 = eng.register_participant("u1", "A")
     p2 = eng.register_participant("u2", "B")
-    # Very small budget — first round spends it all
+    # Budget below one per-round unit — the first round spends what remains
+    # and exhausts the experiment.
     exp = eng.create_experiment("Test", epsilon_total=0.01)
     eng.join_experiment(exp.experiment_id, p1.participant_id)
     eng.join_experiment(exp.experiment_id, p2.participant_id)

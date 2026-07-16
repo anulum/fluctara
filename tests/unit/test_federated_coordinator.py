@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from fluctara.federated.coordinator import FederatedCoordinator
 
 
@@ -122,10 +124,12 @@ class TestFederatedEdgeCases:
         rnd = eng.start_round(exp.experiment_id)
         return eng, exp, (p1, p2), rnd
 
-    def test_no_privacy_when_epsilon_zero(self):
+    def test_zero_epsilon_is_rejected_not_noiseless(self):
+        # ε = 0 used to return the exact mean under a "private" API — a full
+        # disclosure. A DP release with no budget must refuse, not leak.
         eng = FederatedCoordinator()
-        result = eng.compute_private_statistic([2.0, 4.0], epsilon=0.0)
-        assert result["noised_mean"] == result["mean"] == 3.0
+        with pytest.raises(ValueError, match="epsilon"):
+            eng.compute_private_statistic([2.0, 4.0], epsilon=0.0)
 
     def test_revoke_unknown_participant(self):
         assert FederatedCoordinator().revoke_participant("ghost") is False
@@ -163,7 +167,7 @@ class TestFederatedEdgeCases:
         assert eng.aggregate_round(rnd.round_id) is None
 
     def test_aggregate_empty_updates(self):
-        assert FederatedCoordinator._aggregate([], "fed_avg") == []
+        assert FederatedCoordinator._clipped_uniform_mean([], 1.0, "laplace") == []
 
     def test_get_round_found_and_missing(self):
         eng, _exp, _ps, rnd = self._ready_round()
@@ -189,11 +193,65 @@ class TestFederatedEdgeCases:
         assert len(eng.list_participants()) == 2
 
     def test_start_round_exhausted_budget(self):
-        eng, exp, ps, rnd = self._ready_round()
-        eng.submit_update(rnd.round_id, ps[0].participant_id, [1.0])
-        eng.aggregate_round(rnd.round_id)  # one round spends the whole budget
+        eng = FederatedCoordinator()
+        exp = eng.create_experiment("e", epsilon_total=1.0, epsilon_per_round=1.0)
+        p1 = eng.register_participant("u1", "A")
+        p2 = eng.register_participant("u2", "B")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        rnd = eng.start_round(exp.experiment_id)
+        eng.submit_update(rnd.round_id, p1.participant_id, [1.0])
+        eng.aggregate_round(rnd.round_id)  # spends the single per-round unit
         assert exp.dp_budget.exhausted
         assert eng.start_round(exp.experiment_id) is None
+
+    def test_budget_supports_multiple_rounds(self):
+        # Regression: the engine used to spend the ENTIRE remaining budget in
+        # the first aggregation, so no experiment could ever run round two.
+        eng = FederatedCoordinator()
+        exp = eng.create_experiment("e", epsilon_total=10.0, epsilon_per_round=1.0)
+        p1 = eng.register_participant("u1", "A")
+        p2 = eng.register_participant("u2", "B")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        for expected_spend in (1.0, 2.0, 3.0):
+            rnd = eng.start_round(exp.experiment_id)
+            assert rnd is not None
+            eng.submit_update(rnd.round_id, p1.participant_id, [0.5])
+            eng.submit_update(rnd.round_id, p2.participant_id, [0.25])
+            assert eng.aggregate_round(rnd.round_id) is not None
+            assert exp.dp_budget.epsilon_spent == expected_spend
+        assert not exp.dp_budget.exhausted
+        assert exp.rounds_completed == 3
+
+    def test_final_round_spends_only_the_remaining_budget(self):
+        eng = FederatedCoordinator()
+        exp = eng.create_experiment("e", epsilon_total=1.5, epsilon_per_round=1.0)
+        p1 = eng.register_participant("u1", "A")
+        p2 = eng.register_participant("u2", "B")
+        eng.join_experiment(exp.experiment_id, p1.participant_id)
+        eng.join_experiment(exp.experiment_id, p2.participant_id)
+        for _ in range(2):
+            rnd = eng.start_round(exp.experiment_id)
+            eng.submit_update(rnd.round_id, p1.participant_id, [0.5])
+            eng.aggregate_round(rnd.round_id)
+        # Second round had only 0.5 left — it must spend exactly that, not
+        # overdraw to the nominal per-round unit.
+        assert exp.dp_budget.epsilon_spent == 1.5
+        assert exp.dp_budget.exhausted
+
+    def test_create_experiment_validates_the_privacy_contract(self):
+        eng = FederatedCoordinator()
+        with pytest.raises(ValueError, match="privacy_mechanism"):
+            eng.create_experiment("e", privacy_mechanism="exponential")
+        with pytest.raises(ValueError, match="epsilon_total"):
+            eng.create_experiment("e", epsilon_total=0.0)
+        with pytest.raises(ValueError, match="epsilon_per_round"):
+            eng.create_experiment("e", epsilon_per_round=-1.0)
+        with pytest.raises(ValueError, match="delta"):
+            eng.create_experiment("e", delta=1.0)
+        with pytest.raises(ValueError, match="clip_norm"):
+            eng.create_experiment("e", clip_norm=0.0)
 
     def test_aggregate_round_without_updates(self):
         eng, _exp, _ps, rnd = self._ready_round()
@@ -202,15 +260,15 @@ class TestFederatedEdgeCases:
     def test_private_statistic_empty_values(self):
         result = FederatedCoordinator().compute_private_statistic([])
         assert result["n"] == 0
-        assert result["mean"] == 0.0
+        assert result["noised_mean"] == 0.0
+        assert "mean" not in result  # the raw mean is never released
 
 
 class TestFederatedPerformance:
     """Submit and aggregation sit on the federated-learning hot path.
 
-    A single round absorbs the whole DP budget in one aggregation (the engine
-    spends all remaining epsilon per round), so the budget is measured with a
-    single round and many updates rather than many rounds.
+    One round with many updates measures the clip-and-average release cost;
+    the DP budget (per-round accounting) is irrelevant at this scale.
     """
 
     def test_submit_and_aggregate_budget(self):

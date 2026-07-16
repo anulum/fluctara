@@ -9,6 +9,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_analytics::correlation::{lagged_correlation, pearson_r};
 use fluctara_analytics::distributions::{f_sf, normal_ppf, student_t_two_tailed_p};
+use fluctara_analytics::dp::analytic_gaussian_sigma;
 use fluctara_analytics::wellness::std_dev;
 use std::hint::black_box;
 
@@ -49,6 +50,12 @@ fn bench_normal_ppf(c: &mut Criterion) {
     c.bench_function("normal_ppf", |b| b.iter(|| normal_ppf(black_box(0.975))));
 }
 
+fn bench_analytic_gaussian_sigma(c: &mut Criterion) {
+    c.bench_function("analytic_gaussian_sigma", |b| {
+        b.iter(|| analytic_gaussian_sigma(black_box(1.0), black_box(1e-5), black_box(1.0)))
+    });
+}
+
 criterion_group!(
     benches,
     bench_pearson_r_1024,
@@ -56,6 +63,7 @@ criterion_group!(
     bench_lagged,
     bench_student_t_two_tailed,
     bench_f_sf,
-    bench_normal_ppf
+    bench_normal_ppf,
+    bench_analytic_gaussian_sigma
 );
 criterion_main!(benches);

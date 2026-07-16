@@ -12,13 +12,15 @@ mocks of the route or its stores): participant registration bound to the bearer
 token (a client-sent ``user_id`` body key is ignored — identity is never
 client-asserted), the experiment/round lifecycle, the FedAvg aggregation
 contract (sample-weighted mean, the zero-sample unweighted fallback, the
-ragged-dimension guard, no-submissions -> 400), the privacy report and the
-differentially-private statistic (``epsilon <= 0`` disables noise, making the
-mean exact; empty values -> 400), plus every 404 branch and the auth contract
-(no exempt prefix -> 401 anonymous). The Rust-backed ``/aggregate`` route is
-pinned on both sides of its optional-import boundary with a deterministic
-``sys.modules`` stub (R37 precedent) — present (result marshalling and the
-failed-aggregation body) and absent (error body).
+ragged-dimension guard, no-submissions -> 400), the honest privacy report
+(rounds on this surface do NOT apply DP and the report says so — the former
+hardcoded "Laplace, 0.5 spent" body was fabrication), and the two real DP
+releases: ``/aggregate`` (DP-FedAvg via ``fluctara.federated.aggregation``,
+Rust or the identical Python floor — the noise assertions are calibration
+bounds computed from ``fluctara.dp``, so they hold under either backend) and
+``/stats/private`` (clamped-mean release; ``epsilon <= 0`` is now rejected at
+validation — a "private" endpoint must not have a no-privacy mode). Plus every
+404 branch and the auth contract (no exempt prefix -> 401 anonymous).
 
 The surface is operator-shaped (participants, experiments and rounds carry no
 membership/role gate); the architectural BFLA finding is queued with the
@@ -30,8 +32,7 @@ file pins the HTTP route contract.
 
 from __future__ import annotations
 
-import sys
-import types
+import math
 from collections.abc import Iterator
 
 import pytest
@@ -39,6 +40,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.federated as fed
+from fluctara import dp
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -178,14 +180,20 @@ class TestExperimentLifecycle:
         assert alice.get("/api/v1/federated/experiments/nope/history").status_code == 404
         assert alice.get("/api/v1/federated/experiments/nope/privacy").status_code == 404
 
-    def test_privacy_report_body(self, app: FastAPI) -> None:
+    def test_privacy_report_is_honest_about_no_dp_rounds(self, app: FastAPI) -> None:
+        # Rounds on this surface aggregate WITHOUT DP; the report must say so
+        # (the former body fabricated a half-spent Laplace budget).
         alice = _as(app, "alice-fed")
         eid = _experiment(alice)
         assert alice.get(f"/api/v1/federated/experiments/{eid}/privacy").json() == {
             "experiment_id": eid,
-            "privacy_budget_used": 0.5,
-            "epsilon_remaining": 0.5,
-            "mechanism": "Laplace",
+            "mechanism": "none",
+            "epsilon_spent": 0.0,
+            "rounds_apply_dp": False,
+            "dp_endpoints": [
+                "/api/v1/federated/aggregate",
+                "/api/v1/federated/stats/private",
+            ],
         }
 
 
@@ -322,106 +330,163 @@ class TestRoundsAndFedAvg:
         assert [r["round_id"] for r in hist["rounds"]] == [rid]
 
 
-class TestRustAggregateBoundary:
-    """Both sides of the optional-import boundary, deterministic (R37 precedent)."""
+class TestDpAggregate:
+    """The DP-FedAvg release through the real backend (Rust or Python floor).
 
-    def test_aggregate_marshals_rust_result(
-        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        class _Weights:
-            def __init__(self, protocol_id: str, parameters: dict[str, float], evs: float) -> None:
-                self.protocol_id = protocol_id
-                self.parameters = parameters
-                self.evs_score = evs
+    Noise assertions are calibration bounds computed from ``fluctara.dp``:
+    with ε = 400 the per-coordinate noise is tiny, so a 40·b (Laplace) or
+    8·σ (Gaussian) window is astronomically unlikely to be exceeded
+    (P < 1e-13) while still proving the released value tracks the clipped
+    uniform mean. The optional-import boundary itself is unit-pinned in
+    ``tests/unit/test_federated_aggregation.py``.
+    """
 
-        class _Aggregator:
-            def __init__(self, epsilon: float) -> None:
-                self.epsilon = epsilon
+    _UPDATES = [
+        {"protocol_id": "p1", "parameters": {"a": 0.2}, "evs_score": 0.5},
+        {"protocol_id": "p1", "parameters": {"a": 0.4}, "evs_score": 0.5},
+    ]
 
-            def aggregate(self, updates: list[_Weights]) -> _Weights:
-                return _Weights("proto-x", {"a": 1.5}, 0.75)
+    def test_laplace_release_tracks_the_clipped_uniform_mean(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/aggregate",
+            json={"updates": self._UPDATES, "epsilon": 400.0, "mechanism": "laplace"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body) == {"protocol_id", "parameters", "avg_evs", "mechanism", "epsilon"}
+        assert body["protocol_id"] == "p1"
+        assert body["mechanism"] == "laplace"
+        assert body["epsilon"] == 400.0
+        # C = 1, n = 2 → Δ₁ = (2C + 1)/n = 1.5, b = Δ₁/400.
+        b = dp.laplace_scale(400.0, 1.5)
+        assert abs(body["parameters"]["a"] - 0.3) < 40.0 * b
+        assert abs(body["avg_evs"] - 0.5) < 40.0 * b
+        assert 0.0 <= body["avg_evs"] <= 1.0
 
-        stub = types.ModuleType("fluctara_engine")
-        stub.RustFederatedAggregator = _Aggregator  # type: ignore[attr-defined]
-        stub.RustProtocolWeights = _Weights  # type: ignore[attr-defined]
-        monkeypatch.setitem(sys.modules, "fluctara_engine", stub)
+    def test_gaussian_release_tracks_the_clipped_uniform_mean(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/aggregate",
+            json={"updates": self._UPDATES, "epsilon": 400.0, "mechanism": "gaussian"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        sigma = dp.analytic_gaussian_sigma(400.0, 1e-5, math.sqrt(5.0) / 2.0)
+        assert abs(body["parameters"]["a"] - 0.3) < 8.0 * sigma
+        assert body["mechanism"] == "gaussian"
+
+    def test_clipping_bounds_a_hostile_update(self, app: FastAPI) -> None:
+        # A 1e9 parameter must not drag the release beyond the clip ball:
+        # each clipped vector has |a| <= 1, so the mean lies in [-1, 1].
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/aggregate",
             json={
-                "updates": [{"protocol_id": "p1", "parameters": {"a": 1.0}, "evs_score": 0.5}],
-                "epsilon": 1.0,
+                "updates": [
+                    {"protocol_id": "p1", "parameters": {"a": 0.2}, "evs_score": 0.5},
+                    {"protocol_id": "p1", "parameters": {"a": 1e9}, "evs_score": 0.5},
+                ],
+                "epsilon": 400.0,
+                "mechanism": "laplace",
             },
         )
         assert r.status_code == 200
-        assert r.json() == {"protocol_id": "proto-x", "parameters": {"a": 1.5}, "avg_evs": 0.75}
+        b = dp.laplace_scale(400.0, 1.5)
+        assert abs(r.json()["parameters"]["a"]) <= 1.0 + 40.0 * b
 
-    def test_aggregate_reports_failed_aggregation(
-        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        class _Weights:
-            def __init__(self, protocol_id: str, parameters: dict[str, float], evs: float) -> None:
-                pass
-
-        class _Aggregator:
-            def __init__(self, epsilon: float) -> None:
-                pass
-
-            def aggregate(self, updates: list[_Weights]) -> None:
-                return None
-
-        stub = types.ModuleType("fluctara_engine")
-        stub.RustFederatedAggregator = _Aggregator  # type: ignore[attr-defined]
-        stub.RustProtocolWeights = _Weights  # type: ignore[attr-defined]
-        monkeypatch.setitem(sys.modules, "fluctara_engine", stub)
+    def test_aggregate_empty_updates_is_400(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
-        r = alice.post("/api/v1/federated/aggregate", json={"updates": []})
-        assert r.status_code == 200
-        assert r.json() == {"error": "Aggregation failed"}
+        assert alice.post("/api/v1/federated/aggregate", json={"updates": []}).status_code == 400
 
-    def test_aggregate_rust_absent_reports_error(
-        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # A None entry forces `import fluctara_engine` to raise ImportError
-        # deterministically, whether or not the Rust wheel is built.
-        monkeypatch.setitem(sys.modules, "fluctara_engine", None)
+    def test_aggregate_rejects_a_zero_epsilon(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
-        r = alice.post("/api/v1/federated/aggregate", json={"updates": []})
-        assert r.status_code == 200
-        assert r.json() == {"error": "Rust engine not available"}
+        r = alice.post(
+            "/api/v1/federated/aggregate",
+            json={"updates": self._UPDATES, "epsilon": 0.0},
+        )
+        assert r.status_code == 422
+
+    def test_aggregate_rejects_an_unknown_mechanism(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/aggregate",
+            json={"updates": self._UPDATES, "mechanism": "exponential"},
+        )
+        assert r.status_code == 422
 
 
 class TestStatusAndPrivateStats:
-    def test_status_body(self, app: FastAPI) -> None:
+    def test_status_reports_the_real_participant_count(self, app: FastAPI) -> None:
+        # The former body hardcoded "active_nodes": 42 with no participants.
         alice = _as(app, "alice-fed")
         assert alice.get("/api/v1/federated/status").json() == {
             "algorithm": "FedAvg",
-            "privacy": "Differential Privacy (DP)",
-            "active_nodes": 42,
+            "dp_mechanisms": ["laplace", "gaussian"],
+            "active_nodes": 0,
         }
+        pid = _participant(alice, "Node A")
+        _participant(alice, "Node B")
+        assert alice.get("/api/v1/federated/status").json()["active_nodes"] == 2
+        alice.post(f"/api/v1/federated/participants/{pid}/revoke")
+        assert alice.get("/api/v1/federated/status").json()["active_nodes"] == 1
 
-    def test_private_stat_zero_epsilon_is_noiseless_exact_mean(self, app: FastAPI) -> None:
+    def test_private_stat_zero_epsilon_is_rejected(self, app: FastAPI) -> None:
+        # ε = 0 used to return the exact mean — a full disclosure from an
+        # endpoint whose name promises privacy. It is now a validation error.
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
             json={"values": [1.0, 2.0, 3.0], "epsilon": 0.0},
         )
-        assert r.status_code == 200
-        assert r.json() == {"mean": 2.0, "epsilon": 0.0, "n": 3}
+        assert r.status_code == 422
 
-    def test_private_stat_positive_epsilon_adds_noise_but_keeps_contract(
-        self, app: FastAPI
-    ) -> None:
+    def test_private_stat_releases_the_clamped_noised_mean_only(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
-            json={"values": [1.0, 2.0, 3.0], "epsilon": 1.0},
+            json={"values": [0.2, 0.4, 0.6], "epsilon": 400.0, "mechanism": "laplace"},
         )
         assert r.status_code == 200
         body = r.json()
-        assert body["epsilon"] == 1.0
+        assert set(body) == {"mean", "epsilon", "n", "mechanism", "sensitivity"}
         assert body["n"] == 3
-        assert isinstance(body["mean"], float)
+        assert body["sensitivity"] == pytest.approx(1.0 / 3.0)
+        # b = Δ/ε; a 40·b window fails with probability e⁻⁴⁰.
+        b = dp.laplace_scale(400.0, 1.0 / 3.0)
+        assert abs(body["mean"] - 0.4) < 40.0 * b
+
+    def test_private_stat_clamps_values_into_the_declared_bounds(self, app: FastAPI) -> None:
+        # [5.0, -3.0] clamps to [1.0, 0.0] under the default [0, 1] bounds —
+        # without the clamp no finite sensitivity (and no guarantee) exists.
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/stats/private",
+            json={"values": [5.0, -3.0], "epsilon": 400.0, "mechanism": "laplace"},
+        )
+        assert r.status_code == 200
+        b = dp.laplace_scale(400.0, 0.5)
+        assert abs(r.json()["mean"] - 0.5) < 40.0 * b
+
+    def test_private_stat_gaussian_mechanism(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/stats/private",
+            json={"values": [0.2, 0.6], "epsilon": 400.0, "mechanism": "gaussian"},
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["mechanism"] == "gaussian"
+        sigma = dp.analytic_gaussian_sigma(400.0, 1e-5, 0.5)
+        assert abs(body["mean"] - 0.4) < 8.0 * sigma
+
+    def test_private_stat_invalid_bounds_are_400(self, app: FastAPI) -> None:
+        alice = _as(app, "alice-fed")
+        r = alice.post(
+            "/api/v1/federated/stats/private",
+            json={"values": [0.5], "lower": 1.0, "upper": 0.0},
+        )
+        assert r.status_code == 400
 
     def test_private_stat_empty_values_is_400(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")

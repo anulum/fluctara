@@ -2071,7 +2071,7 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 
 use fluctara_analytics::{
     FederatedAggregator, ProtocolWeights, correlation as rust_corr, distributions as rust_dist,
-    fusion as rust_fusion,
+    dp as rust_dp, fusion as rust_fusion,
 };
 use fluctara_protocols::{breath, iaf, pac, pll};
 use fluctara_signal::voice_analysis as rust_voice;
@@ -2184,6 +2184,26 @@ fn py_normal_cdf(z: f64) -> f64 {
 #[pyfunction]
 fn py_normal_ppf(p: f64) -> f64 {
     rust_dist::normal_ppf(p)
+}
+
+/// Minimal Gaussian σ for an (ε, δ)-DP release (Balle & Wang 2018).
+#[pyfunction]
+fn py_analytic_gaussian_sigma(epsilon: f64, delta: f64, sensitivity: f64) -> PyResult<f64> {
+    rust_dp::analytic_gaussian_sigma(epsilon, delta, sensitivity).ok_or_else(|| {
+        PyValueError::new_err("analytic_gaussian_sigma: epsilon/delta/sensitivity out of domain")
+    })
+}
+
+/// Project a vector onto the L1 ball of radius `bound`.
+#[pyfunction]
+fn py_clip_l1(values: Vec<f64>, bound: f64) -> Vec<f64> {
+    rust_dp::clip_l1(&values, bound)
+}
+
+/// Project a vector onto the L2 ball of radius `bound`.
+#[pyfunction]
+fn py_clip_l2(values: Vec<f64>, bound: f64) -> Vec<f64> {
+    rust_dp::clip_l2(&values, bound)
 }
 
 /// Ordinary least-squares slope of a sequence (x = 0..n-1).
@@ -2937,11 +2957,18 @@ struct PyFederatedAggregator {
 #[pymethods]
 impl PyFederatedAggregator {
     #[new]
-    #[pyo3(signature = (epsilon = 1.0))]
-    fn new(epsilon: f64) -> Self {
-        Self {
-            inner: FederatedAggregator::new(epsilon),
-        }
+    #[pyo3(signature = (epsilon = 1.0, delta = 1e-5, clip_norm = 1.0, mechanism = "laplace"))]
+    fn new(epsilon: f64, delta: f64, clip_norm: f64, mechanism: &str) -> PyResult<Self> {
+        let mechanism = rust_dp::DpMechanism::from_name(mechanism)
+            .ok_or_else(|| PyValueError::new_err("mechanism must be 'laplace' or 'gaussian'"))?;
+        Ok(Self {
+            inner: FederatedAggregator::new(epsilon, delta, clip_norm, mechanism),
+        })
+    }
+
+    /// Per-coordinate noise scale for `n` participants (None → refuse release).
+    fn noise_scale(&self, n: usize) -> Option<f64> {
+        self.inner.noise_scale(n)
     }
 
     fn aggregate(&self, updates: Vec<PyProtocolWeights>) -> Option<PyProtocolWeights> {
@@ -3068,6 +3095,9 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_f_sf, m)?)?;
     m.add_function(wrap_pyfunction!(py_normal_cdf, m)?)?;
     m.add_function(wrap_pyfunction!(py_normal_ppf, m)?)?;
+    m.add_function(wrap_pyfunction!(py_analytic_gaussian_sigma, m)?)?;
+    m.add_function(wrap_pyfunction!(py_clip_l1, m)?)?;
+    m.add_function(wrap_pyfunction!(py_clip_l2, m)?)?;
     m.add_function(wrap_pyfunction!(py_linear_slope, m)?)?;
     m.add_function(wrap_pyfunction!(py_dose_effect, m)?)?;
     m.add_function(wrap_pyfunction!(py_score_effectiveness, m)?)?;

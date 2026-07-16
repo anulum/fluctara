@@ -8,14 +8,16 @@
 
 from __future__ import annotations
 
-import random
+import math
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from fluctara import dp
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.federated.aggregation import aggregate_protocol_updates
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])
 
@@ -35,7 +37,10 @@ class LocalUpdate(BaseModel):
 
 class GlobalSyncRequest(BaseModel):
     updates: list[LocalUpdate]
-    epsilon: float = 1.0
+    epsilon: float = Field(1.0, gt=0.0)
+    delta: float = Field(1e-5, gt=0.0, lt=1.0)
+    clip_norm: float = Field(1.0, gt=0.0)
+    mechanism: Literal["laplace", "gaussian"] = "laplace"
 
 
 class ParticipantCreate(BaseModel):
@@ -56,38 +61,51 @@ class RoundSubmit(BaseModel):
 
 class PrivateStatRequest(BaseModel):
     values: list[float]
-    epsilon: float = 1.0
+    epsilon: float = Field(1.0, gt=0.0)
+    delta: float = Field(1e-5, gt=0.0, lt=1.0)
+    mechanism: Literal["laplace", "gaussian"] = "laplace"
+    lower: float = 0.0
+    upper: float = 1.0
 
 
-# --- Aggregate (Rust-backed) ---
+# --- Aggregate (Rust-backed with Python floor) ---
 
 
 @router.post("/aggregate")
 async def aggregate_updates(req: GlobalSyncRequest) -> Any:
-    """Aggregate multiple local protocol updates into a global consensus."""
-    try:
-        from fluctara_engine import RustFederatedAggregator, RustProtocolWeights
+    """Aggregate local protocol updates into one differentially private release.
 
-        aggregator = RustFederatedAggregator(req.epsilon)
-        rust_updates = [
-            RustProtocolWeights(u.protocol_id, u.parameters, u.evs_score) for u in req.updates
-        ]
-
-        result = aggregator.aggregate(rust_updates)
-        if result:
-            return {
-                "protocol_id": result.protocol_id,
-                "parameters": result.parameters,
-                "avg_evs": result.evs_score,
-            }
-        return {"error": "Aggregation failed"}
-    except ImportError:
-        return {"error": "Rust engine not available"}
+    DP-FedAvg: clip each update to ``clip_norm``, average uniformly, add
+    noise calibrated to the requested mechanism (Laplace ε-DP or analytic
+    Gaussian (ε, δ)-DP). Rust engine when built, identical Python floor
+    otherwise.
+    """
+    result = aggregate_protocol_updates(
+        [u.model_dump() for u in req.updates],
+        epsilon=req.epsilon,
+        delta=req.delta,
+        clip_norm=req.clip_norm,
+        mechanism=req.mechanism,
+    )
+    if result is None:
+        raise HTTPException(400, "Nothing to aggregate")
+    return {
+        "protocol_id": result["protocol_id"],
+        "parameters": result["parameters"],
+        "avg_evs": result["evs_score"],
+        "mechanism": req.mechanism,
+        "epsilon": req.epsilon,
+    }
 
 
 @router.get("/status")
 async def get_federated_status() -> Any:
-    return {"algorithm": "FedAvg", "privacy": "Differential Privacy (DP)", "active_nodes": 42}
+    active = sum(1 for p in _participants.values() if not p["revoked"])
+    return {
+        "algorithm": "FedAvg",
+        "dp_mechanisms": ["laplace", "gaussian"],
+        "active_nodes": active,
+    }
 
 
 # --- Participants ---
@@ -247,13 +265,21 @@ async def get_experiment_history(eid: str) -> Any:
 
 @router.get("/experiments/{eid}/privacy")
 async def get_privacy_report(eid: str) -> Any:
+    """Honest privacy accounting for this surface.
+
+    Rounds on this in-memory surface aggregate WITHOUT differential privacy
+    (plain sample-weighted FedAvg) — reporting a spent Laplace budget here
+    would be fabrication. The DP releases live on ``/aggregate`` and
+    ``/stats/private``, which carry their own request-scoped budgets.
+    """
     if eid not in _experiments:
         raise HTTPException(404, "Experiment not found")
     return {
         "experiment_id": eid,
-        "privacy_budget_used": 0.5,
-        "epsilon_remaining": 0.5,
-        "mechanism": "Laplace",
+        "mechanism": "none",
+        "epsilon_spent": 0.0,
+        "rounds_apply_dp": False,
+        "dp_endpoints": ["/api/v1/federated/aggregate", "/api/v1/federated/stats/private"],
     }
 
 
@@ -262,8 +288,32 @@ async def get_privacy_report(eid: str) -> Any:
 
 @router.post("/stats/private")
 async def private_statistic(req: PrivateStatRequest) -> Any:
+    """Differentially private mean of the submitted values.
+
+    Values are clamped to ``[lower, upper]`` — a DP mean over unbounded
+    values has no finite sensitivity — and the release is noised with the
+    requested mechanism at sensitivity ``(upper − lower)/n`` (replace-one
+    adjacency). Only the noised mean is returned.
+    """
     if not req.values:
         raise HTTPException(400, "Empty values")
-    true_mean = sum(req.values) / len(req.values)
-    noise = random.gauss(0, 1.0 / req.epsilon) if req.epsilon > 0 else 0.0
-    return {"mean": true_mean + noise, "epsilon": req.epsilon, "n": len(req.values)}
+    if not (math.isfinite(req.lower) and math.isfinite(req.upper) and req.lower < req.upper):
+        raise HTTPException(400, "Bounds must be finite with lower < upper")
+    clamped = [
+        min(max(v if math.isfinite(v) else req.lower, req.lower), req.upper) for v in req.values
+    ]
+    n = len(clamped)
+    mean = sum(clamped) / n
+    sensitivity = (req.upper - req.lower) / n
+    if req.mechanism == "laplace":
+        noised = mean + dp.sample_laplace(dp.laplace_scale(req.epsilon, sensitivity))
+    else:
+        sigma = dp.analytic_gaussian_sigma(req.epsilon, req.delta, sensitivity)
+        noised = mean + dp.add_gaussian_noise([0.0], sigma)[0]
+    return {
+        "mean": noised,
+        "epsilon": req.epsilon,
+        "n": n,
+        "mechanism": req.mechanism,
+        "sensitivity": sensitivity,
+    }

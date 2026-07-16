@@ -8,16 +8,29 @@
 """Federated learning coordinator.
 
 Participants, experiments, training rounds, DP budgets, aggregation.
+
+Differential privacy contract: each round releases the **uniform mean of
+norm-clipped updates** with noise calibrated on ``fluctara.dp`` (Laplace for
+pure ε-DP, the analytic Gaussian mechanism of Balle & Wang 2018 for
+(ε, δ)-DP). Client-supplied sample counts must not weight a DP release — an
+unbounded weight destroys the finite-sensitivity contract — so the requested
+aggregation strategy is recorded as metadata while every DP round releases
+the uniform clipped mean (McMahan et al. 2018, DP-FedAvg). Rounds spend
+``epsilon_per_round`` from the experiment budget and compose sequentially
+(Dwork & Roth 2014, Theorem 3.16: ε's and δ's add across rounds).
 """
 
 from __future__ import annotations
 
 import math
+import random
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from fluctara import dp
 
 
 class AggregationStrategy(StrEnum):
@@ -49,6 +62,7 @@ class ParticipantStatus(StrEnum):
 class DPBudget:
     epsilon_total: float = 10.0
     epsilon_spent: float = 0.0
+    epsilon_per_round: float = 1.0
     delta: float = 1e-5
     mechanism: str = "gaussian"
 
@@ -105,6 +119,7 @@ class FLExperiment:
     aggregation: str = "fed_avg"
     privacy_mechanism: str = "gaussian"
     dp_budget: DPBudget = field(default_factory=DPBudget)
+    clip_norm: float = 1.0
     min_participants: int = 2
     rounds_completed: int = 0
     round_ids: list[str] = field(default_factory=list)
@@ -118,42 +133,29 @@ class PrivacyReport:
     epsilon_total: float
     epsilon_spent: float
     epsilon_remaining: float
+    epsilon_per_round: float
     delta: float
+    clip_norm: float
     mechanism: str
     rounds_completed: int
     exhausted: bool
 
 
-def _add_noise(
-    weights: list[float], epsilon: float, delta: float, mechanism: str
-) -> tuple[list[float], float]:
-    """Apply DP noise; return (noised_weights, epsilon_spent_this_round)."""
-    if epsilon <= 0:
-        return weights, 0.0
-    # Sensitivity fixed at 1.0 for normalized weight diffs
-    sensitivity = 1.0
-    if mechanism == "gaussian":
-        sigma = sensitivity * math.sqrt(2 * math.log(1.25 / delta)) / epsilon
-        import random
-
-        noised = [w + random.gauss(0, sigma) for w in weights]
-    else:
-        scale = sensitivity / epsilon
-        import random
-
-        noised = [
-            w + (random.expovariate(1 / scale) - random.expovariate(1 / scale)) for w in weights
-        ]
-    return noised, epsilon
-
-
 class FederatedCoordinator:
-    """In-memory FL coordinator: participants, experiments, DP-noised round aggregation."""
+    """In-memory FL coordinator: participants, experiments, DP-noised round aggregation.
 
-    def __init__(self) -> None:
+    Parameters
+    ----------
+    rng : random.Random or None
+        Source of randomness for the DP noise (deterministic tests); a fresh
+        module-level-seeded generator when ``None``.
+    """
+
+    def __init__(self, rng: random.Random | None = None) -> None:
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}
         self._rounds: dict[str, FLRound] = {}
+        self._rng = rng if rng is not None else random.Random()
 
     # --- Participants ---
 
@@ -193,11 +195,36 @@ class FederatedCoordinator:
         aggregation: str = "fed_avg",
         privacy_mechanism: str = "gaussian",
         epsilon_total: float = 10.0,
+        epsilon_per_round: float = 1.0,
         delta: float = 1e-5,
+        clip_norm: float = 1.0,
         min_participants: int = 2,
     ) -> FLExperiment:
+        """Create an experiment with a validated differential-privacy contract.
+
+        Raises
+        ------
+        ValueError
+            If the privacy mechanism is unknown or a privacy parameter is
+            outside its domain.
+        """
+        if privacy_mechanism not in (PrivacyMechanism.GAUSSIAN, PrivacyMechanism.LAPLACE):
+            raise ValueError("privacy_mechanism must be 'gaussian' or 'laplace'")
+        if not (math.isfinite(epsilon_total) and epsilon_total > 0.0):
+            raise ValueError("epsilon_total must be finite and positive")
+        if not (math.isfinite(epsilon_per_round) and epsilon_per_round > 0.0):
+            raise ValueError("epsilon_per_round must be finite and positive")
+        if not (0.0 < delta < 1.0):
+            raise ValueError("delta must lie in (0, 1)")
+        if not (math.isfinite(clip_norm) and clip_norm > 0.0):
+            raise ValueError("clip_norm must be finite and positive")
         eid = uuid.uuid4().hex[:12]
-        budget = DPBudget(epsilon_total=epsilon_total, delta=delta, mechanism=privacy_mechanism)
+        budget = DPBudget(
+            epsilon_total=epsilon_total,
+            epsilon_per_round=epsilon_per_round,
+            delta=delta,
+            mechanism=privacy_mechanism,
+        )
         exp = FLExperiment(
             experiment_id=eid,
             name=name,
@@ -205,6 +232,7 @@ class FederatedCoordinator:
             aggregation=aggregation,
             privacy_mechanism=privacy_mechanism,
             dp_budget=budget,
+            clip_norm=clip_norm,
             min_participants=min_participants,
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -274,22 +302,39 @@ class FederatedCoordinator:
         return update
 
     def aggregate_round(self, round_id: str) -> FLRound | None:
+        """Release the round's differentially private aggregate.
+
+        Every DP round releases the uniform mean of norm-clipped updates
+        (DP-FedAvg; the recorded ``aggregation`` strategy is metadata — a
+        sample-weighted mean with client-supplied counts has no finite
+        sensitivity). The round spends ``min(epsilon_per_round,
+        epsilon_remaining)``; an exhausted budget refuses the release.
+        """
         rnd = self._rounds.get(round_id)
         if not rnd or not rnd.updates:
             return None
         exp = self._experiments.get(rnd.experiment_id)
         if not exp:
             return None
+        if exp.dp_budget.exhausted:
+            return None
+        eps = min(exp.dp_budget.epsilon_per_round, exp.dp_budget.epsilon_remaining)
 
         rnd.status = "aggregating"
-        aggregated = self._aggregate(rnd.updates, exp.aggregation)
+        mean = self._clipped_uniform_mean(rnd.updates, exp.clip_norm, exp.privacy_mechanism)
 
-        noised, eps_spent = _add_noise(
-            aggregated, exp.dp_budget.epsilon_remaining, exp.dp_budget.delta, exp.privacy_mechanism
-        )
-        exp.dp_budget.epsilon_spent += eps_spent
-        rnd.epsilon_spent = eps_spent
+        # Replace-one adjacency: swapping one clipped update moves the mean
+        # by at most 2C/n in the clipping norm.
+        sensitivity = 2.0 * exp.clip_norm / len(rnd.updates)
+        if exp.privacy_mechanism == PrivacyMechanism.LAPLACE:
+            scale = dp.laplace_scale(eps, sensitivity)
+            noised = dp.add_laplace_noise(mean, scale, self._rng)
+        else:
+            sigma = dp.analytic_gaussian_sigma(eps, exp.dp_budget.delta, sensitivity)
+            noised = dp.add_gaussian_noise(mean, sigma, self._rng)
 
+        exp.dp_budget.epsilon_spent += eps
+        rnd.epsilon_spent = eps
         rnd.aggregated_weights = noised
         rnd.status = "completed"
         rnd.completed_at = datetime.now(UTC).isoformat()
@@ -297,30 +342,25 @@ class FederatedCoordinator:
         return rnd
 
     @staticmethod
-    def _aggregate(updates: list[ModelUpdate], strategy: str) -> list[float]:
+    def _clipped_uniform_mean(
+        updates: list[ModelUpdate], clip_norm: float, mechanism: str
+    ) -> list[float]:
+        """Uniform mean of norm-clipped update vectors.
+
+        Dimension comes from the first update; a shorter vector contributes
+        ``0.0`` beyond its own length. Laplace clips in L1, Gaussian in L2 —
+        matching the sensitivity norm of each mechanism.
+        """
         if not updates:
             return []
         dim = len(updates[0].weights)
-        if strategy == "fed_avg":
-            avg = [0.0] * dim
-            for u in updates:
-                for i in range(min(dim, len(u.weights))):
-                    avg[i] += u.weights[i]
-            return [v / len(updates) for v in avg]
-        if strategy == "weighted_avg":
-            total_samples = sum(u.num_samples for u in updates) or 1
-            avg = [0.0] * dim
-            for u in updates:
-                w = u.num_samples / total_samples
-                for i in range(min(dim, len(u.weights))):
-                    avg[i] += u.weights[i] * w
-            return avg
-        # fed_prox: same as fed_avg (proximal term applied at client)
-        avg = [0.0] * dim
+        clip = dp.clip_l1 if mechanism == PrivacyMechanism.LAPLACE else dp.clip_l2
+        sums = [0.0] * dim
         for u in updates:
-            for i in range(min(dim, len(u.weights))):
-                avg[i] += u.weights[i]
-        return [v / len(updates) for v in avg]
+            vec = [u.weights[i] if i < len(u.weights) else 0.0 for i in range(dim)]
+            for i, v in enumerate(clip(vec, clip_norm)):
+                sums[i] += v
+        return [s / len(updates) for s in sums]
 
     def get_round(self, round_id: str) -> dict[str, Any] | None:
         r = self._rounds.get(round_id)
@@ -335,6 +375,12 @@ class FederatedCoordinator:
     # --- Privacy ---
 
     def privacy_report(self, experiment_id: str) -> dict[str, Any] | None:
+        """Budget accounting for one experiment.
+
+        ``delta`` is the per-round δ; after ``rounds_completed`` rounds the
+        composed guarantee is ``(epsilon_spent, rounds_completed·delta)`` by
+        basic sequential composition (Dwork & Roth 2014, Theorem 3.16).
+        """
         exp = self._experiments.get(experiment_id)
         if not exp:
             return None
@@ -344,7 +390,9 @@ class FederatedCoordinator:
             epsilon_total=b.epsilon_total,
             epsilon_spent=b.epsilon_spent,
             epsilon_remaining=b.epsilon_remaining,
+            epsilon_per_round=b.epsilon_per_round,
             delta=b.delta,
+            clip_norm=exp.clip_norm,
             mechanism=exp.privacy_mechanism,
             rounds_completed=exp.rounds_completed,
             exhausted=b.exhausted,
@@ -352,16 +400,71 @@ class FederatedCoordinator:
         return asdict(report)
 
     def compute_private_statistic(
-        self, values: list[float], epsilon: float = 1.0, mechanism: str = "gaussian"
+        self,
+        values: list[float],
+        epsilon: float = 1.0,
+        mechanism: str = "gaussian",
+        lower: float = 0.0,
+        upper: float = 1.0,
+        delta: float = 1e-5,
     ) -> dict[str, Any]:
-        """Compute mean with DP noise applied."""
-        if not values:
-            return {"mean": 0.0, "noised_mean": 0.0, "epsilon": epsilon, "n": 0}
-        raw_mean = sum(values) / len(values)
-        noised, _ = _add_noise([raw_mean], epsilon, 1e-5, mechanism)
-        return {
-            "mean": round(raw_mean, 6),
-            "noised_mean": round(noised[0], 6),
+        """Release a differentially private mean of ``values``.
+
+        Values are clamped to ``[lower, upper]`` first — a DP mean over
+        unbounded values has no finite sensitivity, so the bounds are part of
+        the release contract, not an optional nicety. The raw mean is never
+        returned (returning it alongside the noised one would void the
+        guarantee entirely).
+
+        Parameters
+        ----------
+        values : list[float]
+            Raw observations; non-finite entries are replaced with ``lower``.
+        epsilon : float
+            Privacy budget for this release; finite and positive.
+        mechanism : str
+            ``"laplace"`` or ``"gaussian"``.
+        lower, upper : float
+            Clamp bounds with ``lower < upper``, both finite.
+        delta : float
+            Failure probability in ``(0, 1)``; Gaussian mechanism only
+            (reported as ``0.0`` for the pure-ε Laplace release).
+
+        Returns
+        -------
+        dict
+            ``{"noised_mean", "epsilon", "delta", "n", "mechanism",
+            "sensitivity", "lower", "upper"}``.
+
+        Raises
+        ------
+        ValueError
+            If a privacy parameter or the bounds are outside their domain.
+        """
+        if mechanism not in (PrivacyMechanism.GAUSSIAN, PrivacyMechanism.LAPLACE):
+            raise ValueError("mechanism must be 'gaussian' or 'laplace'")
+        if not (math.isfinite(epsilon) and epsilon > 0.0):
+            raise ValueError("epsilon must be finite and positive")
+        if not (math.isfinite(lower) and math.isfinite(upper) and lower < upper):
+            raise ValueError("bounds must be finite with lower < upper")
+        delta_out = delta if mechanism == PrivacyMechanism.GAUSSIAN else 0.0
+        base = {
             "epsilon": epsilon,
-            "n": len(values),
+            "delta": delta_out,
+            "mechanism": mechanism,
+            "lower": lower,
+            "upper": upper,
         }
+        if not values:
+            return {"noised_mean": 0.0, "n": 0, "sensitivity": 0.0, **base}
+        clamped = [min(max(v if math.isfinite(v) else lower, lower), upper) for v in values]
+        n = len(clamped)
+        mean = sum(clamped) / n
+        sensitivity = (upper - lower) / n
+        if mechanism == PrivacyMechanism.LAPLACE:
+            scale = dp.laplace_scale(epsilon, sensitivity)
+            noised = mean + dp.sample_laplace(scale, self._rng)
+        else:
+            sigma = dp.analytic_gaussian_sigma(epsilon, delta, sensitivity)
+            noised = mean + dp.add_gaussian_noise([0.0], sigma, self._rng)[0]
+        return {"noised_mean": round(noised, 6), "n": n, "sensitivity": sensitivity, **base}
