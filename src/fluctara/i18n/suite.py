@@ -5,7 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — I18n Accessibility Suite
-"""i18n & accessibility suite: translations, accessibility profiles, WCAG audit, ARIA."""
+"""i18n & accessibility suite: translations, accessibility profiles, WCAG audit, ARIA.
+
+The mutable state is persistent: the suite composes
+:class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"i18n"``).
+Translations are stored one entity per locale (``translations`` entity, id =
+locale, payload = the key→record map), so a locale's key set and insertion
+order survive; accessibility profiles are one ``profile`` entity per user
+(owner-scoped by the user-keyed id); WCAG audit results accumulate in a single
+append-ordered ``audits`` entity, whose ``[-limit:]`` read keeps chronological
+order. Writes run through the mixin's atomic ``_mutate``/lock. With ``db=None``
+the in-memory fallback applies (tests/CLI). The language catalogue, ARIA
+config, colour-blind / contrast-mode catalogues and the contrast-ratio
+calculator are stateless reference data.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +27,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 
 class TextDirection(StrEnum):
@@ -150,13 +167,13 @@ DEFAULT_ARIA_CONFIG = {
 }
 
 
-class I18nAccessibilitySuite:
-    """In-memory i18n & accessibility suite: translations, profiles, WCAG audits, ARIA."""
+class I18nAccessibilitySuite(PersistentEngineMixin):
+    """Persistent i18n & accessibility suite: translations, profiles, WCAG audits, ARIA."""
 
-    def __init__(self) -> None:
-        self._translations: dict[str, dict[str, Translation]] = {}
-        self._profiles: dict[str, AccessibilityProfile] = {}
-        self._audits: list[WCAGAuditResult] = []
+    _engine_name = "i18n"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     # --- Languages ---
 
@@ -171,9 +188,12 @@ class I18nAccessibilitySuite:
 
     # --- Translations ---
 
+    def _locale_map(self, locale: str) -> dict[str, dict[str, Any]]:
+        """Return the stored key→record map for a locale (empty if none)."""
+        state = self._load("translations", locale)
+        return state["records"] if state else {}
+
     def set_translation(self, key: str, locale: str, value: str, context: str = "") -> Translation:
-        if locale not in self._translations:
-            self._translations[locale] = {}
         t = Translation(
             key=key,
             locale=locale,
@@ -181,18 +201,21 @@ class I18nAccessibilitySuite:
             context=context,
             updated_at=datetime.now(UTC).isoformat(),
         )
-        self._translations[locale][key] = t
+
+        def _apply(state: dict[str, Any]) -> dict[str, Any]:
+            state["records"][key] = asdict(t)
+            return state
+
+        self._mutate("translations", locale, _apply, create_default=lambda: {"records": {}})
         return t
 
     def get_translation(self, key: str, locale: str, fallback: str = "en") -> dict[str, Any]:
-        locale_map = self._translations.get(locale, {})
-        t = locale_map.get(key)
+        t = self._locale_map(locale).get(key)
         if t:
-            return asdict(t)
-        fallback_map = self._translations.get(fallback, {})
-        fb = fallback_map.get(key)
+            return dict(t)
+        fb = self._locale_map(fallback).get(key)
         if fb:
-            result = asdict(fb)
+            result = dict(fb)
             result["_fallback"] = True
             return result
         return {"key": key, "locale": locale, "value": key, "_missing": True}
@@ -203,12 +226,11 @@ class I18nAccessibilitySuite:
         return [self.get_translation(k, locale, fallback) for k in keys]
 
     def list_translations(self, locale: str) -> list[dict[str, Any]]:
-        locale_map = self._translations.get(locale, {})
-        return [asdict(t) for t in locale_map.values()]
+        return [dict(t) for t in self._locale_map(locale).values()]
 
     def get_translation_coverage(self, locale: str) -> dict[str, Any]:
-        en_keys = set(self._translations.get("en", {}).keys())
-        locale_keys = set(self._translations.get(locale, {}).keys())
+        en_keys = set(self._locale_map("en").keys())
+        locale_keys = set(self._locale_map(locale).keys())
         total = len(en_keys) if en_keys else 0
         translated = len(locale_keys & en_keys) if en_keys else 0
         return {
@@ -222,31 +244,36 @@ class I18nAccessibilitySuite:
     # --- Accessibility profiles ---
 
     def set_profile(self, user_id: str, settings: dict[str, Any]) -> AccessibilityProfile:
-        existing = self._profiles.get(user_id)
-        if existing:
-            for k, v in settings.items():
-                if hasattr(existing, k):
-                    setattr(existing, k, v)
-            existing.updated_at = datetime.now(UTC).isoformat()
-            return existing
-        pid = uuid.uuid4().hex[:12]
-        profile = AccessibilityProfile(
-            profile_id=pid,
-            user_id=user_id,
-            updated_at=datetime.now(UTC).isoformat(),
-            **{
-                k: v
-                for k, v in settings.items()
-                if k in AccessibilityProfile.__dataclass_fields__
-                and k not in ("profile_id", "user_id", "updated_at")
-            },
-        )
-        self._profiles[user_id] = profile
-        return profile
+        # The per-key lock makes the read-modify-write atomic while preserving
+        # the distinct existing-vs-new merge: an existing profile takes any
+        # dataclass attribute the settings name (``hasattr``), a fresh one
+        # filters out the identity/timestamp fields.
+        with self._key_lock("profile", user_id):
+            existing = self._authoritative_load("profile", user_id)
+            if existing is not None:
+                profile = AccessibilityProfile(**existing)
+                for k, v in settings.items():
+                    if hasattr(profile, k):
+                        setattr(profile, k, v)
+                profile.updated_at = datetime.now(UTC).isoformat()
+            else:
+                profile = AccessibilityProfile(
+                    profile_id=uuid.uuid4().hex[:12],
+                    user_id=user_id,
+                    updated_at=datetime.now(UTC).isoformat(),
+                    **{
+                        k: v
+                        for k, v in settings.items()
+                        if k in AccessibilityProfile.__dataclass_fields__
+                        and k not in ("profile_id", "user_id", "updated_at")
+                    },
+                )
+            self._store("profile", user_id, asdict(profile), user_id=user_id)
+            return profile
 
     def get_profile(self, user_id: str) -> dict[str, Any] | None:
-        p = self._profiles.get(user_id)
-        return asdict(p) if p else None
+        state = self._load("profile", user_id)
+        return dict(state) if state else None
 
     # --- WCAG audit ---
 
@@ -296,11 +323,18 @@ class I18nAccessibilitySuite:
             warnings=warnings,
             timestamp=datetime.now(UTC).isoformat(),
         )
-        self._audits.append(result)
+
+        def _apply(state: dict[str, Any]) -> dict[str, Any]:
+            state["results"].append(asdict(result))
+            return state
+
+        self._mutate("audits", "log", _apply, create_default=lambda: {"results": []})
         return result
 
     def list_audits(self, limit: int = 20) -> list[dict[str, Any]]:
-        return [asdict(a) for a in self._audits[-limit:]]
+        state = self._load("audits", "log")
+        results: list[dict[str, Any]] = state["results"] if state else []
+        return [dict(a) for a in results[-limit:]]
 
     # --- ARIA ---
 

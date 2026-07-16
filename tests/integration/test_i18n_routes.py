@@ -8,12 +8,14 @@
 """Route-level contract for i18n & accessibility at ``/api/v1/i18n``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
-is pinned from the real in-memory :class:`I18nAccessibilitySuite`. The surface covers the
-language catalogue (list + by-code success/404), translations (set, get with
-found / fallback / missing shapes, batch, per-locale list), the per-user
-accessibility profile (set, read-when-set, default-when-unset), the WCAG audit
-(run + list), the ARIA descriptor, the colour-blind / contrast mode catalogues,
-the contrast-ratio computation, and the anonymous auth contract.
+is pinned from the real ORM-backed :class:`I18nAccessibilitySuite` on an isolated
+StaticPool database. The surface covers the language catalogue (list + by-code
+success/404), translations (set, get with found / fallback / missing shapes,
+batch, per-locale list), the per-user accessibility profile (set, read-when-set,
+default-when-unset), the WCAG audit (run + list), the ARIA descriptor, the
+colour-blind / contrast mode catalogues, the contrast-ratio computation, and the
+anonymous auth contract. Restart survival is pinned in
+``test_i18n_persistence.py``.
 
 The ``GET /translations/{locale}/coverage`` route was historically shadowed by
 ``GET /translations/{locale}/{key}`` (registered earlier, matching
@@ -24,27 +26,55 @@ both pinned below.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.i18n as i18n_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/i18n"
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('i18n-user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory i18n suite so translations/profiles/audits do not leak.
-    i18n_module._inmem = None
+def _reset_engine() -> Iterator[None]:
+    # Fresh i18n store per test so translations/profiles/audits do not leak.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 class TestLanguages:

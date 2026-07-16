@@ -106,6 +106,16 @@ def test_update_accessibility_profile():
     assert updated.reduced_motion is True
 
 
+def test_update_accessibility_profile_ignores_unknown_setting() -> None:
+    # Updating an existing profile with a key that is not a dataclass attribute
+    # is silently ignored (the ``hasattr`` guard), leaving the profile intact.
+    eng = I18nAccessibilitySuite()
+    eng.set_profile("u1", {"high_contrast": True})
+    updated = eng.set_profile("u1", {"not_a_real_field": 123})
+    assert updated.high_contrast is True
+    assert not hasattr(updated, "not_a_real_field")
+
+
 def test_run_wcag_audit():
     eng = I18nAccessibilitySuite()
     result = eng.run_audit("AA")
@@ -155,3 +165,11 @@ def test_low_contrast_fails():
     eng = I18nAccessibilitySuite()
     result = eng.compute_contrast_ratio("#777777", "#888888")
     assert result["passes_aa"] is False
+
+
+def test_contrast_ratio_with_malformed_hex_treats_it_as_black() -> None:
+    # A hex that is not six digits after stripping '#' yields zero luminance,
+    # so the ratio against white collapses to the 21.0 black-on-white maximum.
+    eng = I18nAccessibilitySuite()
+    result = eng.compute_contrast_ratio("#fff", "#FFFFFF")
+    assert result["ratio"] == 21.0
