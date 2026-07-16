@@ -7,15 +7,16 @@
 # Fluctara — Integration Hub Route Contract Tests
 """End-to-end contract tests for the ``/api/v1/hub`` route module.
 
-Drives the real integration-hub HTTP surface through ``TestClient`` against the
-live in-memory ``IntegrationHub`` (no mocks): partner registration with the exact
-record shape (``fluc_``-prefixed API key, tier-derived rate limit incl. the
-unknown-tier 100 default), tier upgrades re-deriving the limit, webhook
+Drives the real integration-hub HTTP surface through ``TestClient`` against
+the live ORM-backed ``IntegrationHub`` on an isolated StaticPool database
+(no mocks): partner registration with the exact record shape
+(``fluc_``-prefixed API key, tier-derived rate limit incl. the unknown-tier
+100 default), tier upgrades re-deriving the limit, webhook
 creation/listing/deletion maintaining the partner's webhook roster, the
 four-template catalogue with its category filter, every 404 branch, and the
 auth contract (no exempt prefix -> 401 anonymous). The current
 missing-partner ``GET /webhooks/{partner_id}`` -> empty-list behaviour is
-pinned as-is.
+pinned as-is. Restart survival is pinned in ``test_hub_persistence.py``.
 
 The surface is operator-shaped (any authenticated caller registers partners
 and reads every partner record including its API key); the architectural BFLA
@@ -34,21 +35,45 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.hub as hub_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app: FastAPI = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
-    return create_app()
+    return _app
 
 
 @pytest.fixture(autouse=True)
-def reset_engine() -> Iterator[None]:
-    """Each test starts from a fresh in-memory integration hub."""
-    hub_module._inmem = None
+def _fresh_db() -> Iterator[None]:
+    """Each test starts from an empty hub store."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
     yield
 
 
