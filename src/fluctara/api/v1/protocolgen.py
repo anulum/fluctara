@@ -5,7 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Protocolgen
-"""REST endpoints for AI protocol generation."""
+"""REST endpoints for AI protocol generation.
+
+Generated blueprints and recorded outcomes are per-user; generation templates
+are shared. All of it persists through the ORM ``GenericStore`` behind a
+request-scoped :class:`BlueprintGenerator`, so a generated session blueprint,
+a template or a logged outcome survives a process restart.
+"""
 
 from __future__ import annotations
 
@@ -14,21 +20,18 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.protocolgen.blueprints import BlueprintGenerator
 
 router = APIRouter(prefix="/api/v1/protocolgen", tags=["protocolgen"])
 
 
-_inmem: BlueprintGenerator | None = None
-
-
-def _get_inmem() -> BlueprintGenerator:
-    global _inmem
-    if _inmem is None:
-        _inmem = BlueprintGenerator()
-    return _inmem
+def _suite(db: Session = Depends(get_db)) -> BlueprintGenerator:
+    """Resolve a request-scoped blueprint generator bound to the DB session."""
+    return BlueprintGenerator(db=db)
 
 
 class BlueprintRequest(BaseModel):
@@ -55,16 +58,17 @@ class TemplateRequest(BaseModel):
 
 
 @router.get("/goals")
-def list_goals() -> Any:
-    return {"goals": _get_inmem().available_goals()}
+def list_goals(suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    return {"goals": suite.available_goals()}
 
 
 @router.post("/blueprints")
 def generate_blueprint(
     req: BlueprintRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    bp = _get_inmem().generate_blueprint(
+    bp = suite.generate_blueprint(
         req.goal,
         req.duration_seconds,
         user_id,
@@ -78,16 +82,18 @@ def generate_blueprint(
 def list_blueprints(
     user_id: str = Depends(get_current_user_id),
     limit: int = 20,
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    return {"blueprints": _get_inmem().list_blueprints(user_id, limit)}
+    return {"blueprints": suite.list_blueprints(user_id, limit)}
 
 
 @router.get("/blueprints/{blueprint_id}")
 def get_blueprint(
     blueprint_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    bp = _get_inmem().get_blueprint(blueprint_id, owner=user_id)
+    bp = suite.get_blueprint(blueprint_id, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return bp
@@ -98,8 +104,9 @@ def update_status(
     blueprint_id: str,
     status: str,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    bp = _get_inmem().update_status(blueprint_id, status, owner=user_id)
+    bp = suite.update_status(blueprint_id, status, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return bp
@@ -109,28 +116,29 @@ def update_status(
 def get_blueprint_status(
     blueprint_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
     """Frontend read alias for blueprint status polling."""
-    bp = _get_inmem().get_blueprint(blueprint_id, owner=user_id)
+    bp = suite.get_blueprint(blueprint_id, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
     return {"blueprint_id": blueprint_id, "status": bp.get("status", "unknown")}
 
 
 @router.post("/templates")
-def create_template(req: TemplateRequest) -> Any:
-    tpl = _get_inmem().create_template(req.name, req.goal, req.stages, req.description)
+def create_template(req: TemplateRequest, suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    tpl = suite.create_template(req.name, req.goal, req.stages, req.description)
     return asdict(tpl)
 
 
 @router.get("/templates")
-def list_templates(goal: str | None = None) -> Any:
-    return {"templates": _get_inmem().list_templates(goal)}
+def list_templates(goal: str | None = None, suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    return {"templates": suite.list_templates(goal)}
 
 
 @router.get("/templates/{template_id}")
-def get_template(template_id: str) -> Any:
-    t = _get_inmem().get_template(template_id)
+def get_template(template_id: str, suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    t = suite.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
     return t
@@ -140,8 +148,9 @@ def get_template(template_id: str) -> Any:
 def record_outcome(
     req: OutcomeRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    rec = _get_inmem().record_outcome(
+    rec = suite.record_outcome(
         req.blueprint_id,
         user_id,
         req.completed,
@@ -158,15 +167,23 @@ def record_outcome(
 def list_outcomes(
     user_id: str = Depends(get_current_user_id),
     limit: int = 50,
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    return {"outcomes": _get_inmem().list_outcomes(user_id, limit)}
+    return {"outcomes": suite.list_outcomes(user_id, limit)}
 
 
 @router.get("/efficacy/{goal}")
-def predict_efficacy(goal: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_inmem().predict_efficacy(goal, user_id)
+def predict_efficacy(
+    goal: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
+) -> Any:
+    return suite.predict_efficacy(goal, user_id)
 
 
 @router.get("/recommendations")
-def recommend_goals(user_id: str = Depends(get_current_user_id)) -> Any:
-    return {"recommendations": _get_inmem().recommend_goals(user_id)}
+def recommend_goals(
+    user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
+) -> Any:
+    return {"recommendations": suite.recommend_goals(user_id)}

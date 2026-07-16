@@ -23,7 +23,8 @@ from fluctara.api.v1.audio import (
     generate_multichannel as generate_audio_multichannel,
 )
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.protocolgen import _get_inmem
+from fluctara.api.v1.protocolgen import _suite
+from fluctara.protocolgen.blueprints import BlueprintGenerator
 
 router = APIRouter(tags=["generation-compat"])
 
@@ -135,15 +136,14 @@ def _legacy_mix_request(
 
 
 def _blueprint_payload(
+    generator: BlueprintGenerator,
     goal: str,
     duration_seconds: int,
     user_id: str,
     template_id: str | None,
     metadata: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    blueprint = _get_inmem().generate_blueprint(
-        goal, duration_seconds, user_id, template_id, metadata
-    )
+    blueprint = generator.generate_blueprint(goal, duration_seconds, user_id, template_id, metadata)
     if is_dataclass(blueprint):
         return asdict(blueprint)
     return dict(blueprint)
@@ -209,11 +209,13 @@ def _default_full_body_channels() -> list[BodyChannelSpec]:
 def quick_generate(
     request: QuickGenerateRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: BlueprintGenerator = Depends(_suite),
 ) -> dict[str, Any]:
     duration_seconds = request.duration_seconds or int(
         round(_duration_seconds(request.duration_minutes))
     )
     blueprint = _blueprint_payload(
+        suite,
         goal=request.goal,
         duration_seconds=duration_seconds,
         user_id=user_id,
@@ -229,10 +231,14 @@ def quick_generate(
 
 
 @router.post("/generate-preset")
-def generate_from_preset(request: PresetGenerateRequest) -> dict[str, Any]:
+def generate_from_preset(
+    request: PresetGenerateRequest,
+    suite: BlueprintGenerator = Depends(_suite),
+) -> dict[str, Any]:
     goal = request.goal or request.preset_name or "meditation"
     duration_seconds = int(round(_duration_seconds(request.duration_minutes)))
     blueprint = _blueprint_payload(
+        suite,
         goal=goal,
         duration_seconds=duration_seconds,
         user_id=request.preset_name or "preset",

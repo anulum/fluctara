@@ -15,6 +15,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
 
 class SessionGoal(StrEnum):
     RELAXATION = "relaxation"
@@ -146,13 +150,22 @@ _GOAL_STAGE_PROFILES: dict[str, list[tuple[str, float, float, float]]] = {
 _DEFAULT_DURATION = 1800  # 30 min
 
 
-class BlueprintGenerator:
-    """In-memory blueprint generator: staged session blueprints, templates, outcomes."""
+class BlueprintGenerator(PersistentEngineMixin):
+    """Persistent blueprint generator: staged session blueprints, templates, outcomes.
 
-    def __init__(self) -> None:
-        self._blueprints: dict[str, SessionBlueprint] = {}
-        self._templates: dict[str, GenerationTemplate] = {}
-        self._outcomes: dict[str, OutcomeRecord] = {}
+    Blueprints and outcomes are per-user — the owner lives on the
+    ``GenericStore.user_id`` column — while generation templates are shared
+    (no owner). State persists through
+    :class:`~fluctara.db.persistent.PersistentEngineMixin` (engine
+    ``"protocolgen"``) so a generated blueprint, a template or a recorded
+    outcome survives a restart or redeploy; the ``db=None`` fallback keeps
+    everything in memory for tests and direct callers.
+    """
+
+    _engine_name = "protocolgen"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     def generate_blueprint(
         self,
@@ -162,8 +175,9 @@ class BlueprintGenerator:
         template_id: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> SessionBlueprint:
-        if template_id and template_id in self._templates:
-            return self._blueprint_from_template(template_id, user_id, duration_seconds)
+        tpl = self._load("template", template_id) if template_id else None
+        if tpl is not None:
+            return self._blueprint_from_template(tpl, user_id, duration_seconds)
 
         profile = _GOAL_STAGE_PROFILES.get(goal, _GOAL_STAGE_PROFILES["relaxation"])
         stages = []
@@ -192,34 +206,33 @@ class BlueprintGenerator:
             template_id=template_id,
             metadata=metadata or {},
         )
-        self._blueprints[bid] = bp
+        self._store("blueprint", bid, asdict(bp), user_id=user_id)
         return bp
 
     def _blueprint_from_template(
         self,
-        template_id: str,
+        tpl: dict[str, Any],
         user_id: str,
         duration_seconds: int,
     ) -> SessionBlueprint:
-        tpl = self._templates[template_id]
-        total_frac = sum(s.get("duration_seconds", 1) for s in tpl.stages) or 1
+        total_frac = sum(s.get("duration_seconds", 1) for s in tpl["stages"]) or 1
         stages = []
-        for s in tpl.stages:
+        for s in tpl["stages"]:
             ratio = s.get("duration_seconds", 1) / total_frac
             stages.append({**s, "duration_seconds": int(duration_seconds * ratio)})
 
         bid = uuid.uuid4().hex[:16]
         bp = SessionBlueprint(
             blueprint_id=bid,
-            goal=tpl.goal,
+            goal=tpl["goal"],
             status=BlueprintStatus.READY.value,
             stages=stages,
             total_duration_seconds=duration_seconds,
             created_at=datetime.now(UTC).isoformat(),
             user_id=user_id,
-            template_id=template_id,
+            template_id=tpl["template_id"],
         )
-        self._blueprints[bid] = bp
+        self._store("blueprint", bid, asdict(bp), user_id=user_id)
         return bp
 
     def get_blueprint(self, blueprint_id: str, owner: str | None = None) -> dict[str, Any] | None:
@@ -230,17 +243,14 @@ class BlueprintGenerator:
         nor tell it apart from a non-existent one. ``owner=None`` keeps the
         unscoped legacy path (direct/unit callers).
         """
-        bp = self._blueprints.get(blueprint_id)
-        if bp is None or (owner is not None and bp.user_id != owner):
-            return None
-        return asdict(bp)
+        if owner is not None:
+            return self._load_owned("blueprint", blueprint_id, owner)
+        return self._load("blueprint", blueprint_id)
 
     def list_blueprints(self, user_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
-        items = list(self._blueprints.values())
-        if user_id:
-            items = [b for b in items if b.user_id == user_id]
-        items.sort(key=lambda b: b.created_at, reverse=True)
-        return [asdict(b) for b in items[:limit]]
+        items = self._list_entities("blueprint", user_id=user_id or None, limit=1_000_000)
+        items.sort(key=lambda b: b["created_at"], reverse=True)
+        return items[:limit]
 
     def update_status(
         self, blueprint_id: str, status: str, owner: str | None = None
@@ -249,13 +259,16 @@ class BlueprintGenerator:
 
         A foreign owner folds into the same ``None`` a missing id returns, so no
         tenant can mutate another's blueprint. ``owner=None`` keeps the unscoped
-        legacy path.
+        legacy path. The read-modify-write runs under the mixin's per-key lock.
         """
-        bp = self._blueprints.get(blueprint_id)
-        if bp is None or (owner is not None and bp.user_id != owner):
-            return None
-        bp.status = status
-        return asdict(bp)
+
+        def _set_status(data: dict[str, Any]) -> dict[str, Any] | None:
+            if owner is not None and data.get("user_id") != owner:
+                return None
+            data["status"] = status
+            return data
+
+        return self._mutate("blueprint", blueprint_id, _set_status)
 
     def create_template(
         self,
@@ -273,18 +286,18 @@ class BlueprintGenerator:
             description=description,
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._templates[tid] = tpl
+        self._store("template", tid, asdict(tpl))
         return tpl
 
     def list_templates(self, goal: str | None = None) -> list[dict[str, Any]]:
-        items = list(self._templates.values())
+        items = self._list_entities("template", limit=1_000_000)
+        items.sort(key=lambda t: t["created_at"])
         if goal:
-            items = [t for t in items if t.goal == goal]
-        return [asdict(t) for t in items]
+            items = [t for t in items if t["goal"] == goal]
+        return items
 
     def get_template(self, template_id: str) -> dict[str, Any] | None:
-        t = self._templates.get(template_id)
-        return asdict(t) if t else None
+        return self._load("template", template_id)
 
     def record_outcome(
         self,
@@ -300,10 +313,12 @@ class BlueprintGenerator:
         # Scope the blueprint lookup to ``owner`` so recording an outcome against
         # another tenant's blueprint id cannot read back its goal (nor probe its
         # existence): a foreign id reads as "unknown", exactly like a missing one.
-        bp = self._blueprints.get(blueprint_id)
-        if owner is not None and bp is not None and bp.user_id != owner:
-            bp = None
-        goal = bp.goal if bp else "unknown"
+        bp = (
+            self._load_owned("blueprint", blueprint_id, owner)
+            if owner is not None
+            else self._load("blueprint", blueprint_id)
+        )
+        goal = bp["goal"] if bp else "unknown"
         oid = uuid.uuid4().hex[:16]
         rec = OutcomeRecord(
             outcome_id=oid,
@@ -317,27 +332,25 @@ class BlueprintGenerator:
             recorded_at=datetime.now(UTC).isoformat(),
             notes=notes,
         )
-        self._outcomes[oid] = rec
+        self._store("outcome", oid, asdict(rec), user_id=user_id)
         return rec
 
     def list_outcomes(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-        items = list(self._outcomes.values())
-        if user_id:
-            items = [o for o in items if o.user_id == user_id]
-        items.sort(key=lambda o: o.recorded_at, reverse=True)
-        return [asdict(o) for o in items[:limit]]
+        items = self._list_entities("outcome", user_id=user_id or None, limit=1_000_000)
+        items.sort(key=lambda o: o["recorded_at"], reverse=True)
+        return items[:limit]
 
     def predict_efficacy(self, goal: str, user_id: str = "") -> dict[str, Any]:
         """Estimate session efficacy from past outcomes for this goal/user."""
         relevant = [
             o
-            for o in self._outcomes.values()
-            if o.goal == goal and o.completed and (not user_id or o.user_id == user_id)
+            for o in self._list_entities("outcome", user_id=user_id or None, limit=1_000_000)
+            if o["goal"] == goal and o["completed"]
         ]
         if not relevant:
             return {"goal": goal, "predicted_score": 5.0, "confidence": 0.0, "sample_size": 0}
 
-        scores = [o.self_report_score for o in relevant]
+        scores = [o["self_report_score"] for o in relevant]
         avg = sum(scores) / len(scores)
         confidence = min(1.0, len(scores) / 20.0)
         return {
