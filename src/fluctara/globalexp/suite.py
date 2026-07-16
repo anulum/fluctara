@@ -18,6 +18,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
+
 
 class Region(StrEnum):
     NA_EAST = "na_east"
@@ -248,14 +252,22 @@ class RegionDeployment:
     created_at: str = ""
 
 
-class GlobalExpansionSuite:
-    """In-memory global expansion suite: regions, compliance, residency, partners, deployments."""
+class GlobalExpansionSuite(PersistentEngineMixin):
+    """Global expansion suite: regions, compliance, residency, partners, deployments.
 
-    def __init__(self) -> None:
-        self._residency: dict[str, DataResidencyPolicy] = {}
-        self._partners: dict[str, RegionalPartner] = {}
-        self._documents: dict[str, RegulatoryDocument] = {}
-        self._deployments: dict[str, RegionDeployment] = {}
+    Region and compliance-framework catalogues are static metadata served without
+    storage. Residency policies, regional partners, regulatory documents and
+    regional deployments are operational records persisted through
+    :class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"globalexp"``)
+    so they survive a restart or redeploy; the ``db=None`` fallback keeps them in
+    memory for tests and CLI use. These are platform-wide administrative records,
+    not per-user data, so they carry no owner scoping.
+    """
+
+    _engine_name = "globalexp"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     # --- Regions ---
 
@@ -337,18 +349,18 @@ class GlobalExpansionSuite:
             allowed_transfer_regions=allowed_transfer_regions or [],
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._residency[pid] = policy
+        self._store("residency", pid, asdict(policy))
         return policy
 
     def list_residency_policies(self, region: str | None = None) -> list[dict[str, Any]]:
-        policies_iter = list(self._residency.values())
+        policies_iter = self._list_entities("residency", limit=1_000_000)
+        policies_iter.sort(key=lambda p: p["created_at"])
         if region:
-            policies_iter = [p for p in policies_iter if p.region == region]
-        return [asdict(p) for p in policies_iter]
+            policies_iter = [p for p in policies_iter if p["region"] == region]
+        return policies_iter
 
     def get_residency_policy(self, policy_id: str) -> dict[str, Any] | None:
-        p = self._residency.get(policy_id)
-        return asdict(p) if p else None
+        return self._load("residency", policy_id)
 
     # --- Partners ---
 
@@ -372,26 +384,27 @@ class GlobalExpansionSuite:
             services=services or [],
             created_at=now,
         )
-        self._partners[pid] = partner
+        self._store("partner", pid, asdict(partner))
         return partner
 
     def list_partners(self, region: str | None = None) -> list[dict[str, Any]]:
-        partners_list = list(self._partners.values())
+        partners_list = self._list_entities("partner", limit=1_000_000)
+        partners_list.sort(key=lambda p: p["created_at"])
         if region:
-            partners_list = [p for p in partners_list if p.region == region]
-        return [asdict(p) for p in partners_list]
+            partners_list = [p for p in partners_list if p["region"] == region]
+        return partners_list
 
     def get_partner(self, partner_id: str) -> dict[str, Any] | None:
-        p = self._partners.get(partner_id)
-        return asdict(p) if p else None
+        return self._load("partner", partner_id)
 
     def certify_partner(self, partner_id: str) -> RegionalPartner | None:
-        p = self._partners.get(partner_id)
-        if not p:
-            return None
-        p.certified = True
-        p.certification_date = datetime.now(UTC).isoformat()
-        return p
+        def _certify(data: dict[str, Any]) -> dict[str, Any]:
+            data["certified"] = True
+            data["certification_date"] = datetime.now(UTC).isoformat()
+            return data
+
+        updated = self._mutate("partner", partner_id, _certify)
+        return RegionalPartner(**updated) if updated is not None else None
 
     # --- Regulatory Documents ---
 
@@ -415,22 +428,22 @@ class GlobalExpansionSuite:
             effective_date=effective_date or datetime.now(UTC).date().isoformat(),
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._documents[did] = doc
+        self._store("document", did, asdict(doc))
         return doc
 
     def list_documents(
         self, region: str | None = None, doc_type: str | None = None
     ) -> list[dict[str, Any]]:
-        docs_list = list(self._documents.values())
+        docs_list = self._list_entities("document", limit=1_000_000)
+        docs_list.sort(key=lambda d: d["created_at"])
         if region:
-            docs_list = [d for d in docs_list if d.region == region]
+            docs_list = [d for d in docs_list if d["region"] == region]
         if doc_type:
-            docs_list = [d for d in docs_list if d.doc_type == doc_type]
-        return [asdict(d) for d in docs_list]
+            docs_list = [d for d in docs_list if d["doc_type"] == doc_type]
+        return docs_list
 
     def get_document(self, doc_id: str) -> dict[str, Any] | None:
-        d = self._documents.get(doc_id)
-        return asdict(d) if d else None
+        return self._load("document", doc_id)
 
     # --- Deployments ---
 
@@ -447,23 +460,24 @@ class GlobalExpansionSuite:
             endpoint=endpoint or f"https://{region}.fluctara.io",
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._deployments[did] = dep
+        self._store("deployment", did, asdict(dep))
         return dep
 
     def activate_deployment(self, deployment_id: str) -> RegionDeployment | None:
-        d = self._deployments.get(deployment_id)
-        if not d:
-            return None
-        d.status = "active"
-        d.deployed_at = datetime.now(UTC).isoformat()
-        return d
+        def _activate(data: dict[str, Any]) -> dict[str, Any]:
+            data["status"] = "active"
+            data["deployed_at"] = datetime.now(UTC).isoformat()
+            return data
+
+        updated = self._mutate("deployment", deployment_id, _activate)
+        return RegionDeployment(**updated) if updated is not None else None
 
     def list_deployments(self, region: str | None = None) -> list[dict[str, Any]]:
-        deps_list = list(self._deployments.values())
+        deps_list = self._list_entities("deployment", limit=1_000_000)
+        deps_list.sort(key=lambda d: d["created_at"])
         if region:
-            deps_list = [d for d in deps_list if d.region == region]
-        return [asdict(d) for d in deps_list]
+            deps_list = [d for d in deps_list if d["region"] == region]
+        return deps_list
 
     def get_deployment(self, deployment_id: str) -> dict[str, Any] | None:
-        d = self._deployments.get(deployment_id)
-        return asdict(d) if d else None
+        return self._load("deployment", deployment_id)
