@@ -190,12 +190,17 @@ def test_db_deps_import_defers_sqlalchemy_stack() -> None:
 
 
 def test_temporal_route_import_defers_db_stack() -> None:
+    # Importing the route keeps the whole DB stack unloaded (fluctara.db.deps
+    # is runtime-light and the segment store import is deferred into the
+    # dependency). A memory-mode ingest then pulls the persistence mixin —
+    # sqlalchemy appears — but the DB ENGINE stays unconstructed.
     script = (
         "import sys, json; "
         "targets = ['sqlalchemy', 'sqlalchemy.orm', 'fluctara.db.engine']; "
         "import fluctara.api.v1.temporal as mod; "
         "after_import = {name: name in sys.modules for name in targets}; "
-        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
+        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0), "
+        "store=mod._store(db=None)); "
         "after_inmem = {name: name in sys.modules for name in targets}; "
         "print(json.dumps("
         "{'after_import': after_import, 'after_inmem': after_inmem}, sort_keys=True))"
@@ -209,7 +214,11 @@ def test_temporal_route_import_defers_db_stack() -> None:
     assert result.returncode == 0, result.stderr
     loaded = json.loads(result.stdout)
     assert all(not value for value in loaded["after_import"].values())
-    assert all(not value for value in loaded["after_inmem"].values())
+    assert loaded["after_inmem"] == {
+        "sqlalchemy": True,
+        "sqlalchemy.orm": True,
+        "fluctara.db.engine": False,
+    }
 
 
 def test_sessions_route_import_defers_session_store() -> None:
@@ -852,15 +861,15 @@ def test_cgmreports_defers_engine() -> None:
 
 def test_temporal_route_import_defers_engine_stack() -> None:
     # temporal.py lazily imports the in-memory TemporalAnalyzer on first ingest;
-    # the ORM engine stack (`_engine` / `fluctara.temporal.orm_timelines`) was
-    # removed as dead code (R88, no route wired it), so only the in-memory
-    # engine remains to defer.
+    # the segments module keeps its analyzer import under TYPE_CHECKING, so
+    # building a store does not pull the engine either — only the ingest does.
     script = (
         "import sys, json; "
         "targets = ['fluctara.temporal.analyzer']; "
         "import fluctara.api.v1.temporal as mod; "
+        "store = mod._store(db=None); "
         "before = {name: name in sys.modules for name in targets}; "
-        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0)); "
+        "mod.ingest(mod.IngestRequest(channel='sig', value=1.0, timestamp=1.0), store=store); "
         "after = {name: name in sys.modules for name in targets}; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )
@@ -874,34 +883,6 @@ def test_temporal_route_import_defers_engine_stack() -> None:
     loaded = json.loads(result.stdout)
     assert all(not value for value in loaded["before"].values())
     assert all(loaded["after"].values())
-
-
-def test_temporal_orm_import_does_not_pull_signal_engine() -> None:
-    script = (
-        "import sys, json; "
-        "before = {"
-        "'engine': 'fluctara.temporal.analyzer' in sys.modules, "
-        "'orm': 'fluctara.temporal.orm_timelines' in sys.modules"
-        "}; "
-        "from fluctara.temporal.orm_timelines import ORMTimelineStore; "
-        "after = {"
-        "'engine': 'fluctara.temporal.analyzer' in sys.modules, "
-        "'orm': 'fluctara.temporal.orm_timelines' in sys.modules"
-        "}; "
-        "print(json.dumps({'before': before, 'after': after, "
-        "'name': ORMTimelineStore.__name__}, sort_keys=True))"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", script],
-        capture_output=True,
-        text=True,
-        timeout=20,
-    )
-    assert result.returncode == 0, result.stderr
-    loaded = json.loads(result.stdout)
-    assert loaded["before"] == {"engine": False, "orm": False}
-    assert loaded["after"] == {"engine": False, "orm": True}
-    assert loaded["name"] == "ORMTimelineStore"
 
 
 def test_registry_load_produces_all_routers() -> None:

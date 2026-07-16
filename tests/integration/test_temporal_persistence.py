@@ -1,0 +1,269 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Temporal Write-Behind Persistence Tests
+"""Restart-survival round-trips for the write-behind temporal segment store.
+
+The temporal surface must not JSON-upsert per sample (hot path), so
+persistence is write-behind: one ``segment`` row per ``FLUSH_EVERY`` samples
+per channel (engine ``"temporal"``), a per-channel ``head`` row, and a
+``channels`` registry that tells hydration what exists after a restart. These
+tests pin the flush boundary, the restart hydration (analysis continues from
+replayed segments), the registry-driven all-channel enumeration, the prune
+window, head monotonicity, gap resilience, and concurrent ingest on a
+file-backed database.
+
+The HONESTY BOUNDARY is pinned, not hidden: samples since the last flush
+boundary are lost on a crash — bounded loss ≤ ``FLUSH_EVERY`` per channel,
+deliberately traded for an O(1) ingest. No row carries an owner: channels are
+a global un-owned namespace by the route contract.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import fluctara.api.v1.temporal as temporal
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base, GenericStore
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.temporal.analyzer import TemporalAnalyzer
+from fluctara.temporal.segments import (
+    FLUSH_EVERY,
+    SEGMENTS_KEPT,
+    PersistedTemporalStream,
+    TemporalSegmentStore,
+)
+
+_BASE = "/api/v1/temporal"
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_state() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    temporal._inmem = None
+    temporal._stream = None
+    yield
+    temporal._inmem = None
+    temporal._stream = None
+
+
+def _as(user_id: str = "temporal-user") -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+    return c
+
+
+def _ingest_batch(client: TestClient, channel: str, values: list[float]) -> None:
+    items = [
+        {"channel": channel, "value": v, "timestamp": 1_000_000.0 + i} for i, v in enumerate(values)
+    ]
+    r = client.post(f"{_BASE}/ingest/batch", json=items)
+    assert r.status_code == 200, r.text
+
+
+def _rows(entity_type: str | None = None) -> dict[tuple[str, str], str | None]:
+    with _TestSession() as db:
+        q = db.query(GenericStore).filter(GenericStore.engine == "temporal")
+        if entity_type is not None:
+            q = q.filter(GenericStore.entity_type == entity_type)
+        return {(r.entity_type, r.entity_id): r.user_id for r in q.all()}
+
+
+class TestFlushBoundary:
+    def test_below_the_boundary_nothing_is_persisted(self) -> None:
+        # 249 samples sit only in the process deque — the honesty boundary:
+        # a crash here loses them all (bounded loss < FLUSH_EVERY).
+        _ingest_batch(_as(), "sig", [float(i) for i in range(FLUSH_EVERY - 1)])
+        assert _rows() == {}
+
+    def test_the_boundary_sample_flushes_one_segment(self) -> None:
+        client = _as()
+        _ingest_batch(client, "sig", [float(i) for i in range(FLUSH_EVERY - 1)])
+        r = client.post(f"{_BASE}/ingest", json={"channel": "sig", "value": 249.0})
+        assert r.status_code == 200, r.text
+
+        assert set(_rows()) == {
+            ("segment", "sig:0"),
+            ("head", "sig"),
+            ("channels", "registry"),
+        }
+        with _TestSession() as db:
+            store = TemporalSegmentStore(db=db)
+            assert store.stored_next_seq("sig") == 1
+            assert store.channels() == ["sig"]
+            (segment,) = store.load_recent_segments("sig")
+        assert segment["seq"] == 0
+        assert len(segment["values"]) == FLUSH_EVERY
+        assert segment["values"][0] == 0.0
+        assert segment["values"][-1] == 249.0
+
+
+class TestRestartSurvival:
+    def test_trend_survives_a_restart_with_bounded_loss(self) -> None:
+        # 600 rising samples -> 2 flushed segments (500 samples); the 100
+        # since the last boundary are LOST on restart — pinned, not hidden.
+        _ingest_batch(_as(), "sig", [float(i) for i in range(600)])
+
+        temporal._inmem = None  # "restart": fresh working set, same database
+        temporal._stream = None
+        trend = _as().get(f"{_BASE}/trend/sig").json()
+        assert trend["direction"] == "rising"
+        assert temporal._get_inmem().buffer_size("sig") == 2 * FLUSH_EVERY
+
+    def test_patterns_enumerate_registered_channels_after_a_restart(self) -> None:
+        # The all-channel surfaces know a channel exists only via the registry
+        # after a restart — the working set starts empty.
+        import math
+
+        values = [math.sin(2 * math.pi * i / 16) for i in range(512)]
+        _ingest_batch(_as("alice"), "osc", values)
+
+        temporal._inmem = None
+        temporal._stream = None
+        patterns = _as("alice").get(f"{_BASE}/patterns").json()["patterns"]
+        assert any(p["channel"] == "osc" and p["cycles"] for p in patterns)
+
+    def test_store_level_hydration_replays_flushed_segments(self) -> None:
+        _ingest_batch(_as(), "sig", [float(i) for i in range(600)])
+
+        fresh = TemporalAnalyzer()
+        stream = PersistedTemporalStream(fresh)
+        with _TestSession() as db:
+            stream.ensure_hydrated("sig", TemporalSegmentStore(db=db))
+        values, stamps = fresh.tail("sig", 600)
+        assert len(values) == 2 * FLUSH_EVERY
+        assert values[0] == 0.0 and values[-1] == 499.0
+        assert stamps == sorted(stamps)
+
+
+class TestStoreShape:
+    def test_all_rows_are_unowned_by_contract(self) -> None:
+        # Channels are a global un-owned namespace: no row carries an owner.
+        _ingest_batch(_as("alice"), "sig", [float(i) for i in range(FLUSH_EVERY)])
+        assert _rows() == {
+            ("segment", "sig:0"): None,
+            ("head", "sig"): None,
+            ("channels", "registry"): None,
+        }
+
+
+class TestPruneWindow:
+    def test_live_segments_stay_bounded_at_the_window(self) -> None:
+        # One full window + one segment: the flush of seq 40 prunes seq 0.
+        n = (SEGMENTS_KEPT + 1) * FLUSH_EVERY
+        _ingest_batch(_as(), "sig", [float(i) for i in range(n)])
+
+        segments = _rows("segment")
+        assert len(segments) == SEGMENTS_KEPT
+        assert ("segment", "sig:0") not in segments
+        assert ("segment", f"sig:{SEGMENTS_KEPT}") in segments
+        with _TestSession() as db:
+            assert TemporalSegmentStore(db=db).stored_next_seq("sig") == SEGMENTS_KEPT + 1
+        assert temporal._get_inmem().buffer_size("sig") == 10_000
+
+
+class TestHeadMonotonicity:
+    def test_a_stale_flush_cannot_regress_the_head(self) -> None:
+        # Two racing flushes can commit out of order; the slower (older) one
+        # must not lower the head or hydration would miss the newest segment.
+        with _TestSession() as db:
+            store = TemporalSegmentStore(db=db)
+            store.store_segment("sig", 5, [1.0], [1.0])
+            assert store.stored_next_seq("sig") == 6
+            store.store_segment("sig", 4, [2.0], [2.0])
+            assert store.stored_next_seq("sig") == 6
+
+
+class TestHydrationResilience:
+    def test_a_missing_segment_in_the_range_is_skipped(self) -> None:
+        with _TestSession() as db:
+            store = TemporalSegmentStore(db=db)
+            store.store_segment("sig", 0, [1.0, 2.0], [10.0, 11.0])
+            store.store_segment("sig", 1, [3.0, 4.0], [12.0, 13.0])
+            store.store_segment("sig", 2, [5.0, 6.0], [14.0, 15.0])
+            assert store._delete("segment", "sig:1") is True
+
+        fresh = TemporalAnalyzer()
+        stream = PersistedTemporalStream(fresh)
+        with _TestSession() as db:
+            stream.ensure_hydrated("sig", TemporalSegmentStore(db=db))
+        values, _ = fresh.tail("sig", 10)
+        assert values == [1.0, 2.0, 5.0, 6.0]
+
+    def test_a_never_flushed_channel_hydrates_to_nothing(self) -> None:
+        fresh = TemporalAnalyzer()
+        stream = PersistedTemporalStream(fresh)
+        with _TestSession() as db:
+            store = TemporalSegmentStore(db=db)
+            stream.ensure_hydrated("ghost", store)
+            stream.ensure_hydrated("ghost", store)  # idempotent second call
+        assert fresh.buffer_size("ghost") == 0
+
+
+class TestConcurrentIngest:
+    def test_parallel_ingest_to_one_channel_loses_no_sample(self, tmp_path: Path) -> None:
+        # Store-level pin on a FILE-backed database with a session per thread:
+        # append + counter + boundary snapshot run under the channel lock, so
+        # eight writers serialise and every sample lands in exactly one
+        # segment — an unlocked counter could skip or double a boundary.
+        engine = create_engine(f"sqlite:///{tmp_path}/temporal.db")
+        Base.metadata.create_all(bind=engine)
+        session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+        analyzer = TemporalAnalyzer()
+        stream = PersistedTemporalStream(analyzer)
+        per_thread = FLUSH_EVERY // 2
+
+        def _ingest(worker: int) -> None:
+            with session_factory() as db:
+                store = TemporalSegmentStore(db=db)
+                for i in range(per_thread):
+                    value = float(worker * per_thread + i)
+                    stream.ingest("sig", value, 1_000_000.0 + value, store)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(_ingest, range(8)))
+
+        total = 8 * per_thread  # 4 × FLUSH_EVERY — four full segments
+        assert analyzer.buffer_size("sig") == total
+        with session_factory() as db:
+            store = TemporalSegmentStore(db=db)
+            assert store.stored_next_seq("sig") == 4
+            segments = store.load_recent_segments("sig")
+        assert [len(s["values"]) for s in segments] == [FLUSH_EVERY] * 4
+        flushed = [v for s in segments for v in s["values"]]
+        assert sorted(flushed) == [float(v) for v in range(total)]

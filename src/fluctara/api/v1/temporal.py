@@ -19,6 +19,17 @@ IDOR — there is no ownership model to bypass. The per-user surfaces
 (``patterns`` / ``rhythms`` / ``optimal`` / ``forecast``) bind the caller from
 the bearer token and never read a client-supplied id. ``events/near`` validates
 its ``date`` query and answers a malformed value with a 400, never a 500.
+
+Persistence (write-behind, bounded loss)
+----------------------------------------
+The module-global analyzer stays the hot working set (ingest is an O(1) deque
+append), and a request-scoped :class:`TemporalSegmentStore` behind
+``Depends(get_db)`` persists one ``segment`` row per ``FLUSH_EVERY`` samples
+per channel; reads hydrate a channel's buffer from the newest stored segments
+on first access after a process start (see :mod:`fluctara.temporal.segments`).
+A crash loses at most the samples since the last flush boundary — this surface
+is bounded-loss, not fully durable, and with several worker processes each
+holds its own working set (a pre-existing property of the in-memory analyzer).
 """
 
 from __future__ import annotations
@@ -31,14 +42,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.temporal.analyzer import TemporalAnalyzer
+    from fluctara.temporal.segments import PersistedTemporalStream, TemporalSegmentStore
 
 router = APIRouter(prefix="/api/v1/temporal", tags=["temporal"])
 
 
 _inmem: TemporalAnalyzer | None = None
+_stream: PersistedTemporalStream | None = None
 
 
 def _get_inmem() -> TemporalAnalyzer:
@@ -48,6 +62,22 @@ def _get_inmem() -> TemporalAnalyzer:
 
         _inmem = TemporalAnalyzer()
     return _inmem
+
+
+def _get_stream() -> PersistedTemporalStream:
+    global _stream
+    if _stream is None:
+        from fluctara.temporal.segments import PersistedTemporalStream
+
+        _stream = PersistedTemporalStream(_get_inmem())
+    return _stream
+
+
+def _store(db: Session = Depends(get_db)) -> TemporalSegmentStore:
+    """Request-scoped segment store (persistence stack deferred to first call)."""
+    from fluctara.temporal.segments import TemporalSegmentStore
+
+    return TemporalSegmentStore(db=db)
 
 
 class IngestRequest(BaseModel):
@@ -68,43 +98,57 @@ class CorrelateRequest(BaseModel):
 
 
 @router.post("/ingest")
-def ingest(req: IngestRequest) -> Any:
+def ingest(req: IngestRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
     ts = req.timestamp or time.time()
-    _get_inmem().ingest(req.channel, req.value, ts)
+    _get_stream().ingest(req.channel, req.value, ts, store)
     return {"status": "ok", "channel": req.channel}
 
 
 @router.post("/ingest/batch")
-def ingest_batch(items: list[IngestRequest]) -> Any:
-    eng = _get_inmem()
+def ingest_batch(items: list[IngestRequest], store: TemporalSegmentStore = Depends(_store)) -> Any:
+    stream = _get_stream()
     now = time.time()
     for item in items:
-        eng.ingest(item.channel, item.value, item.timestamp or now)
+        stream.ingest(item.channel, item.value, item.timestamp or now, store)
     return {"status": "ok", "count": len(items)}
 
 
 @router.get("/cycles/{channel}")
-def detect_cycles(channel: str, min_freq: float = 0.001, max_freq: float = 1.0) -> Any:
+def detect_cycles(
+    channel: str,
+    min_freq: float = 0.001,
+    max_freq: float = 1.0,
+    store: TemporalSegmentStore = Depends(_store),
+) -> Any:
+    _get_stream().ensure_hydrated(channel, store)
     return {"cycles": _get_inmem().detect_cycles(channel, min_freq, max_freq)}
 
 
 @router.get("/trend/{channel}")
-def detect_trend(channel: str) -> Any:
+def detect_trend(channel: str, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    _get_stream().ensure_hydrated(channel, store)
     return _get_inmem().detect_trend(channel)
 
 
 @router.post("/predict")
-def predict(req: PredictRequest) -> Any:
+def predict(req: PredictRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    _get_stream().ensure_hydrated(req.channel, store)
     return _get_inmem().predict(req.channel, req.horizon_s, req.n_points)
 
 
 @router.post("/correlate")
-def correlate(req: CorrelateRequest) -> Any:
+def correlate(req: CorrelateRequest, store: TemporalSegmentStore = Depends(_store)) -> Any:
+    stream = _get_stream()
+    for channel in req.channels:
+        stream.ensure_hydrated(channel, store)
     return {"correlations": _get_inmem().correlate(req.channels, req.max_lag)}
 
 
 @router.get("/templates/match/{channel}")
-def match_templates(channel: str, threshold: float = 0.7) -> Any:
+def match_templates(
+    channel: str, threshold: float = 0.7, store: TemporalSegmentStore = Depends(_store)
+) -> Any:
+    _get_stream().ensure_hydrated(channel, store)
     return {"matches": _get_inmem().match_templates(channel, threshold)}
 
 
@@ -118,12 +162,15 @@ def events_near(date: str, window_days: int = 30) -> Any:
 
 
 @router.get("/patterns")
-def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
+def get_patterns(
+    user_id: str = Depends(get_current_user_id),
+    store: TemporalSegmentStore = Depends(_store),
+) -> Any:
     """Detected temporal patterns for a user's session data."""
+    _get_stream().ensure_all_hydrated(store)
     eng = _get_inmem()
-    channels = list(eng._buffers.keys()) if eng._buffers else []
     patterns = []
-    for ch in channels:
+    for ch in eng.channels():
         cycles = eng.detect_cycles(ch)
         if cycles:
             patterns.append({"channel": ch, "cycles": cycles})
@@ -131,12 +178,15 @@ def get_patterns(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.get("/rhythms")
-def get_rhythms(user_id: str = Depends(get_current_user_id)) -> Any:
+def get_rhythms(
+    user_id: str = Depends(get_current_user_id),
+    store: TemporalSegmentStore = Depends(_store),
+) -> Any:
     """Circadian and ultradian rhythm analysis for user."""
+    _get_stream().ensure_all_hydrated(store)
     eng = _get_inmem()
-    channels = list(eng._buffers.keys()) if eng._buffers else []
     rhythms: dict[str, Any] = {"user_id": user_id}
-    for ch in channels[:3]:
+    for ch in eng.channels()[:3]:
         cycles = eng.detect_cycles(ch, min_freq=1e-5, max_freq=0.001)
         circadian = [c for c in cycles if 20 * 3600 <= c.get("period_s", 0) <= 28 * 3600]
         ultradian = [c for c in cycles if 60 * 60 <= c.get("period_s", 0) < 20 * 3600]
@@ -145,12 +195,15 @@ def get_rhythms(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.get("/optimal")
-def get_optimal(user_id: str = Depends(get_current_user_id)) -> Any:
+def get_optimal(
+    user_id: str = Depends(get_current_user_id),
+    store: TemporalSegmentStore = Depends(_store),
+) -> Any:
     """Optimal session timing based on trend analysis."""
+    _get_stream().ensure_all_hydrated(store)
     eng = _get_inmem()
-    channels = list(eng._buffers.keys()) if eng._buffers else []
     optimal: dict[str, Any] = {"user_id": user_id, "recommendation": "anytime"}
-    for ch in channels[:1]:
+    for ch in eng.channels()[:1]:
         trend = eng.detect_trend(ch)
         if trend.get("direction") == "rising":
             optimal["recommendation"] = "now — rising trend"
@@ -161,10 +214,15 @@ def get_optimal(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 @router.get("/forecast")
-def get_forecast(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
+def get_forecast(
+    user_id: str = Depends(get_current_user_id),
+    days: int = 7,
+    store: TemporalSegmentStore = Depends(_store),
+) -> Any:
     """Forecast future values for user's primary signal."""
+    _get_stream().ensure_all_hydrated(store)
     eng = _get_inmem()
-    channels = list(eng._buffers.keys()) if eng._buffers else []
+    channels = eng.channels()
     if not channels:
         return {"user_id": user_id, "days": days, "forecasts": []}
     ch = channels[0]

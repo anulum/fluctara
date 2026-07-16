@@ -385,6 +385,22 @@ class TemporalAnalyzer:
         buf = self._buffers.get(signal_name)
         return len(buf.values) if buf else 0
 
+    def channels(self) -> list[str]:
+        """Names of every buffered signal, in first-ingest order."""
+        return list(self._buffers)
+
+    def tail(self, signal_name: str, n: int) -> tuple[list[float], list[float]]:
+        """Return the newest ``n`` samples of one signal as (values, timestamps).
+
+        An unknown signal yields two empty lists; a buffer shorter than ``n``
+        is returned whole. Used by the write-behind persistence to snapshot
+        the chunk since the last flush boundary.
+        """
+        buf = self._buffers.get(signal_name)
+        if not buf:
+            return [], []
+        return list(buf.values)[-n:], list(buf.timestamps)[-n:]
+
 
 def _classify_timescale(period_s: float) -> str:
     if period_s < 60:

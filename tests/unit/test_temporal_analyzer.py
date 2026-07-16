@@ -485,3 +485,64 @@ class TestTemporalPerformance:
         eng.detect_trend("hot")
         elapsed = time.perf_counter() - start
         assert elapsed < 6.0, f"ingest+detect too slow: {elapsed:.3f}s for 10k samples"
+
+
+class TestBufferAccessors:
+    """`channels` and `tail` feed the write-behind segment persistence."""
+
+    def test_channels_lists_buffers_in_first_ingest_order(self):
+        eng = TemporalAnalyzer()
+        assert eng.channels() == []
+        eng.ingest("b", 1.0, 1.0)
+        eng.ingest("a", 2.0, 2.0)
+        eng.ingest("b", 3.0, 3.0)
+        assert eng.channels() == ["b", "a"]
+
+    def test_tail_returns_newest_n_pairs(self):
+        eng = TemporalAnalyzer()
+        for i in range(5):
+            eng.ingest("sig", float(i), 100.0 + i)
+        values, stamps = eng.tail("sig", 3)
+        assert values == [2.0, 3.0, 4.0]
+        assert stamps == [102.0, 103.0, 104.0]
+
+    def test_tail_short_buffer_and_unknown_signal(self):
+        eng = TemporalAnalyzer()
+        eng.ingest("sig", 7.0, 1.0)
+        assert eng.tail("sig", 10) == ([7.0], [1.0])
+        assert eng.tail("ghost", 10) == ([], [])
+
+
+class TestDataDependentEdges:
+    """Branches reachable only through the module-level template/event data."""
+
+    def test_template_longer_than_buffer_is_skipped(self, monkeypatch):
+        # All shipped templates are 100 samples; a longer one must be skipped
+        # (not crash) when the buffer cannot hold a single window of it.
+        long_template = np.sin(np.linspace(0, 2 * np.pi, 200))
+        long_template = (long_template - long_template.mean()) / (long_template.std() + 1e-10)
+        monkeypatch.setattr(
+            temporal_engine, "_normalized_templates", lambda: {"long": long_template}
+        )
+        eng = TemporalAnalyzer()
+        for i in range(150):
+            eng.ingest("sig", math.sin(2 * math.pi * i / 16), float(i))
+        assert eng.match_templates("sig") == []
+
+    def test_leap_day_anniversary_in_a_common_year_is_skipped(self, monkeypatch):
+        # A Feb-29 event has no anniversary in a common year — the ValueError
+        # from date.replace must be swallowed, not surface as a 500.
+        leap_event = {
+            "id": "LEAP",
+            "date": "2024-02-29",
+            "title": "Leap-Day Event",
+            "severity": 0.5,
+            "category": "calendar",
+        }
+        monkeypatch.setattr(
+            temporal_engine,
+            "_historical_event_dates",
+            lambda: [(leap_event, datetime(2024, 2, 29))],
+        )
+        events = TemporalAnalyzer().get_events_near(datetime(2025, 3, 1), window_days=5)
+        assert events == []
