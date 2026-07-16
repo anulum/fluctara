@@ -191,6 +191,24 @@ class TestSampleSize:
         assert body["n_per_arm"] == 120
         assert body["total_n"] == 240
 
+    def test_sample_size_generalises_to_any_alpha(self, app: FastAPI) -> None:
+        """The critical values come from the exact inverse normal for the given
+        alpha/power, so a non-tabulated alpha is handled correctly.
+
+        alpha=0.10 → z_alpha = Φ⁻¹(0.95) = 1.645 (not the 2.576 the former
+        {0.05→1.96, else→2.576} lookup wrongly used); with power 0.80 and d=0.5
+        that gives 50 per arm, where the old branch gave 94.
+        """
+        body = (
+            _as()
+            .post(
+                f"{_BASE}/statistics/sample-size",
+                json={"effect_size": 0.5, "alpha": 0.10, "power": 0.80},
+            )
+            .json()
+        )
+        assert body["n_per_arm"] == 50
+
 
 class TestInstrumentScore:
     def test_score_is_a_sum_only_stub(self, app: FastAPI) -> None:

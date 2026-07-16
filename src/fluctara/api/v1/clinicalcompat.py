@@ -36,6 +36,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/clinical", tags=["clinical-v3"])
@@ -251,7 +252,7 @@ def _independent_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
     se = math.sqrt(v1 / n1 + v2 / n2) if (v1 / n1 + v2 / n2) > 0 else 0.0
     t_stat = (m1 - m2) / se if se > 0 else 0.0
     df = n1 + n2 - 2
-    p_value = 2.0 * (1.0 - 1.0 / (1.0 + math.exp(-abs(t_stat))))
+    p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
         "t_statistic": round(t_stat, 4),
         "degrees_of_freedom": df,
@@ -269,7 +270,7 @@ def _paired_t_test(g1: list[float], g2: list[float]) -> dict[str, Any]:
     n = len(diffs)
     t_stat = mean_diff / math.sqrt(var_diff / n) if var_diff > 0 else 0.0
     df = n - 1
-    p_value = 2.0 * (1.0 - 1.0 / (1.0 + math.exp(-abs(t_stat))))
+    p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
         "t_statistic": round(t_stat, 4),
         "degrees_of_freedom": df,
@@ -736,10 +737,11 @@ def calculate_sample_size(
     request: SampleSizeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    # Normal-approximation sample size: n = (z_alpha/2 + z_beta)^2 * 2 / d^2
-    # For alpha=0.05 (two-sided) z=1.96, power=0.80 z=0.84
-    z_alpha = 1.96
-    z_beta = 0.84
+    # Normal-approximation sample size: n = (z_alpha/2 + z_beta)^2 * 2 / d^2.
+    # The critical values come from the exact inverse normal for the requested
+    # two-sided alpha and power, which the former hardcoded 1.96/0.84 ignored.
+    z_alpha = stats.normal_ppf(1.0 - request.alpha / 2.0)
+    z_beta = stats.normal_ppf(request.power)
     per_group = math.ceil(((z_alpha + z_beta) ** 2) * 2 / (request.effect_size**2))
     total = int(per_group * (1 + request.allocation_ratio))
     return {

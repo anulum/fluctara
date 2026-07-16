@@ -516,6 +516,26 @@ class TestStatistics:
         )
         assert r.json()["t_statistic"] == 0.0
 
+    def test_ttest_p_value_is_exact_student_t(self, client: TestClient) -> None:
+        """The p-value is the exact Student-t tail, not the former sigmoid.
+
+        t=1.0 on df=8 → two-tailed p=0.3466 (scipy). The old
+        2*(1-1/(1+exp(-|t|))) approximation gave 0.5379 for the same t.
+        """
+        r = client.post(
+            "/api/v3/clinical/statistics/t-test",
+            json={
+                "group1": [6.0, 7.0, 8.0, 9.0, 10.0],
+                "group2": [5.0, 6.0, 7.0, 8.0, 9.0],
+                "paired": False,
+            },
+        )
+        body = r.json()
+        assert body["t_statistic"] == 1.0
+        assert body["degrees_of_freedom"] == 8
+        assert body["p_value"] == pytest.approx(0.3466, abs=1e-4)
+        assert body["significant"] is False
+
     def test_responder_rate(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/clinical/statistics/responder-rate",

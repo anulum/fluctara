@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara import stats
+
 
 class StudyPhase(StrEnum):
     DESIGN = "design"
@@ -296,9 +298,12 @@ class StatisticalAnalyzer:
     def sample_size(
         self, effect_size: float, alpha: float = 0.05, power: float = 0.80
     ) -> dict[str, Any]:
-        # Normal approximation for two-group comparison
-        z_alpha = 1.96 if alpha == 0.05 else 2.576
-        z_beta = 0.842 if power == 0.80 else 1.282
+        # Normal approximation for two-group comparison. The critical values are
+        # the exact inverse normal for the requested two-sided alpha and power;
+        # the former {0.05→1.96, else→2.576} lookup picked the wrong branch for
+        # any other alpha/power (e.g. alpha=0.10 got 2.576 rather than 1.645).
+        z_alpha = stats.normal_ppf(1.0 - alpha / 2.0)
+        z_beta = stats.normal_ppf(power)
         n = max(1, math.ceil(2 * ((z_alpha + z_beta) / max(effect_size, 0.01)) ** 2))
         return {
             "n_per_arm": n,
