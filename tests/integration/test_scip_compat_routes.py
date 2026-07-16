@@ -287,10 +287,87 @@ class TestSessionsOutcomesAEs:
 
 
 class TestRecommendPredict:
-    def test_recommend(self, client: TestClient) -> None:
+    def test_recommend_without_data_is_honest(self, client: TestClient) -> None:
+        # No recorded sessions anywhere → the catalogue is served in its
+        # documented order with zero confidence, not invented numbers.
         pid = _create_patient(client)
-        r = client.get(f"/api/v3/scip/recommend/{pid}")
-        assert len(r.json()["recommendations"]) == 3
+        body = client.get(f"/api/v3/scip/recommend/{pid}").json()
+        assert [r["protocol"] for r in body["recommendations"]] == [
+            "alpha_relax",
+            "gamma_40hz",
+            "theta_meditation",
+        ]
+        assert all(r["confidence"] == 0.0 for r in body["recommendations"])
+        assert all(r["predicted_gain"] is None for r in body["recommendations"])
+        assert all(r["basis"] == "no_recorded_data" for r in body["recommendations"])
+        assert body["based_on_sessions"] == 0
+
+    def test_recommend_ranks_recorded_gains_first(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for sid, protocol, pre, post in (
+            ("g1", "gamma_40hz", 0.4, 0.7),
+            ("g2", "gamma_40hz", 0.4, 0.7),
+            ("a1", "alpha_relax", 0.5, 0.55),
+        ):
+            client.post(
+                f"/api/v3/scip/sessions/{sid}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": protocol,
+                    "pre_session_r_global": pre,
+                    "post_session_r_global": post,
+                    "duration_minutes": 20.0,
+                },
+            )
+        body = client.get(f"/api/v3/scip/recommend/{pid}").json()
+        first, second, third = body["recommendations"]
+        assert first["protocol"] == "gamma_40hz"
+        assert first["predicted_gain"] == pytest.approx(0.3)
+        assert first["confidence"] == 0.1  # min(1, 2/20) — sample-size ramp
+        assert first["basis"] == "patient_pre_post_mean"
+        assert second["protocol"] == "alpha_relax"
+        assert second["predicted_gain"] == pytest.approx(0.05)
+        assert third["protocol"] == "theta_meditation"
+        assert third["basis"] == "no_recorded_data"
+        assert body["based_on_sessions"] == 3
+
+    def test_recommend_ignores_sessions_without_both_readings(self, client: TestClient) -> None:
+        # A session missing the post reading is no evidence of a gain — the
+        # protocol stays unrecommendable, though the session itself counts.
+        pid = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/i1/record",
+            json={
+                "patient_id": pid,
+                "protocol_type": "alpha_relax",
+                "pre_session_r_global": 0.4,
+                "duration_minutes": 20.0,
+            },
+        )
+        body = client.get(f"/api/v3/scip/recommend/{pid}").json()
+        assert all(r["basis"] == "no_recorded_data" for r in body["recommendations"])
+        assert body["based_on_sessions"] == 1
+
+    def test_recommend_falls_back_to_account_history(self, client: TestClient) -> None:
+        # A fresh patient has no sessions, but the account has recorded the
+        # protocol on another patient — that history is the honest prior.
+        veteran = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/v1/record",
+            json={
+                "patient_id": veteran,
+                "protocol_type": "alpha_relax",
+                "pre_session_r_global": 0.4,
+                "post_session_r_global": 0.6,
+                "duration_minutes": 20.0,
+            },
+        )
+        newcomer = _create_patient(client)
+        body = client.get(f"/api/v3/scip/recommend/{newcomer}").json()
+        alpha = next(r for r in body["recommendations"] if r["protocol"] == "alpha_relax")
+        assert alpha["basis"] == "account_pre_post_mean"
+        assert alpha["predicted_gain"] == pytest.approx(0.2)
+        assert body["based_on_sessions"] == 0
 
     def test_recommend_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/scip/recommend/nonexistent")
@@ -326,20 +403,119 @@ class TestRecommendPredict:
         r = client.get("/api/v3/scip/predict/nonexistent/x")
         assert r.status_code == 404
 
-    def test_similar(self, client: TestClient) -> None:
+    def test_similar_scores_identical_demographics_as_one(self, client: TestClient) -> None:
+        # Both patients carry the same recorded sex and baseline coherence —
+        # full agreement over the shared features, derived, not invented.
         pid = _create_patient(client)
-        _create_patient(client)
-        r = client.get(f"/api/v3/scip/similar/{pid}")
-        assert len(r.json()["similar_patients"]) >= 1
+        twin = _create_patient(client)
+        body = client.get(f"/api/v3/scip/similar/{pid}").json()
+        assert body["similar_patients"] == [
+            {
+                "patient_id": twin,
+                "similarity": 1.0,
+                "shared_features": ["baseline_coherence", "biological_sex"],
+            }
+        ]
+
+    def test_similar_incomparable_records_score_none(self, client: TestClient) -> None:
+        # A candidate sharing no recorded features gets None, and comparable
+        # candidates rank ahead of it.
+        pid = _create_patient(client)
+        comparable = _create_patient(client, baseline_coherence=0.75)
+        featureless = client.post("/api/v3/scip/patients", json={}).json()["id"]
+        body = client.get(f"/api/v3/scip/similar/{pid}").json()
+        assert [s["patient_id"] for s in body["similar_patients"]] == [comparable, featureless]
+        # |0.75 − 0.5| / 0.5 = 0.5 agreement on baseline; sex matches → 1.0.
+        assert body["similar_patients"][0]["similarity"] == pytest.approx(0.75)
+        assert body["similar_patients"][1]["similarity"] is None
+        assert body["similar_patients"][1]["shared_features"] == []
+
+    def test_similar_layer_pattern_uses_clamped_cosine(self, client: TestClient) -> None:
+        def _pattern_patient(pattern: dict[str, float]) -> str:
+            r = client.post("/api/v3/scip/patients", json={"dominant_layer_pattern": pattern})
+            return str(r.json()["id"])
+
+        pid = _pattern_patient({"l1": 1.0, "l2": 0.0})
+        aligned = _pattern_patient({"l1": 1.0, "l2": 0.0})
+        opposed = _pattern_patient({"l1": -1.0})
+        zero_norm = _pattern_patient({"l1": 0.0})
+        body = client.get(f"/api/v3/scip/similar/{pid}").json()
+        by_id = {s["patient_id"]: s for s in body["similar_patients"]}
+        assert by_id[aligned]["similarity"] == 1.0
+        # Anti-aligned cosine clamps at zero rather than going negative.
+        assert by_id[opposed]["similarity"] == 0.0
+        assert by_id[opposed]["shared_features"] == ["dominant_layer_pattern"]
+        # An all-zero vector has no direction — the feature is skipped, and
+        # with nothing else shared the record is incomparable.
+        assert by_id[zero_norm]["similarity"] is None
 
     def test_similar_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v3/scip/similar/nonexistent")
         assert r.status_code == 404
 
-    def test_optimize(self, client: TestClient) -> None:
+    def test_optimize_without_sessions_is_honest(self, client: TestClient) -> None:
         pid = _create_patient(client)
-        r = client.post(f"/api/v3/scip/optimize/{pid}")
-        assert r.json()["expected_improvement_percent"] > 0
+        body = client.post(f"/api/v3/scip/optimize/{pid}").json()
+        assert body["protocol"] is None
+        assert body["expected_improvement_percent"] is None
+        assert set(body["optimised_parameters"].values()) == {None}
+        assert body["sample_size"] == 0
+        assert "insufficient" in body["note"]
+
+    def test_optimize_derives_from_best_recorded_protocol(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        for sid, protocol, pre, post, beat, carrier, duration in (
+            ("o1", "alpha_relax", 0.4, 0.5, 10.0, 400.0, 20.0),
+            ("o2", "alpha_relax", 0.4, 0.6, 11.0, 410.0, 25.0),
+            ("o3", "theta_meditation", 0.5, 0.55, 6.0, 300.0, 30.0),
+        ):
+            client.post(
+                f"/api/v3/scip/sessions/{sid}/record",
+                json={
+                    "patient_id": pid,
+                    "protocol_type": protocol,
+                    "pre_session_r_global": pre,
+                    "post_session_r_global": post,
+                    "beat_frequency_hz": beat,
+                    "carrier_frequency_hz": carrier,
+                    "duration_minutes": duration,
+                },
+            )
+        body = client.post(f"/api/v3/scip/optimize/{pid}").json()
+        # alpha_relax has the best mean gain (0.15 vs 0.05); its best session
+        # is o2, whose recorded parameters are served verbatim.
+        assert body["protocol"] == "alpha_relax"
+        assert body["optimised_parameters"] == {
+            "beat_frequency_hz": 11.0,
+            "carrier_frequency_hz": 410.0,
+            "duration_minutes": 25.0,
+            "intensity": None,  # sessions do not record intensity
+        }
+        # Relative gains 25% and 50% over the 0.4 baselines.
+        assert body["expected_improvement_percent"] == pytest.approx(37.5)
+        assert body["sample_size"] == 2
+        assert body["basis"] == "best_recorded_protocol_pre_post"
+
+    def test_optimize_zero_baseline_has_no_relative_gain(self, client: TestClient) -> None:
+        pid = _create_patient(client)
+        client.post(
+            "/api/v3/scip/sessions/z1/record",
+            json={
+                "patient_id": pid,
+                "protocol_type": "gamma_40hz",
+                "pre_session_r_global": 0.0,
+                "post_session_r_global": 0.5,
+                "beat_frequency_hz": 40.0,
+                "duration_minutes": 15.0,
+            },
+        )
+        body = client.post(f"/api/v3/scip/optimize/{pid}").json()
+        # The absolute gain identifies the protocol and parameters, but a zero
+        # baseline has no defined relative improvement — None, not infinity.
+        assert body["protocol"] == "gamma_40hz"
+        assert body["optimised_parameters"]["beat_frequency_hz"] == 40.0
+        assert body["expected_improvement_percent"] is None
+        assert body["sample_size"] == 1
 
     def test_optimize_unknown(self, client: TestClient) -> None:
         r = client.post("/api/v3/scip/optimize/nonexistent")

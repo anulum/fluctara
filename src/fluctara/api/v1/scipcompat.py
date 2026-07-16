@@ -42,14 +42,23 @@ and error catalogue.
   adverse events (pharmacovigilance), the audit chain and import records
   are deliberately retained.
 
+**Derived values (lead first):**
+- `/recommend`, `/similar`, `/optimize`, `/predict` and the
+  causal/effectiveness analytics all derive from *recorded* data — nothing
+  is invented. Recommendations rank the compat protocol catalogue by the
+  patient's own mean pre→post coherence gain (falling back to the
+  account's history for a protocol the patient has not tried), with
+  confidence a documented sample-size ramp (`min(1, n/20)`, the same
+  convention SCIPRecommender uses) and `0.0`/`no_recorded_data` when
+  nothing was recorded. Similarity is the mean per-feature agreement over
+  demographics the two records actually share (`None` when they share
+  none). Optimisation returns the parameters of the patient's best
+  recorded session for their best-performing protocol; intensity is
+  served as `None` because sessions do not record it.
+
 **Caveats (lead first):**
 - NO real FHIR parsing, NO real document parsing, NO real genomic
   analysis. Imports persist metadata records only.
-- `/recommend`, `/similar` and `/optimize` still serve fixed placeholder
-  values (confidences, similarity scores, expected improvement); deriving
-  them honestly from the recorded sessions is the tracked next slice of
-  this surface. `/predict` and the causal/effectiveness analytics already
-  compute real statistics from recorded data.
 - The RWE endpoints remain static stubs.
 - Jobs subsystem is synchronous — "submit" immediately "completes" with
   a deterministic result payload based on job_type.
@@ -624,6 +633,27 @@ def record_adverse_event(
 # Routes — Recommendations / predictions
 # -----------------------------------------------------------------------------
 
+# The standalone application's protocol catalogue, in its documented default
+# order — protocols without recorded evidence keep this order after the ones
+# ranked by observed gains.
+_COMPAT_PROTOCOLS = ("alpha_relax", "gamma_40hz", "theta_meditation")
+
+
+def _complete_deltas(sessions: list[dict[str, Any]]) -> dict[str, list[float]]:
+    """Per-protocol pre→post coherence gains from sessions with both readings.
+
+    A session missing either reading contributes nothing — never a fabricated
+    zero.
+    """
+    by_protocol: dict[str, list[float]] = {}
+    for s in sessions:
+        pre = s.get("pre_session_r_global")
+        post = s.get("post_session_r_global")
+        if pre is None or post is None:
+            continue
+        by_protocol.setdefault(str(s.get("protocol_type")), []).append(float(post) - float(pre))
+    return by_protocol
+
 
 @router.get("/recommend/{patient_id}")
 def get_recommendations(
@@ -632,15 +662,46 @@ def get_recommendations(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     _require_owned_patient(store, patient_id, user_id)
-    session_count = len(store.sessions_for_patient(user_id, patient_id))
+    sessions = store.sessions_for_patient(user_id, patient_id)
+    own = _complete_deltas(sessions)
+    recommendations: list[dict[str, Any]] = []
+    for protocol in _COMPAT_PROTOCOLS:
+        deltas = own.get(protocol, [])
+        basis = "patient_pre_post_mean"
+        if not deltas:
+            # The patient has not tried this protocol — the account's own
+            # recorded history is the only honest prior available.
+            deltas = store.protocol_deltas(user_id, protocol)
+            basis = "account_pre_post_mean"
+        if deltas:
+            recommendations.append(
+                {
+                    "protocol": protocol,
+                    # Sample-size ramp, the same documented convention
+                    # SCIPRecommender uses — not a fabricated constant.
+                    "confidence": round(min(1.0, len(deltas) / 20.0), 2),
+                    "predicted_gain": round(fmean(deltas), 4),
+                    "sample_size": len(deltas),
+                    "basis": basis,
+                }
+            )
+        else:
+            recommendations.append(
+                {
+                    "protocol": protocol,
+                    "confidence": 0.0,
+                    "predicted_gain": None,
+                    "sample_size": 0,
+                    "basis": "no_recorded_data",
+                }
+            )
+    # Observed protocols rank by predicted gain; unobserved ones follow in
+    # catalogue order (the sort is stable).
+    recommendations.sort(key=lambda r: (r["predicted_gain"] is None, -(r["predicted_gain"] or 0.0)))
     return {
         "patient_id": patient_id,
-        "recommendations": [
-            {"protocol": "alpha_relax", "confidence": 0.82},
-            {"protocol": "gamma_40hz", "confidence": 0.74},
-            {"protocol": "theta_meditation", "confidence": 0.66},
-        ],
-        "based_on_sessions": session_count,
+        "recommendations": recommendations,
+        "based_on_sessions": len(sessions),
     }
 
 
@@ -680,21 +741,79 @@ def predict_outcome(
     }
 
 
+# Bounded-difference scales for the numeric demographic features: a difference
+# at or beyond the scale scores 0, identity scores 1. The scales are documented
+# modelling choices over the recorded fields, not hidden constants.
+_NUMERIC_FEATURE_SCALES = {
+    "height_cm": 50.0,
+    "weight_kg": 50.0,
+    "baseline_coherence": 0.5,
+}
+
+
+def _patient_similarity(a: dict[str, Any], b: dict[str, Any]) -> tuple[float | None, list[str]]:
+    """Mean per-feature agreement over features both records actually carry.
+
+    Numeric features score ``1 − min(1, |a−b|/scale)``; biological sex scores
+    exact-match; the dominant layer pattern scores by cosine over the union of
+    layers (clamped at zero, skipped when either vector is all-zero). Returns
+    ``(None, [])`` when the records share no comparable features — a
+    similarity is never invented.
+    """
+    scores: list[float] = []
+    features: list[str] = []
+    for field, scale in _NUMERIC_FEATURE_SCALES.items():
+        va, vb = a.get(field), b.get(field)
+        if va is None or vb is None:
+            continue
+        scores.append(1.0 - min(1.0, abs(float(va) - float(vb)) / scale))
+        features.append(field)
+    sex_a, sex_b = a.get("biological_sex"), b.get("biological_sex")
+    if sex_a is not None and sex_b is not None:
+        scores.append(1.0 if sex_a == sex_b else 0.0)
+        features.append("biological_sex")
+    pattern_a, pattern_b = a.get("dominant_layer_pattern"), b.get("dominant_layer_pattern")
+    if pattern_a and pattern_b:
+        layers = sorted(set(pattern_a) | set(pattern_b))
+        vec_a = [float(pattern_a.get(layer, 0.0)) for layer in layers]
+        vec_b = [float(pattern_b.get(layer, 0.0)) for layer in layers]
+        norm_a = math.sqrt(sum(x * x for x in vec_a))
+        norm_b = math.sqrt(sum(x * x for x in vec_b))
+        if norm_a > 0 and norm_b > 0:
+            cosine = sum(x * y for x, y in zip(vec_a, vec_b, strict=True)) / (norm_a * norm_b)
+            scores.append(max(0.0, cosine))
+            features.append("dominant_layer_pattern")
+    if not scores:
+        return None, []
+    return round(fmean(scores), 4), features
+
+
 @router.get("/similar/{patient_id}")
 def get_similar_patients(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    _require_owned_patient(store, patient_id, user_id)
+    target = _require_owned_patient(store, patient_id, user_id)
     # Candidates are drawn only from the caller's own patients — never a
     # cross-tenant enumeration of other accounts' patient ids.
-    similar = [pid for pid in store.owned_patient_ids(user_id) if pid != patient_id][:5]
+    candidates = [p for pid, p in store.patients_by_id(user_id).items() if pid != patient_id]
+    scored = []
+    for candidate in candidates:
+        similarity, shared = _patient_similarity(target, candidate)
+        scored.append(
+            {
+                "patient_id": candidate["id"],
+                "similarity": similarity,
+                "shared_features": shared,
+            }
+        )
+    # Comparable patients rank by agreement; incomparable ones (no shared
+    # features → similarity None) follow.
+    scored.sort(key=lambda s: (s["similarity"] is None, -(s["similarity"] or 0.0)))
     return {
         "patient_id": patient_id,
-        "similar_patients": [
-            {"patient_id": pid, "similarity": 0.8 - i * 0.05} for i, pid in enumerate(similar)
-        ],
+        "similar_patients": scored[:5],
     }
 
 
@@ -707,15 +826,60 @@ def optimise_protocol(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     _require_owned_patient(store, patient_id, user_id)
+    sessions = store.sessions_for_patient(user_id, patient_id)
+    by_protocol = _complete_deltas(sessions)
+    empty_parameters: dict[str, Any] = {
+        "beat_frequency_hz": None,
+        "carrier_frequency_hz": None,
+        "duration_minutes": None,
+        "intensity": None,
+    }
+    if not by_protocol:
+        return {
+            "patient_id": patient_id,
+            "protocol": None,
+            "optimised_parameters": empty_parameters,
+            "expected_improvement_percent": None,
+            "sample_size": 0,
+            "note": "insufficient recorded sessions",
+        }
+    best_protocol = max(by_protocol, key=lambda p: fmean(by_protocol[p]))
+    complete = [
+        s
+        for s in sessions
+        if s.get("protocol_type") == best_protocol
+        and s.get("pre_session_r_global") is not None
+        and s.get("post_session_r_global") is not None
+    ]
+    best_session = max(
+        complete,
+        key=lambda s: float(s["post_session_r_global"]) - float(s["pre_session_r_global"]),
+    )
+    # Relative improvement over the pre-session baseline; a zero baseline has
+    # no defined relative gain and is skipped rather than divided through.
+    relative_gains = [
+        (float(s["post_session_r_global"]) - float(s["pre_session_r_global"]))
+        / float(s["pre_session_r_global"])
+        * 100.0
+        for s in complete
+        if float(s["pre_session_r_global"]) > 0
+    ]
     return {
         "patient_id": patient_id,
+        "protocol": best_protocol,
         "optimised_parameters": {
-            "beat_frequency_hz": 12.0,
-            "carrier_frequency_hz": 432.0,
-            "duration_minutes": 25,
-            "intensity": 0.75,
+            "beat_frequency_hz": best_session.get("beat_frequency_hz"),
+            "carrier_frequency_hz": best_session.get("carrier_frequency_hz"),
+            "duration_minutes": best_session.get("duration_minutes"),
+            # Sessions do not record intensity; inventing one would be
+            # fabrication, so it is served as None.
+            "intensity": None,
         },
-        "expected_improvement_percent": 18.5,
+        "expected_improvement_percent": (
+            round(fmean(relative_gains), 2) if relative_gains else None
+        ),
+        "sample_size": len(complete),
+        "basis": "best_recorded_protocol_pre_post",
     }
 
 
