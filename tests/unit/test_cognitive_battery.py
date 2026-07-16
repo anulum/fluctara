@@ -47,9 +47,10 @@ def test_n_back_uses_real_non_target_count_from_total():
     balanced = battery.score_n_back("u1", 18, 2, 5, n_level=2)
     assert with_total.test_type == TestType.N_BACK
     assert with_total.raw_score > balanced.raw_score
-    # The old fabricated denominator (false_alarms + targets = 25) sat between
-    # the two; the real total must beat it.
-    assert with_total.raw_score > 3.5
+    # d' is the probit sensitivity Φ⁻¹(hit) − Φ⁻¹(fa): balanced 1.96, fabricated
+    # denominator (fa+targets=25) 2.12, real total 2.25 — the real total beats
+    # the fabricated denominator that would sit between the two.
+    assert with_total.raw_score > 2.2
 
 
 def test_trail_making_a_fast():

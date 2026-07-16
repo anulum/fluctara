@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from fluctara import stats
+
 
 class TestType(StrEnum):
     FACE_NAME = "face_name"
@@ -177,10 +179,10 @@ class CognitiveBattery:
             total_non = max(1, total_targets)  # balanced-design assumption
         hit_rate = min(0.99, max(0.01, hits / max(1, total_targets)))
         fa_rate = min(0.99, max(0.01, false_alarms / total_non))
-        # d' approximation via logit (avoids scipy.stats dependency)
-        import math
-
-        d_prime = math.log(hit_rate / (1 - hit_rate)) - math.log(fa_rate / (1 - fa_rate))
+        # Signal-detection sensitivity d' = Φ⁻¹(hit_rate) − Φ⁻¹(fa_rate), the
+        # inverse-normal transform (probit), replacing the former logit
+        # approximation which has the wrong curve.
+        d_prime = stats.normal_ppf(hit_rate) - stats.normal_ppf(fa_rate)
         # Scale: d'=0 chance, d'=2 good, d'=4 excellent (Haatveit et al. 2010)
         normalized = max(0.0, min(100.0, d_prime / 4.0 * 100.0))
         raw = round(d_prime, 2)

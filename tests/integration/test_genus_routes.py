@@ -146,9 +146,10 @@ class TestScoring:
             json={"hits": 9, "misses": 1, "false_alarms": 1, "total": 20, "n_level": 2},
         ).json()
         assert res["test_type"] == "n_back"
-        assert res["raw_score"] == 4.39
-        assert res["normalized_score"] == 100.0
-        assert res["interpretation"] == "excellent 2-back"
+        # d' = Φ⁻¹(0.9) − Φ⁻¹(0.1) = 2.56 (probit sensitivity, not the old logit).
+        assert res["raw_score"] == 2.56
+        assert res["normalized_score"] == 64.1
+        assert res["interpretation"] == "good 2-back"
 
     def test_clock_drawing_all_criteria(self, client: TestClient) -> None:
         res = client.post(
