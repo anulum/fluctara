@@ -741,12 +741,12 @@ def test_spaceweatheralerts_defers_engine() -> None:
 
 def test_groupsessions_defers_engine() -> None:
     """`fluctara.api.v1.groupsessions` must not import
-    `fluctara.sessions.group` until `_get_group_mgr()` fires."""
+    `fluctara.sessions.group` until the request-scoped `_suite()` fires."""
     script = (
         "import sys, json; "
         "import fluctara.api.v1.groupsessions as mod; "
         "before = 'fluctara.sessions.group' in sys.modules; "
-        "mod._get_group_mgr(); "
+        "mod._suite(db=None); "
         "after = 'fluctara.sessions.group' in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}))"
     )

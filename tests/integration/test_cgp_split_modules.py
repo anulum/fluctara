@@ -26,16 +26,50 @@ regression suite for the refactor.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    """Each test starts from an empty ORM store (isolated StaticPool database)."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
+
 
 def _client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
     return c
 

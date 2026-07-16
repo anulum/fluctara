@@ -16,20 +16,53 @@ its EVS and terminate a live session it never joined. A non-member is answered
 exactly as a missing room is (the ``{"error": "Room not found"}`` body / a null
 average), so membership is not turned into an existence oracle.
 
-These use two real bearer tokens against one app so the shared in-memory
-``GroupRoomManager`` is exercised across accounts; each test hosts a fresh
-room (unguessable id) so the module-global manager cannot leak state between
-tests.
+These use two real bearer tokens against one app so the ORM-backed
+``GroupRoomManager`` is exercised across accounts; each test runs on an
+isolated StaticPool database, so no room can leak between tests.
 """
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from collections.abc import Iterator
+from typing import Any
 
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
 _app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db() -> Iterator[None]:
+    """Each test starts from an empty room store (isolated StaticPool database)."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _as(uid: str) -> TestClient:

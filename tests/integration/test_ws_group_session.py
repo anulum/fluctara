@@ -5,16 +5,51 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Ws Group Session
+"""Contract tests for the ``/ws/group`` socket over the persistent room store.
+
+The socket has no request scope, so ``fluctara.ws.group_session`` opens one
+short-lived database session per received message from its module-level
+``_session_factory``; the autouse fixture points that factory at an isolated
+StaticPool database and resets it per test.
+"""
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+import asyncio
+from collections.abc import Iterator
+from typing import cast
 
+import pytest
+from fastapi import WebSocket
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from starlette.websockets import WebSocketDisconnect
+
+import fluctara.ws.group_session as ws_group
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
 _app = None
 _token = None
+
+
+@pytest.fixture(autouse=True)
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Route the socket's per-message sessions at an isolated, empty database."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    monkeypatch.setattr(ws_group, "_session_factory", _TestSession)
+    yield
 
 
 def _ws_url(path: str) -> str:
@@ -272,3 +307,53 @@ def test_ws_group_start_already_active() -> None:
         resp = ws.receive_json()
         assert resp["type"] == "error"
         assert "cannot start" in resp["msg"]
+
+
+# ---------------------------------------------------------------------------
+# socket plumbing: unauthenticated upgrade, dead-client eviction, and the
+# production session factory the tests otherwise monkeypatch away
+# ---------------------------------------------------------------------------
+
+
+def test_ws_group_rejects_missing_auth() -> None:
+    """An upgrade with neither cookie nor token is closed before any action."""
+    with (
+        pytest.raises(WebSocketDisconnect),
+        _fresh_client().websocket_connect("/ws/group"),
+    ):
+        pass
+
+
+class _DeadSocket:
+    async def send_json(self, payload: dict) -> None:
+        raise RuntimeError(f"dead socket: {payload['type']}")
+
+
+class _LiveSocket:
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+
+    async def send_json(self, payload: dict) -> None:
+        self.sent.append(payload)
+
+
+def test_broadcast_evicts_dead_clients() -> None:
+    """A socket that fails during send is dropped; live peers still receive."""
+    live = _LiveSocket()
+    ws_group._room_clients["evict_room"] = {
+        "dead": cast(WebSocket, _DeadSocket()),
+        "live": cast(WebSocket, live),
+    }
+    try:
+        asyncio.run(ws_group._broadcast_room("evict_room", {"type": "chat"}))
+        assert set(ws_group._room_clients["evict_room"]) == {"live"}
+        assert live.sent == [{"type": "chat"}]
+    finally:
+        ws_group._room_clients.pop("evict_room", None)
+
+
+def test_default_session_factory_delegates_to_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The production factory opens its session via `fluctara.db.engine.get_session`."""
+    sentinel = object()
+    monkeypatch.setattr("fluctara.db.engine.get_session", lambda: sentinel)
+    assert ws_group._default_session_factory() is sentinel

@@ -25,7 +25,7 @@ def test_join_room():
     mgr = _mgr()
     room = mgr.create_room("host1")
     assert mgr.join_room(room.room_id, "u1", "Alice") is True
-    assert len(room.participants) == 1
+    assert len(mgr.get_room(room.room_id).participants) == 1
 
 
 def test_join_full_room():
@@ -46,7 +46,7 @@ def test_start_room():
     mgr = _mgr()
     room = mgr.create_room("host1")
     assert mgr.start_room(room.room_id, "host1") is True
-    assert room.status == RoomStatus.ACTIVE
+    assert mgr.get_room(room.room_id).status == RoomStatus.ACTIVE
 
 
 def test_start_wrong_host():
@@ -68,7 +68,7 @@ def test_update_evs():
     room = mgr.create_room("host1")
     mgr.join_room(room.room_id, "u1", "Alice")
     assert mgr.update_evs(room.room_id, "u1", 75.0) is True
-    assert room.participants[0].evs_score == 75.0
+    assert mgr.get_room(room.room_id).participants[0].evs_score == 75.0
 
 
 def test_group_evs_avg():

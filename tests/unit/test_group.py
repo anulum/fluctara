@@ -12,8 +12,11 @@ with the missing-room, ended-room, full-room and duplicate-user guards,
 starting with the missing-room, wrong-host and not-waiting guards, ending with
 the not-found return, EVS updates with the missing-room and unknown-user
 guards, and the group average across the missing-room, no-scores, multi-score
-and partially-scored cases. The manager is pure in-memory state with no Rust
-path. A wall-clock budget guards bulk room creation and joins.
+and partially-scored cases. The manager persists through
+``PersistentEngineMixin``; these tests exercise its no-database in-memory
+fallback and pin the value-snapshot contract — reads reconstruct state from
+the store rather than aliasing live objects, so mutations are observed by
+re-fetching. A wall-clock budget guards bulk room creation and joins.
 """
 
 from __future__ import annotations
@@ -33,7 +36,9 @@ class TestCreateRoom:
         assert room.status == RoomStatus.WAITING
         assert len(room.room_id) == 16
         assert room.created_at
-        assert mgr.get_room(room.room_id) is room
+        fetched = mgr.get_room(room.room_id)
+        assert fetched == room
+        assert fetched is not room  # a value snapshot from the store, not an alias
 
     def test_explicit_protocol_and_capacity(self):
         mgr = GroupRoomManager()
@@ -47,7 +52,9 @@ class TestJoinRoom:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.join_room(room.room_id, "u2", "Bob") is True
-        participant = room.participants[0]
+        fetched = mgr.get_room(room.room_id)
+        assert fetched is not None
+        participant = fetched.participants[0]
         assert participant.user_id == "u2"
         assert participant.display_name == "Bob"
         assert participant.joined_at
@@ -80,8 +87,10 @@ class TestStartRoom:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         assert mgr.start_room(room.room_id, "host") is True
-        assert room.status == RoomStatus.ACTIVE
-        assert room.started_at
+        fetched = mgr.get_room(room.room_id)
+        assert fetched is not None
+        assert fetched.status == RoomStatus.ACTIVE
+        assert fetched.started_at
 
     def test_start_missing_room(self):
         mgr = GroupRoomManager()
@@ -104,9 +113,11 @@ class TestEndRoom:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         ended = mgr.end_room(room.room_id)
-        assert ended is room
+        assert ended is not None
         assert ended.status == RoomStatus.ENDED
         assert ended.ended_at
+        # The returned snapshot is the persisted post-mutation state.
+        assert mgr.get_room(room.room_id) == ended
 
     def test_end_missing_room(self):
         mgr = GroupRoomManager()
@@ -119,7 +130,9 @@ class TestUpdateEvs:
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
         assert mgr.update_evs(room.room_id, "u1", 75.0) is True
-        assert room.participants[0].evs_score == 75.0
+        fetched = mgr.get_room(room.room_id)
+        assert fetched is not None
+        assert fetched.participants[0].evs_score == 75.0
 
     def test_update_missing_room(self):
         mgr = GroupRoomManager()
@@ -165,7 +178,9 @@ class TestGetRoom:
     def test_get_existing(self):
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
-        assert mgr.get_room(room.room_id) is room
+        fetched = mgr.get_room(room.room_id)
+        assert fetched == room
+        assert fetched is not room
 
     def test_get_missing(self):
         mgr = GroupRoomManager()
@@ -190,13 +205,17 @@ class TestHasMember:
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
-        assert room.has_member("u1") is True
+        fetched = mgr.get_room(room.room_id)
+        assert fetched is not None
+        assert fetched.has_member("u1") is True
 
     def test_outsider_is_not_member(self):
         mgr = GroupRoomManager()
         room = mgr.create_room("host")
         mgr.join_room(room.room_id, "u1", "Alice")
-        assert room.has_member("stranger") is False
+        fetched = mgr.get_room(room.room_id)
+        assert fetched is not None
+        assert fetched.has_member("stranger") is False
 
 
 class TestPerformance:
