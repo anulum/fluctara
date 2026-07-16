@@ -236,6 +236,42 @@ class TestAnalysis:
         body = r.json()
         assert body["p_value"] == 0.0
 
+    def test_ttest_exact_p_value(self, client: TestClient) -> None:
+        """The paired-t p-value is the exact Student-t tail, not the old sigmoid.
+
+        pre/post give t=12.6491, df=4 → scipy two-tailed p=0.00022492 (0.0002 at
+        4 dp). The former sigmoid approximation could never reach this tail.
+        """
+        r = client.post(
+            "/api/v3/research-core/analysis/ttest",
+            json={
+                "pre_data": [10.0, 12.0, 9.0, 11.0, 13.0],
+                "post_data": [14.0, 15.0, 13.0, 16.0, 17.0],
+            },
+        )
+        body = r.json()
+        assert body["degrees_of_freedom"] == 4
+        assert body["p_value"] == pytest.approx(0.0002, abs=1e-4)
+        assert body["significant"] is True
+
+    def test_anova_exact_p_value(self, client: TestClient) -> None:
+        """The ANOVA p-value is the exact F tail (F=15.2, df=(2,9) → p=0.0013)."""
+        r = client.post(
+            "/api/v3/research-core/analysis/anova",
+            json={
+                "groups": [
+                    [1.0, 2.0, 3.0, 4.0],
+                    [3.0, 4.0, 5.0, 6.0],
+                    [6.0, 7.0, 8.0, 9.0],
+                ]
+            },
+        )
+        body = r.json()
+        assert body["f_statistic"] == pytest.approx(15.2, abs=1e-3)
+        assert body["df_between"] == 2
+        assert body["df_within"] == 9
+        assert body["p_value"] == pytest.approx(0.0013, abs=1e-4)
+
 
 class TestAbstract:
     def test_generate_abstract(self, client: TestClient) -> None:

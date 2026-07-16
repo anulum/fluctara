@@ -25,9 +25,9 @@ publication abstract generation.
   state and are guarded by bearer authentication alone.
 
 **Caveats (lead first):**
-- Closed-form paired t-test and one-way ANOVA implementations (Welch-
-  style for t-test, standard F-ratio for ANOVA). Accurate for basic
-  cases but not a substitute for a peer-reviewed statistical package.
+- Closed-form paired t-test and one-way ANOVA. The p-values are exact
+  (Student-t and F upper tails via the regularised incomplete beta in
+  `fluctara.stats`, validated against `scipy.stats`), not approximations.
 - Publication abstract is template-driven, not LLM-generated.
 - Export returns metadata only; no actual file output.
 - In-memory state resets on restart.
@@ -45,6 +45,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
 
 router = APIRouter(prefix="/api/v3/research-core", tags=["research-core"])
@@ -145,9 +146,9 @@ def _paired_ttest(pre: list[float], post: list[float]) -> dict[str, Any]:
     else:
         t_stat = mean_diff / math.sqrt(var_diff / n)
     df = n - 1
-    # p-value approximation: 2-tailed from t-statistic magnitude
-    # Rough sigmoid-based approximation (not exact).
-    p_value = 2.0 * (1.0 - 1.0 / (1.0 + math.exp(-abs(t_stat))))
+    # Exact two-tailed p from the Student-t distribution (regularised incomplete
+    # beta), replacing the former sigmoid approximation.
+    p_value = stats.student_t_two_tailed_p(t_stat, df)
     return {
         "t_statistic": round(t_stat, 4) if math.isfinite(t_stat) else None,
         "degrees_of_freedom": df,
@@ -175,8 +176,9 @@ def _one_way_anova(groups: list[list[float]]) -> dict[str, Any]:
         ms_between = ss_between / df_between
         ms_within = ss_within / df_within
         f_stat = ms_between / ms_within if ms_within > 0 else float("inf")
-        # Rough p-value from sigmoid
-        p_value = 1.0 / (1.0 + math.exp((f_stat - 3.0) / 2.0))
+        # Exact upper-tail p from the F distribution, replacing the former
+        # sigmoid approximation.
+        p_value = stats.f_sf(f_stat, df_between, df_within)
     return {
         "f_statistic": round(f_stat, 4) if math.isfinite(f_stat) else None,
         "df_between": df_between,

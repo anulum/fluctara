@@ -2070,7 +2070,8 @@ fn evs_snapshot_to_dict(py: Python<'_>, snap: &fluctara_evs::EVSSnapshot) -> PyR
 // ─── Protocol Computation (PLL, frequency tracking) ─────────────────
 
 use fluctara_analytics::{
-    FederatedAggregator, ProtocolWeights, correlation as rust_corr, fusion as rust_fusion,
+    FederatedAggregator, ProtocolWeights, correlation as rust_corr, distributions as rust_dist,
+    fusion as rust_fusion,
 };
 use fluctara_protocols::{breath, iaf, pac, pll};
 use fluctara_signal::voice_analysis as rust_voice;
@@ -2147,6 +2148,42 @@ fn py_compute_hrv_coherence(rr_intervals_ms: Vec<f64>) -> Option<(f64, f64, f64)
 #[pyfunction]
 fn py_pearson_r(x: Vec<f64>, y: Vec<f64>) -> f64 {
     rust_corr::pearson_r(&x, &y)
+}
+
+/// Regularised incomplete beta `I_x(a, b)`.
+#[pyfunction]
+fn py_reg_inc_beta(a: f64, b: f64, x: f64) -> f64 {
+    rust_dist::reg_inc_beta(a, b, x)
+}
+
+/// Two-tailed p-value `P(|T| >= |t|)` of a Student-t statistic with `df` df.
+#[pyfunction]
+fn py_student_t_two_tailed_p(t: f64, df: f64) -> f64 {
+    rust_dist::student_t_two_tailed_p(t, df)
+}
+
+/// Upper-tail (survival) probability `P(T > t)` of a Student-t statistic.
+#[pyfunction]
+fn py_student_t_sf(t: f64, df: f64) -> f64 {
+    rust_dist::student_t_sf(t, df)
+}
+
+/// Upper-tail (survival) probability `P(X > f)` of an F statistic.
+#[pyfunction]
+fn py_f_sf(f: f64, d1: f64, d2: f64) -> f64 {
+    rust_dist::f_sf(f, d1, d2)
+}
+
+/// Standard-normal cumulative distribution function `Φ(z)`.
+#[pyfunction]
+fn py_normal_cdf(z: f64) -> f64 {
+    rust_dist::normal_cdf(z)
+}
+
+/// Standard-normal quantile (inverse CDF) `Φ⁻¹(p)`.
+#[pyfunction]
+fn py_normal_ppf(p: f64) -> f64 {
+    rust_dist::normal_ppf(p)
 }
 
 /// Ordinary least-squares slope of a sequence (x = 0..n-1).
@@ -3025,6 +3062,12 @@ fn fluctara_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_measure_pac, m)?)?;
     // Analytics
     m.add_function(wrap_pyfunction!(py_pearson_r, m)?)?;
+    m.add_function(wrap_pyfunction!(py_reg_inc_beta, m)?)?;
+    m.add_function(wrap_pyfunction!(py_student_t_two_tailed_p, m)?)?;
+    m.add_function(wrap_pyfunction!(py_student_t_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(py_f_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(py_normal_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(py_normal_ppf, m)?)?;
     m.add_function(wrap_pyfunction!(py_linear_slope, m)?)?;
     m.add_function(wrap_pyfunction!(py_dose_effect, m)?)?;
     m.add_function(wrap_pyfunction!(py_score_effectiveness, m)?)?;

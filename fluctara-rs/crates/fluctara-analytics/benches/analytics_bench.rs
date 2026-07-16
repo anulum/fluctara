@@ -8,6 +8,7 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_analytics::correlation::{lagged_correlation, pearson_r};
+use fluctara_analytics::distributions::{f_sf, normal_ppf, student_t_two_tailed_p};
 use fluctara_analytics::wellness::std_dev;
 use std::hint::black_box;
 
@@ -32,10 +33,29 @@ fn bench_lagged(c: &mut Criterion) {
     });
 }
 
+fn bench_student_t_two_tailed(c: &mut Criterion) {
+    c.bench_function("student_t_two_tailed_p", |b| {
+        b.iter(|| student_t_two_tailed_p(black_box(2.5), black_box(24.0)))
+    });
+}
+
+fn bench_f_sf(c: &mut Criterion) {
+    c.bench_function("f_sf", |b| {
+        b.iter(|| f_sf(black_box(4.0), black_box(3.0), black_box(40.0)))
+    });
+}
+
+fn bench_normal_ppf(c: &mut Criterion) {
+    c.bench_function("normal_ppf", |b| b.iter(|| normal_ppf(black_box(0.975))));
+}
+
 criterion_group!(
     benches,
     bench_pearson_r_1024,
     bench_std_dev_1024,
-    bench_lagged
+    bench_lagged,
+    bench_student_t_two_tailed,
+    bench_f_sf,
+    bench_normal_ppf
 );
 criterion_main!(benches);

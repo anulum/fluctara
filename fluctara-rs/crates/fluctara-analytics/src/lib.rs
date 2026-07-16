@@ -10,6 +10,7 @@
 
 pub mod astrology;
 pub mod correlation;
+pub mod distributions;
 pub mod federated;
 pub mod fusion;
 pub mod temporal;
