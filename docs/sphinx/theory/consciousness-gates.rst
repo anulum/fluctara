@@ -35,16 +35,26 @@ Pipeline
    A window of embedded points forms the input point cloud for
    topological analysis.
 
-3. **H1 persistence estimation:**
+3. **H1 persistence:**
 
-   The engine estimates persistent H1 cycles (1-dimensional holes /
-   loops) in the point cloud. In the production implementation, a
-   spread-based fallback estimates topological complexity when full
-   persistent homology is not available:
+   The engine computes exact Vietoris–Rips persistent homology of the
+   embedded window (``vietoris_rips.rs``): H0 bars from Kruskal's
+   minimum spanning tree, H1 pairs from the standard column reduction
+   of the dimension-2 boundary matrix over :math:`\mathbb{Z}/2` (the
+   clearing / twist argument of Chen & Kerber 2011 makes the standalone
+   reduction yield the full filtration's pairs). The score is the
+   lifetime of the most persistent loop:
 
    .. math::
 
-      s_{H1} = \text{spread}(\text{point cloud})
+      s_{H1} = \max_{(b,d) \,\in\, \mathrm{Dgm}_1} (d - b)
+
+   with :math:`s_{H1} = 0` when no loop exists or none outlives the
+   ``persistence_threshold``. A loop-shaped limit cycle scores high; a
+   filled noise blob scores near zero. Clouds larger than
+   ``subsample_max`` (default 100) are uniformly subsampled first — the
+   exact reduction is :math:`O(n^3)` and fills in on loop-dense data.
+   (Earlier releases used a radial-spread proxy here; it is gone.)
 
 4. **Logistic gate function:**
 
@@ -199,6 +209,8 @@ Source Files
      - Location
    * - TCBO implementation
      - ``fluctara-rs/crates/fluctara-consciousness/src/tcbo.rs``
+   * - Vietoris–Rips persistence (H0/H1)
+     - ``fluctara-rs/crates/fluctara-consciousness/src/vietoris_rips.rs``
    * - PGBO implementation
      - ``fluctara-rs/crates/fluctara-consciousness/src/pgbo.rs``
    * - Consciousness crate root

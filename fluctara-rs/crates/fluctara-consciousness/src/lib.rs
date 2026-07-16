@@ -8,6 +8,8 @@
 
 pub mod pgbo;
 pub mod tcbo;
+pub mod vietoris_rips;
 
 pub use pgbo::{PGBOConfig, PGBOEngine};
 pub use tcbo::{TCBOConfig, TCBOController, TCBOControllerConfig, TCBOObserver};
+pub use vietoris_rips::{PersistenceDiagram, PersistencePair, vietoris_rips_persistence};

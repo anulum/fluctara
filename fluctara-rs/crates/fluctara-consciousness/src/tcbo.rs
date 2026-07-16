@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::vietoris_rips::vietoris_rips_persistence;
+
 /// TCBO observer configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TCBOConfig {
@@ -32,7 +34,11 @@ impl Default for TCBOConfig {
             beta: 8.0,
             s0: 0.0,
             persistence_threshold: 0.05,
-            subsample_max: 500,
+            // Exact VR reduction envelope: worst-case (loop-dense) clouds cost
+            // seconds beyond ~150 points — see vietoris_rips module docs. The
+            // former radial-std proxy ignored this field entirely, so no caller
+            // could have depended on the old default of 500.
+            subsample_max: 100,
             compute_every_n: 1,
         }
     }
@@ -130,49 +136,23 @@ pub fn delay_embed_multi(
     result
 }
 
-/// Fallback H1 persistence estimator (no ripser dependency).
+/// Longest H1 lifetime of the (possibly subsampled) point cloud.
 ///
-/// Estimates H1 persistence from point-cloud spread via radial std deviation.
-fn persistence_fallback(cloud: &[Vec<f64>]) -> f64 {
-    if cloud.is_empty() {
-        return 0.0;
+/// Real Vietoris–Rips persistent homology (see [`crate::vietoris_rips`]),
+/// replacing the former radial-std spread proxy: the score is now the
+/// lifetime of the most persistent 1-dimensional hole of the embedded
+/// attractor — a loop-shaped limit cycle scores high, a filled noise blob
+/// scores near zero, which is what the consciousness gate claims to measure.
+/// Clouds larger than `subsample_max` are uniformly strided down first (the
+/// exact reduction enumerates O(n³) triangles), finally honouring the config
+/// field the proxy ignored.
+fn h1_persistence(cloud: &[Vec<f64>], subsample_max: usize) -> f64 {
+    if subsample_max > 0 && cloud.len() > subsample_max {
+        let stride = cloud.len().div_ceil(subsample_max);
+        let sampled: Vec<Vec<f64>> = cloud.iter().step_by(stride).cloned().collect();
+        return vietoris_rips_persistence(&sampled).h1_max_lifetime();
     }
-    let d = cloud[0].len();
-    let n = cloud.len() as f64;
-
-    // Compute centroid
-    let mut centroid = vec![0.0; d];
-    for row in cloud {
-        for (j, &v) in row.iter().enumerate() {
-            centroid[j] += v;
-        }
-    }
-    for c in centroid.iter_mut() {
-        *c /= n;
-    }
-
-    // Compute radial distances from centroid
-    let mut radials = Vec::with_capacity(cloud.len());
-    for row in cloud {
-        let r2: f64 = row
-            .iter()
-            .zip(centroid.iter())
-            .map(|(&v, &c)| (v - c).powi(2))
-            .sum();
-        radials.push(r2.sqrt());
-    }
-
-    // Std of radial distances
-    let mean_r = radials.iter().sum::<f64>() / n;
-    let var_r = radials.iter().map(|&r| (r - mean_r).powi(2)).sum::<f64>() / n;
-    let spread = var_r.sqrt();
-
-    if spread > 1e-12 {
-        // Synthetic H1 persistence: birth=0.15*spread, death=0.85*spread
-        0.85 * spread - 0.15 * spread // = 0.70 * spread
-    } else {
-        0.0
-    }
+    vietoris_rips_persistence(cloud).h1_max_lifetime()
 }
 
 /// Topological Consciousness Boundary Observable.
@@ -248,8 +228,8 @@ impl TCBOObserver {
         let cloud_start = z.len().saturating_sub(self.cfg.window_size);
         let cloud = &z[cloud_start..];
 
-        // Compute H1 persistence via fallback
-        let lifetime = persistence_fallback(cloud);
+        // Real Vietoris–Rips H1 persistence of the embedded cloud
+        let lifetime = h1_persistence(cloud, self.cfg.subsample_max);
 
         if lifetime > self.cfg.persistence_threshold {
             self.s_h1 = lifetime;
@@ -458,29 +438,44 @@ mod tests {
     }
 
     #[test]
-    fn test_persistence_fallback_spread() {
-        // Cloud with some spread should give non-zero persistence
+    fn test_h1_persistence_ring_is_positive() {
+        // A closed loop in phase space — the structure the gate looks for.
         let cloud: Vec<Vec<f64>> = (0..50)
             .map(|i| {
-                let angle = i as f64 * 0.1;
-                vec![angle.cos(), angle.sin(), angle * 0.1]
+                let angle = 2.0 * std::f64::consts::PI * i as f64 / 50.0;
+                vec![angle.cos(), angle.sin(), 0.0]
             })
             .collect();
-        let p = persistence_fallback(&cloud);
-        assert!(
-            p > 0.0,
-            "Spread cloud should have positive persistence, got {p}"
-        );
+        let p = h1_persistence(&cloud, 500);
+        assert!(p > 1.0, "Ring cloud should have a dominant H1 bar, got {p}");
     }
 
     #[test]
-    fn test_persistence_fallback_zero_cloud() {
+    fn test_h1_persistence_zero_cloud() {
         let cloud: Vec<Vec<f64>> = (0..10).map(|_| vec![1.0, 2.0, 3.0]).collect();
-        let p = persistence_fallback(&cloud);
+        let p = h1_persistence(&cloud, 500);
         assert!(
             p.abs() < 1e-9,
             "Constant cloud should have ~0 persistence, got {p}"
         );
+    }
+
+    #[test]
+    fn test_h1_persistence_subsample_matches_strided_cloud() {
+        // Oversized clouds are strided down to subsample_max; the score must
+        // equal the direct computation on the strided cloud, and the loop
+        // must survive the subsampling.
+        let cloud: Vec<Vec<f64>> = (0..200)
+            .map(|i| {
+                let angle = 2.0 * std::f64::consts::PI * i as f64 / 200.0;
+                vec![angle.cos(), angle.sin()]
+            })
+            .collect();
+        let sub = h1_persistence(&cloud, 50);
+        let strided: Vec<Vec<f64>> = cloud.iter().step_by(4).cloned().collect();
+        let direct = h1_persistence(&strided, 500);
+        assert!((sub - direct).abs() < 1e-12);
+        assert!(sub > 1.0, "Loop must survive subsampling, got {sub}");
     }
 
     #[test]
