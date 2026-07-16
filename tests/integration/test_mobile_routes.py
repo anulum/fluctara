@@ -11,11 +11,12 @@ The cross-user device boundary (push-token / sync-status / sync-queue on a
 foreign device -> 404/400, no existence oracle) is pinned in
 ``tests/integration/test_byid_owner_authz.py``. This file pins the residual
 functional surface those leave uncovered — no mocks; the routes run the real
-in-memory :class:`MobileSuite`: device registration (success + bad-platform 400)
-and the user's device listing, push-token update, offline sync (queue success +
-invalid-action 400, batch, status), push notifications, the HealthKit authorise
-(success + unknown-type 400) / sync flow, the Google Fit connect, and the
-anonymous auth contract.
+ORM-backed :class:`MobileSuite` (``GenericStore``, engine ``"mobile"``):
+device registration (success + bad-platform 400) and the user's device
+listing, push-token update, offline sync (queue success + invalid-action 400,
+batch, status), push notifications, the HealthKit authorise (success +
+unknown-type 400) / sync flow, the Google Fit connect, and the anonymous auth
+contract. Restart survival lives in ``test_mobile_persistence.py``.
 
 Combined with the owner-scoping file, ``api/v1/mobile.py`` reaches full branch
 coverage.
@@ -23,27 +24,56 @@ coverage.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.mobile as mobile_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.mobile.suite import MobileSuite
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/mobile"
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('mobile-user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory mobile suite so devices/queues do not leak.
-    mobile_module._inmem = None
+def _fresh_db() -> Iterator[None]:
+    # A fresh schema per test so devices/queues do not leak across tests.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _register(client: TestClient, platform: str = "ios") -> str:
@@ -77,6 +107,17 @@ class TestDeviceRegistration:
         r = client.patch(f"{_BASE}/device/{device_id}/push-token", json={"push_token": "tok-123"})
         assert r.status_code == 200
         assert r.json() == {"device_id": device_id, "updated": True}
+
+    def test_push_token_vanishing_mid_update_is_404(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The ownership gate passes, then the device vanishes before the
+        # atomic write lands — the route folds the race into the same 404 a
+        # missing id yields.
+        device_id = _register(client)
+        monkeypatch.setattr(MobileSuite, "_mutate", lambda self, *a, **k: None)
+        r = client.patch(f"{_BASE}/device/{device_id}/push-token", json={"push_token": "x"})
+        assert r.status_code == 404
 
 
 class TestOfflineSync:

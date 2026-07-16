@@ -506,15 +506,16 @@ def test_immersive_route_import_defers_engine_stack() -> None:
 
 
 def test_mobile_route_import_defers_engine_stack() -> None:
-    # The dead ORM factory (never wired to any route) was removed, so the mobile
-    # route no longer touches fluctara.mobile.orm_devices; only the in-memory
-    # engine import is deferred until a route runs.
+    # Importing the route module must not pull in the suite (and with it the
+    # persistence mixin's sqlalchemy stack); it stays deferred until the
+    # request-scoped suite dependency runs, which lazily imports it. The dead
+    # ORM store (fluctara.mobile.orm_devices) was removed with the wiring.
     script = (
         "import sys, json; "
         "target = 'fluctara.mobile.suite'; "
         "import fluctara.api.v1.mobile as mod; "
         "before = target in sys.modules; "
-        "mod.register_device(mod.RegisterDeviceRequest(user_id='u1', platform='ios')); "
+        "mod._suite(db=None); "
         "after = target in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )

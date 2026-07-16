@@ -5,7 +5,29 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Mobile Suite
-"""Native mobile platform suite: device registration, offline sync, push, HealthKit."""
+"""Native mobile platform suite: device registration, offline sync, push, HealthKit.
+
+Persistence
+-----------
+The suite composes :class:`~fluctara.db.persistent.PersistentEngineMixin`
+(engine ``"mobile"``), so every record survives a restart; without a database
+session the mixin falls back to an in-memory store. Entity model:
+
+- ``device`` — one row per registration, keyed by the server-generated device
+  id (globally unique), owner on the ``GenericStore.user_id`` column and
+  mirrored in the payload. The former ``_user_devices`` index is replaced by
+  an owner-scoped listing sorted back into registration order.
+- ``queue`` — one row per device holding that device's append-ordered offline
+  sync queue, owner column set to the device's owner. Queue actions are
+  user-paced events (not a per-sample sensor stream), so an upsert per action
+  is the right granularity; appends run through the mixin's atomic
+  :meth:`~fluctara.db.persistent.PersistentEngineMixin._mutate`, so two
+  concurrent submissions can no longer lose an item.
+- ``healthkit`` — one row per user (the authorised HealthKit type list);
+  concurrent authorisations union under ``_mutate`` instead of clobbering.
+- ``googlefit`` — one row per user; only the MASKED OAuth token is stored,
+  the raw token never reaches the database.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +36,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 
 class MobilePlatform(StrEnum):
@@ -83,15 +109,18 @@ class OfflineQueueItem:
     error_message: str | None = None
 
 
-class MobileSuite:
-    """In-memory mobile suite: device registry, offline sync queue, push, health platforms."""
+class MobileSuite(PersistentEngineMixin):
+    """Mobile suite: device registry, offline sync queue, push, health platforms.
 
-    def __init__(self) -> None:
-        self._devices: dict[str, DeviceRegistration] = {}
-        self._user_devices: dict[str, list[str]] = {}
-        self._queue: dict[str, list[OfflineQueueItem]] = {}
-        self._healthkit_auths: dict[str, set[str]] = {}
-        self._googlefit_connections: dict[str, dict[str, Any]] = {}
+    State persists in the ORM ``GenericStore`` (engine ``"mobile"``) — see the
+    module docstring for the entity model; without a database session the
+    mixin's in-memory fallback keeps the same behaviour for tests and CLI use.
+    """
+
+    _engine_name = "mobile"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     def register_device(
         self, user_id: str, platform: str, device_info: dict[str, Any] | None = None
@@ -113,36 +142,50 @@ class MobileSuite:
             device_model=info.get("device_model", "unknown"),
             registered_at=now,
             last_active=now,
-            capabilities=_PLATFORM_CAPS[plat.value],
+            capabilities=list(_PLATFORM_CAPS[plat.value]),
         )
-        self._devices[reg.device_id] = reg
-        self._user_devices.setdefault(user_id, []).append(reg.device_id)
+        self._store("device", reg.device_id, asdict(reg), user_id=user_id)
         return reg
 
-    def _owned_device(self, device_id: str, owner: str | None) -> DeviceRegistration:
-        """Return a device, enforcing ownership when ``owner`` is supplied.
+    def _owned_device(self, device_id: str, owner: str | None) -> dict[str, Any]:
+        """Return a device record, enforcing ownership when ``owner`` is supplied.
 
-        A device belonging to another user raises the same ``Device … not
-        found`` a missing id raises, so a foreign device is indistinguishable
-        from a non-existent one (no cross-user token write, sync-queue read, or
-        existence oracle). ``owner=None`` keeps the unscoped legacy path.
+        The owner is matched on the ``GenericStore.user_id`` column, so a
+        device belonging to another user raises the same ``Device … not
+        found`` a missing id raises — a foreign device is indistinguishable
+        from a non-existent one (no cross-user token write, sync-queue read,
+        or existence oracle). ``owner=None`` keeps the unscoped legacy path.
         """
-        dev = self._devices.get(device_id)
-        if dev is None or (owner is not None and dev.user_id != owner):
+        if owner is not None:
+            dev = self._load_owned("device", device_id, owner)
+        else:
+            dev = self._load("device", device_id)
+        if dev is None:
             raise ValueError(f"Device {device_id} not found")
         return dev
 
     def update_push_token(
         self, device_id: str, push_token: str, owner: str | None = None
     ) -> dict[str, Any]:
-        dev = self._owned_device(device_id, owner)
-        dev.push_token = push_token
-        dev.last_active = datetime.now(UTC).isoformat()
+        self._owned_device(device_id, owner)
+
+        def _set(data: dict[str, Any]) -> dict[str, Any]:
+            data["push_token"] = push_token
+            data["last_active"] = datetime.now(UTC).isoformat()
+            return data
+
+        # Gate-then-mutate is sound here: a device's owner never changes in
+        # this engine, so the ownership check cannot go stale; a device
+        # vanishing between gate and mutate folds into the same not-found.
+        if self._mutate("device", device_id, _set) is None:
+            raise ValueError(f"Device {device_id} not found")
         return {"device_id": device_id, "updated": True}
 
     def get_user_devices(self, user_id: str) -> list[dict[str, Any]]:
-        ids = self._user_devices.get(user_id, [])
-        return [asdict(self._devices[d]) for d in ids if d in self._devices]
+        devices = self._list_entities("device", user_id=user_id, limit=None)
+        # The store lists newest-first; the wire contract is registration
+        # order, recovered from the payload timestamp (id as a tie-break).
+        return sorted(devices, key=lambda d: (d["registered_at"], d["device_id"]))
 
     def queue_sync_action(
         self,
@@ -153,7 +196,7 @@ class MobileSuite:
         payload: dict[str, Any] | None = None,
         owner: str | None = None,
     ) -> OfflineQueueItem:
-        self._owned_device(device_id, owner)
+        dev = self._owned_device(device_id, owner)
         valid_actions = {"create", "update", "delete"}
         if action not in valid_actions:
             raise ValueError(f"action must be one of {valid_actions}")
@@ -166,8 +209,24 @@ class MobileSuite:
             payload=payload or {},
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._queue.setdefault(device_id, []).append(item)
+
+        def _append(data: dict[str, Any]) -> dict[str, Any]:
+            data["items"].append(asdict(item))
+            return data
+
+        self._mutate(
+            "queue",
+            device_id,
+            _append,
+            user_id=dev["user_id"],
+            create_default=lambda: {"items": []},
+        )
         return item
+
+    def _queue_items(self, device_id: str) -> list[dict[str, Any]]:
+        """Return the device's queued items (empty when nothing was queued)."""
+        queue = self._load("queue", device_id)
+        return list(queue["items"]) if queue is not None else []
 
     def process_sync_batch(
         self, device_id: str, items: list[dict[str, Any]], owner: str | None = None
@@ -175,7 +234,7 @@ class MobileSuite:
         if owner is not None:
             self._owned_device(device_id, owner)
         results = []
-        existing_ids = {i.resource_id for i in self._queue.get(device_id, [])}
+        existing_ids = {i["resource_id"] for i in self._queue_items(device_id)}
         for raw in items:
             item_id = raw.get("item_id", uuid.uuid4().hex[:16])
             resource_id = raw.get("resource_id", "")
@@ -193,9 +252,9 @@ class MobileSuite:
     def get_sync_status(self, device_id: str, owner: str | None = None) -> dict[str, Any]:
         if owner is not None:
             self._owned_device(device_id, owner)
-        queue = self._queue.get(device_id, [])
-        pending = [i for i in queue if i.sync_status == SyncStatus.PENDING]
-        last = max((i.created_at for i in queue), default=None)
+        queue = self._queue_items(device_id)
+        pending = [i for i in queue if i["sync_status"] == SyncStatus.PENDING]
+        last = max((i["created_at"] for i in queue), default=None)
         return {
             "device_id": device_id,
             "pending_count": len(pending),
@@ -211,12 +270,15 @@ class MobileSuite:
         data: dict[str, Any] | None = None,
         platforms: list[str] | None = None,
     ) -> dict[str, Any]:
-        device_ids = self._user_devices.get(user_id, [])
-        devices = [self._devices[d] for d in device_ids if d in self._devices]
+        devices = self.get_user_devices(user_id)
         if platforms:
-            devices = [d for d in devices if d.platform in platforms]
+            devices = [d for d in devices if d["platform"] in platforms]
         results = [
-            {"device_id": d.device_id, "platform": d.platform, "delivered": bool(d.push_token)}
+            {
+                "device_id": d["device_id"],
+                "platform": d["platform"],
+                "delivered": bool(d["push_token"]),
+            }
             for d in devices
         ]
         return {
@@ -234,15 +296,28 @@ class MobileSuite:
             raise ValueError(
                 f"Unknown HealthKit types: {invalid}. Supported: {sorted(_HEALTHKIT_TYPES)}"
             )
-        self._healthkit_auths.setdefault(user_id, set()).update(types)
+
+        def _union(data: dict[str, Any]) -> dict[str, Any]:
+            data["types"] = sorted(set(data["types"]) | set(types))
+            return data
+
+        updated = self._mutate(
+            "healthkit",
+            user_id,
+            _union,
+            user_id=user_id,
+            create_default=lambda: {"types": []},
+        )
+        assert updated is not None  # create_default guarantees a persisted state
         return {
             "user_id": user_id,
-            "authorized_types": sorted(self._healthkit_auths[user_id]),
+            "authorized_types": updated["types"],
             "authorized_at": datetime.now(UTC).isoformat(),
         }
 
     def healthkit_sync(self, user_id: str, session_data: dict[str, Any]) -> dict[str, Any]:
-        authorized = self._healthkit_auths.get(user_id, set())
+        record = self._load("healthkit", user_id)
+        authorized = set(record["types"]) if record is not None else set()
         synced = {k: v for k, v in session_data.items() if k in authorized}
         skipped = [k for k in session_data if k not in authorized]
         return {
@@ -254,13 +329,14 @@ class MobileSuite:
         }
 
     def googlefit_connect(self, user_id: str, oauth_token: str) -> dict[str, Any]:
-        self._googlefit_connections[user_id] = {
+        connection = {
             "oauth_token_masked": oauth_token[:4] + "****",
             "connected_at": datetime.now(UTC).isoformat(),
             "scopes": ["fitness.activity.read", "fitness.heart_rate.read", "fitness.sleep.read"],
         }
+        self._store("googlefit", user_id, connection, user_id=user_id)
         return {
             "user_id": user_id,
             "connected": True,
-            **self._googlefit_connections[user_id],
+            **connection,
         }

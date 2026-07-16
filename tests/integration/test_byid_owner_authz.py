@@ -22,7 +22,6 @@ from __future__ import annotations
 import pytest
 from starlette.testclient import TestClient
 
-from fluctara.api.v1 import mobile
 from fluctara.content.orm_library import ORMContentLibrary
 from fluctara.mobile.suite import MobileSuite
 from fluctara.platform.auth import create_token
@@ -43,21 +42,6 @@ def _session_ids(api: TestClient, path: str, headers: dict[str, str]) -> set[str
     resp = api.get(path, headers=headers)
     assert resp.status_code == 200, resp.text
     return {s["session_id"] for s in resp.json()["sessions"]}
-
-
-@pytest.fixture(autouse=True)
-def _reset_singletons() -> None:
-    """Force a fresh process-global in-memory mobile engine for every test.
-
-    protocolgen is now ORM-backed (persist-the-Suite-state, Tier 4.1): its
-    routes resolve a request-scoped ``BlueprintGenerator`` behind ``get_db``, so
-    there is no module singleton to reset — the per-fresh-id owner-confinement
-    assertions here hold on the shared DB exactly as the content-playlist and
-    sleep route checks already do.
-    """
-    mobile._inmem = None
-    yield
-    mobile._inmem = None
 
 
 # --------------------------------------------------------------------------- #
@@ -102,7 +86,7 @@ class TestContentPlaylistAuthz:
 
 
 # --------------------------------------------------------------------------- #
-# protocolgen — blueprints (in-memory, per-user)
+# protocolgen — blueprints (ORM / GenericStore, per-user)
 # --------------------------------------------------------------------------- #
 class TestProtocolgenBlueprintAuthz:
     @staticmethod
@@ -145,7 +129,7 @@ class TestProtocolgenBlueprintAuthz:
 
 
 # --------------------------------------------------------------------------- #
-# mobile — devices (in-memory, per-user)
+# mobile — devices (ORM / GenericStore, per-user)
 # --------------------------------------------------------------------------- #
 class TestMobileDeviceAuthz:
     @staticmethod
