@@ -24,23 +24,51 @@ to full branch coverage.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.therapy as therapy_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(_app)
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory therapy suite so profiles/scores/moods do not leak.
-    therapy_module._inmem = None
+def _reset_engine() -> Iterator[None]:
+    # A fresh schema per test so profiles/scores/moods do not leak.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _auth(uid: str) -> dict[str, str]:

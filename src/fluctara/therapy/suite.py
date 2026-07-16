@@ -5,7 +5,27 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Therapy Suite
-"""AI therapy suite — CBT/ACT/DBT session management, emotional analysis, outcomes."""
+"""AI therapy suite — CBT/ACT/DBT session management, emotional analysis, outcomes.
+
+Persistence
+-----------
+The stateful components compose
+:class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"therapy"``),
+so a mental-health conversation survives a restart; without a database session
+the mixin falls back to an in-memory store. Entity model:
+
+- ``session`` — one row per therapy session (messages, emotional trajectory,
+  crisis level), owner on the ``GenericStore.user_id`` column and mirrored in
+  the payload; message processing runs the whole analyse-append-advance step
+  inside the atomic ``_mutate``, so two concurrent messages cannot lose one.
+- ``profile`` — one row per user (preferences, goals, mood entries); mood
+  logging appends under ``_mutate``.
+- ``outcome`` — one row per user holding the scored standardised assessments
+  (:class:`OutcomeScorer`); appends under ``_mutate``.
+
+The analyzer, intervention recommender and content generator are stateless
+and hold nothing.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +35,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 
 class TherapyFramework(StrEnum):
@@ -626,11 +650,17 @@ _MEASURES: dict[str, dict[str, Any]] = {
 }
 
 
-class OutcomeScorer:
-    """Scores standardised outcome measures and reports progress trends."""
+class OutcomeScorer(PersistentEngineMixin):
+    """Scores standardised outcome measures and reports progress trends.
 
-    def __init__(self) -> None:
-        self._scores: dict[str, list[dict[str, Any]]] = {}
+    Scored assessments persist as one ``outcome`` row per user (engine
+    ``"therapy"``); the measure catalogue itself is static.
+    """
+
+    _engine_name = "therapy"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
 
     def get_assessment(self, measure_id: str) -> dict[str, Any]:
         m = _MEASURES.get(measure_id)
@@ -657,11 +687,24 @@ class OutcomeScorer:
             "responses": responses,
             "date": datetime.now(UTC).isoformat(),
         }
-        self._scores.setdefault(user_id, []).append(record)
+
+        def _append(data: dict[str, Any]) -> dict[str, Any]:
+            data["records"].append(record)
+            return data
+
+        self._mutate(
+            "outcome",
+            user_id,
+            _append,
+            user_id=user_id,
+            create_default=lambda: {"records": []},
+        )
         return record
 
     def get_progress(self, user_id: str, measure_id: str) -> dict[str, Any]:
-        entries = [e for e in self._scores.get(user_id, []) if e["measure_id"] == measure_id]
+        row = self._load("outcome", user_id)
+        records = row["records"] if row is not None else []
+        entries = [e for e in records if e["measure_id"] == measure_id]
         if len(entries) < 2:
             return {"entries": entries, "trend": "insufficient_data"}
         delta = entries[-1]["score"] - entries[0]["score"]
@@ -673,16 +716,25 @@ class OutcomeScorer:
         return {"entries": entries, "trend": trend, "delta": delta}
 
 
-class TherapySuite:
-    """Facade over therapy sessions, profiles, emotional analysis, interventions, outcomes."""
+class TherapySuite(PersistentEngineMixin):
+    """Facade over therapy sessions, profiles, emotional analysis, interventions, outcomes.
 
-    def __init__(self) -> None:
-        self._sessions: dict[str, TherapySession] = {}
-        self._profiles: dict[str, UserTherapyProfile] = {}
+    Sessions and profiles persist in the ORM ``GenericStore`` (engine
+    ``"therapy"``) — see the module docstring for the entity model; without a
+    database session the mixin's in-memory fallback keeps the same behaviour.
+    """
+
+    _engine_name = "therapy"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
         self._analyzer = EmotionalAnalyzer()
         self._interventions = InterventionRecommender()
         self._content = ContentGenerator()
-        self._outcomes = OutcomeScorer()
+        self._outcomes = OutcomeScorer(db=db)
+
+    def _default_profile(self, user_id: str) -> dict[str, Any]:
+        return asdict(UserTherapyProfile(user_id=user_id))
 
     def start_session(self, user_id: str, framework: str) -> dict[str, Any]:
         session = TherapySession(
@@ -693,9 +745,6 @@ class TherapySuite:
             started_at=datetime.now(UTC).isoformat(),
             ended_at=None,
         )
-        self._sessions[session.id] = session
-        profile = self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id))
-        profile.session_count += 1
         greeting = TherapyMessage(
             id=uuid.uuid4().hex[:12],
             session_id=session.id,
@@ -708,104 +757,153 @@ class TherapySuite:
             timestamp=datetime.now(UTC).isoformat(),
         )
         session.messages.append(greeting)
-        return asdict(session)
+        record = asdict(session)
+        self._store("session", session.id, record, user_id=user_id)
 
-    def _owned_session(self, session_id: str, user_id: str) -> TherapySession:
+        def _count(data: dict[str, Any]) -> dict[str, Any]:
+            data["session_count"] += 1
+            return data
+
+        self._mutate(
+            "profile",
+            user_id,
+            _count,
+            user_id=user_id,
+            create_default=lambda: self._default_profile(user_id),
+        )
+        return record
+
+    def _owned_session(self, session_id: str, user_id: str) -> dict[str, Any]:
         """Resolve a session the caller owns, else raise ``KeyError``.
 
-        A session belonging to another account is treated exactly like a
-        missing one (``KeyError`` → 404 at the REST boundary), so a caller
-        cannot distinguish "someone else's session" from "no such session" —
+        The owner is matched on the ``GenericStore.user_id`` column, so a
+        session belonging to another account is treated exactly like a
+        missing one (``KeyError`` → 404 at the REST boundary) — a caller
+        cannot distinguish "someone else's session" from "no such session";
         there is no existence oracle over another account's therapy history.
         """
-        session = self._sessions.get(session_id)
-        if session is None or session.user_id != user_id:
+        session = self._load_owned("session", session_id, user_id)
+        if session is None:
             raise KeyError(session_id)
         return session
 
     def process_message(self, session_id: str, text: str, user_id: str) -> dict[str, Any]:
-        session = self._owned_session(session_id, user_id)
+        self._owned_session(session_id, user_id)
+        out: dict[str, Any] = {}
 
-        analysis = self._analyzer.analyze_text(text)
-        user_msg = TherapyMessage(
-            id=uuid.uuid4().hex[:12],
-            session_id=session_id,
-            role="user",
-            content=text,
-            timestamp=datetime.now(UTC).isoformat(),
-            emotional_tone=analysis["dominant_emotion"],
-            detected_distortions=analysis["distortions"],
-        )
-        session.messages.append(user_msg)
-        session.emotional_trajectory.append(analysis["dominant_emotion"])
-
-        if analysis["crisis_indicated"]:
-            session.crisis_level = CrisisLevel.HIGH
-            response_text = (
-                "I hear that you're in significant pain."
-                " Your safety is the priority right now."
-                " Please contact a crisis line:"
-                " 988 (US) or text HOME to 741741."
+        def _converse(session: dict[str, Any]) -> dict[str, Any]:
+            analysis = self._analyzer.analyze_text(text)
+            user_msg = TherapyMessage(
+                id=uuid.uuid4().hex[:12],
+                session_id=session_id,
+                role="user",
+                content=text,
+                timestamp=datetime.now(UTC).isoformat(),
+                emotional_tone=analysis["dominant_emotion"],
+                detected_distortions=analysis["distortions"],
             )
-        elif analysis["dominant_emotion"] == "negative":
-            exercises = self._interventions.recommend(
-                session.user_id, EmotionalState.LOW, session.framework
-            )
-            ex = exercises[0] if exercises else {}
-            response_text = (
-                "It sounds like things feel heavy. Let's try"
-                f" '{ex.get('name', 'a grounding exercise')}'"
-                f" \u2014 {ex.get('description', '')}."
-                " What feels most difficult right now?"
-            )
-            if ex:
-                session.interventions_used.append(ex.get("id", ""))
-        else:
-            response_text = "Thank you for sharing that. What would you like to focus on today?"
+            session["messages"].append(asdict(user_msg))
+            session["emotional_trajectory"].append(analysis["dominant_emotion"])
 
-        next_phases = {
-            ConversationPhase.GREETING: ConversationPhase.CHECK_IN,
-            ConversationPhase.CHECK_IN: ConversationPhase.EXPLORATION,
-            ConversationPhase.EXPLORATION: ConversationPhase.INTERVENTION,
-            ConversationPhase.INTERVENTION: ConversationPhase.SKILL_PRACTICE,
-            ConversationPhase.SKILL_PRACTICE: ConversationPhase.REFLECTION,
-            ConversationPhase.REFLECTION: ConversationPhase.CLOSING,
-        }
-        session.phase = next_phases.get(ConversationPhase(session.phase), ConversationPhase.CLOSING)
+            if analysis["crisis_indicated"]:
+                session["crisis_level"] = CrisisLevel.HIGH
+                response_text = (
+                    "I hear that you're in significant pain."
+                    " Your safety is the priority right now."
+                    " Please contact a crisis line:"
+                    " 988 (US) or text HOME to 741741."
+                )
+            elif analysis["dominant_emotion"] == "negative":
+                exercises = self._interventions.recommend(
+                    session["user_id"], EmotionalState.LOW, session["framework"]
+                )
+                ex = exercises[0] if exercises else {}
+                response_text = (
+                    "It sounds like things feel heavy. Let's try"
+                    f" '{ex.get('name', 'a grounding exercise')}'"
+                    f" — {ex.get('description', '')}."
+                    " What feels most difficult right now?"
+                )
+                if ex:
+                    session["interventions_used"].append(ex.get("id", ""))
+            else:
+                response_text = "Thank you for sharing that. What would you like to focus on today?"
 
-        assistant_msg = TherapyMessage(
-            id=uuid.uuid4().hex[:12],
-            session_id=session_id,
-            role="assistant",
-            content=response_text,
-            timestamp=datetime.now(UTC).isoformat(),
-        )
-        session.messages.append(assistant_msg)
+            next_phases = {
+                ConversationPhase.GREETING: ConversationPhase.CHECK_IN,
+                ConversationPhase.CHECK_IN: ConversationPhase.EXPLORATION,
+                ConversationPhase.EXPLORATION: ConversationPhase.INTERVENTION,
+                ConversationPhase.INTERVENTION: ConversationPhase.SKILL_PRACTICE,
+                ConversationPhase.SKILL_PRACTICE: ConversationPhase.REFLECTION,
+                ConversationPhase.REFLECTION: ConversationPhase.CLOSING,
+            }
+            session["phase"] = next_phases.get(
+                ConversationPhase(session["phase"]), ConversationPhase.CLOSING
+            )
+
+            assistant_msg = TherapyMessage(
+                id=uuid.uuid4().hex[:12],
+                session_id=session_id,
+                role="assistant",
+                content=response_text,
+                timestamp=datetime.now(UTC).isoformat(),
+            )
+            session["messages"].append(asdict(assistant_msg))
+            out["analysis"] = analysis
+            out["response"] = asdict(assistant_msg)
+            return session
+
+        # The whole analyse-append-advance step runs under the session's
+        # stripe lock, so two concurrent messages both land. Gate-then-mutate
+        # is sound: session owners never change; a session vanishing between
+        # the two folds into the same KeyError the gate raises.
+        updated = self._mutate("session", session_id, _converse)
+        if updated is None:
+            raise KeyError(session_id)
         return {
-            "analysis": analysis,
-            "response": asdict(assistant_msg),
-            "session_phase": session.phase,
-            "crisis_level": session.crisis_level,
+            "analysis": out["analysis"],
+            "response": out["response"],
+            "session_phase": updated["phase"],
+            "crisis_level": updated["crisis_level"],
         }
 
     def end_session(self, session_id: str, user_id: str) -> dict[str, Any]:
-        session = self._owned_session(session_id, user_id)
-        session.ended_at = datetime.now(UTC).isoformat()
-        session.phase = ConversationPhase.CLOSING
-        return asdict(session)
+        self._owned_session(session_id, user_id)
+
+        def _close(session: dict[str, Any]) -> dict[str, Any]:
+            session["ended_at"] = datetime.now(UTC).isoformat()
+            session["phase"] = ConversationPhase.CLOSING
+            return session
+
+        updated = self._mutate("session", session_id, _close)
+        if updated is None:
+            raise KeyError(session_id)
+        return updated
 
     def get_session(self, session_id: str, user_id: str) -> dict[str, Any]:
-        return asdict(self._owned_session(session_id, user_id))
+        return self._owned_session(session_id, user_id)
 
     def get_profile(self, user_id: str) -> dict[str, Any]:
-        return asdict(self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id)))
+        return self._store_if_absent(
+            "profile", user_id, self._default_profile(user_id), user_id=user_id
+        )
 
     def update_profile(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any]:
-        profile = self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id))
-        for k, v in updates.items():
-            if hasattr(profile, k):
-                setattr(profile, k, v)
-        return asdict(profile)
+        def _apply(data: dict[str, Any]) -> dict[str, Any]:
+            for k, v in updates.items():
+                if k in data:
+                    data[k] = v
+            return data
+
+        updated = self._mutate(
+            "profile",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: self._default_profile(user_id),
+        )
+        assert updated is not None  # create_default guarantees a persisted state
+        return updated
 
     def log_mood(
         self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float
@@ -818,22 +916,33 @@ class TherapySuite:
             "sleep_hours": sleep_hours,
             "timestamp": datetime.now(UTC).isoformat(),
         }
-        profile = self._profiles.setdefault(user_id, UserTherapyProfile(user_id=user_id))
-        profile.mood_entries.append(entry)
+
+        def _append(data: dict[str, Any]) -> dict[str, Any]:
+            data["mood_entries"].append(entry)
+            return data
+
+        self._mutate(
+            "profile",
+            user_id,
+            _append,
+            user_id=user_id,
+            create_default=lambda: self._default_profile(user_id),
+        )
         return entry
 
     def get_mood_entries(self, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
-        profile = self._profiles.get(user_id)
-        if not profile:
+        profile = self._load("profile", user_id)
+        if profile is None:
             return []
-        return profile.mood_entries[-limit:]
+        entries: list[dict[str, Any]] = profile["mood_entries"][-limit:]
+        return entries
 
     def get_mood_summary(self, user_id: str, days: int = 7) -> dict[str, Any]:
-        profile = self._profiles.get(user_id)
-        if not profile:
+        profile = self._load("profile", user_id)
+        if profile is None:
             return {"user_id": user_id, "period_days": days, "entries": 0}
         cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
-        recent = [e for e in profile.mood_entries if e["timestamp"] >= cutoff]
+        recent = [e for e in profile["mood_entries"] if e["timestamp"] >= cutoff]
         if not recent:
             return {"user_id": user_id, "period_days": days, "entries": 0}
         return {

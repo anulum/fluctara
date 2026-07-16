@@ -364,7 +364,7 @@ def test_engine_process_message_negative_without_matching_exercise():
     sid = eng.start_session("u1", TherapyFramework.ACT)["id"]
     result = eng.process_message(sid, "I feel sad and hopeless and miserable", "u1")
     assert result["analysis"]["dominant_emotion"] == "negative"
-    assert eng._sessions[sid].interventions_used == []
+    assert eng.get_session(sid, "u1")["interventions_used"] == []
 
 
 def test_engine_get_mood_summary_stale_entries_only():
@@ -372,7 +372,11 @@ def test_engine_get_mood_summary_stale_entries_only():
     # returns the empty summary (the "no recent entries" branch).
     eng = TherapySuite()
     eng.log_mood("u1", score=6, energy=6, anxiety=3, sleep_hours=7.0)
-    eng._profiles["u1"].mood_entries[0]["timestamp"] = "2000-01-01T00:00:00+00:00"
+    # Backdate the stored entry through the store (memory mode returns the
+    # live mapping) so the only entry falls outside the 7-day window.
+    profile = eng._load("profile", "u1")
+    assert profile is not None
+    profile["mood_entries"][0]["timestamp"] = "2000-01-01T00:00:00+00:00"
     summary = eng.get_mood_summary("u1", days=7)
     assert summary["entries"] == 0
 

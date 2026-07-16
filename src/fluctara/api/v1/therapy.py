@@ -18,6 +18,14 @@
   another account's therapy history. The stateless content, exercise,
   assessment-catalogue, framework and crisis-resource routes carry no per-user
   state and are guarded by bearer authentication alone.
+
+**Persistence:**
+- Sessions, profiles, mood entries and scored assessments are ORM-backed
+  (``GenericStore``, engine ``"therapy"``): every stateful route resolves a
+  request-scoped ``TherapySuite`` behind ``Depends(get_db)``, so a
+  conversation survives restarts. The former module-global in-memory suite is
+  gone. The stateless analysis/content/catalogue routes share the same
+  dependency purely for uniform construction — they read and write nothing.
 """
 
 from __future__ import annotations
@@ -27,9 +35,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.therapy.suite import (
     _EXERCISES,
     _MEASURES,
@@ -41,14 +51,9 @@ def _require_auth(request: Request) -> str:
     return _extract_user_id(request)
 
 
-_inmem: TherapySuite | None = None
-
-
-def _get_inmem() -> TherapySuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = TherapySuite()
-    return _inmem
+def _suite(db: Session = Depends(get_db)) -> TherapySuite:
+    """Request-scoped ORM-backed therapy suite."""
+    return TherapySuite(db=db)
 
 
 router = APIRouter(
@@ -121,8 +126,9 @@ class ScoreAssessmentRequest(BaseModel):
 def start_session(
     req: StartSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
 ) -> Any:
-    return _get_inmem().start_session(user_id, req.framework)
+    return suite.start_session(user_id, req.framework)
 
 
 @router.post("/session/{session_id}/message")
@@ -130,25 +136,34 @@ def send_message(
     session_id: str,
     req: MessageRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().process_message(session_id, req.text, user_id)
+        return suite.process_message(session_id, req.text, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
 
 @router.post("/session/{session_id}/end")
-def end_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def end_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
     try:
-        return _get_inmem().end_session(session_id, user_id)
+        return suite.end_session(session_id, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
 
 @router.get("/session/{session_id}")
-def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
     try:
-        return _get_inmem().get_session(session_id, user_id)
+        return suite.get_session(session_id, user_id)
     except KeyError:
         raise HTTPException(404, "Session not found") from None
 
@@ -157,8 +172,8 @@ def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) ->
 
 
 @router.post("/analyze/text")
-def analyze_text(req: AnalyzeTextRequest) -> Any:
-    return _get_inmem().analyzer.analyze_text(req.text)
+def analyze_text(req: AnalyzeTextRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    return suite.analyzer.analyze_text(req.text)
 
 
 # --- Interventions ---
@@ -168,9 +183,10 @@ def analyze_text(req: AnalyzeTextRequest) -> Any:
 def recommend_interventions(
     req: RecommendRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
 ) -> Any:
     return {
-        "exercises": _get_inmem().interventions.recommend(
+        "exercises": suite.interventions.recommend(
             user_id, req.emotional_state, req.framework, req.context
         )
     }
@@ -200,23 +216,23 @@ def get_exercise(exercise_id: str) -> Any:
 
 
 @router.post("/content/affirmation")
-def get_affirmation(req: AffirmationRequest) -> Any:
-    return _get_inmem().content.generate_affirmation(req.category, req.context)
+def get_affirmation(req: AffirmationRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    return suite.content.generate_affirmation(req.category, req.context)
 
 
 @router.post("/content/journaling")
-def get_journaling_prompt(req: JournalingRequest) -> Any:
-    return _get_inmem().content.generate_journaling_prompt(req.category)
+def get_journaling_prompt(req: JournalingRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    return suite.content.generate_journaling_prompt(req.category)
 
 
 @router.post("/content/meditation")
-def get_meditation_script(req: MeditationRequest) -> Any:
-    return _get_inmem().content.generate_meditation_script(req.theme, req.duration_minutes)
+def get_meditation_script(req: MeditationRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    return suite.content.generate_meditation_script(req.theme, req.duration_minutes)
 
 
 @router.post("/content/reframe")
-def get_cognitive_reframe(req: ReframeRequest) -> Any:
-    return _get_inmem().content.generate_cognitive_reframe(req.thought, req.distortions)
+def get_cognitive_reframe(req: ReframeRequest, suite: TherapySuite = Depends(_suite)) -> Any:
+    return suite.content.generate_cognitive_reframe(req.thought, req.distortions)
 
 
 # --- Assessments ---
@@ -239,9 +255,9 @@ def list_assessments() -> Any:
 
 
 @router.get("/assessments/{measure_id}")
-def get_assessment(measure_id: str) -> Any:
+def get_assessment(measure_id: str, suite: TherapySuite = Depends(_suite)) -> Any:
     try:
-        return _get_inmem().outcomes.get_assessment(measure_id)
+        return suite.outcomes.get_assessment(measure_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
 
@@ -251,52 +267,75 @@ def score_assessment(
     measure_id: str,
     req: ScoreAssessmentRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
 ) -> Any:
     try:
-        return _get_inmem().outcomes.score_assessment(measure_id, req.responses, user_id)
+        return suite.outcomes.score_assessment(measure_id, req.responses, user_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
 
 
 @router.get("/assessments/{measure_id}/progress")
-def get_progress(measure_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_progress(
+    measure_id: str,
+    user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
     try:
-        _get_inmem().outcomes.get_assessment(measure_id)
+        suite.outcomes.get_assessment(measure_id)
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
-    return _get_inmem().outcomes.get_progress(user_id, measure_id)
+    return suite.outcomes.get_progress(user_id, measure_id)
 
 
 # --- Profile ---
 
 
 @router.get("/profile")
-def get_profile(user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_inmem().get_profile(user_id)
+def get_profile(
+    user_id: str = Depends(get_current_user_id), suite: TherapySuite = Depends(_suite)
+) -> Any:
+    return suite.get_profile(user_id)
 
 
 @router.patch("/profile")
-def update_profile(req: UpdateProfileRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+def update_profile(
+    req: UpdateProfileRequest,
+    user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    return _get_inmem().update_profile(user_id, updates)
+    return suite.update_profile(user_id, updates)
 
 
 # --- Mood ---
 
 
 @router.post("/mood/entry")
-def log_mood(req: MoodEntryRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_inmem().log_mood(user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
+def log_mood(
+    req: MoodEntryRequest,
+    user_id: str = Depends(get_current_user_id),
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
+    return suite.log_mood(user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
 
 
 @router.get("/mood/entries")
-def get_mood_entries(user_id: str = Depends(get_current_user_id), limit: int = 30) -> Any:
-    return {"entries": _get_inmem().get_mood_entries(user_id, limit)}
+def get_mood_entries(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 30,
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
+    return {"entries": suite.get_mood_entries(user_id, limit)}
 
 
 @router.get("/mood/summary")
-def get_mood_summary(user_id: str = Depends(get_current_user_id), days: int = 7) -> Any:
-    return _get_inmem().get_mood_summary(user_id, days)
+def get_mood_summary(
+    user_id: str = Depends(get_current_user_id),
+    days: int = 7,
+    suite: TherapySuite = Depends(_suite),
+) -> Any:
+    return suite.get_mood_summary(user_id, days)
 
 
 # --- Frameworks & Resources ---
