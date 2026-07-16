@@ -5,32 +5,63 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Federated Learning Compat Routes Tests
-"""Integration tests for the 16 /api/v3/federated/* compat routes."""
+"""Integration tests for the 16 /api/v3/federated/* compat routes.
+
+The routes run against the real ORM-backed ``ORMFederatedCompatStore``
+(``GenericStore``, engine ``"federated_compat"``) on a StaticPool test
+database; restart survival lives in ``test_federated_persistence.py``.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.federatedcompat as fed_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.federated.orm_compat_store import ORMFederatedCompatStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    fed_module._participants.clear()
-    fed_module._experiments.clear()
-    fed_module._rounds.clear()
-    fed_module._participant_owner.clear()
-    fed_module._experiment_owner.clear()
+def reset_state() -> Iterator[None]:
+    # A fresh schema per test so participants/experiments/rounds do not leak.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _register(client: TestClient, name: str = "node-a") -> str:
@@ -235,8 +266,13 @@ class TestRounds:
     def test_start_round_budget_exhausted(self, client: TestClient) -> None:
         pid = _register(client)
         eid = _create_experiment(client, [pid], epsilon=1.0)
-        # Force budget exhaustion
-        fed_module._experiments[eid]["dp_budget"]["exhausted"] = True
+        # Force budget exhaustion in the stored record.
+        with _TestSession() as db:
+            store = ORMFederatedCompatStore(db=db)
+            exp = store.get_experiment("test_user", eid)
+            assert exp is not None
+            exp["dp_budget"]["exhausted"] = True
+            store.create_experiment("test_user", exp)
         r = client.post(f"/api/v3/federated/experiments/{eid}/rounds")
         assert r.status_code == 400
 
@@ -368,8 +404,13 @@ class TestRounds:
         # next 0.1 charge takes remaining negative → exhausted.
         pid = _register(client)
         eid = _create_experiment(client, [pid], epsilon=1.0)
-        fed_module._experiments[eid]["dp_budget"]["epsilon_spent"] = 0.95
-        fed_module._experiments[eid]["dp_budget"]["remaining"] = 0.05
+        with _TestSession() as db:
+            store = ORMFederatedCompatStore(db=db)
+            exp = store.get_experiment("test_user", eid)
+            assert exp is not None
+            exp["dp_budget"]["epsilon_spent"] = 0.95
+            exp["dp_budget"]["remaining"] = 0.05
+            store.create_experiment("test_user", exp)
         rid = client.post(f"/api/v3/federated/experiments/{eid}/rounds").json()["id"]
         client.post(
             f"/api/v3/federated/rounds/{rid}/updates",

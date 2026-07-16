@@ -34,28 +34,52 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.federated as fed
 from fluctara import dp
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.federated.orm_registry import ORMFederatedRegistry
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
-    return create_app()
+    return _app
 
 
 @pytest.fixture(autouse=True)
 def reset_state() -> Iterator[None]:
-    """Each test starts from empty module-global stores."""
-    fed._participants.clear()
-    fed._experiments.clear()
-    fed._rounds.clear()
+    """Each test starts from an empty store (fresh schema per test)."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
     yield
 
 
@@ -146,6 +170,7 @@ class TestExperimentLifecycle:
             "participants": [],
             "rounds": [],
             "status": "created",
+            "created_at": r.json()["created_at"],
         }
         assert alice.get(f"/api/v1/federated/experiments/{eid}").json() == r.json()
         listed = alice.get("/api/v1/federated/experiments").json()["experiments"]
@@ -159,6 +184,18 @@ class TestExperimentLifecycle:
         assert r.status_code == 200
         assert r.json() == {"joined": True, "experiment_id": eid}
         assert alice.get(f"/api/v1/federated/experiments/{eid}").json()["participants"] == [pid]
+
+    def test_join_vanishing_experiment_mid_append_is_404(
+        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Both gates pass, then the experiment vanishes before the atomic
+        # append lands — the route folds the race into the same 404.
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        pid = _participant(alice)
+        monkeypatch.setattr(ORMFederatedRegistry, "join_experiment", lambda self, *a: None)
+        r = alice.post(f"/api/v1/federated/experiments/{eid}/join?participant_id={pid}")
+        assert r.status_code == 404
 
     def test_join_missing_experiment_or_participant_is_404(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")
@@ -214,6 +251,7 @@ class TestRoundsAndFedAvg:
             "submissions": [],
             "aggregated": False,
             "global_weights": None,
+            "started_at": body["started_at"],
         }
         assert alice.get(f"/api/v1/federated/experiments/{eid}").json()["rounds"] == [rid]
 
@@ -230,6 +268,22 @@ class TestRoundsAndFedAvg:
         assert r.json() == {"submitted": True, "round_id": rid}
         subs = alice.get(f"/api/v1/federated/rounds/{rid}").json()["submissions"]
         assert subs == [{"participant_id": pid, "weights": [0.1, 0.2], "num_samples": 5}]
+
+    def test_submit_vanishing_round_mid_append_is_404(
+        self, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Both gates pass, then the round vanishes before the atomic append
+        # lands — the route folds the race into the same 404.
+        alice = _as(app, "alice-fed")
+        eid = _experiment(alice)
+        rid = self._round(alice, eid)
+        pid = _participant(alice)
+        monkeypatch.setattr(ORMFederatedRegistry, "submit_update", lambda self, *a: None)
+        r = alice.post(
+            f"/api/v1/federated/rounds/{rid}/submit",
+            json={"participant_id": pid, "weights": [0.1]},
+        )
+        assert r.status_code == 404
 
     def test_submit_missing_round_or_participant_is_404(self, app: FastAPI) -> None:
         alice = _as(app, "alice-fed")

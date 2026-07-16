@@ -5,25 +5,44 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Federated Learning API
+"""Native federated-learning surface: registry, FedAvg rounds, DP releases.
+
+Persistence
+-----------
+Participants, experiments and rounds are ORM-backed (``GenericStore``, engine
+``"federated"``): every registry route resolves a request-scoped
+``ORMFederatedRegistry`` behind ``Depends(get_db)``, so the federation
+roster and training history survive restarts. The store import stays
+deferred to the first request via a lazy import inside the dependency. The
+former module-global dicts are gone. The stateless DP releases
+(``/aggregate``, ``/stats/private``) hold no state and take no store.
+"""
 
 from __future__ import annotations
 
 import math
-import uuid
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara import dp
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.federated.aggregation import aggregate_protocol_updates
+
+if TYPE_CHECKING:
+    from fluctara.federated.orm_registry import ORMFederatedRegistry
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])
 
-_participants: dict[str, dict[str, Any]] = {}
-_experiments: dict[str, dict[str, Any]] = {}
-_rounds: dict[str, dict[str, Any]] = {}
+
+def _registry(db: Session = Depends(get_db)) -> ORMFederatedRegistry:
+    """Request-scoped ORM-backed federation registry (import deferred)."""
+    from fluctara.federated.orm_registry import ORMFederatedRegistry
+
+    return ORMFederatedRegistry(db=db)
 
 
 # --- Models ---
@@ -99,12 +118,11 @@ async def aggregate_updates(req: GlobalSyncRequest) -> Any:
 
 
 @router.get("/status")
-async def get_federated_status() -> Any:
-    active = sum(1 for p in _participants.values() if not p["revoked"])
+async def get_federated_status(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     return {
         "algorithm": "FedAvg",
         "dp_mechanisms": ["laplace", "gaussian"],
-        "active_nodes": active,
+        "active_nodes": store.active_participant_count(),
     }
 
 
@@ -115,36 +133,28 @@ async def get_federated_status() -> Any:
 async def create_participant(
     req: ParticipantCreate,
     user_id: str = Depends(get_current_user_id),
+    store: ORMFederatedRegistry = Depends(_registry),
 ) -> Any:
-    pid = uuid.uuid4().hex[:12]
-    participant = {
-        "participant_id": pid,
-        "user_id": user_id,
-        "display_name": req.display_name,
-        "data_samples": req.data_samples,
-        "revoked": False,
-    }
-    _participants[pid] = participant
-    return participant
+    return store.create_participant(user_id, req.display_name, req.data_samples)
 
 
 @router.get("/participants")
-async def list_participants() -> Any:
-    return {"participants": list(_participants.values())}
+async def list_participants(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    return {"participants": store.list_participants()}
 
 
 @router.get("/participants/{pid}")
-async def get_participant(pid: str) -> Any:
-    if pid not in _participants:
+async def get_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    participant = store.get_participant(pid)
+    if participant is None:
         raise HTTPException(404, "Participant not found")
-    return _participants[pid]
+    return participant
 
 
 @router.post("/participants/{pid}/revoke")
-async def revoke_participant(pid: str) -> Any:
-    if pid not in _participants:
+async def revoke_participant(pid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    if store.revoke_participant(pid) is None:
         raise HTTPException(404, "Participant not found")
-    _participants[pid]["revoked"] = True
     return {"revoked": True, "participant_id": pid}
 
 
@@ -152,127 +162,97 @@ async def revoke_participant(pid: str) -> Any:
 
 
 @router.post("/experiments")
-async def create_experiment(req: ExperimentCreate) -> Any:
-    eid = uuid.uuid4().hex[:12]
-    experiment = {
-        "experiment_id": eid,
-        "name": req.name,
-        "min_participants": req.min_participants,
-        "participants": [],
-        "rounds": [],
-        "status": "created",
-    }
-    _experiments[eid] = experiment
-    return experiment
+async def create_experiment(
+    req: ExperimentCreate, store: ORMFederatedRegistry = Depends(_registry)
+) -> Any:
+    return store.create_experiment(req.name, req.min_participants)
 
 
 @router.get("/experiments")
-async def list_experiments() -> Any:
-    return {"experiments": list(_experiments.values())}
+async def list_experiments(store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    return {"experiments": store.list_experiments()}
 
 
 @router.get("/experiments/{eid}")
-async def get_experiment(eid: str) -> Any:
-    if eid not in _experiments:
+async def get_experiment(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    experiment = store.get_experiment(eid)
+    if experiment is None:
         raise HTTPException(404, "Experiment not found")
-    return _experiments[eid]
+    return experiment
 
 
 @router.post("/experiments/{eid}/join")
-async def join_experiment(eid: str, participant_id: str = Query(...)) -> Any:
-    if eid not in _experiments:
+async def join_experiment(
+    eid: str,
+    participant_id: str = Query(...),
+    store: ORMFederatedRegistry = Depends(_registry),
+) -> Any:
+    if store.get_experiment(eid) is None:
         raise HTTPException(404, "Experiment not found")
-    if participant_id not in _participants:
+    if store.get_participant(participant_id) is None:
         raise HTTPException(404, "Participant not found")
-    _experiments[eid]["participants"].append(participant_id)
+    if store.join_experiment(eid, participant_id) is None:
+        raise HTTPException(404, "Experiment not found")
     return {"joined": True, "experiment_id": eid}
 
 
 @router.post("/experiments/{eid}/rounds/start")
-async def start_round(eid: str) -> Any:
-    if eid not in _experiments:
+async def start_round(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    rnd = store.start_round(eid)
+    if rnd is None:
         raise HTTPException(404, "Experiment not found")
-    rid = uuid.uuid4().hex[:12]
-    rnd: dict[str, Any] = {
-        "round_id": rid,
-        "experiment_id": eid,
-        "submissions": [],
-        "aggregated": False,
-        "global_weights": None,
-    }
-    _rounds[rid] = rnd
-    _experiments[eid]["rounds"].append(rid)
     return rnd
 
 
 @router.post("/rounds/{rid}/submit")
-async def submit_update(rid: str, req: RoundSubmit) -> Any:
-    if rid not in _rounds:
+async def submit_update(
+    rid: str, req: RoundSubmit, store: ORMFederatedRegistry = Depends(_registry)
+) -> Any:
+    if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
-    if req.participant_id not in _participants:
+    if store.get_participant(req.participant_id) is None:
         raise HTTPException(404, "Participant not found")
-    _rounds[rid]["submissions"].append(
-        {
-            "participant_id": req.participant_id,
-            "weights": req.weights,
-            "num_samples": req.num_samples,
-        }
-    )
+    if store.submit_update(rid, req.participant_id, req.weights, req.num_samples) is None:
+        raise HTTPException(404, "Round not found")
     return {"submitted": True, "round_id": rid}
 
 
 @router.post("/rounds/{rid}/aggregate")
-async def aggregate_round(rid: str) -> Any:
-    if rid not in _rounds:
+async def aggregate_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    if store.get_round(rid) is None:
         raise HTTPException(404, "Round not found")
-    subs = _rounds[rid]["submissions"]
-    if not subs:
+    rnd = store.aggregate_round(rid)
+    if rnd is None:
         raise HTTPException(400, "No submissions to aggregate")
-    # FedAvg: global = Σ(n_k · w_k) / Σ(n_k). A zero-sample participant must
-    # contribute nothing, not weight 1 — otherwise the numerator's weights sum to
-    # more than the divisor and the weighted mean is mis-normalised. When no
-    # sample counts are reported at all, fall back to an unweighted mean.
-    sample_weights = [s["num_samples"] for s in subs]
-    total_samples = sum(sample_weights)
-    if total_samples <= 0:
-        sample_weights = [1] * len(subs)
-        total_samples = len(subs)
-    dim = len(subs[0]["weights"])
-    global_weights = [0.0] * dim
-    for sub, w in zip(subs, sample_weights, strict=True):
-        for i in range(min(dim, len(sub["weights"]))):
-            global_weights[i] += sub["weights"][i] * w
-    global_weights = [gw / total_samples for gw in global_weights]
-    _rounds[rid]["aggregated"] = True
-    _rounds[rid]["global_weights"] = global_weights
-    return {"round_id": rid, "global_weights": global_weights}
+    return {"round_id": rid, "global_weights": rnd["global_weights"]}
 
 
 @router.get("/rounds/{rid}")
-async def get_round(rid: str) -> Any:
-    if rid not in _rounds:
+async def get_round(rid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    rnd = store.get_round(rid)
+    if rnd is None:
         raise HTTPException(404, "Round not found")
-    return _rounds[rid]
+    return rnd
 
 
 @router.get("/experiments/{eid}/history")
-async def get_experiment_history(eid: str) -> Any:
-    if eid not in _experiments:
+async def get_experiment_history(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
+    experiment = store.get_experiment(eid)
+    if experiment is None:
         raise HTTPException(404, "Experiment not found")
-    rounds_data = [_rounds[rid] for rid in _experiments[eid]["rounds"] if rid in _rounds]
-    return {"experiment_id": eid, "rounds": rounds_data}
+    return {"experiment_id": eid, "rounds": store.rounds_by_ids(experiment["rounds"])}
 
 
 @router.get("/experiments/{eid}/privacy")
-async def get_privacy_report(eid: str) -> Any:
+async def get_privacy_report(eid: str, store: ORMFederatedRegistry = Depends(_registry)) -> Any:
     """Honest privacy accounting for this surface.
 
-    Rounds on this in-memory surface aggregate WITHOUT differential privacy
-    (plain sample-weighted FedAvg) — reporting a spent Laplace budget here
-    would be fabrication. The DP releases live on ``/aggregate`` and
+    Rounds on this surface aggregate WITHOUT differential privacy (plain
+    sample-weighted FedAvg) — reporting a spent Laplace budget here would be
+    fabrication. The DP releases live on ``/aggregate`` and
     ``/stats/private``, which carry their own request-scoped budgets.
     """
-    if eid not in _experiments:
+    if store.get_experiment(eid) is None:
         raise HTTPException(404, "Experiment not found")
     return {
         "experiment_id": eid,

@@ -21,18 +21,45 @@ run as one user who owns everything it touches.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.federatedcompat as fed_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.federated.orm_compat_store import ORMFederatedCompatStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
 
 def _client(user_id: str) -> TestClient:
-    # Federated compat state is module-global, so distinct callers differ
+    # One shared app over one shared store, so distinct callers differ
     # only by their bearer-token subject.
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
@@ -48,12 +75,11 @@ def attacker() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    fed_module._participants.clear()
-    fed_module._experiments.clear()
-    fed_module._rounds.clear()
-    fed_module._participant_owner.clear()
-    fed_module._experiment_owner.clear()
+def reset_state() -> Iterator[None]:
+    # A fresh schema per test so no ownership rows leak across tests.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _register(client: TestClient, name: str = "owned-node") -> str:
@@ -222,7 +248,10 @@ class TestRoundRoutesRefuseNonOwner:
             json={"participant_id": pid, "weights": {"w": 9.9}},
         )
         assert r.status_code == 400
-        assert fed_module._rounds[rid]["updates"] == []
+        with _TestSession() as db:
+            stored = ORMFederatedCompatStore(db=db).get_round("owner-user", rid)
+        assert stored is not None
+        assert stored["updates"] == []
 
     def test_aggregate_on_foreign_experiment_cannot_charge_budget(
         self, owner: TestClient, attacker: TestClient
@@ -258,7 +287,10 @@ class TestAggregateExperimentRoundMismatch:
         r = owner.post(f"/api/v3/federated/experiments/{eid_a}/rounds/{rid_b}/aggregate")
         assert r.status_code == 400
         # Round B stays in training and neither budget moved.
-        assert fed_module._rounds[rid_b]["status"] == "training"
+        with _TestSession() as db:
+            stored = ORMFederatedCompatStore(db=db).get_round("owner-user", rid_b)
+        assert stored is not None
+        assert stored["status"] == "training"
         assert (
             owner.get(f"/api/v3/federated/experiments/{eid_b}").json()["dp_budget"]["epsilon_spent"]
             == 0.0
