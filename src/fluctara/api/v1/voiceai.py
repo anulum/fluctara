@@ -5,7 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Voiceai
-"""REST endpoints for voice biomarkers, generative soundscapes, digital twin."""
+"""REST endpoints for voice biomarkers, generative soundscapes, digital twin.
+
+Persistence
+-----------
+Voice biomarker history and the digital twin are ORM-backed (``GenericStore``,
+engine ``"voiceai"``): every route resolves a request-scoped ``VoiceAI`` suite
+behind ``Depends(get_db)``, so per-user records survive restarts. The suite
+import (numpy + acoustics) stays deferred to the first request via a lazy
+import inside the dependency, so importing this route module is cheap. The
+former module-global in-memory suite is gone.
+"""
 
 from __future__ import annotations
 
@@ -14,8 +24,10 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 
 if TYPE_CHECKING:
     from fluctara.voiceai.suite import VoiceAI
@@ -23,16 +35,11 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/api/v1/voiceai", tags=["voiceai"])
 
 
-_inmem: VoiceAI | None = None
+def _suite(db: Session = Depends(get_db)) -> VoiceAI:
+    """Request-scoped ORM-backed voice suite (heavy import deferred to first call)."""
+    from fluctara.voiceai.suite import VoiceAI
 
-
-def _get_inmem() -> VoiceAI:
-    global _inmem
-    if _inmem is None:
-        from fluctara.voiceai.suite import VoiceAI
-
-        _inmem = VoiceAI()
-    return _inmem
+    return VoiceAI(db=db)
 
 
 class AnalyzeRequest(BaseModel):
@@ -59,18 +66,23 @@ class TwinUpdateRequest(BaseModel):
 def analyze_voice(
     req: AnalyzeRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    result = _get_inmem().analyze_voice(req.audio_samples, user_id)
+    result = suite.analyze_voice(req.audio_samples, user_id)
     return asdict(result)
 
 
 @router.get("/voice/history")
-def voice_history(user_id: str = Depends(get_current_user_id), limit: int = 20) -> Any:
-    return {"history": _get_inmem().get_biomarker_history(user_id, limit)}
+def voice_history(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = 20,
+    suite: VoiceAI = Depends(_suite),
+) -> Any:
+    return {"history": suite.get_biomarker_history(user_id, limit)}
 
 
 @router.post("/soundscape/generate")
-def generate_soundscape(req: SoundscapeRequest) -> Any:
+def generate_soundscape(req: SoundscapeRequest, suite: VoiceAI = Depends(_suite)) -> Any:
     from fluctara.voiceai.suite import SoundscapeConfig
 
     cfg = SoundscapeConfig(
@@ -80,28 +92,28 @@ def generate_soundscape(req: SoundscapeRequest) -> Any:
         binaural_hz=req.binaural_hz,
         duration_minutes=req.duration_minutes,
     )
-    return _get_inmem().generate_soundscape(cfg)
+    return suite.generate_soundscape(cfg)
 
 
 @router.get("/soundscape/types")
-def soundscape_types() -> Any:
-    return {"types": _get_inmem().get_soundscape_types()}
+def soundscape_types(suite: VoiceAI = Depends(_suite)) -> Any:
+    return {"types": suite.get_soundscape_types()}
 
 
-def _update_twin_state(user_id: str, req: TwinUpdateRequest) -> dict[str, Any]:
-    twin = _get_inmem().update_twin(
+def _update_twin_state(suite: VoiceAI, user_id: str, req: TwinUpdateRequest) -> dict[str, Any]:
+    twin = suite.update_twin(
         user_id, req.stress, req.energy, req.focus, req.sleep_quality, req.coherence
     )
     return asdict(twin)
 
 
-def _get_twin_state(user_id: str) -> Any:
-    return _get_inmem().get_twin(user_id)
-
-
 @router.post("/twin")
-def update_twin(req: TwinUpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    return _update_twin_state(user_id, req)
+def update_twin(
+    req: TwinUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    suite: VoiceAI = Depends(_suite),
+) -> Any:
+    return _update_twin_state(suite, user_id, req)
 
 
 @router.post("/twin/{path_user_id}")
@@ -109,22 +121,27 @@ def update_twin_for_user(
     path_user_id: str,
     req: TwinUpdateRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: VoiceAI = Depends(_suite),
 ) -> Any:
     # The path segment is ignored; a caller only ever updates their own twin.
     del path_user_id
-    return _update_twin_state(user_id, req)
+    return _update_twin_state(suite, user_id, req)
 
 
 @router.get("/twin")
-def get_twin(user_id: str = Depends(get_current_user_id)) -> Any:
-    return _get_twin_state(user_id)
+def get_twin(
+    user_id: str = Depends(get_current_user_id),
+    suite: VoiceAI = Depends(_suite),
+) -> Any:
+    return suite.get_twin(user_id)
 
 
 @router.get("/twin/{path_user_id}")
 def get_twin_for_user(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: VoiceAI = Depends(_suite),
 ) -> Any:
     # The path segment is ignored; a caller only ever reads their own twin.
     del path_user_id
-    return _get_twin_state(user_id)
+    return suite.get_twin(user_id)

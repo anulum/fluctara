@@ -5,7 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Voice AI Suite
-"""Voice AI suite: voice biomarkers, generative soundscapes, digital twin."""
+"""Voice AI suite: voice biomarkers, generative soundscapes, digital twin.
+
+Per-user state is persistent: the suite composes
+:class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"voiceai"``).
+Each user's biomarker history is stored as a single append-ordered
+``biomarkers`` entity keyed by the user id (one entity, not row-per-result, so
+the ``[-limit:]`` history read keeps chronological order — a
+``created_at``-ordered listing would not); the digital twin is a single
+``twin`` entity keyed by the user id. Both are appended/upserted through the
+mixin's atomic ``_mutate`` and are inherently owner-scoped (keyed by owner).
+With ``db=None`` the in-memory fallback applies (tests/CLI). Soundscape
+generation and the soundscape-type catalogue are stateless.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +28,9 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+from sqlalchemy.orm import Session
 
+from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.voiceai import acoustics
 
 try:
@@ -91,11 +105,28 @@ class DigitalTwinState:
     last_updated: str = ""
 
 
-class VoiceAI:
-    def __init__(self, sample_rate: int = 44100):
+class VoiceAI(PersistentEngineMixin):
+    _engine_name = "voiceai"
+
+    def __init__(self, sample_rate: int = 44100, db: Session | None = None) -> None:
+        self._init_persistent(db)
         self._sr = sample_rate
-        self._biomarkers: dict[str, list[VoiceBiomarkerResult]] = {}
-        self._twins: dict[str, DigitalTwinState] = {}
+
+    def _record_biomarker(self, user_id: str, result: VoiceBiomarkerResult) -> VoiceBiomarkerResult:
+        """Atomically append a biomarker result to the user's history."""
+
+        def _apply(state: dict[str, Any]) -> dict[str, Any]:
+            state["results"].append(asdict(result))
+            return state
+
+        self._mutate(
+            "biomarkers",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: {"results": []},
+        )
+        return result
 
     def analyze_voice(
         self, audio_samples: list[float] | None = None, user_id: str = "anon"
@@ -116,8 +147,7 @@ class VoiceAI:
                 mood_estimate="neutral",
                 analyzed_at=datetime.now(UTC).isoformat(),
             )
-            self._biomarkers.setdefault(user_id, []).append(result)
-            return result
+            return self._record_biomarker(user_id, result)
 
         arr = np.asarray(audio_samples, dtype=np.float64)
         rms = float(np.sqrt(np.mean(arr**2)))
@@ -163,11 +193,12 @@ class VoiceAI:
             mood_estimate="stressed" if zcr > 0.3 else "relaxed" if zcr < 0.15 else "neutral",
             analyzed_at=datetime.now(UTC).isoformat(),
         )
-        self._biomarkers.setdefault(user_id, []).append(result)
-        return result
+        return self._record_biomarker(user_id, result)
 
     def get_biomarker_history(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        return [asdict(b) for b in self._biomarkers.get(user_id, [])[-limit:]]
+        state = self._load("biomarkers", user_id)
+        results: list[dict[str, Any]] = state["results"] if state else []
+        return [dict(b) for b in results[-limit:]]
 
     def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict[str, Any]:
         cfg = config or SoundscapeConfig()
@@ -233,26 +264,35 @@ class VoiceAI:
         sleep_quality: float | None = None,
         coherence: float | None = None,
     ) -> DigitalTwinState:
-        twin = self._twins.get(user_id, DigitalTwinState(user_id=user_id))
-        if stress is not None:
-            twin.stress_level = max(0, min(1, stress))
-        if energy is not None:
-            twin.energy_level = max(0, min(1, energy))
-        if focus is not None:
-            twin.focus_level = max(0, min(1, focus))
-        if sleep_quality is not None:
-            twin.sleep_quality = max(0, min(1, sleep_quality))
-        if coherence is not None:
-            twin.coherence = max(0, min(1, coherence))
+        def _apply(state: dict[str, Any]) -> dict[str, Any]:
+            twin = DigitalTwinState(**state)
+            if stress is not None:
+                twin.stress_level = max(0, min(1, stress))
+            if energy is not None:
+                twin.energy_level = max(0, min(1, energy))
+            if focus is not None:
+                twin.focus_level = max(0, min(1, focus))
+            if sleep_quality is not None:
+                twin.sleep_quality = max(0, min(1, sleep_quality))
+            if coherence is not None:
+                twin.coherence = max(0, min(1, coherence))
+            twin.recommended_protocol = self._recommend_from_twin(twin)
+            twin.last_updated = datetime.now(UTC).isoformat()
+            return asdict(twin)
 
-        twin.recommended_protocol = self._recommend_from_twin(twin)
-        twin.last_updated = datetime.now(UTC).isoformat()
-        self._twins[user_id] = twin
-        return twin
+        updated = self._mutate(
+            "twin",
+            user_id,
+            _apply,
+            user_id=user_id,
+            create_default=lambda: asdict(DigitalTwinState(user_id=user_id)),
+        )
+        assert updated is not None  # create_default guarantees a persisted state
+        return DigitalTwinState(**updated)
 
     def get_twin(self, user_id: str) -> dict[str, Any] | None:
-        t = self._twins.get(user_id)
-        return asdict(t) if t else None
+        state = self._load("twin", user_id)
+        return dict(state) if state else None
 
     def _recommend_from_twin(self, twin: DigitalTwinState) -> str:
         if twin.stress_level > 0.7:

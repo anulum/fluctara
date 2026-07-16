@@ -531,14 +531,15 @@ def test_mobile_route_import_defers_engine_stack() -> None:
 
 
 def test_voiceai_route_import_defers_engine_stack() -> None:
-    # The dead ORM factory was removed; the voiceai route no longer touches
-    # fluctara.voiceai.orm_store, only the deferred in-memory engine.
+    # Importing the route module must not pull in the heavy suite stack
+    # (numpy + acoustics); it stays deferred until the request-scoped suite
+    # dependency runs, which lazily imports it. The dead ORM store was removed.
     script = (
         "import sys, json; "
         "target = 'fluctara.voiceai.suite'; "
         "import fluctara.api.v1.voiceai as mod; "
         "before = target in sys.modules; "
-        "mod.analyze_voice(mod.AnalyzeRequest()); "
+        "mod._suite(db=None); "
         "after = target in sys.modules; "
         "print(json.dumps({'before': before, 'after': after}, sort_keys=True))"
     )

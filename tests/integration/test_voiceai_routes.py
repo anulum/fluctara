@@ -9,40 +9,68 @@
 ``/api/v1/voiceai``.
 
 Real end-to-end tests against ``create_app()`` — no mocks, no fakes; every value
-is pinned from the real in-memory :class:`VoiceAI` (the acoustics analysis
-runs the real Rust/NumPy path on the supplied buffer). The surface covers voice
-biomarker analysis (short-buffer honest-zero return + a real audio buffer) and
-its history, soundscape generation (default + a shaped type) + the type
-catalogue, the digital-twin update/read (including the null-when-unset read and
-the user-path compat variants whose path id is ignored in favour of the token
-subject), and the anonymous auth contract.
+is pinned from the real ORM-backed :class:`VoiceAI` on an isolated StaticPool
+database (the acoustics analysis runs the real Rust/NumPy path on the supplied
+buffer). The surface covers voice biomarker analysis (short-buffer honest-zero
+return + a real audio buffer) and its history, soundscape generation (default +
+a shaped type) + the type catalogue, the digital-twin update/read (including the
+null-when-unset read and the user-path compat variants whose path id is ignored
+in favour of the token subject), and the anonymous auth contract. Restart
+survival is pinned in ``test_voiceai_persistence.py``.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.voiceai as voiceai_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/voiceai"
 
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
-    c = TestClient(create_app())
+    c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token('voiceai-user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def _reset_engine() -> None:
-    # Rebuild the in-memory VoiceAI engine so biomarkers/twins do not leak.
-    voiceai_module._inmem = None
+def _reset_engine() -> Iterator[None]:
+    # Fresh voiceai store per test so biomarkers/twins do not leak.
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _sine(freq_hz: float, n: int, sr: int = 44100) -> list[float]:
