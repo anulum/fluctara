@@ -392,9 +392,23 @@ class PersistentEngineMixin:
         self,
         entity_type: str,
         user_id: str | None = None,
-        limit: int = 100,
+        limit: int | None = 100,
     ) -> list[dict[str, Any]]:
-        """List all entities of a given type, optionally filtered by user."""
+        """List all entities of a given type, optionally filtered by user.
+
+        Parameters
+        ----------
+        entity_type:
+            Logical kind of the entity within this engine.
+        user_id:
+            When given, only entities owned by this account (matched on the
+            ``GenericStore.user_id`` column) are returned.
+        limit:
+            Maximum number of entities to return. Pass ``None`` for an
+            unbounded listing — required wherever a silent cap would be a
+            correctness bug (e.g. a GDPR delete cascade or a statistic whose
+            sample must cover every recorded row).
+        """
         if self._db is not None:
             q = self._db.query(GenericStore).filter(
                 GenericStore.engine == self._engine_name,

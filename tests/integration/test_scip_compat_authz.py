@@ -19,16 +19,31 @@ but forbidden" oracle).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.scipcompat as scip_module
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_ENGINE = "scip_compat"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _scip_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    # The clinical state now persists in the sealed GenericStore; isolate this
+    # module in its own SQLite file.
+    db_path = tmp_path_factory.mktemp("scip-compat-authz") / "scip.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
+def client(_scip_db: str) -> TestClient:
     return TestClient(create_app())
 
 
@@ -41,15 +56,13 @@ BOB = _auth("intruder_bob")
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    scip_module._patients.clear()
-    scip_module._sessions.clear()
-    scip_module._outcomes.clear()
-    scip_module._adverse_events.clear()
-    scip_module._cohorts.clear()
-    scip_module._jobs.clear()
-    scip_module._audit_log.clear()
-    scip_module._imports.clear()
+def reset_state(_scip_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 def _create_patient(client: TestClient, headers: dict[str, str], **overrides: object) -> str:

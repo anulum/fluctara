@@ -17,7 +17,7 @@ and error catalogue.
 **Authorisation (lead first):**
 - Every route resolves the caller via `get_current_user_id` and confines
   access to that account's own records. A patient carries its creating
-  account's `user_id`; sessions, outcomes, adverse events, imports,
+  account's owner column; sessions, outcomes, adverse events, imports,
   cohorts and jobs are reachable only by the account that owns the
   underlying patient (or created the cohort/job). A record belonging to
   another account is reported as `404` — identical to a missing one, so
@@ -29,17 +29,30 @@ and error catalogue.
   standalone origin was single-tenant, so the `created_by`/`member_ids`
   fields describe the caller's own cohort, never a shared population.
 
+**Persistence (lead first):**
+- All clinical state lives in the ORM-backed
+  :class:`~fluctara.clinical.orm_scip_compat_store.ORMScipCompatStore` and
+  survives a process restart. Payloads are sealed at rest with AES-GCM when
+  ``FLUCTARA_PHI_ENCRYPTION_KEY`` is configured, and a PHI write fails
+  closed in production when it is not (see :mod:`fluctara.db.field_seal`).
+- The per-patient access-audit log is hash-chained; the
+  ``/privacy/audit/{id}/integrity`` route recomputes the chain and reports
+  actual verification, not a constant.
+- GDPR delete removes the patient with their sessions and outcomes;
+  adverse events (pharmacovigilance), the audit chain and import records
+  are deliberately retained.
+
 **Caveats (lead first):**
-- NO real PHI encryption, NO real FHIR parsing, NO real document parsing,
-  NO real genomic analysis. Imports return metadata stubs only.
-- Cohort analytics and causal/RWE endpoints return closed-form
-  placeholders, not real effect estimates.
-- Privacy export/delete are in-memory only; no audit log persists
-  across restarts.
+- NO real FHIR parsing, NO real document parsing, NO real genomic
+  analysis. Imports persist metadata records only.
+- `/recommend`, `/similar` and `/optimize` still serve fixed placeholder
+  values (confidences, similarity scores, expected improvement); deriving
+  them honestly from the recorded sessions is the tracked next slice of
+  this surface. `/predict` and the causal/effectiveness analytics already
+  compute real statistics from recorded data.
+- The RWE endpoints remain static stubs.
 - Jobs subsystem is synchronous — "submit" immediately "completes" with
   a deterministic result payload based on job_type.
-- This compat layer performs NO real PHI encryption and MUST NOT be
-  deployed with real patient data; the RWE endpoints remain static stubs.
 """
 
 from __future__ import annotations
@@ -50,7 +63,6 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean, stdev
-from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -58,8 +70,14 @@ from pydantic import BaseModel, Field
 from scipy import stats as _scipy_stats
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore, verify_audit_chain
+from fluctara.db.deps import Session, get_db
 
 router = APIRouter(prefix="/api/v3/scip", tags=["scip"])
+
+
+def _engine(db: Session = Depends(get_db)) -> ORMScipCompatStore:
+    return ORMScipCompatStore(db=db)
 
 
 class BiologicalSex(StrEnum):
@@ -196,17 +214,6 @@ class JobSubmitRequest(BaseModel):
     max_retries: int = Field(1, ge=0, le=5)
 
 
-_LOCK = RLock()
-_patients: dict[str, dict[str, Any]] = {}
-_sessions: dict[str, dict[str, Any]] = {}
-_outcomes: dict[str, dict[str, Any]] = {}
-_adverse_events: dict[str, dict[str, Any]] = {}
-_cohorts: dict[str, dict[str, Any]] = {}
-_jobs: dict[str, dict[str, Any]] = {}
-_audit_log: list[dict[str, Any]] = []
-_imports: list[dict[str, Any]] = []
-
-
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -231,17 +238,6 @@ def _parse_sex(value: str | None) -> str | None:
         ) from exc
 
 
-def _log_audit(patient_id: str, action: str, purpose: str = "operations") -> None:
-    _audit_log.append(
-        {
-            "patient_id": patient_id,
-            "action": action,
-            "purpose": purpose,
-            "timestamp": _now_iso(),
-        }
-    )
-
-
 def _serialize_patient(patient: dict[str, Any], include_sensitive: bool = False) -> dict[str, Any]:
     serialized = {k: v for k, v in patient.items() if k != "sensitive_fields"}
     if include_sensitive:
@@ -250,38 +246,37 @@ def _serialize_patient(patient: dict[str, Any], include_sensitive: bool = False)
 
 
 # -----------------------------------------------------------------------------
-# Ownership gates — a patient carries its creating account's user_id; every
-# other record inherits the owner through its patient. A record owned by
+# Ownership gates — a patient carries its creating account's owner column;
+# every other record inherits the owner through its patient. A record owned by
 # another account is reported as 404, identical to a missing one, so no id is
-# a cross-tenant existence oracle. Callers hold _LOCK while gating.
+# a cross-tenant existence oracle.
 # -----------------------------------------------------------------------------
 
 
-def _owned_patient_ids(user_id: str) -> set[str]:
-    """The set of patient ids belonging to the calling account."""
-    return {pid for pid, p in _patients.items() if p.get("user_id") == user_id}
-
-
-def _require_owned_patient(patient_id: str, user_id: str) -> dict[str, Any]:
+def _require_owned_patient(
+    store: ORMScipCompatStore, patient_id: str, user_id: str
+) -> dict[str, Any]:
     """Return the caller's patient, or 404 exactly as a missing patient would."""
-    patient = _patients.get(patient_id)
-    if patient is None or patient.get("user_id") != user_id:
+    patient = store.get_patient(user_id, patient_id)
+    if patient is None:
         raise HTTPException(404, "Patient not found")
     return patient
 
 
-def _require_owned_cohort(cohort_id: str, user_id: str) -> dict[str, Any]:
+def _require_owned_cohort(
+    store: ORMScipCompatStore, cohort_id: str, user_id: str
+) -> dict[str, Any]:
     """Return the caller's cohort, or 404 exactly as a missing cohort would."""
-    cohort = _cohorts.get(cohort_id)
-    if cohort is None or cohort.get("user_id") != user_id:
+    cohort = store.get_cohort(user_id, cohort_id)
+    if cohort is None:
         raise HTTPException(404, "Cohort not found")
     return cohort
 
 
-def _require_owned_job(job_id: str, user_id: str) -> dict[str, Any]:
+def _require_owned_job(store: ORMScipCompatStore, job_id: str, user_id: str) -> dict[str, Any]:
     """Return the caller's job, or 404 exactly as a missing job would."""
-    job = _jobs.get(job_id)
-    if job is None or job.get("user_id") != user_id:
+    job = store.get_job(user_id, job_id)
+    if job is None:
         raise HTTPException(404, "Job not found")
     return job
 
@@ -295,6 +290,7 @@ def _require_owned_job(job_id: str, user_id: str) -> dict[str, Any]:
 def create_patient(
     request: PatientCreateRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # A patient record is linked to the creating account; full clinician RBAC
     # (creating records on behalf of others) is tracked as a separate workstream.
@@ -323,9 +319,8 @@ def create_patient(
         "is_active": True,
         "sensitive_fields": sensitive,
     }
-    with _LOCK:
-        _patients[patient_id] = patient
-    _log_audit(patient_id, "write")
+    store.create_patient(user_id, patient)
+    store.append_audit(user_id, patient_id, "write", _now_iso())
     return _serialize_patient(patient)
 
 
@@ -334,10 +329,10 @@ def get_patient(
     patient_id: str,
     include_sensitive: bool = Query(False),
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        patient = _patients.get(patient_id)
-    if patient is None or patient.get("user_id") != user_id:
+    patient = store.get_patient(user_id, patient_id)
+    if patient is None:
         raise HTTPException(
             404,
             {
@@ -346,7 +341,7 @@ def get_patient(
                 "detail": {"patient_id": patient_id},
             },
         )
-    _log_audit(patient_id, "read")
+    store.append_audit(user_id, patient_id, "read", _now_iso())
     return _serialize_patient(patient, include_sensitive=include_sensitive)
 
 
@@ -355,24 +350,28 @@ def update_patient(
     patient_id: str,
     request: PatientUpdateRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        patient = _patients.get(patient_id)
-        if patient is None or patient.get("user_id") != user_id:
-            raise HTTPException(
-                404,
-                {
-                    "code": "SCIP_NOT_FOUND",
-                    "message": "Patient not found",
-                    "detail": {"patient_id": patient_id},
-                },
-            )
-        update_data = request.model_dump(exclude_none=True)
-        if "biological_sex" in update_data:
-            update_data["biological_sex"] = _parse_sex(update_data["biological_sex"])
-        patient.update(update_data)
-        patient["updated_at"] = _now_iso()
-    _log_audit(patient_id, "write")
+    not_found = HTTPException(
+        404,
+        {
+            "code": "SCIP_NOT_FOUND",
+            "message": "Patient not found",
+            "detail": {"patient_id": patient_id},
+        },
+    )
+    if store.get_patient(user_id, patient_id) is None:
+        raise not_found
+    update_data = request.model_dump(exclude_none=True)
+    if "biological_sex" in update_data:
+        update_data["biological_sex"] = _parse_sex(update_data["biological_sex"])
+    update_data["updated_at"] = _now_iso()
+    patient = store.update_patient(user_id, patient_id, update_data)
+    if patient is None:
+        # The record vanished between the gate and the merge (concurrent GDPR
+        # delete) — report it exactly as the gate would have.
+        raise not_found
+    store.append_audit(user_id, patient_id, "write", _now_iso())
     return _serialize_patient(patient)
 
 
@@ -380,12 +379,12 @@ def update_patient(
 def get_patient_timeline(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
-        outcomes = [o for o in _outcomes.values() if o["patient_id"] == patient_id]
-        aes = [a for a in _adverse_events.values() if a["patient_id"] == patient_id]
+    _require_owned_patient(store, patient_id, user_id)
+    sessions = store.sessions_for_patient(user_id, patient_id)
+    outcomes = store.outcomes_for_patient(user_id, patient_id)
+    aes = store.adverse_events_for_patient(user_id, patient_id)
     return {
         "patient_id": patient_id,
         "sessions": sessions,
@@ -406,6 +405,7 @@ def get_patient_timeline(
 def import_fhir(
     request: FHIRImportRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
@@ -417,8 +417,7 @@ def import_fhir(
         "records_imported": 0,
         "imported_at": _now_iso(),
     }
-    with _LOCK:
-        _imports.append(entry)
+    store.record_import(user_id, entry)
     return entry
 
 
@@ -426,6 +425,7 @@ def import_fhir(
 def import_document(
     request: DocumentImportRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
@@ -437,8 +437,7 @@ def import_document(
         "status": "completed",
         "imported_at": _now_iso(),
     }
-    with _LOCK:
-        _imports.append(entry)
+    store.record_import(user_id, entry)
     return entry
 
 
@@ -446,6 +445,7 @@ def import_document(
 def import_genomic(
     request: GenomicImportRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     entry = {
         "import_id": str(uuid.uuid4()),
@@ -457,8 +457,7 @@ def import_genomic(
         "status": "completed",
         "imported_at": _now_iso(),
     }
-    with _LOCK:
-        _imports.append(entry)
+    store.record_import(user_id, entry)
     return entry
 
 
@@ -493,6 +492,7 @@ def _aggregate_wearable(entries: list[dict[str, Any]]) -> dict[str, dict[str, An
 def import_wearable(
     request: WearableSyncRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     aggregates = _aggregate_wearable(request.entries)
     entry = {
@@ -506,8 +506,7 @@ def import_wearable(
         "status": "completed",
         "imported_at": _now_iso(),
     }
-    with _LOCK:
-        _imports.append(entry)
+    store.record_import(user_id, entry)
     return entry
 
 
@@ -515,11 +514,9 @@ def import_wearable(
 def get_provenance(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        imports = [
-            i for i in _imports if i["patient_id"] == patient_id and i.get("user_id") == user_id
-        ]
+    imports = store.imports_for_patient(user_id, patient_id)
     return {
         "patient_id": patient_id,
         "import_count": len(imports),
@@ -537,27 +534,27 @@ def record_session(
     session_id: str,
     request: SessionRecordRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(request.patient_id, user_id)
-        entry = {
-            "session_id": session_id,
-            "patient_id": request.patient_id,
-            "protocol_type": request.protocol_type,
-            "protocol_version": request.protocol_version,
-            "duration_minutes": request.duration_minutes,
-            "session_date": request.session_date.isoformat(),
-            "pre_session_r_global": request.pre_session_r_global,
-            "post_session_r_global": request.post_session_r_global,
-            "peak_r_global": request.peak_r_global,
-            "beat_frequency_hz": request.beat_frequency_hz,
-            "carrier_frequency_hz": request.carrier_frequency_hz,
-            "scpn_layers_targeted": list(request.scpn_layers_targeted or []),
-            "completed": request.completed,
-            "early_termination_reason": request.early_termination_reason,
-            "recorded_at": _now_iso(),
-        }
-        _sessions[session_id] = entry
+    _require_owned_patient(store, request.patient_id, user_id)
+    entry = {
+        "session_id": session_id,
+        "patient_id": request.patient_id,
+        "protocol_type": request.protocol_type,
+        "protocol_version": request.protocol_version,
+        "duration_minutes": request.duration_minutes,
+        "session_date": request.session_date.isoformat(),
+        "pre_session_r_global": request.pre_session_r_global,
+        "post_session_r_global": request.post_session_r_global,
+        "peak_r_global": request.peak_r_global,
+        "beat_frequency_hz": request.beat_frequency_hz,
+        "carrier_frequency_hz": request.carrier_frequency_hz,
+        "scpn_layers_targeted": list(request.scpn_layers_targeted or []),
+        "completed": request.completed,
+        "early_termination_reason": request.early_termination_reason,
+        "recorded_at": _now_iso(),
+    }
+    store.record_session(user_id, session_id, entry)
     return entry
 
 
@@ -565,10 +562,10 @@ def record_session(
 def get_session_history(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
+    _require_owned_patient(store, patient_id, user_id)
+    sessions = store.sessions_for_patient(user_id, patient_id)
     return {"patient_id": patient_id, "count": len(sessions), "sessions": sessions}
 
 
@@ -576,22 +573,22 @@ def get_session_history(
 def record_outcome(
     request: OutcomeRecordRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(request.patient_id, user_id)
-        outcome_id = f"out_{uuid.uuid4().hex[:12]}"
-        entry = {
-            "outcome_id": outcome_id,
-            "patient_id": request.patient_id,
-            "session_id": request.session_id,
-            "instrument": request.instrument,
-            "total_score": request.total_score,
-            "administered_at": request.administered_at.isoformat(),
-            "timepoint": request.timepoint,
-            "mcid_achieved": request.mcid_achieved,
-            "change_from_baseline": request.change_from_baseline,
-        }
-        _outcomes[outcome_id] = entry
+    _require_owned_patient(store, request.patient_id, user_id)
+    outcome_id = f"out_{uuid.uuid4().hex[:12]}"
+    entry = {
+        "outcome_id": outcome_id,
+        "patient_id": request.patient_id,
+        "session_id": request.session_id,
+        "instrument": request.instrument,
+        "total_score": request.total_score,
+        "administered_at": request.administered_at.isoformat(),
+        "timepoint": request.timepoint,
+        "mcid_achieved": request.mcid_achieved,
+        "change_from_baseline": request.change_from_baseline,
+    }
+    store.record_outcome(user_id, entry)
     return entry
 
 
@@ -599,27 +596,27 @@ def record_outcome(
 def record_adverse_event(
     request: AdverseEventRecordRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(request.patient_id, user_id)
-        ae_id = f"ae_{uuid.uuid4().hex[:12]}"
-        entry = {
-            "ae_id": ae_id,
-            "patient_id": request.patient_id,
-            "session_id": request.session_id,
-            "event_type": request.event_type,
-            "description": request.description,
-            "severity": request.severity,
-            "causality": request.causality,
-            "onset_datetime": request.onset_datetime.isoformat(),
-            "resolved_datetime": (
-                request.resolved_datetime.isoformat() if request.resolved_datetime else None
-            ),
-            "action_taken": request.action_taken,
-            "outcome": request.outcome,
-            "reported_by": request.reported_by,
-        }
-        _adverse_events[ae_id] = entry
+    _require_owned_patient(store, request.patient_id, user_id)
+    ae_id = f"ae_{uuid.uuid4().hex[:12]}"
+    entry = {
+        "ae_id": ae_id,
+        "patient_id": request.patient_id,
+        "session_id": request.session_id,
+        "event_type": request.event_type,
+        "description": request.description,
+        "severity": request.severity,
+        "causality": request.causality,
+        "onset_datetime": request.onset_datetime.isoformat(),
+        "resolved_datetime": (
+            request.resolved_datetime.isoformat() if request.resolved_datetime else None
+        ),
+        "action_taken": request.action_taken,
+        "outcome": request.outcome,
+        "reported_by": request.reported_by,
+    }
+    store.record_adverse_event(user_id, entry)
     return entry
 
 
@@ -632,10 +629,10 @@ def record_adverse_event(
 def get_recommendations(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        session_count = sum(1 for s in _sessions.values() if s["patient_id"] == patient_id)
+    _require_owned_patient(store, patient_id, user_id)
+    session_count = len(store.sessions_for_patient(user_id, patient_id))
     return {
         "patient_id": patient_id,
         "recommendations": [
@@ -652,21 +649,20 @@ def predict_outcome(
     patient_id: str,
     protocol: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
-        basis = "protocol_pre_post_mean"
-        if len(deltas) < 2:
-            # Fall back to the patient's own pre/post history across protocols.
-            deltas = [
-                float(s["post_session_r_global"]) - float(s["pre_session_r_global"])
-                for s in _sessions.values()
-                if s["patient_id"] == patient_id
-                and s.get("pre_session_r_global") is not None
-                and s.get("post_session_r_global") is not None
-            ]
-            basis = "patient_history_mean"
+    _require_owned_patient(store, patient_id, user_id)
+    deltas = store.protocol_deltas(user_id, protocol)
+    basis = "protocol_pre_post_mean"
+    if len(deltas) < 2:
+        # Fall back to the patient's own pre/post history across protocols.
+        deltas = [
+            float(s["post_session_r_global"]) - float(s["pre_session_r_global"])
+            for s in store.sessions_for_patient(user_id, patient_id)
+            if s.get("pre_session_r_global") is not None
+            and s.get("post_session_r_global") is not None
+        ]
+        basis = "patient_history_mean"
     base = {"patient_id": patient_id, "protocol": protocol, "sample_size": len(deltas)}
     if len(deltas) < 2:
         return {
@@ -688,12 +684,12 @@ def predict_outcome(
 def get_similar_patients(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        # Candidates are drawn only from the caller's own patients — never a
-        # cross-tenant enumeration of other accounts' patient ids.
-        similar = [pid for pid in _owned_patient_ids(user_id) if pid != patient_id][:5]
+    _require_owned_patient(store, patient_id, user_id)
+    # Candidates are drawn only from the caller's own patients — never a
+    # cross-tenant enumeration of other accounts' patient ids.
+    similar = [pid for pid in store.owned_patient_ids(user_id) if pid != patient_id][:5]
     return {
         "patient_id": patient_id,
         "similar_patients": [
@@ -708,9 +704,9 @@ def get_similar_patients(
 def optimise_protocol(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
+    _require_owned_patient(store, patient_id, user_id)
     return {
         "patient_id": patient_id,
         "optimised_parameters": {
@@ -732,24 +728,24 @@ def optimise_protocol(
 def create_cohort(
     request: CohortCreateRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     cohort_id = f"coh_{uuid.uuid4().hex[:12]}"
-    with _LOCK:
-        # The stub inclusion rule ("all patients match") is confined to the
-        # caller's own patients — a cohort never spans accounts.
-        member_ids = sorted(_owned_patient_ids(user_id))
-        cohort = {
-            "cohort_id": cohort_id,
-            "user_id": user_id,
-            "name": request.name,
-            "description": request.description,
-            "inclusion_criteria": dict(request.inclusion_criteria),
-            "exclusion_criteria": dict(request.exclusion_criteria),
-            "created_by": request.created_by,
-            "created_at": _now_iso(),
-            "member_ids": member_ids,
-        }
-        _cohorts[cohort_id] = cohort
+    # The stub inclusion rule ("all patients match") is confined to the
+    # caller's own patients — a cohort never spans accounts.
+    member_ids = sorted(store.owned_patient_ids(user_id))
+    cohort = {
+        "cohort_id": cohort_id,
+        "user_id": user_id,
+        "name": request.name,
+        "description": request.description,
+        "inclusion_criteria": dict(request.inclusion_criteria),
+        "exclusion_criteria": dict(request.exclusion_criteria),
+        "created_by": request.created_by,
+        "created_at": _now_iso(),
+        "member_ids": member_ids,
+    }
+    store.create_cohort(user_id, cohort)
     return cohort
 
 
@@ -757,11 +753,13 @@ def create_cohort(
 def get_cohort_demographics(
     cohort_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        cohort = _require_owned_cohort(cohort_id, user_id)
-        # Filter ensures only existing patient dicts are fetched, so no None.
-        members = [_patients[pid] for pid in cohort["member_ids"] if pid in _patients]
+    cohort = _require_owned_cohort(store, cohort_id, user_id)
+    # The index holds only still-existing patients, so a deleted member is
+    # skipped rather than resolved to None.
+    patients = store.patients_by_id(user_id)
+    members = [patients[pid] for pid in cohort["member_ids"] if pid in patients]
     sex_counts: dict[str, int] = {}
     for m in members:
         sex = m.get("biological_sex") or "unknown"
@@ -777,10 +775,10 @@ def get_cohort_demographics(
 def get_cohort_outcomes(
     cohort_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        cohort = _require_owned_cohort(cohort_id, user_id)
-        outcomes = [o for o in _outcomes.values() if o["patient_id"] in cohort["member_ids"]]
+    cohort = _require_owned_cohort(store, cohort_id, user_id)
+    outcomes = store.outcomes_for_members(user_id, cohort["member_ids"])
     return {
         "cohort_id": cohort_id,
         "outcome_count": len(outcomes),
@@ -790,33 +788,16 @@ def get_cohort_outcomes(
 
 # -----------------------------------------------------------------------------
 # Analytics helpers — real statistics computed from recorded sessions/outcomes,
-# not invented constants. Caller holds _LOCK while reading the shared stores.
+# not invented constants.
 # -----------------------------------------------------------------------------
 
 
-def _protocol_deltas(protocol: str, owned_pids: set[str]) -> list[float]:
-    """Within-session pre→post global-coherence change for a protocol's sessions,
-    restricted to sessions of the calling account's own patients."""
-    deltas: list[float] = []
-    for s in _sessions.values():
-        if s.get("protocol_type") != protocol or s["patient_id"] not in owned_pids:
-            continue
-        pre = s.get("pre_session_r_global")
-        post = s.get("post_session_r_global")
-        if pre is not None and post is not None:
-            deltas.append(float(post) - float(pre))
-    return deltas
-
-
-def _cohort_measure_scores(cohort: dict[str, Any], measure: str) -> list[float]:
-    """Recorded outcome scores for a cohort's members on a given instrument."""
-    members = set(cohort.get("member_ids", ()))
+def _measure_scores(outcomes: list[dict[str, Any]], measure: str) -> list[float]:
+    """Recorded outcome scores on a given instrument."""
     return [
         float(o["total_score"])
-        for o in _outcomes.values()
-        if o["patient_id"] in members
-        and o.get("instrument") == measure
-        and o.get("total_score") is not None
+        for o in outcomes
+        if o.get("instrument") == measure and o.get("total_score") is not None
     ]
 
 
@@ -840,12 +821,16 @@ def _mean_ci(values: list[float]) -> tuple[float, list[float]]:
 def compare_cohorts(
     request: CompareCohortsRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        a = _require_owned_cohort(request.cohort_a, user_id)
-        b = _require_owned_cohort(request.cohort_b, user_id)
-        a_scores = _cohort_measure_scores(a, request.outcome_measure)
-        b_scores = _cohort_measure_scores(b, request.outcome_measure)
+    a = _require_owned_cohort(store, request.cohort_a, user_id)
+    b = _require_owned_cohort(store, request.cohort_b, user_id)
+    a_scores = _measure_scores(
+        store.outcomes_for_members(user_id, a["member_ids"]), request.outcome_measure
+    )
+    b_scores = _measure_scores(
+        store.outcomes_for_members(user_id, b["member_ids"]), request.outcome_measure
+    )
     base = {
         "cohort_a": request.cohort_a,
         "cohort_b": request.cohort_b,
@@ -875,9 +860,9 @@ def compare_cohorts(
 def causal_analysis(
     protocol: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
+    deltas = store.protocol_deltas(user_id, protocol)
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -901,9 +886,9 @@ def causal_analysis(
 def effectiveness_analysis(
     protocol: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        deltas = _protocol_deltas(protocol, _owned_patient_ids(user_id))
+    deltas = store.protocol_deltas(user_id, protocol)
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -963,12 +948,12 @@ def rwe_protocol(
 def privacy_export(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        patient = _require_owned_patient(patient_id, user_id)
-        sessions = [s for s in _sessions.values() if s["patient_id"] == patient_id]
-        outcomes = [o for o in _outcomes.values() if o["patient_id"] == patient_id]
-    _log_audit(patient_id, "export", purpose="gdpr_request")
+    patient = _require_owned_patient(store, patient_id, user_id)
+    sessions = store.sessions_for_patient(user_id, patient_id)
+    outcomes = store.outcomes_for_patient(user_id, patient_id)
+    store.append_audit(user_id, patient_id, "export", _now_iso(), purpose="gdpr_request")
     return {
         "patient_id": patient_id,
         "patient": _serialize_patient(patient),
@@ -982,22 +967,18 @@ def privacy_export(
 def privacy_delete(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        del _patients[patient_id]
-        removed_sessions = [sid for sid, s in _sessions.items() if s["patient_id"] == patient_id]
-        for sid in removed_sessions:
-            del _sessions[sid]
-        removed_outcomes = [oid for oid, o in _outcomes.items() if o["patient_id"] == patient_id]
-        for oid in removed_outcomes:
-            del _outcomes[oid]
-    _log_audit(patient_id, "delete", purpose="gdpr_request")
+    removed = store.delete_patient_cascade(user_id, patient_id)
+    if removed is None:
+        raise HTTPException(404, "Patient not found")
+    sessions_removed, outcomes_removed = removed
+    store.append_audit(user_id, patient_id, "delete", _now_iso(), purpose="gdpr_request")
     return {
         "deleted": True,
         "patient_id": patient_id,
-        "sessions_removed": len(removed_sessions),
-        "outcomes_removed": len(removed_outcomes),
+        "sessions_removed": sessions_removed,
+        "outcomes_removed": outcomes_removed,
     }
 
 
@@ -1005,10 +986,10 @@ def privacy_delete(
 def privacy_audit(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        entries = [e for e in _audit_log if e["patient_id"] == patient_id]
+    _require_owned_patient(store, patient_id, user_id)
+    entries = store.audit_entries(user_id, patient_id)
     return {
         "patient_id": patient_id,
         "audit_entries": entries,
@@ -1020,19 +1001,17 @@ def privacy_audit(
 def privacy_audit_integrity(
     patient_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        _require_owned_patient(patient_id, user_id)
-        entries = [e for e in _audit_log if e["patient_id"] == patient_id]
-    # Simple hash chain check (deterministic placeholder)
-    chain = hashlib.sha256(
-        "".join(e["timestamp"] + e["action"] for e in entries).encode()
-    ).hexdigest()
+    _require_owned_patient(store, patient_id, user_id)
+    entries = store.audit_entries(user_id, patient_id)
+    # Real verification: recompute the hash chain over the stored entries.
+    intact, head = verify_audit_chain(entries)
     return {
         "patient_id": patient_id,
         "entry_count": len(entries),
-        "integrity_hash": chain,
-        "intact": True,
+        "integrity_hash": head,
+        "intact": intact,
     }
 
 
@@ -1045,6 +1024,7 @@ def privacy_audit_integrity(
 def submit_job(
     request: JobSubmitRequest,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     # Synchronous stub: job "completes" immediately with a job-type-specific
@@ -1068,8 +1048,7 @@ def submit_job(
         "completed_at": _now_iso(),
         "result": result,
     }
-    with _LOCK:
-        _jobs[job_id] = entry
+    store.save_job(user_id, entry)
     return entry
 
 
@@ -1077,9 +1056,9 @@ def submit_job(
 def job_status(
     job_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        job = _require_owned_job(job_id, user_id)
+    job = _require_owned_job(store, job_id, user_id)
     return {
         "job_id": job_id,
         "job_type": job["job_type"],
@@ -1093,9 +1072,9 @@ def job_status(
 def job_result(
     job_id: str,
     user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    with _LOCK:
-        job = _require_owned_job(job_id, user_id)
+    job = _require_owned_job(store, job_id, user_id)
     if job["status"] != JobStatus.COMPLETED.value:
         raise HTTPException(400, "Job not yet completed")
     return {
@@ -1111,16 +1090,18 @@ def job_result(
 
 
 @router.get("/quality/reports/latest")
-def quality_latest(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    with _LOCK:
-        owned = _owned_patient_ids(user_id)
-        patient_count = len(owned)
-        session_count = sum(1 for s in _sessions.values() if s["patient_id"] in owned)
+def quality_latest(
+    user_id: str = Depends(get_current_user_id),
+    store: ORMScipCompatStore = Depends(_engine),
+) -> dict[str, Any]:
+    # Sessions are recorded only against owned patients and the GDPR cascade
+    # removes them with their patient, so the owner-scoped counts equal the
+    # per-patient sums the in-memory version computed.
     return {
         "report_id": f"qr_{uuid.uuid4().hex[:10]}",
         "generated_at": _now_iso(),
-        "patient_count": patient_count,
-        "session_count": session_count,
+        "patient_count": store.patient_count(user_id),
+        "session_count": store.session_count(user_id),
         "quality_score": 0.92,
         "issues": [],
     }

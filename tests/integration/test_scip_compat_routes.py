@@ -9,31 +9,46 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.scipcompat as scip_module
+from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore
+from fluctara.db.engine import get_session, init_db
+from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+_ENGINE = "scip_compat"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _scip_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    # The clinical state now persists in the sealed GenericStore; isolate this
+    # module in its own SQLite file.
+    db_path = tmp_path_factory.mktemp("scip-compat") / "scip.sqlite"
+    db_url = f"sqlite:///{db_path}"
+    init_db(db_url)
+    yield db_url
+
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
+def client(_scip_db: str) -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    scip_module._patients.clear()
-    scip_module._sessions.clear()
-    scip_module._outcomes.clear()
-    scip_module._adverse_events.clear()
-    scip_module._cohorts.clear()
-    scip_module._jobs.clear()
-    scip_module._audit_log.clear()
-    scip_module._imports.clear()
+def reset_state(_scip_db: str) -> None:
+    db = get_session()
+    try:
+        db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
+        db.commit()
+    finally:
+        db.close()
 
 
 def _create_patient(client: TestClient, **overrides: object) -> str:
@@ -75,8 +90,8 @@ class TestPatients:
         assert r.status_code == 404
 
     def test_get_patient_with_sensitive(self, client: TestClient) -> None:
-        client.post("/api/v3/scip/patients", json={"mrn": "X"})
-        pid = next(iter(scip_module._patients.keys()))
+        created = client.post("/api/v3/scip/patients", json={"mrn": "X"})
+        pid = created.json()["id"]
         r = client.get(f"/api/v3/scip/patients/{pid}?include_sensitive=true")
         body = r.json()
         assert "sensitive_fields" in body
@@ -103,6 +118,18 @@ class TestPatients:
             json={"biological_sex": "BOGUS"},
         )
         assert r.status_code == 400
+
+    def test_update_patient_vanishing_mid_update_is_404(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The gate passes but the record vanishes before the merge (a
+        # concurrent GDPR delete) — the route folds it into the same 404.
+        pid = _create_patient(client)
+        monkeypatch.setattr(
+            ORMScipCompatStore, "update_patient", lambda self, user_id, patient_id, changes: None
+        )
+        r = client.put(f"/api/v3/scip/patients/{pid}", json={"height_cm": 170.0})
+        assert r.status_code == 404
 
     def test_timeline(self, client: TestClient) -> None:
         pid = _create_patient(client)
@@ -564,7 +591,11 @@ class TestJobs:
             json={"job_type": "cohort_analysis"},
         )
         jid = submit.json()["job_id"]
-        scip_module._jobs[jid]["status"] = "running"
+        db = get_session()
+        try:
+            ORMScipCompatStore(db=db).update_job("test_user", jid, {"status": "running"})
+        finally:
+            db.close()
         r = client.get(f"/api/v3/scip/jobs/{jid}/result")
         assert r.status_code == 400
 

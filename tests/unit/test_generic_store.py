@@ -208,6 +208,24 @@ def test_mixin_list_limit():
     db.close()
 
 
+def test_mixin_list_unbounded_with_limit_none_db():
+    # limit=None returns every row — required wherever a silent cap would be
+    # a correctness bug (a GDPR cascade, a statistic over all recorded rows).
+    db = _make_db()
+    eng = _TestEngine(db=db)
+    for i in range(150):
+        eng._store("item", f"i{i}", {"i": i})
+    assert len(eng._list_entities("item", limit=None)) == 150
+    db.close()
+
+
+def test_mixin_list_unbounded_with_limit_none_mem():
+    eng = _TestEngine(db=None)
+    for i in range(150):
+        eng._store("item", f"i{i}", {"i": i})
+    assert len(eng._list_entities("item", limit=None)) == 150
+
+
 def test_mixin_user_id_stored_in_db():
     db = _make_db()
     eng = _TestEngine(db=db)
