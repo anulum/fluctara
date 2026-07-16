@@ -22,30 +22,55 @@ from __future__ import annotations
 
 import sys
 import types
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.immersive as imm
-import fluctara.api.v1.webxr as wx
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+# The webxr surface is ORM-backed; give it an isolated in-memory database.
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     # Header-less: every request carries its own bearer so we can wield two
     # distinct identities against the surfaces.
-    return TestClient(create_app())
+    return TestClient(_app)
 
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
     imm._inmem = None
     imm._session_owner.clear()
-    wx._sessions.clear()
-    wx._rooms.clear()
-    wx._session_owner.clear()
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
 
 
 def _auth(user_id: str) -> dict[str, str]:
@@ -143,7 +168,20 @@ class TestWebXRSessionIsolation:
 
     def test_create_records_owner(self, client: TestClient) -> None:
         sid = self._session(client, ALICE)
-        assert wx._session_owner[sid] == "alice-real-id"
+        # Owner lives in the GenericStore.user_id column, not the payload.
+        with _TestSession() as db:
+            from fluctara.db.models import GenericStore
+
+            row = (
+                db.query(GenericStore)
+                .filter(
+                    GenericStore.engine == "webxr",
+                    GenericStore.entity_type == "session",
+                    GenericStore.entity_id == sid,
+                )
+                .one()
+            )
+            assert row.user_id == "alice-real-id"
 
     def test_create_without_body_defaults(self, client: TestClient) -> None:
         r = client.post("/api/v1/webxr/sessions", headers=ALICE)

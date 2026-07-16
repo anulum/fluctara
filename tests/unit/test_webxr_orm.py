@@ -5,11 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test WebXR ORM
-"""Tests for the persistence-backed XR session store.
+"""Tests for the persistence-backed XR store behind ``/api/v1/webxr``.
 
-Covers room creation, lookup with the not-found return, listing and deletion,
-and session start and end with the not-found return. Uses the in-memory backend
-(db=None); no Rust path.
+Covers the owner-scoped session lifecycle (create/get/list/end with the
+foreign-caller-equals-missing ``None`` contract) and the shared room
+lifecycle (create/get/list/join/leave with the not-found returns). Uses the
+in-memory backend (``db=None``); the DB backend and restart survival are
+pinned in ``tests/integration/test_webxr_persistence.py``.
 """
 
 from __future__ import annotations
@@ -21,27 +23,67 @@ def _eng() -> ORMXRSessionStore:
     return ORMXRSessionStore(db=None)
 
 
-class TestRooms:
-    def test_create_get_list_delete(self):
+class TestSessions:
+    def test_create_returns_the_wire_record(self):
         eng = _eng()
-        room = eng.create_room("VR Lab", "owner1", max_users=20)
-        assert eng.get_room(room["room_id"])["max_users"] == 20
+        s = eng.create_session("immersive_vr", "alice")
+        assert s["session_type"] == "immersive_vr"
+        assert s["status"] == "active"
+        assert s["audio_sources"] == []
+        assert len(s["session_id"]) == 12
+
+    def test_get_is_owner_scoped_without_existence_oracle(self):
+        eng = _eng()
+        sid = eng.create_session("immersive_vr", "alice")["session_id"]
+        assert eng.get_session(sid, "alice") is not None
+        # A foreign caller and a missing id are indistinguishable.
+        assert eng.get_session(sid, "mallory") is None
+        assert eng.get_session("nope", "alice") is None
+
+    def test_list_returns_only_the_callers_sessions(self):
+        eng = _eng()
+        eng.create_session("immersive_vr", "alice")
+        eng.create_session("augmented_reality", "bob")
+        sessions = eng.list_sessions("alice")
+        assert len(sessions) == 1
+        assert sessions[0]["session_type"] == "immersive_vr"
+
+    def test_end_flips_status_for_the_owner_only(self):
+        eng = _eng()
+        sid = eng.create_session("immersive_vr", "alice")["session_id"]
+        assert eng.end_session(sid, "mallory") is None
+        assert eng.get_session(sid, "alice")["status"] == "active"
+        ended = eng.end_session(sid, "alice")
+        assert ended["status"] == "ended"
+        assert eng.get_session(sid, "alice")["status"] == "ended"
+
+    def test_end_missing(self):
+        assert _eng().end_session("nope", "alice") is None
+
+
+class TestRooms:
+    def test_create_get_list(self):
+        eng = _eng()
+        room = eng.create_room("VR Lab")
+        assert room["room_name"] == "VR Lab"
+        assert room["participants"] == []
+        assert eng.get_room(room["room_id"]) == room
         assert len(eng.list_rooms()) == 1
-        assert eng.delete_room(room["room_id"]) is True
-        assert eng.get_room(room["room_id"]) is None
 
     def test_get_missing(self):
         assert _eng().get_room("nope") is None
 
-
-class TestSessions:
-    def test_start_end(self):
+    def test_join_and_leave_mutate_participants(self):
         eng = _eng()
-        room = eng.create_room("VR Lab", "owner1")
-        session = eng.start_session(room["room_id"], "u1")
-        ended = eng.end_session(session["session_id"])
-        assert ended["status"] == "ended"
-        assert "ended_at" in ended
+        rid = eng.create_room("VR Lab")["room_id"]
+        assert eng.join_room(rid, "s1")["participants"] == ["s1"]
+        # Joins are recorded verbatim (no dedup) — the route contract.
+        assert eng.join_room(rid, "s1")["participants"] == ["s1", "s1"]
+        assert eng.leave_room(rid, "s1")["participants"] == ["s1"]
+        # Leaving with an unknown session is a no-op, not an error.
+        assert eng.leave_room(rid, "ghost")["participants"] == ["s1"]
 
-    def test_end_missing(self):
-        assert _eng().end_session("nope") is None
+    def test_join_and_leave_missing_room(self):
+        eng = _eng()
+        assert eng.join_room("nope", "s1") is None
+        assert eng.leave_room("nope", "s1") is None

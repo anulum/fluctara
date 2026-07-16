@@ -13,28 +13,38 @@ Every ``/api/v1/webxr/*`` route sits behind the global authentication
 middleware, so ``request.state.user_id`` is always populated. Spatial mapping,
 status, environments and the visualisation catalogue are stateless / static
 reference data. A **session** is a per-caller resource: the account that creates
-it owns it, recorded in the module-level ``_session_owner`` side map (kept off
-the session record so the wire shape is unchanged). Only the owner may read a
-session, list it, read its audio sources or end it; a session the caller does
-not own — like one that does not exist — is an indistinguishable 404. The
+it owns it, recorded in the ``GenericStore.user_id`` column of the ORM store
+(kept off the session record so the wire shape is unchanged). Only the owner may
+read a session, list it, read its audio sources or end it; a session the caller
+does not own — like one that does not exist — is an indistinguishable 404. The
 session holds only the caller's own configuration (type / status), not sensitive
 data, so the exposure closed here is cross-caller session enumeration, read and
 end (tamper/DoS). Rooms are, by contrast, an intentionally shared primitive: any
 account may create a room and any account holding the opaque ``room_id`` may
 join, leave or read its state.
+
+Persistence: sessions and rooms live in the ORM ``GenericStore`` behind
+``Depends(get_db)`` (``ORMXRSessionStore``) — they survive a process restart.
+The former module-global dicts lost every session on redeploy.
 """
 
 from __future__ import annotations
 
-import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
+from fluctara.webxr.orm_sessions import ORMXRSessionStore
 
 router = APIRouter(prefix="/api/v1/webxr", tags=["webxr"])
+
+
+def _store(db: Session = Depends(get_db)) -> ORMXRSessionStore:
+    return ORMXRSessionStore(db=db)
+
 
 _environments: dict[str, dict[str, Any]] = {
     "metatron_cave": {
@@ -51,21 +61,15 @@ _environments: dict[str, dict[str, Any]] = {
     },
 }
 
-_sessions: dict[str, dict[str, Any]] = {}
-_rooms: dict[str, dict[str, Any]] = {}
-# session_id -> owning account (request.state.user_id). Held beside the session
-# store so the serialised session record stays wire-identical.
-_session_owner: dict[str, str] = {}
 
-
-def _owned_session(session_id: str, user_id: str) -> dict[str, Any]:
+def _owned_session(store: ORMXRSessionStore, session_id: str, user_id: str) -> dict[str, Any]:
     """Return the caller's session or raise an indistinguishable 404.
 
     A missing session and another user's session yield the same 404, so the
     surface never confirms the existence of a session the caller does not own.
     """
-    session = _sessions.get(session_id)
-    if session is None or _session_owner.get(session_id) != user_id:
+    session = store.get_session(session_id, user_id)
+    if session is None:
         raise HTTPException(404, "Session not found")
     return session
 
@@ -137,43 +141,46 @@ async def list_visualizations() -> Any:
 async def create_session(
     req: SessionCreate | None = None,
     user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
 ) -> Any:
-    sid = uuid.uuid4().hex[:12]
-    session = {
-        "session_id": sid,
-        "session_type": req.session_type if req else "immersive_vr",
-        "status": "active",
-        "audio_sources": [],
-    }
-    _sessions[sid] = session
-    _session_owner[sid] = user_id
-    return session
+    return store.create_session(req.session_type if req else "immersive_vr", user_id)
 
 
 @router.get("/sessions")
-async def list_sessions(user_id: str = Depends(get_current_user_id)) -> Any:
-    return {
-        "sessions": [
-            s for s in _sessions.values() if _session_owner.get(s["session_id"]) == user_id
-        ]
-    }
+async def list_sessions(
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
+) -> Any:
+    return {"sessions": store.list_sessions(user_id)}
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    return _owned_session(session_id, user_id)
+async def get_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
+) -> Any:
+    return _owned_session(store, session_id, user_id)
 
 
 @router.get("/sessions/{session_id}/audio-sources")
-async def get_audio_sources(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    session = _owned_session(session_id, user_id)
+async def get_audio_sources(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
+) -> Any:
+    session = _owned_session(store, session_id, user_id)
     return {"audio_sources": session.get("audio_sources", [])}
 
 
 @router.post("/sessions/{session_id}/end")
-async def end_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
-    session = _owned_session(session_id, user_id)
-    session["status"] = "ended"
+async def end_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    store: ORMXRSessionStore = Depends(_store),
+) -> Any:
+    if store.end_session(session_id, user_id) is None:
+        raise HTTPException(404, "Session not found")
     return {"status": "ended", "session_id": session_id}
 
 
@@ -181,38 +188,36 @@ async def end_session(session_id: str, user_id: str = Depends(get_current_user_i
 
 
 @router.post("/rooms")
-async def create_room(req: RoomCreate) -> Any:
-    rid = uuid.uuid4().hex[:12]
-    room = {"room_id": rid, "room_name": req.room_name, "participants": []}
-    _rooms[rid] = room
-    return room
+async def create_room(req: RoomCreate, store: ORMXRSessionStore = Depends(_store)) -> Any:
+    return store.create_room(req.room_name)
 
 
 @router.get("/rooms")
-async def list_rooms() -> Any:
-    return {"rooms": list(_rooms.values())}
+async def list_rooms(store: ORMXRSessionStore = Depends(_store)) -> Any:
+    return {"rooms": store.list_rooms()}
 
 
 @router.get("/rooms/{room_id}/state")
-async def get_room_state(room_id: str) -> Any:
-    if room_id not in _rooms:
+async def get_room_state(room_id: str, store: ORMXRSessionStore = Depends(_store)) -> Any:
+    room = store.get_room(room_id)
+    if room is None:
         raise HTTPException(404, "Room not found")
-    return _rooms[room_id]
+    return room
 
 
 @router.post("/rooms/{room_id}/join")
-async def join_room(room_id: str, req: RoomAction) -> Any:
-    if room_id not in _rooms:
+async def join_room(
+    room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
+) -> Any:
+    if store.join_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
-    _rooms[room_id]["participants"].append(req.session_id)
     return {"joined": True, "room_id": room_id}
 
 
 @router.post("/rooms/{room_id}/leave")
-async def leave_room(room_id: str, req: RoomAction) -> Any:
-    if room_id not in _rooms:
+async def leave_room(
+    room_id: str, req: RoomAction, store: ORMXRSessionStore = Depends(_store)
+) -> Any:
+    if store.leave_room(room_id, req.session_id) is None:
         raise HTTPException(404, "Room not found")
-    participants = _rooms[room_id]["participants"]
-    if req.session_id in participants:
-        participants.remove(req.session_id)
     return {"left": True, "room_id": room_id}
