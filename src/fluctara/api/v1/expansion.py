@@ -20,6 +20,13 @@ session belonging to another user is indistinguishable from a missing one
 
 The protocol catalogue and the stateless audio-parameter calculator hold no
 per-user data and are intentionally shared across callers.
+
+Persistence
+-----------
+Expansion sessions are ORM-backed (``GenericStore``, engine ``"expansion"``):
+every route resolves a request-scoped ``ExpansionSuite`` behind
+``Depends(get_db)``, so a person's clinical run survives restarts. The former
+module-global in-memory suite is gone.
 """
 
 from __future__ import annotations
@@ -29,21 +36,18 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
 from fluctara.expansion.suite import ExpansionSuite
 
 router = APIRouter(prefix="/api/v1/expansion", tags=["expansion"])
 
 
-_inmem: ExpansionSuite | None = None
-
-
-def _get_inmem() -> ExpansionSuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = ExpansionSuite()
-    return _inmem
+def _suite(db: Session = Depends(get_db)) -> ExpansionSuite:
+    """Request-scoped ORM-backed clinical expansion suite."""
+    return ExpansionSuite(db=db)
 
 
 class SessionStartRequest(BaseModel):
@@ -56,29 +60,32 @@ class ScoreRequest(BaseModel):
 
 
 @router.get("/protocols")
-def list_protocols() -> Any:
-    return {"protocols": _get_inmem().get_protocols()}
+def list_protocols(suite: ExpansionSuite = Depends(_suite)) -> Any:
+    return {"protocols": suite.get_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
-def get_protocol(protocol_id: str) -> Any:
-    p = _get_inmem().get_protocol(protocol_id)
+def get_protocol(protocol_id: str, suite: ExpansionSuite = Depends(_suite)) -> Any:
+    p = suite.get_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
     return p
 
 
 @router.post("/protocols/{protocol_id}/params")
-def audio_params(protocol_id: str, intensity: float = 0.5) -> Any:
-    return _get_inmem().generate_audio_params(protocol_id, intensity)
+def audio_params(
+    protocol_id: str, intensity: float = 0.5, suite: ExpansionSuite = Depends(_suite)
+) -> Any:
+    return suite.generate_audio_params(protocol_id, intensity)
 
 
 @router.post("/sessions/start")
 def start_session(
     req: SessionStartRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    s = _get_inmem().start_session(req.protocol, req.config, user_id=user_id)
+    s = suite.start_session(req.protocol, req.config, user_id=user_id)
     return asdict(s)
 
 
@@ -87,8 +94,9 @@ def record_pain(
     session_id: str,
     req: ScoreRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    r = _get_inmem().record_pain_score(session_id, req.score, user_id=user_id)
+    r = suite.record_pain_score(session_id, req.score, user_id=user_id)
     if not r:
         raise HTTPException(404, "Session not found")
     return r
@@ -99,8 +107,9 @@ def record_anxiety(
     session_id: str,
     req: ScoreRequest,
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    r = _get_inmem().record_anxiety_score(session_id, req.score, user_id=user_id)
+    r = suite.record_anxiety_score(session_id, req.score, user_id=user_id)
     if not r:
         raise HTTPException(404, "Session not found")
     return r
@@ -111,8 +120,9 @@ def stop_session(
     session_id: str,
     notes: str = "",
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    s = _get_inmem().stop_session(session_id, notes, user_id=user_id)
+    s = suite.stop_session(session_id, notes, user_id=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return asdict(s)
@@ -122,8 +132,9 @@ def stop_session(
 def get_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    s = _get_inmem().get_session(session_id, user_id=user_id)
+    s = suite.get_session(session_id, user_id=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
     return s
@@ -133,5 +144,6 @@ def get_session(
 def list_sessions(
     limit: int = 20,
     user_id: str = Depends(get_current_user_id),
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    return {"sessions": _get_inmem().list_sessions(limit, user_id=user_id)}
+    return {"sessions": suite.list_sessions(limit, user_id=user_id)}

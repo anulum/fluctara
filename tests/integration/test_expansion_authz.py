@@ -17,18 +17,44 @@ catalogue and stateless audio-parameter calculator stay intentionally shared.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import Any
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.expansion as expansion_module
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app: FastAPI = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(scope="module")
 def app() -> FastAPI:
-    return create_app()
+    return _app
 
 
 @pytest.fixture(scope="module")
@@ -45,9 +71,11 @@ def _as(app: FastAPI, uid: str) -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def reset_engine() -> None:
-    """Each test starts from a fresh in-memory engine (module-global singleton)."""
-    expansion_module._inmem = None
+def reset_engine() -> Iterator[None]:
+    """Each test starts from an empty expansion store (isolated StaticPool database)."""
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    yield
 
 
 def _start(client: TestClient, protocol: str = "ptsd_bilateral") -> str:

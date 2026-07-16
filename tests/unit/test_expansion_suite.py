@@ -94,10 +94,12 @@ class TestExpansionSuite:
 
     def test_record_pain_score_clamps(self):
         s = self.engine.start_session("pain_gate")
-        self.engine.record_pain_score(s.session_id, 15.0)
-        assert s.pain_scores[-1] == 10.0
-        self.engine.record_pain_score(s.session_id, -5.0)
-        assert s.pain_scores[-1] == 0.0
+        high = self.engine.record_pain_score(s.session_id, 15.0)
+        assert high is not None
+        assert high["pain_scores"][-1] == 10.0
+        low = self.engine.record_pain_score(s.session_id, -5.0)
+        assert low is not None
+        assert low["pain_scores"][-1] == 0.0
 
     def test_record_pain_score_nonexistent(self):
         assert self.engine.record_pain_score("no-id", 5.0) is None
@@ -110,10 +112,12 @@ class TestExpansionSuite:
 
     def test_record_anxiety_score_clamps(self):
         s = self.engine.start_session("ptsd_bilateral")
-        self.engine.record_anxiety_score(s.session_id, 12.0)
-        assert s.anxiety_scores[-1] == 10.0
-        self.engine.record_anxiety_score(s.session_id, -3.0)
-        assert s.anxiety_scores[-1] == 0.0
+        high = self.engine.record_anxiety_score(s.session_id, 12.0)
+        assert high is not None
+        assert high["anxiety_scores"][-1] == 10.0
+        low = self.engine.record_anxiety_score(s.session_id, -3.0)
+        assert low is not None
+        assert low["anxiety_scores"][-1] == 0.0
 
     def test_record_anxiety_score_nonexistent(self):
         assert self.engine.record_anxiety_score("no-id", 5.0) is None

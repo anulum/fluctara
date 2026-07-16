@@ -8,6 +8,16 @@
 """Clinical expansion suite.
 
 Pain management, psychedelic therapy, addiction, PTSD, autism, Parkinson.
+
+Sessions are persistent: the suite composes
+:class:`~fluctara.db.persistent.PersistentEngineMixin` (engine ``"expansion"``),
+storing one ``session`` entity per run keyed by the session id and owner-scoped
+on the ``GenericStore.user_id`` column, so a person's clinical protocol run —
+its pain/anxiety score series and outcome notes — survives a restart. Score
+appends and the stop transition run through the mixin's atomic ``_mutate``; the
+listing fetches the owner's sessions and sorts them by ``started_at`` in code.
+With ``db=None`` the in-memory fallback applies (tests/CLI). The protocol
+catalogue and the audio-parameter calculator are stateless reference data.
 """
 
 from __future__ import annotations
@@ -17,6 +27,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+
+from sqlalchemy.orm import Session
+
+from fluctara.db.persistent import PersistentEngineMixin
 
 
 class ExpansionProtocol(StrEnum):
@@ -96,12 +110,14 @@ PROTOCOL_INFO: dict[str, dict[str, Any]] = {
 }
 
 
-class ExpansionSuite:
-    """In-memory clinical expansion suite: protocol catalogue, audio params, sessions."""
+class ExpansionSuite(PersistentEngineMixin):
+    """Persistent clinical expansion suite: protocol catalogue, audio params, sessions."""
 
-    def __init__(self, sample_rate: int = 44100):
+    _engine_name = "expansion"
+
+    def __init__(self, sample_rate: int = 44100, db: Session | None = None) -> None:
+        self._init_persistent(db)
         self._sr = sample_rate
-        self._sessions: dict[str, ExpansionSession] = {}
 
     def get_protocols(self) -> list[dict[str, Any]]:
         return [{"id": k, **v} for k, v in PROTOCOL_INFO.items()]
@@ -137,47 +153,58 @@ class ExpansionSuite:
             started_at=datetime.now(UTC).isoformat(),
             user_id=user_id,
         )
-        self._sessions[sid] = session
+        self._store("session", sid, asdict(session), user_id=user_id)
         return session
+
+    def _append_score(
+        self, session_id: str, field_name: str, score: float, user_id: str | None
+    ) -> dict[str, Any] | None:
+        """Atomically append a clamped score to an owner-scoped session's series."""
+
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id is not None and s["user_id"] != user_id:
+                return None
+            s[field_name].append(max(0, min(10, score)))
+            return s
+
+        updated = self._mutate("session", session_id, _apply, user_id=user_id)
+        if updated is None:
+            return None
+        return {"session_id": session_id, field_name: updated[field_name]}
 
     def record_pain_score(
         self, session_id: str, score: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
-            return None
-        s.pain_scores.append(max(0, min(10, score)))
-        return {"session_id": session_id, "pain_scores": s.pain_scores}
+        return self._append_score(session_id, "pain_scores", score, user_id)
 
     def record_anxiety_score(
         self, session_id: str, score: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
-            return None
-        s.anxiety_scores.append(max(0, min(10, score)))
-        return {"session_id": session_id, "anxiety_scores": s.anxiety_scores}
+        return self._append_score(session_id, "anxiety_scores", score, user_id)
 
     def stop_session(
         self, session_id: str, notes: str = "", user_id: str | None = None
     ) -> ExpansionSession | None:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
-            return None
-        s.ended_at = datetime.now(UTC).isoformat()
-        s.outcome_notes = notes
-        return s
+        def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            if user_id is not None and s["user_id"] != user_id:
+                return None
+            s["ended_at"] = datetime.now(UTC).isoformat()
+            s["outcome_notes"] = notes
+            return s
+
+        updated = self._mutate("session", session_id, _apply, user_id=user_id)
+        return ExpansionSession(**updated) if updated is not None else None
 
     def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any] | None:
-        s = self._sessions.get(session_id)
-        if s is None or (user_id is not None and s.user_id != user_id):
+        s = self._load("session", session_id)
+        if s is None or (user_id is not None and s["user_id"] != user_id):
             return None
-        return asdict(s)
+        return dict(s)
 
     def list_sessions(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
-        sessions = list(self._sessions.values())
-        if user_id is not None:
-            sessions = [s for s in sessions if s.user_id == user_id]
-        return [
-            asdict(s) for s in sorted(sessions, key=lambda x: x.started_at, reverse=True)[:limit]
-        ]
+        # Fetch the owner's sessions (a very high bound stands in for "all", as
+        # the in-memory backend applies its limit before the sort), then order
+        # by ``started_at`` and cap — matching the in-memory suite exactly.
+        rows = self._list_entities("session", user_id=user_id, limit=1_000_000)
+        rows.sort(key=lambda s: s["started_at"], reverse=True)
+        return [dict(s) for s in rows[:limit]]
