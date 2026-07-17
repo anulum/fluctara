@@ -64,6 +64,13 @@ class TestModuleLevelHelpers:
         with pytest.raises(ValueError, match="hr_bpm.*must be numeric"):
             _numeric_sample_value(bad, "hr_bpm")
 
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), "nan", "inf"])
+    def test_numeric_sample_value_non_finite_raises(self, bad: object) -> None:
+        # float() accepts these without raising, so the except guard alone
+        # failed open and one NaN sample poisoned the day's aggregates.
+        with pytest.raises(ValueError, match="hr_bpm.*must be finite"):
+            _numeric_sample_value(bad, "hr_bpm")
+
 
 class TestClassifierBoundaries:
     @pytest.mark.parametrize(

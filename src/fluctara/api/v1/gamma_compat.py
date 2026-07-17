@@ -102,6 +102,9 @@ def _coerce_numeric_config(config: dict[str, Any]) -> None:
     ``min(...)`` used to raise and surface as a 500. Coerce at the merge boundary
     instead; a numeric string is still accepted. ``duration_min`` is validated but
     keeps an int the client sent, since the response echoes it as minutes.
+    ``float()`` accepts JSON ``NaN``/``Infinity`` without raising, so the except
+    guards alone fail open — a NaN ``frequency_hz`` used to pass the ``> 45.0``
+    safety gate (every comparison with NaN is False) and reach the engine.
     """
     for key in ("frequency_hz", "carrier_frequency", "modulation_depth"):
         if key in config:
@@ -109,12 +112,20 @@ def _coerce_numeric_config(config: dict[str, Any]) -> None:
                 config[key] = float(config[key])
             except (TypeError, ValueError) as exc:
                 raise HTTPException(400, f"custom_config[{key!r}] must be numeric") from exc
-    if "duration_min" in config and not isinstance(config["duration_min"], (int, float)):
-        try:
-            minutes = float(config["duration_min"])
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(400, "custom_config['duration_min'] must be numeric") from exc
-        config["duration_min"] = int(minutes) if minutes.is_integer() else minutes
+            if not math.isfinite(config[key]):
+                raise HTTPException(400, f"custom_config[{key!r}] must be finite")
+    if "duration_min" in config:
+        raw = config["duration_min"]
+        if isinstance(raw, (int, float)):
+            minutes = float(raw)
+        else:
+            try:
+                minutes = float(raw)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(400, "custom_config['duration_min'] must be numeric") from exc
+            config["duration_min"] = int(minutes) if minutes.is_integer() else minutes
+        if not math.isfinite(minutes):
+            raise HTTPException(400, "custom_config['duration_min'] must be finite")
 
 
 @dataclass

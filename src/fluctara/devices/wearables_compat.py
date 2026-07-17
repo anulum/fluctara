@@ -81,13 +81,19 @@ def _numeric_sample_value(value: Any, field: str) -> float:
     non-numeric heart-rate / HRV reading — at the push write site, or a value
     that the write site skips as falsy (``""``) but the daily-summary read then
     floats. Raising ``ValueError`` here lets the route answer 400 instead of
-    letting ``float()`` surface a 500. The routes' own valid samples always
-    carry a numeric value, so those paths are unchanged.
+    letting ``float()`` surface a 500. ``float()`` accepts JSON
+    ``NaN``/``Infinity`` without raising, so the except guard alone fails open —
+    a single stored NaN sample used to turn the whole day's ``heart_rate_avg``
+    into NaN. The routes' own valid samples always carry a finite numeric
+    value, so those paths are unchanged.
     """
     try:
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"sample field '{field}' must be numeric") from exc
+    if not math.isfinite(result):
+        raise ValueError(f"sample field '{field}' must be finite")
+    return result
 
 
 def _masked_username(username: str) -> str:

@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Non-finite client numerics rejected (2026-07-17)
+- Every free-form-dict numeric coercion behind the compat surface now rejects
+  JSON `NaN`/`Infinity` with a 400 naming the field. `float()` accepts
+  non-finite values without raising, so the existing `(TypeError, ValueError)`
+  guards failed open: a NaN `frequency_hz` passed the gamma `> 45.0` safety
+  gate (every NaN comparison is False), a NaN HealthKit sample turned the
+  day's `heart_rate_avg` into NaN, NaN glucose crashed cgm-report JSON
+  serialisation (500), NaN chakra scores sailed through the range guards and
+  the `min`/`max` clamp, and non-finite values poisoned stored AI protocols,
+  gamma session configs and effectiveness aggregates
+- `int(float("inf"))` raises `OverflowError`, not `ValueError` — a JSON
+  `Infinity` in `session_data['pause_count']`, `custom_goal['sessions']` or
+  `progress_data['sessions']` surfaced as a raw 500; the int coercers now
+  catch it as a 400
+- Hardened coercers: `aicompat._protocol_number` (now shared by
+  `/session/start`), `gamma_compat._coerce_numeric_config` (including the
+  previously unvalidated numeric `duration_min` fast path),
+  `effectiveness_compat._client_float`/`_client_int`,
+  `gamificationcompat._client_int`, `cgmreportcompat._reading_glucose`,
+  `devices/wearables_compat._numeric_sample_value` and
+  `chakrafreq._coerce_score`
+- New route-driven regression suite (`test_nonfinite_client_numeric_is_400`)
+  plus branch close-out tests: chakrafreq to 100% line+branch (score-range
+  guards, answer normalisation, defensive paths) and the missing gamification
+  cross-user 403
+
 ### Changed — Documentation counts and CI-gate tables (2026-07-17)
 - Regenerated every codebase count in README, ROADMAP, VALIDATION, ARCHITECTURE and PIPELINE from `tools/repo_metrics.py` (16 crates / 152 modules / 610 Rust tests, 560 Python modules, 175 REST routers / 2,083 operations, 15 WebSocket routers / 25 endpoints, 9,578 Python + 610 Rust test functions, 55 Sphinx pages, 30 catalogued devices, 37 PyClasses + 76 PyFunctions)
 - ROADMAP gains a delivered-since-April section (database-backed persistence for the 16 module stores, fidelity upgrades, live NOAA SWPC feed, hardening) and folds the completed WebXR/Federated item out of v0.2.0

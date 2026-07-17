@@ -15,6 +15,7 @@ and derives user statistics/trends.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from threading import RLock
@@ -51,19 +52,29 @@ def _client_float(value: Any, label: str) -> float:
 
     ``measurements``/``session_data`` are ``dict[str, Any]`` so their values are
     not coerced by Pydantic; a non-numeric value used to reach ``float(...)``
-    unguarded and surface as a 500.
+    unguarded and surface as a 500. ``float()`` accepts JSON ``NaN``/``Infinity``
+    (and ``"nan"``/``"inf"`` strings) without raising, so the except guard alone
+    fails open — a non-finite value would poison every mean/std aggregate it
+    reaches.
     """
     try:
-        return float(value)
+        result = float(value)
     except (TypeError, ValueError) as exc:
         raise HTTPException(400, f"{label} must be numeric") from exc
+    if not math.isfinite(result):
+        raise HTTPException(400, f"{label} must be finite")
+    return result
 
 
 def _client_int(value: Any, label: str) -> int:
-    """Coerce a client-supplied value to int, answering 400 on a bad value."""
+    """Coerce a client-supplied value to int, answering 400 on a bad value.
+
+    ``int(float("inf"))`` raises ``OverflowError``, not ``ValueError`` — a JSON
+    ``Infinity`` used to escape the guard and surface as a 500.
+    """
     try:
         return int(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise HTTPException(400, f"{label} must be an integer") from exc
 
 

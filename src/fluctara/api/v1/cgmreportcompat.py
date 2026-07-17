@@ -88,9 +88,14 @@ def _reading_glucose(reading: dict[str, Any]) -> float:
     if "glucose_mg_dl" not in reading:
         raise HTTPException(400, "reading is missing 'glucose_mg_dl'")
     try:
-        return float(reading["glucose_mg_dl"])
+        glucose = float(reading["glucose_mg_dl"])
     except (TypeError, ValueError) as exc:
         raise HTTPException(400, "reading 'glucose_mg_dl' must be numeric") from exc
+    # float() accepts JSON NaN/Infinity without raising; a NaN reading used to
+    # sail through the except guard and crash JSON serialisation of the stats.
+    if not math.isfinite(glucose):
+        raise HTTPException(400, "reading 'glucose_mg_dl' must be finite")
+    return glucose
 
 
 def _reading_timestamp(reading: dict[str, Any]) -> datetime:

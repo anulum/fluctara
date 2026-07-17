@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
-[![Tests](https://img.shields.io/badge/tests-10188_passing-brightgreen)](https://github.com/anulum/fluctara)
+[![Tests](https://img.shields.io/badge/tests-10222_passing-brightgreen)](https://github.com/anulum/fluctara)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
@@ -15,7 +15,7 @@
 > **Active Development** — Fluctara is under intensive development. The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,083 REST operations across 175 routers, 25 WebSocket endpoints) are fully functional and deployed at [api.fluctara.com](https://api.fluctara.com). The Next.js web platform is live at [app.fluctara.com](https://app.fluctara.com). We are currently completing clinical validation protocols, production hardening, and real-device integration testing. APIs may evolve as this work progresses.
 
 **Version:** 0.1.0
-**Status:** 9,578 Python tests + 610 Rust tests | 16 Rust crates | 560 Python modules across 75 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
+**Status:** 9,612 Python tests + 610 Rust tests | 16 Rust crates | 560 Python modules across 75 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-17)._
 
@@ -34,7 +34,7 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 175 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | 10,188 tests (9,578 Python + 610 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 10,222 tests (9,612 Python + 610 Rust), 90% coverage gate in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -198,15 +198,15 @@ docker compose up
 
 ## Test Suite
 
-10,188 tests across two languages:
+10,222 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 610 | `cargo test` |
-| Python unit tests | 4,305 | pytest |
-| Python integration | 5,124 | pytest |
+| Python unit tests | 4,306 | pytest |
+| Python integration | 5,157 | pytest |
 | Python e2e | 149 | pytest + Playwright (local, excluded from CI) |
-| **Total** | **10,188** | |
+| **Total** | **10,222** | |
 
 CI runs the unit + integration suite on Python 3.11/3.12/3.13, again on 3.12 with
 the compiled Rust extension, and Rust (fmt, clippy, test) on every push.

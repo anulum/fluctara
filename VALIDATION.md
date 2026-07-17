@@ -8,11 +8,11 @@ through parametrisation.
 
 | Suite | Count | Scope |
 |-------|------:|-------|
-| Python unit | 4,305 | `pytest tests/unit/` across 245 files |
-| Python integration | 5,124 | `pytest tests/integration/` across 314 files |
+| Python unit | 4,306 | `pytest tests/unit/` across 245 files |
+| Python integration | 5,157 | `pytest tests/integration/` across 315 files |
 | Python e2e | 149 | `pytest tests/e2e/` across 3 files — Playwright browser tests against a running stack, excluded from CI |
 | Rust | 610 | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **10,188** | |
+| **Total** | **10,222** | |
 
 CI runs the Python suite (unit + integration) on Python 3.11, 3.12 and 3.13
 (Ubuntu), and again on 3.12 with the compiled Rust extension; Rust tests run

@@ -10,7 +10,7 @@
 - FastAPI server: 175 REST routers (2,083 operations), 15 WebSocket routers (25 endpoints)
 - 30 device integrations (EEG, HRV, fNIRS, CGM, wearables, biofeedback, haptics)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
-- 10,188 tests (9,578 Python + 610 Rust test functions), 90% coverage gate
+- 10,222 tests (9,612 Python + 610 Rust test functions), 90% coverage gate
 - Sphinx documentation (55 pages)
 - GitHub Pages deploy with OpenAPI spec
 

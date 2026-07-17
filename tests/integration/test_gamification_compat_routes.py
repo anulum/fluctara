@@ -62,6 +62,16 @@ class TestStatus:
 
 
 class TestXPCoins:
+    def test_add_xp_for_another_user_is_403(self, client: TestClient) -> None:
+        # The authenticated principal is authoritative; naming another account
+        # is refused without confirming that the account exists.
+        response = client.post(
+            "/api/v3/gamification/xp/add",
+            json={"user_id": "mallory", "amount": 50, "source": "session"},
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Forbidden"
+
     def test_add_xp_no_levelup(self, client: TestClient) -> None:
         body = client.post(
             "/api/v3/gamification/xp/add",

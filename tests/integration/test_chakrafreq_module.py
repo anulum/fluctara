@@ -186,3 +186,147 @@ def test_module_performance_budget(client: TestClient) -> None:
         elapsed = time.perf_counter() - start
         assert response.status_code == 200
         assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"
+
+
+# ---------------------------------------------------------------------------
+# R94 branch close-out — score guards, answer normalisation, defensive paths
+# ---------------------------------------------------------------------------
+
+
+def test_assessment_negative_score_is_400(client: TestClient) -> None:
+    response = client.post("/api/v1/chakra/assessment", json={"responses": {"root": -1}})
+    assert response.status_code == 400
+    assert "Negative score for root" in response.json()["detail"]
+
+
+def test_assessment_score_over_ten_is_400(client: TestClient) -> None:
+    response = client.post("/api/v1/chakra/assessment", json={"responses": {"root": 11}})
+    assert response.status_code == 400
+    assert "Score out of range for root" in response.json()["detail"]
+
+
+def test_assessment_all_high_scores_is_good_with_maintain_advice(client: TestClient) -> None:
+    response = client.post("/api/v1/chakra/assessment", json={"responses": {"root": 8, "heart": 9}})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["overall_balance"] == "good"
+    assert payload["low_chakras"] == []
+    assert payload["recommendations"] == ["Maintain the current balance profile."]
+
+
+def test_answers_integer_chakra_id_resolves(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/chakra/assessment", json={"answers": [{"chakra_id": 3, "score": 4}]}
+    )
+    assert response.status_code == 200
+    balanced = response.json()["balanced_chakras"]
+    assert [item["chakra_id"] for item in balanced] == [3]
+
+
+def test_answers_item_without_any_key_is_400(client: TestClient) -> None:
+    response = client.post("/api/v1/chakra/assessment", json={"answers": [{"score": 3}]})
+    assert response.status_code == 400
+    assert "Unknown chakra key" in response.json()["detail"]
+
+
+def test_answers_non_object_item_is_400(client: TestClient) -> None:
+    response = client.post("/api/v1/chakra/assessment", json={"answers": ["root"]})
+    assert response.status_code == 400
+    assert "Assessment answers must be objects" in response.json()["detail"]
+
+
+def test_answers_score_below_answer_scale_keeps_coerced_score(client: TestClient) -> None:
+    # 0.4 passes _coerce_score unchanged and sits outside the 1..5 answer
+    # scale, so _coerce_answer_score returns the coerced score directly.
+    response = client.post(
+        "/api/v1/chakra/assessment", json={"answers": [{"chakra": "root", "score": 0.4}]}
+    )
+    assert response.status_code == 200
+    low = response.json()["low_chakras"]
+    assert [item["score"] for item in low] == [0.4]
+
+
+def test_assessment_non_list_answers_key_falls_through_to_source_scan(
+    client: TestClient,
+) -> None:
+    # "answers" that is not a list is treated as a plain score mapping key and
+    # rejected as an unknown chakra.
+    response = client.post("/api/v1/chakra/assessment", json={"answers": 5})
+    assert response.status_code == 400
+    assert "Unknown chakra key: answers" in response.json()["detail"]
+
+
+def test_assessment_source_scan_skips_non_mapping_candidate(client: TestClient) -> None:
+    # "responses" is present but not a mapping, so the scan moves on to
+    # "ratings" and scores from there.
+    response = client.post(
+        "/api/v1/chakra/assessment", json={"responses": 3, "ratings": {"heart": 9}}
+    )
+    assert response.status_code == 200
+    balanced = response.json()["balanced_chakras"]
+    assert [item["name"] for item in balanced] == ["Heart"]
+
+
+def test_reference_entry_unknown_id_is_404_direct() -> None:
+    from fastapi import HTTPException
+
+    from fluctara.api.v1.chakrafreq import _reference_entry
+
+    with pytest.raises(HTTPException) as excinfo:
+        _reference_entry(99)
+    assert excinfo.value.status_code == 404
+
+
+def test_normalise_assessment_non_mapping_payload_is_400_direct() -> None:
+    from typing import Any
+
+    from fastapi import HTTPException
+
+    from fluctara.api.v1.chakrafreq import _normalise_assessment
+
+    bad: Any = ["root"]
+    with pytest.raises(HTTPException) as excinfo:
+        _normalise_assessment(bad)
+    assert excinfo.value.status_code == 400
+
+
+def test_coerce_answer_score_falls_back_when_refloat_fails() -> None:
+    # _coerce_score consumes the only successful __float__ call, so the
+    # answer-scale re-read raises and the coerced score is returned as-is.
+    from fluctara.api.v1.chakrafreq import _coerce_answer_score
+
+    class _OneShotFloat:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def __float__(self) -> float:
+            self.calls += 1
+            if self.calls > 1:
+                raise ValueError("second read")
+            return 2.0
+
+    assert _coerce_answer_score(_OneShotFloat(), chakra_key="root") == 0.2
+
+
+def test_scpn_mapping_skips_unmapped_and_unknown_layers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fluctara.api.v1.chakrafreq as chakrafreq_module
+
+    class _StubAtlas:
+        def scpn_layer_to_chakra(self, layer: int) -> dict[str, str] | None:
+            if layer == 1:
+                return None
+            if layer == 2:
+                return {"id": "not_a_chakra"}
+            return {"id": "heart"}
+
+    monkeypatch.setattr(chakrafreq_module, "_get_engine", lambda: _StubAtlas())
+    response = client.get("/api/v1/chakra/scpn/mapping")
+    assert response.status_code == 200
+    payload = response.json()
+    layers = [item["layer"] for item in payload["mapping"]]
+    assert 1 not in layers
+    assert 2 not in layers
+    assert layers == list(range(3, 17))
+    assert payload["chakra_to_layers"] == {"heart": list(range(3, 17))}

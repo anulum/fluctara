@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -193,6 +194,11 @@ def _coerce_score(value: Any, *, chakra_key: str) -> float:
         score = float(value)
     except (TypeError, ValueError) as exc:
         raise HTTPException(400, f"Invalid score for {chakra_key}") from exc
+    # Every comparison with NaN is False, so a JSON NaN used to pass all three
+    # range guards AND the min/max clamp below (min/max propagate NaN) into the
+    # assessment averages; ±inf are already caught by the range guards.
+    if math.isnan(score):
+        raise HTTPException(400, f"Invalid score for {chakra_key}")
     if score < 0:
         raise HTTPException(400, f"Negative score for {chakra_key}")
     if score > 10:

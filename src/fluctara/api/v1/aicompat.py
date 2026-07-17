@@ -236,20 +236,28 @@ def _default_protocol(goal: OptimizationGoal) -> dict[str, float]:
     return dict(_DEFAULT_PROTOCOLS[goal])
 
 
-def _protocol_number(protocol: dict[str, Any], key: str, default: float) -> float:
+def _protocol_number(
+    protocol: dict[str, Any], key: str, default: float, *, label: str = "current_protocol"
+) -> float:
     """Read a numeric protocol value, answering 400 on a non-numeric client value.
 
-    ``current_protocol`` is ``dict[str, Any]`` so its values are not coerced by
-    Pydantic; a non-numeric value on a real protocol key used to reach
-    ``float(...)`` unguarded and surface as a 500. A missing key falls back to
-    ``default``; a numeric string is still accepted.
+    ``current_protocol``/``initial_protocol`` are ``dict[str, Any]`` so their
+    values are not coerced by Pydantic; a non-numeric value on a real protocol
+    key used to reach ``float(...)`` unguarded and surface as a 500, and
+    ``float()`` accepts JSON ``NaN``/``Infinity`` without raising, so a
+    non-finite value used to sail through the except guard into the stored
+    protocol. A missing key falls back to ``default``; a numeric string is
+    still accepted.
     """
     if key not in protocol:
         return default
     try:
-        return float(protocol[key])
+        result = float(protocol[key])
     except (TypeError, ValueError) as exc:
-        raise HTTPException(400, f"current_protocol[{key!r}] must be numeric") from exc
+        raise HTTPException(400, f"{label}[{key!r}] must be numeric") from exc
+    if not math.isfinite(result):
+        raise HTTPException(400, f"{label}[{key!r}] must be finite")
+    return result
 
 
 def _optimise_protocol(
@@ -303,12 +311,11 @@ def start_session(
     session_id = uuid.uuid4().hex[:16]
     protocol = _default_protocol(goal)
     if request.initial_protocol:
-        for key, value in request.initial_protocol.items():
+        for key in request.initial_protocol:
             if key in protocol:
-                try:
-                    protocol[key] = float(value)
-                except (TypeError, ValueError) as exc:
-                    raise HTTPException(400, f"initial_protocol[{key!r}] must be numeric") from exc
+                protocol[key] = _protocol_number(
+                    request.initial_protocol, key, protocol[key], label="initial_protocol"
+                )
     bio = request.initial_biometrics or BiometricInput.model_construct()
     _ensure_profile(user_id)
     entry = {
