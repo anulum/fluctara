@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -51,6 +51,7 @@ def _require_self(claimed: str, caller: str) -> None:
 
 
 class HRVUpdate(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     rr_intervals: list[float] = Field(..., min_length=2)
     heart_rate: float | None = None
     timestamp: float | None = None
@@ -69,6 +70,7 @@ class BreathSessionConfig(BaseModel):
 
 
 class ResonanceTestConfig(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     test_duration_per_frequency_seconds: float = Field(120.0, gt=0.0)
     frequencies_to_test: list[float] | None = None
     baseline_duration_seconds: float = Field(60.0, gt=0.0)

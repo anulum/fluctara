@@ -28,7 +28,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -55,12 +55,14 @@ class OptimizeRequest(BaseModel):
 
 
 class GenerateProtocolRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     target_state: str
     duration_minutes: float = Field(gt=0)
     goal: str = OptimizationGoal.MAXIMIZE_ENTRAINMENT.value
 
 
 class RecordSessionRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     protocol_name: str
     duration_seconds: float = Field(gt=0)

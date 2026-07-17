@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
@@ -41,6 +41,7 @@ class RecordSessionRequest(BaseModel):
 
 
 class CreateGoalRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     goal_type: str = "meditation"
     target_value: float = 10.0
     unit: str = "sessions"

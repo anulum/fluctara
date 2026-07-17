@@ -394,3 +394,175 @@ class TestBiometricsNonFinite:
             client, "/api/v1/biometrics/loop/adapt", {"metrics": [0.5], "time_s": INF}
         )
         _assert_finite_422(resp)
+
+
+# ---------------------------------------------------------------------------
+# R96 — control-path + persistence cluster (allow_inf_nan=False model config)
+#
+# Models that drive device frequencies, closed loops, DSP synthesis or
+# persisted session records. `gt=0`/`ge=0` alone admitted `+Infinity` and a
+# plain float admitted NaN; each representative below reproduced pass-through
+# before the config landed.
+# ---------------------------------------------------------------------------
+
+
+class TestAdaptiveProtocolNonFinite:
+    def test_generate_nan_duration_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v2/phase14/adaptive/generate",
+            {"target_state": "focus", "duration_minutes": NAN},
+        )
+        _assert_finite_422(resp)
+
+    def test_record_session_infinite_duration_is_422(self, client: TestClient) -> None:
+        # gt=0 alone admits +inf; the config closes it.
+        resp = _post_nonfinite(
+            client,
+            "/api/v2/phase14/adaptive/record-session",
+            {
+                "session_id": "s1",
+                "protocol_name": "p",
+                "duration_seconds": INF,
+                "phases_completed": 1,
+                "total_phases": 2,
+                "peak_entrainment": 0.9,
+                "average_entrainment": 0.7,
+                "final_entrainment": 0.8,
+                "peak_coherence": 0.6,
+                "average_coherence": 0.5,
+                "modality_scores": {},
+            },
+        )
+        _assert_finite_422(resp)
+
+
+class TestAiContentNonFinite:
+    def test_adapt_nan_elapsed_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v5/ai-content/adapt",
+            {"session_id": "s1", "biometric_context": {}, "time_elapsed_seconds": NAN},
+        )
+        _assert_finite_422(resp)
+
+
+class TestAdvancedAiNonFinite:
+    def test_recommend_nan_biometric_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v3/advanced-ai/recommend",
+            {"user_id": "nonfinite_user", "current_biometrics": {"heart_rate": NAN}},
+        )
+        _assert_finite_422(resp)
+
+
+class TestAnalyticsNonFinite:
+    def test_goal_infinite_target_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(client, "/api/v1/analytics/goals", {"target_value": INF})
+        _assert_finite_422(resp)
+
+
+class TestArsisNonFinite:
+    def test_closedloop_apply_nan_frequency_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v2/arsis-closedloop/apply",
+            {"goal": "focus", "protocol_name": "p", "frequency_hz": NAN},
+        )
+        _assert_finite_422(resp)
+
+    def test_session_record_infinite_frequency_is_422(self, client: TestClient) -> None:
+        # gt=0 alone admits +inf; the config closes it.
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/arsis/session/record",
+            {"goal": "g", "protocol": "p", "duration_minutes": 10, "frequency_hz": INF},
+        )
+        _assert_finite_422(resp)
+
+    def test_recommendations_nan_biometric_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/arsis/recommendations",
+            {"biometrics": {"hrv_rmssd": NAN}},
+        )
+        _assert_finite_422(resp)
+
+
+class TestAudioNonFinite:
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "/api/v1/audio/binaural",
+            "/api/v1/audio/monaural",
+            "/api/v1/audio/binaural/chaos",
+        ],
+    )
+    def test_nan_phase_offset_is_422(self, client: TestClient, url: str) -> None:
+        resp = _post_nonfinite(client, url, {"phase_offset": NAN})
+        _assert_finite_422(resp)
+
+
+class TestBrainCoachNonFinite:
+    def test_debrief_nan_evs_is_422(self, client: TestClient) -> None:
+        # Validation runs before the handler, so no session is needed.
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/coach/nosuch/debrief",
+            {
+                "evs_avg": NAN,
+                "evs_peak": 1.0,
+                "evs_grade": "A",
+                "duration_min": 10.0,
+                "protocol_id": "p",
+            },
+        )
+        _assert_finite_422(resp)
+
+
+class TestBreathPacerNonFinite:
+    def test_hrv_update_nan_interval_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v2/breath-pacer/session/nosuch/hrv",
+            {"rr_intervals": [800.0, NAN]},
+        )
+        _assert_finite_422(resp)
+
+    def test_resonance_infinite_baseline_is_422(self, client: TestClient) -> None:
+        # gt=0.0 alone admits +inf; the config closes it.
+        resp = _post_nonfinite(
+            client,
+            "/api/v2/breath-pacer/resonance/test/start",
+            {"baseline_duration_seconds": INF},
+        )
+        _assert_finite_422(resp)
+
+
+class TestClinicalRecordNonFinite:
+    def test_record_infinite_duration_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/clinical/record",
+            {"protocol_id": "p", "duration_s": INF},
+        )
+        _assert_finite_422(resp)
+
+
+class TestClosedLoopNonFinite:
+    def test_start_nan_frequency_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(client, "/api/v2/closedloop/start", {"initial_frequency": NAN})
+        _assert_finite_422(resp)
+
+    def test_ingest_infinite_heart_rate_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(client, "/api/v2/closedloop/ingest", {"heart_rate": INF})
+        _assert_finite_422(resp)
+
+
+class TestHrvExtrasNonFinite:
+    def test_scan_infinite_timestamp_is_422(self, client: TestClient) -> None:
+        # timestamp had only ge=0.0, which +inf satisfies; the config closes it.
+        sample = {"kp_index": 1.0, "rmssd_ms": 50.0, "timestamp": INF}
+        resp = _post_nonfinite(client, "/api/v1/hrv/scan", {"samples": [sample, sample, sample]})
+        _assert_finite_422(resp)

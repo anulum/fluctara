@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Finite-only control-path and persistence models (2026-07-17)
+- The non-finite sweep extended to the models that drive device frequencies,
+  closed loops, DSP synthesis and persisted session records — 17 models
+  across 12 modules now carry `ConfigDict(allow_inf_nan=False)`:
+  `adaptiveprotocolcompat` (Generate/RecordSession), `advancedaicompat`
+  BiometricContext, `aicontentcompat` RealTimeAdaptation, `analytics`
+  CreateGoalRequest, `arsisclosedloop` ManualApplyRequest (device
+  frequency), `arsis` (BiometricContext/SessionRecord), `audio`
+  (Binaural/Monaural/BinauralChaos `phase_offset`), `braincoach`
+  DebriefRequest, `breathpacer` (HRVUpdate/ResonanceTestConfig), `clinical`
+  RecordRequest, `closedloopcompat` (BiometricInput/StartLoopRequest) and
+  `hrvextras` HRVPairInput — `gt=0`/`ge=0` alone admitted `+Infinity` and a
+  plain float admitted NaN
+
 ### Fixed — Non-finite input echoes no longer crash 422 responses (2026-07-17)
 - App-wide pre-existing defect: FastAPI's default validation-error handler
   echoes the offending input in the 422 detail, and Starlette's

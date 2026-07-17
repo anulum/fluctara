@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -29,6 +29,7 @@ def _lazy_service() -> ARSISService:
 
 
 class BiometricContext(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     hrv_rmssd: float | None = Field(None, description="HRV RMSSD in ms")
     hrv_sdnn: float | None = Field(None, description="HRV SDNN in ms")
     heart_rate: float | None = Field(None, description="Heart rate in BPM")
@@ -45,6 +46,7 @@ class RecommendationRequest(BaseModel):
 
 
 class SessionRecordRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     goal: str = Field(..., description="Session goal")
     protocol: str = Field(..., description="Protocol used")
     duration_minutes: int = Field(..., ge=1, description="Session duration")

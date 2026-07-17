@@ -12,7 +12,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CoachingStyle(StrEnum):
@@ -34,6 +34,7 @@ class BirthDateRequest(BaseModel):
 
 
 class BiometricContext(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     heart_rate: float | None = 70.0
     hrv_rmssd: float | None = 40.0
     stress_index: float | None = 50.0

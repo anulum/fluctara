@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.closedloop.compat import (
@@ -27,6 +27,7 @@ router = APIRouter(prefix="/api/v2/closedloop", tags=["Closed Loop"])
 
 
 class StartLoopRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     aggressiveness: float = 0.5
     initial_frequency: float = 10.0
     initial_amplitude: float = 0.7
@@ -34,6 +35,7 @@ class StartLoopRequest(BaseModel):
 
 
 class BiometricInput(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     heart_rate: float | None = None
     hrv_rmssd: float | None = None
     hrv_sdnn: float | None = None

@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/v1/audio", tags=["audio"])
 
 
 class BinauralRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.8, ge=0.0, le=1.0)
@@ -36,6 +37,7 @@ class BinauralRequest(BaseModel):
 
 
 class MonauralRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(200.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.8, ge=0.0, le=1.0)
@@ -75,6 +77,7 @@ class ChaosRequest(BaseModel):
 
 
 class BinauralChaosRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(400.0, ge=20.0, le=20000.0)
     beat_hz: float = Field(10.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.8, ge=0.0, le=1.0)
