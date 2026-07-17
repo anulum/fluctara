@@ -8,50 +8,122 @@
 
 //! Voice biomarker analysis: pitch detection, jitter, shimmer, HNR.
 
-/// Autocorrelation-based pitch detection (simplified YIN-style).
-/// Returns estimated fundamental frequency in Hz, or None if unvoiced.
+/// YIN absolute threshold on the cumulative-mean-normalised difference
+/// (de Cheveigné & Kawahara 2002, §III.D): the first dip below this is taken as
+/// the period, biasing towards the fundamental over its sub-octaves.
+const YIN_THRESHOLD: f64 = 0.15;
+
+/// Above this CMNDF value even the best candidate is too aperiodic to be a
+/// pitch — the frame is treated as unvoiced (contract: `None`).
+const YIN_UNVOICED_CUTOFF: f64 = 0.5;
+
+/// Fundamental-frequency estimation by the YIN algorithm (de Cheveigné &
+/// Kawahara 2002). Returns the pitch in Hz, or `None` for an unvoiced frame.
+///
+/// Steps: the squared **difference function** `d(τ)=Σ(x[i]−x[i+τ])²`, its
+/// **cumulative mean normalised** form `d'(τ)=d(τ)·τ / Σ_{j≤τ} d(j)` (which
+/// starts at 1 and removes the high-frequency / zero-lag bias that makes plain
+/// autocorrelation pick harmonics), an **absolute-threshold** search for the
+/// first dip below [`YIN_THRESHOLD`] refined to its local minimum, and
+/// **parabolic interpolation** at that minimum for sub-sample period precision.
+/// This replaces the earlier integer-lag normalised-autocorrelation peak-pick,
+/// which had no sub-sample refinement and was prone to octave errors.
+///
+/// pYIN's probabilistic multi-candidate + HMM smoothing is a multi-frame
+/// extension beyond this single-frame estimator's contract and is not applied
+/// here.
 pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64) -> Option<f64> {
-    if samples.len() < 2 {
-        return None;
-    }
-    let min_lag = (sample_rate / max_hz) as usize;
-    let max_lag = (sample_rate / min_hz) as usize;
     let n = samples.len();
-    if max_lag >= n {
+    if n < 2 || min_hz <= 0.0 || max_hz <= min_hz {
+        return None;
+    }
+    let min_lag = ((sample_rate / max_hz).floor() as usize).max(1);
+    let max_lag = (sample_rate / min_hz).ceil() as usize;
+    if max_lag >= n || min_lag > max_lag {
         return None;
     }
 
-    // Compute normalized autocorrelation for each lag
-    let lag_range = min_lag..=max_lag.min(n - 1);
-    let mut corrs: Vec<f64> = Vec::with_capacity(lag_range.clone().count());
-    for lag in lag_range.clone() {
-        let mut sum = 0.0;
-        let mut norm_x = 0.0;
-        let mut norm_y = 0.0;
-        for i in 0..(n - lag) {
-            sum += samples[i] * samples[i + lag];
-            norm_x += samples[i] * samples[i];
-            norm_y += samples[i + lag] * samples[i + lag];
-        }
-        let denom = (norm_x * norm_y).sqrt();
-        corrs.push(if denom > 1e-15 { sum / denom } else { 0.0 });
+    // Integration window fixed across lags (so d(τ) is comparable): every term
+    // x[i+τ] with i < window and τ ≤ max_lag stays in bounds.
+    let window = n - max_lag;
+    if window < 2 {
+        return None;
     }
 
-    // Find first peak above threshold (fundamental, not harmonic)
-    let threshold = 0.3;
-    let mut best_lag = min_lag;
-    let mut found = false;
-    for i in 1..corrs.len().saturating_sub(1) {
-        if corrs[i] > corrs[i - 1] && corrs[i] > corrs[i + 1] && corrs[i] > threshold {
-            best_lag = min_lag + i;
-            found = true;
+    // 1. Squared difference function d(τ).
+    let mut d = vec![0.0f64; max_lag + 1];
+    for (tau, d_tau) in d.iter_mut().enumerate().skip(1) {
+        let mut sum = 0.0;
+        for i in 0..window {
+            let diff = samples[i] - samples[i + tau];
+            sum += diff * diff;
+        }
+        *d_tau = sum;
+    }
+
+    // 2. Cumulative mean normalised difference d'(τ) (d'(0) = 1).
+    let mut cmnd = vec![1.0f64; max_lag + 1];
+    let mut running = 0.0;
+    for tau in 1..=max_lag {
+        running += d[tau];
+        cmnd[tau] = if running > 1e-15 {
+            d[tau] * tau as f64 / running
+        } else {
+            1.0
+        };
+    }
+
+    // 3. Absolute threshold: first τ ≥ min_lag dipping below the threshold,
+    //    descended to the local minimum of that dip.
+    let mut best_tau = 0usize;
+    let mut tau = min_lag;
+    while tau <= max_lag {
+        if cmnd[tau] < YIN_THRESHOLD {
+            while tau < max_lag && cmnd[tau + 1] < cmnd[tau] {
+                tau += 1;
+            }
+            best_tau = tau;
             break;
         }
+        tau += 1;
     }
-    if !found {
+
+    // No dip crossed the threshold — fall back to the global minimum, and treat
+    // a still-high value as unvoiced.
+    if best_tau == 0 {
+        let mut min_val = f64::INFINITY;
+        for (t, &c) in cmnd.iter().enumerate().take(max_lag + 1).skip(min_lag) {
+            if c < min_val {
+                min_val = c;
+                best_tau = t;
+            }
+        }
+        if best_tau == 0 || cmnd[best_tau] > YIN_UNVOICED_CUTOFF {
+            return None;
+        }
+    }
+
+    // 4. Parabolic interpolation of the minimum for sub-sample precision.
+    let refined = parabolic_minimum(&cmnd, best_tau);
+    if refined <= 0.0 {
         return None;
     }
-    Some(sample_rate / best_lag as f64)
+    Some(sample_rate / refined)
+}
+
+/// Sub-sample location of a local minimum of `y` near integer index `tau`, by
+/// fitting a parabola through `(tau−1, tau, tau+1)`. Falls back to `tau` at the
+/// array edges or when the three points are collinear.
+fn parabolic_minimum(y: &[f64], tau: usize) -> f64 {
+    if tau == 0 || tau + 1 >= y.len() {
+        return tau as f64;
+    }
+    let (s0, s1, s2) = (y[tau - 1], y[tau], y[tau + 1]);
+    let denom = s0 + s2 - 2.0 * s1;
+    if denom.abs() < 1e-15 {
+        return tau as f64;
+    }
+    tau as f64 + 0.5 * (s0 - s2) / denom
 }
 
 /// Jitter (pitch perturbation): mean absolute difference between consecutive periods.
@@ -172,6 +244,62 @@ mod tests {
         assert!(pitch.is_some());
         let f0 = pitch.unwrap();
         assert!((f0 - 440.0).abs() < 10.0, "Expected ~440Hz, got {f0}");
+    }
+
+    #[test]
+    fn test_yin_subsample_accuracy() {
+        // YIN's parabolic interpolation resolves a period between samples: a
+        // 220 Hz tone at 8 kHz (period 36.36 samples) is caught far tighter
+        // than the ±1-sample integer-lag error (~6 Hz at this lag).
+        let wave = sine_wave(220.0, 8000.0, 0.25);
+        let f0 = detect_pitch(&wave, 8000.0, 80.0, 500.0).unwrap();
+        assert!(
+            (f0 - 220.0).abs() < 1.0,
+            "sub-sample precision expected, got {f0}"
+        );
+    }
+
+    #[test]
+    fn test_yin_prefers_fundamental_over_harmonic() {
+        // A tone with a strong second harmonic: the CMNDF must pick the
+        // fundamental (200 Hz), not the octave (400 Hz) — the octave error
+        // plain autocorrelation is prone to.
+        let sr = 16000.0;
+        let n = (sr * 0.25) as usize;
+        let wave: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / sr;
+                (2.0 * PI * 200.0 * t).sin() + 0.8 * (2.0 * PI * 400.0 * t).sin()
+            })
+            .collect();
+        let f0 = detect_pitch(&wave, sr, 80.0, 500.0).unwrap();
+        assert!(
+            (f0 - 200.0).abs() < 4.0,
+            "expected fundamental ~200Hz, got {f0}"
+        );
+    }
+
+    #[test]
+    fn test_yin_white_noise_is_unvoiced() {
+        // Aperiodic noise has no CMNDF dip below the cutoff → None.
+        let mut seed: u64 = 1;
+        let noise: Vec<f64> = (0..4000)
+            .map(|_| {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                ((seed >> 11) as f64) / ((1u64 << 53) as f64) - 0.5
+            })
+            .collect();
+        assert!(detect_pitch(&noise, 16000.0, 80.0, 500.0).is_none());
+    }
+
+    #[test]
+    fn test_yin_rejects_degenerate_ranges() {
+        let wave = sine_wave(200.0, 16000.0, 0.1);
+        assert!(detect_pitch(&wave, 16000.0, 0.0, 500.0).is_none());
+        assert!(detect_pitch(&wave, 16000.0, 500.0, 80.0).is_none());
+        assert!(detect_pitch(&[0.1, 0.2], 16000.0, 80.0, 500.0).is_none());
     }
 
     #[test]
