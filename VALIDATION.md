@@ -2,35 +2,48 @@
 
 ## Test Matrix
 
+Counts are test-function definitions, regenerated with
+`python tools/repo_metrics.py` (2026-07-17); pytest collects more at runtime
+through parametrisation.
+
 | Suite | Count | Scope |
 |-------|------:|-------|
-| Python unit | 3,330 | `pytest tests/unit/` across 152 files |
-| Python integration | 1,070 | `pytest tests/integration/` across 16 files |
-| Python e2e | 140 | `pytest tests/e2e/` across 2 files |
-| Rust | 412 | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **4,952** | |
+| Python unit | 4,305 | `pytest tests/unit/` across 245 files |
+| Python integration | 5,124 | `pytest tests/integration/` across 314 files |
+| Python e2e | 149 | `pytest tests/e2e/` across 3 files — Playwright browser tests against a running stack, excluded from CI |
+| Rust | 610 | `cargo test --all` in `fluctara-rs/` |
+| **Total** | **10,188** | |
 
-CI runs tests on Python 3.11, 3.12, 3.13 (Ubuntu) and Rust on Ubuntu.
+CI runs the Python suite (unit + integration) on Python 3.11, 3.12 and 3.13
+(Ubuntu), and again on 3.12 with the compiled Rust extension; Rust tests run
+on Ubuntu stable.
 
 ## CI Validation Gates
 
 All gates must pass before merge to main.
 
-| Gate | Workflow | What it enforces |
-|------|----------|------------------|
-| ruff check | `ci.yml` | `ruff check src/ tests/` |
-| ruff format | `ci.yml` | `ruff format --check src/ tests/` |
-| pytest + coverage | `ci.yml` | `pytest --cov-fail-under=90` on Python 3.11/3.12/3.13 |
-| mypy | `ci.yml` | `mypy src/fluctara/ --ignore-missing-imports` (strict) |
-| cargo fmt | `ci.yml` | `cargo fmt --all -- --check` |
-| cargo clippy | `ci.yml` | `cargo clippy --all-targets -- -D warnings` |
-| cargo test | `ci.yml` | `cargo test --all` |
-| pip-audit | `ci.yml` | Python dependency security scan |
-| cargo-audit | `ci.yml` | Rust dependency security scan (ignoring yanked) |
+| Gate | Job | What it enforces |
+|------|-----|------------------|
+| ruff check | `python` | `ruff check src/ tests/` |
+| ruff format | `python` | `ruff format --check src/ tests/` |
+| pytest + coverage | `python` | `pytest --cov-fail-under=90` on Python 3.11/3.12/3.13 |
+| mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
+| pip-audit | `security-python` | Python dependency security scan |
+| bandit | `security-python` | `bandit -r src --severity-level medium` |
+| cargo fmt | `rust` | `cargo fmt --all -- --check` |
+| cargo clippy | `rust` | `cargo clippy --all-targets -- -D warnings` |
+| cargo test | `rust` | `cargo test --all` |
+| Rust-path suite | `python-with-rust` | full pytest suite against the maturin-built extension |
+| cargo-audit | `security-rust` | Rust dependency security scan (ignoring yanked) |
+
+Dependency installs in every Python job are hash-locked
+(`pip install --require-hashes -r requirements-ci-py3.1X.txt`).
 
 ## Rust-Python Bridge
 
-Built with maturin. The `python-with-rust` CI job builds the extension and runs Rust-path tests.
+Built with maturin. The `python-with-rust` CI job builds the extension with
+`maturin develop --release` and runs the whole suite (minus e2e) against it —
+the production configuration, not a keyword subset.
 
 ---
 

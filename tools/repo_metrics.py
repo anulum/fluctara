@@ -39,6 +39,7 @@ _IGNORED_METHODS = frozenset({"HEAD", "OPTIONS"})
 _TEST_DEF = re.compile(r"^\s*(?:async\s+)?def\s+test_")
 _RUST_TEST = re.compile(r"#\[(?:tokio::)?test\]")
 _CARGO_PACKAGE = re.compile(r"^[ \t]*\[package\]", re.MULTILINE)
+_PERSISTENT_STORE = re.compile(r"^\s*class\s+\w+\([^)]*\bPersistentEngineMixin\b")
 
 
 class _Route(Protocol):
@@ -83,8 +84,9 @@ class RepoMetrics:
         Distinct WebSocket endpoint paths.
     sphinx_pages
         ``.rst`` source pages under ``docs/sphinx``.
-    orm_engines
-        ``orm_engine.py`` domain-engine modules under ``src/fluctara``.
+    persistent_stores
+        ``PersistentEngineMixin`` subclasses (database-backed domain stores)
+        under ``src/fluctara``.
     db_models
         ``__tablename__`` declarations (SQLAlchemy tables) under ``src/fluctara``.
     """
@@ -101,7 +103,7 @@ class RepoMetrics:
     rest_operations: int
     ws_endpoints: int
     sphinx_pages: int
-    orm_engines: int
+    persistent_stores: int
     db_models: int
 
     @property
@@ -162,9 +164,18 @@ def count_sphinx_pages(root: Path) -> int:
     return sum(1 for _ in (root / "docs" / "sphinx").rglob("*.rst"))
 
 
-def count_orm_engines(root: Path) -> int:
-    """Count ``orm_engine.py`` domain-engine modules under ``src/fluctara``."""
-    return sum(1 for _ in (root / "src" / "fluctara").rglob("orm_engine.py"))
+def count_persistent_stores(root: Path) -> int:
+    """Count ``PersistentEngineMixin`` subclasses under ``src/fluctara``.
+
+    The mixin's own definition (``class PersistentEngineMixin:``) carries no base
+    list and is deliberately not matched — only the domain stores built on it.
+    """
+    total = 0
+    for source in (root / "src" / "fluctara").rglob("*.py"):
+        for line in source.read_text(encoding="utf-8").splitlines():
+            if _PERSISTENT_STORE.match(line):
+                total += 1
+    return total
 
 
 def count_db_models(root: Path) -> int:
@@ -243,7 +254,7 @@ def collect(
         rest_operations=rest_ops,
         ws_endpoints=ws_eps,
         sphinx_pages=count_sphinx_pages(root),
-        orm_engines=count_orm_engines(root),
+        persistent_stores=count_persistent_stores(root),
         db_models=count_db_models(root),
     )
 
@@ -261,7 +272,7 @@ _ROWS: tuple[tuple[str, str], ...] = (
     ("REST operations", "rest_operations"),
     ("WebSocket endpoints", "ws_endpoints"),
     ("Sphinx pages", "sphinx_pages"),
-    ("ORM engines", "orm_engines"),
+    ("Persistent stores", "persistent_stores"),
     ("Database models", "db_models"),
 )
 

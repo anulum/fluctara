@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed — Documentation counts and CI-gate tables (2026-07-17)
+- Regenerated every codebase count in README, ROADMAP, VALIDATION, ARCHITECTURE and PIPELINE from `tools/repo_metrics.py` (16 crates / 152 modules / 610 Rust tests, 560 Python modules, 175 REST routers / 2,083 operations, 15 WebSocket routers / 25 endpoints, 9,578 Python + 610 Rust test functions, 55 Sphinx pages, 30 catalogued devices, 37 PyClasses + 76 PyFunctions)
+- ROADMAP gains a delivered-since-April section (database-backed persistence for the 16 module stores, fidelity upgrades, live NOAA SWPC feed, hardening) and folds the completed WebXR/Federated item out of v0.2.0
+- VALIDATION and the README CI table now match `ci.yml` as it runs: bandit medium+ gate, hash-locked installs, the `python-with-rust` full-suite job, mypy and security jobs as required gates, and the e2e suite labelled as local Playwright tests excluded from CI
+- `repo_metrics.py`: the dead `orm_engines` counter (its `orm_engine.py` naming no longer exists, so it silently reported 0) is replaced by `persistent_stores`, counting `PersistentEngineMixin` subclasses (54), with floor-contract tests so a future rename cannot silently zero the figure again
+
 ### Added — Cosmic catalogue (2026-06-30)
 - Extended cosmic-body catalogue (`fluctara.cosmic.catalogue`) porting the standalone cosmic map: galactic features, Local Group galaxies, open clusters and the Orion nebula, the seven principal Pleiades, supercluster reference points, timed pulsars and an extended fixed-star catalogue with the four Royal Watchers
 - Ecliptic longitudes (and zodiac binning) are computed from each body's J2000 equatorial coordinates through the Rust-accelerated transform, rather than tabulated as constants

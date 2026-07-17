@@ -54,9 +54,17 @@ def _make_python_tree(root: Path) -> None:
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "server.py").write_text("x = 1\n", encoding="utf-8")
     (sub / "__init__.py").write_text("", encoding="utf-8")
-    (sub / "orm_engine.py").write_text("__tablename__ = 'a'\n", encoding="utf-8")
-    (pkg / "orm_engine.py").write_text(
-        "__tablename__ = 'b'\n__tablename__ = 'c'\n", encoding="utf-8"
+    # Two stores count; the mixin definition itself (no base list) must not.
+    (sub / "store.py").write_text(
+        "class AudioStore(PersistentEngineMixin):\n"
+        "    __tablename__ = 'a'\n"
+        "class WellnessStore(BaseStore, PersistentEngineMixin):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+    (pkg / "persistent.py").write_text(
+        "class PersistentEngineMixin:\n    pass\n__tablename__ = 'b'\n__tablename__ = 'c'\n",
+        encoding="utf-8",
     )
 
     tests = root / "tests"
@@ -109,16 +117,17 @@ def test_rust_counters(synthetic_repo: Path) -> None:
 
 
 def test_python_counters(synthetic_repo: Path) -> None:
-    # __init__ ×2 + server.py + orm_engine.py ×2
+    # __init__ ×2 + server.py + store.py + persistent.py
     assert repo_metrics.count_python_modules(synthetic_repo) == 5
     assert repo_metrics.count_python_packages(synthetic_repo) == 2
     assert repo_metrics.count_python_test_files(synthetic_repo) == 2
     assert repo_metrics.count_python_tests(synthetic_repo) == 3
 
 
-def test_doc_and_orm_counters(synthetic_repo: Path) -> None:
+def test_doc_and_persistence_counters(synthetic_repo: Path) -> None:
     assert repo_metrics.count_sphinx_pages(synthetic_repo) == 2
-    assert repo_metrics.count_orm_engines(synthetic_repo) == 2
+    # AudioStore + WellnessStore; the bare mixin definition is excluded.
+    assert repo_metrics.count_persistent_stores(synthetic_repo) == 2
     assert repo_metrics.count_db_models(synthetic_repo) == 3
 
 
@@ -175,6 +184,10 @@ def test_collect_against_real_repo_meets_floor_contracts() -> None:
     assert metrics.rest_operations >= 1900
     assert metrics.ws_endpoints >= 25
     assert metrics.sphinx_pages >= 50
+    # Guards against naming drift: the old orm_engine.py counter silently hit 0
+    # when the modules were renamed, and the docs kept quoting a dead figure.
+    assert metrics.persistent_stores >= 50
+    assert metrics.db_models >= 20
     assert metrics.total_tests == metrics.python_tests + metrics.rust_tests
 
 
@@ -192,7 +205,7 @@ def test_render_markdown_contains_every_row() -> None:
         rest_operations=2075,
         ws_endpoints=25,
         sphinx_pages=55,
-        orm_engines=37,
+        persistent_stores=54,
         db_models=20,
     )
     table = repo_metrics.render_markdown(metrics)
@@ -219,7 +232,7 @@ def test_main_markdown_output(
         rest_operations=1,
         ws_endpoints=1,
         sphinx_pages=1,
-        orm_engines=1,
+        persistent_stores=1,
         db_models=1,
     )
     monkeypatch.setattr(repo_metrics, "collect", lambda: stub)
@@ -246,7 +259,7 @@ def test_main_json_output(
         rest_operations=1,
         ws_endpoints=1,
         sphinx_pages=1,
-        orm_engines=1,
+        persistent_stores=1,
         db_models=1,
     )
     monkeypatch.setattr(repo_metrics, "collect", lambda: stub)

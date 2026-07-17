@@ -5,7 +5,7 @@
 Rust-first audio entrainment engine with Python orchestration layer.
 
 ```
-fluctara-rs/              Rust workspace (16 crates, 545 tests)
+fluctara-rs/              Rust workspace (16 crates, 610 tests)
   crates/
     fluctara-types          Shared types, config, error
     fluctara-physics        UPDE Kuramoto solver, L16 closure, SEC, CGP orbital
@@ -24,8 +24,8 @@ fluctara-rs/              Rust workspace (16 crates, 545 tests)
     fluctara-llm            ONNX local LLM, cognitive coach backend
     fluctara-python         PyO3 bridge (all above → Python FFI)
 
-src/fluctara/             Python package (548 modules, 8,929 tests)
-  api/v1/                   2,075 REST operations across 175 routers
+src/fluctara/             Python package (560 modules, 9,578 tests)
+  api/v1/                   2,083 REST operations across 175 routers
   audio/                    Audio synthesis (wraps Rust)
   biometrics/               Biometric ingestion
   clinical/                 Outcomes, FHIR, reports, cognitive battery, terminology
@@ -33,7 +33,7 @@ src/fluctara/             Python package (548 modules, 8,929 tests)
   content/                  Content library, educational
   cosmic/                   Astrology, geometry, CGP
   db/                       SQLAlchemy ORM (20 models), Alembic migrations
-  devices/                  30+ device adapters
+  devices/                  30 device adapters
   entrainment/              Protocol management
   evs/                      EVS orchestration
   intelligence/             Recommender, optimizer, coach, content gen, knowledge
