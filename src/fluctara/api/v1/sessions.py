@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session as DBSession
@@ -64,6 +64,7 @@ class CreateSessionRequest(BaseModel):
 
 
 class UpdateSessionRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float | None = None
     evs_grade: str | None = None
     evs_avg: float | None = None
@@ -72,6 +73,7 @@ class UpdateSessionRequest(BaseModel):
 
 
 class RecordingSampleRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     """Single telemetry sample from the frontend."""
 
     t_s: float

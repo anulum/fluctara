@@ -22,7 +22,7 @@ from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.intelligence.effectiveness import (
     DEFAULT_WEIGHTS,
@@ -462,6 +462,7 @@ class EffectivenessCompatibilityService:
 
 
 class BaselineRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     user_id: str
     heart_rate_avg: float = 70.0
     heart_rate_std: float = 10.0

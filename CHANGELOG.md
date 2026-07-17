@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Finite-only session/clinical/control request models (2026-07-17)
+- The non-finite model sweep continues into the data-ingest surface, where
+  client floats are stored as session telemetry or fed into clinical/control
+  maths: 14 request models across `sessions` (recording telemetry — 13
+  biometric floats per sample), `effectiveness_compat` (biometric baseline),
+  `discovery` (readiness/dose/reproducibility/polyvagal/washout clinical
+  maths), `scipcompat` (patient records, session/outcome records, job submit)
+  and `ssgfcompat` (gradient-flow control init) now carry
+  `ConfigDict(allow_inf_nan=False)`, so a NaN telemetry sample, an infinite
+  clinical measurement or a non-finite control parameter is a `422` before it
+  is stored or computed on. New `test_nonfinite_clinical_requests` pins the
+  gate across all five modules
+
 ### Fixed — Finite-only signal/compute request models (2026-07-17)
 - The non-finite model sweep continues into the signal/compute request surface,
   where client floats flow into real DSP / PLL control / spectral maths: 17

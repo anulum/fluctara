@@ -36,7 +36,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -49,6 +49,7 @@ router = APIRouter(prefix="/api/v3/ssgf", tags=["ssgf-bridge"])
 
 
 class SSGFInitRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     N: int = Field(default=16, ge=2, le=64)
     decoder: str = Field(default="gram_softplus")
     n_micro: int = Field(default=10, ge=1, le=100)

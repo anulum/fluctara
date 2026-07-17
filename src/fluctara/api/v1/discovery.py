@@ -35,7 +35,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -71,6 +71,7 @@ def get_insights(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 class ReadinessRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     prior_sleep_quality: float = 0.0
     pre_hrv_rmssd: float = 0.0
     chronotype_alignment: float = 1.0
@@ -116,6 +117,7 @@ def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
 
 
 class DoseRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     evs_score: float = Field(..., ge=0, le=100)
     duration_min: float = Field(..., gt=0)
 
@@ -150,6 +152,7 @@ def optimal_timing(
 
 
 class ReproducibilityRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     evs_scores: list[float]
 
 
@@ -173,6 +176,7 @@ def check_reproducibility(req: ReproducibilityRequest) -> Any:
 
 
 class PolyvagalRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     rmssd_ms: float
     hf_power: float
     respiratory_rate: float
@@ -205,6 +209,7 @@ def _washout_store(db: Session = Depends(get_db)) -> WashoutStore:
 
 
 class WashoutBaselineRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     measured_effect: float
     hours_since_session: float
 

@@ -75,7 +75,7 @@ from statistics import fmean, stdev
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from scipy import stats as _scipy_stats
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -111,6 +111,7 @@ class JobStatus(StrEnum):
 
 
 class PatientCreateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     date_of_birth: datetime | None = None
     biological_sex: str | None = None
     gender_identity: str | None = None
@@ -124,6 +125,7 @@ class PatientCreateRequest(BaseModel):
 
 
 class PatientUpdateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     date_of_birth: datetime | None = None
     biological_sex: str | None = None
     gender_identity: str | None = None
@@ -162,6 +164,7 @@ class WearableSyncRequest(BaseModel):
 
 
 class SessionRecordRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     patient_id: str
     protocol_type: str
     protocol_version: str | None = None
@@ -178,6 +181,7 @@ class SessionRecordRequest(BaseModel):
 
 
 class OutcomeRecordRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     patient_id: str
     session_id: str | None = None
     instrument: str
@@ -217,6 +221,7 @@ class CompareCohortsRequest(BaseModel):
 
 
 class JobSubmitRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     job_type: str
     payload: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: float = Field(120.0, ge=0.1, le=900.0)
