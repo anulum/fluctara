@@ -94,7 +94,10 @@ class TestNativeRoutes:
             "cosmic_ray_flux",
             "geomagnetic_activity",
             "recommendations",
+            "data_source",
         }
+        # The live feed is opt-in by env; the default posture stays simulated.
+        assert snap["data_source"] == "simulated"
         # storm_level is a KpIndex @property, not a dataclass field, so asdict omits it.
         assert set(snap["kp"]) == {"value", "timestamp"}
         assert "optimal_score" in snap["recommendations"]

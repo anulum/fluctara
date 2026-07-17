@@ -47,6 +47,7 @@ class TestSnapshotFields:
             "cosmic_ray_flux",
             "geomagnetic_activity",
             "recommendations",
+            "data_source",
         }
         for name in field_names:
             assert getattr(snap, name) is not None, f"{name} should not be None"

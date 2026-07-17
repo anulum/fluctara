@@ -17,19 +17,23 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.spaceweather.provider import SpaceWeatherProvider
 from fluctara.spaceweather.simulator import SpaceWeatherSimulator
 
 router = APIRouter(prefix="/api/v1/spaceweather", tags=["spaceweather"])
 compat_router = APIRouter(prefix="/api/v2/space-weather", tags=["space-weather"])
 
-_engine: SpaceWeatherSimulator | None = None
+# The provider serves live NOAA readings when FLUCTARA_SPACEWEATHER_LIVE is
+# enabled and degrades to the simulator otherwise; tests may pin a bare
+# simulator here, so the engine slot accepts either.
+_engine: SpaceWeatherProvider | SpaceWeatherSimulator | None = None
 _history: list[dict[str, Any]] = []
 
 
-def _lazy() -> SpaceWeatherSimulator:
+def _lazy() -> SpaceWeatherProvider | SpaceWeatherSimulator:
     global _engine
     if _engine is None:
-        _engine = SpaceWeatherSimulator()
+        _engine = SpaceWeatherProvider()
     return _engine
 
 
@@ -67,7 +71,7 @@ def _compat_current_payload() -> dict[str, Any]:
     snap = _lazy().get_current()
     return {
         "timestamp": _compat_timestamp(snap.kp.timestamp),
-        "source": "simulated",
+        "source": snap.data_source,
         "kp_index": {
             "value": snap.kp.value,
             "string": f"Kp {snap.kp.value:.1f}",
@@ -221,7 +225,7 @@ def compat_get_kp_index() -> Any:
         "kp_string": f"Kp {snap.kp.value:.1f}",
         "storm_level": snap.kp.storm_level,
         "timestamp": _compat_timestamp(snap.kp.timestamp),
-        "source": "simulated",
+        "source": snap.data_source,
     }
 
 

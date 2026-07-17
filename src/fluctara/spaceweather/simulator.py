@@ -67,6 +67,9 @@ class SpaceWeatherSnapshot:
     cosmic_ray_flux: float
     geomagnetic_activity: str
     recommendations: dict[str, Any]
+    # Where kp/solar_wind came from: "simulated" or "noaa_swpc" (Schumann and
+    # cosmic-ray values are model estimates in both cases).
+    data_source: str = "simulated"
 
 
 class SpaceWeatherSimulator:
@@ -80,22 +83,33 @@ class SpaceWeatherSimulator:
         now = time.monotonic()
         if self._cache and (now - self._cache_time) < self.CACHE_TTL:
             return self._cache
-        kp = self._simulate_kp()
-        wind = self._simulate_solar_wind()
+        self._cache = self.derive_snapshot(self._simulate_kp(), self._simulate_solar_wind())
+        self._cache_time = now
+        return self._cache
+
+    def derive_snapshot(
+        self, kp: KpIndex, wind: SolarWind, data_source: str = "simulated"
+    ) -> SpaceWeatherSnapshot:
+        """Apply the estimation models to the given Kp/solar-wind inputs.
+
+        The model layer (Schumann per Sátori et al. 2005, Forbush cosmic-ray
+        suppression, activity classification, recommendations) is the same
+        whether the inputs were simulated here or measured upstream — the
+        caller labels the origin via ``data_source``.
+        """
         schumann = self._estimate_schumann(kp.value)
         cosmic_ray = self._estimate_cosmic_rays(kp.value, wind.speed_km_s)
         activity = self._classify_activity(kp.value)
         recs = self._build_recommendations(kp, schumann, wind)
-        self._cache = SpaceWeatherSnapshot(
+        return SpaceWeatherSnapshot(
             kp=kp,
             solar_wind=wind,
             schumann=schumann,
             cosmic_ray_flux=cosmic_ray,
             geomagnetic_activity=activity,
             recommendations=recs,
+            data_source=data_source,
         )
-        self._cache_time = now
-        return self._cache
 
     def _simulate_kp(self) -> KpIndex:
         return KpIndex(
