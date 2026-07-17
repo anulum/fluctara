@@ -29,7 +29,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
@@ -65,6 +65,7 @@ def _require_participant(
 
 
 class ArmRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str
     description: str = ""
     intervention_type: str = "active"
@@ -119,23 +120,27 @@ class UpdateStatusRequest(BaseModel):
 
 
 class EffectSizeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     group1: list[float]
     group2: list[float]
 
 
 class TTestRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     group1: list[float]
     group2: list[float]
     paired: bool = False
 
 
 class ResponderRateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     pre_scores: list[float]
     post_scores: list[float]
     mcid: int
 
 
 class SampleSizeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     effect_size: float
     alpha: float = 0.05
     power: float = 0.80

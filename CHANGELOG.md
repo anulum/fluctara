@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Non-finite input echoes no longer crash 422 responses (2026-07-17)
+- App-wide pre-existing defect: FastAPI's default validation-error handler
+  echoes the offending input in the 422 detail, and Starlette's
+  `JSONResponse` (`json.dumps` with `allow_nan=False`) refuses to serialise a
+  non-finite echo — so ANY bounded float field receiving JSON `NaN`/`Infinity`
+  surfaced as a 500 instead of its 422. New
+  `middleware/validation_errors.py` handler mirrors the default 422 shape and
+  stringifies non-finite floats in the detail (`"nan"`/`"inf"`/`"-inf"`)
+- Clinical-statistics and biometrics-DSP request models now carry
+  `model_config = ConfigDict(allow_inf_nan=False)` so non-finite values are
+  rejected as `finite_number` validation errors instead of flowing into
+  t-tests, effect sizes, responder rates, sample-size maths, EEG band powers,
+  coherence and closed-loop adaptation as NaN results dressed as science:
+  `clinicalvalidation` (ArmRequest, EffectSizeRequest, TTestRequest,
+  ResponderRateRequest, SampleSizeRequest), `clinicalcompat`
+  (StatisticalAnalysisRequest, SampleSizeRequest — `gt=0` alone admitted
+  `+Infinity`), `biometrics` (EEGSignalRequest, CoherenceRequest,
+  AdaptationRequest — list elements are validated too)
+
 ### Fixed — Non-finite client numerics rejected (2026-07-17)
 - Every free-form-dict numeric coercion behind the compat surface now rejects
   JSON `NaN`/`Infinity` with a 400 naming the field. `float()` accepts

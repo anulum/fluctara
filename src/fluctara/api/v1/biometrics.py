@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/api/v1/biometrics", tags=["biometrics"])
 
@@ -49,15 +49,18 @@ class RRIntervalRequest(BaseModel):
 
 
 class EEGSignalRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     signal: list[float] = Field(..., min_length=64, max_length=65536)
 
 
 class CoherenceRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     hrv_signal: list[float] = Field(..., min_length=4)
     eeg_signal: list[float] = Field(..., min_length=4)
 
 
 class AdaptationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     metrics: list[float] = Field(..., min_length=1, max_length=16)
     time_s: float = Field(0.0, ge=0.0)
 

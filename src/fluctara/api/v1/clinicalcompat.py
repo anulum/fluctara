@@ -34,7 +34,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
@@ -153,6 +153,7 @@ class ComplianceUpdateRequest(BaseModel):
 
 
 class StatisticalAnalysisRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     treatment_scores: list[float] = Field(..., min_length=2)
     control_scores: list[float] = Field(..., min_length=2)
     analysis_type: str = "effect_size"
@@ -160,6 +161,7 @@ class StatisticalAnalysisRequest(BaseModel):
 
 
 class SampleSizeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     effect_size: float = Field(..., gt=0.0)
     alpha: float = Field(0.05, gt=0.0, lt=1.0)
     power: float = Field(0.80, gt=0.0, lt=1.0)

@@ -281,3 +281,116 @@ class TestChakraNonFinite:
         with pytest.raises(HTTPException) as excinfo:
             _coerce_answer_score(NAN, chakra_key="root")
         assert excinfo.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# R95 — Pydantic-typed float fields (allow_inf_nan=False model config)
+#
+# Pydantic v2 accepts NaN/±inf on a plain ``float`` field by default, and a
+# single-sided bound (``gt=0``) still admits ``+inf``. The clinical-statistics
+# and biometrics-DSP request models now carry ``allow_inf_nan=False`` so a
+# non-finite value is a 422 ``finite_number`` validation error instead of NaN
+# t-statistics / band powers served as if they were real results.
+# ---------------------------------------------------------------------------
+
+
+def _assert_finite_422(resp: Response) -> None:
+    assert resp.status_code == 422
+    detail = resp.json()["detail"]
+    assert any(err["type"] == "finite_number" for err in detail)
+
+
+class TestClinicalValidationNonFinite:
+    @pytest.mark.parametrize("bad", [NAN, INF])
+    def test_t_test_non_finite_group_is_422(self, client: TestClient, bad: float) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/clinicalvalidation/statistics/t-test",
+            {"group1": [1.0, 2.0, bad], "group2": [1.0, 2.0, 3.0]},
+        )
+        _assert_finite_422(resp)
+
+    def test_effect_size_non_finite_group_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/clinicalvalidation/statistics/effect-size",
+            {"group1": [NAN, 2.0], "group2": [1.0, 2.0]},
+        )
+        _assert_finite_422(resp)
+
+    def test_responder_rate_non_finite_scores_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/clinicalvalidation/statistics/responder-rate",
+            {"pre_scores": [10.0, 12.0], "post_scores": [8.0, NEG_INF], "mcid": 2},
+        )
+        _assert_finite_422(resp)
+
+    def test_sample_size_non_finite_effect_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/clinicalvalidation/statistics/sample-size",
+            {"effect_size": INF},
+        )
+        _assert_finite_422(resp)
+
+    def test_t_test_finite_still_accepted(self, client: TestClient) -> None:
+        resp = client.post(
+            "/api/v1/clinicalvalidation/statistics/t-test",
+            json={"group1": [1.0, 2.0, 3.0], "group2": [2.0, 3.0, 4.0]},
+        )
+        assert resp.status_code == 200
+
+
+class TestClinicalCompatNonFinite:
+    def test_statistical_analysis_non_finite_scores_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v3/clinical/statistics/effect-size",
+            {"treatment_scores": [1.0, NAN], "control_scores": [1.0, 2.0]},
+        )
+        _assert_finite_422(resp)
+
+    def test_sample_size_positive_infinity_passes_gt_but_is_422(self, client: TestClient) -> None:
+        # gt=0.0 alone admits +inf; the model config closes that gap.
+        resp = _post_nonfinite(
+            client, "/api/v3/clinical/statistics/sample-size", {"effect_size": INF}
+        )
+        _assert_finite_422(resp)
+
+
+class TestBiometricsNonFinite:
+    def test_bounded_field_nan_is_422_not_500(self, client: TestClient) -> None:
+        # Pre-existing app-wide defect: the default 422 handler echoed the
+        # non-finite input and json.dumps(allow_nan=False) crashed it to a 500.
+        resp = _post_nonfinite(client, "/api/v1/biometrics/hrv/add", {"rr_ms": NAN})
+        assert resp.status_code == 422
+        detail = resp.json()["detail"]
+        assert detail[0]["input"] == "nan"
+
+    def test_eeg_band_powers_non_finite_sample_is_422(self, client: TestClient) -> None:
+        signal = [0.1] * 64
+        signal[10] = NAN
+        resp = _post_nonfinite(client, "/api/v1/biometrics/eeg/band_powers", {"signal": signal})
+        _assert_finite_422(resp)
+
+    def test_coherence_non_finite_sample_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client,
+            "/api/v1/biometrics/coherence",
+            {"hrv_signal": [800.0, 810.0, INF, 805.0], "eeg_signal": [0.1, 0.2, 0.3, 0.4]},
+        )
+        _assert_finite_422(resp)
+
+    def test_loop_adapt_non_finite_metric_is_422(self, client: TestClient) -> None:
+        resp = _post_nonfinite(
+            client, "/api/v1/biometrics/loop/adapt", {"metrics": [0.5, NAN], "time_s": 1.0}
+        )
+        _assert_finite_422(resp)
+
+    def test_loop_adapt_infinite_time_passes_ge_but_is_422(self, client: TestClient) -> None:
+        # ge=0.0 alone admits +inf; the model config closes that gap.
+        resp = _post_nonfinite(
+            client, "/api/v1/biometrics/loop/adapt", {"metrics": [0.5], "time_s": INF}
+        )
+        _assert_finite_422(resp)

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import cast
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,6 +30,7 @@ from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMidd
 from fluctara.middleware.quota_manager import QuotaManagerMiddleware
 from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
+from fluctara.middleware.validation_errors import validation_error_response
 from fluctara.platform.auth import get_auth_secret
 
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -127,6 +129,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         docs_url="/docs" if expose_schema else None,
         redoc_url="/redoc" if expose_schema else None,
     )
+    # The default 422 handler echoes the offending input; a non-finite float
+    # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)
+    # made that echo unserialisable and turned every such 422 into a 500.
+    app.add_exception_handler(RequestValidationError, validation_error_response)
 
     # Secret + TTL for signed audio-stream URLs (read by the stream endpoints).
     # Falls back to the Bearer secret when a dedicated one is not configured.
