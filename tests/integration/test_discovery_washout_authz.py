@@ -30,7 +30,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import fluctara.api.v1.discovery as discovery_module
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
@@ -68,7 +67,6 @@ def reset_state() -> None:
     # Washout is DB-authoritative now: a fresh database per test is the isolation.
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
-    discovery_module._dose_models.clear()
 
 
 def _auth(uid: str) -> dict[str, str]:

@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
+from typing import Any
 
 try:
     from fluctara_engine import py_dose_effect as _rust_dose
@@ -69,7 +70,10 @@ class DoseResponseModel:
         self._last_time = 0.0
 
     def add_session(self, evs_score: float, duration_min: float) -> DoseResponseState:
-        now = time.monotonic()
+        # Wall clock (not monotonic): the decay tracks real hours since the last
+        # session and must stay correct across a restart, so the timestamp has to
+        # be a persistable absolute time rather than a process-relative one.
+        now = time.time()
         dose = evs_score * duration_min / 100.0
         self._cumulative_dose += dose
         self._sessions.append(
@@ -84,7 +88,7 @@ class DoseResponseModel:
         return self.current_state()
 
     def current_state(self) -> DoseResponseState:
-        now = time.monotonic()
+        now = time.time()
         hours_since = (now - self._last_time) / 3600.0 if self._last_time > 0 else 0.0
 
         if _HAS_RUST:
@@ -123,3 +127,39 @@ class DoseResponseModel:
         self._sessions.clear()
         self._cumulative_dose = 0.0
         self._last_time = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise the model's config and accumulated exposure (JSON-safe)."""
+        return {
+            "e_max": self.e_max,
+            "ed50": self.ed50,
+            "decay_rate": self.decay_rate,
+            "cumulative_dose": self._cumulative_dose,
+            "last_time": self._last_time,
+            "sessions": [
+                [s.timestamp, s.evs_score, s.duration_min, s.dose_units] for s in self._sessions
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DoseResponseModel:
+        """Rebuild a model from a serialised payload (a fresh one for ``None``)."""
+        if not data:
+            return cls()
+        model = cls(
+            e_max=float(data.get("e_max", 85.0)),
+            ed50=float(data.get("ed50", 500.0)),
+            decay_rate=float(data.get("decay_rate", 0.015)),
+        )
+        model._cumulative_dose = float(data.get("cumulative_dose", 0.0))
+        model._last_time = float(data.get("last_time", 0.0))
+        model._sessions = [
+            SessionDose(
+                timestamp=float(ts),
+                evs_score=float(evs),
+                duration_min=float(dur),
+                dose_units=float(units),
+            )
+            for ts, evs, dur, units in data.get("sessions", [])
+        ]
+        return model

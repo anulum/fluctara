@@ -12,11 +12,12 @@ Authorisation (lead first)
 Every ``/api/v1/discovery/*`` route sits behind the global authentication
 middleware, so ``request.state.user_id`` is always populated. The **dose-response
 model** and the **washout tracker** are per-caller resources keyed by the
-authenticated token subject: the dose model lives in the process-global
-``_dose_models`` cache, while the washout tracker is durable — persisted per
-owner in the ``"intelligence_washout"`` store (``WashoutStore``), which holds
-health-adjacent post-session effect-decay observations (EVS/coherence over time
-and an estimated personal half-life) across restarts.
+authenticated token subject, and both are durable — persisted per owner in the
+``"intelligence_dose"`` (``DoseStore``) and ``"intelligence_washout"``
+(``WashoutStore``) engines respectively. They hold health-adjacent state
+(cumulative entrainment exposure and its current effect; post-session
+effect-decay observations with an estimated personal half-life) that now survives
+a restart.
 
 The washout surface exposes two route families for the same tracker: the
 token-only variants (``/washout/peak`` · ``/washout/baseline`` ·
@@ -30,7 +31,6 @@ routes (readiness, reproducibility, polyvagal) hold no per-user state.
 
 from __future__ import annotations
 
-import threading
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
@@ -41,6 +41,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
+    from fluctara.intelligence.dose_persistence import DoseStore
     from fluctara.intelligence.washout_persistence import WashoutStore
 
 router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
@@ -105,17 +106,13 @@ def compute_readiness(req: ReadinessRequest) -> Any:
 
 # ─── Dose-Response ──────────────────────────────────────────────────
 
-_dose_models: dict[str, Any] = {}
-_dose_lock = threading.Lock()
 
+def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
+    """Durable dose-response model store for this request (persistence import
+    deferred so importing this route does not pull in the DB layer at startup)."""
+    from fluctara.intelligence.dose_persistence import DoseStore
 
-def _lazy_dose(user_id: str = Depends(get_current_user_id)) -> Any:
-    with _dose_lock:
-        if user_id not in _dose_models:
-            from fluctara.intelligence.dose_response import DoseResponseModel
-
-            _dose_models[user_id] = DoseResponseModel()
-    return _dose_models[user_id]
+    return DoseStore(db)
 
 
 class DoseRequest(BaseModel):
@@ -124,22 +121,29 @@ class DoseRequest(BaseModel):
 
 
 @router.post("/dose")
-def add_dose(req: DoseRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    model = _lazy_dose(user_id)
-    state = model.add_session(req.evs_score, req.duration_min)
+def add_dose(
+    req: DoseRequest,
+    user_id: str = Depends(get_current_user_id),
+    store: DoseStore = Depends(_dose_store),
+) -> Any:
+    state = store.add_session(user_id, req.evs_score, req.duration_min)
     return asdict(state)
 
 
 @router.get("/dose")
-def get_dose_state(user_id: str = Depends(get_current_user_id)) -> Any:
-    model = _lazy_dose(user_id)
-    return asdict(model.current_state())
+def get_dose_state(
+    user_id: str = Depends(get_current_user_id),
+    store: DoseStore = Depends(_dose_store),
+) -> Any:
+    return asdict(store.current_state(user_id))
 
 
 @router.get("/dose/optimal-timing")
-def optimal_timing(user_id: str = Depends(get_current_user_id)) -> Any:
-    model = _lazy_dose(user_id)
-    return {"optimal_next_session_hours": round(model.optimal_next_session_hours(), 1)}
+def optimal_timing(
+    user_id: str = Depends(get_current_user_id),
+    store: DoseStore = Depends(_dose_store),
+) -> Any:
+    return {"optimal_next_session_hours": round(store.optimal_next_session_hours(user_id), 1)}
 
 
 # ─── Reproducibility ────────────────────────────────────────────────
