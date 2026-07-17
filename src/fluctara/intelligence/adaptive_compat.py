@@ -441,14 +441,20 @@ class AdaptiveCompatibilityService:
             "exported_at": datetime.now(UTC).isoformat(),
         }
 
-    def import_profile(self, data: dict[str, Any]) -> bool:
+    def import_profile(self, data: dict[str, Any], owner: str) -> bool:
+        """Install an exported profile for ``owner``.
+
+        The authenticated owner decides which account the profile lands on; a
+        ``user_id`` inside the payload is ignored, so an imported document
+        cannot retarget another account (the same token-scoping rule the
+        sibling routes apply to path and body user ids).
+        """
         profile_data = dict(data.get("profile") or {})
-        user_id = profile_data.get("user_id")
-        if not user_id:
+        if not profile_data:
             return False
         now = datetime.now(UTC)
-        self._profiles[user_id] = UserProfile(
-            user_id=str(user_id),
+        self._profiles[owner] = UserProfile(
+            user_id=owner,
             created_at=self._parse_datetime(profile_data.get("created_at"), now),
             updated_at=now,
             response_pattern=ResponsePattern(
@@ -474,6 +480,43 @@ class AdaptiveCompatibilityService:
             ),
         )
         return True
+
+    def has_user(self, user_id: str) -> bool:
+        """Whether this process already holds live state for ``user_id``."""
+        return user_id in self._profiles
+
+    def restore_user(
+        self,
+        profile: UserProfile,
+        entries: list[tuple[AdaptiveSessionRecord, dict[str, float]]],
+    ) -> None:
+        """Install persisted state for one user (a live user is left untouched).
+
+        ``entries`` pairs each session record with the optimiser parameters
+        resolved for it when it was recorded; replaying the pair rebuilds the
+        per-(protocol, goal) optimisers exactly, because scores are a pure
+        function of the record and the parameter snapshot carries the
+        profile-state dependence.
+        """
+        if profile.user_id in self._profiles:
+            return
+        self._profiles[profile.user_id] = profile
+        for record, params in entries:
+            self._history[profile.user_id].append(record)
+            for goal in OptimizationGoal:
+                self._get_optimizer(profile.user_id, record.protocol_name, goal).add_observation(
+                    params, self._score_record(record, goal)
+                )
+
+    def last_replay_entry(self, user_id: str) -> tuple[AdaptiveSessionRecord, dict[str, float]]:
+        """The newest recorded session and its resolved optimiser parameters.
+
+        Valid immediately after :meth:`record_session` — the profile has not
+        moved since the optimisers were fed, so the recomputed parameters equal
+        the observed ones. Raises ``IndexError`` when the user has no history.
+        """
+        record = self._history[user_id][-1]
+        return record, self._optimizer_params(record, self.get_or_create_profile(user_id))
 
     def _get_optimizer(
         self, user_id: str, protocol_name: str, goal: OptimizationGoal

@@ -837,6 +837,37 @@ def test_braincoach_defers_engine() -> None:
     assert loaded == {"before": False, "after": True}
 
 
+def test_adaptiveprotocolcompat_defers_db() -> None:
+    """`fluctara.api.v1.adaptiveprotocolcompat` must not import the persistence
+    module until `_persisted` fires — and must never import the DB engine at
+    import time (`db=None` falls back to the in-memory store)."""
+    script = (
+        "import sys, json; "
+        "import fluctara.api.v1.adaptiveprotocolcompat as mod; "
+        "before = 'fluctara.intelligence.adaptive_persistence' in sys.modules; "
+        "engine_before = 'fluctara.db.engine' in sys.modules; "
+        "mod._persisted(db=None); "
+        "after = 'fluctara.intelligence.adaptive_persistence' in sys.modules; "
+        "engine_after = 'fluctara.db.engine' in sys.modules; "
+        "print(json.dumps({'before': before, 'engine_before': engine_before, "
+        "'after': after, 'engine_after': engine_after}))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    loaded = json.loads(result.stdout)
+    assert loaded == {
+        "before": False,
+        "engine_before": False,
+        "after": True,
+        "engine_after": False,
+    }
+
+
 def test_cgmreports_defers_engine() -> None:
     """`fluctara.api.v1.cgmreports` must not import
     `fluctara.devices.metabolic.cgm_reports` until `_get_cgm()` fires."""

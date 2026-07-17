@@ -11,11 +11,66 @@ Exercise the adaptive protocol family served by
 ``fluctara.api.v1.adaptiveprotocolcompat`` end to end: profile retrieval,
 session recording with the modality EMA, insights, protocol optimisation,
 modality recommendation, custom generation, and profile export/import. Identity
-comes from the bearer token, so a body/path user_id cannot target another
-account — the whole flow stays scoped to the token user.
+comes from the bearer token on every route including import, so a body/path
+user_id cannot target another account — the whole flow stays scoped to the
+token user.
+
+The service state is durable (``intelligence_adaptive`` store), so the module
+runs against its own in-memory database with the module singleton reset per
+test — the fresh-profile assertions would otherwise read a previous run's rows.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+import fluctara.intelligence.adaptive_compat as adaptive_compat
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base
+from fluctara.platform.auth import create_token
+from fluctara.server import _AUTH_SECRET, create_app
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    adaptive_compat._service = None
+    yield
+    adaptive_compat._service = None
+
+
+@pytest.fixture
+def client() -> TestClient:
+    c = TestClient(_app)
+    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
 
 
 def test_adaptive_profile_record_and_optimize_flow(client):

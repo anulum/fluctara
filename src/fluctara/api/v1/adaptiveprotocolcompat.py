@@ -12,20 +12,41 @@ protocol optimisation and custom generation, modality recommendation,
 session recording, and profile export/import — used by the CCW standalone
 client. The ``/api/v2/phase14`` URL prefix is retained as the client's
 published API epoch; the module name describes the routed capability.
+
+State is served through
+:class:`~fluctara.intelligence.adaptive_persistence.PersistedAdaptive`
+(persistence import deferred inside ``_persisted`` so importing this route
+does not pull in the DB layer — contract covered by
+``tests/unit/test_startup.py::test_adaptiveprotocolcompat_defers_db``), so a
+user's learned profile, session history, and optimiser observations survive a
+restart. Identity comes from the bearer token on every route, including
+import — a body/path user_id cannot target another account.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 from fluctara.intelligence.adaptive import OptimizationGoal
 from fluctara.intelligence.adaptive_compat import get_adaptive_service
 
+if TYPE_CHECKING:
+    from fluctara.intelligence.adaptive_persistence import PersistedAdaptive
+
 router = APIRouter(prefix="/api/v2/phase14", tags=["phase14"])
+
+
+def _persisted(db: Session = Depends(get_db)) -> PersistedAdaptive:
+    """Store-backed adaptive-compat lifecycle for this request (persistence
+    import deferred so importing this route does not pull in the DB layer)."""
+    from fluctara.intelligence.adaptive_persistence import PersistedAdaptive
+
+    return PersistedAdaptive(get_adaptive_service(), db)
 
 
 class OptimizeRequest(BaseModel):
@@ -64,26 +85,29 @@ def _goal(name: str) -> OptimizationGoal:
 def get_user_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
     del path_user_id
-    return get_adaptive_service().get_profile_payload(user_id)
+    return svc.get_profile_payload(user_id)
 
 
 @router.get("/adaptive/insights/{path_user_id}")
 def get_user_insights(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
     del path_user_id
-    return get_adaptive_service().get_user_insights(user_id)
+    return svc.get_user_insights(user_id)
 
 
 @router.post("/adaptive/optimize")
 def optimize_protocol(
     request: OptimizeRequest,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
-    return get_adaptive_service().optimize_protocol(
+    return svc.optimize_protocol(
         user_id=user_id,
         protocol_name=request.protocol_name,
         goal=_goal(request.goal),
@@ -94,8 +118,9 @@ def optimize_protocol(
 def generate_custom_protocol(
     request: GenerateProtocolRequest,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
-    return get_adaptive_service().generate_custom_protocol(
+    return svc.generate_custom_protocol(
         user_id=user_id,
         target_state=request.target_state,
         duration_minutes=request.duration_minutes,
@@ -109,10 +134,11 @@ def recommend_modalities(
     target_state: str = "alpha",
     max_modalities: int = 4,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
     del path_user_id
     return {
-        "recommendations": get_adaptive_service().recommend_modalities(
+        "recommendations": svc.recommend_modalities(
             user_id=user_id,
             target_state=target_state,
             max_modalities=max_modalities,
@@ -124,19 +150,28 @@ def recommend_modalities(
 def record_session(
     request: RecordSessionRequest,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
-    return get_adaptive_service().record_session(user_id=user_id, **request.model_dump())
+    return svc.record_session(user_id=user_id, **request.model_dump())
 
 
 @router.get("/adaptive/export/{path_user_id}")
 def export_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
 ) -> dict[str, Any]:
     del path_user_id
-    return get_adaptive_service().export_profile(user_id)
+    return svc.export_profile(user_id)
 
 
 @router.post("/adaptive/import")
-def import_profile(data: dict[str, Any]) -> dict[str, bool]:
-    return {"success": get_adaptive_service().import_profile(data)}
+def import_profile(
+    data: dict[str, Any],
+    user_id: str = Depends(get_current_user_id),
+    svc: PersistedAdaptive = Depends(_persisted),
+) -> dict[str, bool]:
+    # The import lands on the token identity; a payload user_id cannot select
+    # the target account (previously it did — an authenticated caller could
+    # overwrite any user's learned profile by naming them in the payload).
+    return {"success": svc.import_profile(data, owner=user_id)}
