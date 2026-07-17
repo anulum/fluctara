@@ -21,7 +21,7 @@ from statistics import pstdev
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CouplingMode(StrEnum):
@@ -730,16 +730,19 @@ theta_gamma_router = APIRouter(prefix="/api/v1/theta-gamma", tags=["theta_gamma"
 
 
 class ThetaGammaTargetRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     target: str
     iaf_hz: float = Field(gt=0)
 
 
 class ThetaGammaStateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     elapsed_seconds: float = Field(ge=0)
 
 
 class ThetaGammaAdjustRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     delta: float
 

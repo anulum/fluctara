@@ -55,7 +55,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -453,6 +453,7 @@ class AssessmentResponseRequest(BaseModel):
 
 
 class MoodEntryRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     mood_rating: int = Field(..., ge=1, le=10)
     energy_rating: int | None = Field(None, ge=1, le=10)
     anxiety_rating: int | None = Field(None, ge=1, le=10)

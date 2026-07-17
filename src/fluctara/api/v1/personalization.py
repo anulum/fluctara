@@ -93,6 +93,7 @@ class ProfileUpdate(BaseModel):
 
 
 class ValidateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float
     beat_hz: float
 

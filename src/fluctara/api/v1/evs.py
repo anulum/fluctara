@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/api/v1/evs", tags=["evs"])
 
@@ -39,10 +39,12 @@ class TargetRequest(BaseModel):
 
 
 class SampleRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     voltage: float
 
 
 class SamplesRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     voltages: list[float]
 
 

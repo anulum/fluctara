@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -34,6 +34,7 @@ def _lazy_manager() -> DeviceOrchestrator:
 
 
 class ConnectRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     device_type: str
     serial_port: str | None = None
     mac_address: str | None = None

@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
@@ -31,6 +31,7 @@ class ConsentRequest(BaseModel):
 
 
 class OutcomeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     protocol_id: str
     pre_score: float | None = None

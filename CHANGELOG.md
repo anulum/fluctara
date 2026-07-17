@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Non-finite request-model sweep closed (2026-07-18)
+- Final batch of the non-finite sweep: every remaining request model across the
+  API surface whose float fields were neither already bounded nor a
+  server-output `*Response` now carries `ConfigDict(allow_inf_nan=False)` — 52
+  models across 39 modules (theta-gamma, EVS, sleep-stage, research t-test,
+  temporal ingest, spatial scene, predictive metrics, ANS, EEG, gamification,
+  community, wellness, somatic, devices, presets and more). A static AST audit
+  confirms zero unbounded/single-bounded client float fields remain
+  unguarded across `api/v1`. `test_nonfinite_request_sweep` drives a
+  representative route per subsystem; the config is uniform and exercised at
+  import by each module's existing tests
+
 ### Fixed — Finite-only spatial/federated/control request models (2026-07-18)
 - The non-finite model sweep reaches the spatial-state, federated-learning and
   control surfaces: 14 request models across `webxrcompat` (pose/hand/eye/

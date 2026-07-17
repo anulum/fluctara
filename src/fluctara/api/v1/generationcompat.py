@@ -45,6 +45,7 @@ class QuickGenerateRequest(BaseModel):
 
 
 class PresetGenerateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     model_config = ConfigDict(extra="ignore")
 
     preset_name: str | None = None

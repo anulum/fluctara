@@ -37,7 +37,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -69,6 +69,7 @@ class SpatialAudioRequest(BaseModel):
 
 
 class AudioSourceRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     source_type: str = Field("ambient")
     frequency_hz: float = Field(220.0, gt=0.0)
     amplitude: float = Field(0.5, ge=0.0, le=1.0)

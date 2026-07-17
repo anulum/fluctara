@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/api/v1/somatic", tags=["somatic"])
 
@@ -45,6 +45,7 @@ class HapticPatternRequest(BaseModel):
 
 
 class NodeMappingRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     """Frequencies to route onto the somatic node layout.
 
     At least one frequency is required; an empty list would divide by zero in the

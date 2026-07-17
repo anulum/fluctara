@@ -68,7 +68,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
@@ -194,6 +194,7 @@ class SubmitUpdateRequest(BaseModel):
 
 
 class PrivateStatsRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     values: list[float] = Field(..., min_length=1)
     epsilon: float = Field(1.0, gt=0.0, le=100.0)
     mechanism: str = "gaussian"

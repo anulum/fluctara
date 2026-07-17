@@ -20,7 +20,7 @@ from dataclasses import asdict
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.sacredgeometry.visualizer import (
     MODE_COLORS,
@@ -66,6 +66,7 @@ class PetalActivationRequest(BaseModel):
 
 
 class GeometryCalculationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     pattern: str
     scale: float = Field(1.0, gt=0.0)
     time_offset: float = Field(0.0)

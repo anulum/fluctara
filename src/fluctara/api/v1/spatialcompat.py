@@ -34,7 +34,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -79,6 +79,7 @@ def _owned_scene(scene_id: str, owner: str) -> dict[str, Any]:
 
 
 class SpatialSceneRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     scene_type: str = Field("immersive")
     frequency: float = Field(10.0, gt=0.0)
     geometry: str = Field("flower_of_life")
@@ -87,10 +88,12 @@ class SpatialSceneRequest(BaseModel):
 
 
 class AnimationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     delta_time: float = Field(0.0, ge=0.0)
 
 
 class GeometryRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     geometry_type: str
     resolution: int = Field(64, ge=8, le=512)
     scale: float = Field(1.0, gt=0.0)

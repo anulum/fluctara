@@ -53,7 +53,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -505,6 +505,7 @@ class AccessibilityProfileRequest(BaseModel):
 
 
 class AccessibilityProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str | None = None
     features: dict[str, bool] | None = None
     contrast_mode: str | None = None

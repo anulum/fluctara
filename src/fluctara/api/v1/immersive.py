@@ -33,7 +33,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -66,6 +66,7 @@ class NoiseRequest(BaseModel):
 
 
 class SpatialRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     azimuth: float = 0.0
     elevation: float = 0.0
     distance: float = 1.0

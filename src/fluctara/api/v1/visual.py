@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from fluctara.visualization.entrainment import VisualEntrainmentController
@@ -32,6 +32,7 @@ def _lazy() -> VisualEntrainmentController:
 
 
 class ConfigureRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     frequency_hz: float = Field(10.0, gt=0)
     pattern: str = "sine_pulse"
     brightness: float = Field(0.7, ge=0.0, le=1.0)
@@ -40,6 +41,7 @@ class ConfigureRequest(BaseModel):
 
 
 class SyncRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     audio_beat_hz: float = Field(10.0, gt=0)
     band: str = "alpha"
 

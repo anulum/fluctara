@@ -20,7 +20,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.platform.stream_tokens import create_stream_token, verify_stream_token
 from fluctara.protocols.stream_cache import prune_cache, render_to_cache
@@ -30,6 +30,7 @@ router = APIRouter(prefix="/api/v1/stream", tags=["stream"])
 
 
 class StreamTokenRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     protocol_id: str
     duration_s: float | None = Field(default=None, gt=0)
     sample_rate: int = Field(44100, ge=8000, le=192000)

@@ -24,7 +24,7 @@ from threading import RLock
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -141,6 +141,7 @@ class CustomProtocolRequest(BaseModel):
 
 
 class BiofeedbackUpdate(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     source: str
     value: float
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.adaptive_session_compat import (
@@ -25,6 +25,7 @@ router = APIRouter(prefix="/api/v2/adaptive", tags=["adaptive"])
 
 
 class CreateSessionRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     target_frequency: float = Field(gt=0)
     target_band: str

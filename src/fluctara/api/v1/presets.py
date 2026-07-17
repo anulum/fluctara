@@ -13,7 +13,7 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.db.deps import Session, get_db
 from fluctara.platform.orm_identity import ensure_orm_user
@@ -35,6 +35,7 @@ def _user_id(request: Request) -> str:
 
 
 class CreatePresetRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str
     beat_frequency: float = Field(gt=0)
     carrier_frequency: float = Field(gt=0)

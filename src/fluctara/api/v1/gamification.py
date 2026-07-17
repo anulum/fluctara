@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
@@ -80,10 +80,12 @@ class JoinChallengeRequest(BaseModel):
 
 
 class ChallengeProgressRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     value: float
 
 
 class LeaderboardUpdateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     score_type: str = "total_xp"
     value: float
 

@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class StateAssessment(BaseModel):
@@ -22,6 +22,7 @@ class StateAssessment(BaseModel):
 
 
 class BiometricData(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     hrv_rmssd: float | None = None
     hrv_sdnn: float | None = None
     heart_rate: float | None = None

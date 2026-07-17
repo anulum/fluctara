@@ -23,7 +23,7 @@ import contextlib
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -44,12 +44,14 @@ def _suite(db: Session = Depends(get_db)) -> WellnessAI:
 
 
 class RecordDataRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     metric: str
     value: float
     source: str = "manual"
 
 
 class BatchDataPoint(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     metric: str
     value: float
     source: str = "manual"

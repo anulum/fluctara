@@ -13,7 +13,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TimeRange(StrEnum):
@@ -77,6 +77,7 @@ class RecordSessionRequest(BaseModel):
 
 
 class CreateGoalRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     user_id: str
     goal_type: str
     target_value: float = Field(..., ge=0.0)
@@ -85,6 +86,7 @@ class CreateGoalRequest(BaseModel):
 
 
 class UpdateGoalProgressRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     current_value: float = Field(..., ge=0.0)
 
 

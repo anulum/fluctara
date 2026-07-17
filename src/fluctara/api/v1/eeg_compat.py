@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.biometrics.processing import BiometricsAnalyzer
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory
@@ -314,6 +314,7 @@ class EEGConnectRequest(BaseModel):
 
 
 class EEGSessionStartRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     target_frequency: float | None = Field(default=None, description="Target frequency in Hz")
     metadata: dict[str, Any] | None = Field(default=None, description="Optional session metadata")
 

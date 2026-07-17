@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -26,6 +26,7 @@ def _engine(db: Session = Depends(get_db)) -> ORMSleepStore:
 
 
 class StageUpdateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     stage: str = "n2"
     duration_min: float = 0.0
 
