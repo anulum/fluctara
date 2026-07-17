@@ -88,9 +88,13 @@ class AdaptiveCompatStore(PersistentEngineMixin):
         }
 
     @staticmethod
-    def _decode_profile(data: dict[str, Any]) -> UserProfile:
+    def _decode_profile(data: dict[str, Any], owner: str) -> UserProfile:
+        # Re-stamp the query owner rather than trusting the stored blob's
+        # user_id: the write path always stamps owner, so they can only
+        # diverge if a row is tampered with out-of-band — fail towards the
+        # authenticated owner (defence-in-depth, second-eye suggestion).
         return UserProfile(
-            user_id=str(data["user_id"]),
+            user_id=owner,
             created_at=datetime.fromisoformat(str(data["created_at"])),
             updated_at=datetime.fromisoformat(str(data["updated_at"])),
             response_pattern=ResponsePattern(data["response_pattern"]),
@@ -174,7 +178,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
         data = self._load_owned("profile", user_id, user_id)
         if data is None:
             return None
-        return self._decode_profile(data)
+        return self._decode_profile(data, user_id)
 
     def append_record(
         self, record: AdaptiveSessionRecord, optimizer_params: dict[str, float]

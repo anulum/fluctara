@@ -20,6 +20,7 @@ persistence would have made that overwrite durable).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -378,6 +379,34 @@ class TestBoundaries:
         entries = AdaptiveCompatStore(file_session()).records_of("conc")
         assert len(entries) == 32
         assert {entry[0].session_id for entry in entries} == {f"s{i}" for i in range(32)}
+
+    def test_loaded_profile_user_id_is_restamped_from_owner(self) -> None:
+        # Defence-in-depth (second-eye suggestion): the decode path re-stamps
+        # the query owner instead of trusting the stored blob, so an
+        # out-of-band tampered user_id inside the JSON cannot leak through.
+        profile = UserProfile(
+            user_id="restamp_a",
+            created_at=datetime(2026, 7, 1, tzinfo=UTC),
+            updated_at=datetime(2026, 7, 1, tzinfo=UTC),
+        )
+        with _TestSession() as db:
+            AdaptiveCompatStore(db=db).save_profile(profile)
+        with _TestSession() as db:
+            row = (
+                db.query(GenericStore)
+                .filter(GenericStore.engine == "intelligence_adaptive")
+                .filter(GenericStore.entity_type == "profile")
+                .filter(GenericStore.entity_id == "restamp_a")
+                .one()
+            )
+            blob = json.loads(row.data_json)
+            blob["user_id"] = "mallory"
+            row.data_json = json.dumps(blob)
+            db.commit()
+        with _TestSession() as db:
+            loaded = AdaptiveCompatStore(db=db).load_profile("restamp_a")
+        assert loaded is not None
+        assert loaded.user_id == "restamp_a"
 
 
 class TestPureHooks:
