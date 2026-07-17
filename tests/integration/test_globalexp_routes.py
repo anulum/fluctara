@@ -60,8 +60,14 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(autouse=True)
-def reset_engine() -> Iterator[None]:
-    """Each test starts from an empty global-expansion store (isolated StaticPool database)."""
+def reset_engine(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Each test starts from an empty global-expansion store (isolated StaticPool database).
+
+    ``gx-user`` (the default caller) holds the operator role so the
+    operational-record routes (residency/partners/documents/deployments) are
+    reachable; the static region/framework catalogues need no operator role.
+    """
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "gx-user")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield

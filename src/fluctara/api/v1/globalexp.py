@@ -12,6 +12,17 @@ Regions, compliance, residency, partners, docs, deployments. Operational records
 ORM ``GenericStore`` behind a request-scoped :class:`GlobalExpansionSuite`, so a
 process restart no longer discards them; the region and compliance-framework
 catalogues are static metadata.
+
+**Authorisation (lead first):**
+- The region and compliance-framework catalogues are static reference metadata
+  (which frameworks apply where) and stay readable by any authenticated
+  caller.
+- The operational records — residency policies, regional partners, regulatory
+  documents and deployment records — are tenant-global OPERATOR configuration
+  shared across all callers (``GenericStore.user_id`` is ``None``), not
+  per-user resources. Reading or mutating them is an operator action, so each
+  carries a ``require_operator`` dependency: an authenticated non-operator
+  caller is refused with ``403`` (anonymous is ``401`` at the middleware).
 """
 
 from __future__ import annotations
@@ -23,6 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from fluctara.api.v1.deps import require_operator
 from fluctara.db.deps import get_db
 from fluctara.globalexp.suite import GlobalExpansionSuite
 
@@ -99,7 +111,9 @@ def get_framework(framework: str, suite: GlobalExpansionSuite = Depends(_suite))
 
 @router.post("/residency")
 def create_residency_policy(
-    req: ResidencyPolicyBody, suite: GlobalExpansionSuite = Depends(_suite)
+    req: ResidencyPolicyBody,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
 ) -> Any:
     p = suite.create_residency_policy(
         req.region,
@@ -113,13 +127,19 @@ def create_residency_policy(
 
 @router.get("/residency")
 def list_residency_policies(
-    region: str | None = None, suite: GlobalExpansionSuite = Depends(_suite)
+    region: str | None = None,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
 ) -> Any:
     return {"policies": suite.list_residency_policies(region)}
 
 
 @router.get("/residency/{policy_id}")
-def get_residency_policy(policy_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def get_residency_policy(
+    policy_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     p = suite.get_residency_policy(policy_id)
     if not p:
         raise HTTPException(404, "Policy not found")
@@ -127,7 +147,11 @@ def get_residency_policy(policy_id: str, suite: GlobalExpansionSuite = Depends(_
 
 
 @router.post("/partners")
-def add_partner(req: PartnerBody, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def add_partner(
+    req: PartnerBody,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     p = suite.add_partner(
         req.region,
         req.name,
@@ -139,12 +163,20 @@ def add_partner(req: PartnerBody, suite: GlobalExpansionSuite = Depends(_suite))
 
 
 @router.get("/partners")
-def list_partners(region: str | None = None, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def list_partners(
+    region: str | None = None,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     return {"partners": suite.list_partners(region)}
 
 
 @router.get("/partners/{partner_id}")
-def get_partner(partner_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def get_partner(
+    partner_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     p = suite.get_partner(partner_id)
     if not p:
         raise HTTPException(404, "Partner not found")
@@ -152,7 +184,11 @@ def get_partner(partner_id: str, suite: GlobalExpansionSuite = Depends(_suite)) 
 
 
 @router.post("/partners/{partner_id}/certify")
-def certify_partner(partner_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def certify_partner(
+    partner_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     p = suite.certify_partner(partner_id)
     if not p:
         raise HTTPException(404, "Partner not found")
@@ -160,7 +196,11 @@ def certify_partner(partner_id: str, suite: GlobalExpansionSuite = Depends(_suit
 
 
 @router.post("/documents")
-def create_document(req: DocumentBody, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def create_document(
+    req: DocumentBody,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     d = suite.create_document(
         req.region, req.doc_type, req.title, req.version, req.content_hash, req.effective_date
     )
@@ -172,12 +212,17 @@ def list_documents(
     region: str | None = None,
     doc_type: str | None = None,
     suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
 ) -> Any:
     return {"documents": suite.list_documents(region, doc_type)}
 
 
 @router.get("/documents/{doc_id}")
-def get_document(doc_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def get_document(
+    doc_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     d = suite.get_document(doc_id)
     if not d:
         raise HTTPException(404, "Document not found")
@@ -185,20 +230,30 @@ def get_document(doc_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> 
 
 
 @router.post("/deployments")
-def create_deployment(req: DeploymentBody, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def create_deployment(
+    req: DeploymentBody,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     d = suite.create_deployment(req.region, req.version, req.environment, req.endpoint)
     return asdict(d)
 
 
 @router.get("/deployments")
 def list_deployments(
-    region: str | None = None, suite: GlobalExpansionSuite = Depends(_suite)
+    region: str | None = None,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
 ) -> Any:
     return {"deployments": suite.list_deployments(region)}
 
 
 @router.get("/deployments/{deployment_id}")
-def get_deployment(deployment_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def get_deployment(
+    deployment_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     d = suite.get_deployment(deployment_id)
     if not d:
         raise HTTPException(404, "Deployment not found")
@@ -206,7 +261,11 @@ def get_deployment(deployment_id: str, suite: GlobalExpansionSuite = Depends(_su
 
 
 @router.post("/deployments/{deployment_id}/activate")
-def activate_deployment(deployment_id: str, suite: GlobalExpansionSuite = Depends(_suite)) -> Any:
+def activate_deployment(
+    deployment_id: str,
+    suite: GlobalExpansionSuite = Depends(_suite),
+    _operator: str = Depends(require_operator),
+) -> Any:
     d = suite.activate_deployment(deployment_id)
     if not d:
         raise HTTPException(404, "Deployment not found")

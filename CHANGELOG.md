@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Operator role gate on globalexp operational records (2026-07-17)
+- Extends the operator-role authorisation (introduced for monitoring and
+  `/api/v3/global/*`) to the second global-expansion surface,
+  `/api/v1/globalexp/*`: the residency policies, regional partners, regulatory
+  documents and deployment records are tenant-global operator configuration
+  shared across all callers (`GenericStore.user_id` is `None`), yet any
+  authenticated caller could previously read and mutate them (write shared
+  residency/partner/document/deployment state, certify partners, activate
+  deployments)
+- All 14 operational-record routes now carry `require_operator` (403 for an
+  authenticated non-operator, 401 anonymous); the static region and
+  compliance-framework catalogues stay open reference metadata. New
+  `test_globalexp_authz` pins the 403/401 gate on every operational route and
+  the catalogues staying open; `globalexp.py` is at 100% line+branch
+
 ### Security — Operator role gate on operator-shaped compat routes (2026-07-17)
 - New function-level authorisation layer (`fluctara.platform.roles` +
   `deps.require_operator`) closes a broken-function-level-authorisation

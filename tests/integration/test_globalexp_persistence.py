@@ -60,7 +60,11 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Both callers used here (``gx-admin`` writer, ``gx-other`` reader) hold the
+    # operator role — the operational-record routes are operator-gated, and the
+    # cross-caller sharing they assert still holds among operators.
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "gx-admin,gx-other")
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
