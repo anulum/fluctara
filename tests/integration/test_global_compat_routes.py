@@ -17,6 +17,13 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _operator_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ``test_user`` (the client's identity) holds the operator role required
+    # for this tenant-global operator-config surface.
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "test_user")
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())

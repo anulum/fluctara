@@ -23,3 +23,21 @@ def get_current_user_id(request: Request) -> str:
     if uid is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return uid
+
+
+def require_operator(request: Request) -> str:
+    """Require the authenticated caller to hold the operator role.
+
+    Function-level authorisation (BFLA control) for operator-shaped routes —
+    monitoring telemetry and tenant-global operator configuration — that
+    expose or mutate deployment-operator state rather than per-user resources.
+    Authentication alone is insufficient: the caller must be on the operator
+    allowlist (``FLUCTARA_OPERATOR_USERS``), which the AuthMiddleware resolves
+    into ``request.state.is_operator``. Returns the operator's user_id, or
+    raises ``401`` when unauthenticated and ``403`` when authenticated but not
+    an operator.
+    """
+    uid = get_current_user_id(request)
+    if not getattr(request.state, "is_operator", False):
+        raise HTTPException(status_code=403, detail="Operator role required")
+    return uid

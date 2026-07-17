@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from fluctara.platform.auth import ACCESS_COOKIE, CSRF_COOKIE, verify_token
+from fluctara.platform.roles import is_operator
 
 # State-changing methods need CSRF protection when authenticated via cookie.
 _MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -94,4 +95,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         request.state.user_id = uid
         request.state.auth_via = via
         request.state.tier = "enterprise" if uid in _ENTERPRISE_IDS else "free"
+        # Operator role for function-level authorisation on operator-shaped
+        # routes (monitoring telemetry, tenant-global operator config). Read
+        # by the require_operator dependency.
+        request.state.is_operator = is_operator(uid)
         return await call_next(request)

@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security — Operator role gate on operator-shaped compat routes (2026-07-17)
+- New function-level authorisation layer (`fluctara.platform.roles` +
+  `deps.require_operator`) closes a broken-function-level-authorisation
+  (BFLA) gap: monitoring telemetry and tenant-global expansion configuration
+  are operator-shaped surfaces, but any authenticated caller could read
+  platform metrics/logs or read and rewrite shared operator configuration
+  (regions, compliance evidence, residency policies, regional partners,
+  regulatory documents, deployment records)
+- Operators are configured through `FLUCTARA_OPERATOR_USERS` (comma-separated
+  allowlist, mirroring `FLUCTARA_ENTERPRISE_USERS`); the AuthMiddleware
+  resolves it into `request.state.is_operator`, and `require_operator` refuses
+  a non-operator with `403` (unauthenticated stays `401`, fail-closed when
+  unset)
+- Applied to `/api/v2/monitoring/{metrics,logs}` (health stays an open
+  liveness probe) and the whole `/api/v3/global/*` router; new negative tests
+  assert `403` for an authenticated non-operator on every route, positive
+  paths exercise an operator token, and `roles`/`require_operator` are at 100%
+  line+branch. `partnerscompat`/`federatedcompat` were already owner-scoped
+  (no change); `globalexp` (`/api/v1/globalexp/*`) is a separate adjacent
+  instance tracked as a follow-up
+
 ### Fixed — Finite-only control-path and persistence models (2026-07-17)
 - The non-finite sweep extended to the models that drive device frequencies,
   closed loops, DSP synthesis and persisted session records — 17 models

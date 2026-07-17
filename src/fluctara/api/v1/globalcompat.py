@@ -12,16 +12,16 @@ Mirrors the contract surface of CCW Standalone `add_phase54_endpoints.py`
 partners, regulatory documents, and per-region deployment records.
 
 **Authorisation (lead first):**
-- Authentication is enforced by the global ``AuthMiddleware`` — this
-  prefix is not in ``EXEMPT_PREFIXES``, so an anonymous request is 401
-  before it ever reaches a handler (empirically verified). The
-  per-handler ``Depends(get_current_user_id)`` on every route is
-  therefore defence-in-depth, not the sole protection: it makes the
-  auth requirement explicit in the OpenAPI schema (which is served
-  publicly on GitHub Pages) and keeps this surface consistent with the
-  rest of the platform's per-handler gating. Records are tenant-global
-  operator configuration, NOT per-user resources, so the requirement
-  is identity, not ownership.
+- Records here are tenant-global OPERATOR configuration — regions,
+  compliance requirements and evidence, residency policies, regional
+  partners, regulatory documents and deployment records — shared across
+  all callers, NOT per-user resources. Reading or mutating them is an
+  operator action, so the whole router is gated by ``require_operator``:
+  an anonymous request is ``401`` (this prefix is not in
+  ``EXEMPT_PREFIXES``) and an authenticated non-operator caller is
+  ``403``. The per-handler ``Depends(get_current_user_id)`` on each route
+  remains for the operator's user_id and to keep the auth requirement
+  explicit in the public OpenAPI schema.
 
 **Caveats (lead first):**
 - Closed-form stub only — there is NO real region orchestration, NO
@@ -44,9 +44,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.deps import get_current_user_id, require_operator
 
-router = APIRouter(prefix="/api/v3/global", tags=["global-expansion"])
+router = APIRouter(
+    prefix="/api/v3/global",
+    tags=["global-expansion"],
+    dependencies=[Depends(require_operator)],
+)
 
 
 # -----------------------------------------------------------------------------

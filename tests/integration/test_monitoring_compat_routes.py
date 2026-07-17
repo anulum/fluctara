@@ -17,10 +17,24 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@pytest.fixture(autouse=True)
+def _operator_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ``test_user`` (the operator client's identity) holds the operator role;
+    # the middleware reads this allowlist fresh per request.
+    monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", "test_user")
+
+
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
+    return c
+
+
+@pytest.fixture(scope="module")
+def non_operator() -> TestClient:
+    c = TestClient(create_app())
+    c.headers["Authorization"] = f"Bearer {create_token('civilian', _AUTH_SECRET)}"
     return c
 
 
@@ -42,6 +56,26 @@ class TestHealth:
         assert body["version"] == "1.0.0"
         assert isinstance(body["uptime_seconds"], (int, float))
         assert body["uptime_seconds"] >= 0
+
+    def test_health_open_to_non_operator(self, non_operator: TestClient) -> None:
+        # Liveness probe stays available to any authenticated caller.
+        assert non_operator.get("/api/v2/monitoring/health").status_code == 200
+
+
+class TestOperatorGate:
+    def test_metrics_requires_operator(self, non_operator: TestClient) -> None:
+        r = non_operator.get("/api/v2/monitoring/metrics")
+        assert r.status_code == 403
+        assert r.json()["detail"] == "Operator role required"
+
+    def test_logs_requires_operator(self, non_operator: TestClient) -> None:
+        r = non_operator.get("/api/v2/monitoring/logs")
+        assert r.status_code == 403
+        assert r.json()["detail"] == "Operator role required"
+
+    def test_metrics_unauthenticated_is_401(self) -> None:
+        anon = TestClient(create_app())
+        assert anon.get("/api/v2/monitoring/metrics").status_code == 401
 
 
 class TestMetrics:

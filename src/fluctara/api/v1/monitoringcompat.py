@@ -11,15 +11,21 @@ Mirrors the contract surface of CCW Standalone
 `production_security.py monitoring_router` — health, metrics, and
 request log endpoints used by ops/dashboards.
 
+**Authorisation (lead first):**
+- ``/metrics`` and ``/logs`` are operator telemetry — they expose
+  deployment-wide counters and request logs, not per-user state — so
+  they require the operator role (``require_operator``), matching the
+  standalone's ``require_roles(UserRole.ADMIN)`` gate. An authenticated
+  non-operator caller is refused with ``403``.
+- ``/health`` is an unauthenticated-shaped liveness probe kept open to
+  any authenticated caller (it exposes only status/uptime/version).
+
 **Caveats (lead first):**
 - Closed-form stubs only — there is NO real metric collection, NO
-  real request log capture, NO admin role enforcement. Health and
-  metrics return deterministic in-memory counters.
-- The standalone enforces `require_roles(UserRole.ADMIN)` for /metrics
-  and /logs; this compat shim does NOT — it returns the same shape
-  to any authenticated caller. Production deployments must wrap this
-  router with their own admin RBAC middleware.
-- Tests verify SHAPE only (key set, types, status codes, pagination).
+  real request log capture. Health and metrics return deterministic
+  in-memory counters.
+- Tests verify SHAPE only (key set, types, status codes, pagination)
+  plus the operator-role gate.
 """
 
 from __future__ import annotations
@@ -28,7 +34,9 @@ from datetime import UTC, datetime
 from threading import RLock
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from fluctara.api.v1.deps import require_operator
 
 router = APIRouter(prefix="/api/v2/monitoring", tags=["monitoring"])
 
@@ -58,7 +66,7 @@ def health_check() -> dict[str, Any]:
 
 
 @router.get("/metrics")
-def get_metrics() -> dict[str, Any]:
+def get_metrics(_operator: str = Depends(require_operator)) -> dict[str, Any]:
     with _LOCK:
         total_requests = _counters["request_count"]
         total_errors = _counters["error_count"]
@@ -82,6 +90,7 @@ def get_request_logs(
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     status_code: int | None = Query(None),
+    _operator: str = Depends(require_operator),
 ) -> dict[str, Any]:
     with _LOCK:
         logs = list(_request_logs)
