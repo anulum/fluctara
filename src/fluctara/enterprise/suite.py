@@ -222,6 +222,8 @@ class EnterpriseSuite:
         supported = {"fhir", "hl7", "ccda"}
         if fmt not in supported:
             raise ValueError(f"Format must be one of {supported}")
+        # Honestly-labelled synthetic bundle: no real PHI store exists yet, so
+        # the payload says so and carries no fabricated download endpoint.
         return {
             "patient_id": patient_id,
             "format": fmt,
@@ -229,7 +231,9 @@ class EnterpriseSuite:
             "bundle_id": uuid.uuid4().hex[:16],
             "resource_count": 42,
             "exported_at": datetime.now(UTC).isoformat(),
-            "download_url": f"https://api.fluctara.io/exports/{uuid.uuid4().hex[:16]}.{fmt}",
+            "data_source": "synthetic",
+            "download_url": None,
+            "note": "Synthetic export bundle - no real patient data store is connected.",
         }
 
     def get_hipaa_checklist(self) -> dict[str, Any]:

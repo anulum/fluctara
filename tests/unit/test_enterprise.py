@@ -123,6 +123,8 @@ def test_export_patient_data():
     assert result["patient_id"] == "p1"
     assert result["format"] == "fhir"
     assert result["resource_count"] == 42
+    assert result["data_source"] == "synthetic"
+    assert result["download_url"] is None
 
 
 def test_export_invalid_format():

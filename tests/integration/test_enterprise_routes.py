@@ -141,8 +141,8 @@ class TestEhrCatalogueAndExport:
         assert systems["allscripts"]["fhir_version"] == "STU3"
 
     def test_export_bundle_shape_and_format_guard(self, app: FastAPI) -> None:
-        # NOTE: the export returns synthetic bundle metadata (resource_count 42,
-        # a fabricated download_url) — the mock-PHI-export capstone; pinned as-is.
+        # NOTE: the export returns an honestly-labelled synthetic bundle
+        # (data_source="synthetic", no download endpoint) — no real PHI store.
         admin = _as(app)
         r = admin.post(
             "/api/v1/enterprise/ehr/export",
@@ -153,6 +153,9 @@ class TestEhrCatalogueAndExport:
         assert body["patient_id"] == "p1"
         assert body["format"] == "fhir"
         assert body["resource_count"] == 42
+        assert body["data_source"] == "synthetic"
+        assert body["download_url"] is None
+        assert "Synthetic" in body["note"]
         assert body["date_range"] == {"start": "2026-01-01", "end": "2026-02-01"}
         assert len(body["bundle_id"]) == 16
         bad = admin.post(
