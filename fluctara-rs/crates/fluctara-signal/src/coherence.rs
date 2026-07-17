@@ -125,47 +125,19 @@ impl CoherenceAnalyzer {
         pearson_correlation(&pa, &pb).abs()
     }
 
-    /// IIT Phi approximation: channel correlation + complexity.
-    /// From biometric_processor.py: calculate_phi_approximation.
+    /// Empirical integrated information Φ_E of the channel set, in `[0, 1)`.
+    ///
+    /// Barrett & Seth (2011) integrated information for stationary Gaussian
+    /// time series: the lag-1 predictive information lost at the
+    /// minimum-information bipartition, mapped through `1 − exp(−Φ)`. This
+    /// replaced the former `correlation × log-variance` heuristic, which
+    /// scored two correlated-but-uncoupled signals as "integrated"; the real
+    /// measure separates prediction from integration (two independent AR
+    /// processes score ≈ 0, a shared latent driver scores positive). See
+    /// [`crate::integrated_information`] for the definition and honesty
+    /// boundary (linear-Gaussian model, not the intractable exact IIT Φ).
     pub fn phi_approximation(channels: &[Vec<f64>]) -> f64 {
-        let n_ch = channels.len();
-        if n_ch < 2 {
-            return 0.0;
-        }
-
-        // Mean pairwise correlation
-        let mut total_corr = 0.0;
-        let mut count = 0;
-        for i in 0..n_ch {
-            for j in (i + 1)..n_ch {
-                total_corr += pearson_correlation(&channels[i], &channels[j]).abs();
-                count += 1;
-            }
-        }
-        let mean_corr = if count > 0 {
-            total_corr / count as f64
-        } else {
-            0.0
-        };
-
-        // Complexity: mean log-variance across channels
-        let mean_complexity: f64 = channels
-            .iter()
-            .filter_map(|ch| {
-                let n = ch.len();
-                if n < 2 {
-                    return None;
-                }
-                let mean = ch.iter().sum::<f64>() / n as f64;
-                let var = ch.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / (n - 1) as f64;
-                Some((var.max(1e-15)).ln())
-            })
-            .sum::<f64>()
-            / n_ch as f64;
-
-        // Phi ~ correlation * complexity (normalized to 0-1 range)
-        let complexity_norm = (mean_complexity / 10.0 + 0.5).clamp(0.0, 1.0);
-        (mean_corr * complexity_norm).clamp(0.0, 1.0)
+        crate::integrated_information::integrated_information(channels)
     }
 }
 
@@ -292,15 +264,31 @@ mod tests {
     }
 
     #[test]
-    fn test_phi_two_channels() {
-        let ch1: Vec<f64> = (0..128)
-            .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0).sin())
-            .collect();
-        let ch2: Vec<f64> = (0..128)
-            .map(|i| (2.0 * PI * 10.0 * i as f64 / 128.0 + 0.1).sin())
-            .collect();
+    fn test_phi_delegates_to_integrated_information() {
+        // The method now delegates to the Barrett–Seth Φ_E estimator; a
+        // synergistic "swap" pair (each present driven only by the other's
+        // past, independent innovations) is genuinely integrated, so the mapped
+        // score is strictly inside (0, 1). Full analytic coverage lives in the
+        // integrated_information module tests.
+        let mut seed: u64 = 2024;
+        let mut noise = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let u1 = (((seed >> 11) as f64) / ((1u64 << 53) as f64)).max(1e-12);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let u2 = ((seed >> 11) as f64) / ((1u64 << 53) as f64);
+            (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+        };
+        let (mut ch1, mut ch2) = (vec![0.0f64; 3000], vec![0.0f64; 3000]);
+        for t in 1..ch1.len() {
+            ch1[t] = 0.6 * ch2[t - 1] + noise();
+            ch2[t] = 0.6 * ch1[t - 1] + noise();
+        }
         let phi = CoherenceAnalyzer::phi_approximation(&[ch1, ch2]);
-        assert!(phi > 0.0 && phi <= 1.0);
+        assert!(phi > 0.0 && phi < 1.0, "Φ should be in (0,1), got {phi}");
     }
 
     // --- Wave 2: Phase-locking value tests ---

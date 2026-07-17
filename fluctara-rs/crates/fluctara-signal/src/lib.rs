@@ -15,6 +15,7 @@ pub mod eeg;
 pub mod fft;
 pub mod filters;
 pub mod hrv;
+pub mod integrated_information;
 pub mod voice_analysis;
 
 pub use coherence::{CoherenceAnalyzer, heart_brain_coherence, phase_locking_value};
@@ -24,3 +25,4 @@ pub use eeg::{
 pub use fft::{FFTProcessor, welch_psd};
 pub use filters::{BiquadFilter, FilterType};
 pub use hrv::{HRVAnalyzer, HRVMetrics, HRVState};
+pub use integrated_information::{integrated_information, integrated_information_nats};
