@@ -69,6 +69,8 @@ impl UPDEState {
 /// Minimal xorshift64 RNG for noise generation (no external dep).
 pub struct SimpleRng {
     state: u64,
+    /// Second Box–Muller variate, cached between calls (see [`Self::next_normal`]).
+    spare_normal: Option<f64>,
 }
 
 impl SimpleRng {
@@ -79,6 +81,7 @@ impl SimpleRng {
             } else {
                 seed
             },
+            spare_normal: None,
         }
     }
 
@@ -96,11 +99,26 @@ impl SimpleRng {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// Approximate standard normal via Box-Muller.
+    /// Standard normal via Box–Muller, using **both** variates per pair.
+    ///
+    /// One Box–Muller pair produces two independent N(0,1) samples,
+    /// `r·cos θ` and `r·sin θ`. The previous implementation returned only the
+    /// cosine variate and discarded the sine, so every sample cost two uniform
+    /// draws and a transcendental. Here the sine variate is cached and returned
+    /// on the next call: amortised one uniform draw per normal and one
+    /// `sin_cos` (both parts at once) per pair. The stream is still a valid
+    /// i.i.d. standard-normal sequence — only its realisation for a given seed
+    /// differs from the old one-variate-per-call version.
     pub fn next_normal(&mut self) -> f64 {
+        if let Some(z) = self.spare_normal.take() {
+            return z;
+        }
         let u1 = self.next_f64().max(1e-300);
         let u2 = self.next_f64();
-        (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+        let r = (-2.0 * u1.ln()).sqrt();
+        let (sin, cos) = (std::f64::consts::TAU * u2).sin_cos();
+        self.spare_normal = Some(r * sin);
+        r * cos
     }
 }
 
@@ -273,6 +291,52 @@ impl UPDEStepper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_rng_normal_is_standard_gaussian() {
+        // Both Box–Muller variates must be proper i.i.d. N(0,1): sample mean ≈ 0
+        // and sample variance ≈ 1 over a large draw (the cached sine variate is
+        // exercised on every second call).
+        let mut rng = SimpleRng::new(12345);
+        let n = 100_000;
+        let samples: Vec<f64> = (0..n).map(|_| rng.next_normal()).collect();
+        let mean = samples.iter().sum::<f64>() / n as f64;
+        let var = samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n as f64;
+        assert!(mean.abs() < 0.02, "sample mean should be ~0, got {mean}");
+        assert!(
+            (var - 1.0).abs() < 0.03,
+            "sample variance should be ~1, got {var}"
+        );
+    }
+
+    #[test]
+    fn test_rng_normal_uses_the_cached_variate() {
+        // Every second normal comes from the cache and draws no new uniforms, so
+        // two normals advance the underlying u64 stream by exactly one pair
+        // (two next_u64 calls). Compare the state after two normals against a
+        // twin that consumed one uniform pair directly.
+        let mut a = SimpleRng::new(999);
+        a.next_normal();
+        a.next_normal(); // second one is cached — no new draws
+        let mut b = SimpleRng::new(999);
+        b.next_f64();
+        b.next_f64(); // one Box–Muller pair's worth of uniforms
+        assert_eq!(
+            a.next_u64(),
+            b.next_u64(),
+            "two normals must consume one uniform pair"
+        );
+    }
+
+    #[test]
+    fn test_rng_normal_reproducible_for_a_seed() {
+        let seq = |seed| {
+            let mut rng = SimpleRng::new(seed);
+            (0..8).map(|_| rng.next_normal()).collect::<Vec<_>>()
+        };
+        assert_eq!(seq(7), seq(7));
+        assert_ne!(seq(7), seq(8));
+    }
 
     #[test]
     fn test_upde_state_order_param() {
