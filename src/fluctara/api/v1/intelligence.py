@@ -23,7 +23,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -141,6 +141,7 @@ class OptimizeRequest(BaseModel):
 
 
 class OutcomeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     goal: str = "maximize_entrainment"
     params: dict[str, Any]
     reward: float = Field(ge=0)
@@ -148,6 +149,7 @@ class OutcomeRequest(BaseModel):
 
 
 class AdaptRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     biometric_state: list[float]
 
 
@@ -233,6 +235,7 @@ def effectiveness(req: EffectivenessRequest) -> Any:
 
 
 class MonitorSampleRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     heart_rate: float = 0.0
     hrv_sdnn: float = 0.0

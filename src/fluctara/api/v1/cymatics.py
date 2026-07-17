@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from fluctara.cymatics.generator import CymaticsGenerator
@@ -32,6 +32,7 @@ def _lazy() -> CymaticsGenerator:
 
 
 class ChladniRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     m: int = Field(3, ge=1, le=20)
     n: int = Field(5, ge=1, le=20)
     frequency: float = 440.0
@@ -39,6 +40,7 @@ class ChladniRequest(BaseModel):
 
 
 class LissajousRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     freq_x: float = 3.0
     freq_y: float = 4.0
     phase: float = 0.0
@@ -46,12 +48,14 @@ class LissajousRequest(BaseModel):
 
 
 class OscilloscopeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     frequencies: list[float]
     amplitudes: list[float] | None = None
     duration_ms: float = 50.0
 
 
 class SpectrumRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     frequencies: list[float] | None = None
     sample_rate: int = 44100
 

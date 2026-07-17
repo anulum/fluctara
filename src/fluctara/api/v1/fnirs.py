@@ -35,7 +35,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -74,6 +74,7 @@ class StartSessionRequest(BaseModel):
 
 
 class HemodynamicsRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     raw_intensities: list[float]
     baseline_intensities: list[float]
     wavelengths: list[int] | None = None
@@ -81,17 +82,20 @@ class HemodynamicsRequest(BaseModel):
 
 
 class SignalQualityRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     raw_data: list[float]
     sampling_rate: float = 10.0
 
 
 class ActivationRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     baseline: float
     current: float
     threshold_sd: float = Field(2.0, ge=0.1, le=5.0)
 
 
 class LateralityRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     left: float
     right: float
 

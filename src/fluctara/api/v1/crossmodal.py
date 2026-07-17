@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from fluctara.protocols.cross_modal import CrossModalSynchronizer
@@ -32,6 +32,7 @@ def _lazy() -> CrossModalSynchronizer:
 
 
 class RegisterModalityRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     modality: str
     frequency: float = Field(10.0, gt=0)
     phase_offset: float = 0.0
@@ -39,11 +40,13 @@ class RegisterModalityRequest(BaseModel):
 
 
 class SetMasterRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     frequency: float = Field(gt=0)
     mode: str = "phase_locked"
 
 
 class UpdatePhaseRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     modality: str
     phase: float
 

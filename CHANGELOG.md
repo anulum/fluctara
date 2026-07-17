@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Finite-only signal/compute request models (2026-07-17)
+- The non-finite model sweep continues into the signal/compute request surface,
+  where client floats flow into real DSP / PLL control / spectral maths: 17
+  request models across `fnirs`, `crossmodal`, `cymatics`, `voiceai` and
+  `intelligence` now carry `ConfigDict(allow_inf_nan=False)`, so a NaN fNIRS
+  intensity, an infinite cross-modal frequency (`gt=0` alone admitted `+inf`), a
+  non-finite Chladni/Lissajous/spectrum frequency, a NaN audio sample or a
+  non-finite biometric monitor value — scalar or `list[float]` element — is a
+  `422` before it reaches the computation. New
+  `test_nonfinite_compute_requests` pins the gate across all five modules
+
 ### Fixed — Finite-only protocol-generation request models (2026-07-17)
 - The non-finite model sweep reaches the clinical-protocol generation surface,
   whose request floats feed real audio/DSP synthesis: nine `/api/v1/protocols/*`

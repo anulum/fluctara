@@ -23,7 +23,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -43,10 +43,12 @@ def _suite(db: Session = Depends(get_db)) -> VoiceAI:
 
 
 class AnalyzeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     audio_samples: list[float] | None = None
 
 
 class SoundscapeRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     soundscape_type: str = "rain"
     intensity: float = Field(0.5, ge=0, le=1)
     variation: float = 0.3
@@ -55,6 +57,7 @@ class SoundscapeRequest(BaseModel):
 
 
 class TwinUpdateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     stress: float | None = None
     energy: float | None = None
     focus: float | None = None
