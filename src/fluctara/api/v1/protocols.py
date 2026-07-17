@@ -21,6 +21,7 @@ from fluctara.db.deps import Session, get_db
 if TYPE_CHECKING:
     from fluctara.protocols.generator import ClinicalProtocolGenerator
     from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
+    from fluctara.protocols.template_persistence import PersistedTemplateSessions
 
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
@@ -40,6 +41,14 @@ def _engine(db: Session = Depends(get_db)) -> ORMProtocolSessionStore:
     from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
     return ORMProtocolSessionStore(db=db)
+
+
+def _template_sessions(db: Session = Depends(get_db)) -> PersistedTemplateSessions:
+    """Store-backed template-session lifecycle for this request (persistence
+    import deferred so importing the route does not pull in the DB layer)."""
+    from fluctara.protocols.template_persistence import PersistedTemplateSessions
+
+    return PersistedTemplateSessions(db)
 
 
 class GammaRequest(BaseModel):
@@ -224,12 +233,11 @@ def get_template(protocol_id: str) -> Any:
 def start_template_session(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
+    sessions: PersistedTemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Begin a guided session from a protocol template."""
-    from fluctara.protocols.templates import start_protocol_template_session
-
     try:
-        return start_protocol_template_session(protocol_id, user_id)
+        return sessions.start(protocol_id, user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template not found") from exc
 
@@ -238,43 +246,53 @@ def start_template_session(
 def start_template_session_standalone_shape(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
+    sessions: PersistedTemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Begin a session directly from a protocol id."""
-    return start_template_session(protocol_id, user_id)
+    try:
+        return sessions.start(protocol_id, user_id)
+    except KeyError as exc:
+        raise HTTPException(404, "Protocol template not found") from exc
 
 
 @router.get("/templates/session/{session_id}", summary="Get a session")
 @router.get("/session/{session_id}", summary="Get a session")
-def get_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_template_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+) -> Any:
     """Return the state of a running protocol session (the caller's own)."""
-    from fluctara.protocols.templates import get_protocol_template_session
-
     try:
-        return get_protocol_template_session(session_id, owner=user_id)
+        return sessions.get(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
 @router.post("/templates/session/{session_id}/next", summary="Advance a session")
 @router.post("/session/{session_id}/next", summary="Advance a session")
-def advance_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def advance_template_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+) -> Any:
     """Move the caller's own protocol session to its next phase."""
-    from fluctara.protocols.templates import advance_protocol_template_session
-
     try:
-        return advance_protocol_template_session(session_id, owner=user_id)
+        return sessions.advance(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 
 
 @router.post("/templates/session/{session_id}/stop", summary="Stop a session")
 @router.post("/session/{session_id}/stop", summary="Stop a session")
-def stop_template_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+def stop_template_session(
+    session_id: str,
+    user_id: str = Depends(get_current_user_id),
+    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+) -> Any:
     """Stop the caller's own running protocol session."""
-    from fluctara.protocols.templates import stop_protocol_template_session
-
     try:
-        return stop_protocol_template_session(session_id, owner=user_id)
+        return sessions.stop(session_id, owner=user_id)
     except KeyError as exc:
         raise HTTPException(404, "Protocol template session not found") from exc
 

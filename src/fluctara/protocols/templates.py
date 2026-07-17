@@ -449,6 +449,23 @@ def stop_protocol_template_session(session_id: str, owner: str | None = None) ->
         return _copy_session(session)
 
 
+def has_template_session(session_id: str) -> bool:
+    """Whether a session with this id is live in the in-memory working set."""
+    with _SESSION_LOCK:
+        return session_id in _ACTIVE_TEMPLATE_SESSIONS
+
+
+def restore_template_session(session: dict[str, Any]) -> None:
+    """Re-seat a persisted session in the in-memory working set if not present.
+
+    Used by :class:`~fluctara.protocols.template_persistence.PersistedTemplateSessions`
+    to hydrate a session after a restart. Session ids are UUIDs, so an id already
+    live has been re-created this process and is left untouched.
+    """
+    with _SESSION_LOCK:
+        _ACTIVE_TEMPLATE_SESSIONS.setdefault(session["session_id"], _copy_session(session))
+
+
 def _phase_sample_counts(template: ProtocolTemplate, n_samples: int) -> list[int]:
     total_minutes = sum(phase.duration_minutes for phase in template.phases)
     counts = [
