@@ -11,10 +11,12 @@ Authorisation (lead first)
 --------------------------
 Every ``/api/v1/discovery/*`` route sits behind the global authentication
 middleware, so ``request.state.user_id`` is always populated. The **dose-response
-model** and the **washout tracker** are per-caller resources — each is keyed by
-the authenticated token subject in ``_dose_models`` / ``_washout_trackers``, and
-the tracker holds health-adjacent post-session effect-decay observations
-(EVS/coherence over time and an estimated personal half-life).
+model** and the **washout tracker** are per-caller resources keyed by the
+authenticated token subject: the dose model lives in the process-global
+``_dose_models`` cache, while the washout tracker is durable — persisted per
+owner in the ``"intelligence_washout"`` store (``WashoutStore``), which holds
+health-adjacent post-session effect-decay observations (EVS/coherence over time
+and an estimated personal half-life) across restarts.
 
 The washout surface exposes two route families for the same tracker: the
 token-only variants (``/washout/peak`` · ``/washout/baseline`` ·
@@ -30,12 +32,16 @@ from __future__ import annotations
 
 import threading
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
+
+if TYPE_CHECKING:
+    from fluctara.intelligence.washout_persistence import WashoutStore
 
 router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
 
@@ -185,17 +191,13 @@ def classify_polyvagal(req: PolyvagalRequest) -> Any:
 
 # ─── Washout ────────────────────────────────────────────────────────
 
-_washout_trackers: dict[str, Any] = {}
-_washout_lock = threading.Lock()
 
+def _washout_store(db: Session = Depends(get_db)) -> WashoutStore:
+    """Durable washout tracker store for this request (persistence import
+    deferred so importing this route does not pull in the DB layer at startup)."""
+    from fluctara.intelligence.washout_persistence import WashoutStore
 
-def _lazy_washout(user_id: str = Depends(get_current_user_id)) -> Any:
-    with _washout_lock:
-        if user_id not in _washout_trackers:
-            from fluctara.intelligence.washout import WashoutTracker
-
-            _washout_trackers[user_id] = WashoutTracker()
-    return _washout_trackers[user_id]
+    return WashoutStore(db)
 
 
 class WashoutBaselineRequest(BaseModel):
@@ -208,6 +210,7 @@ def set_washout_peak_for_user(
     user_id: str,
     peak_evs: float = 70.0,
     caller: str = Depends(get_current_user_id),
+    store: WashoutStore = Depends(_washout_store),
 ) -> Any:
     """Washout peak with explicit user_id in path (SvelteKit frontend pattern).
 
@@ -215,8 +218,7 @@ def set_washout_peak_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
-    tracker = _lazy_washout(caller)
-    tracker.set_peak(peak_evs)
+    store.set_peak(caller, peak_evs)
     return {"status": "ok", "peak_evs": peak_evs}
 
 
@@ -225,6 +227,7 @@ def add_washout_baseline_for_user(
     user_id: str,
     req: WashoutBaselineRequest,
     caller: str = Depends(get_current_user_id),
+    store: WashoutStore = Depends(_washout_store),
 ) -> Any:
     """Washout baseline with explicit user_id in path (SvelteKit frontend pattern).
 
@@ -232,9 +235,8 @@ def add_washout_baseline_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
-    tracker = _lazy_washout(caller)
-    tracker.record_baseline(req.measured_effect, req.hours_since_session)
-    hl = tracker.estimate_half_life()
+    store.record_baseline(caller, req.measured_effect, req.hours_since_session)
+    hl = store.half_life(caller)
     return {"half_life_hours": round(hl, 1) if hl else None}
 
 
@@ -243,6 +245,7 @@ def washout_remaining_for_user(
     user_id: str,
     hours_since: float = 0.0,
     caller: str = Depends(get_current_user_id),
+    store: WashoutStore = Depends(_washout_store),
 ) -> Any:
     """Washout remaining with explicit user_id in path (SvelteKit frontend pattern).
 
@@ -250,28 +253,34 @@ def washout_remaining_for_user(
     subject is authoritative, so the caller only ever reads their own tracker.
     """
     del user_id
-    tracker = _lazy_washout(caller)
-    return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}
+    return {"effect_remaining": round(store.effect_remaining(caller, hours_since), 2)}
 
 
 @router.post("/washout/peak")
-def set_washout_peak(user_id: str = Depends(get_current_user_id), peak_evs: float = 70.0) -> Any:
-    tracker = _lazy_washout(user_id)
-    tracker.set_peak(peak_evs)
+def set_washout_peak(
+    user_id: str = Depends(get_current_user_id),
+    peak_evs: float = 70.0,
+    store: WashoutStore = Depends(_washout_store),
+) -> Any:
+    store.set_peak(user_id, peak_evs)
     return {"status": "ok", "peak_evs": peak_evs}
 
 
 @router.post("/washout/baseline")
 def add_washout_baseline(
-    req: WashoutBaselineRequest, user_id: str = Depends(get_current_user_id)
+    req: WashoutBaselineRequest,
+    user_id: str = Depends(get_current_user_id),
+    store: WashoutStore = Depends(_washout_store),
 ) -> Any:
-    tracker = _lazy_washout(user_id)
-    tracker.record_baseline(req.measured_effect, req.hours_since_session)
-    hl = tracker.estimate_half_life()
+    store.record_baseline(user_id, req.measured_effect, req.hours_since_session)
+    hl = store.half_life(user_id)
     return {"half_life_hours": round(hl, 1) if hl else None}
 
 
 @router.get("/washout/remaining")
-def washout_remaining(user_id: str = Depends(get_current_user_id), hours_since: float = 0.0) -> Any:
-    tracker = _lazy_washout(user_id)
-    return {"effect_remaining": round(tracker.effect_remaining(hours_since), 2)}
+def washout_remaining(
+    user_id: str = Depends(get_current_user_id),
+    hours_since: float = 0.0,
+    store: WashoutStore = Depends(_washout_store),
+) -> Any:
+    return {"effect_remaining": round(store.effect_remaining(user_id, hours_since), 2)}

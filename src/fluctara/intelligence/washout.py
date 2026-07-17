@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 try:
     from fluctara_engine import py_estimate_half_life as _rust_half_life
@@ -105,3 +106,24 @@ class WashoutTracker:
     def reset(self) -> None:
         self._observations.clear()
         self._peak_effect = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise the tracker's peak and decay observations (JSON-safe)."""
+        return {
+            "peak_effect": self._peak_effect,
+            "observations": [
+                [o.hours_since_session, o.measured_effect] for o in self._observations
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> WashoutTracker:
+        """Rebuild a tracker from a serialised payload (empty for ``None``)."""
+        tracker = cls()
+        if data:
+            tracker._peak_effect = float(data.get("peak_effect", 0.0))
+            tracker._observations = [
+                DecayObservation(float(hours), float(effect))
+                for hours, effect in data.get("observations", [])
+            ]
+        return tracker
