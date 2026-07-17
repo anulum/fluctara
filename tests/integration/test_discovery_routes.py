@@ -10,11 +10,32 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 
+import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.db.engine import init_db
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture(autouse=True)
+def _isolated_discovery_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Bind the persistent dose/washout stores to a fresh per-test SQLite file.
+
+    The discovery routes persist through the global ``get_db`` engine; without
+    isolation ``test_dose_add_and_get`` reads the shared ``./fluctara.db`` and
+    its session count accumulates across repeated local runs. A per-test tmp
+    database keeps each test deterministic; the default engine is restored
+    afterwards so no other module inherits this one.
+    """
+    db_path = tmp_path_factory.mktemp("discovery-db") / "discovery.sqlite"
+    init_db(f"sqlite:///{db_path}")
+    try:
+        yield
+    finally:
+        init_db()
 
 
 def _client() -> TestClient:
