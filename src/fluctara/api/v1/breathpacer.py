@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 from fluctara.protocols.breath_pacer_compat import (
     RESONANCE_FREQ_DEFAULT,
     RESONANCE_FREQ_MAX,
@@ -22,7 +23,18 @@ from fluctara.protocols.breath_pacer_compat import (
     get_breath_pacer_compat_service,
 )
 
+if TYPE_CHECKING:
+    from fluctara.protocols.breath_persistence import BreathResonanceStore
+
 router = APIRouter(prefix="/api/v2/breath-pacer", tags=["breath-pacer"])
+
+
+def _resonance_store(db: Session = Depends(get_db)) -> BreathResonanceStore:
+    """Durable per-user resonance-frequency store for this request (persistence
+    import deferred so importing this route does not pull in the DB layer)."""
+    from fluctara.protocols.breath_persistence import BreathResonanceStore
+
+    return BreathResonanceStore(db)
 
 
 def _require_self(claimed: str, caller: str) -> None:
@@ -85,6 +97,7 @@ def start_breath_session(
     config: BreathSessionConfig,
     user_id: str | None = Query(default=None),
     caller_id: str = Depends(get_current_user_id),
+    store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
     if user_id is not None:
         _require_self(user_id, caller_id)
@@ -97,6 +110,7 @@ def start_breath_session(
         custom_hold_out=config.custom_hold_out,
         user_id=user_id,
         owner=caller_id,
+        store=store,
     )
 
 
@@ -175,10 +189,13 @@ def get_resonance_test_state(
 
 @router.post("/resonance/test/{test_id}/hrv")
 def update_resonance_test_hrv(
-    test_id: str, hrv_data: HRVUpdate, caller_id: str = Depends(get_current_user_id)
+    test_id: str,
+    hrv_data: HRVUpdate,
+    caller_id: str = Depends(get_current_user_id),
+    store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
     result = get_breath_pacer_compat_service().update_resonance_test_hrv(
-        test_id, hrv_data.rr_intervals, caller_id
+        test_id, hrv_data.rr_intervals, caller_id, store
     )
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
@@ -187,10 +204,12 @@ def update_resonance_test_hrv(
 
 @router.get("/resonance/user/{user_id}")
 def get_user_resonance(
-    user_id: str, caller_id: str = Depends(get_current_user_id)
+    user_id: str,
+    caller_id: str = Depends(get_current_user_id),
+    store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
     _require_self(user_id, caller_id)
-    frequency = get_breath_pacer_compat_service().get_user_resonance_frequency(user_id)
+    frequency = get_breath_pacer_compat_service().get_user_resonance_frequency(user_id, store)
     breaths_per_minute = frequency * 60.0
     inhale_seconds = round(30.0 / breaths_per_minute, 1)
     return {
@@ -208,9 +227,10 @@ def set_user_resonance(
     user_id: str,
     frequency_hz: float = Query(..., ge=RESONANCE_FREQ_MIN, le=RESONANCE_FREQ_MAX),
     caller_id: str = Depends(get_current_user_id),
+    store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
     _require_self(user_id, caller_id)
-    get_breath_pacer_compat_service().set_user_resonance_frequency(user_id, frequency_hz)
+    get_breath_pacer_compat_service().set_user_resonance_frequency(user_id, frequency_hz, store)
     return {
         "user_id": user_id,
         "resonance_frequency_hz": frequency_hz,
@@ -224,7 +244,8 @@ def get_pattern_recommendation(
     goal: str = Query(...),
     user_id: str | None = Query(default=None),
     caller_id: str = Depends(get_current_user_id),
+    store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
     if user_id is not None:
         _require_self(user_id, caller_id)
-    return get_breath_pacer_compat_service().recommend_pattern(goal, user_id)
+    return get_breath_pacer_compat_service().recommend_pattern(goal, user_id, store)

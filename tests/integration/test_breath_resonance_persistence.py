@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Breath Resonance-frequency Persistence Tests
+"""Restart-survival contract for the learned HRV resonance frequency.
+
+Pins the Tier 4.2 conversion of the breath-pacer resonance frequency onto the
+ORM store (engine ``"breath_resonance"``): a user's learned resonance frequency
+survives a process restart (simulated by clearing the service's in-memory cache
+over the same database), whether it was set explicitly or settled on by a
+resonance test; a hydrated frequency retunes a session and a recommendation after
+a restart; the row is owner-scoped; and the stored row shape is pinned. Only the
+frequency is durable — an in-flight session/test (``time.monotonic`` timing) is
+deliberately not stored.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from fluctara.db.deps import get_db
+from fluctara.db.models import Base, GenericStore
+from fluctara.platform.auth import create_token
+from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
+from fluctara.protocols.breath_persistence import BreathResonanceStore
+from fluctara.server import _AUTH_SECRET, create_app
+
+_BASE = "/api/v2/breath-pacer"
+
+_test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+_TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit=False)
+
+
+def _override_get_db() -> Iterator[Any]:
+    db = _TestSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+_app = create_app()
+_app.dependency_overrides[get_db] = _override_get_db
+
+
+def _service() -> Any:
+    return get_breath_pacer_compat_service()
+
+
+@pytest.fixture(autouse=True)
+def _fresh() -> Iterator[None]:
+    Base.metadata.drop_all(bind=_test_engine)
+    Base.metadata.create_all(bind=_test_engine)
+    _restart()
+    yield
+    _restart()
+
+
+def _restart() -> None:
+    """Drop the service's in-memory caches; the database is the only surviving
+    state — a redeploy of the process-global singleton."""
+    svc = _service()
+    svc._sessions.clear()
+    svc._resonance_tests.clear()
+    svc._user_resonance_frequencies.clear()
+    svc._session_owner.clear()
+    svc._test_owner.clear()
+
+
+def _as(uid: str) -> TestClient:
+    client = TestClient(_app)
+    client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    return client
+
+
+def _rows() -> dict[tuple[str, str], str | None]:
+    with _TestSession() as db:
+        q = db.query(GenericStore).filter(GenericStore.engine == "breath_resonance")
+        return {(r.entity_type, r.entity_id): r.user_id for r in q.all()}
+
+
+class TestStoreRoundTrip:
+    def test_set_and_get(self) -> None:
+        with _TestSession() as db:
+            BreathResonanceStore(db=db).set("srt_a", 0.083)
+        with _TestSession() as db:
+            assert BreathResonanceStore(db=db).get("srt_a") == pytest.approx(0.083)
+
+    def test_absent_owner_gets_none(self) -> None:
+        with _TestSession() as db:
+            assert BreathResonanceStore(db=db).get("nobody") is None
+
+    def test_foreign_owner_gets_none(self) -> None:
+        with _TestSession() as db:
+            BreathResonanceStore(db=db).set("owner_a", 0.1)
+        with _TestSession() as db:
+            assert BreathResonanceStore(db=db).get("owner_b") is None
+
+
+class TestRestartSurvival:
+    def test_explicit_frequency_survives_a_restart(self) -> None:
+        client = _as("res_alice")
+        r = client.post(f"{_BASE}/resonance/user/res_alice?frequency_hz=0.075")
+        assert r.status_code == 200
+
+        _restart()
+
+        got = _as("res_alice").get(f"{_BASE}/resonance/user/res_alice").json()
+        assert got["resonance_frequency_hz"] == pytest.approx(0.075)
+        assert got["is_default"] is False
+
+    def test_row_carries_the_owner(self) -> None:
+        _as("res_row").post(f"{_BASE}/resonance/user/res_row?frequency_hz=0.09")
+        assert _rows() == {("resonance", "res_row"): "res_row"}
+
+    def test_resonance_test_result_survives_a_restart(self) -> None:
+        client = _as("res_test")
+        # A test with negligible per-interval durations completes in a handful of
+        # HRV updates, settling on and persisting an optimal frequency.
+        start = client.post(
+            f"{_BASE}/resonance/test/start?user_id=res_test",
+            json={
+                "test_duration_per_frequency_seconds": 0.01,
+                "baseline_duration_seconds": 0.01,
+            },
+        )
+        assert start.status_code == 200
+        test_id = start.json()["test_id"]
+
+        rr = [800.0, 810.0, 790.0, 805.0, 795.0]
+        optimal: float | None = None
+        for _ in range(12):
+            body = client.post(
+                f"{_BASE}/resonance/test/{test_id}/hrv", json={"rr_intervals": rr}
+            ).json()
+            if body.get("phase") == "complete":
+                optimal = body["optimal_frequency"]
+                break
+        assert optimal is not None
+
+        _restart()
+
+        got = _as("res_test").get(f"{_BASE}/resonance/user/res_test").json()
+        assert got["resonance_frequency_hz"] == pytest.approx(optimal)
+        assert got["is_default"] is False
+
+    def test_stored_frequency_retunes_a_recommendation_after_restart(self) -> None:
+        client = _as("res_rec")
+        client.post(f"{_BASE}/resonance/user/res_rec?frequency_hz=0.06")
+
+        _restart()
+
+        rec = _as("res_rec").get(f"{_BASE}/recommend?goal=calm&user_id=res_rec").json()
+        assert rec["user_resonance_applied"] is True
+
+
+class TestUnstoredWhenNoUser:
+    def test_default_read_persists_nothing(self) -> None:
+        # A user who never set or learned a frequency reads the default and no row
+        # is written for them.
+        got = _as("res_none").get(f"{_BASE}/resonance/user/res_none").json()
+        assert got["is_default"] is True
+        assert _rows() == {}
+
+
+class TestUnscopedPath:
+    """The store defaults to ``None`` — the direct in-process path stays a pure
+    in-memory operation, persisting nothing."""
+
+    def test_set_and_get_without_a_store_stay_in_memory(self) -> None:
+        svc = _service()
+        svc.set_user_resonance_frequency("unscoped", 0.083)
+        assert svc.get_user_resonance_frequency("unscoped") == pytest.approx(0.083)
+        assert _rows() == {}
+
+    def test_unknown_user_without_a_store_reads_the_default(self) -> None:
+        svc = _service()
+        assert svc.get_user_resonance_frequency("never-seen") == pytest.approx(0.1)

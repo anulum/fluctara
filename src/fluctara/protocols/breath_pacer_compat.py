@@ -13,9 +13,12 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.protocols.breath_pacer import RESONANCE_TEST_FREQS, _compute_coherence
+
+if TYPE_CHECKING:
+    from fluctara.protocols.breath_persistence import BreathResonanceStore
 
 try:
     from fluctara_engine import py_breath_cycle_phase as _rust_cycle_phase
@@ -251,7 +254,9 @@ class BreathPacerCompatibilityService:
         custom_hold_out: float | None,
         user_id: str | None,
         owner: str,
+        store: BreathResonanceStore | None = None,
     ) -> dict[str, Any]:
+        self._ensure_resonance_loaded(user_id, store)
         if custom_inhale is not None:
             pattern = self._create_custom_pattern(
                 custom_inhale,
@@ -461,7 +466,11 @@ class BreathPacerCompatibilityService:
         }
 
     def update_resonance_test_hrv(
-        self, test_id: str, rr_intervals: list[float], caller: str
+        self,
+        test_id: str,
+        rr_intervals: list[float],
+        caller: str,
+        store: BreathResonanceStore | None = None,
     ) -> dict[str, Any]:
         test = self._resonance_tests.get(test_id)
         if (
@@ -496,7 +505,9 @@ class BreathPacerCompatibilityService:
                     test.phase = ResonanceTestPhase.ANALYSIS
                     test.optimal_frequency = self._analyse_resonance_results(test)
                     if test.user_id:
-                        self.set_user_resonance_frequency(test.user_id, test.optimal_frequency)
+                        self.set_user_resonance_frequency(
+                            test.user_id, test.optimal_frequency, store
+                        )
                     test.phase = ResonanceTestPhase.COMPLETE
 
         return {
@@ -511,15 +522,39 @@ class BreathPacerCompatibilityService:
             return True
         return elapsed >= duration_seconds
 
-    def get_user_resonance_frequency(self, user_id: str) -> float:
+    def _ensure_resonance_loaded(
+        self, user_id: str | None, store: BreathResonanceStore | None
+    ) -> None:
+        """Hydrate one user's learned resonance frequency from the store into the
+        in-memory cache on first use (e.g. after a restart), leaving an
+        already-cached value untouched."""
+        if store is None or not user_id or user_id in self._user_resonance_frequencies:
+            return
+        stored = store.get(user_id)
+        if stored is not None:
+            self._user_resonance_frequencies[user_id] = stored
+
+    def get_user_resonance_frequency(
+        self, user_id: str, store: BreathResonanceStore | None = None
+    ) -> float:
+        self._ensure_resonance_loaded(user_id, store)
         return self._user_resonance_frequencies.get(user_id, RESONANCE_FREQ_DEFAULT)
 
-    def set_user_resonance_frequency(self, user_id: str, frequency: float) -> None:
-        self._user_resonance_frequencies[user_id] = max(
-            RESONANCE_FREQ_MIN, min(RESONANCE_FREQ_MAX, frequency)
-        )
+    def set_user_resonance_frequency(
+        self, user_id: str, frequency: float, store: BreathResonanceStore | None = None
+    ) -> None:
+        clamped = max(RESONANCE_FREQ_MIN, min(RESONANCE_FREQ_MAX, frequency))
+        self._user_resonance_frequencies[user_id] = clamped
+        if store is not None:
+            store.set(user_id, clamped)
 
-    def recommend_pattern(self, goal: str, user_id: str | None = None) -> dict[str, Any]:
+    def recommend_pattern(
+        self,
+        goal: str,
+        user_id: str | None = None,
+        store: BreathResonanceStore | None = None,
+    ) -> dict[str, Any]:
+        self._ensure_resonance_loaded(user_id, store)
         goal_lower = goal.lower()
         if any(word in goal_lower for word in ("sleep", "night", "rest")):
             pattern_id = "relaxation"
