@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
@@ -52,6 +52,7 @@ def _template_sessions(db: Session = Depends(get_db)) -> PersistedTemplateSessio
 
 
 class GammaRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float = Field(30.0, gt=0)
     carrier_frequency: float = 250.0
     modulation_depth: float = 0.8
@@ -59,17 +60,20 @@ class GammaRequest(BaseModel):
 
 
 class VagusRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float = Field(30.0, gt=0)
     mode: str = "ssp_inspired"
     intensity: float = 0.7
 
 
 class HRVRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float = Field(30.0, gt=0)
     breathing_rate: float = 6.0
 
 
 class TinnitusRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float = Field(30.0, gt=0)
     protocol: str = "notched_music"
     tinnitus_frequency: float = 4000.0
@@ -82,6 +86,7 @@ class SessionStartRequest(BaseModel):
 
 
 class TemplateAudioRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     duration_s: float | None = Field(default=None, gt=0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
@@ -327,6 +332,7 @@ class IAFEstimateRequest(BaseModel):
 
 
 class IAFFromEEGRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     signal: list[float]
     sample_rate: float = 256.0
 
@@ -375,6 +381,7 @@ def iaf_from_eeg(req: IAFFromEEGRequest) -> Any:
 
 
 class PACRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     signal: list[float]
     sample_rate: float = 256.0
     theta_hz: float = 6.0
@@ -412,6 +419,7 @@ def theta_gamma_modes() -> Any:
 
 
 class ANSSelectRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     rmssd_ms: float
     sdnn_ms: float
     lf_power: float
@@ -454,6 +462,7 @@ class BreathStartRequest(BaseModel):
 
 
 class BreathHRVRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     ibi_ms: float
 
 

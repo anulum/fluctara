@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Finite-only protocol-generation request models (2026-07-17)
+- The non-finite model sweep reaches the clinical-protocol generation surface,
+  whose request floats feed real audio/DSP synthesis: nine `/api/v1/protocols/*`
+  request models (Gamma/Vagus/HRV/Tinnitus generate, PAC, IAF-from-EEG,
+  ANS-select, template audio, breath HRV) now carry
+  `ConfigDict(allow_inf_nan=False)`, so a NaN carrier frequency, an infinite
+  duration (`gt=0` alone admitted `+Infinity`), a non-finite theta/gamma band
+  or a NaN inside the EEG/PAC `list[float]` signal is a `422` instead of
+  poisoning signal generation. New `TestNonFiniteRequestNumericsAre422` pins
+  the gate; `protocols.py` changed lines are covered at import
+
 ### Security — Operator role gate on globalexp operational records (2026-07-17)
 - Extends the operator-role authorisation (introduced for monitoring and
   `/api/v3/global/*`) to the second global-expansion surface,

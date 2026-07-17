@@ -28,6 +28,7 @@ any other value with a 422 before the handler runs. Pinned to the reachable maxi
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -283,3 +284,51 @@ class TestAuthContract:
         assert anon.get(f"{_BASE}/types").status_code == 401
         assert anon.post(f"{_BASE}/gamma/generate", json={"duration_s": 1.0}).status_code == 401
         assert anon.get(f"{_BASE}/breath/patterns").status_code == 401
+
+
+class TestNonFiniteRequestNumericsAre422:
+    """A non-finite client float (JSON NaN/Infinity) into a protocol request is
+    a 422, never a NaN feeding the audio/DSP engine.
+
+    Every request model here carries ``model_config = ConfigDict(allow_inf_nan=
+    False)`` so a NaN carrier frequency, an infinite duration (``gt=0`` alone
+    admits ``+inf``), or a non-finite PAC band never reaches signal synthesis.
+    """
+
+    NAN = float("nan")
+    INF = float("inf")
+
+    def _post_nonfinite(self, path: str, payload: dict[str, object]) -> int:
+        resp = _as().post(
+            f"{_BASE}{path}",
+            content=json.dumps(payload, allow_nan=True).encode(),
+            headers={"content-type": "application/json"},
+        )
+        return int(resp.status_code)
+
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            ("/gamma/generate", {"carrier_frequency": NAN}),
+            ("/gamma/generate", {"modulation_depth": INF}),
+            ("/gamma/generate", {"duration_s": INF}),  # gt=0 alone admits +inf
+            ("/vagus/generate", {"intensity": NAN}),
+            ("/hrv/generate", {"breathing_rate": INF}),
+            ("/tinnitus/generate", {"tinnitus_frequency": NAN}),
+            ("/tinnitus/generate", {"notch_width": INF}),
+            ("/theta-gamma/pac", {"signal": [0.1] * 8, "gamma_hz": NAN}),
+            ("/theta-gamma/pac", {"signal": [0.1] * 8, "bandwidth": INF}),
+            ("/iaf/from-eeg", {"signal": [0.1] * 8, "sample_rate": NAN}),
+            ("/ans/select", {"rmssd_ms": NAN}),
+        ],
+    )
+    def test_non_finite_is_422(self, path: str, payload: dict[str, object]) -> None:
+        assert self._post_nonfinite(path, payload) == 422
+
+    def test_non_finite_signal_element_is_422(self) -> None:
+        # A NaN inside the list[float] signal is rejected element-wise.
+        assert self._post_nonfinite("/theta-gamma/pac", {"signal": [0.1, self.NAN, 0.2]}) == 422
+
+    def test_finite_request_still_succeeds(self) -> None:
+        body = _as().post(f"{_BASE}/gamma/generate", json={"carrier_frequency": 250.0}).json()
+        assert body["samples"] > 0
