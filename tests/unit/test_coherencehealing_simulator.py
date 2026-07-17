@@ -172,3 +172,54 @@ class TestLazarusOwnerScoping:
         assert eng.session_of("alice") is None
         # mallory's session is unaffected by alice ending hers.
         assert eng.session_of("mallory") is not None
+
+
+class TestPersistencePrimitives:
+    """The pure hooks persistence composes with — no database here."""
+
+    def test_create_session_stamps_a_wall_clock_start(self):
+        import time
+
+        eng = _eng()
+        before = time.time()
+        session = eng.create_session(HealingTarget.LONGEVITY, owner="alice")
+        assert before <= session.started_at_wall <= time.time()
+
+    def test_phases_of_returns_the_owners_live_vector(self):
+        eng = _eng()
+        eng.create_session(HealingTarget.WOUND_HEALING, owner="alice")
+        phases = eng.phases_of("alice")
+        assert phases is not None
+        assert phases.shape == (16,)
+        # A foreign / absent owner has no vector.
+        assert eng.phases_of("mallory") is None
+
+    def test_restore_session_reseats_a_session_and_its_phases(self):
+        source = _eng()
+        original = source.create_session(HealingTarget.IMMUNE_BOOST, owner="alice")
+        vector = source.phases_of("alice")
+        assert vector is not None
+
+        # A fresh engine (a "restarted" process) knows nothing until restored.
+        fresh = _eng()
+        assert fresh.session_of("alice") is None
+        fresh.restore_session("alice", original, vector.copy())
+
+        assert fresh.session_of("alice") is original
+        restored_vector = fresh.phases_of("alice")
+        assert restored_vector is not None
+        assert np.array_equal(restored_vector, vector)
+
+    def test_restored_session_continues_via_the_python_phase_law(self):
+        # A hydrated session (no Rust engine re-instantiated) still evolves: an
+        # update advances from the restored vector rather than erroring.
+        source = _eng()
+        original = source.create_session(HealingTarget.COGNITIVE_ENHANCEMENT, owner="alice")
+        vector = source.phases_of("alice")
+        assert vector is not None
+
+        fresh = _eng()
+        fresh.restore_session("alice", original, vector.copy())
+        result = fresh.update(0.05, 0.5, owner="alice")
+        assert "phi" in result
+        assert "error" not in result

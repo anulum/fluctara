@@ -135,6 +135,12 @@ class HealingSession:
     adaptation_count: int = 0
     layers: list[LayerState] = field(default_factory=lambda: [LayerState() for _ in range(16)])
     started_at: float = 0.0
+    # Wall-clock start (``time.time``), unlike the process-relative ``started_at``
+    # (``time.monotonic``). Only the wall clock survives a restart, so it is what
+    # persistence records; on hydration ``started_at`` is reconstructed from it so
+    # the monotonic elapsed in :meth:`CoherenceHealingSimulator.end_session` stays
+    # correct across a process boundary.
+    started_at_wall: float = 0.0
     epigenetic_markers: dict[str, float] = field(default_factory=dict)
 
 
@@ -187,6 +193,29 @@ class CoherenceHealingSimulator:
     def coupling_matrix(self) -> npt.NDArray[np.float64]:
         return self._Knm
 
+    def phases_of(self, owner: str | None = None) -> npt.NDArray[np.float64] | None:
+        """The owner's live Kuramoto phase vector, or ``None`` if no session."""
+        return self._phases.get(self._key(owner))
+
+    def restore_session(
+        self,
+        owner: str | None,
+        session: HealingSession,
+        phases: npt.NDArray[np.float64],
+    ) -> None:
+        """Re-seat a previously persisted session and its phase vector in memory.
+
+        Used by :class:`~fluctara.coherencehealing.persistence.PersistedHealingSessions`
+        to hydrate an owner's session after a process restart. No Rust engine is
+        re-instantiated: the restored phase vector *is* the state, and a hydrated
+        session steps on the pure-Python phase law from it (the Rust engine keeps
+        its own internal phases, which a fresh seed could not match; the compiled
+        healing simulator is not currently shipped, so this branch is inert today).
+        """
+        key = self._key(owner)
+        self._sessions[key] = session
+        self._phases[key] = np.asarray(phases, dtype=np.float64)
+
     def create_session(
         self, target: str = "stress_reduction", owner: str | None = None
     ) -> HealingSession:
@@ -195,6 +224,7 @@ class CoherenceHealingSimulator:
             session_id=uuid.uuid4().hex[:16],
             target=HealingTarget(target),
             started_at=time.monotonic(),
+            started_at_wall=time.time(),
         )
         if _HAS_RUST:
             rust = RustCoherenceHealingSimulator(seed=self._seed_for(key))

@@ -14,10 +14,18 @@ public brand); the implementation is the content-named
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 from fluctara.ws.auth import authenticate_ws
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+    from fluctara.coherencehealing.persistence import PersistedHealingSessions
 
 router = APIRouter()
 
@@ -31,61 +39,85 @@ def _get_engine() -> CoherenceHealingSimulator:
     return _engine
 
 
+def _default_session_factory() -> Session:
+    """Open a session on the process-wide engine (imported lazily: calling
+    ``get_session`` initialises the database, importing it must not)."""
+    from fluctara.db.engine import get_session
+
+    return get_session()
+
+
+# Swappable seam for tests: each handled message opens one session from here,
+# does its work, and closes it — the same durable ``coherencehealing`` row the
+# REST route writes, so socket and POST share state and survive a restart.
+_session_factory: Callable[[], Session] = _default_session_factory
+
+
+def _persisted(db: Session) -> PersistedHealingSessions:
+    from fluctara.coherencehealing.persistence import PersistedHealingSessions
+
+    return PersistedHealingSessions(_get_engine(), db)
+
+
 @router.websocket("/ws/lazarus/{session_id}")
 async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
 
-    # One process-global engine backs every socket, so each action is scoped to
-    # the authenticated user: the engine keys the healing session (live Phi,
-    # per-layer activation and epigenetic markers, all biometric-driven) by owner
-    # and a foreign or absent id folds into an inactive / no-session result. The
-    # path session_id is not an ownership token and is not consulted.
-    engine = _get_engine()
-
+    # One process-global engine backs every socket and — via the per-message
+    # store — the same durable session row the REST route writes, so each action
+    # is scoped to the authenticated user: the engine keys the healing session
+    # (live Phi, per-layer activation and epigenetic markers, all biometric-driven)
+    # by owner and a foreign or absent id folds into an inactive / no-session
+    # result. The path session_id is not an ownership token and is not consulted.
     try:
         while True:
             msg = await ws.receive_json()
             action = msg.get("action")
+            db = _session_factory()
+            try:
+                svc = _persisted(db)
 
-            if action == "start":
-                target = msg.get("target", "stress_reduction")
-                session = engine.create_session(target, owner=user_id)
-                await ws.send_json(
-                    {
-                        "type": "started",
-                        "session_id": session.session_id,
-                        "target": session.target.value,
-                    }
-                )
-
-            elif action == "update":
-                dt = msg.get("dt", 0.01)
-                bio = msg.get("biometric_coherence", 0.0)
-                result = engine.update(dt, bio, owner=user_id)
-                await ws.send_json({"type": "state", **result})
-
-            elif action == "stop":
-                summary = engine.end_session(owner=user_id)
-                await ws.send_json({"type": "stopped", **summary})
-
-            elif action == "status":
-                s = engine.session_of(user_id)
-                if s is None:
-                    await ws.send_json({"type": "status", "active": False})
-                else:
+                if action == "start":
+                    target = msg.get("target", "stress_reduction")
+                    session = svc.start(target, user_id)
                     await ws.send_json(
                         {
-                            "type": "status",
-                            "active": True,
-                            "phi": round(s.phi, 4),
-                            "theurgic_mode": s.theurgic_mode,
+                            "type": "started",
+                            "session_id": session.session_id,
+                            "target": session.target.value,
                         }
                     )
 
-            else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+                elif action == "update":
+                    dt = msg.get("dt", 0.01)
+                    bio = msg.get("biometric_coherence", 0.0)
+                    result = svc.update(dt, bio, user_id)
+                    await ws.send_json({"type": "state", **result})
+
+                elif action == "stop":
+                    summary = svc.stop(user_id)
+                    await ws.send_json({"type": "stopped", **summary})
+
+                elif action == "status":
+                    s = svc.get(user_id)
+                    if s is None:
+                        await ws.send_json({"type": "status", "active": False})
+                    else:
+                        await ws.send_json(
+                            {
+                                "type": "status",
+                                "active": True,
+                                "phi": round(s.phi, 4),
+                                "theurgic_mode": s.theurgic_mode,
+                            }
+                        )
+
+                else:
+                    await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
+            finally:
+                db.close()
 
     except WebSocketDisconnect:
         pass

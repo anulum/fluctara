@@ -15,13 +15,17 @@ package (`CoherenceHealingSimulator`) — P2 rename 2026-07-13.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
+from fluctara.db.deps import Session, get_db
+
+if TYPE_CHECKING:
+    from fluctara.coherencehealing.persistence import PersistedHealingSessions
 
 router = APIRouter(prefix="/api/v1/lazarus", tags=["lazarus"])
 
@@ -35,6 +39,17 @@ def _get_engine() -> CoherenceHealingSimulator:
     return _engine
 
 
+def _persisted(db: Session = Depends(get_db)) -> PersistedHealingSessions:
+    """A store-backed view of the process-global engine for this request.
+
+    The persistence import is deferred to call time so importing this route does
+    not pull in the database layer at startup.
+    """
+    from fluctara.coherencehealing.persistence import PersistedHealingSessions
+
+    return PersistedHealingSessions(_get_engine(), db)
+
+
 class CreateSessionRequest(BaseModel):
     target: str = "stress_reduction"
 
@@ -45,9 +60,12 @@ class UpdateRequest(BaseModel):
 
 
 @router.post("/sessions/start")
-def start_session(req: CreateSessionRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    engine = _get_engine()
-    session = engine.create_session(req.target, owner=user_id)
+def start_session(
+    req: CreateSessionRequest,
+    user_id: str = Depends(get_current_user_id),
+    svc: PersistedHealingSessions = Depends(_persisted),
+) -> Any:
+    session = svc.start(req.target, user_id)
     return {
         "session_id": session.session_id,
         "target": session.target.value,
@@ -56,21 +74,28 @@ def start_session(req: CreateSessionRequest, user_id: str = Depends(get_current_
 
 
 @router.post("/sessions/update")
-def update_session(req: UpdateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    engine = _get_engine()
-    return engine.update(req.dt, req.biometric_coherence, owner=user_id)
+def update_session(
+    req: UpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    svc: PersistedHealingSessions = Depends(_persisted),
+) -> Any:
+    return svc.update(req.dt, req.biometric_coherence, user_id)
 
 
 @router.post("/sessions/stop")
-def stop_session(user_id: str = Depends(get_current_user_id)) -> Any:
-    engine = _get_engine()
-    return engine.end_session(owner=user_id)
+def stop_session(
+    user_id: str = Depends(get_current_user_id),
+    svc: PersistedHealingSessions = Depends(_persisted),
+) -> Any:
+    return svc.stop(user_id)
 
 
 @router.get("/session")
-def get_session(user_id: str = Depends(get_current_user_id)) -> Any:
-    engine = _get_engine()
-    s = engine.session_of(user_id)
+def get_session(
+    user_id: str = Depends(get_current_user_id),
+    svc: PersistedHealingSessions = Depends(_persisted),
+) -> Any:
+    s = svc.get(user_id)
     if s is None:
         return {"active": False}
     return {

@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Lazarus session persistence
+"""Durable per-user persistence for Lazarus (coherence-healing) sessions.
+
+The :class:`~fluctara.coherencehealing.simulator.CoherenceHealingSimulator` keys
+one live healing session per owner in three process-global dicts (the session,
+its Kuramoto phase vector and — when the compiled engine is present — a Rust
+handle). That working set is lost on every restart, and the REST route
+(``api/v1/lazarus``) and the WebSocket (``ws/lazarus``) each hold their own
+separate engine, so a socket cannot see a session a POST started and neither
+survives a redeploy.
+
+This module records the live session (its physics readout, per-layer state,
+accumulated epigenetic markers and the phase vector) to the shared
+``GenericStore`` under engine ``"coherencehealing"``, keyed by owner, and
+replays it into an engine on first access after a restart. :class:`PersistedHealingSessions`
+composes the pure simulator with a store: both transports drive the same durable
+row, so they now share state and outlive a restart.
+
+Fidelity boundary
+-----------------
+The persisted phase vector *is* the integrator state the live (pure-Python) path
+uses, so a hydrated session resumes exactly. The optional Rust engine keeps its
+own internal phases that a fresh seed could not reproduce, so a hydrated session
+continues on the Python phase law rather than a reconstructed Rust handle — an
+inert distinction today (the compiled healing simulator is not shipped, so
+``_HAS_RUST`` is ``False``), documented so it is not mistaken for full Rust-state
+durability if that engine later lands. ``started_at`` is a process-relative
+monotonic clock; only its wall-clock twin is stored, and ``started_at`` is
+reconstructed from it on load so the end-of-session duration stays correct across
+a process boundary.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+
+from fluctara.coherencehealing.simulator import (
+    CoherenceHealingSimulator,
+    HealingSession,
+    HealingTarget,
+    LayerState,
+)
+from fluctara.db.persistent import PersistentEngineMixin
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+
+class LazarusSessionStore(PersistentEngineMixin):
+    """ORM persistence of one live healing session per owner (engine ``"coherencehealing"``).
+
+    A single owner-scoped ``session`` entity holds the serialised
+    :class:`~fluctara.coherencehealing.simulator.HealingSession` plus its phase
+    vector; the owner is the authenticated ``user_id`` on the store's ``user_id``
+    column, so one account can never load or clear another's session.
+    """
+
+    _engine_name = "coherencehealing"
+
+    def __init__(self, db: Session | None = None) -> None:
+        self._init_persistent(db)
+
+    @staticmethod
+    def _encode(session: HealingSession, phases: npt.NDArray[np.float64]) -> dict[str, Any]:
+        """Serialise a live session and its phase vector to a JSON-safe payload."""
+        return {
+            "session_id": session.session_id,
+            "target": session.target.value,
+            "phi": float(session.phi),
+            "alpha_heal": float(session.alpha_heal),
+            "theurgic_mode": bool(session.theurgic_mode),
+            "vibrana_strength": float(session.vibrana_strength),
+            "adaptation_count": int(session.adaptation_count),
+            "layers": [
+                [float(ls.coherence), float(ls.phase), float(ls.activation)]
+                for ls in session.layers
+            ],
+            "epigenetic_markers": {k: float(v) for k, v in session.epigenetic_markers.items()},
+            "phases": [float(x) for x in phases],
+            "started_at_wall": float(session.started_at_wall),
+        }
+
+    @staticmethod
+    def _decode(data: dict[str, Any]) -> tuple[HealingSession, list[float]]:
+        """Rebuild a session (and its phase vector) from a stored payload.
+
+        ``started_at`` is reconstructed as ``monotonic_now - real_elapsed`` from
+        the stored wall-clock start, so the monotonic duration read at
+        ``end_session`` reflects the true elapsed time even across a restart.
+        """
+        wall_start = float(data.get("started_at_wall", 0.0))
+        elapsed = max(0.0, time.time() - wall_start) if wall_start > 0.0 else 0.0
+        session = HealingSession(
+            session_id=str(data["session_id"]),
+            target=HealingTarget(data["target"]),
+            phi=float(data["phi"]),
+            alpha_heal=float(data["alpha_heal"]),
+            theurgic_mode=bool(data["theurgic_mode"]),
+            vibrana_strength=float(data["vibrana_strength"]),
+            adaptation_count=int(data["adaptation_count"]),
+            layers=[LayerState(coherence=c, phase=p, activation=a) for c, p, a in data["layers"]],
+            started_at=time.monotonic() - elapsed,
+            started_at_wall=wall_start,
+            epigenetic_markers={k: float(v) for k, v in data["epigenetic_markers"].items()},
+        )
+        phases = [float(x) for x in data["phases"]]
+        return session, phases
+
+    def save(self, owner: str, session: HealingSession, phases: npt.NDArray[np.float64]) -> None:
+        """Upsert the owner's live session and phase vector."""
+        self._store("session", owner, self._encode(session, phases), user_id=owner)
+
+    def load(self, owner: str) -> tuple[HealingSession, list[float]] | None:
+        """The owner's persisted session and phase vector, or ``None`` if none."""
+        data = self._load_owned("session", owner, owner)
+        if data is None:
+            return None
+        return self._decode(data)
+
+    def delete(self, owner: str) -> bool:
+        """Remove the owner's persisted session; ``True`` if a row was deleted."""
+        return self._delete("session", owner)
+
+
+class PersistedHealingSessions:
+    """A healing engine backed by :class:`LazarusSessionStore`.
+
+    Wraps a process-global :class:`CoherenceHealingSimulator` with a per-request
+    store so each transport (REST, WebSocket) hydrates an owner's session on first
+    touch and writes it back after every mutation — the same durable row for both,
+    surviving a restart.
+    """
+
+    def __init__(self, engine: CoherenceHealingSimulator, db: Session | None) -> None:
+        self._engine = engine
+        self._store = LazarusSessionStore(db)
+
+    def _hydrate(self, owner: str) -> None:
+        """Load the owner's session from the store into the engine if not live."""
+        if self._engine.session_of(owner) is not None:
+            return
+        restored = self._store.load(owner)
+        if restored is None:
+            return
+        session, phases = restored
+        self._engine.restore_session(owner, session, np.asarray(phases, dtype=np.float64))
+
+    def _persist(self, owner: str) -> None:
+        session = self._engine.session_of(owner)
+        phases = self._engine.phases_of(owner)
+        if session is not None and phases is not None:
+            self._store.save(owner, session, phases)
+
+    def start(self, target: str, owner: str) -> HealingSession:
+        session = self._engine.create_session(target, owner=owner)
+        self._persist(owner)
+        return session
+
+    def update(self, dt: float, biometric_coherence: float, owner: str) -> dict[str, Any]:
+        self._hydrate(owner)
+        result = self._engine.update(dt, biometric_coherence, owner=owner)
+        self._persist(owner)
+        return result
+
+    def get(self, owner: str) -> HealingSession | None:
+        self._hydrate(owner)
+        return self._engine.session_of(owner)
+
+    def stop(self, owner: str) -> dict[str, Any]:
+        self._hydrate(owner)
+        summary = self._engine.end_session(owner=owner)
+        self._store.delete(owner)
+        return summary
