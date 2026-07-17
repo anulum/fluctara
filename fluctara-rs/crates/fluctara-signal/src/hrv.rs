@@ -11,6 +11,7 @@
 //! Ported from CCW's hrv_integration.py HRVAnalyzer.
 
 use crate::fft::FFTProcessor;
+use crate::filters::ButterworthBandpass;
 
 const MIN_RR_INTERVALS: usize = 10;
 
@@ -305,48 +306,82 @@ fn compute_dfa_alpha(data: &[f64]) -> f64 {
     ((m * sum_xy - sum_x * sum_y) / denom).clamp(0.0, 2.5)
 }
 
-/// Respiratory sinus arrhythmia (RSA) — amplitude of HR modulation
-/// by breathing (Porges 2007). Direct vagal tone measure.
+/// RSA resampling rate (Hz) for the RR tachogram — the Task Force (1996)
+/// convention also used by [`HRVAnalyzer::frequency_domain_metrics`].
+const RSA_RESAMPLE_HZ: f64 = 4.0;
+
+/// Respiratory sinus arrhythmia (RSA) — amplitude of HR modulation by breathing
+/// (Porges 2007). Direct vagal-tone measure, in ms.
 ///
-/// Computes RSA as the standard deviation of the high-frequency
-/// (0.15–0.4 Hz) component of the RR interval series. Requires
-/// uniform resampling at `resample_hz` (default 4 Hz).
+/// The RR tachogram is linearly resampled onto a uniform 4 Hz grid, then a real
+/// Butterworth band-pass isolates the high-frequency band (0.15–0.40 Hz, Task
+/// Force 1996); RSA is the standard deviation of the band-passed signal. This
+/// replaces the earlier 7-beat moving-average difference, whose −3 dB corner
+/// (~0.14 Hz at an assumed 1 Hz beat rate) drifted with heart rate and only
+/// crudely approximated the band. The band-pass is applied zero-phase
+/// ([`ButterworthBandpass::filtfilt`]) so the amplitude estimate is not smeared
+/// in time.
 fn compute_rsa(rr_intervals_ms: &[f64]) -> f64 {
     if rr_intervals_ms.len() < 20 {
         return 0.0;
     }
 
-    // Simplified HF extraction: subtract 7-beat moving average (≈ 0.14 Hz lowpass)
-    // from detrended signal. Approximates 0.15–0.4 Hz band. Standard RSA uses
-    // IIR bandpass; this method may differ from clinical tools.
-    // HF band (0.15-0.4 Hz) corresponds to 2.5-6.7 s period
-    // At RR-level (~1 sample/s), this is approx 3-7 sample periods
-    let mean = rr_intervals_ms.iter().sum::<f64>() / rr_intervals_ms.len() as f64;
-    let detrended: Vec<f64> = rr_intervals_ms.iter().map(|&r| r - mean).collect();
-
-    // Moving average to extract LF, then subtract to get HF
-    let window = 7usize; // ~7 beats ≈ low-pass at ~0.15 Hz
-    if detrended.len() < window {
+    let resampled = resample_rr_uniform(rr_intervals_ms, RSA_RESAMPLE_HZ);
+    // Need enough uniform samples for the filter to settle over an HF cycle
+    // (~0.15 Hz ⇒ ~6.7 s ⇒ ~27 samples at 4 Hz).
+    if resampled.len() < 32 {
         return 0.0;
     }
 
-    let mut hf_component = Vec::with_capacity(detrended.len() - window + 1);
-    for i in 0..detrended.len() - window + 1 {
-        let lf: f64 = detrended[i..i + window].iter().sum::<f64>() / window as f64;
-        hf_component.push(detrended[i + window / 2] - lf);
-    }
+    let mean = resampled.iter().sum::<f64>() / resampled.len() as f64;
+    let centred: Vec<f64> = resampled.iter().map(|&s| s - mean).collect();
 
-    if hf_component.is_empty() {
-        return 0.0;
-    }
+    let mut bandpass = ButterworthBandpass::new(RSA_RESAMPLE_HZ, 0.15, 0.40);
+    let hf = bandpass.filtfilt(&centred);
 
-    let hf_mean = hf_component.iter().sum::<f64>() / hf_component.len() as f64;
-    let variance = hf_component
-        .iter()
-        .map(|&v| (v - hf_mean).powi(2))
-        .sum::<f64>()
-        / (hf_component.len() - 1).max(1) as f64;
+    let hf_mean = hf.iter().sum::<f64>() / hf.len() as f64;
+    let variance =
+        hf.iter().map(|&v| (v - hf_mean).powi(2)).sum::<f64>() / (hf.len() - 1).max(1) as f64;
     variance.sqrt() // RSA in ms
+}
+
+/// Linearly resample an RR tachogram onto a uniform grid at `rate_hz`.
+///
+/// The RR series defines an irregular time axis (each interval is both a value
+/// and the gap to the next beat); this interpolates the instantaneous RR value
+/// onto evenly spaced instants so a fixed-rate digital filter is well-defined.
+fn resample_rr_uniform(rr_ms: &[f64], rate_hz: f64) -> Vec<f64> {
+    // Beat instants: t[0] = 0, t[k] = Σ_{i<k} rr[i] (seconds).
+    let mut beat_times = Vec::with_capacity(rr_ms.len());
+    let mut cum = 0.0;
+    for &rr in rr_ms {
+        beat_times.push(cum);
+        cum += rr / 1000.0;
+    }
+    let total_time = cum;
+    let n = (total_time * rate_hz).floor() as usize;
+    if n == 0 {
+        return Vec::new();
+    }
+
+    let dt = 1.0 / rate_hz;
+    let mut out = Vec::with_capacity(n);
+    let mut idx = 0;
+    for k in 0..n {
+        let t = k as f64 * dt;
+        // Advance to the beat interval containing t.
+        while idx + 1 < beat_times.len() && beat_times[idx + 1] <= t {
+            idx += 1;
+        }
+        if idx + 1 < beat_times.len() {
+            let (t0, t1) = (beat_times[idx], beat_times[idx + 1]);
+            let frac = if t1 > t0 { (t - t0) / (t1 - t0) } else { 0.0 };
+            out.push(rr_ms[idx] + frac * (rr_ms[idx + 1] - rr_ms[idx]));
+        } else {
+            out.push(rr_ms[rr_ms.len() - 1]);
+        }
+    }
+    out
 }
 
 fn classify_state(rmssd: f64, hr: f64, lf_hf: f64) -> HRVState {
@@ -591,6 +626,55 @@ mod tests {
         let data: Vec<f64> = vec![800.0; 10];
         let rsa = compute_rsa(&data);
         assert_eq!(rsa, 0.0, "insufficient data should return 0");
+    }
+
+    /// Build an RR tachogram of `beats` intervals modulated at `mod_hz` with
+    /// amplitude `amp_ms` on a ~1 Hz mean beat rate (mean RR 1000 ms).
+    fn modulated_rr(beats: usize, mod_hz: f64, amp_ms: f64) -> Vec<f64> {
+        let mut rr = Vec::with_capacity(beats);
+        let mut t = 0.0; // seconds
+        for _ in 0..beats {
+            let interval = 1000.0 + amp_ms * (2.0 * std::f64::consts::PI * mod_hz * t).sin();
+            rr.push(interval);
+            t += interval / 1000.0;
+        }
+        rr
+    }
+
+    #[test]
+    fn test_rsa_passes_hf_band_rejects_lf() {
+        // Same modulation amplitude, one inside the HF band (0.25 Hz) and one
+        // in the LF band (0.08 Hz): the Butterworth 0.15–0.40 Hz band-pass must
+        // pass the HF respiration rhythm and strongly attenuate the LF one.
+        let hf = compute_rsa(&modulated_rr(200, 0.25, 40.0));
+        let lf = compute_rsa(&modulated_rr(200, 0.08, 40.0));
+        assert!(
+            hf > 5.0,
+            "HF respiration should survive the band-pass: {hf}"
+        );
+        assert!(
+            hf > 4.0 * lf,
+            "HF ({hf}) should dominate the rejected LF ({lf})"
+        );
+    }
+
+    #[test]
+    fn test_rsa_amplitude_tracks_modulation_depth() {
+        // Within the HF band, a deeper respiratory modulation yields a larger
+        // RSA amplitude (monotone in the drive).
+        let shallow = compute_rsa(&modulated_rr(200, 0.25, 15.0));
+        let deep = compute_rsa(&modulated_rr(200, 0.25, 45.0));
+        assert!(
+            deep > shallow,
+            "deeper modulation → larger RSA: {deep} vs {shallow}"
+        );
+    }
+
+    #[test]
+    fn test_rsa_flat_signal_is_near_zero() {
+        // A constant RR series has no HF content — RSA ≈ 0.
+        let flat = vec![1000.0; 200];
+        assert!(compute_rsa(&flat) < 1e-6, "flat RR should give ~0 RSA");
     }
 
     #[test]

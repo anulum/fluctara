@@ -114,6 +114,82 @@ impl BiquadFilter {
     }
 }
 
+/// Butterworth Q for a maximally-flat second-order section (1/√2).
+const BUTTERWORTH_Q: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+/// Butterworth band-pass built from a high-pass then a low-pass biquad.
+///
+/// A band-pass with independently specified edges is realised as a cascade of
+/// a Butterworth high-pass at `low_hz` and a Butterworth low-pass at `high_hz`
+/// (each a second-order section at `Q = 1/√2`, so the −3 dB points sit at the
+/// two edges). Used for the HRV high-frequency band (0.15–0.40 Hz, Task Force
+/// 1996) in place of a moving-average difference. Prefer [`Self::filtfilt`] for
+/// offline amplitude estimates — it is zero-phase, so the filtered envelope is
+/// not smeared in time and the standard deviation is an unbiased band amplitude.
+#[derive(Debug, Clone)]
+pub struct ButterworthBandpass {
+    highpass: BiquadFilter,
+    lowpass: BiquadFilter,
+}
+
+impl ButterworthBandpass {
+    /// Design a band-pass for `[low_hz, high_hz]` at `sample_rate` (Hz).
+    ///
+    /// `high_hz` is clamped just below the Nyquist frequency so the low-pass
+    /// section stays well-defined.
+    pub fn new(sample_rate: f64, low_hz: f64, high_hz: f64) -> Self {
+        let nyquist = sample_rate / 2.0;
+        let high = high_hz.min(nyquist * 0.999);
+        Self {
+            highpass: BiquadFilter::new(FilterType::Highpass, sample_rate, low_hz, BUTTERWORTH_Q),
+            lowpass: BiquadFilter::new(FilterType::Lowpass, sample_rate, high, BUTTERWORTH_Q),
+        }
+    }
+
+    /// Reset both sections to zero state.
+    pub fn reset(&mut self) {
+        self.highpass.reset();
+        self.lowpass.reset();
+    }
+
+    /// One forward pass through the cascade (has the usual IIR phase lag).
+    pub fn filter(&mut self, input: &[f64]) -> Vec<f64> {
+        let hp = self.highpass.filter(input);
+        self.lowpass.filter(&hp)
+    }
+
+    /// Zero-phase forward–backward filtering (Gustafsson-style, reflection
+    /// padded). Doubles the effective order and cancels phase, so a band
+    /// amplitude read off the result (e.g. its standard deviation) is not
+    /// time-smeared. Signals shorter than the pad fall back to a single
+    /// forward pass.
+    pub fn filtfilt(&mut self, input: &[f64]) -> Vec<f64> {
+        let n = input.len();
+        // Reflection pad on each end to absorb the start-up transient.
+        let pad = (3 * 2).min(n.saturating_sub(1));
+        if pad == 0 {
+            return self.filter(input);
+        }
+        let mut padded = Vec::with_capacity(n + 2 * pad);
+        for i in (1..=pad).rev() {
+            padded.push(2.0 * input[0] - input[i]);
+        }
+        padded.extend_from_slice(input);
+        for i in 1..=pad {
+            padded.push(2.0 * input[n - 1] - input[n - 1 - i]);
+        }
+
+        self.reset();
+        let forward = self.filter(&padded);
+        let mut reversed: Vec<f64> = forward.into_iter().rev().collect();
+        self.reset();
+        let back = self.filter(&reversed);
+        reversed = back.into_iter().rev().collect();
+
+        reversed[pad..pad + n].to_vec()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,5 +287,51 @@ mod tests {
         f.reset();
         assert_eq!(f.z1, 0.0);
         assert_eq!(f.z2, 0.0);
+    }
+
+    fn tone(sr: f64, hz: f64, n: usize) -> Vec<f64> {
+        (0..n)
+            .map(|i| (2.0 * PI * hz * i as f64 / sr).sin())
+            .collect()
+    }
+
+    fn power(x: &[f64]) -> f64 {
+        // Skip the settling transient before measuring band power.
+        x[x.len() / 4..].iter().map(|v| v * v).sum::<f64>()
+    }
+
+    #[test]
+    fn butterworth_bandpass_passes_centre_rejects_out_of_band() {
+        let sr = 4.0;
+        // Band 0.15–0.40 Hz: 0.25 Hz is inside, 0.05 Hz and 1.0 Hz are outside.
+        let inside = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&tone(sr, 0.25, 1024));
+        let below = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&tone(sr, 0.05, 1024));
+        let above = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&tone(sr, 1.0, 1024));
+        let (p_in, p_below, p_above) = (power(&inside), power(&below), power(&above));
+        assert!(p_in > 8.0 * p_below, "in-band {p_in} vs below {p_below}");
+        assert!(p_in > 8.0 * p_above, "in-band {p_in} vs above {p_above}");
+    }
+
+    #[test]
+    fn butterworth_bandpass_filtfilt_is_zero_phase() {
+        // A zero-phase filter leaves an in-band tone's peaks aligned with the
+        // input (no time lag): the cross-correlation at lag 0 is near maximal.
+        let sr = 4.0;
+        let x = tone(sr, 0.25, 512);
+        let y = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&x);
+        let mid = 128..384; // steady-state window
+        let dot: f64 = mid.clone().map(|i| x[i] * y[i]).sum();
+        let nx: f64 = mid.clone().map(|i| x[i] * x[i]).sum::<f64>().sqrt();
+        let ny: f64 = mid.map(|i| y[i] * y[i]).sum::<f64>().sqrt();
+        let corr = dot / (nx * ny);
+        assert!(corr > 0.95, "zero-phase alignment expected, got {corr}");
+    }
+
+    #[test]
+    fn butterworth_bandpass_short_signal_falls_back_to_forward() {
+        // Shorter than the reflection pad: must not panic, returns same length.
+        let sr = 4.0;
+        let out = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&[1.0]);
+        assert_eq!(out.len(), 1);
     }
 }
