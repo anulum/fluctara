@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.intelligence.continuous_monitor_compat import (
@@ -28,6 +28,7 @@ class MonitorSessionRequest(BaseModel):
 
 
 class BiometricSampleRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     session_id: str | None = None
     source: str = "manual"
     hrv_sdnn: float | None = None
@@ -39,6 +40,7 @@ class BiometricSampleRequest(BaseModel):
 
 
 class BaselineRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     avg_hrv_sdnn: float = 50.0
     avg_hrv_rmssd: float = 40.0
     avg_heart_rate: float = 70.0

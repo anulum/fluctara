@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed — Finite-only spatial/federated/control request models (2026-07-18)
+- The non-finite model sweep reaches the spatial-state, federated-learning and
+  control surfaces: 14 request models across `webxrcompat` (pose/hand/eye/
+  biometric samples — spatial state, including nested `list[list[float]]`
+  joints), `federated` (differential-privacy epsilon/delta/clip params and
+  model weights fed into aggregation), `multipersoncompat` (shared session
+  biometrics), `scpncompat` (physics/control init), `monitorcompat` (live
+  telemetry) and `cosmic` (astronomical chart/transit maths) now carry
+  `ConfigDict(allow_inf_nan=False)`, so a NaN spatial coordinate, an infinite
+  privacy budget, a non-finite model weight or control parameter — scalar or
+  nested list/dict element — is a `422` before it corrupts shared state or the
+  computation. New `test_nonfinite_state_requests` pins the gate across all six
+  modules
+
 ### Fixed — Finite-only session/clinical/control request models (2026-07-17)
 - The non-finite model sweep continues into the data-ingest surface, where
   client floats are stored as session telemetry or fed into clinical/control

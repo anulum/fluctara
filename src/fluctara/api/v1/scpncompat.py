@@ -31,7 +31,7 @@ from threading import RLock
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.scpn.solver_adapter import SCPNSolverAdapter, load_scpn_solver_adapter
@@ -45,6 +45,7 @@ router = APIRouter(prefix="/api/v3/scpn", tags=["scpn-bridge"])
 
 
 class InitRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     dt: float = Field(default=0.01, gt=0.0, le=0.1)
     field_pressure: float = Field(default=0.1, ge=0.0, le=10.0)
     noise_amplitude: float = Field(default=0.05, ge=0.0, le=1.0)

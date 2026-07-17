@@ -24,7 +24,7 @@ import math
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara import dp
@@ -49,12 +49,14 @@ def _registry(db: Session = Depends(get_db)) -> ORMFederatedRegistry:
 
 
 class LocalUpdate(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     protocol_id: str
     parameters: dict[str, float]
     evs_score: float
 
 
 class GlobalSyncRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     updates: list[LocalUpdate]
     epsilon: float = Field(1.0, gt=0.0)
     delta: float = Field(1e-5, gt=0.0, lt=1.0)
@@ -73,12 +75,14 @@ class ExperimentCreate(BaseModel):
 
 
 class RoundSubmit(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     participant_id: str
     weights: list[float]
     num_samples: int = 0
 
 
 class PrivateStatRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     values: list[float]
     epsilon: float = Field(1.0, gt=0.0)
     delta: float = Field(1e-5, gt=0.0, lt=1.0)

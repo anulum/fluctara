@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -69,6 +69,7 @@ def _birth_moment(year: int, month: int, day: int, hour: float) -> datetime:
 
 
 class ChartRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     year: int
     month: int = Field(ge=1, le=12)
     day: int = Field(ge=1, le=31)
@@ -79,6 +80,7 @@ class ChartRequest(BaseModel):
 
 
 class TransitRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     # Natal (birth) moment and place.
     year: int
     month: int = Field(ge=1, le=12)
