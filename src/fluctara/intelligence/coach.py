@@ -177,6 +177,19 @@ class BrainCoach:
             return None
         return session
 
+    def has_session(self, session_id: str) -> bool:
+        """Whether a session with this id is live in the in-memory working set."""
+        return session_id in self._sessions
+
+    def restore_session(self, session: CoachSession) -> None:
+        """Re-seat a persisted session in the in-memory working set if not present.
+
+        Used by :class:`~fluctara.intelligence.coach_persistence.PersistedCoach` to
+        hydrate a conversation after a restart; session ids are UUIDs, so an id
+        already live has been re-created this process and is left untouched.
+        """
+        self._sessions.setdefault(session.session_id, session)
+
     def _greeting(self, style: CoachingStyle) -> str:
         greetings = {
             CoachingStyle.SUPPORTIVE: "Welcome back. How are you feeling today?",

@@ -23,9 +23,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import Session, get_db
 
 if TYPE_CHECKING:
     from fluctara.intelligence.coach import BrainCoach
+    from fluctara.intelligence.coach_persistence import PersistedCoach
 
 
 coach_router = APIRouter(prefix="/api/v1/coach", tags=["coach"])
@@ -39,6 +41,14 @@ def _get_coach() -> BrainCoach:
 
         _coach = BrainCoach()
     return _coach
+
+
+def _persisted_coach(db: Session = Depends(get_db)) -> PersistedCoach:
+    """Store-backed coach conversation lifecycle for this request (persistence
+    import deferred so importing this route does not pull in the DB layer)."""
+    from fluctara.intelligence.coach_persistence import PersistedCoach
+
+    return PersistedCoach(_get_coach(), db)
 
 
 class CoachStartRequest(BaseModel):
@@ -62,6 +72,7 @@ class DebriefRequest(BaseModel):
 async def coach_start(
     req: CoachStartRequest,
     user_id: str = Depends(get_current_user_id),
+    coach: PersistedCoach = Depends(_persisted_coach),
 ) -> Any:
     from fluctara.intelligence.coach import CoachingStyle
 
@@ -73,7 +84,7 @@ async def coach_start(
             status_code=422,
             detail=f"invalid style {req.style!r}; valid options: {valid}",
         ) from exc
-    session = _get_coach().start_session(user_id, style)
+    session = coach.start(user_id, style)
     return {
         "session_id": session.session_id,
         "greeting": session.messages[0].text,
@@ -85,8 +96,9 @@ async def coach_message(
     session_id: str,
     req: CoachMessageRequest,
     user_id: str = Depends(get_current_user_id),
+    coach: PersistedCoach = Depends(_persisted_coach),
 ) -> Any:
-    msg = _get_coach().process_message(session_id, req.text, req.biometric_context, owner=user_id)
+    msg = coach.message(session_id, req.text, req.biometric_context, owner=user_id)
     return {"response": msg.text} if msg else {"error": "Session not found"}
 
 
@@ -110,9 +122,10 @@ async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
 async def coach_debrief_for_frontend(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
+    coach: PersistedCoach = Depends(_persisted_coach),
 ) -> Any:
     """Frontend read alias when no explicit debrief metrics are available."""
-    session = _get_coach().get_session(session_id, owner=user_id)
+    session = coach.get_session(session_id, owner=user_id)
     if session is None:
         raise HTTPException(404, "Session not found")
     debrief = _get_coach().generate_debrief(session_id, 0.0, 0.0, "C", 0.0, "unspecified")
