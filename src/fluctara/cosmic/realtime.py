@@ -390,9 +390,19 @@ class SkyfieldCalculator:
 
 
 class SpaceWeatherCollector:
-    """NOAA SWPC collector used by the CGP/Babylon modulation path."""
+    """NOAA SWPC collector used by the CGP/Babylon modulation path.
+
+    Payload shapes verified at source 2026-07-17: every product is a JSON list
+    of OBJECT rows now (the historical list-of-lists shape is gone), the
+    solar-cycle indices moved from ``/products/`` to ``/json/``, and the
+    ``plasma-7-day`` product was retired in favour of the real-time
+    ``rtsw/rtsw_wind_1m`` feed. On any failure the collector keeps its
+    documented contract — bounded defaults, so CGP modulation never fails —
+    but the parse and the endpoints must be real for a success to be real.
+    """
 
     SWPC_BASE = "https://services.swpc.noaa.gov/products"
+    SWPC_JSON_BASE = "https://services.swpc.noaa.gov/json"
 
     def __init__(self, timeout_s: float = 4.0) -> None:
         self.timeout_s = timeout_s
@@ -445,14 +455,16 @@ class SpaceWeatherCollector:
             response = await client.get(f"{self.SWPC_BASE}/noaa-planetary-k-index.json")
             response.raise_for_status()
             rows = response.json()
-            if isinstance(rows, list) and len(rows) > 1:
-                latest = rows[-1]
-                result = {
-                    "kp": self._float_at(latest, 1, 2.0),
-                    "ap": self._float_at(latest, 2, 10.0),
-                }
-                self._cache[cache_key] = (datetime.now(UTC), result)
-                return result
+            if isinstance(rows, list):
+                # Object rows ascending by time_tag — the newest usable is last.
+                for row in reversed(rows):
+                    kp = self._field_float(row, "Kp")
+                    ap = self._field_float(row, "a_running")
+                    if kp is None or ap is None or not 0.0 <= kp <= 9.0 or ap < 0.0:
+                        continue
+                    result = {"kp": kp, "ap": ap}
+                    self._cache[cache_key] = (datetime.now(UTC), result)
+                    return result
         except Exception:
             pass
         return {"kp": 2.0, "ap": 10.0}
@@ -464,18 +476,21 @@ class SpaceWeatherCollector:
             return cached
         try:
             response = await client.get(
-                f"{self.SWPC_BASE}/solar-cycle/observed-solar-cycle-indices.json"
+                f"{self.SWPC_JSON_BASE}/solar-cycle/observed-solar-cycle-indices.json"
             )
             response.raise_for_status()
             rows = response.json()
-            if isinstance(rows, list) and len(rows) > 1:
-                latest = rows[-1]
-                result = {
-                    "f10_7": self._float_at(latest, 3, 100.0),
-                    "sunspot": self._float_at(latest, 2, 50.0),
-                }
-                self._cache[cache_key] = (datetime.now(UTC), result)
-                return result
+            if isinstance(rows, list):
+                # Monthly object rows ascending by "time-tag"; -1.0 marks a
+                # not-yet-observed value, so scan back to the newest real pair.
+                for row in reversed(rows):
+                    f10_7 = self._field_float(row, "f10.7")
+                    sunspot = self._field_float(row, "ssn")
+                    if f10_7 is None or sunspot is None or f10_7 <= 0.0 or sunspot < 0.0:
+                        continue
+                    result = {"f10_7": f10_7, "sunspot": sunspot}
+                    self._cache[cache_key] = (datetime.now(UTC), result)
+                    return result
         except Exception:
             pass
         return {"f10_7": 100.0, "sunspot": 50}
@@ -486,17 +501,21 @@ class SpaceWeatherCollector:
         if cached is not None:
             return cached
         try:
-            response = await client.get(f"{self.SWPC_BASE}/solar-wind/plasma-7-day.json")
+            response = await client.get(f"{self.SWPC_JSON_BASE}/rtsw/rtsw_wind_1m.json")
             response.raise_for_status()
             rows = response.json()
             if isinstance(rows, list):
-                for row in reversed(rows[1:]):
-                    density = self._float_at(row, 1, -1.0)
-                    speed = self._float_at(row, 2, -1.0)
-                    if density >= 0.0 and speed >= 0.0:
-                        result = {"density": density, "speed": speed, "bz": 0.0}
-                        self._cache[cache_key] = (datetime.now(UTC), result)
-                        return result
+                # Object rows descending by time_tag — the newest usable is
+                # first. Bz lives in the separate rtsw_mag product; it stays at
+                # the neutral default here, exactly as before.
+                for row in rows:
+                    density = self._field_float(row, "proton_density")
+                    speed = self._field_float(row, "proton_speed")
+                    if density is None or speed is None or density <= 0.0 or speed <= 0.0:
+                        continue
+                    result = {"density": density, "speed": speed, "bz": 0.0}
+                    self._cache[cache_key] = (datetime.now(UTC), result)
+                    return result
         except Exception:
             pass
         return {"density": 5.0, "speed": 400.0, "bz": 0.0}
@@ -511,13 +530,17 @@ class SpaceWeatherCollector:
         return None
 
     @staticmethod
-    def _float_at(row: Any, index: int, default: float) -> float:
-        try:
-            if isinstance(row, list | tuple) and len(row) > index and row[index] is not None:
-                return float(row[index])
-        except (TypeError, ValueError):
-            return default
-        return default
+    def _field_float(row: Any, key: str) -> float | None:
+        """A finite float field from an object row, else ``None`` (bools are not readings)."""
+        if not isinstance(row, dict):
+            return None
+        value = row.get(key)
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            return None
+        result = float(value)
+        if not math.isfinite(result):
+            return None
+        return result
 
     @staticmethod
     def _geomagnetic_level(kp_index: float) -> SpaceWeatherLevel:

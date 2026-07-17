@@ -240,21 +240,27 @@ class TestGeomagneticLevel:
         assert level(1.0) == SpaceWeatherLevel.QUIET
 
 
-class TestFloatAt:
+class TestFieldFloat:
     def test_valid(self):
-        assert SpaceWeatherCollector._float_at(["a", "5.5"], 1, 0.0) == 5.5
+        assert SpaceWeatherCollector._field_float({"Kp": 5.5}, "Kp") == 5.5
 
-    def test_index_out_of_range(self):
-        assert SpaceWeatherCollector._float_at(["a"], 5, 9.0) == 9.0
+    def test_missing_key(self):
+        assert SpaceWeatherCollector._field_float({"Kp": 5.5}, "ap") is None
 
     def test_none_value(self):
-        assert SpaceWeatherCollector._float_at(["a", None], 1, 9.0) == 9.0
+        assert SpaceWeatherCollector._field_float({"Kp": None}, "Kp") is None
 
-    def test_non_sequence(self):
-        assert SpaceWeatherCollector._float_at(42, 1, 9.0) == 9.0
+    def test_non_dict_row(self):
+        assert SpaceWeatherCollector._field_float(["t", "5.0"], "Kp") is None
 
-    def test_unparseable(self):
-        assert SpaceWeatherCollector._float_at(["a", "notnum"], 1, 9.0) == 9.0
+    def test_string_value(self):
+        assert SpaceWeatherCollector._field_float({"Kp": "5.0"}, "Kp") is None
+
+    def test_bool_value(self):
+        assert SpaceWeatherCollector._field_float({"active": True}, "active") is None
+
+    def test_non_finite(self):
+        assert SpaceWeatherCollector._field_float({"Kp": float("nan")}, "Kp") is None
 
 
 class TestCache:
@@ -306,20 +312,65 @@ class TestSpaceWeatherFetch:
         assert data.schumann_amplitude <= 1.0
 
     def test_fetch_all_success(self, monkeypatch):
+        # Object-row shapes as verified at source 2026-07-17: K-index ascends,
+        # solar-cycle ascends with -1.0 not-yet-observed sentinels, rtsw wind
+        # descends with possible null dropouts in the newest rows.
         collector = SpaceWeatherCollector()
 
         def _handler(url):
             if "k-index" in url:
-                return _Resp([["h", "kp", "ap"], ["t", "5.0", "20.0"]])
+                return _Resp(
+                    [
+                        {"time_tag": "2026-07-17T09:00:00", "Kp": 3.0, "a_running": 15},
+                        {"time_tag": "2026-07-17T12:00:00", "Kp": 5.0, "a_running": 20},
+                    ]
+                )
             if "solar-cycle" in url:
-                return _Resp([["h"], ["t", "10", "60", "140.0"]])
-            return _Resp([["h"], ["t", "7.0", "450.0"]])
+                return _Resp(
+                    [
+                        {"time-tag": "2026-05", "ssn": 60.0, "f10.7": 140.0},
+                        {"time-tag": "2026-06", "ssn": -1.0, "f10.7": -1.0},
+                    ]
+                )
+            return _Resp(
+                [
+                    {
+                        "time_tag": "2026-07-17T11:50:00",
+                        "proton_speed": None,
+                        "proton_density": None,
+                    },
+                    {
+                        "time_tag": "2026-07-17T11:49:00",
+                        "proton_speed": 450.0,
+                        "proton_density": 7.0,
+                    },
+                ]
+            )
 
         _patch_http(monkeypatch, _handler)
         kp, solar, wind = asyncio.run(collector._fetch_all())
         assert kp["kp"] == 5.0
+        assert kp["ap"] == 20.0
         assert solar["f10_7"] == 140.0
+        assert solar["sunspot"] == 60.0
         assert wind["speed"] == 450.0
+        assert wind["density"] == 7.0
+
+    def test_legacy_list_of_lists_shape_falls_to_defaults(self, monkeypatch):
+        # Regression for the 2026 shape drift: the products used to be
+        # list-of-lists and the positional parse silently served kp=2.0 as if
+        # live. Under the object-row parse a legacy payload must fall through
+        # to the documented defaults, not be misread.
+        collector = SpaceWeatherCollector()
+
+        def _handler(url):
+            return _Resp([["h", "kp", "ap"], ["t", "5.0", "20.0"]])
+
+        _patch_http(monkeypatch, _handler)
+        kp, solar, wind = asyncio.run(collector._fetch_all())
+        assert kp == {"kp": 2.0, "ap": 10.0}
+        assert solar == {"f10_7": 100.0, "sunspot": 50}
+        assert wind == {"density": 5.0, "speed": 400.0, "bz": 0.0}
 
     def test_fetch_uses_cache_second_call(self, monkeypatch):
         collector = SpaceWeatherCollector()
@@ -327,7 +378,7 @@ class TestSpaceWeatherFetch:
 
         def _handler(url):
             calls["n"] += 1
-            return _Resp([["h", "kp", "ap"], ["t", "4.0", "15.0"]])
+            return _Resp([{"time_tag": "2026-07-17T12:00:00", "Kp": 4.0, "a_running": 15}])
 
         _patch_http(monkeypatch, _handler)
         first = asyncio.run(_run_fetch_kp(collector))
@@ -385,20 +436,53 @@ class TestSolarAndWindFetch:
 
         def _handler(url):
             if "solar-cycle" in url:
-                return _Resp([["h"], ["t", "10", "70", "155.0"]])
-            return _Resp([["h"], ["t", "6.0", "480.0"], ["t", "-1", "-1"]])
+                return _Resp([{"time-tag": "2026-06", "ssn": 70.0, "f10.7": 155.0}])
+            return _Resp(
+                [
+                    {
+                        "time_tag": "2026-07-17T11:50:00",
+                        "proton_speed": 480.0,
+                        "proton_density": 6.0,
+                    },
+                    {
+                        "time_tag": "2026-07-17T11:49:00",
+                        "proton_speed": -1.0,
+                        "proton_density": -1.0,
+                    },
+                ]
+            )
 
         _patch_http(monkeypatch, _handler)
         solar = asyncio.run(_run_fetch_solar(collector))
         wind = asyncio.run(_run_fetch_wind(collector))
         assert solar["f10_7"] == 155.0
+        assert solar["sunspot"] == 70.0
         assert wind["speed"] == 480.0
+        assert wind["density"] == 6.0
+
+    def test_solar_sentinel_rows_skipped_to_newest_real(self, monkeypatch):
+        # The monthly product marks not-yet-observed values with -1.0.
+        collector = SpaceWeatherCollector()
+
+        def _handler(_url):
+            return _Resp(
+                [
+                    {"time-tag": "2026-05", "ssn": 61.0, "f10.7": 141.0},
+                    {"time-tag": "2026-06", "ssn": -1.0, "f10.7": -1.0},
+                ]
+            )
+
+        _patch_http(monkeypatch, _handler)
+        solar = asyncio.run(_run_fetch_solar(collector))
+        assert solar == {"f10_7": 141.0, "sunspot": 61.0}
 
     def test_wind_all_invalid_returns_default(self, monkeypatch):
         collector = SpaceWeatherCollector()
 
         def _handler(_url):
-            return _Resp([["h"], ["t", "-1", "-1"]])
+            return _Resp(
+                [{"time_tag": "2026-07-17T11:50:00", "proton_speed": -1.0, "proton_density": -1.0}]
+            )
 
         _patch_http(monkeypatch, _handler)
         wind = asyncio.run(_run_fetch_wind(collector))
@@ -542,9 +626,11 @@ class TestFetchEdges:
         def _handler(url):
             if "solar-cycle" in url:
                 calls["solar"] += 1
-                return _Resp([["h"], ["t", "10", "60", "140.0"]])
+                return _Resp([{"time-tag": "2026-06", "ssn": 60.0, "f10.7": 140.0}])
             calls["wind"] += 1
-            return _Resp([["h"], ["t", "6.0", "470.0"]])
+            return _Resp(
+                [{"time_tag": "2026-07-17T11:50:00", "proton_speed": 470.0, "proton_density": 6.0}]
+            )
 
         _patch_http(monkeypatch, _handler)
         asyncio.run(_run_fetch_solar(collector))
