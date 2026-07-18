@@ -120,6 +120,11 @@ exclude_dirs = ["tests", "benchmarks", "validation", "examples"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Put the repo root on sys.path so the offline-validation test modules can import the
+# top-level `tools` package under a bare `pytest` invocation (CI), not only `python -m
+# pytest` (which adds the cwd itself). Without this, `from tools.offline_… import …`
+# raises ModuleNotFoundError in the CI jobs that call `pytest` directly.
+pythonpath = ["."]
 asyncio_mode = "auto"
 markers = [
     "perf: wall-clock performance budget (flaky under machine load; run a quiet box or `-m \"not perf\"`)",
