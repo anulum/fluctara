@@ -83,6 +83,12 @@ e2e = [
 rust = [
     "maturin==1.12.6",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job
 ]
+validation = [
+    # Honest coherence auditor for tools/offline_coherence_audit.py + validate_coherence
+    # (order parameter + surrogate-rank null). Optional dev/validation extra — NOT a
+    # shipped-runtime dependency; tests importorskip it. Pure-Python core, first stable.
+    "scpn-phase-orchestrator>=1.0.0",
+]
 
 [project.scripts]
 fluctara = "fluctara.cli:main"
@@ -126,6 +132,13 @@ python_version = "3.12"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# scpn-phase-orchestrator is an optional dev/validation extra (not a shipped-runtime
+# dependency) and ships no type information; the coherence-audit adapter narrows its
+# results back to typed numpy arrays / floats at the boundary.
+module = ["scpn_phase_orchestrator.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 source = ["src/fluctara"]
