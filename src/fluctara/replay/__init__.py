@@ -17,6 +17,11 @@ whether it behaves on real signals.
 from __future__ import annotations
 
 from fluctara.replay.annotations import Annotation, parse_tals, read_annotations
+from fluctara.replay.closed_loop import (
+    ClosedLoopStep,
+    ClosedLoopValidationReport,
+    validate_closed_loop,
+)
 from fluctara.replay.coherence import (
     CoherenceAuditor,
     CoherenceValidationReport,
@@ -33,6 +38,8 @@ from fluctara.replay.wfdb import WfdbHeader, WfdbReader, WfdbSignal
 
 __all__ = [
     "Annotation",
+    "ClosedLoopStep",
+    "ClosedLoopValidationReport",
     "CoherenceAuditor",
     "CoherenceValidationReport",
     "CoherenceWindowResult",
@@ -49,6 +56,7 @@ __all__ = [
     "detect_rr_intervals",
     "parse_tals",
     "read_annotations",
+    "validate_closed_loop",
     "validate_coherence",
     "validate_eeg",
     "validate_hrv",
