@@ -157,6 +157,7 @@ def validate_coherence(
     n_surrogates: int = 200,
     alpha: float = 0.05,
     seed: int = 0,
+    channel_weights: Sequence[float] | None = None,
     auditor: CoherenceAuditor | None = None,
 ) -> CoherenceValidationReport:
     """Audit each window's coherence ``R`` against a phase-randomised surrogate null.
@@ -183,6 +184,11 @@ def validate_coherence(
         Significance threshold; ``above_chance`` is ``surrogate_p <= alpha``.
     seed:
         Seeds the surrogate generator for a reproducible null.
+    channel_weights:
+        Per-channel weights for the order parameter (one per chosen channel); defaults
+        to uniform. Pass the usability weights from
+        :func:`fluctara.normalisation.normalise_stream` so a dead or hummed channel
+        does not vote equally.
     auditor:
         Injected coherence auditor; defaults to the scpn-phase-orchestrator adapter,
         which requires the optional validation extra.
@@ -196,8 +202,9 @@ def validate_coherence(
     RuntimeError
         If the default auditor is requested but the validation extra is not installed.
     ValueError
-        If fewer than two channels are chosen, the channels differ in sample rate, or
-        no window is long enough to yield one epoch.
+        If fewer than two channels are chosen, the channels differ in sample rate,
+        ``channel_weights`` does not match the channel count, or no window is long
+        enough to yield one epoch.
     """
     if channels is None:
         channels = tuple(range(min(2, reader.n_signals)))
@@ -209,6 +216,12 @@ def validate_coherence(
     epoch_samples = int(epoch_seconds * fs)
     if epoch_samples < 1:
         raise ValueError("epoch_seconds is shorter than one sample")
+    if channel_weights is None:
+        weight_column = np.ones(len(channels))
+    elif len(channel_weights) != len(channels):
+        raise ValueError("channel_weights must have one weight per channel")
+    else:
+        weight_column = np.asarray(channel_weights, dtype=np.float64)
 
     if auditor is None:
         _require_spo("validate_coherence")
@@ -229,7 +242,7 @@ def validate_coherence(
             continue
         count = n_epochs * epoch_samples
         raw = np.array([reader.read_physical(channel, start, count) for channel in channels])
-        weights = np.ones((len(channels), n_epochs))
+        weights = np.tile(weight_column[:, np.newaxis], (1, n_epochs))
         observed = _mean_r(
             auditor, _instantaneous_phase(raw), weights, epoch_seconds=epoch_seconds, fs=fs
         )

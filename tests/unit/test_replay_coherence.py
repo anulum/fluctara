@@ -40,6 +40,7 @@ class _FakeAuditor:
         self.p_value = p_value
         self.kuramoto_calls = 0
         self.pvalue_calls = 0
+        self.last_weights: np.ndarray | None = None
 
     def kuramoto_r(
         self,
@@ -50,6 +51,7 @@ class _FakeAuditor:
         fs: float,
     ) -> np.ndarray:
         self.kuramoto_calls += 1
+        self.last_weights = weights
         return np.full(weights.shape[1], self.r_value, dtype=np.float64)
 
     def surrogate_pvalue(self, observed: float, surrogates: Sequence[float]) -> float:
@@ -113,6 +115,40 @@ def test_at_chance_when_p_exceeds_alpha(tmp_path: Path) -> None:
         )
     assert report.windows[0].above_chance is False
     assert report.n_above_chance == 0
+
+
+def test_channel_weights_broadcast_to_auditor(tmp_path: Path) -> None:
+    path = _edf(tmp_path / "eeg.edf")
+    auditor = _FakeAuditor()
+    with EdfReader(path) as reader:
+        validate_coherence(
+            reader,
+            [Annotation(0.0, _WINDOW_S, "W")],
+            channels=(0, 1),
+            window_seconds=_WINDOW_S,
+            epoch_seconds=_EPOCH_S,
+            n_surrogates=1,
+            channel_weights=(0.9, 0.1),
+            auditor=auditor,
+        )
+    assert auditor.last_weights is not None
+    # Per-channel weights broadcast across every epoch column.
+    n_epochs = int(_WINDOW_S / _EPOCH_S)
+    assert auditor.last_weights.shape == (2, n_epochs)
+    assert np.allclose(auditor.last_weights[:, 0], [0.9, 0.1])
+    assert np.allclose(auditor.last_weights[0, :], 0.9)
+
+
+def test_channel_weights_length_must_match(tmp_path: Path) -> None:
+    path = _edf(tmp_path / "eeg.edf")
+    with EdfReader(path) as reader, pytest.raises(ValueError, match="one weight per channel"):
+        validate_coherence(
+            reader,
+            [Annotation(0.0, _WINDOW_S, "W")],
+            channels=(0, 1),
+            channel_weights=(1.0,),
+            auditor=_FakeAuditor(),
+        )
 
 
 def test_default_channels_take_first_two(tmp_path: Path) -> None:
