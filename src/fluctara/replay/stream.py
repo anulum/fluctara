@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Signal Replay
+"""Replay a recorded biosignal as a windowed stream — a device substitute.
+
+With no live hardware, a recorded channel replayed window-by-window drives the
+same framing the closed loop would receive from a sensor. :func:`window_starts`
+gives the deterministic frame offsets (shared with multi-channel alignment in the
+DSP-validation harness); :class:`SignalReplay` wraps a lazy reader so a long
+recording streams without being fully materialised.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Sequence
+
+import numpy as np
+import numpy.typing as npt
+
+from fluctara.replay.edf import EdfReader
+
+ReadWindow = Callable[[int, int], npt.NDArray[np.float64]]
+
+
+def window_starts(n_samples: int, window_size: int, hop: int) -> range:
+    """Frame start offsets for full (non-partial) windows.
+
+    Parameters
+    ----------
+    n_samples:
+        Length of the signal.
+    window_size:
+        Samples per window (must be positive).
+    hop:
+        Advance between consecutive window starts (must be positive).
+
+    Returns
+    -------
+    range
+        Start offsets ``0, hop, 2·hop, …`` for which a full ``window_size`` window
+        fits within ``n_samples``. Empty when the signal is shorter than one window.
+
+    Raises
+    ------
+    ValueError
+        If ``window_size`` or ``hop`` is not positive.
+    """
+    if window_size <= 0:
+        raise ValueError(f"window_size must be positive, got {window_size}")
+    if hop <= 0:
+        raise ValueError(f"hop must be positive, got {hop}")
+    if n_samples < window_size:
+        return range(0)
+    return range(0, n_samples - window_size + 1, hop)
+
+
+class SignalReplay:
+    """Stream a recorded signal as fixed-size windows.
+
+    Parameters
+    ----------
+    read:
+        Lazy reader ``read(start, count) -> ndarray`` returning the requested window.
+    n_samples:
+        Total length of the signal.
+    sample_rate:
+        Sampling rate in hertz (carried for downstream DSP configuration).
+    window_size:
+        Samples per emitted window.
+    hop:
+        Advance between windows; defaults to ``window_size`` (non-overlapping).
+    """
+
+    def __init__(
+        self,
+        read: ReadWindow,
+        n_samples: int,
+        sample_rate: float,
+        window_size: int,
+        hop: int | None = None,
+    ) -> None:
+        self._read = read
+        self._n_samples = n_samples
+        self._sample_rate = sample_rate
+        self._window_size = window_size
+        self._hop = window_size if hop is None else hop
+        self._starts = window_starts(n_samples, self._window_size, self._hop)
+
+    @classmethod
+    def from_array(
+        cls,
+        samples: Sequence[float] | npt.NDArray[np.float64],
+        sample_rate: float,
+        window_size: int,
+        hop: int | None = None,
+    ) -> SignalReplay:
+        """Build a replay over an in-memory signal (used mainly by tests)."""
+        data = np.asarray(samples, dtype=np.float64)
+
+        def _read(start: int, count: int) -> npt.NDArray[np.float64]:
+            return data[start : start + count]
+
+        return cls(_read, len(data), sample_rate, window_size, hop)
+
+    @classmethod
+    def from_edf(
+        cls,
+        reader: EdfReader,
+        signal: int,
+        window_size: int,
+        hop: int | None = None,
+    ) -> SignalReplay:
+        """Build a replay that streams ``signal`` lazily from an :class:`EdfReader`."""
+
+        def _read(start: int, count: int) -> npt.NDArray[np.float64]:
+            return reader.read_physical(signal, start, count)
+
+        return cls(
+            _read,
+            reader.n_samples(signal),
+            reader.sample_rate(signal),
+            window_size,
+            hop,
+        )
+
+    @property
+    def sample_rate(self) -> float:
+        """Sampling rate in hertz."""
+        return self._sample_rate
+
+    @property
+    def window_size(self) -> int:
+        """Samples per window."""
+        return self._window_size
+
+    def window_count(self) -> int:
+        """Number of full windows this replay will emit."""
+        return len(self._starts)
+
+    def windows(self) -> Iterator[npt.NDArray[np.float64]]:
+        """Yield each full window in order."""
+        for start in self._starts:
+            yield self._read(start, self._window_size)

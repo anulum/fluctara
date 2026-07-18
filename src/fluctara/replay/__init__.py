@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Recorded-Signal Replay
+"""Device-free biosignal replay: read recorded files and stream them as windows.
+
+With no live hardware yet, recorded files stand in for a sensor so the closed-loop
+DSP can be built and validated offline. :class:`EdfReader` reads EDF/EDF+ without a
+third-party dependency; :class:`SignalReplay` streams a channel as fixed windows;
+:func:`validate_eeg` replays a recording through FLUCTARA's Rust EEG DSP and reports
+whether it behaves on real signals.
+"""
+
+from __future__ import annotations
+
+from fluctara.replay.edf import EdfHeader, EdfReader, EdfSignalHeader
+from fluctara.replay.stream import SignalReplay, window_starts
+from fluctara.replay.validation import DspValidationReport, validate_eeg
+
+__all__ = [
+    "DspValidationReport",
+    "EdfHeader",
+    "EdfReader",
+    "EdfSignalHeader",
+    "SignalReplay",
+    "validate_eeg",
+    "window_starts",
+]
