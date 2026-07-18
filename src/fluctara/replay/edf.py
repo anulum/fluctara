@@ -239,6 +239,27 @@ class EdfReader:
         ValueError
             If the requested window falls outside the channel.
         """
+        count = self._resolve_window(signal, start, count)
+        if count == 0:
+            return np.empty(0, dtype=np.float64)
+        header = self._header.signals[signal]
+        digital = self._gather_digital(signal, start, count).astype(np.float64)
+        return header.physical_min + (digital - header.digital_min) * header.gain
+
+    def read_digital(
+        self, signal: int, start: int = 0, count: int | None = None
+    ) -> npt.NDArray[np.int16]:
+        """Read a window of ``signal`` as raw (unscaled) digital samples.
+
+        Used for the EDF+ ``"EDF Annotations"`` channel, whose int16 samples carry the
+        raw bytes of the time-stamped annotation list rather than physical values.
+        """
+        count = self._resolve_window(signal, start, count)
+        if count == 0:
+            return np.empty(0, dtype=np.int16)
+        return self._gather_digital(signal, start, count)
+
+    def _resolve_window(self, signal: int, start: int, count: int | None) -> int:
         total = self.n_samples(signal)
         if count is None:
             count = total - start
@@ -247,11 +268,10 @@ class EdfReader:
                 f"window [{start}, {start + count}) out of range for signal {signal} "
                 f"of length {total}"
             )
-        header = self._header.signals[signal]
-        per_record = header.samples_per_record
-        if count == 0:
-            return np.empty(0, dtype=np.float64)
+        return count
 
+    def _gather_digital(self, signal: int, start: int, count: int) -> npt.NDArray[np.int16]:
+        per_record = self._header.signals[signal].samples_per_record
         first_record = start // per_record
         last_record = (start + count - 1) // per_record
         records = np.arange(first_record, last_record + 1)
@@ -261,11 +281,8 @@ class EdfReader:
             + self._signal_offsets[signal]
             + within[None, :]
         ).ravel()
-        digital = np.asarray(self._data[flat], dtype=np.float64)
-
         local_start = start - first_record * per_record
-        digital = digital[local_start : local_start + count]
-        return header.physical_min + (digital - header.digital_min) * header.gain
+        return np.asarray(self._data[flat][local_start : local_start + count], dtype=np.int16)
 
     def close(self) -> None:
         """Release the memory map."""

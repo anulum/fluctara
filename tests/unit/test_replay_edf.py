@@ -145,3 +145,22 @@ def test_truncated_signal_headers(tmp_path: Path) -> None:
     path.write_bytes(fixed + b"short")  # declares 2 signals, no signal block
     with pytest.raises(ValueError, match="truncated EDF signal headers"):
         _parse_header(path)
+
+
+def test_read_digital_recovers_raw_and_matches_physical(tmp_path: Path) -> None:
+    channel = np.linspace(-70.0, 70.0, 300)
+    path = _write_edf(tmp_path / "d.edf", [channel], [100], 3)
+    with EdfReader(path) as reader:
+        digital = reader.read_digital(0, start=50, count=120)
+        assert digital.dtype == np.int16
+        header = reader.header.signals[0]
+        recon = header.physical_min + (digital.astype(float) - header.digital_min) * header.gain
+        assert np.allclose(recon, reader.read_physical(0, start=50, count=120))
+
+
+def test_read_digital_zero_count(tmp_path: Path) -> None:
+    path = _write_edf(tmp_path / "dz.edf", [np.zeros(100)], [100], 1)
+    with EdfReader(path) as reader:
+        out = reader.read_digital(0, start=5, count=0)
+    assert out.shape == (0,)
+    assert out.dtype == np.int16

@@ -16,6 +16,7 @@ whether it behaves on real signals.
 
 from __future__ import annotations
 
+from fluctara.replay.annotations import Annotation, parse_tals, read_annotations
 from fluctara.replay.ecg import detect_rr_intervals
 from fluctara.replay.edf import EdfHeader, EdfReader, EdfSignalHeader
 from fluctara.replay.hrv import HrvValidationReport, validate_hrv
@@ -25,6 +26,7 @@ from fluctara.replay.validation import DspValidationReport, validate_eeg
 from fluctara.replay.wfdb import WfdbHeader, WfdbReader, WfdbSignal
 
 __all__ = [
+    "Annotation",
     "DspValidationReport",
     "EdfHeader",
     "EdfReader",
@@ -36,6 +38,8 @@ __all__ = [
     "WfdbReader",
     "WfdbSignal",
     "detect_rr_intervals",
+    "parse_tals",
+    "read_annotations",
     "validate_eeg",
     "validate_hrv",
     "validate_tcbo",
