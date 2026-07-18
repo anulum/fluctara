@@ -20,6 +20,7 @@ from fluctara.replay.ecg import detect_rr_intervals
 from fluctara.replay.edf import EdfHeader, EdfReader, EdfSignalHeader
 from fluctara.replay.hrv import HrvValidationReport, validate_hrv
 from fluctara.replay.stream import SignalReplay, window_starts
+from fluctara.replay.tcbo import TcboValidationReport, validate_tcbo
 from fluctara.replay.validation import DspValidationReport, validate_eeg
 from fluctara.replay.wfdb import WfdbHeader, WfdbReader, WfdbSignal
 
@@ -30,11 +31,13 @@ __all__ = [
     "EdfSignalHeader",
     "HrvValidationReport",
     "SignalReplay",
+    "TcboValidationReport",
     "WfdbHeader",
     "WfdbReader",
     "WfdbSignal",
     "detect_rr_intervals",
     "validate_eeg",
     "validate_hrv",
+    "validate_tcbo",
     "window_starts",
 ]
