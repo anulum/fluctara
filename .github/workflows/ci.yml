@@ -18,11 +18,17 @@ on:
 # `[self-hosted, ml350]` and re-register the runner; never expose the repo
 # publicly while a self-hosted runner is registered.
 jobs:
+  # Full-suite correctness on the non-coverage interpreters, WITHOUT coverage
+  # tracing — so it is fast and carries the inline wall-clock perf budgets at
+  # their base (un-inflated) values. 3.12 is exercised by the sharded `coverage`
+  # job below (which runs every test too), so it is omitted here to avoid a
+  # redundant third full run. Lint lives here (version-agnostic; running it on
+  # two legs is enough).
   python:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -39,19 +45,76 @@ jobs:
       - run: pip install -e . --no-deps
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
-      - run: pytest tests/ --tb=short -q --timeout=90 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
-        # The pure-Python matrix runs the full suite (~10.7k tests) without the
-        # Rust extension; the suite keeps growing past the old walls (45 min at
-        # 36 %, then 70 min on run 29411640181, then ~62 min on a slow 3.12 leg
-        # in 2026-07 — all wall-clock, zero test failures). The job cap is
-        # anti-zombie insurance, raised to 150 min so the growing suite has
-        # headroom (splitting/sharding the coverage matrix is the real fix when
-        # it approaches this again). The per-test --timeout is 90 s here (not
-        # 30): coverage tracing on the slow runner inflates the heaviest tests
-        # (a fresh create_app registers 60+ routers; a WS round-trip) past 30 s
-        # even though they are not hung — 90 s still catches a genuinely stuck
-        # test. python-with-rust stays at 30 s (no coverage inflation).
-        timeout-minutes: 150
+      - run: pytest tests/ --tb=short -q --timeout=30 --ignore=tests/e2e/
+        # No coverage here, so --timeout stays at 30 s (no tracing inflation) and
+        # the perf budgets run at base. Full suite without the Rust extension
+        # (~30-40 min). The cap is anti-zombie headroom.
+        timeout-minutes: 90
+
+  # Coverage is measured once, on 3.12, and SHARDED so no single leg runs the
+  # whole suite under tracing (the un-sharded 3.12 leg reached ~80 min). Test
+  # files are split round-robin across three shards over the sorted (unit +
+  # integration) list: modulo-N on a sorted list interleaves the heavy
+  # create_app/WS integration files with the light unit files, so each shard
+  # gets a proportional slice of both and the wall-clock stays balanced without
+  # a duration database. Each shard writes a partial data file; `coverage-gate`
+  # combines them and enforces the 90 % floor on the union — which reproduces
+  # the whole-suite number exactly (coverage is additive per line/branch). No
+  # xdist: the perf budgets are inline wall-clock asserts and parallel workers
+  # would inflate them past even the coverage-aware multiplier. To rebalance as
+  # the suite grows, add shard indices to the matrix and bump the modulus.
+  coverage:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Run coverage shard ${{ matrix.shard }} of 3
+        # --cov-fail-under=0 because a single shard sees only ~1/3 of the tests
+        # and would otherwise trip pyproject's fail_under=90; the gate enforces
+        # 90 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
+        # without their being hung.
+        run: |
+          mapfile -t FILES < <(find tests/unit tests/integration -name 'test_*.py' | sort | awk 'NR % 3 == ${{ matrix.shard }}')
+          echo "Shard ${{ matrix.shard }}: ${#FILES[@]} test files"
+          pytest "${FILES[@]}" --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0
+          mv .coverage .coverage.shard${{ matrix.shard }}
+        timeout-minutes: 120
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-data-${{ matrix.shard }}
+          path: .coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  coverage-gate:
+    runs-on: ubuntu-latest
+    needs: coverage
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      # Only `coverage` (from the lockfile) is needed to combine + report; the
+      # package itself is not imported. The source tree from the checkout backs
+      # the report (relative_files maps the shard data onto src/fluctara here).
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+      - name: Combine shard coverage and enforce the 90% floor
+        run: |
+          coverage combine
+          coverage report --show-missing --fail-under=90
 
   mypy:
     runs-on: ubuntu-latest

@@ -160,6 +160,10 @@ ignore_missing_imports = true
 [tool.coverage.run]
 source = ["src/fluctara"]
 branch = true
+# Store repository-relative paths so per-shard data files measured on separate
+# CI runners combine cleanly (the sharded `coverage` matrix in ci.yml writes
+# `.coverage.shard0/1/2`; `coverage-gate` downloads and combines them).
+relative_files = true
 
 [tool.coverage.report]
 fail_under = 90
