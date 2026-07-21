@@ -1308,6 +1308,7 @@ numpy==2.4.6 \
     #   fluctara (pyproject.toml)
     #   brainflow
     #   jplephem
+    #   pylsl
     #   scipy
     #   skyfield
     #   soundfile
@@ -1592,6 +1593,14 @@ pygments==2.20.0 \
     # via
     #   pytest
     #   rich
+pylsl==1.18.2 \
+    --hash=sha256:0758d45b13aa97beb806884ec607648fe6568505b04c3ce152bfea214a4f06c2 \
+    --hash=sha256:2f9f50aa16510600066e43628a1b66ac6b6a32b321de3000824f9c60e26cfbfa \
+    --hash=sha256:3ea2693417c7d79766cebf967250fde78aa1a3ad2b198e40246d36f549dbfde1 \
+    --hash=sha256:dd459aaa36af808cca4e4046ae926b42886fdd9672b219bfd4dd154010ca1c8b \
+    --hash=sha256:e0f591bc9722d976c3cd3721c958ef3d9fc2b2bbe32e9218609a6f6070349a88 \
+    --hash=sha256:f0331fed141cf19be65017e6529edff79b8505b4781e9e1838c95de5d072ade4
+    # via fluctara (pyproject.toml)
 pyotp==2.10.0 \
     --hash=sha256:1df2f6a1bcc3bb0716172a5215ddc2f8c7c7fd26a13df9927d52e1746934836c \
     --hash=sha256:d01e9703443616b03c57c700b5cbffd56a1f929c1b0f8f03131bc78c1fca9d3f

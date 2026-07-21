@@ -53,9 +53,11 @@ all = [
     "websockets>=14.0",
     "bleak>=0.22.0",
     "brainflow>=5.12.0",
+    "pylsl>=1.18.2",
 ]
 devices = [
     "brainflow>=5.12.0",
+    "pylsl>=1.18.2",
 ]
 dev = [
     "pytest>=9.0.3",  # security floor (GHSA for <9.0.3)

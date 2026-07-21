@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — LSL Adapter
+"""Lab Streaming Layer (LSL) inlet adapter with graceful degradation.
+
+Ingests any LSL stream — Muse via muse-lsl / BlueMuse, OpenBCI, the Neurable
+MW75 through the Arctop streamer, and the wider LSL research ecosystem — into the
+same batched ``{"eeg_channels", "sample_rate", "timestamp"}`` device-data
+contract the on-board :class:`~fluctara.devices.neuro.brainflow_adapter.BrainFlowAdapter`
+emits, so a resolved stream drives the ingestion path through any sink (e.g.
+``coordinator.on_data``). ``pylsl`` wraps the native ``liblsl`` library; when
+either is missing the adapter degrades to the same "not installed" contract as
+the BrainFlow path, so importing this module never fails.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+try:
+    import pylsl
+
+    HAS_PYLSL = True
+except (ImportError, RuntimeError, OSError):
+    # pylsl raises RuntimeError/OSError (not ImportError) when the native
+    # liblsl shared library cannot be loaded, so catch broadly — an unusable
+    # pylsl degrades to the same contract as "not installed".
+    HAS_PYLSL = False
+
+DeviceSink = Callable[[dict[str, Any]], None]
+
+#: Default seconds to wait for a matching LSL stream to appear.
+_DEFAULT_RESOLVE_TIMEOUT_S = 5.0
+#: Seconds between inlet polls in the streaming loop.
+_POLL_INTERVAL_S = 0.1
+#: Non-blocking chunk pull — pacing is handled by the poll interval.
+_PULL_TIMEOUT_S = 0.0
+
+
+class LslAdapter:
+    """Resolve an LSL inlet and stream it as batched device-data packets.
+
+    Parameters
+    ----------
+    stream_type:
+        LSL stream ``type`` to resolve (e.g. ``"EEG"``).
+    name:
+        Optional exact stream ``name`` to disambiguate several streams that
+        share a type.
+    resolve_timeout:
+        Seconds to wait for a matching stream before :meth:`connect` fails.
+    """
+
+    def __init__(
+        self,
+        *,
+        stream_type: str = "EEG",
+        name: str | None = None,
+        resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
+    ) -> None:
+        self._stream_type = stream_type
+        self._name = name
+        self._resolve_timeout = resolve_timeout
+        self._inlet: Any = None
+        self._sample_rate = 0.0
+        self._connected = False
+        self._streaming = False
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._samples_received = 0
+
+    @property
+    def is_connected(self) -> bool:
+        """Return whether an inlet has been resolved."""
+        return self._connected
+
+    @property
+    def is_streaming(self) -> bool:
+        """Return whether the poll thread is active."""
+        return self._streaming
+
+    @property
+    def samples_received(self) -> int:
+        """Return the running count of samples pulled from the inlet."""
+        return self._samples_received
+
+    @property
+    def sample_rate(self) -> float:
+        """Return the resolved stream's nominal sample rate in hertz."""
+        return self._sample_rate
+
+    def connect(self) -> None:
+        """Resolve a matching LSL stream and open an inlet.
+
+        Raises
+        ------
+        RuntimeError
+            If ``pylsl`` is unavailable, or no stream matches ``stream_type``
+            (and ``name`` when given) within ``resolve_timeout``.
+        """
+        if not HAS_PYLSL:
+            raise RuntimeError("pylsl not installed. Install with: pip install 'fluctara[devices]'")
+        streams = pylsl.resolve_streams(self._resolve_timeout)
+        matches = [s for s in streams if s.type() == self._stream_type]
+        if self._name is not None:
+            matches = [s for s in matches if s.name() == self._name]
+        if not matches:
+            raise RuntimeError(
+                f"no LSL stream found for type={self._stream_type!r} name={self._name!r}"
+            )
+        self._inlet = pylsl.StreamInlet(matches[0])
+        self._sample_rate = float(self._inlet.info().nominal_srate())
+        self._connected = True
+
+    def disconnect(self) -> None:
+        """Stop streaming and close the inlet."""
+        self.stop_stream()
+        if self._inlet is not None:
+            self._inlet.close_stream()
+        self._connected = False
+        self._inlet = None
+
+    def start_stream(self, callback: DeviceSink) -> None:
+        """Begin pulling chunks on a background daemon thread.
+
+        Raises
+        ------
+        RuntimeError
+            If called before a successful :meth:`connect`.
+        """
+        if not self._connected or self._inlet is None:
+            raise RuntimeError("Not connected")
+        self._streaming = True
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._poll_loop, args=(callback,), daemon=True)
+        self._thread.start()
+
+    def stop_stream(self) -> None:
+        """Signal the poll thread to stop and wait briefly for it to finish."""
+        self._stop_event.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        self._streaming = False
+
+    def _poll_loop(self, callback: DeviceSink) -> None:
+        """Pull chunks and emit each non-empty one as a device-data packet."""
+        inlet = self._inlet
+        assert inlet is not None
+        while not self._stop_event.is_set():
+            chunk, _timestamps = inlet.pull_chunk(timeout=_PULL_TIMEOUT_S)
+            if chunk:
+                self._samples_received += len(chunk)
+                callback(
+                    {
+                        "eeg_channels": _to_channel_major(chunk),
+                        "sample_rate": self._sample_rate,
+                        "timestamp": time.time(),
+                    }
+                )
+            self._stop_event.wait(_POLL_INTERVAL_S)
+
+
+def _to_channel_major(chunk: list[list[float]]) -> list[list[float]]:
+    """Transpose an LSL sample-major chunk to the channel-major device shape."""
+    return [list(channel) for channel in zip(*chunk, strict=True)]
