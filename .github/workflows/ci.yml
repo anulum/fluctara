@@ -36,13 +36,16 @@ jobs:
       - run: pip install -e . --no-deps
       - run: ruff check src/ tests/
       - run: ruff format --check src/ tests/
-      - run: pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
+      - run: pytest tests/ --tb=short -q --timeout=90 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=90 --ignore=tests/e2e/
         # The pure-Python matrix runs the full suite (~10.7k tests) without the
         # Rust extension; the suite has grown past the old walls twice (45 min
         # tipped over on a slow 3.12 runner at 36 %, then 70 min on run
-        # 29411640181 with zero test failures — wall-clock only). 90 min is
-        # anti-zombie insurance, not the hang detector: per-test --timeout=30
-        # still catches a genuinely hung test. python-with-rust stays fast.
+        # 29411640181 with zero test failures — wall-clock only). 90 min job time
+        # is anti-zombie insurance. The per-test --timeout is 90 s here (not 30):
+        # coverage tracing on the slow 3.11 runner inflates the heaviest tests
+        # (a fresh create_app registers 60+ routers; a WS round-trip) past 30 s
+        # even though they are not hung — 90 s still catches a genuinely stuck
+        # test. python-with-rust stays at 30 s (no coverage inflation).
         timeout-minutes: 90
 
   mypy:
