@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.intelligence.dose_response import DoseResponseModel, DoseResponseState
+from fluctara.intelligence.dose_response_advisor import Advisory, DoseResponseAdvisor
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -67,3 +68,16 @@ class DoseStore(PersistentEngineMixin):
 
     def optimal_next_session_hours(self, user_id: str) -> float:
         return self._load_model(user_id).optimal_next_session_hours()
+
+    def guidance(
+        self, user_id: str, *, advisor: DoseResponseAdvisor | None = None
+    ) -> list[Advisory]:
+        """Grounded dose-response advisories derived from the user's persisted model.
+
+        The read authority for the moat surface: it rebuilds the owner's model from
+        its row and hands it to :class:`~fluctara.intelligence.dose_response_advisor
+        .DoseResponseAdvisor`, so a route (or the coach) gets evidence-cited dosing /
+        washout guidance without re-deriving the exposure curve.
+        """
+        advisor = advisor or DoseResponseAdvisor()
+        return advisor.advise(self._load_model(user_id))

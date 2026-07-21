@@ -96,6 +96,23 @@ class TestStoreRoundTrip:
         assert state.session_count == 0
         assert state.cumulative_dose == 0.0
 
+    def test_guidance_is_grounded_in_the_persisted_model(self) -> None:
+        from fluctara.intelligence.dose_response_advisor import AdvisoryKind
+
+        store = _store()
+        for evs in (80.0, 80.0, 50.0, 50.0):  # a declining per-session response
+            store.add_session("guid_a", evs, 20.0)
+        kinds = {advisory.kind for advisory in _store().guidance("guid_a")}
+        assert AdvisoryKind.TOLERANCE in kinds
+        assert AdvisoryKind.WASHOUT in kinds
+
+    def test_guidance_for_absent_owner_reports_insufficient(self) -> None:
+        from fluctara.intelligence.dose_response_advisor import AdvisoryKind
+
+        advisories = _store().guidance("nobody")
+        assert len(advisories) == 1
+        assert advisories[0].kind is AdvisoryKind.INSUFFICIENT_DATA
+
 
 class TestRestartSurvival:
     def test_exposure_survives_a_restart(self) -> None:
