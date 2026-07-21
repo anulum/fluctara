@@ -16,7 +16,8 @@ so the core install and its request path are unchanged when the optional
 
 from __future__ import annotations
 
+from fluctara.telemetry.errors import init_error_tracking
 from fluctara.telemetry.http_middleware import MetricsMiddleware
 from fluctara.telemetry.metrics import MetricsRegistry
 
-__all__ = ["MetricsMiddleware", "MetricsRegistry"]
+__all__ = ["MetricsMiddleware", "MetricsRegistry", "init_error_tracking"]

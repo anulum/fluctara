@@ -194,6 +194,18 @@ def metrics_enabled() -> bool:
     return os.environ.get("FLUCTARA_METRICS_ENABLED", "0") == "1"
 
 
+def sentry_dsn() -> str | None:
+    """Return the Sentry DSN error-sink endpoint (``FLUCTARA_SENTRY_DSN``).
+
+    Returns
+    -------
+    str | None
+        The configured DSN, or ``None`` to disable error tracking (the default).
+        Treated as a secret — never defaulted to a value.
+    """
+    return os.environ.get("FLUCTARA_SENTRY_DSN")
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -226,6 +238,7 @@ class FluctaraConfig:
     stream_token_secret: str | None = None
     stream_token_ttl_seconds: int = 21600
     metrics_enabled: bool = False
+    sentry_dsn: str | None = None
 
 
 def _default_origins() -> list[str]:
@@ -260,4 +273,5 @@ def load_config() -> FluctaraConfig:
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
         metrics_enabled=metrics_enabled(),
+        sentry_dsn=sentry_dsn(),
     )

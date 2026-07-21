@@ -55,6 +55,7 @@ all = [
     "brainflow>=5.12.0",
     "pylsl>=1.18.2",
     "prometheus-client>=0.25.0",
+    "sentry-sdk>=2.66.0",
 ]
 devices = [
     "brainflow>=5.12.0",
@@ -62,6 +63,7 @@ devices = [
 ]
 observability = [
     "prometheus-client>=0.25.0",
+    "sentry-sdk>=2.66.0",
 ]
 dev = [
     "pytest>=9.0.3",  # security floor (GHSA for <9.0.3)

@@ -106,11 +106,16 @@ def _int_env(name: str, default: int) -> int:
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     from fluctara.logging import configure_logging
-    from fluctara.telemetry import MetricsMiddleware, MetricsRegistry
+    from fluctara.telemetry import MetricsMiddleware, MetricsRegistry, init_error_tracking
 
     cfg = load_config()
     # Honour the configured level (FLUCTARA_LOG_LEVEL) instead of the hard default.
     configure_logging(level=cfg.log_level)
+    # Error tracking — a no-op unless the SDK is installed and a DSN is set.
+    # Initialised early so it captures failures during the rest of setup.
+    init_error_tracking(
+        cfg.sentry_dsn, environment="production" if is_production() else "development"
+    )
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
