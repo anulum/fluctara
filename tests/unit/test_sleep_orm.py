@@ -20,6 +20,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.sleep.orm_store import ORMSleepStore
@@ -121,4 +122,4 @@ class TestORMSleepPerformance:
         for i in range(300):
             eng.update_stage(sid, "n3", float(i % 90))
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"sleep orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"sleep orm too slow: {elapsed:.3f}s"
