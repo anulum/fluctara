@@ -24,7 +24,7 @@ fluctara-rs/              Rust workspace (16 crates, 610 tests)
     fluctara-llm            ONNX local LLM, cognitive coach backend
     fluctara-python         PyO3 bridge (all above → Python FFI)
 
-src/fluctara/             Python package (589 modules, 9,954 tests)
+src/fluctara/             Python package (589 modules, 9,969 tests)
   api/v1/                   2,084 REST operations across 175 routers
   audio/                    Audio synthesis (wraps Rust)
   biometrics/               Biometric ingestion

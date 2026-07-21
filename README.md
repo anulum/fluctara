@@ -15,7 +15,7 @@
 > **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,084 REST operations across 175 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.2.0
-**Status:** 9,954 Python tests + 610 Rust tests | 16 Rust crates | 589 Python modules across 79 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
+**Status:** 9,969 Python tests + 610 Rust tests | 16 Rust crates | 589 Python modules across 79 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-21)._
 
@@ -64,7 +64,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 175 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | 10,564 tests (9,954 Python + 610 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 10,579 tests (9,969 Python + 610 Rust), 90% coverage gate in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -236,15 +236,15 @@ docker compose up
 
 ## Test Suite
 
-10,564 tests across two languages:
+10,579 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 610 | `cargo test` |
-| Python unit tests | 4,590 | pytest |
-| Python integration | 5,215 | pytest |
-| Python e2e | 149 | pytest + Playwright (local, excluded from CI) |
-| **Total** | **10,564** | |
+| Python unit tests | 4,596 | pytest |
+| Python integration | 5,222 | pytest |
+| Python e2e | 151 | pytest (+ Playwright browser smoke; self-skips without it) |
+| **Total** | **10,579** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.

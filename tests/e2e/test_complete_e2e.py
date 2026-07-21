@@ -68,6 +68,24 @@ def _assert_json_dict(r, *, required_keys: tuple[str, ...] = ()):
         assert k in data, f"missing key '{k}' in {list(data.keys())}"
 
 
+def _leaf_route_paths(routes) -> list[str]:
+    """Flatten app.routes into concrete route paths.
+
+    FastAPI 0.139 wraps each included router in a lazy ``_IncludedRouter``
+    proxy (no ``path`` attribute; the real routes hang off
+    ``original_router``, possibly nested), where older FastAPI flattened
+    everything into ``app.routes``. Handle both shapes.
+    """
+    paths: list[str] = []
+    for r in routes:
+        router = getattr(r, "original_router", None)
+        if router is not None:
+            paths.extend(_leaf_route_paths(router.routes))
+        elif hasattr(r, "path"):
+            paths.append(r.path)
+    return paths
+
+
 # ======================================================================
 # 1. HEALTH & INFRA
 # ======================================================================
@@ -854,7 +872,12 @@ class TestVoice:
 
 class TestVoiceAI:
     def test_analyze_returns_biomarkers(self, client):
-        r = client.post("/api/v1/voiceai/voice/analyze", json={"user_id": "e2e_voice"})
+        # 0.2 s of a 150 Hz tone at the suite's 44.1 kHz — a real measurable
+        # pitch for both the Rust autocorrelation and the acoustics floor.
+        import math
+
+        tone = [0.8 * math.sin(2 * math.pi * 150.0 * i / 44100.0) for i in range(8820)]
+        r = client.post("/api/v1/voiceai/voice/analyze", json={"audio_samples": tone})
         _assert_json_dict(
             r,
             required_keys=(
@@ -869,8 +892,17 @@ class TestVoiceAI:
             ),
         )
         data = r.json()
-        assert 50.0 <= data["pitch_mean_hz"] <= 500.0
+        assert 100.0 <= data["pitch_mean_hz"] <= 200.0, data["pitch_mean_hz"]
         assert 0.0 <= data["stress_indicator"] <= 1.0
+
+    def test_analyze_without_audio_reports_honest_zeros(self, client):
+        # No audio (or too little to hold a pitch period) must yield zeros —
+        # an honest "no measurement" — never invented biomarker values.
+        r = client.post("/api/v1/voiceai/voice/analyze", json={})
+        _assert_json_dict(r, required_keys=("analysis_id", "pitch_mean_hz", "mood_estimate"))
+        data = r.json()
+        assert data["pitch_mean_hz"] == 0.0
+        assert data["mood_estimate"] == "neutral"
 
     def test_soundscape_types_shape(self, client):
         r = client.get("/api/v1/voiceai/soundscape/types")
@@ -897,8 +929,28 @@ class TestVoiceAI:
         assert "recommended_protocol" in read
         assert isinstance(read["recommended_protocol"], str)
 
-    def test_twin_not_found(self, client):
-        r = client.get("/api/v1/voiceai/twin/nonexistent_user_xyz")
+    def test_twin_read_is_owner_scoped(self, client, app):
+        # The path user segment is decorative: a caller only ever reads their
+        # OWN twin, so a foreign user_id in the path must not leak another
+        # user's twin — it returns the authenticated caller's state.
+        client.post("/api/v1/voiceai/twin/ignored_path_user", json={"stress": 0.65})
+        r = client.get("/api/v1/voiceai/twin/someone_elses_user_id")
+        assert r.status_code == 200
+        data = r.json()
+        assert data is not None
+        assert data["user_id"] == "e2e_user"
+        assert abs(data["stress_level"] - 0.65) < 0.01
+
+    def test_twin_missing_for_fresh_user_is_none(self, app):
+        # A user who never created a twin gets an honest null, whatever the
+        # path segment claims.
+        import uuid
+
+        fresh = TestClient(app)
+        fresh.headers["Authorization"] = (
+            f"Bearer {create_token(f'e2e_twinless_{uuid.uuid4().hex[:10]}', _AUTH_SECRET)}"
+        )
+        r = fresh.get("/api/v1/voiceai/twin/nonexistent_user_xyz")
         assert r.status_code == 200
         assert r.json() is None
 
@@ -1214,8 +1266,8 @@ class TestRouteCompleteness:
         assert len(WS_ROUTERS) >= 15, f"Expected at least 15 WS routers, got {len(WS_ROUTERS)}"
 
     def test_total_route_count(self, app):
-        routes = [r for r in app.routes if hasattr(r, "path")]
-        assert len(routes) >= 700, f"Expected >=700 routes, got {len(routes)}"
+        paths = _leaf_route_paths(app.routes)
+        assert len(paths) >= 2000, f"Expected >=2000 routes, got {len(paths)}"
 
     def test_orchestrator_full_wiring(self):
         """Verify orchestrator accepts ALL subsystems including temporal."""
@@ -1308,7 +1360,7 @@ class TestRouteCompleteness:
         assert "QuotaManagerMiddleware" in source
 
     def test_all_ws_routes_registered(self, app):
-        ws_paths = {r.path for r in app.routes if hasattr(r, "path") and r.path.startswith("/ws/")}
+        ws_paths = {p for p in _leaf_route_paths(app.routes) if p.startswith("/ws/")}
         expected = {
             "/ws/evs",
             "/ws/entrainment",

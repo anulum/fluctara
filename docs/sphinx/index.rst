@@ -27,7 +27,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    * - **Device adapters**
      - 30 (EEG, HRV, fNIRS, CGM, wearables)
    * - **Tests**
-     - 10,564 (9,954 Python + 610 Rust), 90 % coverage gate
+     - 10,579 (9,969 Python + 610 Rust), 90 % coverage gate
 
 .. toctree::
    :maxdepth: 2

@@ -23,16 +23,16 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Generator
 
 import pytest
 
-# Playwright needs the browser path on this machine.
-os.environ.setdefault(
-    "PLAYWRIGHT_BROWSERS_PATH",
-    "/media/anulum/724AA8E84AA8AA75/linux_data/playwright-browsers",
-)
+# Hermetic optional-extra guard: without the e2e extra the whole module skips
+# at collection instead of erroring. Browsers come from playwright's default
+# cache (~/.cache/ms-playwright) or an externally-set PLAYWRIGHT_BROWSERS_PATH.
+pytest.importorskip("playwright.sync_api", reason="e2e extra (playwright) not installed")
 
 from playwright.sync_api import Page, expect  # noqa: E402
 
@@ -42,42 +42,71 @@ _SHARED_SECRET = "e2e-test-secret-not-for-production"
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("", 0))
-        return s.getsockname()[1]
+        return int(s.getsockname()[1])
 
 
 @pytest.fixture(scope="module")
-def server_url() -> Generator[str, None, None]:
+def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
     port = _free_port()
     env = {**os.environ, "FLUCTARA_AUTH_SECRET": _SHARED_SECRET}
-    proc = subprocess.Popen(
-        [
-            ".venv/bin/python",
-            "-m",
-            "uvicorn",
-            "fluctara.server:create_app",
-            "--factory",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
-            "--log-level",
-            "warning",
-        ],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    # Wait for server to be ready.
-    deadline = time.monotonic() + 30
+    # Server logs go to a FILE, never a PIPE: the access log writes a line per
+    # request, the browser's first-load storm produces enough of them to fill
+    # an undrained 64 KiB pipe buffer, and a blocked write() then freezes the
+    # server's event loop — every later request hangs (observed as goto
+    # timeouts while curl probes wedged too).
+    log_file = tmp_path_factory.mktemp("panel_smoke") / "uvicorn.log"
+    with log_file.open("wb") as log:
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "fluctara.server:create_app",
+                "--factory",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--log-level",
+                "warning",
+            ],
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+    # Wait for a served /health 200 — NOT a bare TCP connect: create_app plus
+    # the lifespan route warm-up take ~30 s+ on an idle box (far longer under
+    # load), and an accepted connection alone does not mean requests are being
+    # answered. Fail LOUDLY if the server never comes up instead of letting
+    # every browser test time out against a dead port.
+    import urllib.request
+
+    deadline = time.monotonic() + 120
+    ready = False
     while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            break
         try:
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                break
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as resp:
+                if resp.status == 200:
+                    ready = True
+                    break
         except OSError:
             time.sleep(0.5)
+    if not ready:
+        proc.terminate()
+        proc.wait(timeout=10)
+        pytest.fail(
+            f"uvicorn did not serve /health on port {port} in 120 s; log tail:\n"
+            f"{log_file.read_text(errors='replace')[-2000:]}"
+        )
     yield f"http://127.0.0.1:{port}"
     proc.terminate()
-    proc.wait(timeout=5)
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=10)
 
 
 # Representative panel IDs to smoke-test. Covers every sidebar section.
@@ -139,19 +168,22 @@ def auth_token() -> str:
     """Generate a valid JWT using the shared test secret."""
     from fluctara.platform.auth import create_token
 
-    return create_token("test_user", _SHARED_SECRET)
+    return str(create_token("test_user", _SHARED_SECRET))
 
 
 @pytest.fixture(scope="module")
 def loaded_page(server_url: str, auth_token: str) -> Generator[Page, None, None]:
     """Single browser page loaded once, reused across all panel tests."""
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error, sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=True,
-            args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
-        )
+        try:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+            )
+        except Error as exc:  # browser binary not provisioned on this machine
+            pytest.skip(f"Chromium unavailable ('playwright install chromium'): {exc}")
         ctx = browser.new_context(
             extra_http_headers={"Authorization": f"Bearer {auth_token}"},
         )

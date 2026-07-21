@@ -10,8 +10,10 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -32,6 +34,7 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.middleware.validation_errors import validation_error_response
 from fluctara.platform.auth import get_auth_secret
+from fluctara.platform.route_warmup import materialise_included_routers
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
@@ -96,6 +99,29 @@ if not _configured_auth_secret():
     )
 
 
+def _compose_lifespan(redis_url: str | None) -> Any:
+    """Build the app lifespan: route warm-up always, backplane when configured.
+
+    The warm-up runs during lifespan startup — under uvicorn that is BEFORE
+    the socket binds, so an opened port again means "ready to serve" instead
+    of "about to stall on FastAPI's lazy include_router build" (see
+    fluctara.platform.route_warmup).
+    """
+
+    @asynccontextmanager
+    async def _lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        materialise_included_routers(app_.routes)
+        if redis_url:
+            from fluctara.ws.backplane import make_lifespan
+
+            async with make_lifespan(redis_url)(app_):
+                yield
+        else:
+            yield
+
+    return _lifespan
+
+
 def _int_env(name: str, default: int) -> int:
     try:
         value = int(os.environ.get(name, ""))
@@ -126,15 +152,12 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         from fluctara.telemetry import init_tracing
 
         tracing_on = init_tracing(cfg.otel_endpoint)
-    # WebSocket Redis backplane — same gating: only imported and wired when a
-    # Redis URL is configured. The lifespan starts the subscriber task per
-    # worker; without the URL there is no lifespan and broadcasts stay
-    # in-process exactly as before.
-    lifespan = None
-    if cfg.redis_url:
-        from fluctara.ws.backplane import make_lifespan
-
-        lifespan = make_lifespan(cfg.redis_url)
+    # Startup lifespan: always warm the lazy router tables before the socket
+    # binds; additionally run the WebSocket Redis backplane when a Redis URL
+    # is configured (the subscriber task starts per worker; without the URL
+    # broadcasts stay in-process exactly as before). TestClient without a
+    # `with` block never enters the lifespan, so tests stay lazy and cheap.
+    lifespan = _compose_lifespan(cfg.redis_url)
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()

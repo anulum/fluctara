@@ -44,6 +44,8 @@ docs/internal/
 
 # Runtime data
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 .coordination/
 CLAUDE.md

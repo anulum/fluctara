@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — Cold-start route warm-up (2026-07-22)
+- `fluctara.platform.route_warmup`: FastAPI 0.139 defers `include_router`
+  flattening to the first matching request, which stalled a cold server's
+  event loop (~16 s dev, far longer on 2-vCPU prod) while the first request
+  burst raced the per-proxy build lock. The app lifespan now materialises all
+  included-router tables during startup — before the socket binds — so an
+  open port again means "ready to serve".
+
+### Fixed — E2E lane rot + CI wiring (2026-07-22)
+- `tests/e2e` now runs in CI (both plain Python lanes, the Rust lane, and the
+  coverage shards); it had been `--ignore`d everywhere and rotted: four tests
+  asserted pre-hardening contracts (fabricated voice biomarkers, non-owner
+  twin reads, flattened `app.routes`). Tests updated to the honest-measurement
+  and owner-scoped contracts and to walk FastAPI 0.139's lazy router proxies.
+- Playwright panel smoke: collection-safe without the e2e extra
+  (`importorskip`), browsers from the default cache instead of a
+  machine-specific path, server readiness = served `/health` 200, and server
+  logs go to a file — an undrained stdout PIPE filled at ~64 KiB under the
+  browser's request storm and froze the server's event loop mid-test.
+- `deploy/update.sh` is layout-robust (split prod checkout/venv), skips
+  unchanged Rust/migration work, dry-imports before restarting, and polls
+  `/health` through the cold start; hermetic test harness added.
+
 ## [0.2.0] — 2026-07-21
 
 First tagged release. Everything below accumulated on top of the 0.1.0
