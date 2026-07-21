@@ -14,6 +14,7 @@ import time
 
 import numpy as np
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.audio import synthesizer as audio_engine_module
 from fluctara.audio.synthesizer import (
@@ -680,4 +681,4 @@ class TestWavMonoAndPerformance:
             left, right = engine.binaural(BinauralParams(), 0.1)
             stereo_to_wav_bytes(left, right, 44100)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"binaural+encode too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"binaural+encode too slow: {elapsed:.3f}s"

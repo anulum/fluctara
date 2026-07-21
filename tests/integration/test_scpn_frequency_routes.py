@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 
 from fastapi.testclient import TestClient
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -85,4 +86,4 @@ def test_frequency_routes_finish_within_budget() -> None:
     for path in paths:
         c.get(path)
     elapsed = time.perf_counter() - start
-    assert elapsed < 3.0, f"frequency routes took {elapsed:.2f}s"
+    assert elapsed < perf_budget(3.0), f"frequency routes took {elapsed:.2f}s"

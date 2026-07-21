@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.predictive.health import PredictiveHealth, TrendDirection
 
 
@@ -329,4 +331,4 @@ class TestPredictivePerformance:
         eng.assess_risk("u1")
         eng.forecast("u1", "hrv")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"ingest+assess too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"ingest+assess too slow: {elapsed:.3f}s"

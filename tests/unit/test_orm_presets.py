@@ -20,6 +20,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.platform.orm_presets import ORMPresetLibrary
@@ -133,4 +134,4 @@ class TestORMPresetPerformance:
         for _i in range(500):
             mgr.list_all(user_id="u1")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"orm presets too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"orm presets too slow: {elapsed:.3f}s"

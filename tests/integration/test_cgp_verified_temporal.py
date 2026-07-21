@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.unit._perf_budget import perf_budget
 
 
 def _iso(dt: datetime) -> str:
@@ -344,4 +345,4 @@ class TestTemporalPipeline:
             },
         )
         elapsed = time.perf_counter() - start
-        assert elapsed < 24.0, f"temporal routes took {elapsed:.2f}s"
+        assert elapsed < perf_budget(24.0), f"temporal routes took {elapsed:.2f}s"

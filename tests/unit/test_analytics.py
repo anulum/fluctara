@@ -12,6 +12,7 @@ import time
 from datetime import UTC, datetime
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.analytics import session_analytics as analytics_module
 from fluctara.analytics.session_analytics import SessionAnalytics, SessionRecord
@@ -302,4 +303,4 @@ class TestAnalyticsPerformance:
         eng.get_metrics("u1", "all_time")
         eng.get_trends("u1", "duration")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"record+metrics too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"record+metrics too slow: {elapsed:.3f}s"

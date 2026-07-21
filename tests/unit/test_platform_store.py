@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.store import UserStore, _verify_hash, hash_password
 
@@ -175,4 +176,4 @@ class TestPlatformStorePerformance:
             store.get_user(users[0].id)
             store.get_by_email("u0@b.com")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"platform store lookup too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"platform store lookup too slow: {elapsed:.3f}s"

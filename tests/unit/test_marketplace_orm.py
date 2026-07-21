@@ -23,6 +23,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.marketplace.orm_store import ORMPluginStore
@@ -180,4 +181,4 @@ class TestORMMarketplacePerformance:
             eng.publish_plugin(did, f"Plugin {i}", "desc")
         eng.search_plugins(query="plugin", limit=20)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"marketplace orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"marketplace orm too slow: {elapsed:.3f}s"

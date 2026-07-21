@@ -22,6 +22,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore, TrendDirection
@@ -208,4 +209,4 @@ class TestORMPredictivePerformance:
             eng.record_metric("u1", "hrv", 40.0 + i % 20)
         eng.compute_trend("u1", "hrv")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"predictive orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"predictive orm too slow: {elapsed:.3f}s"

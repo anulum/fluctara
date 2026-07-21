@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.expansion.suite import ExpansionSession, ExpansionSuite
 
 
@@ -241,4 +243,4 @@ class TestExpansionPerformance:
         # must clear that, not the ~0.5 s un-instrumented local time. A genuine
         # algorithmic regression on 5k start+params cycles blows past 12 s even
         # under coverage.
-        assert elapsed < 12.0, f"start+params too slow: {elapsed:.3f}s for 5k cycles"
+        assert elapsed < perf_budget(12.0), f"start+params too slow: {elapsed:.3f}s for 5k cycles"

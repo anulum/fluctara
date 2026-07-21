@@ -11,6 +11,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.federated.coordinator import FederatedCoordinator
 
@@ -285,4 +286,4 @@ class TestFederatedPerformance:
             eng.submit_update(rnd.round_id, p2.participant_id, [4.0, 5.0, 6.0], 100)
         eng.aggregate_round(rnd.round_id)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"federated submit+aggregate too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"federated submit+aggregate too slow: {elapsed:.3f}s"

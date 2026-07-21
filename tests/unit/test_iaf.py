@@ -22,6 +22,7 @@ from __future__ import annotations
 import time
 
 import numpy as np
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import iaf as iaf_module
 from fluctara.protocols.iaf import (
@@ -202,4 +203,4 @@ class TestIAFPerformance:
             for _ in range(100):
                 estimate_iaf(age, traits=["athlete", "adhd"])
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"estimate_iaf too slow: {elapsed:.3f}s for 9900 calls"
+        assert elapsed < perf_budget(3.0), f"estimate_iaf too slow: {elapsed:.3f}s for 9900 calls"

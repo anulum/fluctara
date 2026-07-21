@@ -20,6 +20,7 @@ import math
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import breath_pacer
 from fluctara.protocols.breath_pacer import (
@@ -395,4 +396,4 @@ class TestBreathPacerPerformance:
         for _ in range(20_000):
             engine.get_phase(session.session_id)
         elapsed = time.perf_counter() - start
-        assert elapsed < 1.5, f"get_phase too slow: {elapsed:.3f}s for 20k polls"
+        assert elapsed < perf_budget(1.5), f"get_phase too slow: {elapsed:.3f}s for 20k polls"

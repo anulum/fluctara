@@ -22,6 +22,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.webxr.suite import (
     ENVIRONMENT_PRESETS,
@@ -279,4 +280,6 @@ class TestWebXRPerformance:
         elapsed = time.perf_counter() - start
         # Generous ceiling so a shared CI runner's jitter does not flake; still
         # catches a real >2x regression into multi-second territory.
-        assert elapsed < 6.0, f"create_session too slow: {elapsed:.3f}s for 3k sessions"
+        assert elapsed < perf_budget(6.0), (
+            f"create_session too slow: {elapsed:.3f}s for 3k sessions"
+        )

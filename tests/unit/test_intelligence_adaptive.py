@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.intelligence import adaptive as adaptive_module
 from fluctara.intelligence.adaptive import (
     BayesianOptimizer,
@@ -256,7 +258,7 @@ class TestAdaptivePerformance:
         for _ in range(10_000):
             eng.record_session(SessionRecord(params=self._PARAMS, peak_entrainment=0.5))
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"record too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"record too slow: {elapsed:.3f}s"
 
     def test_suggest_budget(self):
         # suggest scans 50 candidates against the observation set; bound the set.
@@ -267,4 +269,4 @@ class TestAdaptivePerformance:
         for _ in range(50):
             eng.suggest_next()
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"suggest too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"suggest too slow: {elapsed:.3f}s"

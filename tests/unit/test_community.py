@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 import fluctara.community.suite as community_module
 from fluctara.community.suite import CommunitySuite, get_suite
 
@@ -356,4 +358,4 @@ class TestCommunityPerformance:
         for _ in range(500):
             cm.marketplace.browse_protocols(goal="focus", limit=20)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"community browse too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"community browse too slow: {elapsed:.3f}s"

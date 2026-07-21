@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
 
 
@@ -226,4 +228,4 @@ class TestPerformance:
             room = mgr.create_room(f"host{i}")
             mgr.join_room(room.room_id, f"u{i}", "X")
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"1000 create+join took {elapsed:.3f}s"
+        assert elapsed < perf_budget(3.0), f"1000 create+join took {elapsed:.3f}s"

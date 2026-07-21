@@ -13,6 +13,7 @@ import math
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.biometrics import processing as biometrics_engine_module
 from fluctara.biometrics.processing import (
@@ -216,4 +217,4 @@ class TestBiometricsPerformance:
         for _ in range(200):
             eng.eeg_band_powers(signal)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"hrv+eeg too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"hrv+eeg too slow: {elapsed:.3f}s"

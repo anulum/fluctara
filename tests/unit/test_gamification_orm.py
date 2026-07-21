@@ -27,6 +27,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.gamification.orm_store import ORMGamificationStore
@@ -271,4 +272,4 @@ class TestORMGamificationPerformance:
             eng.update_leaderboard(f"u{i}", "xp", float(i))
         eng.get_global_leaderboard(limit=50)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"gamification orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"gamification orm too slow: {elapsed:.3f}s"

@@ -20,6 +20,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.models import Base
@@ -102,4 +103,4 @@ class TestORMClinicalValidationPerformance:
             eng.enroll_participant(sid, f"u{i}")
         eng.list_participants(limit=100)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"clinicalvalidation orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"clinicalvalidation orm too slow: {elapsed:.3f}s"

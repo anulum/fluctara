@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.protocols.ans import (
     ANSMode,
     ANSProtocol,
@@ -138,4 +140,6 @@ class TestANSPerformance:
             select_protocol(hrv=hrv)
             select_protocol(goal="calm")
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"select_protocol too slow: {elapsed:.3f}s for 100k calls"
+        assert elapsed < perf_budget(3.0), (
+            f"select_protocol too slow: {elapsed:.3f}s for 100k calls"
+        )

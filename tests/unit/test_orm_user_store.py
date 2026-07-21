@@ -20,6 +20,7 @@ import time
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.platform.orm_store import ORMUserStore
@@ -115,4 +116,4 @@ class TestORMUserStorePerformance:
             store.get_user(users[0].id)
             store.get_by_email("u0@b.com")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"orm user store lookup too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"orm user store lookup too slow: {elapsed:.3f}s"

@@ -23,6 +23,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.intelligence import sensor_fusion as fusion_module
 from fluctara.intelligence.sensor_fusion import SensorReading, SignatureAggregator
@@ -159,4 +160,4 @@ class TestSensorFusionPerformance:
         for _ in range(20_000):
             agg.fuse_single("hr", readings)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"sensor fusion too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"sensor fusion too slow: {elapsed:.3f}s"

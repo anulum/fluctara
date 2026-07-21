@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base, EntSession, User
 from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
@@ -94,4 +95,4 @@ def test_list_responses_performance(db: Session, user: User) -> None:
     rows = mgr.list_responses(user_id=user.id)
     elapsed = time.perf_counter() - start
     assert len(rows) == 5
-    assert elapsed < 3.0, f"questionnaire lookup took {elapsed:.2f}s"
+    assert elapsed < perf_budget(3.0), f"questionnaire lookup took {elapsed:.2f}s"

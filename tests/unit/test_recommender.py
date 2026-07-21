@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.clinical.outcomes import SessionOutcome
 from fluctara.intelligence.recommender import ProtocolRecommender
 
@@ -211,4 +213,4 @@ class TestRecommenderPerformance:
             rec.recommend(history)
             rec.session_insights(history[0])
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"recommend+insights too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"recommend+insights too slow: {elapsed:.3f}s"

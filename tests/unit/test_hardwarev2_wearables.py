@@ -23,6 +23,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.hardwarev2.wearables import DeviceConnection, WearableIntegrationSuite
 
@@ -188,4 +189,4 @@ class TestHardwareV2Performance:
             engine.connect("oura", uid, "abcd1234efgh5678")
             engine.get_status("oura", uid)
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"connect+status too slow: {elapsed:.3f}s for 10k pairs"
+        assert elapsed < perf_budget(3.0), f"connect+status too slow: {elapsed:.3f}s for 10k pairs"

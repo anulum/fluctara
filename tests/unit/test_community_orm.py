@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.db.models import Base
@@ -300,4 +301,4 @@ class TestORMCommunityPerformance:
             eng.share_protocol(f"u{i}", "X", {"name": f"P{i}", "goal": "focus"})
         eng.browse_protocols(goal="focus", limit=20)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"community orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"community orm too slow: {elapsed:.3f}s"

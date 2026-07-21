@@ -16,6 +16,7 @@ import time
 
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
+from tests.unit._perf_budget import perf_budget
 
 MIN_REST_ROUTER_REGISTRATIONS = 170
 MIN_WS_ROUTER_REGISTRATIONS = 15
@@ -66,7 +67,7 @@ def test_create_app_timing() -> None:
     start = time.perf_counter()
     create_app()
     elapsed = time.perf_counter() - start
-    assert elapsed < 30.0, f"create_app took {elapsed:.1f}s"
+    assert elapsed < perf_budget(30.0), f"create_app took {elapsed:.1f}s"
 
 
 def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:

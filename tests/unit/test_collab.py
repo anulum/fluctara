@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.collab.workspace import CollabWorkspace
 
 
@@ -350,4 +352,4 @@ class TestCollabPerformance:
         eng.get_messages(ch.channel_id, limit=50)
         eng.search_messages("msg")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"message throughput too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"message throughput too slow: {elapsed:.3f}s"

@@ -22,6 +22,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.mobile.suite import (
     DeviceRegistration,
@@ -255,4 +256,4 @@ class TestMobilePerformance:
                 reg.device_id, [{"item_id": str(i), "resource_id": f"r{i}", "action": "create"}]
             )
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"register+batch too slow: {elapsed:.3f}s for 2k cycles"
+        assert elapsed < perf_budget(3.0), f"register+batch too slow: {elapsed:.3f}s for 2k cycles"

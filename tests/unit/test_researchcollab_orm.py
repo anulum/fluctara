@@ -22,6 +22,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.models import Base
 from fluctara.researchcollab.orm_collaborations import ORMCollaborationStore
@@ -138,4 +139,4 @@ class TestORMResearchCollabPerformance:
             eng.get_collaboration(c["collab_id"])
         eng.list_collaborations(limit=50)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"researchcollab orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"researchcollab orm too slow: {elapsed:.3f}s"

@@ -12,6 +12,7 @@ import time
 from datetime import date
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 import fluctara.advancedai.suite as advancedai_module
 from fluctara.advancedai.suite import (
@@ -271,7 +272,7 @@ class TestAdvancedAIPerformance:
             eng.get_recommendation("u1")
             eng.generate_protocol("focus", current_state={"stress_level": 8})
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"recommend+generate too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"recommend+generate too slow: {elapsed:.3f}s"
 
 
 class TestNumericHintGuard:

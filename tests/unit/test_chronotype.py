@@ -25,6 +25,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols.chronotype import (
     Chronotype,
@@ -254,4 +255,4 @@ class TestChronotypePerformance:
         for i in range(20_000):
             estimate_state(p, float(i % 24), sleep_debt_h=1.0)
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"estimate_state too slow: {elapsed:.3f}s for 20k calls"
+        assert elapsed < perf_budget(3.0), f"estimate_state too slow: {elapsed:.3f}s for 20k calls"

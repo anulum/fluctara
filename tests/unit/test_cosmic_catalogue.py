@@ -23,6 +23,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.cosmic import catalogue as catalogue_module
 from fluctara.cosmic.catalogue import (
@@ -250,4 +251,4 @@ class TestCataloguePerformance:
         for _ in range(200):
             catalogue.get_zodiac_positions()
         elapsed = time.perf_counter() - start
-        assert elapsed < 5.0, f"zodiac binning too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(5.0), f"zodiac binning too slow: {elapsed:.3f}s"

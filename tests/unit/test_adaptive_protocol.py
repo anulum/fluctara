@@ -26,6 +26,7 @@ import time
 from datetime import datetime
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols.adaptive import (
     AdaptiveProfile,
@@ -347,4 +348,4 @@ class TestPerformance:
         for _ in range(100):
             engine.optimize("u1", "deep_relaxation")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"bulk record+optimize took {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"bulk record+optimize took {elapsed:.3f}s"

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.intelligence.knowledge import KnowledgeBase, KnowledgeEntry
 
 
@@ -83,4 +85,4 @@ class TestKnowledgePerformance:
         for _ in range(5_000):
             kb.search("topic", limit=10)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"knowledge search too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"knowledge search too slow: {elapsed:.3f}s"

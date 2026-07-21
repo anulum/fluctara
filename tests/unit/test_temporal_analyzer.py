@@ -31,6 +31,7 @@ from datetime import datetime
 
 import numpy as np
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.temporal import analyzer as temporal_engine
 from fluctara.temporal.analyzer import TemporalAnalyzer, _classify_timescale
@@ -484,7 +485,7 @@ class TestTemporalPerformance:
         eng.detect_cycles("hot")
         eng.detect_trend("hot")
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"ingest+detect too slow: {elapsed:.3f}s for 10k samples"
+        assert elapsed < perf_budget(6.0), f"ingest+detect too slow: {elapsed:.3f}s for 10k samples"
 
 
 class TestBufferAccessors:

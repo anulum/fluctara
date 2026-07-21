@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 import fluctara.intelligence.effectiveness as eff
 from fluctara.intelligence.effectiveness import (
     BiometricBaseline,
@@ -327,4 +329,4 @@ class TestPerformance:
         for _ in range(2000):
             score_session(baseline, measurements, goal="focus")
         elapsed = time.perf_counter() - start
-        assert elapsed < 3.0, f"2000 scorings took {elapsed:.3f}s"
+        assert elapsed < perf_budget(3.0), f"2000 scorings took {elapsed:.3f}s"

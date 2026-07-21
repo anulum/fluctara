@@ -21,6 +21,7 @@ import time
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.models import Base
@@ -101,4 +102,4 @@ class TestORMDataCollectionPerformance:
             eng.store_data_point("u1", "hr", 60.0 + i % 40)
         eng.list_data_points("u1", limit=100)
         elapsed = time.perf_counter() - start
-        assert elapsed < 6.0, f"datacollection orm too slow: {elapsed:.3f}s"
+        assert elapsed < perf_budget(6.0), f"datacollection orm too slow: {elapsed:.3f}s"

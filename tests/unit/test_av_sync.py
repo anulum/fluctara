@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import time
 
+from tests.unit._perf_budget import perf_budget
+
 from fluctara.visualization.av_sync import AudioVisualGenerator, AVFrame
 
 _ALPHA_COLORS = ("#4a90d9", "#87ceeb")
@@ -78,4 +80,4 @@ class TestPerformance:
         frames = gen.generate_frames(10.0, 60.0, fps=60.0)
         elapsed = time.perf_counter() - start
         assert len(frames) >= 3500  # ~3600, float boundary tolerant
-        assert elapsed < 3.0, f"~3600-frame generation took {elapsed:.3f}s"
+        assert elapsed < perf_budget(3.0), f"~3600-frame generation took {elapsed:.3f}s"

@@ -20,6 +20,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.protocols import generator as engine
 from fluctara.protocols.generator import (
@@ -255,4 +256,6 @@ class TestProtocolEnginePerformance:
             engine.generate_gamma(0.05)
             engine.generate_hrv_guide(0.05)
         elapsed = time.perf_counter() - start
-        assert elapsed < 4.5, f"numpy generation too slow: {elapsed:.3f}s for 400 buffers"
+        assert elapsed < perf_budget(4.5), (
+            f"numpy generation too slow: {elapsed:.3f}s for 400 buffers"
+        )
