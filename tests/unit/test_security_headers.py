@@ -15,13 +15,13 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 _test_token = create_token("test", _AUTH_SECRET)
 
-_app = None
+# Built once at import (collection time) and shared by every test. A fresh
+# create_app registers 60+ routers and, under coverage tracing, approaches the
+# per-test timeout; building it here keeps that cost out of any timed test.
+_app = create_app()
 
 
 def _fresh_client():
-    global _app
-    if _app is None:
-        _app = create_app()
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
@@ -66,8 +66,9 @@ def test_csp_present():
 
 
 def test_csp_custom():
-    custom_app = create_app()
-    # Verify security headers middleware was applied
-    custom_client = TestClient(custom_app)
-    resp = custom_client.get("/health")
+    # Verify the security-headers middleware is applied on a create_app-built
+    # app. Reuses the shared client rather than building a second full app: a
+    # fresh create_app registers 60+ routers, which under coverage tracing
+    # exceeds the per-test timeout for no added coverage over the cached app.
+    resp = _fresh_client().get("/health")
     assert "Content-Security-Policy" in resp.headers

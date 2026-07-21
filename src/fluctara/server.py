@@ -106,16 +106,18 @@ def _int_env(name: str, default: int) -> int:
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     from fluctara.logging import configure_logging
-    from fluctara.telemetry import MetricsMiddleware, MetricsRegistry, init_error_tracking
 
     cfg = load_config()
     # Honour the configured level (FLUCTARA_LOG_LEVEL) instead of the hard default.
     configure_logging(level=cfg.log_level)
-    # Error tracking — a no-op unless the SDK is installed and a DSN is set.
-    # Initialised early so it captures failures during the rest of setup.
-    init_error_tracking(
-        cfg.sentry_dsn, environment="production" if is_production() else "development"
-    )
+    # Error tracking — only imported and initialised when a DSN is configured, so
+    # the default (and every test) neither imports the SDK nor pays its cost.
+    if cfg.sentry_dsn:
+        from fluctara.telemetry import init_error_tracking
+
+        init_error_tracking(
+            cfg.sentry_dsn, environment="production" if is_production() else "development"
+        )
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
@@ -202,13 +204,18 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
-    # Prometheus metrics: only wired when enabled and the SDK is present, so the
-    # request path is unchanged by default. Registered outermost to time the
-    # full stack.
-    metrics = MetricsRegistry() if cfg.metrics_enabled else None
-    if metrics is not None and metrics.enabled:
-        app.state.metrics = metrics
-        app.add_middleware(MetricsMiddleware, registry=metrics)
+    # Prometheus metrics: only imported and wired when enabled and the SDK is
+    # present, so the default request path — and every test — is unchanged and
+    # pays no import cost. Registered outermost to time the full stack.
+    metrics = None
+    if cfg.metrics_enabled:
+        from fluctara.telemetry import MetricsMiddleware, MetricsRegistry
+
+        candidate = MetricsRegistry()
+        if candidate.enabled:
+            metrics = candidate
+            app.state.metrics = candidate
+            app.add_middleware(MetricsMiddleware, registry=candidate)
 
     for lazy in ROUTERS + WS_ROUTERS:
         app.include_router(lazy.load())
@@ -228,7 +235,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         checks["status"] = "ok" if checks.get("database") == "ok" else "degraded"
         return checks
 
-    if metrics is not None and metrics.enabled:
+    if metrics is not None:
 
         @app.get("/metrics", include_in_schema=False)
         async def metrics_endpoint() -> Response:
