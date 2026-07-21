@@ -5,6 +5,50 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-07-21
+
+First tagged release. Everything below accumulated on top of the 0.1.0
+foundation; the entries dated 2026-07-21 are new in this release.
+
+### Added — Observability (2026-07-21)
+- `fluctara.telemetry`: Prometheus metrics (`MetricsRegistry` + `MetricsMiddleware`
+  + a `/metrics` endpoint), a Sentry-compatible error sink
+  (`init_error_tracking`, `send_default_pii=False`), and OpenTelemetry OTLP
+  tracing (`init_tracing` + `TracingMiddleware`). All three are import-guarded,
+  gated on config (`FLUCTARA_METRICS_ENABLED`, `FLUCTARA_SENTRY_DSN`,
+  `FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT`) and default-off, so the request path
+  is unchanged unless enabled. New optional `observability` extra.
+
+### Added — Device ingestion & embeddable SDK (2026-07-21)
+- Raw-signal device sources: an EDF replay device and a Lab Streaming Layer
+  (LSL) adapter mirroring the BrainFlow adapter contract, both import-guarded.
+- `fluctara.embed.RegulationSession` — an embeddable closed-loop SDK that runs
+  the safe-band controller in-process (no server, database, or hardware), with
+  `observe`, `apply_protocol_shift`, dose-response `guidance`, and
+  `observe_stream` (quality-weighted phase-coherence from raw EEG channels).
+
+### Added — WebSocket Redis backplane (2026-07-21)
+- `fluctara.ws.backplane` relays WebSocket broadcasts across workers through a
+  Redis pub/sub channel (gated on `FLUCTARA_REDIS_URL`, import-guarded); the
+  sessions, notifications, and group-session fan-outs deliver locally then relay.
+  Default behaviour (no URL) stays in-process. New optional `backplane` extra.
+
+### Changed — CI coverage matrix sharded (2026-07-21)
+- The pure-Python coverage run is split three ways on 3.12 (round-robin over the
+  sorted test-file list); `coverage-gate` combines the shard partials and
+  enforces the 90 % floor on the union, cutting the coverage critical path from
+  ~80 min to ~31 min. Python 3.11/3.13 run as plain full-suite passes. The
+  `main-protection` ruleset now requires `coverage-gate`.
+
+### Changed — Documentation & dependencies (2026-07-21)
+- README, ARCHITECTURE, VALIDATION, ROADMAP and the Sphinx docs gained a clearer
+  "what is this / who for / what you can build" narrative, a getting-started
+  overview page, and a runnable quickstart notebook; all counts refreshed to
+  10,564 tests / 589 modules / 2,084 REST operations.
+- CI lockfiles and the Rust `Cargo.lock` refreshed (coverage, ruff, websockets,
+  fastapi, aiohttp, standardwebhooks, yarl, regex), superseding the pending
+  Dependabot bumps.
+
 ### Fixed — Non-finite request-model sweep closed (2026-07-18)
 - Final batch of the non-finite sweep: every remaining request model across the
   API surface whose float fields were neither already bounded nor a

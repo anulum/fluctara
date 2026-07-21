@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.abspath("../../src"))
 project = "Fluctara"
 copyright = "1996-2026 Miroslav Sotek"
 author = "Miroslav Sotek"
-release = "0.1.0"
+release = "0.2.0"
 
 extensions = [
     "sphinx.ext.autodoc",

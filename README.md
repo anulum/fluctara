@@ -5,7 +5,7 @@
 </p>
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](https://github.com/anulum/fluctara/releases)
 [![Tests](https://img.shields.io/badge/tests-10564_passing-brightgreen)](https://github.com/anulum/fluctara)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
@@ -14,7 +14,7 @@
 
 > **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,084 REST operations across 175 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 **Status:** 9,954 Python tests + 610 Rust tests | 16 Rust crates | 589 Python modules across 79 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
 
 _Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-21)._

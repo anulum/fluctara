@@ -13,7 +13,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    :widths: 30 70
 
    * - **Status**
-     - Active development, v0.1.0 (public API may still change)
+     - Active development, v0.2.0 (public API may still change)
    * - **License**
      - AGPL-3.0-or-later (commercial licensing available)
    * - **Python**
