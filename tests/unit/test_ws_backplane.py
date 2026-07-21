@@ -1,0 +1,393 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test WebSocket Redis Backplane
+"""Tests for the cross-worker WebSocket backplane.
+
+Hermetic — a fake ``redis.asyncio`` stands in for the SDK, so every path runs
+with or without the real package installed: the import guard, connection
+success and failure, envelope publishing, the reader loop with origin
+filtering and malformed input, per-kind local re-delivery into the three ws
+registries, module-level activation, and the FastAPI lifespan wiring.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+from fluctara.ws import backplane, group_session, notifications, sessions
+from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan
+
+
+class _FakePubSub:
+    """Stands in for redis.asyncio PubSub: queue-fed listen, recorded closes."""
+
+    def __init__(self) -> None:
+        self.subscribed: list[str] = []
+        self.queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self.closed = False
+        self.fail_subscribe = False
+
+    async def subscribe(self, channel: str) -> None:
+        if self.fail_subscribe:
+            raise ConnectionError("no redis")
+        self.subscribed.append(channel)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+    async def listen(self):
+        while True:
+            yield await self.queue.get()
+
+
+class _FakeRedis:
+    """Stands in for the redis.asyncio client: records publishes and closes."""
+
+    def __init__(self) -> None:
+        self.published: list[tuple[str, str]] = []
+        self.pubsub_obj = _FakePubSub()
+        self.closed = False
+        self.fail_publish = False
+
+    def pubsub(self) -> _FakePubSub:
+        return self.pubsub_obj
+
+    async def publish(self, channel: str, data: str) -> None:
+        if self.fail_publish:
+            raise ConnectionError("gone")
+        self.published.append((channel, data))
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class _FakeAioredis:
+    """Stands in for the ``redis.asyncio`` module surface the backplane uses."""
+
+    def __init__(self, client: _FakeRedis) -> None:
+        self.client = client
+        self.urls: list[str] = []
+
+    def from_url(self, url: str) -> _FakeRedis:
+        self.urls.append(url)
+        return self.client
+
+
+@pytest.fixture()
+def fake_redis(monkeypatch: pytest.MonkeyPatch) -> _FakeRedis:
+    client = _FakeRedis()
+    monkeypatch.setattr(backplane, "aioredis", _FakeAioredis(client), raising=False)
+    monkeypatch.setattr(backplane, "HAS_REDIS", True)
+    return client
+
+
+class _FakeSocket:
+    """Minimal WebSocket double for the ws registries."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.fail = fail
+
+    async def send_json(self, payload: dict[str, Any]) -> None:
+        if self.fail:
+            raise RuntimeError("socket gone")
+        self.sent.append(payload)
+
+
+class TestStartStop:
+    async def test_start_without_sdk_returns_false(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(backplane, "HAS_REDIS", False)
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is False
+        assert bp.running is False
+
+    async def test_start_subscribes_and_runs(self, fake_redis: _FakeRedis):
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is True
+        assert fake_redis.pubsub_obj.subscribed == [CHANNEL]
+        assert bp.running is True
+        await bp.stop()
+        assert bp.running is False
+        assert fake_redis.pubsub_obj.closed is True
+        assert fake_redis.closed is True
+
+    async def test_start_connection_failure_degrades(self, fake_redis: _FakeRedis):
+        fake_redis.pubsub_obj.fail_subscribe = True
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is False
+        assert bp.running is False
+        # The failed start cleaned up the half-open resources.
+        assert fake_redis.closed is True
+
+    async def test_stop_tolerates_close_errors(self, fake_redis: _FakeRedis):
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is True
+
+        async def _boom() -> None:
+            raise ConnectionError("already gone")
+
+        fake_redis.pubsub_obj.aclose = _boom  # type: ignore[method-assign]
+        fake_redis.aclose = _boom  # type: ignore[method-assign]
+        await bp.stop()
+        assert bp.running is False
+
+    async def test_stop_without_start_is_a_noop(self):
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.stop()
+        assert bp.running is False
+
+
+class TestPublish:
+    async def test_publish_envelope_shape(self, fake_redis: _FakeRedis):
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        await bp.publish("room", "room-1", {"type": "chat"}, exclude="u2")
+        await bp.stop()
+        (channel, data), *_ = fake_redis.published
+        assert channel == CHANNEL
+        envelope = json.loads(data)
+        assert envelope == {
+            "origin": bp.origin,
+            "kind": "room",
+            "target": "room-1",
+            "exclude": "u2",
+            "payload": {"type": "chat"},
+        }
+
+    async def test_publish_before_start_is_a_noop(self, fake_redis: _FakeRedis):
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.publish("sessions", None, {"type": "event"})
+        assert fake_redis.published == []
+
+    async def test_publish_failure_is_swallowed(self, fake_redis: _FakeRedis):
+        fake_redis.fail_publish = True
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        await bp.publish("sessions", None, {"type": "event"})
+        await bp.stop()
+        assert fake_redis.published == []
+
+
+class TestReaderLoop:
+    async def _started(self, fake_redis: _FakeRedis) -> WsBackplane:
+        bp = WsBackplane("redis://localhost:6379/0")
+        assert await bp.start() is True
+        return bp
+
+    async def test_remote_envelope_delivers_to_sessions(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        ws = _FakeSocket()
+        monkeypatch.setattr(sessions, "_subscribers", [ws])
+        bp = await self._started(fake_redis)
+        envelope = {
+            "origin": "another-worker",
+            "kind": "sessions",
+            "target": None,
+            "exclude": None,
+            "payload": {"type": "session_started"},
+        }
+        await fake_redis.pubsub_obj.queue.put(
+            {"type": "message", "data": json.dumps(envelope).encode()}
+        )
+        await asyncio.sleep(0)
+        await bp.stop()
+        assert ws.sent == [{"type": "session_started"}]
+
+    async def test_own_origin_is_skipped(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        ws = _FakeSocket()
+        monkeypatch.setattr(sessions, "_subscribers", [ws])
+        bp = await self._started(fake_redis)
+        envelope = {"origin": bp.origin, "kind": "sessions", "payload": {"type": "echo"}}
+        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": json.dumps(envelope)})
+        await asyncio.sleep(0)
+        await bp.stop()
+        assert ws.sent == []
+
+    async def test_non_message_types_are_ignored(self, fake_redis: _FakeRedis):
+        bp = await self._started(fake_redis)
+        await fake_redis.pubsub_obj.queue.put({"type": "subscribe", "data": 1})
+        await asyncio.sleep(0)
+        await bp.stop()
+
+    async def test_malformed_payloads_are_discarded(self, fake_redis: _FakeRedis):
+        bp = await self._started(fake_redis)
+        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": b"\xff\xfe"})
+        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": "not json"})
+        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": json.dumps([1, 2])})
+        await asyncio.sleep(0)
+        await bp.stop()
+
+
+class TestDeliverLocal:
+    async def test_user_kind_delivers_to_notifications(self, monkeypatch: pytest.MonkeyPatch):
+        ws = _FakeSocket()
+        monkeypatch.setattr(notifications, "_subscribers", {"u1": {ws}})
+        await backplane._deliver_local(
+            {"kind": "user", "target": "u1", "payload": {"type": "notification"}}
+        )
+        assert ws.sent == [{"type": "notification"}]
+
+    async def test_room_kind_honours_exclude(self, monkeypatch: pytest.MonkeyPatch):
+        included, excluded = _FakeSocket(), _FakeSocket()
+        monkeypatch.setattr(
+            group_session, "_room_clients", {"r1": {"u1": included, "u2": excluded}}
+        )
+        await backplane._deliver_local(
+            {"kind": "room", "target": "r1", "exclude": "u2", "payload": {"type": "chat"}}
+        )
+        assert included.sent == [{"type": "chat"}]
+        assert excluded.sent == []
+
+    async def test_room_kind_with_non_string_exclude_sends_to_all(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        first, second = _FakeSocket(), _FakeSocket()
+        monkeypatch.setattr(group_session, "_room_clients", {"r1": {"u1": first, "u2": second}})
+        await backplane._deliver_local(
+            {"kind": "room", "target": "r1", "exclude": 7, "payload": {"type": "chat"}}
+        )
+        assert first.sent == [{"type": "chat"}]
+        assert second.sent == [{"type": "chat"}]
+
+    async def test_missing_or_non_string_target_is_ignored(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(notifications, "_subscribers", {})
+        monkeypatch.setattr(group_session, "_room_clients", {})
+        await backplane._deliver_local({"kind": "user", "target": 5, "payload": {"a": 1}})
+        await backplane._deliver_local({"kind": "room", "payload": {"a": 1}})
+
+    async def test_unknown_kind_and_bad_payload_are_ignored(self):
+        await backplane._deliver_local({"kind": "mystery", "payload": {"a": 1}})
+        await backplane._deliver_local({"kind": "sessions", "payload": "not a dict"})
+
+
+class TestModuleLevelPublish:
+    async def test_publish_without_active_backplane_is_a_noop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(backplane, "_active", None)
+        await backplane.publish("sessions", None, {"type": "event"})
+        assert backplane.active() is None
+
+    async def test_publish_delegates_to_active(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        monkeypatch.setattr(backplane, "_active", bp)
+        assert backplane.active() is bp
+        await backplane.publish("user", "u1", {"type": "ping"})
+        await bp.stop()
+        assert len(fake_redis.published) == 1
+
+
+class TestBroadcastWrappers:
+    """The public fan-outs deliver locally AND relay through the backplane."""
+
+    async def test_sessions_broadcast_publishes(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        ws = _FakeSocket()
+        monkeypatch.setattr(sessions, "_subscribers", [ws])
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        monkeypatch.setattr(backplane, "_active", bp)
+        await sessions.broadcast_session_event({"type": "session_started"})
+        await bp.stop()
+        assert ws.sent == [{"type": "session_started"}]
+        envelope = json.loads(fake_redis.published[0][1])
+        assert envelope["kind"] == "sessions"
+        assert envelope["payload"] == {"type": "session_started"}
+
+    async def test_user_broadcast_publishes(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        ws = _FakeSocket()
+        monkeypatch.setattr(notifications, "_subscribers", {"u1": {ws}})
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        monkeypatch.setattr(backplane, "_active", bp)
+        sent = await notifications.broadcast_to_user("u1", {"type": "notification"})
+        await bp.stop()
+        assert sent == 1
+        envelope = json.loads(fake_redis.published[0][1])
+        assert envelope["kind"] == "user"
+        assert envelope["target"] == "u1"
+
+    async def test_room_broadcast_publishes_with_exclude(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        ws = _FakeSocket()
+        monkeypatch.setattr(group_session, "_room_clients", {"r1": {"u1": ws}})
+        bp = WsBackplane("redis://localhost:6379/0")
+        await bp.start()
+        monkeypatch.setattr(backplane, "_active", bp)
+        await group_session._broadcast_room("r1", {"type": "chat"}, exclude="u1")
+        await bp.stop()
+        assert ws.sent == []  # excluded locally
+        envelope = json.loads(fake_redis.published[0][1])
+        assert envelope["kind"] == "room"
+        assert envelope["target"] == "r1"
+        assert envelope["exclude"] == "u1"
+
+    async def test_local_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+        dead, live = _FakeSocket(fail=True), _FakeSocket()
+        registry = [dead, live]
+        monkeypatch.setattr(sessions, "_subscribers", registry)
+        await sessions._local_broadcast({"type": "event"})
+        assert registry == [live]
+        assert live.sent == [{"type": "event"}]
+
+    async def test_user_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+        dead, live = _FakeSocket(fail=True), _FakeSocket()
+        registry = {"u1": {dead, live}}
+        monkeypatch.setattr(notifications, "_subscribers", registry)
+        sent = await notifications._local_broadcast_to_user("u1", {"type": "n"})
+        assert sent == 1
+        assert registry["u1"] == {live}
+
+    async def test_room_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch):
+        dead, live = _FakeSocket(fail=True), _FakeSocket()
+        registry = {"r1": {"u1": dead, "u2": live}}
+        monkeypatch.setattr(group_session, "_room_clients", registry)
+        await group_session._local_broadcast_room("r1", {"type": "chat"})
+        assert registry["r1"] == {"u2": live}
+
+
+class TestLifespan:
+    async def test_lifespan_activates_and_deactivates(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(backplane, "_active", None)
+        lifespan = make_lifespan("redis://localhost:6379/0")
+        async with lifespan(None):
+            assert backplane.active() is not None
+            assert backplane.active().running is True
+        assert backplane.active() is None
+        assert fake_redis.closed is True
+
+    async def test_lifespan_with_failed_start_stays_inactive(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(backplane, "_active", None)
+        fake_redis.pubsub_obj.fail_subscribe = True
+        lifespan = make_lifespan("redis://localhost:6379/0")
+        async with lifespan(None):
+            assert backplane.active() is None
+        assert backplane.active() is None
+
+
+def test_real_redis_import_guard():
+    """With the real SDK installed the guard reports it (CI runs this arm)."""
+    pytest.importorskip("redis")
+    assert backplane.HAS_REDIS is True

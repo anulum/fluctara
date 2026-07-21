@@ -126,6 +126,15 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         from fluctara.telemetry import init_tracing
 
         tracing_on = init_tracing(cfg.otel_endpoint)
+    # WebSocket Redis backplane — same gating: only imported and wired when a
+    # Redis URL is configured. The lifespan starts the subscriber task per
+    # worker; without the URL there is no lifespan and broadcasts stay
+    # in-process exactly as before.
+    lifespan = None
+    if cfg.redis_url:
+        from fluctara.ws.backplane import make_lifespan
+
+        lifespan = make_lifespan(cfg.redis_url)
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
@@ -144,6 +153,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         openapi_url="/openapi.json" if expose_schema else None,
         docs_url="/docs" if expose_schema else None,
         redoc_url="/redoc" if expose_schema else None,
+        lifespan=lifespan,
     )
     # The default 422 handler echoes the offending input; a non-finite float
     # (JSON NaN/Infinity rejected by a bounded or allow_inf_nan=False field)

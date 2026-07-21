@@ -217,6 +217,19 @@ def otel_endpoint() -> str | None:
     return os.environ.get("FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT")
 
 
+def redis_url() -> str | None:
+    """Return the Redis URL for the WebSocket backplane (``FLUCTARA_REDIS_URL``).
+
+    Returns
+    -------
+    str | None
+        The Redis connection URL (e.g. ``redis://localhost:6379/0``), or
+        ``None`` to keep WebSocket broadcasts in-process only (the default).
+        May carry credentials — treated as a secret, never defaulted.
+    """
+    return os.environ.get("FLUCTARA_REDIS_URL")
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -251,6 +264,7 @@ class FluctaraConfig:
     metrics_enabled: bool = False
     sentry_dsn: str | None = None
     otel_endpoint: str | None = None
+    redis_url: str | None = None
 
 
 def _default_origins() -> list[str]:
@@ -287,4 +301,5 @@ def load_config() -> FluctaraConfig:
         metrics_enabled=metrics_enabled(),
         sentry_dsn=sentry_dsn(),
         otel_endpoint=otel_endpoint(),
+        redis_url=redis_url(),
     )

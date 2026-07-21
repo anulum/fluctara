@@ -58,6 +58,12 @@ all = [
     "sentry-sdk>=2.66.0",
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
+    "redis>=8.0.1",
+]
+backplane = [
+    # Cross-worker WebSocket fan-out (fluctara.ws.backplane); gated on
+    # FLUCTARA_REDIS_URL, import-guarded — the default runs without it.
+    "redis>=8.0.1",
 ]
 devices = [
     "brainflow>=5.12.0",

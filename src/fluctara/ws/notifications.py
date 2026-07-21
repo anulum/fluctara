@@ -19,6 +19,7 @@ from fluctara.notifications.orm_preferences import ORMNotificationPreferenceStor
 from fluctara.notifications.orm_rules import ORMNotificationRuleStore
 from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
+from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -34,8 +35,8 @@ def _lazy_engine() -> NotificationCenter:
     return _engine
 
 
-async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
-    """Push a payload to all WebSocket connections for a user. Returns send count."""
+async def _local_broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
+    """Push a payload to this worker's connections for a user; return send count."""
     sockets = _subscribers.get(user_id, set())
     dead: list[WebSocket] = []
     sent = 0
@@ -47,6 +48,18 @@ async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
             dead.append(ws)
     for ws in dead:
         sockets.discard(ws)
+    return sent
+
+
+async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
+    """Push a payload to all WebSocket connections for a user.
+
+    Returns the count sent from *this* worker's sockets; the Redis backplane
+    relay (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) additionally
+    delivers to the user's connections on the other workers.
+    """
+    sent = await _local_broadcast_to_user(user_id, payload)
+    await backplane.publish("user", user_id, payload)
     return sent
 
 

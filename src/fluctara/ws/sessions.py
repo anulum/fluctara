@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -18,8 +19,8 @@ router = APIRouter()
 _subscribers: list[WebSocket] = []
 
 
-async def broadcast_session_event(event: dict[str, object]) -> None:
-    """Broadcast a session event to all connected subscribers."""
+async def _local_broadcast(event: dict[str, object]) -> None:
+    """Send an event to this worker's subscribers only (no backplane relay)."""
     disconnected = []
     for ws in _subscribers:
         try:
@@ -28,6 +29,17 @@ async def broadcast_session_event(event: dict[str, object]) -> None:
             disconnected.append(ws)
     for ws in disconnected:
         _subscribers.remove(ws)
+
+
+async def broadcast_session_event(event: dict[str, object]) -> None:
+    """Broadcast a session event to all connected subscribers.
+
+    Delivers to this worker's sockets, then relays through the Redis
+    backplane (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) so the
+    other workers' subscribers receive it too.
+    """
+    await _local_broadcast(event)
+    await backplane.publish("sessions", None, dict(event))
 
 
 @router.websocket("/ws/sessions")

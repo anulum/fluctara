@@ -26,6 +26,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from fluctara.sessions.group import GroupRoomManager
+from fluctara.ws import backplane
 from fluctara.ws.auth import authenticate_ws
 
 router = APIRouter()
@@ -46,12 +47,12 @@ def _default_session_factory() -> Session:
 _session_factory: Callable[[], Session] = _default_session_factory
 
 
-async def _broadcast_room(
+async def _local_broadcast_room(
     room_id: str,
     payload: dict[str, Any],
     exclude: str | None = None,
 ) -> None:
-    """Send payload to all connected clients in a room, optionally excluding one user."""
+    """Send payload to this worker's clients in a room, optionally excluding one user."""
     clients = _room_clients.get(room_id, {})
     dead: list[str] = []
     for uid, ws in clients.items():
@@ -63,6 +64,21 @@ async def _broadcast_room(
             dead.append(uid)
     for uid in dead:
         clients.pop(uid, None)
+
+
+async def _broadcast_room(
+    room_id: str,
+    payload: dict[str, Any],
+    exclude: str | None = None,
+) -> None:
+    """Send payload to all connected clients in a room, optionally excluding one user.
+
+    Delivers to this worker's sockets, then relays through the Redis backplane
+    (a no-op unless ``FLUCTARA_REDIS_URL`` is configured) so participants whose
+    sockets live on other workers receive it too.
+    """
+    await _local_broadcast_room(room_id, payload, exclude)
+    await backplane.publish("room", room_id, payload, exclude=exclude)
 
 
 @router.websocket("/ws/group")
