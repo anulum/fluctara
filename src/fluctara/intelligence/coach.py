@@ -15,6 +15,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from fluctara.intelligence.dose_response import DoseResponseModel
+from fluctara.intelligence.dose_response_advisor import DoseResponseAdvisor
+
 
 class CoachingStyle(StrEnum):
     SUPPORTIVE = "supportive"
@@ -54,6 +57,7 @@ class BrainCoach:
 
     def __init__(self) -> None:
         self._sessions: dict[str, CoachSession] = {}
+        self._dose_advisor = DoseResponseAdvisor()
         self._engine = None
         model_path = os.environ.get("FLUCTARA_ARCANE_MODEL")
         if not model_path:
@@ -164,6 +168,15 @@ class BrainCoach:
             improvements=improvements,
             next_suggestion=next_suggestion,
         )
+
+    def dose_response_guidance(self, model: DoseResponseModel) -> list[str]:
+        """Grounded dosing/washout lines derived from the user's dose-response model.
+
+        Unlike the template debrief or a generic language model, every line here is
+        bound to the personal pharmacokinetic model's own numbers (see
+        :class:`~fluctara.intelligence.dose_response_advisor.DoseResponseAdvisor`).
+        """
+        return [advisory.message for advisory in self._dose_advisor.advise(model)]
 
     def get_session(self, session_id: str, owner: str | None = None) -> CoachSession | None:
         """Resolve a session, enforcing ownership when a caller is supplied.

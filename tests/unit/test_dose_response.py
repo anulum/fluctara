@@ -26,6 +26,14 @@ import fluctara.intelligence.dose_response as dr_mod
 from fluctara.intelligence.dose_response import DoseResponseModel
 
 
+def test_session_responses_exposes_per_session_evs():
+    model = DoseResponseModel()
+    model.add_session(evs_score=80.0, duration_min=20.0)
+    model.add_session(evs_score=62.0, duration_min=20.0)
+    assert model.session_responses == [80.0, 62.0]
+    assert DoseResponseModel().session_responses == []
+
+
 def test_initial_state():
     state = DoseResponseModel().current_state()
     assert state.cumulative_dose == 0.0

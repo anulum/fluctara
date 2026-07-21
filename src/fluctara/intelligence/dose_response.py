@@ -123,6 +123,17 @@ class DoseResponseModel:
             return 0.0
         return math.log(2) / self.decay_rate if self.decay_rate > 0 else 24.0
 
+    @property
+    def session_responses(self) -> list[float]:
+        """Per-session EVS response scores, oldest first.
+
+        The cumulative-dose model tracks the effect *building* toward the ceiling; it
+        does not by itself reveal a *declining* per-session response (tolerance). This
+        raw series lets :class:`~fluctara.intelligence.dose_response_advisor` detect
+        that habituation and ground a washout recommendation in it.
+        """
+        return [session.evs_score for session in self._sessions]
+
     def reset(self) -> None:
         self._sessions.clear()
         self._cumulative_dose = 0.0
