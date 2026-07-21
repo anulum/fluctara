@@ -20,6 +20,7 @@ surfaced through the same object so an app has one regulation entry point.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from fluctara.closedloop.frequency_controller import FrequencyController
@@ -35,6 +36,8 @@ _BAND_EPS = 1e-9
 _HELD_EPS = 1e-6
 #: Bounded decision history retained for host telemetry.
 _MAX_DECISIONS = 200
+#: Floor below which the total channel-quality weight is treated as degenerate.
+_STD_FLOOR = 1e-9
 
 
 class RegulationSession:
@@ -110,6 +113,25 @@ class RegulationSession:
             adjusted=adjustment is not None,
         )
         return self._record(decision)
+
+    def observe_stream(
+        self, channels: Sequence[Sequence[float]], sample_rate: float
+    ) -> RegulationDecision:
+        """Regulate on raw multi-channel EEG rather than a precomputed coherence.
+
+        Conditions the channels, derives a quality-weighted phase-coherence in
+        ``[0, 1]``, and feeds it through :meth:`observe`. The signal-processing
+        dependencies (scipy and the normalisation layer) are imported lazily, so
+        importing the SDK stays light for hosts that supply coherence directly.
+
+        Parameters
+        ----------
+        channels:
+            One sequence of samples per channel, all sharing ``sample_rate``.
+        sample_rate:
+            Sampling rate of the channels in hertz.
+        """
+        return self.observe(BiometricReading(coherence=_stream_coherence(channels, sample_rate)))
 
     def apply_protocol_shift(self, delta_hz: float) -> RegulationDecision:
         """Apply a rule-driven beat shift outside the biometric loop.
@@ -223,3 +245,32 @@ class RegulationSession:
         if len(self._decisions) > _MAX_DECISIONS:
             self._decisions = self._decisions[-_MAX_DECISIONS:]
         return decision
+
+
+def _stream_coherence(channels: Sequence[Sequence[float]], sample_rate: float) -> float:
+    """Return the quality-weighted phase-coherence of raw channels in ``[0, 1]``.
+
+    Conditions the channels with
+    :func:`~fluctara.normalisation.normalise_stream`, then averages a per-sample
+    quality-weighted Kuramoto order parameter over the channels' instantaneous
+    (Hilbert) phase. Imports are local so the SDK's core stays free of scipy.
+    """
+    import numpy as np
+    from scipy.signal import hilbert
+
+    from fluctara.normalisation import normalise_stream
+
+    stream = normalise_stream(
+        [np.asarray(c, dtype=np.float64) for c in channels],
+        sample_rate,
+        target_rate=sample_rate,
+    )
+    weights = np.asarray(stream.quality_weights, dtype=np.float64)
+    phase = np.angle(hilbert(stream.signals, axis=1))
+    total = float(weights.sum())
+    if total < _STD_FLOOR:
+        weights = np.ones(phase.shape[0])
+        total = float(phase.shape[0])
+    resultant = np.sum(weights[:, np.newaxis] * np.exp(1j * phase), axis=0) / total
+    coherence = float(np.mean(np.abs(resultant)))
+    return min(1.0, max(0.0, coherence))

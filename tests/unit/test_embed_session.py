@@ -19,9 +19,11 @@ bounds deterministically.
 
 from __future__ import annotations
 
+import numpy as np
+
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.embed.contract import BiometricReading, RegulationDecision
-from fluctara.embed.session import _MAX_DECISIONS, RegulationSession
+from fluctara.embed.session import _MAX_DECISIONS, RegulationSession, _stream_coherence
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import Advisory, AdvisoryKind, AdvisorySeverity
 
@@ -190,3 +192,42 @@ class TestReset:
         session.reset()
         assert session.beat_hz == 10.0
         assert session.recent() == ()
+
+
+def _phase_locked(freq_hz, sample_rate, n, amp=30.0):
+    """Two identical sine channels — maximally phase-coherent."""
+    t = np.arange(n) / sample_rate
+    wave = amp * np.sin(2 * np.pi * freq_hz * t)
+    return [wave.copy(), wave.copy()]
+
+
+class TestObserveStream:
+    def test_stream_coherence_in_unit_interval(self):
+        channels = _phase_locked(10.0, 256.0, 512)
+        c = _stream_coherence(channels, 256.0)
+        assert 0.0 <= c <= 1.0
+
+    def test_phase_locked_channels_are_highly_coherent(self):
+        c = _stream_coherence(_phase_locked(10.0, 256.0, 512), 256.0)
+        assert c > 0.8
+
+    def test_noise_channels_are_less_coherent_than_locked(self):
+        rng = np.random.default_rng(7)
+        noise = [rng.standard_normal(512) * 30.0, rng.standard_normal(512) * 30.0]
+        locked = _stream_coherence(_phase_locked(10.0, 256.0, 512), 256.0)
+        assert _stream_coherence(noise, 256.0) < locked
+
+    def test_observe_stream_returns_decision(self):
+        session = _immediate_session()
+        decision = session.observe_stream(_phase_locked(10.0, 256.0, 512), 256.0)
+        assert isinstance(decision, RegulationDecision)
+        assert decision.adjusted is True
+        assert 0.0 <= decision.coherence <= 1.0
+        assert session.recent()[-1] is decision
+
+    def test_flatline_channels_use_uniform_fallback(self):
+        # All-flat channels get ~zero quality weight; the degenerate-weight guard
+        # falls back to uniform weighting rather than dividing by zero.
+        flat = [np.full(512, 5.0), np.full(512, 5.0)]
+        c = _stream_coherence(flat, 256.0)
+        assert 0.0 <= c <= 1.0
