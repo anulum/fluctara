@@ -401,16 +401,21 @@ Inverted coefficient of variation: R = 1 − CV. Range 0–1 where 1 =
 perfectly consistent response. Recommends protocol rotation when R < 0.4.
 
 
-Polyvagal State Classifier (Porges 2011)
--------------------------------------------
+HRV-derived autonomic-state estimation
+----------------------------------------
 
 **Module:** ``protocols/polyvagal.py``
 
-Three-state autonomic classification from HRV:
+Three-state autonomic estimate from HRV thresholds:
 
 - **Ventral vagal** (social engagement): RMSSD > 30 ms, HF > 0.15
 - **Sympathetic** (fight/flight): RMSSD < 25 ms
 - **Dorsal vagal** (freeze): RMSSD < 12 ms + bradycardia
+
+The state labels follow the polyvagal frame, but the estimate is defined
+by the HRV thresholds above, not by the theory. Polyvagal Theory is
+scientifically debated — treat the labels as HRV-derived autonomic-state
+estimates, not a validated neurophysiological readout.
 
 **Reference:** Porges, S.W. *The Polyvagal Theory*, Norton, 2011.
 

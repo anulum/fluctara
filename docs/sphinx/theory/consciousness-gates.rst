@@ -1,17 +1,31 @@
 Consciousness Gates — TCBO & PGBO
 ===================================
 
-Fluctara implements two consciousness-gating operators that determine
-when the SCPN system has achieved sufficient coherence to modulate
-session behaviour. Both live in
+Fluctara implements two topological gating operators used as heuristic
+gates on session behaviour. Both live in
 ``fluctara-rs/crates/fluctara-consciousness/src/``.
+
+.. note::
+
+   The "consciousness" naming reflects design intent, not a validated
+   consciousness-detection claim. See the scope note under TCBO below.
 
 TCBO — Topological Consciousness Boundary Observable
 ------------------------------------------------------
 
-The TCBO uses persistent homology to detect topological structure in
-EEG phase space. When stable H1 cycles (loops) emerge in the embedded
-point cloud, the consciousness gate opens.
+The TCBO computes the H1 persistence of the EEG phase-space embedding —
+a measure of topological structure used here as a heuristic gate. When
+stable H1 cycles (loops) emerge in the embedded point cloud, the gate
+opens.
+
+.. warning::
+
+   **Scope — not validated as a consciousness-state discriminator.** On
+   recorded Sleep-EDF EEG at the shipped 2-channel configuration, the
+   H1-persistence score saturates and does not separate wake from
+   N2/N3/REM (offline validation, 2026-07). The name reflects design
+   intent; a state-discrimination claim awaits a validated multi-channel
+   study.
 
 Pipeline
 ^^^^^^^^

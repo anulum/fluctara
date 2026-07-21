@@ -45,10 +45,12 @@ startle artefacts.
 Vagus Nerve Stimulation (tVNS-Inspired)
 -----------------------------------------
 
-Transcutaneous vagus nerve stimulation protocols are inspired by
-Polyvagal Theory (Porges, 2011). Fluctara implements audio-based
-stimulation targeting vagal afferent pathways through specific frequency
-and modulation parameters.
+These protocols target vagal afferent pathways through specific audio
+frequency and modulation parameters, and estimate autonomic state from
+HRV. Polyvagal Theory (Porges, 2011) is cited as the originating
+interpretive frame; note that the theory is scientifically debated, so
+the feature rests on the measurable HRV substrate rather than on the
+theory's specific neurophysiological claims.
 
 .. list-table::
    :widths: 30 70

@@ -3,7 +3,7 @@ Discovery API
 
 Cross-domain intelligence endpoints — cross-domain correlation
 analysis, session readiness, dose-response modelling, washout tracking,
-reproducibility, polyvagal classification.
+reproducibility, HRV-derived autonomic-state estimation.
 
 All endpoints under ``/api/v1/discovery/``.
 
@@ -133,12 +133,13 @@ Reproducibility
    **Response:** ``{"coefficient": 0.97, "level": "excellent", "should_rotate": false}``
 
 
-Polyvagal Classification
--------------------------
+Autonomic-State Estimation (HRV)
+---------------------------------
 
 .. http:post:: /api/v1/discovery/polyvagal
 
-   Classify autonomic state (Porges 2011).
+   Estimate autonomic state from HRV (polyvagal-labelled thresholds; the
+   underlying theory is scientifically debated).
 
    **Request:**
 
