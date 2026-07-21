@@ -7,10 +7,10 @@
 
 - 16-layer SCPN physics engine (Rust)
 - 16 Rust crates (152 modules, 610 tests): audio, physics, signal, EVS, SSGF, consciousness, closed-loop, protocols, analytics, stochastic computing, WASM, LLM
-- FastAPI server: 175 REST routers (2,083 operations), 15 WebSocket routers (25 endpoints)
+- FastAPI server: 175 REST routers (2,084 operations), 15 WebSocket routers (25 endpoints)
 - 30 device integrations (EEG, HRV, fNIRS, CGM, wearables, biofeedback, haptics)
 - Clinical outcome tracking (PHQ-9, GAD-7, ISI, FHIR R4)
-- 10,290 tests (9,680 Python + 610 Rust test functions), 90% coverage gate
+- 10,564 tests (9,954 Python + 610 Rust test functions), 90% coverage gate
 - Sphinx documentation (55 pages)
 - GitHub Pages deploy with OpenAPI spec
 

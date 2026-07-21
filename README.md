@@ -6,20 +6,50 @@
 
 [![CI](https://github.com/anulum/fluctara/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/anulum/fluctara/releases)
-[![Tests](https://img.shields.io/badge/tests-10290_passing-brightgreen)](https://github.com/anulum/fluctara)
+[![Tests](https://img.shields.io/badge/tests-10564_passing-brightgreen)](https://github.com/anulum/fluctara)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-blue)](https://anulum.github.io/fluctara/)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 
-> **Active Development** — Fluctara is under intensive development. The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,083 REST operations across 175 routers, 25 WebSocket endpoints) are fully functional and deployed at [api.fluctara.com](https://api.fluctara.com). The Next.js web platform is live at [app.fluctara.com](https://app.fluctara.com). We are currently completing clinical validation protocols, production hardening, and real-device integration testing. APIs may evolve as this work progresses.
+> **Active development.** The Rust audio engine (16 crates, 610 tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (2,084 REST operations across 175 routers, 25 WebSocket endpoints) are functional and deployed at [api.fluctara.com](https://api.fluctara.com); the Next.js web platform runs at [app.fluctara.com](https://app.fluctara.com). Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.1.0
-**Status:** 9,680 Python tests + 610 Rust tests | 16 Rust crates | 562 Python modules across 75 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
+**Status:** 9,954 Python tests + 610 Rust tests | 16 Rust crates | 589 Python modules across 79 packages | 175 REST routers + 15 WebSocket routers | 55 Sphinx documentation pages | 30 device integrations
 
-_Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-17)._
+_Codebase counts in this document are regenerated with `python tools/repo_metrics.py` (verified 2026-07-21)._
 
-Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consistent Phenomenological Network) coupled oscillator dynamics. It generates personalised binaural/isochronic audio protocols from biometric feedback, clinical parameters, and 16-layer phase dynamics — computed in Rust, orchestrated in Python, delivered through a FastAPI server with 2,083 versioned REST operations and 25 real-time WebSocket endpoints.
+## What is Fluctara?
+
+Most audio-entrainment tools play a fixed frequency from a look-up table and assume the brain follows. Fluctara takes the opposite approach: it **computes** the stimulus from a dynamical model, then **measures** whether the brain actually responded and **adapts** the protocol to the individual in real time.
+
+Three ideas set it apart:
+
+1. **Physics-first, not frequency tables.** Protocols are derived from a 16-layer coupled-oscillator model (SCPN — Self-Consistent Phenomenological Network) integrated with a stochastic solver, not from a hard-coded list of "10 Hz = relaxation" mappings.
+2. **Measured, not assumed.** The EVS (Evoked Vibrational State) engine scores each session from the spectral response of the biometric signal, so entrainment depth is a number you can track — not a marketing claim.
+3. **Closed-loop, not open-loop.** Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts frequency, intensity, and modality within clinically safe bounds, so the session responds to the person rather than a fixed timer.
+
+Everything numerically heavy runs in Rust (16 crates); Python/FastAPI orchestrates it and exposes it as a versioned HTTP + WebSocket API. You can use Fluctara as a **library** (generate audio in-process), an **embeddable SDK** (`fluctara.embed` — run the closed loop with no server), or a **service** (the full REST/WebSocket backend).
+
+## Who it's for
+
+- **Neurotech & digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP, and device plumbing from scratch.
+- **Researchers** in sleep, attention, HRV/autonomic regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
+- **Device & wearable makers** who want a ready adapter layer (30 integrations across EEG, HR, fNIRS, and metabolic sensors) feeding a closed-loop engine.
+- **Application developers** building sleep, focus, meditation, or biofeedback products on a documented API rather than a black-box audio file.
+
+## What you can build
+
+| Use case | How Fluctara supports it |
+|----------|--------------------------|
+| **Sleep & circadian apps** | Delta-band slow-wave induction with closed-loop depth tracking; circadian phase alignment; sleep-debt and chronotype models. |
+| **Focus & performance** | Beta/gamma protocols with EVS confirming cortical frequency locking in real time; individualised-alpha-frequency (IAF) relative targeting. |
+| **Clinical & translational research** | Parameterised protocols + PHQ-9/GAD-7/ISI outcome tracking, adverse-event capture, FHIR R4 export, dose-response and washout modelling. |
+| **Closed-loop neurofeedback** | Live EEG/HRV/fNIRS → PID adaptation of the stimulus, with EVS as the feedback signal. |
+| **Meditation & wellbeing** | Theta/alpha protocols with progressive depth curves and session-over-session personalisation. |
+| **Group & social sessions** | Multi-participant WebSocket rooms with shared state and cross-worker fan-out. |
+
+Fluctara is a **research-grade engine and API**, not a cleared medical device — see the [Disclaimer](#disclaimer). It sits in the neurotech / digital-therapeutics / wellness-audio space as the computational and physiological-feedback layer other products build on.
 
 ## Feature Highlights
 
@@ -34,7 +64,7 @@ Fluctara is a Rust-first audio entrainment engine grounded in SCPN (Self-Consist
 | **Rust Engine** | 16 crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | 175 REST routers, 15 WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | 10,290 tests (9,680 Python + 610 Rust), 90% coverage gate in CI |
+| **Test Coverage** | 10,564 tests (9,954 Python + 610 Rust), 90% coverage gate in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -64,7 +94,7 @@ graph TD
     end
 
     subgraph "Python Package (src/fluctara/) — Orchestration"
-        M --> N[FastAPI Server<br/>2,083 REST + 25 WS endpoints]
+        M --> N[FastAPI Server<br/>2,084 REST + 25 WS endpoints]
         N --> O[54 Persistent Stores<br/>ORM-backed · In-memory fallback]
         N --> P[30 Device Adapters<br/>EEG · HR · fNIRS · Metabolic]
         N --> Q[Clinical Stack<br/>PHQ-9 · GAD-7 · FHIR R4]
@@ -81,7 +111,7 @@ graph TD
 | Tier | Contents | Notes |
 |------|----------|-------|
 | **Rust Crates** (16) | Audio synthesis, SCPN physics, signal processing, closed-loop control, EVS, SSGF, consciousness metrics, protocols, analytics, stochastic computing, WASM, LLM | All computation. PyO3 bindings via `fluctara-python`. |
-| **Python Core** (562 modules across 75 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
+| **Python Core** (589 modules across 79 packages) | FastAPI server, ORM engines, device adapters, clinical stack, intelligence layer | Orchestration only. Defers all heavy math to Rust. |
 | **API Layer** | 175 REST routers, 15 WebSocket routers | Versioned under `/api/v1/`. Pydantic models. |
 | **Database** | SQLAlchemy ORM, Alembic migrations, repository pattern | 20 models, lazy imports, deferred startup. |
 
@@ -160,6 +190,14 @@ cd fluctara-rs && cargo test --all
 make test-all
 ```
 
+### Examples
+
+Runnable examples live in [`examples/`](examples/):
+
+- [`examples/notebooks/quickstart.ipynb`](examples/notebooks/quickstart.ipynb) — an end-to-end walkthrough: **compute** a binaural protocol, **close the loop** on biometric feedback, and **measure** entrainment from a raw EEG stream.
+- [`examples/quickstart.py`](examples/quickstart.py) — generate a 30-second binaural WAV in a few lines.
+- [`examples/audio_generation.py`](examples/audio_generation.py), [`examples/session_management.py`](examples/session_management.py) — audio and session APIs.
+
 ## Docker
 
 ```bash
@@ -198,19 +236,23 @@ docker compose up
 
 ## Test Suite
 
-10,290 tests across two languages:
+10,564 tests across two languages:
 
 | Layer | Count | Framework |
 |-------|------:|-----------|
 | Rust unit + doc tests | 610 | `cargo test` |
-| Python unit tests | 4,321 | pytest |
-| Python integration | 5205 | pytest |
+| Python unit tests | 4,590 | pytest |
+| Python integration | 5,215 | pytest |
 | Python e2e | 149 | pytest + Playwright (local, excluded from CI) |
-| **Total** | **10,290** | |
+| **Total** | **10,564** | |
 
-CI runs the unit + integration suite on Python 3.11/3.12/3.13, again on 3.12 with
-the compiled Rust extension, and Rust (fmt, clippy, test) on every push.
-Coverage gate: 90% minimum (enforced in CI).
+Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
+collects more instances because many are parametrised.
+
+CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
+and 3.13, and on 3.12 as a three-way sharded coverage run whose partials are
+combined and gated at 90 %; the whole suite runs once more on 3.12 against the
+maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 ## Documentation
 
@@ -230,7 +272,7 @@ Build docs: `cd docs/sphinx && make html`
 
 ## API Overview
 
-REST endpoints under `/api/v1/` across 175 routers (2,083 operations). Key domains (approximate, representative sample):
+REST endpoints under `/api/v1/` across 175 routers (2,084 operations). Key domains (approximate, representative sample):
 
 | Domain | Endpoints | Purpose |
 |--------|----------:|---------|
@@ -254,10 +296,12 @@ Health check: `GET /health`
 
 | Job | What it checks |
 |-----|---------------|
-| `python (3.11/3.12/3.13)` | ruff lint, ruff format, pytest with 90% coverage gate |
+| `python (3.11/3.13)` | ruff lint, ruff format, plain full-suite pass (no coverage) |
+| `coverage (0/1/2)` | full suite on 3.12, sharded three ways, each writing a partial coverage file |
+| `coverage-gate` | combines the shard partials and enforces the 90% coverage floor on the union |
 | `python-with-rust` | full suite against the maturin-built Rust extension |
 | `rust` | cargo fmt, cargo clippy (zero-warnings), cargo test |
-| `mypy` | Strict type checking |
+| `mypy` | strict type checking |
 | `security-python` | pip-audit dependency scan, bandit medium+ gate |
 | `security-rust` | cargo-audit dependency scan |
 | `pages` | OpenAPI spec generation, GitHub Pages deploy |

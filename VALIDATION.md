@@ -3,20 +3,21 @@
 ## Test Matrix
 
 Counts are test-function definitions, regenerated with
-`python tools/repo_metrics.py` (2026-07-17); pytest collects more at runtime
+`python tools/repo_metrics.py` (2026-07-21); pytest collects more at runtime
 through parametrisation.
 
 | Suite | Count | Scope |
 |-------|------:|-------|
-| Python unit | 4,321 | `pytest tests/unit/` across 247 files |
-| Python integration | 5205 | `pytest tests/integration/` across 318 files |
+| Python unit | 4,590 | `pytest tests/unit/` across 279 files |
+| Python integration | 5,215 | `pytest tests/integration/` across 320 files |
 | Python e2e | 149 | `pytest tests/e2e/` across 3 files — Playwright browser tests against a running stack, excluded from CI |
 | Rust | 610 | `cargo test --all` in `fluctara-rs/` |
-| **Total** | **10,290** | |
+| **Total** | **10,564** | |
 
-CI runs the Python suite (unit + integration) on Python 3.11, 3.12 and 3.13
-(Ubuntu), and again on 3.12 with the compiled Rust extension; Rust tests run
-on Ubuntu stable.
+CI runs the Python suite (unit + integration) as a plain full-suite pass on
+Python 3.11 and 3.13, and on 3.12 as a three-way sharded coverage run whose
+partials are combined and gated at 90 %; the whole suite runs once more on 3.12
+with the compiled Rust extension; Rust tests run on Ubuntu stable.
 
 ## CI Validation Gates
 

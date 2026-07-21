@@ -1,35 +1,39 @@
 Fluctara Documentation
 ======================
 
-**Consciousness-grade audio entrainment engine with SCPN physics.**
+**Physics-first audio entrainment engine with SCPN dynamics and per-session verification.**
 
-Fluctara generates personalised binaural and isochronic audio protocols
-driven by a 16-layer coupled oscillator model (SCPN), real-time biometric
-feedback, and clinically referenced protocols. The compute core is Rust;
-the API layer is Python/FastAPI.
+Fluctara computes personalised binaural and isochronic audio protocols from a
+16-layer coupled oscillator model (SCPN), measures the response with the EVS
+engine, and closes the loop with real-time biometric feedback. The compute core
+is Rust; the API layer is Python/FastAPI. New here? Start with
+:doc:`getting-started/overview`.
 
 .. list-table:: At a Glance
    :widths: 30 70
 
    * - **Status**
-     - Pre-Alpha v0.1.0
+     - Active development, v0.1.0 (public API may still change)
    * - **License**
      - AGPL-3.0-or-later (commercial licensing available)
    * - **Python**
      - >= 3.11
    * - **Rust**
-     - 2024 edition, 16 crates
+     - 2024 edition, 16 crates, 610 tests
    * - **API routers**
-     - 74 REST + 14 WebSocket
+     - 175 REST (2,084 operations) + 15 WebSocket (25 endpoints)
    * - **Engines**
-     - 68 domain packages, ORM-backed persistent engines
+     - 79 domain packages, 54 ORM-backed persistent stores
    * - **Device adapters**
-     - 30+ (EEG, HRV, fNIRS, CGM, wearables)
+     - 30 (EEG, HRV, fNIRS, CGM, wearables)
+   * - **Tests**
+     - 10,564 (9,954 Python + 610 Rust), 90 % coverage gate
 
 .. toctree::
    :maxdepth: 2
    :caption: Getting Started
 
+   getting-started/overview
    getting-started/installation
    getting-started/quickstart
    getting-started/first-session

@@ -10,15 +10,15 @@ orchestration logic. The two are bridged via PyO3/maturin.
    :widths: 30 70
 
    * - Python files
-     - 357 across 68 domain packages
+     - 589 modules across 79 domain packages
    * - Rust crates
      - 16 (workspace in ``fluctara-rs/``)
    * - API routers
-     - 74 REST + 14 WebSocket
+     - 175 REST (2,084 operations) + 15 WebSocket (25 endpoints)
    * - Engines
-     - 68 domain packages, in-memory + ORM-backed
+     - 79 domain packages, 54 ORM-backed persistent stores
    * - Database models
-     - 16 SQLAlchemy tables + 1 generic key-value store
+     - 20 SQLAlchemy tables + 1 generic key-value store
    * - Device adapters
      - 30+ (EEG, HRV, fNIRS, CGM, wearables)
    * - Test files
@@ -88,7 +88,7 @@ own package under ``src/fluctura/``:
    ├── config.py              # Runtime configuration
    ├── cli.py                 # CLI entry point
    ├── api/v1/                # Route handlers (69 files)
-   │   ├── registry.py        # LazyRouter registry (74 REST + 14 WS)
+   │   ├── registry.py        # LazyRouter registry (175 REST + 15 WS)
    │   ├── auth.py
    │   ├── audio.py
    │   └── ...
