@@ -16,7 +16,7 @@ from typing import cast
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from fluctara import __version__
@@ -106,6 +106,7 @@ def _int_env(name: str, default: int) -> int:
 
 def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     from fluctara.logging import configure_logging
+    from fluctara.telemetry import MetricsMiddleware, MetricsRegistry
 
     cfg = load_config()
     # Honour the configured level (FLUCTARA_LOG_LEVEL) instead of the hard default.
@@ -196,6 +197,14 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
 
+    # Prometheus metrics: only wired when enabled and the SDK is present, so the
+    # request path is unchanged by default. Registered outermost to time the
+    # full stack.
+    metrics = MetricsRegistry() if cfg.metrics_enabled else None
+    if metrics is not None and metrics.enabled:
+        app.state.metrics = metrics
+        app.add_middleware(MetricsMiddleware, registry=metrics)
+
     for lazy in ROUTERS + WS_ROUTERS:
         app.include_router(lazy.load())
 
@@ -213,6 +222,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             checks["database"] = "unavailable"
         checks["status"] = "ok" if checks.get("database") == "ok" else "degraded"
         return checks
+
+    if metrics is not None and metrics.enabled:
+
+        @app.get("/metrics", include_in_schema=False)
+        async def metrics_endpoint() -> Response:
+            payload, content_type = metrics.exposition()
+            return Response(content=payload, media_type=content_type)
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")

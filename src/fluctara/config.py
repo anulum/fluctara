@@ -182,6 +182,18 @@ def log_format_json() -> bool:
     return os.environ.get("FLUCTARA_LOG_FORMAT", "console") == "json"
 
 
+def metrics_enabled() -> bool:
+    """Return whether Prometheus metrics are enabled (``FLUCTARA_METRICS_ENABLED=1``).
+
+    Returns
+    -------
+    bool
+        ``True`` to wire the ``/metrics`` endpoint and request instrumentation,
+        ``False`` (the default) to leave the request path unchanged.
+    """
+    return os.environ.get("FLUCTARA_METRICS_ENABLED", "0") == "1"
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -213,6 +225,7 @@ class FluctaraConfig:
     phi_encryption_key: str | None = None
     stream_token_secret: str | None = None
     stream_token_ttl_seconds: int = 21600
+    metrics_enabled: bool = False
 
 
 def _default_origins() -> list[str]:
@@ -246,4 +259,5 @@ def load_config() -> FluctaraConfig:
         phi_encryption_key=phi_encryption_key(),
         stream_token_secret=os.environ.get("FLUCTARA_STREAM_TOKEN_SECRET"),
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
+        metrics_enabled=metrics_enabled(),
     )
