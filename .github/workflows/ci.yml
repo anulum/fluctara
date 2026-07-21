@@ -95,10 +95,23 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Single authoritative test+coverage gate for 3.12. `if: always()` + the
+  # shard-result guard make this job ALWAYS run and fail loudly when any shard
+  # failed — so it is safe to make it the one required status check for the
+  # coverage matrix (a merely-skipped required check is treated as passing by
+  # branch rules, which would let a failed shard through). Because the required
+  # check is this stable job name, the shard count can change without touching
+  # the branch ruleset.
   coverage-gate:
     runs-on: ubuntu-latest
     needs: coverage
+    if: ${{ always() }}
     steps:
+      - name: Fail if any coverage shard did not succeed
+        if: ${{ needs.coverage.result != 'success' }}
+        run: |
+          echo "coverage shards result = ${{ needs.coverage.result }} (a shard failed or was cancelled)"
+          exit 1
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -112,7 +125,16 @@ jobs:
           pattern: coverage-data-*
           merge-multiple: true
       - name: Combine shard coverage and enforce the 90% floor
+        # Guard the shard count (keep in sync with the coverage matrix length):
+        # a silently-missing shard would combine to a lower-but-maybe-still-90%
+        # number and pass falsely.
         run: |
+          shards=$(find . -maxdepth 1 -name '.coverage.shard*' | wc -l)
+          echo "combining $shards shard data files"
+          if [ "$shards" -ne 3 ]; then
+            echo "expected 3 shard data files, found $shards"
+            exit 1
+          fi
           coverage combine
           coverage report --show-missing --fail-under=90
 
