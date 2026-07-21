@@ -30,6 +30,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -222,13 +223,16 @@ def test_module_import_defers_spaceweather_stack() -> None:
 
 
 def test_module_performance_budget(client: TestClient) -> None:
-    budget_s = 0.5
-    for path in ("/api/v1/hrv/scan", "/api/v1/hrv/adjust"):
+    budget_s = perf_budget(0.5)
+    paths = ("/api/v1/hrv/scan", "/api/v1/hrv/adjust")
+    payload = {"user_id": "u", "samples": _samples(), "solar_wind_speed": 400.0}
+    # Warm the module's lazily-imported route stack once so the budget measures
+    # steady-state latency — not one-time import cost on a cold coverage shard.
+    for path in paths:
+        client.post(path, json=payload)
+    for path in paths:
         start = time.perf_counter()
-        response = client.post(
-            path,
-            json={"user_id": "u", "samples": _samples(), "solar_wind_speed": 400.0},
-        )
+        response = client.post(path, json=payload)
         elapsed = time.perf_counter() - start
         assert response.status_code == 200
         assert elapsed < budget_s, f"{path} took {elapsed:.2f}s"

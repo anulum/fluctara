@@ -34,6 +34,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
@@ -418,7 +419,7 @@ def test_split_endpoints_respect_wall_clock_budget() -> None:
     flake the suite; it still catches a regression that pushes the
     thin passthroughs into multi-second territory."""
     c = _client()
-    budget_s = 0.5
+    budget_s = perf_budget(0.5)
 
     probes = [
         ("GET", "/api/v1/spaceweather/alerts/evaluate", None),

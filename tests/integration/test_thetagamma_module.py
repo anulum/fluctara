@@ -17,6 +17,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.unit._perf_budget import perf_budget
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -198,12 +199,16 @@ def test_theta_gamma_calculate_gamma_rejects_low_items(client: TestClient) -> No
 
 
 def test_theta_gamma_protocols_performance_budget(client: TestClient) -> None:
-    budget_s = 0.5
+    budget_s = perf_budget(0.5)
     probes = [
         "/api/v1/theta-gamma/protocols",
         "/api/v1/theta-gamma/coupling-modes",
         "/api/v1/theta-gamma/calculate-gamma?theta_freq=6&items=7",
     ]
+    # Warm the module's lazily-imported route stack once so the budget measures
+    # steady-state latency — not one-time import cost on a cold coverage shard.
+    for path in probes:
+        client.get(path)
     for path in probes:
         start = time.perf_counter()
         response = client.get(path)
