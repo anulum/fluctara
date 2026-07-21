@@ -59,14 +59,24 @@ npm run build
 
 ```bash
 ssh root@<server-ip>
-bash /opt/fluctara/app/deploy/update.sh
+bash /opt/fluctara/deploy/update.sh   # always the copy inside the git checkout
 ```
 
-The update script creates a pre-deploy SQLite backup under
-`/var/backups/fluctara/predeploy/`, pulls and rebuilds the app, restores a
-second backup into `/var/backups/fluctara/staging/`, rehearses Alembic migration
-against the staging `app` database, runs the smoke script, and only then runs
-the live migration and restart.
+The script is layout-robust: `FLUCTARA_APP_DIR` (default `/opt/fluctara/app`)
+holds the venv and runtime databases, while the git checkout is derived from it
+at runtime — it may be the same directory (as `setup.sh` provisions) or an
+ancestor (the current prod box keeps the checkout at `/opt/fluctara` with the
+venv in `/opt/fluctara/app`). Run the copy inside the git checkout; a stale
+copy under a non-checkout directory will not receive fixes.
+
+The update creates a pre-deploy SQLite backup under
+`/var/backups/fluctara/predeploy/`, pulls (fast-forward only) and reinstalls
+the app into the venv, rebuilds the Rust extension only when `fluctara-rs/`
+changed, rehearses Alembic migration against restored staging copies under
+`/var/backups/fluctara/staging/` and runs the live migration only when the
+migration tree changed (`FLUCTARA_FORCE_RUST=1` / `FLUCTARA_FORCE_MIGRATE=1`
+override the skips), dry-imports the app **before** touching the service, then
+restarts and polls `/health` through the ~40 s cold start.
 
 ## Mail Outbox Delivery
 
