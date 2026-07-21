@@ -114,6 +114,33 @@ class TestStoreRoundTrip:
         assert advisories[0].kind is AdvisoryKind.INSUFFICIENT_DATA
 
 
+class TestCoachGuidanceRoute:
+    _GUIDANCE = "/api/v1/coach/dose-response/guidance"
+
+    def test_route_grounds_guidance_in_the_callers_model(self) -> None:
+        client = _as("route_alice")
+        for evs, dur in ((80, 20), (80, 20), (50, 20), (50, 20)):  # a declining response
+            assert (
+                client.post(_BASE, json={"evs_score": evs, "duration_min": dur}).status_code == 200
+            )
+        resp = client.get(self._GUIDANCE)
+        assert resp.status_code == 200
+        advisories = resp.json()["advisories"]
+        kinds = {a["kind"] for a in advisories}
+        assert "tolerance" in kinds
+        assert "washout" in kinds
+        tolerance = next(a for a in advisories if a["kind"] == "tolerance")
+        assert "retention" in tolerance["evidence"]  # grounded in a measured number
+
+    def test_route_reports_insufficient_for_a_fresh_user(self) -> None:
+        resp = _as("route_bob").get(self._GUIDANCE)
+        assert resp.status_code == 200
+        assert resp.json()["advisories"][0]["kind"] == "insufficient_data"
+
+    def test_route_requires_authentication(self) -> None:
+        assert TestClient(_app).get(self._GUIDANCE).status_code == 401
+
+
 class TestRestartSurvival:
     def test_exposure_survives_a_restart(self) -> None:
         client = _as("dose_alice")

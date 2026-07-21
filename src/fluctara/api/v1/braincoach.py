@@ -28,6 +28,7 @@ from fluctara.db.deps import Session, get_db
 if TYPE_CHECKING:
     from fluctara.intelligence.coach import BrainCoach
     from fluctara.intelligence.coach_persistence import PersistedCoach
+    from fluctara.intelligence.dose_persistence import DoseStore
 
 
 coach_router = APIRouter(prefix="/api/v1/coach", tags=["coach"])
@@ -49,6 +50,13 @@ def _persisted_coach(db: Session = Depends(get_db)) -> PersistedCoach:
     from fluctara.intelligence.coach_persistence import PersistedCoach
 
     return PersistedCoach(_get_coach(), db)
+
+
+def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
+    """Per-request dose-response store (import deferred like the coach store)."""
+    from fluctara.intelligence.dose_persistence import DoseStore
+
+    return DoseStore(db)
 
 
 class CoachStartRequest(BaseModel):
@@ -133,3 +141,27 @@ async def coach_debrief_for_frontend(
     payload = asdict(debrief)
     payload["messages"] = len(session.messages)
     return payload
+
+
+@coach_router.get("/dose-response/guidance")
+async def coach_dose_response_guidance(
+    user_id: str = Depends(get_current_user_id),
+    store: DoseStore = Depends(_dose_store),
+) -> Any:
+    """Grounded dose-response guidance for the caller — tolerance / washout / dosing.
+
+    Every advisory is derived from the caller's own persisted dose-response model
+    (never another user's), each carrying the model numbers it was grounded in — the
+    "efficacy over time / dosing" surface a generic coach cannot produce.
+    """
+    return {
+        "advisories": [
+            {
+                "kind": advisory.kind.value,
+                "severity": advisory.severity.value,
+                "message": advisory.message,
+                "evidence": dict(advisory.evidence),
+            }
+            for advisory in store.guidance(user_id)
+        ]
+    }
