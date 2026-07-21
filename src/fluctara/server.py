@@ -118,6 +118,14 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         init_error_tracking(
             cfg.sentry_dsn, environment="production" if is_production() else "development"
         )
+    # Distributed tracing — same gating: only imported and initialised when an
+    # OTLP endpoint is configured. ``tracing_on`` drives the request middleware
+    # below (added only when a tracer provider was actually installed).
+    tracing_on = False
+    if cfg.otel_endpoint:
+        from fluctara.telemetry import init_tracing
+
+        tracing_on = init_tracing(cfg.otel_endpoint)
     # Single source shared with the login/register routes
     # (fluctara.platform.auth) so minted tokens verify against middleware.
     auth_secret = get_auth_secret()
@@ -216,6 +224,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             metrics = candidate
             app.state.metrics = candidate
             app.add_middleware(MetricsMiddleware, registry=candidate)
+    if tracing_on:
+        from fluctara.telemetry import TracingMiddleware, get_tracer
+
+        app.add_middleware(TracingMiddleware, tracer=get_tracer())
 
     for lazy in ROUTERS + WS_ROUTERS:
         app.include_router(lazy.load())

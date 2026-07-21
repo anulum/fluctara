@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Test OpenTelemetry Tracing
+"""Tests for OpenTelemetry tracing initialisation and the request middleware.
+
+Covers the skip paths (SDK absent, no endpoint, empty endpoint — all no-ops
+returning ``False``) with the SDK faked, the initialise path (a tracer provider
+is installed and the OTLP exporter wired), and the middleware span behaviour
+against a real in-memory span exporter on a *local* provider (so the global
+tracer provider is never mutated): a span per request named by its route
+template, carrying method, route and status attributes.
+"""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from fluctara.telemetry import tracing as tracing_module
+from fluctara.telemetry.tracing import HAS_OTEL, TracingMiddleware, get_tracer, init_tracing
+
+
+def _install_fake_otel(monkeypatch):
+    provider = MagicMock()
+    monkeypatch.setattr(tracing_module, "HAS_OTEL", True)
+    monkeypatch.setattr(tracing_module, "Resource", MagicMock(), raising=False)
+    monkeypatch.setattr(
+        tracing_module, "TracerProvider", MagicMock(return_value=provider), raising=False
+    )
+    monkeypatch.setattr(tracing_module, "BatchSpanProcessor", MagicMock(), raising=False)
+    monkeypatch.setattr(tracing_module, "OTLPSpanExporter", MagicMock(), raising=False)
+    fake_trace = MagicMock()
+    monkeypatch.setattr(tracing_module, "trace", fake_trace, raising=False)
+    return fake_trace, provider
+
+
+class TestInitSkip:
+    def test_no_sdk(self, monkeypatch):
+        monkeypatch.setattr(tracing_module, "HAS_OTEL", False)
+        assert init_tracing("http://collector:4318") is False
+
+    def test_no_endpoint(self, monkeypatch):
+        _install_fake_otel(monkeypatch)
+        assert init_tracing(None) is False
+
+    def test_empty_endpoint(self, monkeypatch):
+        fake_trace, _ = _install_fake_otel(monkeypatch)
+        assert init_tracing("") is False
+        fake_trace.set_tracer_provider.assert_not_called()
+
+
+class TestInitialise:
+    def test_installs_provider_and_exporter(self, monkeypatch):
+        fake_trace, provider = _install_fake_otel(monkeypatch)
+        assert init_tracing("http://collector:4318", service_name="svc") is True
+        provider.add_span_processor.assert_called_once()
+        fake_trace.set_tracer_provider.assert_called_once_with(provider)
+
+
+async def _ok(request):
+    return PlainTextResponse("ok")
+
+
+async def _item(request):
+    return PlainTextResponse(request.path_params["item_id"])
+
+
+@pytest.mark.skipif(not HAS_OTEL, reason="opentelemetry-sdk not installed")
+class TestMiddleware:
+    def _client_and_exporter(self):
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+            InMemorySpanExporter,
+        )
+
+        provider = TracerProvider()
+        exporter = InMemorySpanExporter()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        tracer = provider.get_tracer("test")
+        app = Starlette(routes=[Route("/ok", _ok), Route("/item/{item_id}", _item)])
+        app.add_middleware(TracingMiddleware, tracer=tracer)
+        return TestClient(app), exporter
+
+    def test_span_per_request_with_attributes(self):
+        client, exporter = self._client_and_exporter()
+        assert client.get("/ok").status_code == 200
+        spans = exporter.get_finished_spans()
+        span = next(s for s in spans if s.name == "GET /ok")
+        assert span.attributes["http.request.method"] == "GET"
+        assert span.attributes["http.route"] == "/ok"
+        assert span.attributes["http.response.status_code"] == 200
+
+    def test_route_template_in_span_name(self):
+        client, exporter = self._client_and_exporter()
+        client.get("/item/abc123")
+        spans = exporter.get_finished_spans()
+        assert any(s.name == "GET /item/{item_id}" for s in spans)
+
+    def test_get_tracer_returns_a_tracer(self):
+        tracer = get_tracer()
+        assert tracer is not None
+        assert hasattr(tracer, "start_as_current_span")

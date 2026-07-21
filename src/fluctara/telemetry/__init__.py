@@ -19,5 +19,13 @@ from __future__ import annotations
 from fluctara.telemetry.errors import init_error_tracking
 from fluctara.telemetry.http_middleware import MetricsMiddleware
 from fluctara.telemetry.metrics import MetricsRegistry
+from fluctara.telemetry.tracing import TracingMiddleware, get_tracer, init_tracing
 
-__all__ = ["MetricsMiddleware", "MetricsRegistry", "init_error_tracking"]
+__all__ = [
+    "MetricsMiddleware",
+    "MetricsRegistry",
+    "TracingMiddleware",
+    "get_tracer",
+    "init_error_tracking",
+    "init_tracing",
+]

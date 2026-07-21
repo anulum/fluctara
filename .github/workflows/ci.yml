@@ -29,9 +29,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       # Hash-locked environment (supply-chain gate). Regenerate after any
-      # pyproject dependency change:
+      # pyproject dependency change (--prerelease=if-necessary admits the OTel
+      # transitive opentelemetry-semantic-conventions 0.65b0, which has no stable
+      # release, without allowing prereleases elsewhere):
       #   uv pip compile pyproject.toml --extra dev --extra all --extra rust \
-      #     --generate-hashes --python-version 3.1X -o requirements-ci-py3.1X.txt
+      #     --generate-hashes --prerelease=if-necessary --python-version 3.1X \
+      #     -o requirements-ci-py3.1X.txt
       - run: pip install --require-hashes -r requirements-ci-py${{ matrix.python-version }}.txt
       - run: pip install -e . --no-deps
       - run: ruff check src/ tests/

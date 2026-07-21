@@ -206,6 +206,17 @@ def sentry_dsn() -> str | None:
     return os.environ.get("FLUCTARA_SENTRY_DSN")
 
 
+def otel_endpoint() -> str | None:
+    """Return the OTLP/HTTP trace endpoint (``FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT``).
+
+    Returns
+    -------
+    str | None
+        The collector endpoint, or ``None`` to disable tracing (the default).
+    """
+    return os.environ.get("FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT")
+
+
 DEFAULT_CORS_ORIGINS = [
     "https://fluctara.com",
     "https://www.fluctara.com",
@@ -239,6 +250,7 @@ class FluctaraConfig:
     stream_token_ttl_seconds: int = 21600
     metrics_enabled: bool = False
     sentry_dsn: str | None = None
+    otel_endpoint: str | None = None
 
 
 def _default_origins() -> list[str]:
@@ -274,4 +286,5 @@ def load_config() -> FluctaraConfig:
         stream_token_ttl_seconds=int(os.environ.get("FLUCTARA_STREAM_TOKEN_TTL_SECONDS", "21600")),
         metrics_enabled=metrics_enabled(),
         sentry_dsn=sentry_dsn(),
+        otel_endpoint=otel_endpoint(),
     )

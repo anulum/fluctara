@@ -56,6 +56,8 @@ all = [
     "pylsl>=1.18.2",
     "prometheus-client>=0.25.0",
     "sentry-sdk>=2.66.0",
+    "opentelemetry-sdk>=1.44.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.44.0",
 ]
 devices = [
     "brainflow>=5.12.0",
@@ -64,6 +66,8 @@ devices = [
 observability = [
     "prometheus-client>=0.25.0",
     "sentry-sdk>=2.66.0",
+    "opentelemetry-sdk>=1.44.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.44.0",
 ]
 dev = [
     "pytest>=9.0.3",  # security floor (GHSA for <9.0.3)

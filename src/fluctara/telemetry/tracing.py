@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — OpenTelemetry Tracing
+"""OpenTelemetry distributed tracing, initialised only when an OTLP endpoint is set.
+
+Wires a tracer provider that exports spans over OTLP/HTTP and a middleware that
+wraps each request in a span named by its route template. It is a no-op unless
+both the SDK is installed and ``FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT`` is
+configured, so the default install neither imports the SDK nor emits spans. The
+stable ``opentelemetry-sdk``/``-api``/``-exporter`` packages are used with a
+hand-written middleware rather than the beta auto-instrumentation package.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
+
+from fluctara.telemetry.http_middleware import _route_label
+
+try:
+    from opentelemetry import trace
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+    HAS_OTEL = True
+except ImportError:
+    HAS_OTEL = False
+
+#: Default logical service name attached to exported spans.
+DEFAULT_SERVICE_NAME = "fluctara"
+
+
+def init_tracing(endpoint: str | None, *, service_name: str = DEFAULT_SERVICE_NAME) -> bool:
+    """Initialise OTLP/HTTP tracing when the SDK is present and an endpoint is set.
+
+    Parameters
+    ----------
+    endpoint:
+        The OTLP/HTTP collector endpoint. A falsy value skips initialisation.
+    service_name:
+        The ``service.name`` resource attribute attached to spans.
+
+    Returns
+    -------
+    bool
+        ``True`` when a tracer provider was installed, ``False`` when skipped
+        (the SDK is absent or no endpoint was given).
+    """
+    if not HAS_OTEL or not endpoint:
+        return False
+    resource = Resource.create({"service.name": service_name})
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+    trace.set_tracer_provider(provider)
+    return True
+
+
+def get_tracer() -> Any:
+    """Return a tracer from the active provider for the request middleware."""
+    return trace.get_tracer(DEFAULT_SERVICE_NAME)
+
+
+class TracingMiddleware(BaseHTTPMiddleware):
+    """Wrap each request in a span named by its route template.
+
+    Parameters
+    ----------
+    tracer:
+        The OpenTelemetry tracer to open spans on.
+    """
+
+    def __init__(self, app: Any, *, tracer: Any) -> None:
+        super().__init__(app)
+        self._tracer = tracer
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Open a span for the request and tag it with method, route and status.
+
+        The span is created before routing (so it wraps the whole request), then
+        renamed to include the route template once routing has resolved it — the
+        matched route is not on the scope until ``call_next`` has run.
+        """
+        with self._tracer.start_as_current_span(request.method) as span:
+            response = await call_next(request)
+            route = _route_label(request)
+            span.update_name(f"{request.method} {route}")
+            span.set_attribute("http.request.method", request.method)
+            span.set_attribute("http.route", route)
+            span.set_attribute("http.response.status_code", response.status_code)
+            return response
