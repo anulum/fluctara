@@ -50,7 +50,8 @@ jobs:
         # the perf budgets run at base. Full suite without the Rust extension
         # (~30-40 min). The cap is anti-zombie headroom. tests/e2e runs too: the
         # TestClient e2e files are plain pytest; the browser smoke self-skips
-        # (playwright importorskip — the e2e extra is not in the lockfiles).
+        # here (playwright importorskip — the e2e extra is not in these
+        # lockfiles) and runs for real in the dedicated browser-smoke job.
         timeout-minutes: 90
 
   # Coverage is measured once, on 3.12, and SHARDED so no single leg runs the
@@ -176,6 +177,30 @@ jobs:
           pytest tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
             -q --timeout=90
         timeout-minutes: 15
+
+  browser-smoke:
+    # Real-browser panel smoke (tests/e2e/test_panel_smoke.py). The main matrix
+    # self-skips it (its lockfiles omit the e2e extra); this job installs the
+    # dedicated browser lockfile + chromium, so here a skip means provisioning
+    # broke and MUST fail — the in-test skip guards exist for dev boxes only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-browser-py3.12.txt
+      - run: pip install -e . --no-deps
+      - run: python -m playwright install --with-deps chromium
+      - name: Panel smoke (no silent skips)
+        run: |
+          pytest tests/e2e/test_panel_smoke.py -q -rs --timeout=300 2>&1 | tee smoke_out.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -qE "skipped" smoke_out.txt; then
+            echo "::error::panel smoke skipped — chromium/e2e provisioning failed in CI"
+            exit 1
+          fi
+        timeout-minutes: 20
 
   mypy:
     runs-on: ubuntu-latest
