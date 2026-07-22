@@ -140,6 +140,43 @@ jobs:
           coverage combine
           coverage report --show-missing --fail-under=90
 
+  # Live-PostgreSQL parity for the ORM layer (4.3): the Alembic chain must
+  # apply cleanly and the GenericStore upsert must behave exactly as on
+  # SQLite. The service container is the disposable database; the parity
+  # tests are hermetic elsewhere (they skip without FLUCTARA_TEST_PG_URL).
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway service-container credential, scoped to this job's
+          # ephemeral database — not a real secret.
+          POSTGRES_USER: fluctara_ci
+          POSTGRES_PASSWORD: fluctara_ci
+          POSTGRES_DB: fluctara_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fluctara_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install -e . --no-deps
+      - name: Run the PostgreSQL parity suite
+        env:
+          FLUCTARA_TEST_PG_URL: postgresql+psycopg://fluctara_ci:fluctara_ci@localhost:5432/fluctara_ci
+        run: |
+          pytest tests/integration/test_postgres_parity.py tests/unit/test_persistent_dialect.py \
+            -q --timeout=90
+        timeout-minutes: 15
+
   mypy:
     runs-on: ubuntu-latest
     steps:

@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added — PostgreSQL support for the ORM layer (2026-07-22)
+- The GenericStore upsert now dispatches the INSERT flavour by the bound
+  dialect (SQLite and PostgreSQL share the `on_conflict_do_update` API;
+  any other dialect raises loudly instead of emitting foreign syntax).
+- New `postgres` extra (`psycopg[binary]`), also folded into `all`;
+  `FLUCTARA_DB_URL=postgresql+psycopg://...` selects PostgreSQL end to end
+  (the engine factory and Alembic already honoured the URL override).
+- New CI `postgres` job: a disposable service container proves the Alembic
+  chain applies cleanly on PostgreSQL and that upsert/owner-COALESCE/delete/
+  concurrency semantics match SQLite exactly
+  (`tests/integration/test_postgres_parity.py`, hermetic elsewhere).
+
 ### Added — Cold-start route warm-up (2026-07-22)
 - `fluctara.platform.route_warmup`: FastAPI 0.139 defers `include_router`
   flattening to the first matching request, which stalled a cold server's

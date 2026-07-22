@@ -59,6 +59,7 @@ all = [
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
     "redis>=8.0.1",
+    "psycopg[binary]>=3.3.4",
 ]
 backplane = [
     # Cross-worker WebSocket fan-out (fluctara.ws.backplane); gated on
@@ -97,6 +98,11 @@ e2e = [
     # Browser-driven smoke test (tests/e2e/test_panel_smoke.py); the browser
     # binary is provisioned out-of-band with `playwright install chromium`.
     "playwright>=1.61.0",
+]
+postgres = [
+    # PostgreSQL driver for FLUCTARA_DB_URL=postgresql+psycopg://... (the ORM
+    # layer is dialect-agnostic; parity is gated by the CI postgres job).
+    "psycopg[binary]>=3.3.4",
 ]
 rust = [
     "maturin==1.12.6",  # fleet-standard pin; keep in lockstep with the ci.yml python-with-rust job

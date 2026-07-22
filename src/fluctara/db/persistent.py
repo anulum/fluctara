@@ -22,11 +22,20 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from fluctara.db import field_seal
 from fluctara.db.models import GenericStore
+
+# Dialect-specific INSERT constructors that share the ``on_conflict_do_update``
+# API (both expose ``stmt.excluded``). Statement construction needs no driver,
+# so the postgresql import is safe without psycopg installed.
+_UPSERT_INSERT_BY_DIALECT: dict[str, Callable[..., Any]] = {
+    "sqlite": sqlite_insert,
+    "postgresql": postgresql_insert,
+}
 
 
 class PersistentEngineMixin:
@@ -139,7 +148,7 @@ class PersistentEngineMixin:
         """
         if self._db is not None:
             payload = self._encode_payload(data)
-            stmt = sqlite_insert(GenericStore).values(
+            stmt = self._upsert_insert()(GenericStore).values(
                 engine=self._engine_name,
                 entity_type=entity_type,
                 entity_id=entity_id,
@@ -163,6 +172,26 @@ class PersistentEngineMixin:
             # already recorded for this key rather than clearing it.
             if user_id is not None or key not in self._mem_owner:
                 self._mem_owner[key] = user_id
+
+    def _upsert_insert(self) -> Callable[..., Any]:
+        """Return the ``INSERT`` constructor matching the session's dialect.
+
+        Raises
+        ------
+        RuntimeError
+            If the bound database dialect has no upsert mapping — an honest
+            boundary instead of silently emitting SQLite syntax at a foreign
+            database.
+        """
+        if self._db is None:
+            raise RuntimeError("GenericStore upsert requires a database session")
+        dialect = self._db.get_bind().dialect.name
+        try:
+            return _UPSERT_INSERT_BY_DIALECT[dialect]
+        except KeyError:
+            raise RuntimeError(
+                f"GenericStore upsert supports sqlite and postgresql, not '{dialect}'"
+            ) from None
 
     def _key_lock(self, entity_type: str, entity_id: str) -> threading.Lock:
         """Return the stripe lock guarding one entity key.
